@@ -12,12 +12,16 @@ import {
   PenTool,
   Sparkles,
   HelpCircle,
-  Award,
 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { classroomClient } from '../api/classroom-client';
-import type { ClassroomStudentState, WhiteboardElement, WhiteboardTheme } from '../api/classroom-types';
+import type {
+  ClassroomLivePoll,
+  ClassroomStudentState,
+  WhiteboardElement,
+  WhiteboardTheme,
+} from '../api/classroom-types';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
 import { xapi } from '../api/classroom-xapi';
@@ -34,9 +38,12 @@ export function ClassroomStudentPage() {
   const [connected, setConnected] = useState(false);
   const [tick, setTick] = useState(0);
   const [handRaised, setHandRaised] = useState(false);
+  const [handBusy, setHandBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<StudentTab>('questions');
   const [whiteboardElements, setWhiteboardElements] = useState<WhiteboardElement[]>([]);
   const [whiteboardTheme, setWhiteboardTheme] = useState<WhiteboardTheme>('math_grid');
+  const [activePoll, setActivePoll] = useState<ClassroomLivePoll | null>(null);
+  const [pollBusy, setPollBusy] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const activeSessionRef = useRef(sessionId);
@@ -45,20 +52,14 @@ export function ClassroomStudentPage() {
   const joinVersionRef = useRef(0);
   const [joinedSessionId, setJoinedSessionId] = useState('');
   const [loadedSessionId, setLoadedSessionId] = useState('');
-  const visibleState = joinedSessionId === sessionId && state?.sessionId === sessionId ? state : null;
+  const visibleState =
+    joinedSessionId === sessionId && state?.sessionId === sessionId ? state : null;
 
-  // Load latest student state
+  // Load latest student state + live classroom tools
   const refresh = useCallback(async () => {
     if (!sessionId || activeSessionRef.current !== sessionId) return;
     const version = ++readVersionRef.current;
-    try {
-      const out = await classroomClient.current(sessionId);
-      if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
-      if (out.state.sessionId !== sessionId) throw new Error('تعذر التحقق من جلسة الحصة');
-      setState(out.state);
-      setError('');
-
-      // Check whiteboard storage if synced
+    const readSessionWhiteboard = () => {
       try {
         const wbRaw = sessionStorage.getItem(`almeaa:whiteboard:${sessionId}`);
         if (wbRaw) {
@@ -67,6 +68,56 @@ export function ClassroomStudentPage() {
           if (parsed.theme) setWhiteboardTheme(parsed.theme);
         }
       } catch {}
+    };
+    try {
+      const out = await classroomClient.current(sessionId);
+      if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
+      if (out.state.sessionId !== sessionId) throw new Error('تعذر التحقق من جلسة الحصة');
+      setState(out.state);
+      setError('');
+
+      void classroomClient
+        .getWhiteboard(sessionId)
+        .then((wbRes) => {
+          if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
+          if (wbRes?.whiteboard) {
+            setWhiteboardElements((wbRes.whiteboard.elements || []) as WhiteboardElement[]);
+            setWhiteboardTheme(wbRes.whiteboard.theme || 'math_grid');
+          } else {
+            readSessionWhiteboard();
+          }
+        })
+        .catch(() => {
+          if (activeSessionRef.current === sessionId && version === readVersionRef.current) {
+            readSessionWhiteboard();
+          }
+        });
+
+      void classroomClient
+        .activePoll(sessionId)
+        .then((pollRes) => {
+          if (
+            activeSessionRef.current === sessionId &&
+            version === readVersionRef.current &&
+            pollRes
+          ) {
+            setActivePoll(pollRes.poll);
+          }
+        })
+        .catch(() => {});
+
+      void classroomClient
+        .handRaises(sessionId)
+        .then((handRes) => {
+          if (
+            activeSessionRef.current === sessionId &&
+            version === readVersionRef.current &&
+            handRes
+          ) {
+            setHandRaised(Boolean(handRes.myHandRaised));
+          }
+        })
+        .catch(() => {});
     } catch (e) {
       if (activeSessionRef.current !== sessionId || version !== readVersionRef.current) return;
       setState(null);
@@ -90,7 +141,6 @@ export function ClassroomStudentPage() {
       setJoinedSessionId(sessionId);
       await refresh();
 
-      // Record standard xAPI statement for student join
       xapi.recordJoin(sessionId, user.id, user.name || 'طالب', 'dashboard');
     } catch (e) {
       if (activeSessionRef.current !== sessionId || version !== joinVersionRef.current) return;
@@ -114,6 +164,10 @@ export function ClassroomStudentPage() {
     setAction('');
     setError('');
     setConnected(false);
+    setHandRaised(false);
+    setActivePoll(null);
+    setWhiteboardElements([]);
+    setWhiteboardTheme('math_grid');
     if (loading || !user?.roles.includes('student') || !sessionId) return;
     void enter();
     return () => {
@@ -177,7 +231,10 @@ export function ClassroomStudentPage() {
   const challengeRemaining = useMemo(() => {
     void tick;
     if (!visibleState?.challenge?.timerEndsAt || visibleState.challenge.expired) return 0;
-    return Math.max(0, Math.ceil((Date.parse(visibleState.challenge.timerEndsAt) - Date.now()) / 1000));
+    return Math.max(
+      0,
+      Math.ceil((Date.parse(visibleState.challenge.timerEndsAt) - Date.now()) / 1000)
+    );
   }, [visibleState?.challenge?.timerEndsAt, visibleState?.challenge?.expired, tick]);
 
   const challengeClosed = Boolean(
@@ -185,10 +242,13 @@ export function ClassroomStudentPage() {
       (visibleState.challenge.expired || challengeRemaining <= 0)
   );
 
-  const serverClock = useMemo(() => ({
-    now: Date.parse(visibleState?.serverNow ?? ''),
-    sampledAt: performance.now(),
-  }), [visibleState?.serverNow]);
+  const serverClock = useMemo(
+    () => ({
+      now: Date.parse(visibleState?.serverNow ?? ''),
+      sampledAt: performance.now(),
+    }),
+    [visibleState?.serverNow]
+  );
   const questionChallengeRemaining = (end?: string | null) => {
     const endsAt = Date.parse(end ?? '');
     if (!Number.isFinite(endsAt)) return null;
@@ -197,6 +257,14 @@ export function ClassroomStudentPage() {
       : Date.now();
     return Math.max(0, Math.ceil((endsAt - now) / 1000));
   };
+
+  const activeQuestion = useMemo(
+    () =>
+      visibleState?.questions.find((q) => q.ordinal === visibleState.activeQuestionOrdinal) ||
+      visibleState?.questions[0] ||
+      null,
+    [visibleState]
+  );
 
   async function answer(ordinal: number, index: number) {
     if (!sessionId || challengeClosed || joinedSessionId !== sessionId || !visibleState) return;
@@ -211,14 +279,7 @@ export function ClassroomStudentPage() {
       await classroomClient.answer(scope, ordinal, index, csrf);
       if (activeSessionRef.current === scope) await refresh();
 
-      // Record xAPI answer statement
-      xapi.recordAnswer(
-        scope,
-        user?.id || 'student',
-        user?.name || 'طالب',
-        ordinal,
-        index
-      );
+      xapi.recordAnswer(scope, user?.id || 'student', user?.name || 'طالب', ordinal, index);
     } catch (e) {
       if (activeSessionRef.current === scope)
         setError(e instanceof Error ? e.message : 'تعذر حفظ الإجابة');
@@ -227,9 +288,40 @@ export function ClassroomStudentPage() {
     }
   }
 
-  const toggleHandRaise = () => {
-    setHandRaised((prev) => !prev);
-  };
+  async function toggleHandRaise() {
+    if (!sessionId || handBusy || joinedSessionId !== sessionId) return;
+    setHandBusy(true);
+    setError('');
+    try {
+      const csrf = await getCsrfToken();
+      if (handRaised) {
+        await classroomClient.lowerHand(sessionId, csrf);
+        setHandRaised(false);
+      } else {
+        await classroomClient.raiseHand(sessionId, csrf);
+        setHandRaised(true);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذر تحديث حالة رفع اليد');
+    } finally {
+      setHandBusy(false);
+    }
+  }
+
+  async function voteLivePoll(optionIndex: number) {
+    if (!sessionId || !activePoll || activePoll.status !== 'active' || pollBusy) return;
+    setPollBusy(true);
+    setError('');
+    try {
+      const csrf = await getCsrfToken();
+      const out = await classroomClient.votePoll(sessionId, activePoll.id, optionIndex, csrf);
+      setActivePoll(out.poll);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذر تسجيل صوتك');
+    } finally {
+      setPollBusy(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -256,7 +348,10 @@ export function ClassroomStudentPage() {
   }
 
   return (
-    <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-slate-50 px-3 py-5 sm:px-6 dark:bg-slate-950 transition-colors">
+    <main
+      dir="rtl"
+      className="min-h-[calc(100vh-5rem)] bg-slate-50 px-3 py-5 sm:px-6 dark:bg-slate-950 transition-colors"
+    >
       <div className="mx-auto max-w-3xl space-y-4">
         {/* Student Classroom Header */}
         <header className="rounded-3xl border border-slate-200 bg-slate-950 p-5 text-white shadow-xl dark:border-slate-800">
@@ -272,11 +367,11 @@ export function ClassroomStudentPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Hand raise button */}
               <button
                 type="button"
-                onClick={toggleHandRaise}
-                className={`inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-black transition ${
+                disabled={handBusy || visibleState?.status !== 'live'}
+                onClick={() => void toggleHandRaise()}
+                className={`inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-black transition disabled:opacity-50 ${
                   handRaised
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300'
                     : 'bg-white/10 text-white hover:bg-white/20'
@@ -286,7 +381,6 @@ export function ClassroomStudentPage() {
                 {handRaised ? 'يدك مرفوعة ✋' : 'طلب المشاركة'}
               </button>
 
-              {/* Real-time Connection Indicator */}
               <div
                 className={`inline-flex items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-black ${
                   connected
@@ -300,7 +394,6 @@ export function ClassroomStudentPage() {
             </div>
           </div>
 
-          {/* Challenge Timer Banner */}
           {visibleState?.challenge?.competitionEnabled && (
             <div
               data-testid="student-challenge-timer"
@@ -317,6 +410,47 @@ export function ClassroomStudentPage() {
             </div>
           )}
         </header>
+
+        {/* Live Poll Banner when teacher launches an ad-hoc poll */}
+        {activePoll && activePoll.status === 'active' && visibleState?.status === 'live' && (
+          <section
+            data-testid="student-live-poll"
+            className="rounded-3xl border border-amber-300 bg-amber-50 p-5 shadow-sm dark:border-amber-800 dark:bg-amber-950/30"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-amber-800 dark:text-amber-300">
+                تصويت سريع مباشر من المعلم
+              </span>
+              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                الأصوات: {activePoll.totalVotes || 0}
+              </span>
+            </div>
+            <h2 className="mt-2 text-base font-black text-slate-900 dark:text-white">
+              {activePoll.prompt}
+            </h2>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {activePoll.options.map((opt, idx) => {
+                const isVoted = activePoll.myVote === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={pollBusy}
+                    aria-pressed={isVoted}
+                    onClick={() => void voteLivePoll(idx)}
+                    className={`rounded-2xl border-2 px-4 py-3 text-right text-xs font-black transition ${
+                      isVoted
+                        ? 'border-amber-600 bg-amber-100 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100'
+                        : 'border-amber-200 bg-white text-slate-800 hover:border-amber-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Tab Switcher */}
         <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -361,7 +495,10 @@ export function ClassroomStudentPage() {
         </div>
 
         {error ? (
-          <div role="alert" className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+          <div
+            role="alert"
+            className="rounded-2xl bg-rose-50 p-4 font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
+          >
             {error}
             <button
               type="button"
@@ -393,15 +530,30 @@ export function ClassroomStudentPage() {
           </section>
         )}
 
-        {/* Tab Content: Step Solver */}
+        {/* Tab Content: Step Solver (only unlocked once teacher reveals solution) */}
         {activeTab === 'step_solver' && (
           <section className="space-y-4">
-            <StepSolutionPlayer
-              questionText={
-                visibleState?.questions[0]?.text ||
-                'شرح وحل تفاعلي للأسئلة بالسبورة الذكية:'
-              }
-            />
+            {activeQuestion?.revealed ? (
+              <StepSolutionPlayer
+                questionText={activeQuestion.text || 'شرح وحل السؤال:'}
+                explanation={activeQuestion.explanation || undefined}
+                steps={
+                  activeQuestion.explanation
+                    ? undefined
+                    : [
+                        {
+                          stepNumber: 1,
+                          title: 'الإجابة المعتمدة',
+                          explanation: 'تم كشف الإجابة الصحيحة لهذا السؤال من قبل المعلم.',
+                        },
+                      ]
+                }
+              />
+            ) : (
+              <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                سيظهر شرح الحل خطوة بخطوة فور كشف المعلم للإجابة المعتمدة للسؤال الحالي.
+              </div>
+            )}
           </section>
         )}
 
@@ -444,7 +596,6 @@ export function ClassroomStudentPage() {
                       {q.text || 'سؤال بصري'}
                     </h2>
 
-                    {/* Touch-first Answer Options */}
                     <div className="mt-6 grid gap-3">
                       {q.options.map((o) => {
                         const isSelected = q.selectedOptionIndex === o.index;
@@ -490,7 +641,6 @@ export function ClassroomStudentPage() {
                       })}
                     </div>
 
-                    {/* Explanation after reveal */}
                     {q.revealed ? (
                       <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
                         <div className="font-black text-xs text-emerald-800 dark:text-emerald-300 mb-1">

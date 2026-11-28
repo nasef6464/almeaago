@@ -49,11 +49,13 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const copyPin = () => {
+  const copyPin = async () => {
     if (!pin) return;
-    navigator.clipboard.writeText(pin);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard?.writeText(pin);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
   };
 
   const statusInfo = session?.status ? statusBadge[session.status] : statusBadge.draft;
@@ -117,6 +119,15 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
                 <div className="text-right">
                   <div className="text-[10px] font-bold text-cyan-200">رمز الحصة مفعّل</div>
                 </div>
+                <button
+                  type="button"
+                  title="نسخ رمز الدخول"
+                  aria-label="نسخ رمز الدخول"
+                  onClick={() => void copyPin()}
+                  className="rounded-lg p-1 text-cyan-300 hover:bg-cyan-400/20"
+                >
+                  {copied ? <CheckCircle2 size={15} /> : <Copy size={15} />}
+                </button>
               </div>
             )}
 

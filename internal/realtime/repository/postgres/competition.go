@@ -197,6 +197,7 @@ func (r *Repository) Competition(
 	rows, err := r.db.Query(ctx, `
 		SELECT
 			r.student_id::text,
+			COALESCE(u.name,''),
 			count(*)::int AS answered,
 			count(*) FILTER(WHERE r.is_correct)::int AS correct,
 			max(r.submitted_at) AS last_submitted_at
@@ -204,9 +205,11 @@ func (r *Repository) Competition(
 		JOIN classroom_questions q
 		  ON q.session_id=r.session_id
 		 AND q.ordinal=r.question_ordinal
+		LEFT JOIN users u
+		  ON u.id=r.student_id
 		WHERE r.session_id=$1::uuid
 		  AND q.batch_id=$2::uuid
-		GROUP BY r.student_id
+		GROUP BY r.student_id,u.name
 		ORDER BY
 			count(*) FILTER(WHERE r.is_correct) DESC,
 			count(*) DESC,
@@ -223,6 +226,7 @@ func (r *Repository) Competition(
 		var item realtime.CompetitionStanding
 		if err = rows.Scan(
 			&item.StudentID,
+			&item.StudentName,
 			&item.Answered,
 			&item.Correct,
 			&item.LastSubmittedAt,

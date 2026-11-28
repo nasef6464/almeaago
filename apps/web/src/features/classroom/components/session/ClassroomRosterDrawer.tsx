@@ -62,7 +62,13 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs" dir="rtl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="حضور وغياب الطلاب اللحظي"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs"
+      dir="rtl"
+    >
       <div className="flex h-full w-full max-w-lg flex-col border-r border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800">
@@ -81,6 +87,7 @@ export const ClassroomRosterDrawer: React.FC<ClassroomRosterDrawerProps> = ({
           </div>
           <button
             type="button"
+            aria-label="إغلاق"
             onClick={onClose}
             className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >

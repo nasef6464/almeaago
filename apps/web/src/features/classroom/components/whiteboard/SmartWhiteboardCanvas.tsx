@@ -28,6 +28,7 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const [elements, setElements] = useState<WhiteboardElement[]>(initialElements);
   const [history, setHistory] = useState<WhiteboardElement[][]>([initialElements]);
@@ -44,21 +45,27 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
   const [currentElement, setCurrentElement] = useState<WhiteboardElement | null>(null);
 
   const [formulaModalOpen, setFormulaModalOpen] = useState(false);
-  const [mathFormulas, setMathFormulas] = useState<
-    Array<{ id: string; latex: string; x: number; y: number }>
-  >([]);
+  const [pendingTextPos, setPendingTextPos] = useState<WhiteboardPoint | null>(null);
+  const [pendingTextValue, setPendingTextValue] = useState('');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const lastExternalSigRef = useRef<string>('');
 
-  // Update from external props if provided
+  // Sync external initialElements / initialTheme updates (including after first stroke)
   useEffect(() => {
-    if (initialElements.length > 0 && elements.length === 0) {
-      setElements(initialElements);
-    }
-  }, [initialElements]);
+    const incomingSig = JSON.stringify({ elements: initialElements, theme: initialTheme });
+    if (incomingSig === lastExternalSigRef.current) return;
+    lastExternalSigRef.current = incomingSig;
+    setElements(initialElements);
+    setTheme(initialTheme);
+    setHistory([initialElements]);
+    setHistoryIndex(0);
+  }, [initialElements, initialTheme]);
 
   // Synchronize state outwards
   const notifyChange = useCallback(
     (newElements: WhiteboardElement[], currentTheme: WhiteboardTheme) => {
-      if (onSyncState) {
+      lastExternalSigRef.current = JSON.stringify({ elements: newElements, theme: currentTheme });
+      if (onSyncState && isBroadcast) {
         onSyncState(newElements, currentTheme);
       }
       try {
@@ -68,16 +75,17 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
         );
       } catch {}
     },
-    [onSyncState, sessionId]
+    [onSyncState, isBroadcast, sessionId]
   );
 
-  // Resize canvas to fill container
+  // Resize canvas to fill drawing stage
   useEffect(() => {
     const handleResize = () => {
       const canvas = canvasRef.current;
-      const container = containerRef.current;
-      if (!canvas || !container) return;
-      const rect = container.getBoundingClientRect();
+      const stage = stageRef.current || containerRef.current;
+      if (!canvas || !stage) return;
+      const rect = stage.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = window.devicePixelRatio || 1;
       canvas.width = rect.width * dpr;
       canvas.height = rect.height * dpr;
@@ -233,14 +241,20 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
 
     // Freehand Pen / Highlighter / Eraser
     if ((el.tool === 'pen' || el.tool === 'highlighter' || el.tool === 'eraser') && el.points && el.points.length > 0) {
-      ctx.beginPath();
-      ctx.moveTo(el.points[0].x, el.points[0].y);
-      for (let i = 1; i < el.points.length; i++) {
-        const xc = (el.points[i - 1].x + el.points[i].x) / 2;
-        const yc = (el.points[i - 1].y + el.points[i].y) / 2;
-        ctx.quadraticCurveTo(el.points[i - 1].x, el.points[i - 1].y, xc, yc);
+      if (el.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(el.points[0].x, el.points[0].y, Math.max(1, ctx.lineWidth / 2), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(el.points[0].x, el.points[0].y);
+        for (let i = 1; i < el.points.length; i++) {
+          const xc = (el.points[i - 1].x + el.points[i].x) / 2;
+          const yc = (el.points[i - 1].y + el.points[i].y) / 2;
+          ctx.quadraticCurveTo(el.points[i - 1].x, el.points[i - 1].y, xc, yc);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
     }
 
     // Straight Line
@@ -356,6 +370,14 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
       }
     }
 
+    // Text Element
+    if (el.tool === 'text' && el.text && el.startX !== undefined && el.startY !== undefined) {
+      const fontSize = Math.max(16, el.strokeWidth * 4);
+      ctx.font = `700 ${fontSize}px Cairo, Tajawal, sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(el.text, el.startX, el.startY);
+    }
+
     ctx.restore();
   };
 
@@ -381,26 +403,15 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
   const handlePointerDown = (e: React.MouseEvent | React.TouchEvent) => {
     if (isReadOnly) return;
     const pt = getCanvasCoordinates(e);
-    setIsDrawing(true);
 
     if (currentTool === 'text') {
-      const text = window.prompt('اكتب الملاحظة النصية:');
-      if (text && text.trim()) {
-        const textElement: WhiteboardElement = {
-          id: `el-${Date.now()}`,
-          tool: 'text',
-          color: currentColor,
-          strokeWidth,
-          startX: pt.x,
-          startY: pt.y,
-          text: text.trim(),
-        };
-        const nextElements = [...elements, textElement];
-        updateHistory(nextElements);
-      }
+      setPendingTextPos(pt);
+      setPendingTextValue('');
       setIsDrawing(false);
       return;
     }
+
+    setIsDrawing(true);
 
     if (currentTool === 'pen' || currentTool === 'highlighter' || currentTool === 'eraser') {
       setCurrentElement({
@@ -494,10 +505,33 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
   };
 
   const handleClear = () => {
-    if (window.confirm('هل أنت متأكد من مسح جميع عناصر السبورة الذكية؟')) {
-      updateHistory([]);
-      setMathFormulas([]);
+    setConfirmClearOpen(true);
+  };
+
+  const confirmClear = () => {
+    updateHistory([]);
+    setConfirmClearOpen(false);
+  };
+
+  const handleCommitText = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingTextPos || !pendingTextValue.trim()) {
+      setPendingTextPos(null);
+      setPendingTextValue('');
+      return;
     }
+    const textElement: WhiteboardElement = {
+      id: `el-${Date.now()}`,
+      tool: 'text',
+      color: currentColor,
+      strokeWidth,
+      startX: pendingTextPos.x,
+      startY: pendingTextPos.y,
+      text: pendingTextValue.trim(),
+    };
+    updateHistory([...elements, textElement]);
+    setPendingTextPos(null);
+    setPendingTextValue('');
   };
 
   const handleExportPng = () => {
@@ -511,9 +545,16 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
   };
 
   const handleInsertFormula = (latex: string) => {
-    const id = `formula-${Date.now()}`;
-    const newFormulas = [...mathFormulas, { id, latex, x: 80, y: 120 }];
-    setMathFormulas(newFormulas);
+    const formulaElement: WhiteboardElement = {
+      id: `formula-${Date.now()}`,
+      tool: 'formula',
+      color: currentColor,
+      strokeWidth,
+      startX: 40 + (elements.filter((el) => el.tool === 'formula').length % 4) * 28,
+      startY: 40 + (elements.filter((el) => el.tool === 'formula').length % 4) * 28,
+      formula: latex,
+    };
+    updateHistory([...elements, formulaElement]);
   };
 
   const handleToggleFullscreen = () => {
@@ -525,6 +566,8 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
     }
   };
 
+  const formulaElements = elements.filter((el) => el.tool === 'formula' && el.formula);
+
   return (
     <div
       ref={containerRef}
@@ -532,9 +575,9 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
         theme === 'dark_chalkboard' ? 'bg-slate-950 text-white' : 'bg-white text-slate-900'
       }`}
     >
-      {/* Top Floating Toolbar (Only for Teacher / Non-readonly) */}
+      {/* Top Toolbar (in flow so it never covers canvas strokes on 390px mobile) */}
       {!isReadOnly && (
-        <div className="absolute top-3 left-3 right-3 z-30">
+        <div className="shrink-0 border-b border-slate-200/80 p-3 z-30 dark:border-slate-800">
           <WhiteboardToolbar
             currentTool={currentTool}
             onSelectTool={setCurrentTool}
@@ -562,51 +605,113 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
         </div>
       )}
 
-      {/* Main Drawing Canvas */}
-      <canvas
-        ref={canvasRef}
-        onMouseDown={handlePointerDown}
-        onMouseMove={handlePointerMove}
-        onMouseUp={handlePointerUp}
-        onMouseLeave={handlePointerUp}
-        onTouchStart={handlePointerDown}
-        onTouchMove={handlePointerMove}
-        onTouchEnd={handlePointerUp}
-        className={`h-full w-full touch-none select-none ${isReadOnly ? 'cursor-default' : 'cursor-crosshair'}`}
-      />
-
-      {/* Embedded KaTeX Mathematical Formulas Overlay */}
-      {mathFormulas.map((item) => {
-        let html = '';
-        try {
-          html = katex.renderToString(item.latex, { displayMode: true });
-        } catch {
-          html = item.latex;
-        }
-
-        return (
-          <div
-            key={item.id}
-            style={{ left: `${item.x}px`, top: `${item.y}px` }}
-            className="absolute z-20 flex cursor-move items-center gap-2 rounded-2xl border border-indigo-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:border-indigo-900 dark:bg-slate-900/95"
-          >
-            <div
-              dir="ltr"
-              className="text-xl text-slate-900 dark:text-slate-100"
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-            {!isReadOnly && (
-              <button
-                type="button"
-                onClick={() => setMathFormulas((prev) => prev.filter((f) => f.id !== item.id))}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800"
-              >
-                ✕
-              </button>
-            )}
+      {/* Non-blocking Clear Confirmation Banner */}
+      {confirmClearOpen && !isReadOnly && (
+        <div dir="rtl" className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs font-black text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+          <span>هل أنت متأكد من مسح جميع عناصر السبورة الذكية؟</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={confirmClear}
+              className="rounded-lg bg-rose-600 px-3 py-1 text-white hover:bg-rose-700"
+            >
+              نعم، مسح السبورة
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClearOpen(false)}
+              className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-rose-800 hover:bg-rose-100"
+            >
+              إلغاء
+            </button>
           </div>
-        );
-      })}
+        </div>
+      )}
+
+      {/* Drawing Stage */}
+      <div ref={stageRef} className="relative flex-1 min-h-[420px] w-full">
+        <canvas
+          ref={canvasRef}
+          onMouseDown={handlePointerDown}
+          onMouseMove={handlePointerMove}
+          onMouseUp={handlePointerUp}
+          onMouseLeave={handlePointerUp}
+          onTouchStart={handlePointerDown}
+          onTouchMove={handlePointerMove}
+          onTouchEnd={handlePointerUp}
+          className={`h-full w-full touch-none select-none ${isReadOnly ? 'cursor-default' : 'cursor-crosshair'}`}
+        />
+
+        {/* Non-blocking Text Input Popover */}
+        {pendingTextPos && !isReadOnly && (
+          <form
+            onSubmit={handleCommitText}
+            dir="rtl"
+            className="absolute inset-x-4 top-4 z-30 mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-2xl border border-indigo-200 bg-white p-3 shadow-xl dark:border-indigo-800 dark:bg-slate-900"
+          >
+            <input
+              type="text"
+              autoFocus
+              aria-label="إدخال نص على السبورة"
+              value={pendingTextValue}
+              onChange={(e) => setPendingTextValue(e.target.value)}
+              placeholder="اكتب الملاحظة النصية…"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-black text-white hover:bg-indigo-700"
+            >
+              إضافة
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingTextPos(null);
+                setPendingTextValue('');
+              }}
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+            >
+              إلغاء
+            </button>
+          </form>
+        )}
+
+        {/* Embedded KaTeX Mathematical Formulas Overlay (synced via elements[]) */}
+        {formulaElements.map((item) => {
+          const latex = item.formula || '';
+          let html = '';
+          try {
+            html = katex.renderToString(latex, { displayMode: true });
+          } catch {
+            html = latex;
+          }
+
+          return (
+            <div
+              key={item.id}
+              style={{ left: `${item.startX ?? 40}px`, top: `${item.startY ?? 40}px` }}
+              className="absolute z-20 flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-2xl border border-indigo-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:border-indigo-900 dark:bg-slate-900/95"
+            >
+              <div
+                dir="ltr"
+                className="overflow-x-auto text-xl text-slate-900 dark:text-slate-100"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  aria-label="حذف المعادلة"
+                  onClick={() => updateHistory(elements.filter((f) => f.id !== item.id))}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
       {/* KaTeX Insert Modal */}
       <MathFormulaModal
