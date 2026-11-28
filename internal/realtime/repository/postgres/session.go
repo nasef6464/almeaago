@@ -58,9 +58,9 @@ func (r *Repository) CreateSession(
 	for ordinal, ref := range record.Questions {
 		if _, err = tx.Exec(ctx, `
 			INSERT INTO classroom_questions(
-				session_id,ordinal,batch_id,question_id,question_version
-			) VALUES($1::uuid,$2,$3::uuid,$4::uuid,$5)
-		`, sessionID, ordinal, batchID, ref.ID, ref.Version); err != nil {
+				session_id,ordinal,batch_id,question_id,question_version,challenge_duration_seconds
+			) VALUES($1::uuid,$2,$3::uuid,$4::uuid,$5,$6)
+		`, sessionID, ordinal, batchID, ref.ID, ref.Version, ref.ChallengeDurationSeconds); err != nil {
 			return realtime.Session{}, mapError(err)
 		}
 	}
@@ -232,7 +232,8 @@ func (r *Repository) SessionQuestions(
 	sessionID string,
 ) ([]realtime.PinnedQuestion, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT ordinal,batch_id::text,question_id::text,question_version,published_at,revealed_at
+		SELECT ordinal,batch_id::text,question_id::text,question_version,published_at,revealed_at,
+		       challenge_duration_seconds,published_at + challenge_duration_seconds * interval '1 second'
 		FROM classroom_questions
 		WHERE session_id=$1::uuid
 		ORDER BY ordinal
@@ -252,6 +253,8 @@ func (r *Repository) SessionQuestions(
 			&item.QuestionVersion,
 			&item.PublishedAt,
 			&item.RevealedAt,
+			&item.ChallengeDurationSeconds,
+			&item.ChallengeEndsAt,
 		); err != nil {
 			return nil, err
 		}
@@ -267,7 +270,8 @@ func (r *Repository) QuestionByOrdinal(
 ) (realtime.PinnedQuestion, error) {
 	var out realtime.PinnedQuestion
 	err := r.db.QueryRow(ctx, `
-		SELECT ordinal,batch_id::text,question_id::text,question_version,published_at,revealed_at
+		SELECT ordinal,batch_id::text,question_id::text,question_version,published_at,revealed_at,
+		       challenge_duration_seconds,published_at + challenge_duration_seconds * interval '1 second'
 		FROM classroom_questions
 		WHERE session_id=$1::uuid AND ordinal=$2
 	`, sessionID, ordinal).Scan(
@@ -277,6 +281,8 @@ func (r *Repository) QuestionByOrdinal(
 		&out.QuestionVersion,
 		&out.PublishedAt,
 		&out.RevealedAt,
+		&out.ChallengeDurationSeconds,
+		&out.ChallengeEndsAt,
 	)
 	return out, mapError(err)
 }
@@ -383,7 +389,8 @@ func (r *Repository) GetBatch(
 		return realtime.Batch{}, mapError(err)
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT ordinal,batch_id::text,question_id::text,question_version,published_at,revealed_at
+		SELECT ordinal,batch_id::text,question_id::text,question_version,published_at,revealed_at,
+		       challenge_duration_seconds,published_at + challenge_duration_seconds * interval '1 second'
 		FROM classroom_questions
 		WHERE session_id=$1::uuid AND batch_id=$2::uuid
 		ORDER BY ordinal
@@ -401,6 +408,8 @@ func (r *Repository) GetBatch(
 			&item.QuestionVersion,
 			&item.PublishedAt,
 			&item.RevealedAt,
+			&item.ChallengeDurationSeconds,
+			&item.ChallengeEndsAt,
 		); err != nil {
 			return realtime.Batch{}, err
 		}

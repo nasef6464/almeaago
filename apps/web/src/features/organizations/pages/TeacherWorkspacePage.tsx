@@ -952,7 +952,7 @@ export function TeacherWorkspacePage() {
                 if (!selectedSchool || !assignment?.subjectId) return;
                 openScheduler(assignment.classId, {
                   schoolId: selectedSchool.schoolId, assignmentId: assignment.assignmentId,
-                  questionIds: [...questionIds], challengeCount: challengeIds.length,
+                  questionIds: [...questionIds], challengeQuestionIds: challengeIds.filter(id => questionIds.includes(id)),
                 });
               }}
             />

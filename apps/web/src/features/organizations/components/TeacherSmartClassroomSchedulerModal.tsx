@@ -12,7 +12,7 @@ export interface PreparedClassroomLaunch {
   schoolId: string;
   assignmentId: string;
   questionIds: string[];
-  challengeCount: number;
+  challengeQuestionIds: string[];
 }
 
 interface TeacherSmartClassroomSchedulerModalProps {
@@ -113,6 +113,9 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
           schoolId: prepared.schoolId, classId: preparedAssignment.classId, subjectId: preparedAssignment.subjectId,
           questionIds: prepared.questionIds, day: selectedDay, period: Number(selectedPeriod) || null,
           publishedMode: 'batch',
+          ...(prepared.challengeQuestionIds.length ? {
+            challengeQuestionIds: prepared.challengeQuestionIds, challengeDurationSeconds: challengeTimerSeconds,
+          } : {}),
         }, csrf);
         session = { id: result.session.id, revision: result.session.revision, pin: result.pin };
         setPreparedSession(session);
@@ -326,7 +329,14 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
 
           {prepared ? <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
             <p className="font-bold">أسئلة الحزمة بالترتيب المحفوظ ({prepared.questionIds.length})</p>
-            {prepared.challengeCount > 0 ? <p className="mt-1">الأسئلة المعلّمة كتحدٍ ستظهر ضمن الحزمة في وضع العرض الجماعي.</p> : null}
+            {prepared.challengeQuestionIds.length > 0 ? <label className="mt-2 flex flex-wrap items-center gap-2">
+              مدة تحدي السؤال
+              <select aria-label="مدة تحدي السؤال" value={challengeTimerSeconds} onChange={event => setChallengeTimerSeconds(Number(event.target.value))}
+                disabled={isSubmitting || Boolean(preparedSession)} className="rounded-lg border bg-white px-2 py-1">
+                {[30, 60, 90, 120].map(seconds => <option key={seconds} value={seconds}>{seconds} ثانية</option>)}
+              </select>
+              <span className="basis-full">المؤقت يبدأ عند نشر السؤال، ويخص الأسئلة المعلّمة كتحدٍ.</span>
+            </label> : null}
           </div> : <>
           {/* Session Mode Selector */}
           <div>

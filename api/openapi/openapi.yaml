@@ -1861,6 +1861,36 @@ paths:
         CSRF-protected creation using 1-30 approved canonical questions. Exact question versions
         are pinned durably. A six-digit join PIN is returned once, stored only as an HMAC hash,
         and expires after 30 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolId, classId, subjectId, questionIds]
+              properties:
+                schoolId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                questionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items: { type: string, format: uuid }
+                challengeQuestionIds:
+                  description: Subset of questionIds that receive a timer on first publication.
+                  type: array
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                challengeDurationSeconds:
+                  description: Omit when no challenge questions are selected. Defaults to 60 for selected questions.
+                  type: integer
+                  minimum: 10
+                  maximum: 600
+                day: { type: string, format: date }
+                period: { type: integer, nullable: true }
+                publishedMode: { type: string, enum: [single, batch] }
       responses:
         "201": { description: Draft classroom session plus one-time PIN }
         "400": { description: Invalid scope/questions/mode }
@@ -1919,7 +1949,8 @@ paths:
       operationId: classroomStudentState
       description: >
         Self-scoped student resume snapshot containing only the currently published question/batch,
-        the student's latest selected option, and answer/explanation only after reveal.
+        the student's latest selected option, and answer/explanation only after reveal. The snapshot
+        includes serverNow and a challengeEndsAt deadline on each timed question.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1931,7 +1962,8 @@ paths:
       operationId: classroomAnswer
       description: >
         CSRF-protected latest-answer upsert for a joined student. Revisions are allowed only while
-        the published question/batch remains open; correctness is calculated from the pinned
+        the published question/batch remains open and the question timer, if any, has not expired.
+        Correctness is calculated from the pinned
         Question Bank version on the server.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }

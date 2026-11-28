@@ -167,13 +167,15 @@ func (h *Handler) teacherSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 type createSessionPayload struct {
-	SchoolID      string
-	ClassID       string
-	SubjectID     string
-	QuestionIDs   []string
-	Day           string
-	Period        *int
-	PublishedMode realtime.PublishedMode
+	SchoolID                 string
+	ClassID                  string
+	SubjectID                string
+	QuestionIDs              []string
+	ChallengeQuestionIDs     []string
+	ChallengeDurationSeconds *int
+	Day                      string
+	Period                   *int
+	PublishedMode            realtime.PublishedMode
 }
 
 func (h *Handler) createSession(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +190,7 @@ func (h *Handler) createSession(w http.ResponseWriter, r *http.Request) {
 	out, err := h.service.Create(r.Context(), authenticated.User, realtimeapp.CreateInput{
 		SchoolID: payload.SchoolID, ClassID: payload.ClassID, SubjectID: payload.SubjectID,
 		QuestionIDs: payload.QuestionIDs, Day: payload.Day, Period: payload.Period,
+		ChallengeQuestionIDs: payload.ChallengeQuestionIDs, ChallengeDurationSeconds: payload.ChallengeDurationSeconds,
 		PublishedMode: payload.PublishedMode,
 	})
 	if err != nil {
@@ -700,6 +703,7 @@ func presentPinned(item realtime.PinnedQuestion) map[string]any {
 	return map[string]any{
 		"ordinal": item.Ordinal, "batchId": item.BatchID, "questionId": item.QuestionID,
 		"questionVersion": item.QuestionVersion, "publishedAt": item.PublishedAt, "revealedAt": item.RevealedAt,
+		"challengeDurationSeconds": item.ChallengeDurationSeconds,
 	}
 }
 
@@ -744,6 +748,7 @@ func presentStudentState(item realtime.StudentState) map[string]any {
 			"optionsEmbeddedInImage": item.OptionsEmbeddedInImage,
 			"options":                options, "difficulty": item.Difficulty, "revealed": item.Revealed,
 			"selectedOptionIndex": item.SelectedOptionIndex,
+			"challengeEndsAt":     item.ChallengeEndsAt,
 		}
 		if item.Revealed {
 			row["correctOptionIndex"] = item.CorrectOptionIndex
@@ -755,6 +760,7 @@ func presentStudentState(item realtime.StudentState) map[string]any {
 		"sessionId": item.SessionID, "status": item.Status, "publishedMode": item.PublishedMode,
 		"activeBatchId": item.ActiveBatchID, "activeQuestionOrdinal": item.ActiveQuestionOrdinal,
 		"questions": questions, "challenge": presentOptionalCompetitionState(item.Challenge),
+		"serverNow": item.ServerNow,
 	}
 }
 
@@ -773,6 +779,7 @@ func presentPresentation(item realtime.Presentation) map[string]any {
 			"optionsEmbeddedInImage": row.OptionsEmbeddedInImage, "options": options,
 			"difficulty": row.Difficulty, "revealed": row.Revealed,
 			"selectedOptionIndex": row.SelectedOptionIndex,
+			"challengeEndsAt":     row.ChallengeEndsAt,
 		}
 		if row.Revealed {
 			questionRow["correctOptionIndex"] = row.CorrectOptionIndex

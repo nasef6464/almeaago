@@ -185,8 +185,23 @@ export function ClassroomStudentPage() {
       (visibleState.challenge.expired || challengeRemaining <= 0)
   );
 
+  const serverClock = useMemo(() => ({
+    now: Date.parse(visibleState?.serverNow ?? ''),
+    sampledAt: performance.now(),
+  }), [visibleState?.serverNow]);
+  const questionChallengeRemaining = (end?: string | null) => {
+    const endsAt = Date.parse(end ?? '');
+    if (!Number.isFinite(endsAt)) return null;
+    const now = Number.isFinite(serverClock.now)
+      ? serverClock.now + (performance.now() - serverClock.sampledAt)
+      : Date.now();
+    return Math.max(0, Math.ceil((endsAt - now) / 1000));
+  };
+
   async function answer(ordinal: number, index: number) {
     if (!sessionId || challengeClosed || joinedSessionId !== sessionId || !visibleState) return;
+    const question = visibleState.questions.find(item => item.ordinal === ordinal);
+    if (!question || questionChallengeRemaining(question.challengeEndsAt) === 0) return;
     const scope = sessionId;
     setAction(`${ordinal}:${index}`);
     setError('');
@@ -405,13 +420,19 @@ export function ClassroomStudentPage() {
               </section>
             ) : visibleState?.questions && visibleState.questions.length > 0 ? (
               <div className="space-y-4">
-                {visibleState.questions.map((q) => (
+                {visibleState.questions.map((q) => {
+                  const remaining = questionChallengeRemaining(q.challengeEndsAt);
+                  return (
                   <section
                     key={q.ordinal}
                     className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div className="flex items-center justify-between text-xs font-black text-indigo-600 dark:text-indigo-400">
                       <span>السؤال #{q.ordinal + 1}</span>
+                      {remaining !== null && !q.revealed && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900"
+                        data-testid={`question-challenge-${q.ordinal}`}>
+                        {remaining > 0 ? `تحدي · ${remaining} ثانية` : 'انتهى وقت تحدي السؤال'}
+                      </span>}
                       {q.revealed && (
                         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                           تم كشف الحل من المعلم
@@ -436,7 +457,7 @@ export function ClassroomStudentPage() {
                             type="button"
                             aria-pressed={isSelected}
                             data-testid={`classroom-answer-${q.ordinal}-${o.index}`}
-                            disabled={q.revealed || challengeClosed || action !== ''}
+                            disabled={q.revealed || challengeClosed || remaining === 0 || action !== ''}
                             onClick={() => void answer(q.ordinal, o.index)}
                             className={`flex items-center justify-between rounded-2xl border-2 p-4 text-right font-black transition disabled:cursor-default ${
                               isCorrect
@@ -483,13 +504,14 @@ export function ClassroomStudentPage() {
                       </div>
                     ) : (
                       <p className="mt-4 text-[11px] font-bold text-slate-400">
-                        {challengeClosed
+                        {challengeClosed || remaining === 0
                           ? 'انتهى وقت التحدي.'
                           : 'يمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل.'}
                       </p>
                     )}
                   </section>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <section className="rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
