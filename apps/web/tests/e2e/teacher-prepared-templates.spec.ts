@@ -239,6 +239,7 @@ test('prepared launch pins the saved question order and retries the same session
     expect(route.request().headers()['x-csrf-token']).toBe('csrf-teacher');
     expect(route.request().postDataJSON()).toMatchObject({
       schoolId:'school-a', classId:'class-a', subjectId:'math-a', questionIds, publishedMode:'batch',
+      challengeQuestionIds:[questionIds[0]], challengeDurationSeconds:30,
     });
     return json(route, {session:{id:'prepared-session',revision:7},pin:'123456'}, 201);
   });
@@ -252,6 +253,7 @@ test('prepared launch pins the saved question order and retries the same session
   await page.getByRole('button',{name:'تحديد الأسئلة'}).click();
   await page.getByRole('button',{name:/إطلاق الحزمة للفصل/}).click();
   await expect(page.getByText('أسئلة الحزمة بالترتيب المحفوظ', {exact:false})).toBeVisible();
+  await page.getByLabel('مدة تحدي السؤال').selectOption('30');
   await page.getByRole('button',{name:/إطلاق الحصة الذكية الآن/}).click();
   await expect(page.getByRole('alert')).toContainText('تم إنشاء الحصة');
   await page.getByRole('button',{name:'إعادة محاولة بدء الحصة'}).click();

@@ -101,13 +101,15 @@ func NewService(
 }
 
 type CreateInput struct {
-	SchoolID      string
-	ClassID       string
-	SubjectID     string
-	QuestionIDs   []string
-	Day           string
-	Period        *int
-	PublishedMode realtime.PublishedMode
+	SchoolID                 string
+	ClassID                  string
+	SubjectID                string
+	QuestionIDs              []string
+	ChallengeQuestionIDs     []string
+	ChallengeDurationSeconds *int
+	Day                      string
+	Period                   *int
+	PublishedMode            realtime.PublishedMode
 }
 
 type CreateResult struct {
@@ -298,9 +300,36 @@ func (s *Service) Create(
 	if err != nil {
 		return CreateResult{}, err
 	}
+	if len(input.ChallengeQuestionIDs) > len(rows) ||
+		(len(input.ChallengeQuestionIDs) == 0 && input.ChallengeDurationSeconds != nil) {
+		return CreateResult{}, ErrInvalidInput
+	}
+	duration := 60
+	if input.ChallengeDurationSeconds != nil {
+		duration = *input.ChallengeDurationSeconds
+	}
+	if duration < 10 || duration > 600 {
+		return CreateResult{}, ErrInvalidInput
+	}
+	challenges := make(map[string]bool, len(input.ChallengeQuestionIDs))
+	for _, id := range input.ChallengeQuestionIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || challenges[id] {
+			return CreateResult{}, ErrInvalidInput
+		}
+		challenges[id] = true
+	}
 	refs := make([]realtime.QuestionRef, 0, len(rows))
 	for _, row := range rows {
-		refs = append(refs, realtime.QuestionRef{ID: row.ID, Version: row.Version})
+		ref := realtime.QuestionRef{ID: row.ID, Version: row.Version}
+		if challenges[row.ID] {
+			ref.ChallengeDurationSeconds = &duration
+			delete(challenges, row.ID)
+		}
+		refs = append(refs, ref)
+	}
+	if len(challenges) != 0 {
+		return CreateResult{}, ErrInvalidInput
 	}
 	pin, err := generatePIN()
 	if err != nil {
@@ -664,6 +693,7 @@ func (s *Service) StudentState(
 		ActiveBatchID:         session.ActiveBatchID,
 		ActiveQuestionOrdinal: session.ActiveQuestionOrdinal,
 		Questions:             []realtime.StudentQuestion{},
+		ServerNow:             s.now().UTC(),
 	}
 	for _, item := range selected {
 		row, ok := byRef[item.QuestionID+":"+itoa(item.QuestionVersion)]
@@ -680,6 +710,7 @@ func (s *Service) StudentState(
 			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage,
 			Difficulty:             row.Difficulty,
 			Revealed:               item.RevealedAt != nil,
+			ChallengeEndsAt:        item.ChallengeEndsAt,
 			Options:                make([]realtime.StudentOption, 0, len(row.Options)),
 		}
 		for _, option := range row.Options {
@@ -793,6 +824,7 @@ func (s *Service) Presentation(
 			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage,
 			Difficulty:             row.Difficulty,
 			Revealed:               item.RevealedAt != nil,
+			ChallengeEndsAt:        item.ChallengeEndsAt,
 			Options:                make([]realtime.StudentOption, 0, len(row.Options)),
 		}
 		for _, option := range row.Options {
