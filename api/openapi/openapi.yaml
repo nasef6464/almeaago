@@ -748,7 +748,8 @@ paths:
       operationId: learningStudyPlanDetail
       description: >
         Student-owned Study Plan detail with generated item references hydrated through
-        bounded owner-domain projections.
+        bounded owner-domain projections. Empty subjectIds, courseIds, offDays and items
+        are returned as arrays.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:

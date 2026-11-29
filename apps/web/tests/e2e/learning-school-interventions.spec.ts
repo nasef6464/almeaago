@@ -241,7 +241,9 @@ test('mobile student sees school intervention linked to generated study plan', a
     items: [],
   };
   const personalPlan = { ...plan, id: 'plan-personal', name: 'خطتي الشخصية' };
-  await page.route('**/api/v1/study-plans/plan-school-1', (route) => json(route, { plan }));
+  await page.route('**/api/v1/study-plans/plan-school-1', (route) =>
+    json(route, { plan: { ...plan, courseIds: null, offDays: null, items: null } }),
+  );
   await page.route('**/api/v1/study-plans/plan-personal', (route) => json(route, { plan: personalPlan }));
   await page.route('**/api/v1/study-plans/?**', (route) =>
     json(route, {
@@ -276,6 +278,7 @@ test('mobile student sees school intervention linked to generated study plan', a
   await page.getByRole('link', { name: 'فتح خطة العلاج' }).click();
   await expect(page).toHaveURL(/\/plan\?planId=plan-school-1$/);
   await expect(page.getByText(plan.name, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('لا توجد مهام في هذا النطاق الزمني.')).toBeVisible();
   await page.reload();
   await expect(page.getByText(plan.name, { exact: true }).first()).toBeVisible();
   for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {

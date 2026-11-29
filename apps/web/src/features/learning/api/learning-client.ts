@@ -458,27 +458,37 @@ export interface StudyPlanWrite{
   status:StudyPlanStatus;
 }
 
+function normalizeStudyPlanResponse({plan}: {plan: StudyPlan}) {
+  return {plan: {
+    ...plan,
+    subjectIds: plan.subjectIds ?? [],
+    courseIds: plan.courseIds ?? [],
+    offDays: plan.offDays ?? [],
+    items: plan.items ?? [],
+  }};
+}
+
 export const studyPlanClient={
   list(pathId:string,status:StudyPlanStatus='active',page=1,limit=20,signal?:AbortSignal){
     const p=new URLSearchParams({pathId,status,page:String(page),limit:String(limit)});
     return request<StudyPlanPage>(`/api/v1/study-plans/?${p.toString()}`,{signal});
   },
   get(id:string,signal?:AbortSignal){
-    return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{signal});
+    return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{signal}).then(normalizeStudyPlanResponse);
   },
   create(input:StudyPlanWrite,csrfToken:string){
     return request<{plan:StudyPlan}>('/api/v1/study-plans/',{
       method:'POST',
       headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
       body:JSON.stringify(input),
-    });
+    }).then(normalizeStudyPlanResponse);
   },
   update(plan:StudyPlan,input:StudyPlanWrite,csrfToken:string){
     return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(plan.id)}`,{
       method:'PATCH',
       headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
       body:JSON.stringify({expectedUpdatedAt:plan.updatedAt,...input}),
-    });
+    }).then(normalizeStudyPlanResponse);
   },
   delete(id:string,csrfToken:string){
     return request<{success:boolean}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{
