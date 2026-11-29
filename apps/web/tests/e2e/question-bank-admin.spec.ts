@@ -151,7 +151,7 @@ test(`authoring answer parity preserves embedded image answer positions for ${ty
   await page.getByLabel('نوع السؤال الجديد').selectOption(type);
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'embedded.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText(`Asset: ${asset.id} · active`)).toBeVisible();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   await page.getByLabel('الاختيارات وقيمها داخل صورة السؤال').check();
   await page.getByLabel('نص الخيار 2').fill('قيمة ب');
   if(type==='mcq')await page.getByLabel('نص الخيار 4').fill('قيمة د');
@@ -171,6 +171,7 @@ test(`authoring answer parity preserves embedded image answer positions for ${ty
 test('admin desktop creates a canonical question with direct media upload and no destructive delete',async({page})=>{
   await auth(page,admin);await mockBase(page);
   let presignCsrf='',completeCsrf='',createCsrf='',uploadPut=false;
+  let verified=true;
   let createBody:any=null;
 
   await page.route('**/api/v1/media/uploads/presign',async r=>{
@@ -180,7 +181,7 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';return r.fulfill({status:200,body:''})});
   await page.route('**/api/v1/media/uploads/asset-new/complete',r=>{
     completeCsrf=r.request().headers()['x-csrf-token']||'';
-    return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-09-27T10:05:00Z'}});
+    return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
   });
   await page.route('**/api/v1/questions/',async r=>{
     createCsrf=r.request().headers()['x-csrf-token']||'';
@@ -210,7 +211,26 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.getByLabel('وصف صورة السؤال').fill('رسم توضيحي للسؤال');
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText(/Asset: asset-new · active/)).toBeVisible();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+
+  verified=false;
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة'});
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'replacement.webp',mimeType:'image/webp',buffer:Buffer.from([4,3,2,1])});
+  await expect(save).toBeDisabled();
+  await page.getByRole('button',{name:'رفع وتحقق'}).click();
+  await expect(page.getByText('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  verified=true;
+  await page.getByRole('button',{name:'رفع وتحقق'}).click();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+  const imagePanel=page.getByTestId('question-image-upload');
+  await expect(imagePanel.getByText('replacement.webp')).toBeVisible();
+  for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    expect(await imagePanel.evaluate(panel => getComputedStyle(panel).direction)).toBe('rtl');
+    expect(await imagePanel.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+    await test.info().attach(`verified-question-image-${width}`, {body:await imagePanel.screenshot(),contentType:'image/png'});
+  }
 
   await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
   await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.')).toBeVisible();
@@ -248,7 +268,7 @@ test('admin uploads media straight to Cloudinary with signed POST form and no se
   await page.getByLabel('كود السؤال الجديد').fill('Q-NEW');
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText(/Asset: asset-cloudinary · active/)).toBeVisible();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   expect(uploadMethod).toBe('POST');
   for(const value of ['name="file"','name="signature"','fake-signature','name="public_id"','questions/v2/Q-NEW/hash','name="context"','sha256=hash'])expect(uploadBody).toContain(value);
   expect(uploadBody).not.toContain('api_secret');
