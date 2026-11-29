@@ -841,7 +841,8 @@ paths:
       operationId: learningStudyPlanDetail
       description: >
         Student-owned Study Plan detail with generated item references hydrated through
-        bounded owner-domain projections.
+        bounded owner-domain projections. Empty subjectIds, courseIds, offDays and items
+        are returned as arrays.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -938,7 +939,8 @@ paths:
       operationId: learningStudentInterventionList
       description: >
         Student-only bounded projection of interventions assigned to the authenticated learner.
-        Defaults to 20 and caps at 50.
+        Defaults to 20 and caps at 50. Each item identifies the assigned plan with studyPlanId
+        and returns skillName when the skill remains available in the intervention's subject.
       parameters:
         - { in: query, name: status, schema: { type: string, enum: [active, completed, cancelled], default: active } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }

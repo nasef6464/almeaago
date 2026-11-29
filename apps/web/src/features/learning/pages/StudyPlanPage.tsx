@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {useEffect,useMemo,useState} from 'react';
-import {Link,Navigate} from 'react-router-dom';
+import {Link,Navigate,useSearchParams} from 'react-router-dom';
 
 import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
@@ -62,15 +62,21 @@ function taskLink(item:StudyPlanItem,plan:StudyPlan){
 
 export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const{user,loading:authLoading,getCsrfToken}=useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedPlanId = searchParams.get('planId') || '';
+  const selection = user ? `${user.id}:${requestedPlanId}` : null;
   const[taxonomy,setTaxonomy]=useState<TaxonomyCore>({paths:[],subjects:[]});
-  const[pathId,setPathId]=useState('');
-  const[statusView,setStatusView]=useState<StudyPlanStatus>('active');
+  const[selectedPathId,setPathId]=useState('');
+  const[selectedStatus,setStatusView]=useState<StudyPlanStatus>('active');
   const[hasPlans,setHasPlans]=useState(false);
   const[current,setCurrent]=useState<StudyPlan|null>(null);
+  const [loadedSelection, setLoadedSelection] = useState<string | null>(null);
   const[draft,setDraft]=useState<StudyPlanWrite>(draftFor());
   const[courseSubjectId,setCourseSubjectId]=useState('');
   const[courseOptions,setCourseOptions]=useState<LearnerCourseSummary[]>([]);
   const[interventions,setInterventions]=useState<SchoolIntervention[]>([]);
+  const [interventionsError, setInterventionsError] = useState(false);
+  const [interventionsRetry, setInterventionsRetry] = useState(0);
   const[busy,setBusy]=useState(true);
   const[saving,setSaving]=useState(false);
   const[error,setError]=useState('');
@@ -79,38 +85,51 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const[reload,setReload]=useState(0);
   const[scheduleView,setScheduleView]=useState<'today'|'week'|'all'>('today');
 
-  useEffect(()=>{const c=new AbortController();contentClient.taxonomyCore(c.signal).then(x=>{setTaxonomy(x);if(!pathId&&x.paths.length){setPathId(x.paths[0].id);setDraft(draftFor(x.paths[0].id))}}).catch(()=>setError('تعذر تحميل المسارات.'));return()=>c.abort()},[]);
+  const openedPlan = requestedPlanId && current?.id === requestedPlanId ? current : null;
+  const pathId = openedPlan?.pathId ?? selectedPathId;
+  const statusView = openedPlan?.status ?? selectedStatus;
+  const listPathId = requestedPlanId ? '' : selectedPathId;
+
+  useEffect(()=>{const c=new AbortController();contentClient.taxonomyCore(c.signal).then(x=>{if(c.signal.aborted)return;setTaxonomy(x);if(x.paths.length)setPathId(id=>id||x.paths[0].id)}).catch(()=>{if(!c.signal.aborted)setError('تعذر تحميل المسارات.')});return()=>c.abort()},[]);
   const subjects=useMemo(()=>taxonomy.subjects.filter(x=>x.pathId===pathId),[pathId,taxonomy.subjects]);
 
   useEffect(()=>{
-    if(!pathId||authLoading||!user||!user.roles.includes('student')){setBusy(false);setCurrent(null);setHasPlans(false);return}
+    if(authLoading||!user||!user.roles.includes('student'))return;
+    if(!listPathId&&!requestedPlanId){setBusy(false);setCurrent(null);setHasPlans(false);setLoadedSelection(selection);return}
     const c=new AbortController();
+    const ownerId = user.id;
     // The selected path/status is authoritative: never keep a previous plan visible
     // while the new list or detail is loading, or after either request fails.
     setBusy(true);setCurrent(null);setHasPlans(false);setLoadError(false);setError('');
-    studyPlanClient.list(pathId,statusView,1,20,c.signal).then(async result=>{
-      const items=result.items||[];
-      const first=items[0];
-      if(!first){
-        if(!c.signal.aborted){setHasPlans(false);setCurrent(null)}
+    async function loadPlan() {
+      const id = requestedPlanId || (await studyPlanClient.list(listPathId,selectedStatus,1,20,c.signal)).items?.[0]?.id;
+      if(c.signal.aborted)return;
+      if(!id){
+        setDraft(draftFor(listPathId));
         return;
       }
-      const detail=await studyPlanClient.get(first.id,c.signal);
+      const detail=await studyPlanClient.get(id,c.signal);
       if(c.signal.aborted)return;
       const next=detail.plan;
-      if(next.pathId!==pathId||next.status!==statusView)throw new Error('الخطة المستلمة لا تطابق المسار والحالة المحددين.');
+      if(next.id!==id||next.studentId!==ownerId||(!requestedPlanId&&(next.pathId!==listPathId||next.status!==selectedStatus))){
+        throw new Error('الخطة المستلمة لا تطابق المسار والحالة المحددين.');
+      }
       setHasPlans(true);setCurrent(next);
       setDraft({name:next.name,pathId:next.pathId,subjectIds:next.subjectIds,courseIds:next.courseIds,startDate:next.startDate,endDate:next.endDate,skipCompletedQuizzes:next.skipCompletedQuizzes,offDays:next.offDays,dailyMinutes:next.dailyMinutes,preferredStartTime:next.preferredStartTime,status:next.status});
-    }).catch(e=>{if(!c.signal.aborted){setCurrent(null);setHasPlans(false);setLoadError(true);setError(e instanceof Error?e.message:'تعذر تحميل الخطط')}}).finally(()=>{if(!c.signal.aborted)setBusy(false)});
+    }
+    loadPlan().catch(e=>{if(!c.signal.aborted){setCurrent(null);setHasPlans(false);setLoadError(true);setError(requestedPlanId?'تعذر فتح الخطة المطلوبة. تحقق من الرابط أو أعد المحاولة.':e instanceof Error?e.message:'تعذر تحميل الخطط')}}).finally(()=>{if(!c.signal.aborted){setLoadedSelection(selection);setBusy(false)}});
     return()=>c.abort();
-  },[authLoading,pathId,reload,statusView,user]);
+  },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,user]);
 
   useEffect(()=>{
-    if(authLoading||!user||!user.roles.includes('student')){setInterventions([]);return}
+    setInterventions([]);setInterventionsError(false);
+    if(authLoading||!user||!user.roles.includes('student'))return;
     const c=new AbortController();
-    interventionClient.mine('active',1,20,c.signal).then(r=>setInterventions(r.items || [])).catch(()=>setInterventions([]));
+    interventionClient.mine('active',1,20,c.signal)
+      .then(r=>{if(!c.signal.aborted)setInterventions(r.items || [])})
+      .catch(()=>{if(!c.signal.aborted)setInterventionsError(true)});
     return()=>c.abort();
-  },[authLoading,reload,user]);
+  },[authLoading,interventionsRetry,reload,user]);
 
   useEffect(()=>{
     if(!courseSubjectId||!pathId){setCourseOptions([]);return}
@@ -119,12 +138,21 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
     return()=>c.abort();
   },[courseSubjectId,pathId]);
 
+  function clearPlanLink() {
+    if (!requestedPlanId) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('planId');
+    setSearchParams(next);
+  }
   function changePath(value:string){
     if(saving)return;
+    clearPlanLink();
     setPathId(value);setCurrent(null);setHasPlans(false);setCourseSubjectId('');setCourseOptions([]);setDraft(draftFor(value));setNotice('');setError('');setLoadError(false);
   }
   function changeStatus(value:StudyPlanStatus){
     if(saving)return;
+    clearPlanLink();
+    setPathId(pathId);
     setStatusView(value);setCurrent(null);setHasPlans(false);
     setDraft(draftFor(pathId));setNotice('');setError('');setLoadError(false);
   }
@@ -182,8 +210,9 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const progress=current?.items.length?Math.round(completed/current.items.length*100):0;
   const selectedPath=taxonomy.paths.find(x=>x.id===pathId)||null;
 
-  if(authLoading||busy)return <div className="p-10 text-center font-black">جاري تحميل الخطة...</div>;
+  if(authLoading)return <div role="status" className="p-10 text-center font-black">جارٍ تحميل الخطة…</div>;
   if(!user||!user.roles.includes('student'))return <div className="p-10 text-center font-black text-rose-700">هذه الشاشة مخصصة للطالب.</div>;
+  if(busy||loadedSelection!==selection)return <div role="status" className="p-10 text-center font-black">جارٍ تحميل الخطة…</div>;
 
   const ContainerTag = embedded ? 'div' : 'main';
 
@@ -222,15 +251,28 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
     </div>:null}
     {notice?<div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-700">{notice}</div>:null}
 
-    {interventions.length>0?<section className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-      <div className="flex items-center gap-2 font-black text-amber-900"><Target size={18}/>خطط علاج المدرسة</div>
-      {interventions.map(row=><div key={row.id} className="rounded-2xl bg-white p-3 text-sm shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-black">مهارة {row.skillId}</div><span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-black text-indigo-700">{row.status}</span></div>
-        <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-500"><span>Baseline: {row.baseline.accuracy==null?'—':row.baseline.accuracy.toFixed(1)+'%'}</span><span>خطة الدراسة: {row.studyPlanId}</span>{row.followUpAt?<span>المتابعة: {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>:null}</div>
-      </div>)}
-    </section>:null}
+    {(interventions.length > 0 || interventionsError) && <section aria-labelledby="school-study-plans" className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+      <h2 id="school-study-plans" className="flex items-center gap-2 font-black text-amber-900"><Target size={18} aria-hidden="true"/>خطط علاج المدرسة</h2>
+      {interventionsError && <div role="alert" className="rounded-xl bg-white p-3 text-sm font-bold">
+        تعذر تحميل خطط علاج المدرسة.
+        <button type="button" onClick={() => setInterventionsRetry(value => value + 1)} className="ms-2 underline">إعادة المحاولة</button>
+      </div>}
+      {interventions.map(row => <article key={row.id} className="rounded-2xl bg-white p-3 text-sm shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="break-words font-black">{row.skillName?.trim() || 'مهارة غير متاحة في التصنيف'}</h3>
+          <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-black text-indigo-700">قيد المتابعة</span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-600">
+          <span>دقة الإجابات قبل الخطة {row.baseline.accuracy == null ? 'لم تُقَس بعد' : <bdi>{row.baseline.accuracy.toFixed(1)}%</bdi>}</span>
+          {row.followUpAt && <span>موعد المتابعة {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
+        </div>
+        {row.studyPlanId === requestedPlanId && openedPlan
+          ? <span className="mt-3 block text-sm font-bold text-indigo-700">الخطة المعروضة</span>
+          : <Link to={'/plan?' + new URLSearchParams({planId: row.studyPlanId})} className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-indigo-200 px-3 font-bold text-indigo-700">فتح خطة العلاج</Link>}
+      </article>)}
+    </section>}
 
-    {statusView==='active'?<details className="group" open={!current}>
+    {statusView==='active'&&(!requestedPlanId||openedPlan)?<details className="group" open={!current}>
       <summary className="mb-2 cursor-pointer list-none rounded-2xl border border-gray-200 bg-white p-4 text-center font-bold text-indigo-700 shadow-sm transition hover:bg-gray-50">
         ⚙️ إعدادات الخطة (إنشاء وتعديل)
       </summary>
