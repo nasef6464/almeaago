@@ -503,6 +503,7 @@ export interface SchoolIntervention{
   pathId:string;
   subjectId:string;
   skillId:string;
+  skillName?:string;
   actionType:'study_plan';
   studyPlanId:string;
   status:InterventionStatus;

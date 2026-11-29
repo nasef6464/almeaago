@@ -845,7 +845,8 @@ paths:
       operationId: learningStudentInterventionList
       description: >
         Student-only bounded projection of interventions assigned to the authenticated learner.
-        Defaults to 20 and caps at 50.
+        Defaults to 20 and caps at 50. Each item identifies the assigned plan with studyPlanId
+        and returns skillName when the skill remains available in the intervention's subject.
       parameters:
         - { in: query, name: status, schema: { type: string, enum: [active, completed, cancelled], default: active } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }

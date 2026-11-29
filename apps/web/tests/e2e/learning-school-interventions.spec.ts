@@ -218,13 +218,13 @@ test('mobile student sees school intervention linked to generated study plan', a
     json(route, { paths: taxonomy.paths, subjects: taxonomy.subjects }),
   );
   await page.route('**/api/v1/interventions/mine?**', (route) =>
-    json(route, { items: [baseIntervention], page: 1, limit: 20, hasMore: false }),
+    json(route, { items: [{ ...baseIntervention, skillName: 'النسبة' }], page: 1, limit: 20, hasMore: false }),
   );
 
   const plan = {
     id: 'plan-school-1',
     studentId: 'student-1',
-    name: 'خطة علاج مهارة skill-1',
+    name: 'خطة علاج النسبة من المدرسة',
     pathId: 'path-1',
     subjectIds: ['subject-1'],
     courseIds: [],
@@ -240,13 +240,15 @@ test('mobile student sees school intervention linked to generated study plan', a
     updatedAt: '2026-09-26T09:00:00Z',
     items: [],
   };
+  const personalPlan = { ...plan, id: 'plan-personal', name: 'خطتي الشخصية' };
   await page.route('**/api/v1/study-plans/plan-school-1', (route) => json(route, { plan }));
+  await page.route('**/api/v1/study-plans/plan-personal', (route) => json(route, { plan: personalPlan }));
   await page.route('**/api/v1/study-plans/?**', (route) =>
     json(route, {
       items: [{
-        id: plan.id,
+        id: personalPlan.id,
         studentId: plan.studentId,
-        name: plan.name,
+        name: personalPlan.name,
         pathId: plan.pathId,
         startDate: plan.startDate,
         endDate: plan.endDate,
@@ -267,7 +269,26 @@ test('mobile student sees school intervention linked to generated study plan', a
   await page.goto('/plan');
   await expect(page.getByRole('heading', { name: 'خططي' })).toBeVisible();
   await expect(page.getByText('خطط علاج المدرسة')).toBeVisible();
-  await expect(page.getByText('Baseline: 40.0%')).toBeVisible();
-  await expect(page.getByText(/خطة الدراسة: plan-school-1/)).toBeVisible();
-  await page.screenshot({ path: 'test-results/learning-school-intervention-mobile.png', fullPage: true });
+  await expect(page.getByText('النسبة', { exact: true })).toBeVisible();
+  await expect(page.getByText('قيد المتابعة', { exact: true })).toBeVisible();
+  await expect(page.getByText(/دقة الإجابات قبل الخطة.*40/)).toBeVisible();
+  await expect(page.getByText(personalPlan.name, { exact: true }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'فتح خطة العلاج' }).click();
+  await expect(page).toHaveURL(/\/plan\?planId=plan-school-1$/);
+  await expect(page.getByText(plan.name, { exact: true }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(plan.name, { exact: true }).first()).toBeVisible();
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('main[dir="rtl"]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await test.info().attach('student-school-plan-' + width, { body: await page.screenshot(), contentType: 'image/png' });
+  }
+
+  await page.route('**/api/v1/study-plans/plan-school-1', (route) =>
+    json(route, { plan: { ...plan, studentId: 'another-student' } }),
+  );
+  await page.reload();
+  await expect(page.getByRole('alert').filter({ hasText: 'تعذر فتح الخطة المطلوبة' })).toBeVisible();
+  await expect(page.getByText(plan.name, { exact: true })).toHaveCount(0);
 });
