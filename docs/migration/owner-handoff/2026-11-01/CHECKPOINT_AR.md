@@ -1,5 +1,12 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 29 نوفمبر — فتح خطة علاج المدرسة من «خططي» لدى الطالب
+
+- البند 3 من خطة تنظيف [#332](https://github.com/nasef6464/almeaago/pull/332)، فوق تعريب لوحة المدرسة [#337](https://github.com/nasef6464/almeaago/pull/337) عند `aa4b21281b58ae361f153dc57168a6b964f0fe3f`. مصدر سلوك الخطة وتسميتها `pages/Plan.tsx` و`server/src/modules/content/http/contentStudyPlanRoutes.ts` في Legacy `ed28102d7084899856de0371dc2c93a3d602d518`. كود Go/React عند `7e556faaed2e31de3d9e2bdd58c78e6bf091cd9f`.
+- الطالب ← «خططي» ← `GET /api/v1/interventions/mine?status=active&page=1&limit=20` من `learning` إلى `school_interventions` وصف المهارة في نفس المادة ← عرض الاسم والقياس وموعد المتابعة ← رابط مع `planId` ← `GET /api/v1/study-plans/{id}` وقراءة PostgreSQL بنطاق الطالب نفسه. فتح الرابط يُعيد نفس الخطة حتى مع وجود خطة شخصية أحدث وبعد تحديث الصفحة. `study_plan.go` يثبّت شكل المصفوفات الفارغة، ويقبل محول React الردود المحلية السابقة التي أرسلت `null`. لا ترحيل.
+- **PASS محليًا:** `go test ./internal/learning/...` وTypeScript والبناء وOpenAPI و8 اختبارات Playwright، منها حماية النطاق، إعادة التحميل، وحالة الخطة الفارغة. اختُبرت الرحلة بمتصفح وGo وPostgreSQL منعزل، مع رفض رابط يخص حسابًا آخر وعدم تحميل التصنيف الكامل. اللقطات عند 390/820/1440 في `C:/almeaago/tmp-evidence/student-school-plan-real-*.png` وسجل المتصفح `student-school-plan-browser-final.log`. تحقق الوظيفة محليًا **VERIFIED**، والمقارنة البصرية المقترنة مع القديم **PARTIAL**.
+- المحاور A/B/D/E/G/H، ومهارات عقود API وRTL وفحص صلاحيات القراءة. يبدأ الاستئناف بـ `gh pr list --head codex/student-school-study-plan` ثم فحص الرأس واتساقه مع #337، ومتابعة عينة تعريب أخطاء وحقول إدارة المسارات والأسئلة وفق الأولوية 3. الدفعة مستقلة عن النشر؛ بقي الدمج بانتظار الاعتماد.
+
 ## 26 نوفمبر — نقل طالب بواسطة المشرف / PARTIAL
 
 - المصدر Legacy `ed28102d7084899856de0371dc2c93a3d602d518`، `dashboards/admin/SupervisorDashboard.tsx` في تبويب الطلاب. الاختيار والتأكيد موجودان في الأصل. الفرع `feat/supervisor-student-transfer` فوق إصلاح عقد كشف الطلاب في [#323](https://github.com/nasef6464/almeaago/pull/323) عند `478a549c6468d6747525c5a3bf3485f5e14a880b`. عند بدء الدفعة كان `origin/main` على `dfc35ec0a429e862a174e5bc586142ddd972fefd`.
