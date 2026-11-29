@@ -35,7 +35,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -191,6 +191,7 @@ export function QuestionBankAdminPage() {
   }
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaAsset, setMediaAsset] = useState<MediaAsset | null>(null);
+  const mediaRequest = useRef(0);
 
   useEffect(() => {
     const c = new AbortController();
@@ -534,6 +535,9 @@ export function QuestionBankAdminPage() {
   }
 
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  useEffect(() => {
+    if (imagePreviewUrl) return () => URL.revokeObjectURL(imagePreviewUrl);
+  }, [imagePreviewUrl]);
   const [showDrawingPad, setShowDrawingPad] = useState(false);
 
   async function handleInsertDrawing(dataUrl: string) {
@@ -552,10 +556,19 @@ export function QuestionBankAdminPage() {
     setCreate((x) => ({ ...x, options: x.options.map((v, i) => (i === index ? value : v)) }));
   }
 
-  async function handleImageFile(file: File) {
+  function selectImage(file: File) {
+    mediaRequest.current += 1;
     setMediaFile(file);
-    const localUrl = URL.createObjectURL(file);
-    setImagePreviewUrl(localUrl);
+    setMediaAsset(null);
+    setImagePreviewUrl(URL.createObjectURL(file));
+    setNotice('');
+    setError('');
+    setCreate((prev) => ({ ...prev, imageAssetId: '', imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, '') }));
+  }
+
+  async function handleImageFile(file: File) {
+    if (pending === 'create' || pending === 'media') return;
+    selectImage(file);
 
     let code = create.questionCode.trim();
     if (!code) {
@@ -563,21 +576,28 @@ export function QuestionBankAdminPage() {
       setCreate((prev) => ({ ...prev, questionCode: code }));
     }
 
+    await verifyImage(file, code);
+  }
+
+  async function verifyImage(file: File, code: string) {
+    const request = ++mediaRequest.current;
+    setPending('media');
+    setError('');
+    setNotice('');
     try {
-      setPending('media');
       const csrf = await getCsrfToken();
       const asset = await questionBankClient.uploadAsset(file, code, 'question_image', csrf);
+      if (request !== mediaRequest.current) return;
+      if (asset.status !== 'active') {
+        setError('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.');
+        return;
+      }
       setMediaAsset(asset);
-      setCreate((prev) => ({
-        ...prev,
-        imageAssetId: asset.id,
-        imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, ''),
-      }));
-      setNotice('تم رفع صورة السؤال بنجاح ومزامنتها.');
+      setCreate((prev) => ({ ...prev, imageAssetId: asset.id }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل رفع الصورة تلقائياً');
+      if (request === mediaRequest.current) setError(err instanceof Error ? err.message : 'تعذر رفع الصورة. أعد المحاولة.');
     } finally {
-      setPending('');
+      if (request === mediaRequest.current) setPending('');
     }
   }
 
@@ -591,32 +611,24 @@ export function QuestionBankAdminPage() {
   }
 
   function removeImage() {
+    mediaRequest.current += 1;
+    if (pending === 'media') setPending('');
     setMediaFile(null);
     setMediaAsset(null);
     setImagePreviewUrl('');
+    setError('');
     setCreate((prev) => ({ ...prev, imageAssetId: '' }));
   }
 
   async function uploadMedia() {
+    if (pending === 'media' || pending === 'create' || mediaAsset) return;
     if (!mediaFile || !create.questionCode.trim())
       return setError('أدخل كود السؤال واختر ملفاً قبل الرفع.');
-    await run(
-      'media',
-      async (csrf) => {
-        const asset = await questionBankClient.uploadAsset(
-          mediaFile,
-          create.questionCode.trim(),
-          'question_image',
-          csrf
-        );
-        setMediaAsset(asset);
-        setCreate((x) => ({ ...x, imageAssetId: asset.id }));
-      },
-      'تم التحقق من ملف الصورة وتثبيته كأصل وسائط.'
-    );
+    await verifyImage(mediaFile, create.questionCode.trim());
   }
 
   async function createQuestion() {
+    if (mediaFile && !mediaAsset) return setError('أكمل التحقق من صورة السؤال قبل الحفظ.');
     if (!create.questionCode.trim() || !create.pathId || !create.subjectId || !create.mainSkillId)
       return setError('الكود والمسار والمادة والمهارة الرئيسية مطلوبة.');
     const optionRows = create.options.map((text, index) => ({ text: text.trim(), index })).filter((row) => row.text);
@@ -1521,7 +1533,7 @@ export function QuestionBankAdminPage() {
               />
 
               {/* Upload image box */}
-              <div className="rounded-2xl border border-violet-200 bg-white p-3.5 shadow-xs">
+              <div data-testid="question-image-upload" className="rounded-2xl border border-violet-200 bg-white p-3.5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ImageUp size={18} className="text-violet-700" />
@@ -1540,6 +1552,7 @@ export function QuestionBankAdminPage() {
                       <button
                         type="button"
                         onClick={removeImage}
+                        disabled={pending === 'create'}
                         className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
                       >
                         <Trash2 size={14} /> إزالة الصورة
@@ -1569,36 +1582,34 @@ export function QuestionBankAdminPage() {
                       className="w-full rounded-xl border bg-white p-2 text-xs"
                     />
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <input
                       aria-label="ملف صورة السؤال"
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
+                      disabled={pending === 'media' || pending === 'create'}
                       onChange={(e) => {
                         const file = e.target.files?.[0] || null;
-                        if (file) {
-                          setMediaFile(file);
-                          setImagePreviewUrl(URL.createObjectURL(file));
-                          setCreate((prev) => ({
-                            ...prev,
-                            imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, ''),
-                          }));
-                        }
+                        if (file) selectImage(file);
+                        e.target.value = '';
                       }}
-                      className="block w-full text-xs text-slate-700"
+                      className="block w-full min-w-0 text-xs text-slate-700"
                     />
                     <button
                       type="button"
                       onClick={() => void uploadMedia()}
-                      disabled={!mediaFile || pending === 'media'}
+                      disabled={!mediaFile || Boolean(mediaAsset) || pending === 'media' || pending === 'create'}
                       className="shrink-0 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50 cursor-pointer"
                     >
-                      {pending === 'media' ? 'جاري الرفع...' : 'رفع وتحقق'}
+                      {pending === 'media' ? 'جارٍ التحقق…' : 'رفع وتحقق'}
                     </button>
                   </div>
-                  {mediaAsset && (
-                    <div className="text-xs font-bold text-emerald-700">
-                      Asset: {mediaAsset.id} · {mediaAsset.status}
+                  {mediaFile && (
+                    <div className="space-y-1 text-xs">
+                      <bdi className="block break-all text-slate-700">{mediaFile.name}</bdi>
+                      <p role="status" className={`font-bold ${mediaAsset ? 'text-emerald-700' : 'text-slate-600'}`}>
+                        {mediaAsset ? 'تم التحقق من الصورة وهي جاهزة للحفظ.' : pending === 'media' ? 'جارٍ رفع الصورة والتحقق منها…' : 'ارفع الصورة وتحقق منها قبل حفظ السؤال.'}
+                      </p>
                     </div>
                   )}
                   {imagePreviewUrl ? (
@@ -1615,7 +1626,7 @@ export function QuestionBankAdminPage() {
 
               <button
                 type="button"
-                disabled={pending === 'create' || pending === 'media'}
+                disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
                 onClick={() => void createQuestion()}
                 className="w-full rounded-xl bg-slate-950 py-3 font-black text-white shadow-sm transition hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
               >
