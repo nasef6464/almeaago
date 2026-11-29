@@ -2,6 +2,7 @@ package organizationshttp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,7 @@ func (a authStub) VerifyCSRF(identityapp.Authenticated, string) error {
 type repoStub struct {
 	contexts                   []orgdomain.SchoolContext
 	page                       orgdomain.SchoolPage
+	rosterPage                 orgdomain.RosterPage
 	membershipWrite            orgdomain.MembershipWrite
 	directorWrite              orgdomain.DirectorWrite
 	assignmentWrite            orgdomain.AssignmentWrite
@@ -129,7 +131,7 @@ func (r *repoStub) ArchiveClass(context.Context, string, string, string) (orgdom
 	return orgdomain.Class{}, nil
 }
 func (r *repoStub) Roster(context.Context, orgdomain.AccessContext, string, orgdomain.RosterQuery) (orgdomain.RosterPage, error) {
-	return orgdomain.RosterPage{}, nil
+	return r.rosterPage, nil
 }
 
 func (r *repoStub) UpsertMembership(
@@ -399,6 +401,38 @@ func TestParseRosterRejectsInvalidBoolean(t *testing.T) {
 	}
 }
 
+func TestRosterReturnsFrontendFieldNames(t *testing.T) {
+	repo := &repoStub{rosterPage: orgdomain.RosterPage{
+		Members: []orgdomain.RosterMember{{
+			UserID: "student-1", Name: "طالبة", Email: "student@example.invalid",
+			Status: "active", Roles: []identitydomain.Role{identitydomain.RoleStudent},
+			ClassIDs: []string{"class-a"},
+		}},
+		Page: 1, Limit: 20, Total: 1,
+	}}
+	handler := New(orgapp.NewService(repo), authStub{auth: adminAuth()})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/school-1/roster?role=student", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("read roster: %d %s", response.Code, response.Body)
+	}
+	var body struct {
+		Members []map[string]json.RawMessage `json:"members"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || len(body.Members) != 1 {
+		t.Fatalf("roster response: %s %v", response.Body, err)
+	}
+	row := body.Members[0]
+	for key, want := range map[string]string{
+		"userId": `"student-1"`, "name": `"طالبة"`, "email": `"student@example.invalid"`,
+		"status": `"active"`, "roles": `["student"]`, "classIds": `["class-a"]`,
+	} {
+		if got := string(row[key]); got != want {
+			t.Errorf("roster member %q = %q; want %q", key, got, want)
+		}
+	}
+}
+
 func TestMembershipMutationRequiresCSRF(t *testing.T) {
 	service := orgapp.NewService(&repoStub{})
 	handler := New(service, authStub{auth: adminAuth(), csrfErr: identityapp.ErrCSRF})
@@ -598,5 +632,31 @@ func TestParentAuthorityReturnsOnlyCanonicalIdentifiers(t *testing.T) {
 		if strings.Contains(body, forbidden) {
 			t.Fatalf("unexpected cross-domain/PII field %s in %s", forbidden, body)
 		}
+	}
+}
+
+func TestAdminCanAddSchoolStudentViaAdminEndpointWithoutWeakeningDirectorRBAC(t *testing.T) {
+	service := orgapp.NewService(&repoStub{})
+	adminHandler := New(service, authStub{auth: adminAuth()})
+	legacyHandler := NewLegacy(service, authStub{auth: adminAuth()})
+
+	payload := `{"name":"سارة خالد","email":"sara@school.test","password":"Password1","classId":"class-1"}`
+
+	// Platform admin succeeds on POST /api/v1/schools/{schoolId}/students
+	req := httptest.NewRequest(http.MethodPost, "/school-1/students", strings.NewReader(payload))
+	req.Header.Set("X-CSRF-Token", "csrf-ok")
+	rec := httptest.NewRecorder()
+	adminHandler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 on admin add student, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Platform admin WITHOUT school_admin still receives 403 on legacy director endpoint
+	reqLegacy := httptest.NewRequest(http.MethodPost, "/director/schools/school-1/students", strings.NewReader(payload))
+	reqLegacy.Header.Set("X-CSRF-Token", "csrf-ok")
+	recLegacy := httptest.NewRecorder()
+	legacyHandler.ServeHTTP(recLegacy, reqLegacy)
+	if recLegacy.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on director endpoint for platform admin without school_admin, got %d", recLegacy.Code)
 	}
 }

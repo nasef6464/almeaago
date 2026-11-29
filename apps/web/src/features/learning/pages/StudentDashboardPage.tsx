@@ -22,12 +22,13 @@ import {
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { assessmentAssignmentClient, type LearnerAssessmentAssignment } from '../../assessment/api/assessment-assignment-client';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath } from '../../content/api/content-types';
+import { lessonProgressSummaryClient } from '../api/learning-client';
 import { QiyasCalculatorModal } from '../components/QiyasCalculatorModal';
 import { ProgressBar } from '../components/ProgressBar';
 import { StudentNextActionStrip } from '../components/StudentNextActionStrip';
@@ -65,30 +66,6 @@ const tabAliases: Record<string, string> = {
   review: 'favorites',
 };
 
-const INITIAL_PATHS: TaxonomyPath[] = [
-  {
-    id: '018f0000-0000-7000-8000-000000000030',
-    code: 'QUDRAT',
-    name: 'مسار القدرات العامة',
-    description: 'تأسيس وتدريب شامل لاختبار القدرات العامة (كمي ولفظي)',
-    sortOrder: 1,
-  },
-  {
-    id: 'd242dd63-2c42-54e1-81da-37322e5234a7',
-    code: 'TAHSILI',
-    name: 'مسار التحصيلي العلمي',
-    description: 'تأسيس واختبارات محاكية لاختبار التحصيلي لطلاب العلمي',
-    sortOrder: 2,
-  },
-  {
-    id: 'a5d9b9ec-625e-5eb1-87b9-0cd8f6073a44',
-    code: 'NAFES',
-    name: 'مسار اختبار نافس الوطني',
-    description: 'اختبارات محاكية ومراجعات لمعايير الاختبارات الوطنية نافس',
-    sortOrder: 3,
-  },
-];
-
 export function StudentDashboardPage() {
   const { user, loading } = useAuth();
   const [searchParams] = useSearchParams();
@@ -98,8 +75,9 @@ export function StudentDashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [paths, setPaths] = useState<TaxonomyPath[]>(INITIAL_PATHS);
+  const [paths, setPaths] = useState<TaxonomyPath[]>([]);
   const [assignments, setAssignments] = useState<LearnerAssessmentAssignment[]>([]);
+  const [streakDays, setStreakDays] = useState(0);
   const [loadingData, setLoadingData] = useState(false);
 
   useEffect(() => {
@@ -114,13 +92,17 @@ export function StudentDashboardPage() {
     Promise.allSettled([
       contentClient.taxonomyCore(controller.signal),
       tab === 'overview' ? assessmentAssignmentClient.mine(1, 4, controller.signal) : Promise.resolve(null),
-    ]).then(([taxResult, assignResult]) => {
+      lessonProgressSummaryClient.achievements(controller.signal),
+    ]).then(([taxResult, assignResult, achResult]) => {
       if (!active) return;
       if (taxResult.status === 'fulfilled') {
         setPaths(taxResult.value.paths || []);
       }
       if (assignResult.status === 'fulfilled' && assignResult.value) {
         setAssignments(assignResult.value.items || []);
+      }
+      if (achResult.status === 'fulfilled') {
+        setStreakDays(achResult.value.summary?.streakDays ?? 0);
       }
       setLoadingData(false);
     });
@@ -168,6 +150,13 @@ export function StudentDashboardPage() {
   }
 
   if (!studentUser) {
+    if (!searchParams.get('tab')) {
+      if (user.roles.includes('admin')) return <Navigate replace to="/admin-dashboard" />;
+      if (user.roles.includes('school_admin')) return <Navigate replace to="/school-director-dashboard" />;
+      if (user.roles.includes('supervisor')) return <Navigate replace to="/supervisor-dashboard" />;
+      if (user.roles.includes('teacher')) return <Navigate replace to="/school-teacher-dashboard" />;
+      if (user.roles.includes('parent')) return <Navigate replace to="/parent-dashboard" />;
+    }
     return (
       <main dir="rtl" className="p-10 text-center font-black text-rose-700">
         هذه الصفحة مخصصة للطالب.
@@ -437,6 +426,15 @@ export function StudentDashboardPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                <div className="flex items-center gap-2.5 rounded-2xl border border-orange-100 bg-orange-50 px-3.5 py-2 shadow-xs">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-base shadow-xs">🔥</div>
+                  <div>
+                    <div className="text-[10px] font-black text-orange-600">شريط الاستمرارية</div>
+                    <div className="text-sm font-black text-orange-700 leading-tight">
+                      {streakDays === 1 ? 'يوم واحد متتالي' : `${streakDays} أيام متتالية`}
+                    </div>
+                  </div>
+                </div>
                 <Link
                   to="/notifications"
                   className="inline-flex items-center gap-2 rounded-2xl border border-orange-100 bg-orange-50/80 px-3.5 py-2.5 text-xs font-black text-orange-700 hover:bg-orange-100 transition"

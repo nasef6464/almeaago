@@ -35,7 +35,8 @@ function load(relative, initialStates = []) {
     if (id.endsWith('/questionbank-client')) return { questionBankClient: {} };
     if (id.endsWith('/content-client')) return { contentClient: {} };
     if (id.endsWith('/commerce/api/commerce-client')) return { commerceClient: {} };
-    if (id.endsWith('/assessment/api/assessment-client')) return { assessmentClient: {} };
+    if (id.endsWith('/api/assessment-placement-client')) return { assessmentPlacementClient: {} };
+    if (id.endsWith('/api/assessment-client')) return { assessmentClient: {} };
     if (id.endsWith('/components/AdminBreadcrumbHeader')) return { AdminBreadcrumbHeader: () => null };
     if (id.endsWith('/components/EducationalIconPicker')) return { EducationalIconPicker: () => null };
     if (id.endsWith('/components/pathDisplayPresentation')) return {
@@ -59,6 +60,8 @@ function load(relative, initialStates = []) {
     if (id.endsWith('/LessonEditorPanel')) return load('features/content/components/LessonEditorPanel.tsx');
     if (id.endsWith('/VideoQuestionPicker') || id === './VideoQuestionPicker') return { VideoQuestionPicker: () => null };
     if (id.endsWith('/FoundationEditorPanel') || id.includes('FoundationEditorPanel')) return { FoundationEditorPanel: () => null };
+    if (id.endsWith('/FoundationCardAccess')) return load('features/content/components/FoundationCardAccess.tsx');
+    if (id.endsWith('/SubjectAssessmentCards')) return load('features/assessment/components/SubjectAssessmentCards.tsx');
     if (id.endsWith('/navigation')) return {
       HOMEPAGE_ADMIN_HREF: '/admin-dashboard?tab=homepage', PLATFORM_FONTS_ADMIN_HREF: '/admin-dashboard?tab=platform-fonts',
       isHomepageLocation: () => false, isPlatformFontsLocation: () => false,
@@ -66,6 +69,10 @@ function load(relative, initialStates = []) {
     };
     if (id.endsWith('/SharedVideoPlayer')) return { SharedVideoPlayer: () => null, resolveVideoSource: () => null };
     if (id.endsWith('/lib/questionHtml')) return { normalizeQuestionHtml: (value) => value ?? '' };
+    if (id.endsWith('/header/dependencies/ThemeToggle')) return { ThemeToggle: () => React.createElement('button', { type: 'button', 'aria-label': 'تفعيل الوضع الداكن' }, 'theme') };
+    if (id.endsWith('/header/dependencies/SearchModal')) return { SearchModal: () => null };
+    if (id.endsWith('/header/dependencies/NotificationBell')) return { NotificationBell: () => React.createElement('button', { type: 'button', 'aria-label': 'الإشعارات' }, 'bell') };
+    if (id.endsWith('/header/commerce/useHeaderCart')) return { useHeaderCart: () => ({ cartItems: [], count: 0, cartCount: () => 0 }) };
     return require(id);
   };
   const module = { exports: {} };
@@ -80,6 +87,10 @@ test('original admin navigation keeps Skills Center separate from Paths Center',
   assert.match(html, /href="\/admin-dashboard\?tab=skills"[^>]*>[^<]*<[^>]*>.*?مركز المهارات/s);
   assert.match(html, /href="\/admin-dashboard\/taxonomy"/);
   assert.doesNotMatch(html, /إدارة المسارات والتصنيف/);
+  assert.match(html, /href="\/cart"/);
+  assert.match(html, /aria-label="بحث"/);
+  assert.match(html, /aria-label="الإشعارات"/);
+  assert.doesNotMatch(html, /تغيير الدور/);
 });
 
 test('path workspace does not also own the skill creation tree', () => {
