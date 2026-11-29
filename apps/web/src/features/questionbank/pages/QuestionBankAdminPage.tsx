@@ -42,13 +42,13 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { QuestionImportPanel } from '../components/QuestionImportPanel';
 import { QuestionPresentationEditor } from '../components/QuestionPresentationEditor';
 import { QuestionSectionEditor } from '../components/QuestionSectionEditor';
 import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import {
   questionBankClient,
-  type ImportResult,
   type MediaAsset,
   type QuestionCreateWrite,
   type QuestionDetail,
@@ -191,10 +191,6 @@ export function QuestionBankAdminPage() {
   }
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaAsset, setMediaAsset] = useState<MediaAsset | null>(null);
-  const [importBatchId, setImportBatchId] = useState('');
-  const [importText, setImportText] = useState('[]');
-  const [importResult, setImportResult] = useState<ImportResult | null>(null);
-  const [importDryRunPassed, setImportDryRunPassed] = useState(false);
 
   useEffect(() => {
     const c = new AbortController();
@@ -762,32 +758,6 @@ export function QuestionBankAdminPage() {
       });
       setReload((x) => x + 1);
     }, 'تم إنشاء السؤال كمسودة بإصدار أول. تم حفظ السؤال الجديد كمسودة معتمدة.');
-  }
-
-  async function importBatch(dryRun: boolean) {
-    if (!isAdmin) return;
-    let items: unknown[];
-    try {
-      const parsed = JSON.parse(importText) as unknown;
-      if (!Array.isArray(parsed)) throw new Error();
-      items = parsed;
-    } catch {
-      return setError('صيغة JSON للاستيراد يجب أن تكون مصفوفة عناصر صالحة.');
-    }
-    if (!importBatchId.trim()) return setError('أدخل معرف دفعة الاستيراد.');
-    await run(
-      dryRun ? 'import-dry' : 'import-write',
-      async (csrf) => {
-        const result = await questionBankClient.importBatch(importBatchId.trim(), dryRun, items, csrf);
-        setImportResult(result);
-        setImportDryRunPassed(dryRun && result.status === 'PASS');
-        if (!dryRun && result.status === 'IMPORTED') {
-          setReload((x) => x + 1);
-          setImportDryRunPassed(false);
-        }
-      },
-      dryRun ? 'اكتمل الفحص الجاف للدفعة.' : 'تم تنفيذ دفعة الاستيراد بعد الفحص الجاف.'
-    );
   }
 
   function toggleSelectQuestion(id: string) {
@@ -2321,74 +2291,7 @@ export function QuestionBankAdminPage() {
         </div>
       ) : null}
 
-      {/* Dry Run Batch Import */}
-      {isAdmin ? (
-        <section className="rounded-3xl border bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={18} className="text-sky-700" />
-            <div>
-              <p className="text-xs font-black text-sky-700">V2 IMPORT</p>
-              <h2 className="font-black">استيراد إداري بفحص جاف أولًا</h2>
-            </div>
-          </div>
-          <p className="mt-2 text-sm leading-7 text-gray-500">
-            هذه الواجهة تستخدم manifest JSON محدوداً (حتى 100 عنصر) وتنفذ فحصاً جافاً (dry-run) للتحقق من سلامة الأصول
-            والتصنيف قبل الكتابة.
-          </p>
-          <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_2fr]">
-            <div>
-              <input
-                aria-label="معرف دفعة الاستيراد"
-                value={importBatchId}
-                onChange={(e) => {
-                  setImportBatchId(e.target.value);
-                  setImportDryRunPassed(false);
-                }}
-                placeholder="BATCH_2026_001"
-                className="w-full rounded-xl border p-2.5"
-              />
-              {importResult ? (
-                <div className="mt-3 rounded-xl bg-gray-50 p-3 text-xs">
-                  <b>{importResult.status}</b> · prepared {importResult.prepared}/{importResult.requested}
-                  {importResult.issues.length ? (
-                    <p className="mt-2 text-rose-700">
-                      {importResult.issues[0]?.code}: {importResult.issues[0]?.message}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <div>
-              <textarea
-                aria-label="JSON عناصر الاستيراد"
-                value={importText}
-                onChange={(e) => {
-                  setImportText(e.target.value);
-                  setImportDryRunPassed(false);
-                }}
-                className="min-h-40 w-full rounded-xl border p-3 font-mono text-xs"
-              />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void importBatch(true)}
-                  className="rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white cursor-pointer"
-                >
-                  فحص جاف
-                </button>
-                <button
-                  type="button"
-                  disabled={!importDryRunPassed}
-                  onClick={() => void importBatch(false)}
-                  className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-black text-white disabled:opacity-40 cursor-pointer"
-                >
-                  تنفيذ الدفعة المطابقة
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      ) : null}
+      {isAdmin && <QuestionImportPanel getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
 
       <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm leading-7 text-violet-950">
         <b>حدود الملكية:</b> Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ
