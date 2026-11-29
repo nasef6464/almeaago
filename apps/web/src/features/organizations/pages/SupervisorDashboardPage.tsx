@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { reportingClient } from '../../reporting/api/reporting-client';
 import type { ReportingOverview } from '../../reporting/api/reporting-types';
-import { organizationsClient, type RosterMember, type SchoolContext } from '../api/organizations-client';
+import { OrganizationsApiError, organizationsClient, type RosterMember, type SchoolClass, type SchoolContext } from '../api/organizations-client';
 import { ClassReportPanel } from '../components/ClassReportPanel';
 import { ClassSkillsMapPanel } from '../components/ClassSkillsMapPanel';
 import { LiveSessionsManager } from '../components/LiveSessionsManager';
@@ -44,7 +44,7 @@ const groups = [
 const PAGE_SIZE = 20;
 
 export function SupervisorDashboardPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, getCsrfToken } = useAuth();
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
   const tab: SupervisorTab = tabs.some((item) => item.id === requested && enabledTabs.has(item.id))
@@ -53,6 +53,13 @@ export function SupervisorDashboardPage() {
   const activeGroup = groups.find((group) => group.ids.includes(tab))?.label || '';
   const [userExpandedGroup, setUserExpandedGroup] = useState<string | null>(null);
   const [prevTab, setPrevTab] = useState(tab);
+  const [liveMonitoringSessions, setLiveMonitoringSessions] = useState<Array<{ id: string; title: string; status: string; participantsCount?: number; pin?: string }>>([]);
+  const [liveMonitoringBusy, setLiveMonitoringBusy] = useState(false);
+  const [liveMonitoringError, setLiveMonitoringError] = useState('');
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertBody, setAlertBody] = useState('');
+  const [alertSending, setAlertSending] = useState(false);
+  const [alertFeedback, setAlertFeedback] = useState('');
   const [prevParams, setPrevParams] = useState(params.toString());
 
   if (prevParams !== params.toString()) {
@@ -82,7 +89,10 @@ export function SupervisorDashboardPage() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
 
-  const [classes, setClasses] = useState<Array<{ id: string; name: string }>>([]);
+  const [classSnapshot, setClassSnapshot] = useState<{ schoolId: string; owner: string; classes: SchoolClass[]; failed?: boolean } | null>(null);
+  const [classReload, setClassReload] = useState(0);
+  const [transferPending, setTransferPending] = useState('');
+  const [transferNotice, setTransferNotice] = useState<{ schoolId: string; owner: string; failed: boolean; text: string } | null>(null);
   const [overviewReport, setOverviewReport] = useState<ReportingOverview | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -90,6 +100,11 @@ export function SupervisorDashboardPage() {
   const visibleContexts = scopeOwner === user?.id ? contexts : [];
   const currentSchool = visibleContexts.find((item) => item.schoolId === schoolId);
   const visibleRoster = !scopeBusy && !scopeError && !rosterError && rosterSchoolId === schoolId ? roster : [];
+  const classLoadFailed = classSnapshot?.schoolId === schoolId && classSnapshot.owner === user?.id && classSnapshot.failed;
+  const classes = useMemo(() => (
+    currentSchool && classSnapshot?.schoolId === schoolId && classSnapshot.owner === user?.id
+      ? classSnapshot.classes : []
+  ), [currentSchool, classSnapshot, schoolId, user?.id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -164,21 +179,53 @@ export function SupervisorDashboardPage() {
   }, [scopeBusy, scopeError, currentSchool?.schoolId, schoolId, authorized, tab, search, page, rosterReload]);
 
   useEffect(() => {
-    if (!schoolId || !authorized || !['tests', 'skills', 'reports'].includes(tab)) {
+    if (!currentSchool || !user?.id || !['students', 'tests', 'skills', 'reports'].includes(tab)) {
       return;
     }
+    const owner = user.id;
     const controller = new AbortController();
-    organizationsClient
-      .classes(schoolId, controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setClasses(res.classes.map((c) => ({ id: c.id, name: c.name })));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setClasses([]);
-      });
+    async function loadClasses() {
+      const first = await organizationsClient.classes(schoolId, controller.signal);
+      const rows = [...first.classes];
+      if (tab === 'students') {
+        for (let index = 2; index <= first.pagination.totalPages; index++) {
+          const next = await organizationsClient.classes(schoolId, controller.signal, index);
+          rows.push(...next.classes);
+        }
+      }
+      if (!controller.signal.aborted) setClassSnapshot({ schoolId, owner, classes: rows });
+    }
+    void loadClasses().catch(() => {
+      if (!controller.signal.aborted) setClassSnapshot({ schoolId, owner, classes: [], failed: true });
+    });
     return () => controller.abort();
-  }, [schoolId, authorized, tab]);
+  }, [currentSchool, schoolId, tab, user?.id, classReload]);
+
+  async function moveStudent(member: RosterMember, fromClassId: string, destination: SchoolClass) {
+    if (!currentSchool || !user?.id || transferPending) return;
+    if (!window.confirm(`هل تريد نقل ${member.name} إلى ${destination.name}؟`)) return;
+    const owner = user.id;
+    setTransferPending(member.userId);
+    setTransferNotice(null);
+    try {
+      await organizationsClient.supervisorMoveStudent(schoolId, member.userId, { fromClassId, classId: destination.id }, await getCsrfToken());
+      setTransferNotice({ schoolId, owner, failed: false, text: `تم نقل ${member.name} إلى ${destination.name}.` });
+      setPage(1);
+      setRosterReload((previous) => previous + 1);
+    } catch (error) {
+      const stale = error instanceof OrganizationsApiError && [403, 409].includes(error.status);
+      const text = stale ? error.message : 'تعذر نقل الطالب. حاول مرة أخرى.';
+      setTransferNotice({ schoolId, owner, failed: true, text });
+      if (stale) {
+        setClassSnapshot(null);
+        setClassReload((previous) => previous + 1);
+        setPage(1);
+        setRosterReload((previous) => previous + 1);
+      }
+    } finally {
+      setTransferPending('');
+    }
+  }
 
   useEffect(() => {
     if (!schoolId || !authorized || !['overview', 'skills', 'reports'].includes(tab)) {
@@ -196,6 +243,78 @@ export function SupervisorDashboardPage() {
       });
     return () => controller.abort();
   }, [schoolId, authorized, tab]);
+
+  useEffect(() => {
+    if (!schoolId || !authorized || tab !== 'live-monitoring') {
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    const fetchLive = async () => {
+      setLiveMonitoringBusy(true);
+      setLiveMonitoringError('');
+      try {
+        const res = await fetch(`/api/v1/classroom/teacher/sessions?schoolId=${encodeURIComponent(schoolId)}`, {
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error('تعذر تحميل جلسات المراقبة الحية');
+        const data = await res.json();
+        if (active && !controller.signal.aborted) {
+          const rows = Array.isArray(data.sessions) ? data.sessions : [];
+          setLiveMonitoringSessions(rows.filter((s: any) => s.status === 'live' || s.status === 'active'));
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        if (active) {
+          setLiveMonitoringSessions([]);
+          setLiveMonitoringError(err?.message || 'تعذر تحميل جلسات المراقبة الحية');
+        }
+      } finally {
+        if (active) setLiveMonitoringBusy(false);
+      }
+    };
+    void fetchLive();
+    const timer = setInterval(() => void fetchLive(), 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [schoolId, authorized, tab]);
+
+  const sendStudentAlert = async () => {
+    if (!schoolId || !alertTitle.trim() || !alertBody.trim() || visibleRoster.length === 0) return;
+    setAlertSending(true);
+    setAlertFeedback('');
+    try {
+      const csrf = await getCsrfToken();
+      const res = await fetch('/api/v1/notifications/admin/send', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrf,
+        },
+        body: JSON.stringify({
+          title: alertTitle.trim(),
+          body: alertBody.trim(),
+          channels: ['in_app'],
+          recipientUserIds: visibleRoster.slice(0, 50).map((m) => m.userId),
+        }),
+      });
+      if (!res.ok) throw new Error('تعذر إرسال التنبيه للطلاب');
+      setAlertTitle('');
+      setAlertBody('');
+      setAlertFeedback('✅ تم إرسال التنبيه لطلاب النطاق بنجاح.');
+    } catch (err: any) {
+      setAlertFeedback(`❌ ${err?.message || 'تعذر إرسال التنبيه'}`);
+    } finally {
+      setAlertSending(false);
+    }
+  };
 
   const mappedStudentsForSkills = useMemo(() => {
     const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
@@ -436,7 +555,9 @@ export function SupervisorDashboardPage() {
               <select
                 aria-label="المدرسة"
                 value={schoolId}
+                disabled={Boolean(transferPending)}
                 onChange={(event) => {
+                  setTransferNotice(null);
                   setSchoolId(event.target.value);
                   setRosterSchoolId('');
                   setRoster([]);
@@ -538,6 +659,20 @@ export function SupervisorDashboardPage() {
             {tab === 'students' ? (
               <div className="space-y-3">
                 <h2 className="text-lg font-bold">تعلم الطلاب وجاهزيتهم</h2>
+                {transferNotice?.schoolId === schoolId && transferNotice.owner === user?.id ? (
+                  <p role={transferNotice.failed ? 'alert' : 'status'} className={`rounded-xl border p-3 text-sm font-bold ${transferNotice.failed ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
+                    {transferNotice.text}
+                  </p>
+                ) : null}
+                {classLoadFailed ? (
+                  <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+                    تعذر تحميل الفصول المتاحة للنقل.
+                    <button type="button" className="ms-3 font-bold underline" onClick={() => {
+                      setClassSnapshot(null);
+                      setClassReload((previous) => previous + 1);
+                    }}>إعادة تحميل الفصول</button>
+                  </div>
+                ) : null}
                 <label className="block text-sm font-bold">
                   بحث عن طالب
                   <input
@@ -580,21 +715,40 @@ export function SupervisorDashboardPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {visibleRoster.map((member) => (
-                          <tr key={member.userId} className="border-t">
-                            <td className="p-3 font-bold">{member.name}</td>
-                            <td className="p-3">{member.email}</td>
-                            <td className="p-3">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedStudentId(member.userId)}
-                                className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-                              >
-                                الملف والمهارات
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {visibleRoster.map((member) => {
+                          const source = member.classIds?.length === 1 ? classes.find((item) => item.id === member.classIds[0]) : undefined;
+                          return (
+                            <tr key={member.userId} className="border-t">
+                              <td className="p-3 font-bold">{member.name}</td>
+                              <td className="p-3">{member.email}</td>
+                              <td className="p-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {source && classes.length > 1 ? (
+                                    <select
+                                      aria-label={`نقل الطالب ${member.name} إلى فصل آخر`}
+                                      value={source.id}
+                                      disabled={Boolean(transferPending) || rosterBusy}
+                                      onChange={(event) => {
+                                        const destination = classes.find((item) => item.id === event.target.value);
+                                        if (destination && destination.id !== source.id) void moveStudent(member, source.id, destination);
+                                      }}
+                                      className="max-w-40 rounded-lg border border-gray-300 bg-gray-50 p-1.5 text-xs font-bold"
+                                    >
+                                      {classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.id === source.id ? ' (حالي)' : ''}</option>)}
+                                    </select>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentId(member.userId)}
+                                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                                  >
+                                    الملف والمهارات
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -683,14 +837,68 @@ export function SupervisorDashboardPage() {
                     </div>
                     <div className="flex w-fit items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700">
                       <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"></span>
-                      متصل (0 نشط)
+                      متصل ({liveMonitoringSessions.length} نشط)
                     </div>
                   </div>
+                  {liveMonitoringError ? (
+                    <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700">
+                      {liveMonitoringError}
+                    </div>
+                  ) : null}
+                  {liveMonitoringBusy && liveMonitoringSessions.length === 0 ? (
+                    <div className="py-8 text-center text-xs font-bold text-gray-500">جاري تحديث شاشة المراقبة الحية...</div>
+                  ) : null}
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    <div className="col-span-1 py-12 text-center text-gray-500 md:col-span-2 lg:col-span-3">
-                      <Activity className="mx-auto mb-2 text-slate-300" size={36} />
-                      <p className="font-bold">لا يوجد اختبارات نشطة حالياً.</p>
-                      <p className="mt-1 text-xs text-gray-400">ستظهر الاختبارات الجارية تلقائياً بمجرد بدء الطلاب لأي اختبار مدرسي موجه.</p>
+                    {liveMonitoringSessions.length === 0 ? (
+                      <div className="col-span-1 py-12 text-center text-gray-500 md:col-span-2 lg:col-span-3">
+                        <Activity className="mx-auto mb-2 text-slate-300" size={36} />
+                        <p className="font-bold">لا يوجد اختبارات نشطة حالياً.</p>
+                        <p className="mt-1 text-xs text-gray-400">ستظهر الاختبارات الجارية تلقائياً بمجرد بدء الطلاب لأي اختبار مدرسي موجه.</p>
+                      </div>
+                    ) : (
+                      liveMonitoringSessions.map((session) => (
+                        <div key={session.id} className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-emerald-800">{session.title}</span>
+                            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">نشط</span>
+                          </div>
+                          {session.pin ? <p className="text-[11px] font-bold text-slate-600">رمز الجلسة: {session.pin}</p> : null}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Send Student Alert (scoped to current school roster) */}
+                  <div className="mt-6 border-t border-gray-100 pt-5 space-y-3">
+                    <h3 className="text-sm font-black text-gray-900">إرسال تنبيه فوري لطلاب المدرسة</h3>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        aria-label="عنوان تنبيه الطلاب"
+                        value={alertTitle}
+                        onChange={(e) => setAlertTitle(e.target.value)}
+                        placeholder="عنوان التنبيه..."
+                        className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-800"
+                      />
+                      <input
+                        type="text"
+                        aria-label="نص تنبيه الطلاب"
+                        value={alertBody}
+                        onChange={(e) => setAlertBody(e.target.value)}
+                        placeholder="محتوى التنبيه لطلاب النطاق..."
+                        className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-800"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void sendStudentAlert()}
+                        disabled={alertSending || !alertTitle.trim() || !alertBody.trim() || visibleRoster.length === 0}
+                        className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        {alertSending ? 'جاري الإرسال...' : 'إرسال تنبيه للطلاب'}
+                      </button>
+                      {alertFeedback ? <span className="text-xs font-bold text-slate-700">{alertFeedback}</span> : null}
                     </div>
                   </div>
                 </div>

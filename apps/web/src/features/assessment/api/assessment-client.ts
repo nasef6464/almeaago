@@ -3,7 +3,7 @@ const API_BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 type ErrorBody={message?:string;error?:{message?:string}};
 export class AssessmentHttpError extends Error { constructor(public readonly status:number,message:string){super(message);this.name='AssessmentHttpError'} }
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch(`${API_BASE}${path}`,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!r.ok){let b:ErrorBody={};try{b=await r.json() as ErrorBody}catch{}throw new AssessmentHttpError(r.status,b.error?.message||b.message||'تعذر تنفيذ الطلب الآن.')}return await r.json() as T}
-function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.search)p.set('search',f.search);return p.toString()}
+function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
 export const assessmentClient={
  list:async(f:AssessmentFilters,s?:AbortSignal):Promise<AssessmentPage>=>{
    const raw=await request<any>(`/api/v1/assessments?${qs(f)}`,{signal:s});
@@ -15,6 +15,8 @@ export const assessmentClient={
      pathId:x.pathId??x.PathID??'',
      subjectId:x.subjectId??x.SubjectID??'',
      kind:(x.kind??x.Kind??'normal') as 'normal'|'mock',
+     normalMode:x.normalMode??x.NormalMode??'',
+     subjectPlacement:x.subjectPlacement,
      workflowStatus:x.workflowStatus??x.WorkflowStatus??'draft',
      ownerType:x.ownerType??x.OwnerType??'platform',
      revision:Number(x.revision??x.Revision??0),
@@ -76,5 +78,7 @@ export const assessmentClient={
  workflow:(id:string,expectedRevision:number,status:AssessmentWorkflowStatus,reviewerNotes:string,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/workflow`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,status,reviewerNotes})}),
  publication:(id:string,expectedRevision:number,published:boolean,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/publication`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,published})}),
  visibility:(id:string,expectedRevision:number,isVisible:boolean,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/visibility`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,isVisible})}),
+ deleteAssessment:(id:string,csrf:string)=>request<{deleted:boolean}>(`/api/v1/assessments/${encodeURIComponent(id)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}}),
+ bulkDelete:(ids:string[],csrf:string)=>request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/assessments/bulk-delete',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({ids})}),
  questions:(pathId:string,subjectId:string,search:string,difficulty?:string,limit=50,s?:AbortSignal,page=1)=>{const p=new URLSearchParams({page:String(page),limit:String(limit),pathId,subjectId,workflowStatus:'approved'});if(search)p.set('search',search);if(difficulty&&difficulty!=='all')p.set('difficulty',difficulty);return request<QuestionPage>(`/api/v1/questions?${p}`,{signal:s})}
 };
