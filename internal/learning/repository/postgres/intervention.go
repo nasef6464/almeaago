@@ -124,7 +124,9 @@ const interventionColumns = `
 	remediation_threshold::float8,minimum_evidence,
 	baseline_evidence_count,baseline_correct,baseline_accuracy::float8,
 	outcome_evidence_count,outcome_correct,outcome_accuracy::float8,outcome_measured_at,
-	created_at,updated_at
+	created_at,updated_at,
+	COALESCE((SELECT skills.name FROM skills
+	          WHERE skills.id=school_interventions.skill_id AND skills.subject_id=school_interventions.subject_id), '')
 `
 
 type interventionScanner interface{ Scan(...any) error }
@@ -139,7 +141,7 @@ func scanIntervention(row interventionScanner) (learning.SchoolIntervention, err
 		&out.SkillID, &out.ActionType, &out.StudyPlanID, &out.Status, &out.AssignedBy, &out.FollowUpAt,
 		&out.RemediationThreshold, &out.MinimumEvidence,
 		&out.Baseline.EvidenceCount, &out.Baseline.Correct, &out.Baseline.Accuracy,
-		&outcomeCount, &outcomeCorrect, &outcomeAccuracy, &outcomeMeasured, &out.CreatedAt, &out.UpdatedAt,
+		&outcomeCount, &outcomeCorrect, &outcomeAccuracy, &outcomeMeasured, &out.CreatedAt, &out.UpdatedAt, &out.SkillName,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

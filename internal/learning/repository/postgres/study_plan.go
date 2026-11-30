@@ -198,7 +198,13 @@ func (r *Repository) GetStudyPlan(ctx context.Context, student, id string) (lear
 	if err != nil {
 		return learning.StudyPlan{}, err
 	}
-	out := learning.StudyPlan{StudyPlanSummary: summary}
+	out := learning.StudyPlan{
+		StudyPlanSummary: summary,
+		SubjectIDs:       []string{},
+		CourseIDs:        []string{},
+		OffDays:          []learning.StudyPlanWeekday{},
+		Items:            []learning.StudyPlanItem{},
+	}
 
 	subjectRows, err := r.db.Query(ctx, `
 		SELECT subject_id::text

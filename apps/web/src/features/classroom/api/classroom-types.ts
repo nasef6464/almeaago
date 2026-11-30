@@ -15,6 +15,7 @@ export interface ClassroomLiveQuestion{
  ordinal:number;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
  optionsEmbeddedInImage:boolean;options:ClassroomOption[];difficulty:string;revealed:boolean;
  correctOptionIndex:number|null;explanation:string;selectedOptionIndex:number|null;
+ challengeEndsAt?:string|null;
 }
 export interface ClassroomChallenge{
  sessionId:string;activeBatchId:string;competitionEnabled:boolean;challengeDurationSeconds:number|null;
@@ -23,6 +24,7 @@ export interface ClassroomChallenge{
 export interface ClassroomStudentState{
  sessionId:string;status:ClassroomSessionStatus;publishedMode:ClassroomPublishedMode;
  activeBatchId:string;activeQuestionOrdinal:number|null;questions:ClassroomLiveQuestion[];challenge:ClassroomChallenge|null;
+ serverNow?:string;
 }
 export interface ClassroomQuestionAggregate{ordinal:number;questionId:string;responseCount:number;correctCount:number;distribution:Record<string,number>}
 export interface ClassroomAggregate{
