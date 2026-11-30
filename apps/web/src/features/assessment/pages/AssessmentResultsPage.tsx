@@ -296,14 +296,16 @@ function ReviewQuestionCard({
       )}
       {detail.showAnswers && detail.showExplanations ? <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onOpenStepSolution?.(question)}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-black text-white shadow-xs transition hover:from-indigo-700 hover:to-violet-700 hover:scale-[1.02] active:scale-[0.98]"
-          >
-            <Volume2 size={15} className="text-amber-300" />
-            <span>شرح صوتي خطوة بخطوة بالسبورة 🎙️</span>
-          </button>
+          {videoURL ? (
+            <button
+              type="button"
+              onClick={() => setVideoOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-xs transition hover:bg-emerald-700"
+            >
+              <Play size={15} />
+              <span>تشغيل شرح الفيديو</span>
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -316,14 +318,23 @@ function ReviewQuestionCard({
 
           <button
             type="button"
+            onClick={() => onOpenStepSolution?.(question)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+          >
+            <Volume2 size={14} className="text-indigo-600" />
+            <span>شرح صوتي خطوة بخطوة بالسبورة 🎙️</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowAiAssistant((prev) => !prev)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-black shadow-xs transition ${
+            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               showAiAssistant
                 ? 'border border-violet-300 bg-violet-600 text-white'
-                : 'border border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
+                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            <BrainCircuit size={15} className={showAiAssistant ? 'text-white' : 'text-violet-600'} />
+            <BrainCircuit size={14} className={showAiAssistant ? 'text-white' : 'text-violet-600'} />
             {showAiAssistant ? 'إخفاء المساعد' : 'اسأل المساعد النصي 💡'}
           </button>
         </div>
@@ -832,6 +843,9 @@ export function AssessmentResultsPage({ embedded, resultAttemptId, hideReturnLin
           questionId={activeSmartTeacherQuestion.questionId}
           questionText={activeSmartTeacherQuestion.text}
           hideQuestionTextFromDisplay={hasReviewImage(activeSmartTeacherQuestion)}
+          imageUrl={activeSmartTeacherQuestion.imageUrl}
+          imageAssetId={activeSmartTeacherQuestion.imageAssetId}
+          imageAlt={activeSmartTeacherQuestion.imageAlt}
           explanation={activeSmartTeacherQuestion.explanation}
           solvingStrategy={activeSmartTeacherQuestion.solvingStrategy}
           options={activeSmartTeacherQuestion.options?.map((opt, idx) => ({
