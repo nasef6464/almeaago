@@ -20,6 +20,10 @@
 
 مراجع فحص الظهور والأداء: [Google Search Central، JavaScript SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics)، [Core Web Vitals](https://developers.google.com/search/docs/appearance/core-web-vitals).
 
+## مرجع ذكاء التعلم والجاهزية وبحوث العمليات — تابع للخطة الوحيدة
+
+**فهرس المرجع الدائم:** [`docs/learning-intelligence/README_AR.md`](../learning-intelligence/README_AR.md) — يربط خطة النظام التعليمية/الرياضية التفصيلية، ومخطط الواجهات والأدوار، وبرومبت الوكيل، وأمر عمل G0/G1. هذه **مواصفات فرعية** لخدمات الإتقان والتغطية والجاهزية والتوصيات والخطط والمدارس والتحسين الرياضي، وليست خطة هجرة ثانية أو شهادة تنفيذ. تتبع أولويات التنفيذ والملكية والبوابات **هذه الخطة والـCheckpoint الحالي**؛ لا تغيّر تقدم Antigravity أو نتيجة الاختبارات أو الدمج المكتمل.
+
 ## حالة التنفيذ وأول تسليم للمالك — 23 نوفمبر 2026
 
 **حالة البرنامج: PARTIAL.** خطة نقل المنتج الحالية تظل المرجع. أحدث حالة تشغيلية في [نقطة الاستئناف](owner-handoff/2026-11-01/CHECKPOINT_AR.md)، ونتائج الفحص المعماري في [مراجعة الاستلام](reviews/ALMEAA_GO_TAKEOVER_REVIEW_AR_2026-11-23.md)، وأرقام الإصدارات والفحوص في [سجل التحقق](owner-handoff/2026-11-01/verification.json). اللقطات المؤرخة أدناه تحفظ تاريخ القرارات والأدلة. عند اختلافها مع هذه الحالة، يُرجع إلى رأس Git الحالي والأدلة المرتبطة به.
