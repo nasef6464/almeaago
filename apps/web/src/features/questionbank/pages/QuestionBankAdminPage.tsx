@@ -35,20 +35,20 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { QuestionImportPanel } from '../components/QuestionImportPanel';
 import { QuestionPresentationEditor } from '../components/QuestionPresentationEditor';
 import { QuestionSectionEditor } from '../components/QuestionSectionEditor';
 import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import {
   questionBankClient,
-  type ImportResult,
   type MediaAsset,
   type QuestionCreateWrite,
   type QuestionDetail,
@@ -191,10 +191,7 @@ export function QuestionBankAdminPage() {
   }
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaAsset, setMediaAsset] = useState<MediaAsset | null>(null);
-  const [importBatchId, setImportBatchId] = useState('');
-  const [importText, setImportText] = useState('[]');
-  const [importResult, setImportResult] = useState<ImportResult | null>(null);
-  const [importDryRunPassed, setImportDryRunPassed] = useState(false);
+  const mediaRequest = useRef(0);
 
   useEffect(() => {
     const c = new AbortController();
@@ -538,6 +535,9 @@ export function QuestionBankAdminPage() {
   }
 
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  useEffect(() => {
+    if (imagePreviewUrl) return () => URL.revokeObjectURL(imagePreviewUrl);
+  }, [imagePreviewUrl]);
   const [showDrawingPad, setShowDrawingPad] = useState(false);
 
   async function handleInsertDrawing(dataUrl: string) {
@@ -556,10 +556,19 @@ export function QuestionBankAdminPage() {
     setCreate((x) => ({ ...x, options: x.options.map((v, i) => (i === index ? value : v)) }));
   }
 
-  async function handleImageFile(file: File) {
+  function selectImage(file: File) {
+    mediaRequest.current += 1;
     setMediaFile(file);
-    const localUrl = URL.createObjectURL(file);
-    setImagePreviewUrl(localUrl);
+    setMediaAsset(null);
+    setImagePreviewUrl(URL.createObjectURL(file));
+    setNotice('');
+    setError('');
+    setCreate((prev) => ({ ...prev, imageAssetId: '', imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, '') }));
+  }
+
+  async function handleImageFile(file: File) {
+    if (pending === 'create' || pending === 'media') return;
+    selectImage(file);
 
     let code = create.questionCode.trim();
     if (!code) {
@@ -567,21 +576,28 @@ export function QuestionBankAdminPage() {
       setCreate((prev) => ({ ...prev, questionCode: code }));
     }
 
+    await verifyImage(file, code);
+  }
+
+  async function verifyImage(file: File, code: string) {
+    const request = ++mediaRequest.current;
+    setPending('media');
+    setError('');
+    setNotice('');
     try {
-      setPending('media');
       const csrf = await getCsrfToken();
       const asset = await questionBankClient.uploadAsset(file, code, 'question_image', csrf);
+      if (request !== mediaRequest.current) return;
+      if (asset.status !== 'active') {
+        setError('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.');
+        return;
+      }
       setMediaAsset(asset);
-      setCreate((prev) => ({
-        ...prev,
-        imageAssetId: asset.id,
-        imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, ''),
-      }));
-      setNotice('تم رفع صورة السؤال بنجاح ومزامنتها.');
+      setCreate((prev) => ({ ...prev, imageAssetId: asset.id }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'فشل رفع الصورة تلقائياً');
+      if (request === mediaRequest.current) setError(err instanceof Error ? err.message : 'تعذر رفع الصورة. أعد المحاولة.');
     } finally {
-      setPending('');
+      if (request === mediaRequest.current) setPending('');
     }
   }
 
@@ -595,32 +611,24 @@ export function QuestionBankAdminPage() {
   }
 
   function removeImage() {
+    mediaRequest.current += 1;
+    if (pending === 'media') setPending('');
     setMediaFile(null);
     setMediaAsset(null);
     setImagePreviewUrl('');
+    setError('');
     setCreate((prev) => ({ ...prev, imageAssetId: '' }));
   }
 
   async function uploadMedia() {
+    if (pending === 'media' || pending === 'create' || mediaAsset) return;
     if (!mediaFile || !create.questionCode.trim())
       return setError('أدخل كود السؤال واختر ملفاً قبل الرفع.');
-    await run(
-      'media',
-      async (csrf) => {
-        const asset = await questionBankClient.uploadAsset(
-          mediaFile,
-          create.questionCode.trim(),
-          'question_image',
-          csrf
-        );
-        setMediaAsset(asset);
-        setCreate((x) => ({ ...x, imageAssetId: asset.id }));
-      },
-      'تم التحقق من ملف الصورة وتثبيته كأصل وسائط.'
-    );
+    await verifyImage(mediaFile, create.questionCode.trim());
   }
 
   async function createQuestion() {
+    if (mediaFile && !mediaAsset) return setError('أكمل التحقق من صورة السؤال قبل الحفظ.');
     if (!create.questionCode.trim() || !create.pathId || !create.subjectId || !create.mainSkillId)
       return setError('الكود والمسار والمادة والمهارة الرئيسية مطلوبة.');
     const optionRows = create.options.map((text, index) => ({ text: text.trim(), index })).filter((row) => row.text);
@@ -762,32 +770,6 @@ export function QuestionBankAdminPage() {
       });
       setReload((x) => x + 1);
     }, 'تم إنشاء السؤال كمسودة بإصدار أول. تم حفظ السؤال الجديد كمسودة معتمدة.');
-  }
-
-  async function importBatch(dryRun: boolean) {
-    if (!isAdmin) return;
-    let items: unknown[];
-    try {
-      const parsed = JSON.parse(importText) as unknown;
-      if (!Array.isArray(parsed)) throw new Error();
-      items = parsed;
-    } catch {
-      return setError('صيغة JSON للاستيراد يجب أن تكون مصفوفة عناصر صالحة.');
-    }
-    if (!importBatchId.trim()) return setError('أدخل معرف دفعة الاستيراد.');
-    await run(
-      dryRun ? 'import-dry' : 'import-write',
-      async (csrf) => {
-        const result = await questionBankClient.importBatch(importBatchId.trim(), dryRun, items, csrf);
-        setImportResult(result);
-        setImportDryRunPassed(dryRun && result.status === 'PASS');
-        if (!dryRun && result.status === 'IMPORTED') {
-          setReload((x) => x + 1);
-          setImportDryRunPassed(false);
-        }
-      },
-      dryRun ? 'اكتمل الفحص الجاف للدفعة.' : 'تم تنفيذ دفعة الاستيراد بعد الفحص الجاف.'
-    );
   }
 
   function toggleSelectQuestion(id: string) {
@@ -1551,7 +1533,7 @@ export function QuestionBankAdminPage() {
               />
 
               {/* Upload image box */}
-              <div className="rounded-2xl border border-violet-200 bg-white p-3.5 shadow-xs">
+              <div data-testid="question-image-upload" className="rounded-2xl border border-violet-200 bg-white p-3.5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ImageUp size={18} className="text-violet-700" />
@@ -1570,6 +1552,7 @@ export function QuestionBankAdminPage() {
                       <button
                         type="button"
                         onClick={removeImage}
+                        disabled={pending === 'create'}
                         className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
                       >
                         <Trash2 size={14} /> إزالة الصورة
@@ -1599,36 +1582,34 @@ export function QuestionBankAdminPage() {
                       className="w-full rounded-xl border bg-white p-2 text-xs"
                     />
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <input
                       aria-label="ملف صورة السؤال"
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
+                      disabled={pending === 'media' || pending === 'create'}
                       onChange={(e) => {
                         const file = e.target.files?.[0] || null;
-                        if (file) {
-                          setMediaFile(file);
-                          setImagePreviewUrl(URL.createObjectURL(file));
-                          setCreate((prev) => ({
-                            ...prev,
-                            imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, ''),
-                          }));
-                        }
+                        if (file) selectImage(file);
+                        e.target.value = '';
                       }}
-                      className="block w-full text-xs text-slate-700"
+                      className="block w-full min-w-0 text-xs text-slate-700"
                     />
                     <button
                       type="button"
                       onClick={() => void uploadMedia()}
-                      disabled={!mediaFile || pending === 'media'}
+                      disabled={!mediaFile || Boolean(mediaAsset) || pending === 'media' || pending === 'create'}
                       className="shrink-0 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50 cursor-pointer"
                     >
-                      {pending === 'media' ? 'جاري الرفع...' : 'رفع وتحقق'}
+                      {pending === 'media' ? 'جارٍ التحقق…' : 'رفع وتحقق'}
                     </button>
                   </div>
-                  {mediaAsset && (
-                    <div className="text-xs font-bold text-emerald-700">
-                      Asset: {mediaAsset.id} · {mediaAsset.status}
+                  {mediaFile && (
+                    <div className="space-y-1 text-xs">
+                      <bdi className="block break-all text-slate-700">{mediaFile.name}</bdi>
+                      <p role="status" className={`font-bold ${mediaAsset ? 'text-emerald-700' : 'text-slate-600'}`}>
+                        {mediaAsset ? 'تم التحقق من الصورة وهي جاهزة للحفظ.' : pending === 'media' ? 'جارٍ رفع الصورة والتحقق منها…' : 'ارفع الصورة وتحقق منها قبل حفظ السؤال.'}
+                      </p>
                     </div>
                   )}
                   {imagePreviewUrl ? (
@@ -1645,7 +1626,7 @@ export function QuestionBankAdminPage() {
 
               <button
                 type="button"
-                disabled={pending === 'create' || pending === 'media'}
+                disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
                 onClick={() => void createQuestion()}
                 className="w-full rounded-xl bg-slate-950 py-3 font-black text-white shadow-sm transition hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
               >
@@ -2321,74 +2302,7 @@ export function QuestionBankAdminPage() {
         </div>
       ) : null}
 
-      {/* Dry Run Batch Import */}
-      {isAdmin ? (
-        <section className="rounded-3xl border bg-white p-4 shadow-sm sm:p-5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={18} className="text-sky-700" />
-            <div>
-              <p className="text-xs font-black text-sky-700">V2 IMPORT</p>
-              <h2 className="font-black">استيراد إداري بفحص جاف أولًا</h2>
-            </div>
-          </div>
-          <p className="mt-2 text-sm leading-7 text-gray-500">
-            هذه الواجهة تستخدم manifest JSON محدوداً (حتى 100 عنصر) وتنفذ فحصاً جافاً (dry-run) للتحقق من سلامة الأصول
-            والتصنيف قبل الكتابة.
-          </p>
-          <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_2fr]">
-            <div>
-              <input
-                aria-label="معرف دفعة الاستيراد"
-                value={importBatchId}
-                onChange={(e) => {
-                  setImportBatchId(e.target.value);
-                  setImportDryRunPassed(false);
-                }}
-                placeholder="BATCH_2026_001"
-                className="w-full rounded-xl border p-2.5"
-              />
-              {importResult ? (
-                <div className="mt-3 rounded-xl bg-gray-50 p-3 text-xs">
-                  <b>{importResult.status}</b> · prepared {importResult.prepared}/{importResult.requested}
-                  {importResult.issues.length ? (
-                    <p className="mt-2 text-rose-700">
-                      {importResult.issues[0]?.code}: {importResult.issues[0]?.message}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <div>
-              <textarea
-                aria-label="JSON عناصر الاستيراد"
-                value={importText}
-                onChange={(e) => {
-                  setImportText(e.target.value);
-                  setImportDryRunPassed(false);
-                }}
-                className="min-h-40 w-full rounded-xl border p-3 font-mono text-xs"
-              />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void importBatch(true)}
-                  className="rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white cursor-pointer"
-                >
-                  فحص جاف
-                </button>
-                <button
-                  type="button"
-                  disabled={!importDryRunPassed}
-                  onClick={() => void importBatch(false)}
-                  className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-black text-white disabled:opacity-40 cursor-pointer"
-                >
-                  تنفيذ الدفعة المطابقة
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      ) : null}
+      {isAdmin && <QuestionImportPanel getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
 
       <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm leading-7 text-violet-950">
         <b>حدود الملكية:</b> Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ
