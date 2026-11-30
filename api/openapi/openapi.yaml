@@ -274,6 +274,28 @@ paths:
         "404": { description: Submitted result not found for this learner }
 
 
+  /api/v1/assessments:
+    get:
+      operationId: assessmentStaffList
+      description: >
+        Bounded list of assessment definitions within the caller's staff scope.
+        The optional normalMode selects normal assessments by their current version.
+        With pathId, subjectId and normalMode, a current published platform version
+        may include subjectPlacement for its matching public training or tests slot.
+      parameters:
+        - { in: query, name: pathId, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, schema: { type: string, format: uuid } }
+        - { in: query, name: normalMode, schema: { type: string, enum: [practice, exam] } }
+        - { in: query, name: workflowStatus, schema: { type: string } }
+        - { in: query, name: search, schema: { type: string, maxLength: 160 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Assessment summary page with normalMode and optional subjectPlacement }
+        "400": { description: Invalid filters }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+
   /api/v1/assessments/{id}/placements:
     get:
       operationId: assessmentStaffLearningPlacementList
@@ -833,6 +855,29 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Student role required }
 
+  /api/v1/learning/evidence:
+    get:
+      operationId: learningEvidenceReport
+      description: >
+        Teacher/supervisor/admin read of 5-status student skill evidence (unmeasured, insufficient,
+        support, developing, ready) across school_assessment or platform_self_study sources,
+        strictly scoped to the actor's authorized school/class assignments.
+      parameters:
+        - { in: query, name: source, schema: { type: string, enum: [school_assessment, platform_self_study], default: school_assessment } }
+        - { in: query, name: schoolId, schema: { type: string } }
+        - { in: query, name: classId, schema: { type: string } }
+        - { in: query, name: subjectId, schema: { type: string } }
+        - { in: query, name: pathId, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [unmeasured, insufficient, support, developing, ready] } }
+        - { in: query, name: search, schema: { type: string } }
+        - { in: query, name: days, schema: { type: integer, minimum: 1, default: 30 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: Bounded 5-status learning evidence report }
+        "400": { description: Invalid learning evidence query }
+        "403": { description: Staff scope denied }
+
 
   /api/v1/commerce/products:
     get:
@@ -996,6 +1041,41 @@ paths:
       responses:
         "200": { description: Bounded PaymentRequest page }
         "403": { description: Platform admin required }
+
+  /api/v1/commerce/admin/access-codes:
+    get:
+      operationId: commerceAdminAccessCodeList
+      description: Platform-admin bounded B2B access code list, optionally filtered by exact schoolId UUID.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { in: query, name: schoolId, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Bounded access code page }
+        "400": { description: Invalid pagination or schoolId UUID }
+        "403": { description: Platform admin required }
+    post:
+      operationId: commerceAdminAccessCodeCreate
+      description: Platform-admin CSRF-protected creation of a paid package access code bound to an active school.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Access code created }
+        "400": { description: Invalid access code input }
+        "403": { description: Platform admin or CSRF required }
+        "409": { description: Duplicate code or inactive package/school conflict }
+
+  /api/v1/commerce/admin/access-codes/{id}/status:
+    patch:
+      operationId: commerceAdminAccessCodeStatus
+      description: Platform-admin CSRF-protected optimistic status update using expectedRevision.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Access code status updated }
+        "403": { description: Platform admin or CSRF required }
+        "409": { description: Revision conflict }
 
   /api/v1/commerce/admin/payment-requests/{id}/review:
     patch:
@@ -1230,6 +1310,49 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Parent role required }
 
+  /api/v1/parents/weekly-report/send:
+    post:
+      operationId: parentsWeeklyReportSend
+      description: >
+        CSRF-protected delivery of the authenticated parent's weekly linked-child report via
+        Communication notifications.
+      responses:
+        "200": { description: Weekly report delivered }
+        "401": { description: Authentication required }
+        "403": { description: Parent role or CSRF denied }
+
+  /api/v1/parents/approvals:
+    get:
+      operationId: parentsApprovalsList
+      description: Parent-scoped list of linked-student commerce payment approval requests.
+      responses:
+        "200": { description: Parent approval requests }
+        "401": { description: Authentication required }
+        "403": { description: Parent role required }
+
+  /api/v1/parents/approvals/{requestId}/decision:
+    post:
+      operationId: parentsApprovalDecision
+      description: CSRF-protected parent approve/reject decision on a linked student's payment request.
+      parameters:
+        - { in: path, name: requestId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated payment approval request }
+        "400": { description: Invalid decision payload }
+        "403": { description: Parent role, link scope, or CSRF denied }
+        "404": { description: Approval request not found }
+
+  /api/v1/parents/children/{studentId}:
+    delete:
+      operationId: parentsUnlinkChild
+      description: CSRF-protected revocation of an active parent-student link.
+      parameters:
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Link revoked }
+        "403": { description: Parent role, link scope, or CSRF denied }
+        "404": { description: Link not found }
+
   /api/v1/notifications/me:
     get:
       operationId: notificationsInbox
@@ -1417,6 +1540,69 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Platform admin required }
 
+  /api/v1/operations/integrations:
+    get:
+      operationId: operationsGetIntegrations
+      description: >
+        Platform-admin-only non-secret platform integration, auth, SEO and contact widget settings
+        with optimistic revision and read-only server runtime secret configuration flags. Secrets are
+        never returned to the browser.
+      responses:
+        "200": { description: Current platform integration settings and runtime status }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+    patch:
+      operationId: operationsUpdateIntegrations
+      description: >
+        Platform-admin-only CSRF-protected optimistic update of platform integration settings.
+        Atomically updates platform_integration_settings, syncs contactWidget into
+        content_platform_contact_settings, and records an immutable audit_logs entry.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Updated integration settings and incremented revision }
+        "400": { description: Invalid settings or unknown JSON fields }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin or CSRF required }
+        "409": { description: Optimistic revision conflict }
+
+  /api/v1/operations/backups:
+    get:
+      operationId: operationsListBackups
+      description: Platform-admin-only bounded history of PostgreSQL-recorded platform backup exports.
+      responses:
+        "200": { description: Persisted backup export history }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+
+  /api/v1/operations/backups/export:
+    post:
+      operationId: operationsExportBackup
+      description: >
+        Platform-admin-only CSRF-protected non-secret JSON export across all 10 platform collections
+        (paths, levels, subjects, skills, courses, lessons, questions, quizzes, library, schools).
+        Records export manifest in operations_backup_exports and writes audit_logs.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Recorded export metadata and full non-secret JSON backup payload }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin or CSRF required }
+
+  /api/v1/operations/backups/validate:
+    post:
+      operationId: operationsValidateBackup
+      description: >
+        Platform-admin-only CSRF-protected read-only validation of an uploaded backup JSON payload.
+        Never mutates platform tables; records validation event in audit_logs.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Validated collection counts and total record count }
+        "400": { description: Invalid backup schema or payload }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin or CSRF required }
+
   /api/v1/ai/admin/providers:
     get:
       operationId: aiAdminProviders
@@ -1455,6 +1641,51 @@ paths:
         "200": { description: Provider test response and token usage }
         "403": { description: Platform admin and valid CSRF required }
         "503": { description: Provider is not configured or test failed }
+
+  /api/v1/ai/admin/circuit-breakers/reset:
+    post:
+      operationId: aiAdminResetCircuitBreakers
+      description: Platform-admin + CSRF reset of all AI provider circuit breakers in PostgreSQL with audit_logs entry.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Updated provider list with cleared health circuit state }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+
+  /api/v1/ai/admin/school-quotas:
+    get:
+      operationId: aiAdminListSchoolQuotas
+      description: Platform-admin-only list of active schools joined with their PostgreSQL ai_school_quotas configuration and usage.
+      responses:
+        "200": { description: School AI quota rows }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+
+  /api/v1/ai/admin/school-quotas/{schoolId}:
+    put:
+      operationId: aiAdminUpdateSchoolQuota
+      description: Platform-admin + CSRF update of a school's AI tier, token/PDF/voice limits and whiteboard feature flag.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Updated school AI quota row }
+        "400": { description: Invalid tier or negative limits }
+        "403": { description: Platform admin and valid CSRF required }
+        "404": { description: Active school not found }
+
+  /api/v1/ai/admin/school-quotas/{schoolId}/reset:
+    post:
+      operationId: aiAdminResetSchoolQuota
+      description: Platform-admin + CSRF reset of a school's consumed AI counters (tokensUsed, pdfExamsUsed, voiceMinutesUsed) with audit_logs entry.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Reset school AI quota row }
+        "403": { description: Platform admin and valid CSRF required }
+        "404": { description: Active school not found }
 
   /api/v1/ai/admin/interactions:
     get:
@@ -1691,6 +1922,172 @@ paths:
         "403": { description: Staff scope denied }
         "404": { description: Report not finalized }
 
+  /api/v1/classroom/teacher/sessions:
+    get:
+      operationId: classroomTeacherSessionsAlias
+      description: Bounded recent sessions owned by the authenticated teacher or school supervisor scope.
+      responses:
+        "200": { description: Recent classroom sessions }
+
+  /api/v1/classroom/join:
+    post:
+      operationId: classroomJoinAlias
+      description: CSRF-protected student join by PIN/QR alias.
+      responses:
+        "200": { description: Idempotent participant join }
+        "403": { description: Student/class/module authorization denied }
+        "404": { description: No live session for the PIN }
+
+  /api/v1/classroom/sessions/{sessionId}:
+    get:
+      operationId: classroomStaffState
+      description: Authorized staff snapshot of the classroom session, batches, and participants.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Staff classroom snapshot }
+        "403": { description: Staff scope or module denied }
+
+  /api/v1/classroom/sessions/{sessionId}/batches:
+    post:
+      operationId: classroomAppendBatch
+      description: CSRF-protected append of up to 20 approved canonical questions to a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Appended question batch }
+        "403": { description: Teacher scope or module denied }
+
+  /api/v1/classroom/sessions/{sessionId}/batches/{batchId}/end:
+    post:
+      operationId: classroomEndBatch
+      description: CSRF-protected close of an active classroom question batch.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: batchId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Closed classroom batch }
+        "403": { description: Teacher scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/questions/{ordinal}/publish:
+    post:
+      operationId: classroomPublishQuestionAlias
+      description: Alias for publishing a question ordinal in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: ordinal, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200": { description: Updated live session }
+
+  /api/v1/classroom/sessions/{sessionId}/questions/{ordinal}/reveal:
+    post:
+      operationId: classroomRevealQuestionAlias
+      description: Alias for revealing a question ordinal in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: ordinal, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200": { description: Revealed pinned question }
+
+  /api/v1/classroom/sessions/{sessionId}/join:
+    post:
+      operationId: classroomJoinSession
+      description: CSRF-protected student join by explicit session ID.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Idempotent participant join }
+        "403": { description: Student/class/module authorization denied }
+
+  /api/v1/classroom/sessions/{sessionId}/state:
+    get:
+      operationId: classroomStudentStateAlias
+      description: Alias for student-safe classroom resume snapshot.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Student-safe classroom snapshot }
+
+  /api/v1/classroom/sessions/{sessionId}/aggregate:
+    get:
+      operationId: classroomAggregate
+      description: Authorized staff live response aggregates for a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Live classroom aggregates }
+        "403": { description: Staff scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/attendance:
+    get:
+      operationId: classroomAttendanceSnapshot
+      description: Canonical Organizations-backed class roster attendance snapshot for the session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Attendance roster snapshot }
+        "403": { description: Staff scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/attendance/{studentId}:
+    patch:
+      operationId: classroomAttendanceOverride
+      description: CSRF-protected teacher/admin attendance override (present, late, absent, excused).
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated attendance record }
+        "403": { description: Teacher scope or foreign student denied }
+
+  /api/v1/classroom/sessions/{sessionId}/participants/{studentId}/attendance:
+    patch:
+      operationId: classroomParticipantAttendanceOverride
+      description: Alias for teacher/admin attendance override.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated attendance record }
+
+  /api/v1/classroom/sessions/{sessionId}/challenge-state:
+    get:
+      operationId: classroomChallengeState
+      description: Student/projector-safe timed challenge countdown state.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Challenge timer state }
+
+  /api/v1/classroom/sessions/{sessionId}/competition:
+    get:
+      operationId: classroomCompetitionLeaderboard
+      description: Authorized staff deterministic competition leaderboard computed from persisted responses.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Competition leaderboard }
+        "403": { description: Staff scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/competition/configure:
+    post:
+      operationId: classroomCompetitionConfigure
+      description: CSRF-protected teacher configuration of a bounded 10-600s timed challenge on the active batch.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Configured timed challenge }
+        "403": { description: Teacher scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/competition/end:
+    post:
+      operationId: classroomCompetitionEnd
+      description: CSRF-protected teacher termination of the active timed challenge.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Ended timed challenge }
+        "403": { description: Teacher scope denied }
+
   /api/v1/classroom/sessions/{sessionId}/stream:
     get:
       operationId: classroomWebSocket
@@ -1721,13 +2118,17 @@ paths:
   /api/v1/schools:
     get:
       operationId: organizationsListSchools
+      description: >
+        Paginated schools visible to the authenticated organization scope, including real PostgreSQL
+        portfolio stats (classesCount, studentsCount, teachersCount, supervisorsCount,
+        activePackagesCount, activeAccessCodesCount, contractStatus).
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { in: query, name: search, schema: { type: string, maxLength: 120 } }
         - { in: query, name: status, schema: { type: string, enum: [active, suspended, archived] } }
       responses:
-        "200": { description: Paginated schools visible to the authenticated organization scope }
+        "200": { description: Paginated schools with portfolio stats visible to the authenticated organization scope }
         "401": { description: Authentication required }
         "403": { description: Organization role or scope denied }
     post:
@@ -1901,10 +2302,98 @@ paths:
         - { in: query, name: classId, schema: { type: string } }
         - { in: query, name: isActive, schema: { type: boolean } }
       responses:
-        "200": { description: Bounded school roster; teacher and school-director reads are constrained by role/capability policy }
+        "200":
+          description: Bounded school roster filtered by authorized school and class scope.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members, pagination]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, name, email, status, roles, classIds]
+                      properties:
+                        userId: { type: string }
+                        name: { type: string }
+                        email: { type: string }
+                        status: { type: string }
+                        roles: { type: array, items: { type: string } }
+                        classIds: { type: array, items: { type: string } }
+                  pagination: { type: object }
         "400": { description: Invalid filter }
         "401": { description: Authentication required }
         "403": { description: School/role/class scope denied }
+
+  /api/v1/schools/{schoolId}/students:
+    post:
+      operationId: organizationsAddSchoolStudent
+      description: >
+        Platform-admin or class-management-authorized student account creation/attachment to an active
+        class in the target school. Leaves /api/school-access/director/* restricted to school_admin.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, email, password, classId]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 160 }
+                classId: { type: string }
+      responses:
+        "200": { description: Existing student attached/reactivated in school }
+        "201": { description: New student account created and attached }
+        "400": { description: Invalid student or class payload }
+        "401": { description: Authentication required }
+        "403": { description: Class-management scope or CSRF denied }
+        "409": { description: Student email belongs to non-student or active in another school }
+
+  /api/v1/schools/{schoolId}/supervisor/students/{studentId}/class:
+    put:
+      operationId: organizationsSupervisorMoveStudent
+      description: >
+        Move an active school student between two distinct active classes in the same school.
+        The supervisor must be an active member of the school and each class must be covered by an active assignment.
+        Safe retries return the destination without duplicating membership or audit events.
+      parameters:
+        - { in: path, name: schoolId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fromClassId, classId]
+              properties:
+                fromClassId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Student is assigned to the requested class
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [classId, idempotent]
+                properties:
+                  classId: { type: string, format: uuid }
+                  idempotent: { type: boolean }
+        "400": { description: Invalid request or matching source and destination }
+        "401": { description: Authentication required }
+        "403": { description: Supervisor role, school, class, student scope or CSRF denied }
+        "409": { description: Student belongs to multiple classes in this school }
 
   /api/v1/schools/{schoolId}/memberships:
     put:

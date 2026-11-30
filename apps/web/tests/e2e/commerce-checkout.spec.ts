@@ -247,7 +247,7 @@ test('admin uses canonical school context for scoped access codes and capped sea
  await page.route('**/api/v1/commerce/admin/payment-requests?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
  await page.route('**/api/v1/commerce/admin/access-codes?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
  await page.route('**/api/v1/commerce/admin/revenue?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
- await page.route('**/api/v1/schools/?page=1&limit=100&status=active',r=>json(r,{schools:[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
+ await page.route('**/api/v1/schools?page=1&limit=100&status=active',r=>json(r,{schools:[{id:'school-1',code:'SCH1',name:'مدرسة الإبداع',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/schools/school-1/classes?**',r=>json(r,{classes:[{id:'class-1',schoolId:'school-1',code:'1A',name:'الأول أ',status:'active'}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/schools/school-1/roster?**',r=>json(r,{members:[{userId:'student-1',name:'طالب المدرسة',email:'student@school.test',status:'active',roles:['student'],classIds:['class-1']}],pagination:{page:1,limit:100,total:1,totalPages:1}}));
  await page.route('**/api/v1/commerce/admin/access-codes',async r=>{
@@ -359,4 +359,17 @@ test('checkout fails closed when payment options cannot be loaded',async({page})
  await page.goto('/checkout?productId=product-course-1');
  await expect(page.getByText('تعذر تحميل وسائل الدفع المتاحة. أعد تحميل الصفحة.')).toBeVisible();
  await expect(page.getByRole('button',{name:'إنشاء طلب للمراجعة'})).toBeDisabled();
+});
+
+test('checkout restores paid request status from requestId on Tap paymentReturn without local key',async({page})=>{
+ await auth(page,student);
+ const paidRequest={...pending,id:'payment-tap-paid',status:'paid',gatewayMode:'payment_link',providerCode:'tap',paidAt:'2026-09-26T11:05:00Z'};
+ await page.route('**/api/v1/commerce/catalog/products/product-course-1',r=>json(r,{product}));
+ await page.route('**/api/v1/commerce/checkout/requests?**',r=>json(r,{items:[paidRequest],page:1,limit:20,hasMore:false}));
+ await page.goto('/checkout?productId=product-course-1&requestId=payment-tap-paid&paymentReturn=1');
+ await expect(page.getByText('تم إتمام عملية الدفع وتفعيل اشتراكك بنجاح!')).toBeVisible();
+ const statusCard=page.getByTestId('payment-request-status');
+ await expect(statusCard).toBeVisible();
+ await expect(statusCard).toContainText('تم اعتماد طلب الدفع');
+ await expect(statusCard).toContainText('payment-tap-paid');
 });

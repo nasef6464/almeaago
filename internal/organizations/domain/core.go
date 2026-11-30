@@ -27,12 +27,23 @@ type AccessContext struct {
 	ActorRoles  []identity.Role
 }
 
+type SchoolStats struct {
+	ClassesCount           int    `json:"classesCount"`
+	StudentsCount          int    `json:"studentsCount"`
+	TeachersCount          int    `json:"teachersCount"`
+	SupervisorsCount       int    `json:"supervisorsCount"`
+	ActivePackagesCount    int    `json:"activePackagesCount"`
+	ActiveAccessCodesCount int    `json:"activeAccessCodesCount"`
+	ContractStatus         string `json:"contractStatus"`
+}
+
 type School struct {
 	ID        string
 	Code      string
 	Name      string
 	Status    SchoolStatus
 	Metadata  json.RawMessage
+	Stats     SchoolStats
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -112,12 +123,12 @@ type RosterQuery struct {
 }
 
 type RosterMember struct {
-	UserID   string
-	Name     string
-	Email    string
-	Status   string
-	Roles    []identity.Role
-	ClassIDs []string
+	UserID   string          `json:"userId"`
+	Name     string          `json:"name"`
+	Email    string          `json:"email"`
+	Status   string          `json:"status"`
+	Roles    []identity.Role `json:"roles"`
+	ClassIDs []string        `json:"classIds"`
 }
 
 type RosterPage struct {
@@ -125,6 +136,11 @@ type RosterPage struct {
 	Page    int
 	Limit   int
 	Total   int
+}
+
+type SupervisorClassMove struct {
+	FromClassID string `json:"fromClassId"`
+	ClassID     string `json:"classId"`
 }
 
 func ValidSchoolStatus(status SchoolStatus) bool {

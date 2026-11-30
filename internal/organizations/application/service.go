@@ -47,6 +47,7 @@ type Repository interface {
 	ArchiveClass(ctx context.Context, actorUserID, schoolID, classID string) (org.Class, error)
 
 	Roster(ctx context.Context, access org.AccessContext, schoolID string, query org.RosterQuery) (org.RosterPage, error)
+	SupervisorMoveStudent(ctx context.Context, actorID, schoolID, studentID string, move org.SupervisorClassMove) (bool, error)
 
 	UpsertMembership(ctx context.Context, actorUserID, schoolID string, write org.MembershipWrite) (org.SchoolMembership, error)
 	ListDirectors(ctx context.Context, schoolID string, query org.DirectorQuery) (org.DirectorPage, error)
@@ -514,6 +515,31 @@ func (s *Service) Roster(
 		return org.RosterPage{}, ErrInvalidInput
 	}
 	return s.repo.Roster(ctx, accessOf(actor), schoolID, query)
+}
+
+func (s *Service) AdminAddStudent(
+	ctx context.Context,
+	actor identity.User,
+	schoolID string,
+	input org.DirectorStudentCreate,
+) (org.DirectorStudentMutationResult, error) {
+	schoolID = strings.TrimSpace(schoolID)
+	input.Name = strings.TrimSpace(input.Name)
+	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	input.ClassID = strings.TrimSpace(input.ClassID)
+
+	if schoolID == "" ||
+		len(input.Name) < 2 ||
+		len(input.Name) > 120 ||
+		!validDirectorEmail(input.Email) ||
+		!validDirectorPassword(input.Password) ||
+		input.ClassID == "" {
+		return org.DirectorStudentMutationResult{}, ErrInvalidInput
+	}
+	if err := s.requireClassManagement(ctx, actor, schoolID); err != nil {
+		return org.DirectorStudentMutationResult{}, err
+	}
+	return s.repo.DirectorAddStudent(ctx, actor.ID, schoolID, input)
 }
 
 func (s *Service) UpsertMembership(

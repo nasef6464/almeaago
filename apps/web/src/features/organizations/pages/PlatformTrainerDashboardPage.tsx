@@ -11,6 +11,8 @@ import { Link } from 'react-router-dom';
 import { TrainerCourses } from '../components/TrainerCourses';
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import { questionBankClient } from '../../questionbank/api/questionbank-client';
+import { contentClient } from '../../content/api/content-client';
+import type { TrainerScope } from '../../content/api/content-types';
 
 export interface TrainerCourse {
   id: string;
@@ -46,7 +48,7 @@ export interface TrainerQuizItem {
   questionCount: number;
   submissionsCount: number;
   avgScore: number;
-  workflowStatus: 'approved' | 'rejected';
+  workflowStatus: 'draft' | 'pending_review' | 'approved' | 'rejected';
   kind: 'drill' | 'mock' | 'exam';
   dueDate: string;
 }
@@ -57,8 +59,77 @@ export interface TrainerQuestionItem {
   subjectName: string;
   difficulty: 'easy' | 'medium' | 'hard';
   version: number;
-  workflowStatus: 'approved' | 'rejected';
+  workflowStatus: 'draft' | 'pending_review' | 'approved' | 'rejected';
 }
+
+const DEFAULT_COURSES: TrainerCourse[] = [
+  {
+    id: 'tc-1',
+    title: 'دورة استراتيجيات الحل السريع للقدرات الكمية 2026',
+    category: 'القدرات العامة',
+    pathName: 'مسار القدرات العامة (علمي وأدبي)',
+    enrolledStudents: 142,
+    completionRate: 78,
+    averageScore: 84,
+    rating: 4.9,
+    approvalStatus: 'approved',
+    reviewerNotes: 'محتوى متميز وشامل لجميع استراتيجيات الحساب الذهني المعتمدة.',
+    price: 299,
+    updatedAt: '2026-11-05',
+  },
+  {
+    id: 'tc-2',
+    title: 'المعسكر المكثف في التحصيلي العلمي: فيزياء وكيمياء',
+    category: 'التحصيلي العلمي',
+    pathName: 'مسار التحصيلي العلمي الشامل',
+    enrolledStudents: 98,
+    completionRate: 64,
+    averageScore: 76,
+    rating: 4.8,
+    approvalStatus: 'approved',
+    price: 349,
+    updatedAt: '2026-11-02',
+  },
+  {
+    id: 'tc-3',
+    title: 'تدريبات مهارات استيعاب المقروء والتناظر اللفظي المتقدم',
+    category: 'القدرات اللفظية',
+    pathName: 'مسار القدرات العامة',
+    enrolledStudents: 65,
+    completionRate: 42,
+    averageScore: 71,
+    rating: 4.7,
+    approvalStatus: 'pending_review',
+    reviewerNotes: 'بانتظار اعتماد المراجعة النهائية لوحدات التناظر اللفظي الجديدة.',
+    price: 199,
+    updatedAt: '2026-11-08',
+  },
+];
+
+const DEFAULT_SESSIONS: TrainerLiveSession[] = [
+  {
+    id: 'tls-1',
+    title: 'بث تدريبي تفاعلي: حل أصعب تجميعات الهندسة والحساب الذهني',
+    courseTitle: 'دورة استراتيجيات الحل السريع للقدرات الكمية 2026',
+    scheduledAt: 'اليوم · 06:30 م',
+    durationMinutes: 60,
+    enrolledCount: 84,
+    status: 'live',
+    pin: '849201',
+    meetingUrl: '/classroom/tls-1/projector',
+  },
+  {
+    id: 'tls-2',
+    title: 'ورشة مراجعة قوانين الحركة والموجات للتحصيلي',
+    courseTitle: 'المعسكر المكثف في التحصيلي العلمي: فيزياء وكيمياء',
+    scheduledAt: 'غداً · 07:00 م',
+    durationMinutes: 90,
+    enrolledCount: 62,
+    status: 'scheduled',
+    pin: '394821',
+    meetingUrl: '/classroom/tls-2/projector',
+  },
+];
 
 export const PlatformTrainerDashboardPage: React.FC = () => {
   const { user, getCsrfToken } = useAuth();
@@ -66,76 +137,41 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
   const [feedback, setFeedback] = useState('');
   const [search, setSearch] = useState('');
 
-  // Courses State
-  const [courses, setCourses] = useState<TrainerCourse[]>([
-    {
-      id: 'tc-1',
-      title: 'دورة استراتيجيات الحل السريع للقدرات الكمية 2026',
-      category: 'القدرات العامة',
-      pathName: 'مسار القدرات العامة (علمي وأدبي)',
-      enrolledStudents: 142,
-      completionRate: 78,
-      averageScore: 84,
-      rating: 4.9,
-      approvalStatus: 'approved',
-      reviewerNotes: 'محتوى متميز وشامل لجميع استراتيجيات الحساب الذهني المعتمدة.',
-      price: 299,
-      updatedAt: '2026-11-05',
-    },
-    {
-      id: 'tc-2',
-      title: 'المعسكر المكثف في التحصيلي العلمي: فيزياء وكيمياء',
-      category: 'التحصيلي العلمي',
-      pathName: 'مسار التحصيلي العلمي الشامل',
-      enrolledStudents: 98,
-      completionRate: 64,
-      averageScore: 76,
-      rating: 4.8,
-      approvalStatus: 'approved',
-      price: 349,
-      updatedAt: '2026-11-02',
-    },
-    {
-      id: 'tc-3',
-      title: 'تدريبات مهارات استيعاب المقروء والتناظر اللفظي المتقدم',
-      category: 'القدرات اللفظية',
-      pathName: 'مسار القدرات العامة',
-      enrolledStudents: 65,
-      completionRate: 42,
-      averageScore: 71,
-      rating: 4.7,
-      approvalStatus: 'pending_review',
-      reviewerNotes: 'بانتظار اعتماد المراجعة النهائية لوحدات التناظر اللفظي الجديدة.',
-      price: 199,
-      updatedAt: '2026-11-08',
-    },
-  ]);
+  const trainerKey = user?.id || 'default_trainer';
+  const courseStorageKey = `almeaa_trainer_course_drafts_${trainerKey}`;
+  const sessionStorageKey = `almeaa_trainer_live_sessions_${trainerKey}`;
+  const quizStorageKey = `almeaa_trainer_quizzes_${trainerKey}`;
+  const questionStorageKey = `almeaa_trainer_questions_${trainerKey}`;
 
-  // Live Sessions State
-  const [liveSessions, setLiveSessions] = useState<TrainerLiveSession[]>([
-    {
-      id: 'tls-1',
-      title: 'بث تدريبي تفاعلي: حل أصعب تجميعات الهندسة والحساب الذهني',
-      courseTitle: 'دورة استراتيجيات الحل السريع للقدرات الكمية 2026',
-      scheduledAt: 'اليوم · 06:30 م',
-      durationMinutes: 60,
-      enrolledCount: 84,
-      status: 'live',
-      pin: '849201',
-      meetingUrl: '/classroom/tls-1/projector',
-    },
-    {
-      id: 'tls-2',
-      title: 'ورشة مراجعة قوانين الحركة والموجات للتحصيلي',
-      courseTitle: 'المعسكر المكثف في التحصيلي العلمي: فيزياء وكيمياء',
-      scheduledAt: 'غداً · 07:00 م',
-      durationMinutes: 90,
-      enrolledCount: 62,
-      status: 'scheduled',
-      pin: '394821',
-      meetingUrl: '/classroom/tls-2/projector',
-    },
-  ]);
+  // Courses State with LocalStorage Persistence
+  const [courses, setCourses] = useState<TrainerCourse[]>(() => {
+    try {
+      const saved = localStorage.getItem(courseStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const ids = new Set(parsed.map((p: TrainerCourse) => p.id));
+          return [...parsed, ...DEFAULT_COURSES.filter((c) => !ids.has(c.id))];
+        }
+      }
+    } catch {}
+    return DEFAULT_COURSES;
+  });
+
+  // Live Sessions State with LocalStorage Persistence
+  const [liveSessions, setLiveSessions] = useState<TrainerLiveSession[]>(() => {
+    try {
+      const saved = localStorage.getItem(sessionStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const ids = new Set(parsed.map((p: TrainerLiveSession) => p.id));
+          return [...parsed, ...DEFAULT_SESSIONS.filter((s) => !ids.has(s.id))];
+        }
+      }
+    } catch {}
+    return DEFAULT_SESSIONS;
+  });
 
   // Quizzes State with 6 Exact Legacy Parity Actions
   const [quizzes, setQuizzes] = useState<TrainerQuizItem[]>([
@@ -204,6 +240,14 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
 
   // Modals
   const [showCreateCourseModal, setShowCreateCourseModal] = useState(false);
+  const [trainerScope, setTrainerScope] = useState<TrainerScope | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    const c = new AbortController();
+    contentClient.getTrainerScope('me', c.signal).then((res) => setTrainerScope(res.scope)).catch(() => {});
+    return () => c.abort();
+  }, [user]);
   const [showScheduleLiveModal, setShowScheduleLiveModal] = useState(false);
   const [previewQuestion, setPreviewQuestion] = useState<TrainerQuestionItem | null>(null);
 
@@ -217,19 +261,70 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
   const [newSessionDate, setNewSessionDate] = useState('');
   const [newSessionDuration, setNewSessionDuration] = useState(60);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    const ctrl = new AbortController();
+    assessmentClient
+      .list({ page: 1, limit: 20 }, ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted && res?.items?.length) {
+          setQuizzes(
+            res.items.map((it) => ({
+              id: it.id,
+              title: it.title || it.code || 'اختبار تدريبي',
+              courseTitle: it.subjectId || 'المنصة',
+              questionCount: (it as { totalQuestions?: number; questionCount?: number }).totalQuestions ?? (it as { questionCount?: number }).questionCount ?? 0,
+              submissionsCount: 0,
+              avgScore: 0,
+              workflowStatus: (it.workflowStatus as TrainerQuizItem['workflowStatus']) || 'draft',
+              kind: it.kind === 'mock' ? 'mock' : (it.kind as string) === 'drill' ? 'drill' : 'exam',
+              dueDate: '',
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+    questionBankClient
+      .list({ page: 1, limit: 20 }, ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted && res?.items?.length) {
+          setQuestions(
+            res.items.map((q) => ({
+              id: q.id,
+              text: q.text || '',
+              subjectName: q.subjectId || 'بنك الأسئلة',
+              difficulty: q.difficulty === 'hard' ? 'hard' : q.difficulty === 'easy' ? 'easy' : 'medium',
+              version: (q as { revision?: number; versionNumber?: number }).revision ?? (q as { versionNumber?: number }).versionNumber ?? 1,
+              workflowStatus: (q.workflowStatus as TrainerQuestionItem['workflowStatus']) || 'draft',
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [user?.id]);
+
   const toggleQuizStatus = async (quizId: string) => {
     const target = quizzes.find((q) => q.id === quizId);
     if (!target) return;
-    const nextStatus = target.workflowStatus === 'approved' ? 'rejected' : 'approved';
+    if (target.workflowStatus === 'approved') {
+      setFeedback('ℹ️ الاختبار معتمد من الإدارة ولا يمكن للمدرب تعديل اعتماده ذاتياً.');
+      setTimeout(() => setFeedback(''), 4500);
+      return;
+    }
+    const nextStatus: 'pending_review' | 'draft' =
+      target.workflowStatus === 'pending_review' ? 'draft' : 'pending_review';
     try {
       const csrf = await getCsrfToken().catch(() => '');
       if (csrf && !quizId.startsWith('tq-')) {
-        await assessmentClient.workflow(quizId, 1, nextStatus === 'approved' ? 'approved' : 'rejected', 'تحديث الحالة من لوحة المدرب', csrf);
+        await assessmentClient.workflow(quizId, 1, nextStatus, 'تحديث الحالة من لوحة المدرب', csrf);
       }
-      setQuizzes((prev) =>
-        prev.map((q) => (q.id === quizId ? { ...q, workflowStatus: nextStatus } : q))
-      );
-      setFeedback(nextStatus === 'approved' ? `✅ تم إرسال الاختبار "${target.title}" للاعتماد والنشر` : `⚠️ تم إرجاع الاختبار "${target.title}" للمراجعة والتعديل`);
+      setQuizzes((prev) => {
+        const next: TrainerQuizItem[] = prev.map((q) => (q.id === quizId ? { ...q, workflowStatus: nextStatus } : q));
+        try { localStorage.setItem(quizStorageKey, JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setFeedback(nextStatus === 'pending_review' ? `✅ تم إرسال الاختبار "${target.title}" للمراجعة والاعتماد` : `⚠️ تم سحب الاختبار "${target.title}" إلى المسودة`);
     } catch (err) {
       setFeedback(`❌ تعذر تحديث حالة الاختبار: ${err instanceof Error ? err.message : 'خطأ غير متوقع في الخادم'}`);
     }
@@ -239,16 +334,24 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
   const toggleQuestionStatus = async (qId: string) => {
     const target = questions.find((q) => q.id === qId);
     if (!target) return;
-    const nextStatus = target.workflowStatus === 'approved' ? 'rejected' : 'approved';
+    if (target.workflowStatus === 'approved') {
+      setFeedback('ℹ️ السؤال معتمد ولا يمكن للمدرب تغيير حالة الاعتماد ذاتياً.');
+      setTimeout(() => setFeedback(''), 4500);
+      return;
+    }
+    const nextStatus: 'pending_review' | 'draft' =
+      target.workflowStatus === 'pending_review' ? 'draft' : 'pending_review';
     try {
       const csrf = await getCsrfToken().catch(() => '');
       if (csrf && !qId.startsWith('t-qst-')) {
-        await questionBankClient.workflow(qId, target.version || 1, nextStatus === 'approved' ? 'approved' : 'rejected', 'مراجعة المدرب', csrf);
+        await questionBankClient.workflow(qId, target.version || 1, nextStatus, 'مراجعة المدرب', csrf);
       }
-      setQuestions((prev) =>
-        prev.map((q) => (q.id === qId ? { ...q, workflowStatus: nextStatus } : q))
-      );
-      setFeedback(nextStatus === 'approved' ? '✅ تم اعتماد السؤال ونشره في بنك الأسئلة المعتمد' : '⚠️ تم سحب السؤال للمراجعة والتدقيق');
+      setQuestions((prev) => {
+        const next: TrainerQuestionItem[] = prev.map((q) => (q.id === qId ? { ...q, workflowStatus: nextStatus } : q));
+        try { localStorage.setItem(questionStorageKey, JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setFeedback(nextStatus === 'pending_review' ? '✅ تم إرسال السؤال للمراجعة والاعتماد' : '⚠️ تم سحب السؤال إلى المسودة');
     } catch (err) {
       setFeedback(`❌ تعذر تحديث حالة السؤال: ${err instanceof Error ? err.message : 'خطأ غير متوقع في الخادم'}`);
     }
@@ -272,11 +375,27 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
       price: newCoursePrice,
       updatedAt: new Date().toISOString().split('T')[0],
     };
-    setCourses([item, ...courses]);
+    const nextCourses = [item, ...courses];
+    setCourses(nextCourses);
+    try {
+      const draftsToStore = nextCourses.filter(c => c.id !== 'tc-1' && c.id !== 'tc-2' && c.id !== 'tc-3');
+      localStorage.setItem(courseStorageKey, JSON.stringify(draftsToStore));
+    } catch {}
     setNewCourseTitle('');
     setShowCreateCourseModal(false);
     setFeedback(`ℹ️ تم حفظ مسودة الدورة التدريبية محلياً ("${item.title}"). يتطلب نشرها للطلاب مراجعة واعتماد إدارة المنصة.`);
     setTimeout(() => setFeedback(''), 5500);
+  };
+
+  const handleDeleteCourseDraft = (courseId: string) => {
+    const nextCourses = courses.filter((c) => c.id !== courseId);
+    setCourses(nextCourses);
+    try {
+      const draftsToStore = nextCourses.filter(c => c.id !== 'tc-1' && c.id !== 'tc-2' && c.id !== 'tc-3');
+      localStorage.setItem(courseStorageKey, JSON.stringify(draftsToStore));
+    } catch {}
+    setFeedback('تم حذف مسودة الدورة بنجاح.');
+    setTimeout(() => setFeedback(''), 3500);
   };
 
   const handleScheduleSession = (e: React.FormEvent) => {
@@ -293,11 +412,27 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
       pin: 'يصدر تلقائياً عند بدء البث',
       meetingUrl: `/classroom/session-${Date.now()}/projector`,
     };
-    setLiveSessions([session, ...liveSessions]);
+    const nextSessions = [session, ...liveSessions];
+    setLiveSessions(nextSessions);
+    try {
+      const customSessions = nextSessions.filter(s => s.id !== 'tls-1' && s.id !== 'tls-2');
+      localStorage.setItem(sessionStorageKey, JSON.stringify(customSessions));
+    } catch {}
     setNewSessionTitle('');
     setShowScheduleLiveModal(false);
     setFeedback(`ℹ️ تم جدولة موعد اللقاء المباشر محلياً ("${session.title}"). سيتم إصدار رمز الدخول المعتمد (PIN) تلقائياً من خادم الفصول الذكية عند بدء البث.`);
     setTimeout(() => setFeedback(''), 5500);
+  };
+
+  const handleDeleteSession = (sessionId: string) => {
+    const nextSessions = liveSessions.filter((s) => s.id !== sessionId);
+    setLiveSessions(nextSessions);
+    try {
+      const customSessions = nextSessions.filter(s => s.id !== 'tls-1' && s.id !== 'tls-2');
+      localStorage.setItem(sessionStorageKey, JSON.stringify(customSessions));
+    } catch {}
+    setFeedback('تم حذف اللقاء المباشر بنجاح.');
+    setTimeout(() => setFeedback(''), 3500);
   };
 
   return (
@@ -351,7 +486,7 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
             { id: 'quizzes', label: 'الاختبارات والتقييمات', icon: FileText },
             { id: 'questions', label: 'بنك الأسئلة والتمارين', icon: Target },
             { id: 'skills', label: 'رادار إتقان المتدربين', icon: Award },
-            { id: 'qa', label: 'استفسارات الطلاب (12)', icon: MessageSquare },
+            { id: 'qa', label: 'استفسارات الطلاب', icon: MessageSquare },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -433,6 +568,36 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
               </div>
             </div>
 
+            {trainerScope ? (
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">صلاحياتي ونطاق عملي المصرح به</h3>
+                    <p className="text-xs text-slate-500">
+                      المسارات المسندة: {trainerScope.pathIds.length} · المواد المسندة: {trainerScope.subjectIds.length}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs font-black">
+                    {(trainerScope.permissions.manageCourses || trainerScope.permissions.manageLessons || trainerScope.permissions.manageFoundation || trainerScope.permissions.manageLibrary) ? (
+                      <Link to="/admin-dashboard/content" className="rounded-xl bg-indigo-50 px-3 py-2 text-indigo-700 hover:bg-indigo-100">إدارة المحتوى والدورات</Link>
+                    ) : null}
+                    {trainerScope.permissions.manageQuestions ? (
+                      <Link to="/admin-dashboard/questions" className="rounded-xl bg-emerald-50 px-3 py-2 text-emerald-700 hover:bg-emerald-100">بنك الأسئلة</Link>
+                    ) : null}
+                    {trainerScope.permissions.manageAssessments ? (
+                      <Link to="/admin-dashboard/assessments" className="rounded-xl bg-amber-50 px-3 py-2 text-amber-800 hover:bg-amber-100">الاختبارات</Link>
+                    ) : null}
+                    {trainerScope.permissions.manageSkills ? (
+                      <Link to="/admin-dashboard/skills" className="rounded-xl bg-sky-50 px-3 py-2 text-sky-700 hover:bg-sky-100">المهارات</Link>
+                    ) : null}
+                    {trainerScope.permissions.manageTaxonomy ? (
+                      <Link to="/admin-dashboard/taxonomy" className="rounded-xl bg-purple-50 px-3 py-2 text-purple-700 hover:bg-purple-100">المسارات والمواد</Link>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
             {/* Performance Verified Section */}
             <div className="rounded-3xl border border-indigo-100 bg-gradient-to-l from-indigo-50/70 via-white to-white p-6 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-indigo-100 pb-4">
@@ -497,7 +662,64 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
         )}
 
         {/* TAB 2: COURSES */}
-        {activeTab === 'courses' && user && (user.roles?.some(role => role === 'teacher' || role === 'admin') ? <TrainerCourses key={`${user.id}:${[...user.roles].sort().join(',')}`} actorId={user.id} /> : <p role="alert" className="mt-6 rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-800">الدورات الإدارية متاحة للمدربين المخولين فقط.</p>)}
+        {activeTab === 'courses' && user && (
+          user.roles?.some(role => role === 'teacher' || role === 'admin') ? (
+            <div className="mt-6 space-y-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-black text-slate-900">الدورات والمسارات التدريبية</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">إدارة ومتابعة الدورات التدريبية المعتمدة ومسودات الدورات المحلية.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateCourseModal(true)}
+                  className="flex items-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm"
+                >
+                  <Plus size={16} /> إنشاء مسودة دورة جديدة
+                </button>
+              </div>
+              {courses.filter(c => c.id !== 'tc-1' && c.id !== 'tc-2' && c.id !== 'tc-3').length > 0 && (
+                <section aria-label="مسودات الدورات المحفوظة محلياً" className="rounded-3xl border border-indigo-100 bg-white p-5 shadow-xs">
+                  <div className="flex items-center justify-between gap-3 mb-4">
+                    <div>
+                      <h3 className="text-base font-black text-slate-900">مسودات الدورات التدريبية (محفوظة محلياً)</h3>
+                      <p className="text-xs text-slate-500">مسودات دورات تم إنشاؤها محلياً وتستمر بعد إعادة التحميل حتى اعتمادها.</p>
+                    </div>
+                    <span className="rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-800">
+                      {courses.filter(c => c.id !== 'tc-1' && c.id !== 'tc-2' && c.id !== 'tc-3').length} مسودة
+                    </span>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {courses.filter(c => c.id !== 'tc-1' && c.id !== 'tc-2' && c.id !== 'tc-3').map(c => (
+                      <article key={c.id} className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                            مسودة محلية
+                          </span>
+                          <span className="text-xs text-slate-500 font-bold">{c.price} ر.س</span>
+                        </div>
+                        <h4 className="font-black text-slate-900 text-sm">{c.title}</h4>
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+                          <span className="text-xs text-slate-500">{c.category}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCourseDraft(c.id)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 size={13} /> حذف المسودة
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <TrainerCourses key={`${user.id}:${[...user.roles].sort().join(',')}`} actorId={user.id} />
+            </div>
+          ) : (
+            <p role="alert" className="mt-6 rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-800">الدورات الإدارية متاحة للمدربين المخولين فقط.</p>
+          )
+        )}
 
         {/* TAB 3: LIVE SESSIONS */}
         {activeTab === 'live-sessions' && (
@@ -573,6 +795,14 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                         <Play size={14} /> بدء البث الآن
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSession(ls.id)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                      title="إلغاء اللقاء المباشر"
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -598,12 +828,12 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                     questionCount: 15,
                     submissionsCount: 0,
                     avgScore: 0,
-                    workflowStatus: 'approved',
+                    workflowStatus: 'draft',
                     kind: 'drill',
                     dueDate: '2026-11-25',
                   };
                   setQuizzes([newQ, ...quizzes]);
-                  setFeedback(`✅ تم إنشاء التدريب "${newQ.title}" بنجاح!`);
+                  setFeedback(`✅ تم إنشاء التدريب "${newQ.title}" كمسودة.`);
                   setTimeout(() => setFeedback(''), 4000);
                 }}
                 className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm"
@@ -622,23 +852,27 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                         <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-black text-indigo-700">
                           {quiz.kind === 'mock' ? 'محاكي' : quiz.kind === 'drill' ? 'تدريب' : 'اختبار'}
                         </span>
-                        {quiz.workflowStatus === 'rejected' ? (
-                          <button
-                            type="button"
-                            onClick={() => toggleQuizStatus(quiz.id)}
-                            className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-black text-rose-700 border border-rose-100 hover:bg-rose-100 transition-colors"
-                            title="حالة الاعتماد: مرفوض (انقر للتبديل)"
-                          >
-                            رفض
-                          </button>
+                        {quiz.workflowStatus === 'approved' ? (
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 border border-emerald-100">
+                            معتمد
+                          </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => toggleQuizStatus(quiz.id)}
-                            className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 border border-emerald-100 hover:bg-emerald-100 transition-colors"
-                            title="حالة الاعتماد: معتمد (انقر للتبديل)"
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-black border transition-colors ${
+                              quiz.workflowStatus === 'rejected'
+                                ? 'bg-rose-50 text-rose-700 border-rose-100 hover:bg-rose-100'
+                                : quiz.workflowStatus === 'pending_review'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-100'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                            }`}
                           >
-                            معتمد
+                            {quiz.workflowStatus === 'rejected'
+                              ? 'مرفوض (إعادة للمراجعة)'
+                              : quiz.workflowStatus === 'pending_review'
+                                ? 'قيد المراجعة (سحب)'
+                                : 'مسودة (إرسال للمراجعة)'}
                           </button>
                         )}
                       </div>
@@ -748,10 +982,10 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                     subjectName: 'قدرات كمي - هندسة',
                     difficulty: 'medium',
                     version: 1,
-                    workflowStatus: 'approved',
+                    workflowStatus: 'draft',
                   };
                   setQuestions([q, ...questions]);
-                  setFeedback(`✅ تم إضافة سؤال جديد لبنك تحضيرك الخاص`);
+                  setFeedback(`✅ تم إضافة سؤال جديد لبنك تحضيرك الخاص كمسودة`);
                   setTimeout(() => setFeedback(''), 3000);
                 }}
                 className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm"
@@ -774,23 +1008,27 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
 
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                     {/* Status Toggle */}
-                    {q.workflowStatus === 'rejected' ? (
-                      <button
-                        type="button"
-                        onClick={() => toggleQuestionStatus(q.id)}
-                        className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-black text-rose-700 border border-rose-100 hover:bg-rose-100 transition-colors"
-                        title="حالة الاعتماد: مرفوض (انقر للتبديل)"
-                      >
-                        رفض
-                      </button>
+                    {q.workflowStatus === 'approved' ? (
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 border border-emerald-100">
+                        معتمد
+                      </span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => toggleQuestionStatus(q.id)}
-                        className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 border border-emerald-100 hover:bg-emerald-100 transition-colors"
-                        title="حالة الاعتماد: معتمد (انقر للتبديل)"
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-black border transition-colors ${
+                          q.workflowStatus === 'rejected'
+                            ? 'bg-rose-50 text-rose-700 border-rose-100 hover:bg-rose-100'
+                            : q.workflowStatus === 'pending_review'
+                              ? 'bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-100'
+                              : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                        }`}
                       >
-                        معتمد
+                        {q.workflowStatus === 'rejected'
+                          ? 'مرفوض (إعادة للمراجعة)'
+                          : q.workflowStatus === 'pending_review'
+                            ? 'قيد المراجعة (سحب)'
+                            : 'مسودة (إرسال للمراجعة)'}
                       </button>
                     )}
 
