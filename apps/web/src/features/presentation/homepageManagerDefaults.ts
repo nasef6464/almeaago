@@ -1,4 +1,5 @@
 import type { HomepageSettings } from './homepage-types';
+import { defaultHomepageCoursesLink } from './homepageLinks';
 import { defaultStudentSiteExperience } from './StudentExperienceSettings';
 import { DEFAULT_AVATAR } from './defaultAvatar';
 import { sanitizeHomepageSettings } from './homepageSanitizer';
@@ -42,8 +43,8 @@ export const defaultHomepageSettings: HomepageSettings = {
         description: 'رحلة تعليمية ذكية تجمع بين التدريب المكثف، الشروحات التفاعلية، والتحليل الدقيق لنقاط ضعفك لضمان أعلى الدرجات.',
         primaryCtaLabel: 'ابدأ التدريب مجانًا',
         primaryCtaLink: '/dashboard',
-        secondaryCtaLabel: 'تصفح الدورات',
-        secondaryCtaLink: '/courses',
+        secondaryCtaLabel: defaultHomepageCoursesLink.label,
+        secondaryCtaLink: defaultHomepageCoursesLink.href,
         tertiaryCtaLabel: '',
         tertiaryCtaLink: '',
         badgeTextColor: '',

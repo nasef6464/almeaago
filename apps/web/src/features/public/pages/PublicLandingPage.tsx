@@ -27,7 +27,7 @@ import { Link } from 'react-router-dom';
 
 import {useHomepageSettings} from '../../presentation/useHomepageSettings';
 import {heroGallery as buildHeroGallery,heroRotateSeconds,resolveHomepageHeroImage} from '../../presentation/homepageHero';
-import {homepageHref} from '../../presentation/homepageLinks';
+import {defaultHomepageCoursesLink, homepageHref} from '../../presentation/homepageLinks';
 import { contentClient } from '../../content/api/content-client';
 import { getPublicCourses, type PublicCourse } from '../api/publicCourses';
 import type { TaxonomyCore, TaxonomyPath } from '../../content/api/content-types';
@@ -408,8 +408,8 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                 <Link to={homepageHref(hero.primaryCtaLink,'/dashboard')} style={{backgroundColor:hero.primaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-amber-500 px-8 py-4 text-lg font-black text-white shadow-lg shadow-amber-500/25 transition-all hover:-translate-y-1 hover:bg-amber-600 hover:shadow-xl hover:shadow-amber-500/35 active:scale-[0.98] sm:w-auto">
                     <Zap size={20} fill="currentColor"/> {hero.primaryCtaLabel || 'ابدأ التدريب مجانًا'}
                   </Link>
-                <Link to={homepageHref(hero.secondaryCtaLink,'/learning')} style={{color:hero.secondaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white px-8 py-4 text-lg font-bold text-gray-800 shadow-sm transition-all hover:border-gray-300 hover:bg-gray-50 sm:w-auto">
-                  <BookOpen size={20}/> {hero.secondaryCtaLabel || 'تصفح مساحة التعلم'}
+                <Link to={homepageHref(hero.secondaryCtaLink,defaultHomepageCoursesLink.href)} style={{color:hero.secondaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white px-8 py-4 text-lg font-bold text-gray-800 shadow-sm transition-all hover:border-gray-300 hover:bg-gray-50 sm:w-auto">
+                  <BookOpen size={20}/> {hero.secondaryCtaLabel || defaultHomepageCoursesLink.label}
                 </Link>
                 {hero.tertiaryCtaLabel?<a href={homepageHref(hero.tertiaryCtaLink,'/')} style={{color:hero.tertiaryCtaColor || undefined}} className="rounded-2xl px-8 py-4 text-lg font-bold">{hero.tertiaryCtaLabel}</a>:null}
               </div>

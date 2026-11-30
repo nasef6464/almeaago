@@ -49,6 +49,49 @@ test('public landing restores the real platform identity on desktop',async({page
   await page.screenshot({path:'test-results/public-landing-desktop.png',fullPage:true});
 });
 
+test('guest course button preserves its destination while homepage settings are unavailable', async ({ page }) => {
+  await signedOut(page);
+  let savedSettings = false;
+  let releaseSettings!: () => void;
+  const pendingSettings = new Promise<void>((resolve) => { releaseSettings = resolve; });
+  const settingsRoute = '**/api/v1/content/homepage-settings';
+  await page.route(settingsRoute, async (route) => {
+    if (savedSettings) {
+      return json(route, { hero: { secondaryCtaLabel: 'تعرّف على المنصة', secondaryCtaLink: '/about' } });
+    }
+    await pendingSettings;
+    return json(route, { error: { message: 'Temporarily unavailable' } }, 503);
+  });
+
+  const landing = page.getByTestId('public-landing');
+  const courses = landing.getByRole('link', { name: 'تصفح الدورات', exact: true });
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await expect(courses).toBeVisible();
+      await expect(courses).toHaveAttribute('href', '/courses');
+    }
+    const unavailable = page.waitForResponse((response) =>
+      response.url().endsWith('/api/v1/content/homepage-settings') && response.status() === 503,
+    );
+    releaseSettings();
+    await unavailable;
+    await expect(courses).toHaveAttribute('href', '/courses');
+    await courses.click();
+    await expect(page).toHaveURL(/\/courses$/);
+
+    savedSettings = true;
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const configured = landing.getByRole('link', { name: 'تعرّف على المنصة', exact: true });
+    await expect(configured).toHaveAttribute('href', '/about');
+    await configured.click();
+    await expect(page).toHaveURL(/\/about$/);
+  } finally {
+    releaseSettings();
+  }
+});
+
 test('public landing is bounded on phone and opens the responsive menu',async({page})=>{
   await signedOut(page);
   await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{
