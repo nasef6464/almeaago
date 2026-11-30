@@ -292,21 +292,63 @@ test('admin import requires a successful dry run before write',async({page})=>{
   });
 
   await page.goto('/admin-dashboard/questions');
-  const commit=page.getByRole('button',{name:'تنفيذ الدفعة المطابقة'});
+  const commit=page.getByRole('button',{name:'استيراد الأسئلة كمسودات'});
   await expect(commit).toBeDisabled();
 
   await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_001');
-  await page.getByLabel('JSON عناصر الاستيراد').fill(JSON.stringify([{questionCode:'QDR-QNT-DOC-P001-Q01',version:{}}]));
-  await page.getByRole('button',{name:'فحص جاف'}).click();
-  await expect(page.getByText('اكتمل الفحص الجاف للدفعة.')).toBeVisible();
+  await page.getByLabel('عناصر الدفعة بصيغة JSON').fill(JSON.stringify([{questionCode:'QDR-QNT-DOC-P001-Q01',version:{}}]));
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect(page.getByText('الدفعة جاهزة للاستيراد.')).toBeVisible();
   await expect(commit).toBeEnabled();
 
+  await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_002');
+  await expect(commit).toBeDisabled();
+  await expect(page.getByText('الدفعة جاهزة للاستيراد.')).toHaveCount(0);
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await commit.click();
-  await expect(page.getByText('تم تنفيذ دفعة الاستيراد بعد الفحص الجاف.')).toBeVisible();
+  await expect(page.getByText('تم حفظ الأسئلة كمسودات.')).toBeVisible();
+  await expect(commit).toBeDisabled();
   expect(calls).toEqual([
+    {dryRun:true,csrf:'csrf-question-bank'},
     {dryRun:true,csrf:'csrf-question-bank'},
     {dryRun:false,csrf:'csrf-question-bank'},
   ]);
+});
+
+test('admin sees all structured import errors and conflicts in Arabic', async ({ page }) => {
+  await auth(page, admin);
+  await mockBase(page);
+  let attempts = 0;
+  await page.route('**/api/v1/questions/import-batches', route => {
+    const { batchId, dryRun } = route.request().postDataJSON();
+    expect(dryRun).toBe(true);
+    const summary = { mode: 'DRY_RUN', batchId, requested: 2, prepared: 1, inserted: 0, questionCodes: [] };
+    attempts += 1;
+    return attempts === 1
+      ? json(route, { ...summary, status: 'INVALID', conflicts: [], issues: [
+        { index: 0, questionCode: 'Q-001', code: 'INVALID_TAXONOMY', message: 'Invalid taxonomy' },
+        { index: 1, questionCode: 'Q-002', code: 'IMAGE_REQUIRED', message: 'Image asset is required' },
+      ] }, 400)
+      : json(route, { ...summary, status: 'CONFLICT', prepared: 2, issues: [], conflicts: [
+        { ID: 'question-1', QuestionCode: 'Q-001', ImportBatchID: 'LAST_BATCH', SourceItemID: 'doc-1' },
+      ] }, 409);
+  });
+  await page.goto('/admin-dashboard/questions');
+  const panel = page.getByRole('region', { name: 'استيراد الأسئلة' });
+  await panel.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_003');
+  await panel.getByLabel('عناصر الدفعة بصيغة JSON').fill('[{},{}]');
+  const check = panel.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' });
+  const save = panel.getByRole('button', { name: 'استيراد الأسئلة كمسودات' });
+  await check.click();
+  await expect(panel.getByText('تحتاج الدفعة إلى تصحيح.')).toBeVisible();
+  await expect(panel.getByText(/تصنيف السؤال غير صالح/)).toBeVisible();
+  await expect(panel.getByText(/أرفق صورة WebP موثقة/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await check.click();
+  await expect(panel.getByText('بعض الأسئلة تتعارض مع أسئلة موجودة.')).toBeVisible();
+  await expect(panel.getByText('LAST_BATCH', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/أرفق صورة WebP موثقة/)).toHaveCount(0);
+  await expect(save).toBeDisabled();
 });
 
 test('teacher mobile gets bounded authoring workspace without admin import controls',async({page})=>{
@@ -316,7 +358,7 @@ test('teacher mobile gets bounded authoring workspace without admin import contr
 
   await expect(page.getByRole('heading',{name:'مركز بنك الأسئلة'})).toBeVisible();
   await expect(page.getByText('Q-001')).toBeVisible();
-  await expect(page.getByText('استيراد إداري بفحص جاف أولًا')).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'سؤال جديد'})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 
