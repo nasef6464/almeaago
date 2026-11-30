@@ -102,35 +102,48 @@ export function CheckoutPage() {
       setBusy(true);
       setError('');
       try {
-        if (rawTier) {
-          const matchedTier = MEMBERSHIP_TIERS.find((t) => t.id === rawTier);
-          if (matchedTier) {
-            const cycleConfig = BILLING_CYCLES[rawCycle] || BILLING_CYCLES.annual;
-            const price = matchedTier.pricing[rawCycle] ?? matchedTier.pricing.annual;
-            const tierProduct: CommerceProduct = {
-              id: `tier-${matchedTier.id}-${rawCycle}`,
-              code: `PKG-${matchedTier.id.toUpperCase()}-${rawCycle.toUpperCase()}`,
-              productType: 'package',
-              name: `${matchedTier.name} (${cycleConfig.label})`,
-              description: matchedTier.description,
-              status: 'active',
-              accessMode: 'paid',
-              priceMinor: price * 100,
-              currency: 'SAR',
-              courseId: '',
-              isVisible: true,
-              revision: 1,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-            setProduct(tierProduct);
-            setResolvedProductId(tierProduct.id);
-            setBusy(false);
-            return;
+        let pId = rawProductId;
+        if (!pId && rawTier) {
+          try {
+            const memberships = await publicCommerceClient.memberships(c.signal);
+            const matchedOffer =
+              memberships.items.find((item) => item.tierId === rawTier && item.billingCycle === rawCycle);
+            if (matchedOffer) {
+              pId = matchedOffer.id;
+            }
+          } catch {
+            // Fall through to fail-closed tier fallback below when membership catalog is unavailable
+          }
+
+          if (!pId) {
+            const matchedTier = MEMBERSHIP_TIERS.find((t) => t.id === rawTier);
+            if (matchedTier) {
+              const cycleConfig = BILLING_CYCLES[rawCycle] || BILLING_CYCLES.annual;
+              const price = matchedTier.pricing[rawCycle] ?? matchedTier.pricing.annual;
+              const tierProduct: CommerceProduct = {
+                id: `tier-${matchedTier.id}-${rawCycle}`,
+                code: `PKG-${matchedTier.id.toUpperCase()}-${rawCycle.toUpperCase()}`,
+                productType: 'package',
+                name: `${matchedTier.name} (${cycleConfig.label})`,
+                description: matchedTier.description,
+                status: 'active',
+                accessMode: 'paid',
+                priceMinor: price * 100,
+                currency: 'SAR',
+                courseId: '',
+                isVisible: true,
+                revision: 1,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              };
+              setProduct(tierProduct);
+              setResolvedProductId(tierProduct.id);
+              setBusy(false);
+              return;
+            }
           }
         }
 
-        let pId = rawProductId;
         if (!pId && rawCourseId) {
           try {
             const accessRes = await commerceClient.courseAccess(rawCourseId, c.signal);
@@ -138,14 +151,6 @@ export function CheckoutPage() {
               pId = accessRes.access.productId;
             }
           } catch {}
-
-          if (!pId) {
-            const prodList = await commerceClient.products(1, 50, '', '', c.signal);
-            const matched = prodList.items.find(
-              (p) => p.courseId === rawCourseId || p.package?.items?.some((it) => it.courseId === rawCourseId)
-            );
-            if (matched) pId = matched.id;
-          }
         }
 
         if (!pId) {
@@ -165,10 +170,11 @@ export function CheckoutPage() {
         const restored = savedKey ? await commerceClient.paymentRequestByKey(savedKey, c.signal) : null;
         if (c.signal.aborted) return;
         if (restored && (restored.userId !== user!.id || restored.productId !== pId)) throw new Error('تعذر التحقق من صاحب طلب الدفع.');
+        const items = Array.isArray(r.items) ? r.items : [];
         setProduct(p.product);
-        setRequests(r.items);
-        const matchedByRequestId = rawRequestId ? r.items.find((x) => x.id === rawRequestId && x.productId === pId) : null;
-        const activeRequest = restored || matchedByRequestId || r.items.find((x) => x.productId === pId && x.status === 'pending') || null;
+        setRequests(items);
+        const matchedByRequestId = rawRequestId ? items.find((x) => x.id === rawRequestId && x.productId === pId) : null;
+        const activeRequest = restored || matchedByRequestId || items.find((x) => x.productId === pId && x.status === 'pending') || null;
         setCurrent(activeRequest);
         if (isPaymentReturn && activeRequest) {
           if (activeRequest.status === 'paid') {

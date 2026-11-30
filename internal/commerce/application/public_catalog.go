@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
 
 var publicPathIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -29,6 +30,133 @@ type PublicCatalogRepository interface {
 
 type ScopedPublicCatalogRepository interface {
 	ListScopedPublicCatalog(context.Context, int, int, string, string, commerce.ContentType) (commerce.PublicCatalogPage, error)
+}
+
+type PublicMembershipRepository interface {
+	ListPublicMemberships(context.Context) ([]commerce.Product, error)
+}
+
+type StudentAccessSummaryRepository interface {
+	ResolveStudentAccessSummary(context.Context, string, []string) (commerce.StudentAccessSummary, error)
+}
+
+func ResolveMembershipTierAndCycle(code string, validityDays *int) (string, string, bool) {
+	upper := strings.ToUpper(strings.TrimSpace(code))
+	tierID := ""
+	switch {
+	case strings.Contains(upper, "DIAMOND") || strings.Contains(upper, "VIP"):
+		tierID = "diamond_vip"
+	case strings.Contains(upper, "EXCELLENCE"):
+		tierID = "golden_excellence"
+	case strings.Contains(upper, "FOUNDATION"):
+		tierID = "smart_foundation"
+	default:
+		return "", "", false
+	}
+
+	billingCycle := ""
+	switch {
+	case strings.HasSuffix(upper, "-MONTHLY"):
+		billingCycle = "monthly"
+	case strings.HasSuffix(upper, "-TERM_3M") || strings.HasSuffix(upper, "-90"):
+		billingCycle = "term_3m"
+	case strings.HasSuffix(upper, "-SEMI_ANNUAL_6M") || strings.HasSuffix(upper, "-180"):
+		billingCycle = "semi_annual_6m"
+	case strings.HasSuffix(upper, "-ANNUAL") || strings.HasSuffix(upper, "-365"):
+		billingCycle = "annual"
+	case validityDays != nil:
+		days := *validityDays
+		switch {
+		case days <= 35:
+			billingCycle = "monthly"
+		case days <= 100:
+			billingCycle = "term_3m"
+		case days <= 200:
+			billingCycle = "semi_annual_6m"
+		default:
+			billingCycle = "annual"
+		}
+	default:
+		billingCycle = "annual"
+	}
+	return tierID, billingCycle, true
+}
+
+func (s *Service) PublicMemberships(ctx context.Context) (commerce.MembershipCatalogResponse, error) {
+	repo, ok := s.repo.(PublicMembershipRepository)
+	if !ok {
+		return commerce.MembershipCatalogResponse{Items: []commerce.PublicMembershipOffer{}}, nil
+	}
+	rows, err := repo.ListPublicMemberships(ctx)
+	if err != nil {
+		return commerce.MembershipCatalogResponse{}, err
+	}
+	items := make([]commerce.PublicMembershipOffer, 0, len(rows))
+	for _, p := range rows {
+		if p.Status != commerce.ProductActive || !p.IsVisible || p.AccessMode != commerce.AccessPaid || p.PriceMinor < 1 {
+			continue
+		}
+		if p.Package == nil || p.Package.PackageKind != commerce.PackageMembership || len(p.Package.Items) == 0 {
+			continue
+		}
+		w := commerce.ProductWrite{
+			ProductType: p.ProductType,
+			CourseID:    p.CourseID,
+			Package:     &commerce.PackageWrite{Items: p.Package.Items},
+		}
+		if e := s.validateProductTargets(ctx, &w); e != nil {
+			if errors.Is(e, commerce.ErrConflict) || errors.Is(e, commerce.ErrNotFound) {
+				continue
+			}
+			return commerce.MembershipCatalogResponse{}, e
+		}
+		visible, e := s.publicTargetsVisible(ctx, p)
+		if e != nil {
+			return commerce.MembershipCatalogResponse{}, e
+		}
+		if !visible {
+			continue
+		}
+		tierID, cycle, ok := ResolveMembershipTierAndCycle(p.Code, p.Package.ValidityDays)
+		if !ok {
+			continue
+		}
+		items = append(items, commerce.PublicMembershipOffer{
+			ID:           p.ID,
+			Name:         p.Name,
+			Description:  p.Description,
+			PriceMinor:   p.PriceMinor,
+			Currency:     p.Currency,
+			TierID:       tierID,
+			BillingCycle: cycle,
+			ValidityDays: p.Package.ValidityDays,
+			ContentTypes: publicContentTypes(p),
+		})
+	}
+	return commerce.MembershipCatalogResponse{Items: items}, nil
+}
+
+func (s *Service) StudentAccessSummary(ctx context.Context, actor identity.User) (commerce.StudentAccessSummary, error) {
+	if strings.TrimSpace(actor.ID) == "" {
+		return commerce.StudentAccessSummary{}, ErrForbidden
+	}
+	repo, ok := s.repo.(StudentAccessSummaryRepository)
+	if !ok {
+		return commerce.StudentAccessSummary{
+			ActiveTierID:       "free_starter",
+			AllowedPaths:       []string{},
+			SchoolAllowedPaths: []string{},
+		}, nil
+	}
+	var schoolIDs []string
+	var err error
+	if s.schools != nil {
+		schoolIDs, err = s.schools.ActiveSchoolIDsForUser(ctx, actor.ID)
+		if err != nil {
+			return commerce.StudentAccessSummary{}, err
+		}
+	}
+	return repo.ResolveStudentAccessSummary(ctx, actor.ID, schoolIDs)
 }
 
 func (s *Service) PublicCatalog(ctx context.Context, page, limit int, scope ...string) (commerce.PublicCatalogPage, error) {

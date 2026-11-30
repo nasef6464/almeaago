@@ -21,11 +21,12 @@ type Authenticator interface {
 }
 
 type Handler struct {
-	service  *contentapp.Service
-	fonts    *contentapp.FontService
-	homepage *contentapp.HomepageService
-	contact  *contentapp.ContactWidgetService
-	auth     Authenticator
+	service       *contentapp.Service
+	fonts         *contentapp.FontService
+	homepage      *contentapp.HomepageService
+	contact       *contentapp.ContactWidgetService
+	announcements *contentapp.AnnouncementService
+	auth          Authenticator
 }
 
 func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool) (identityapp.Authenticated, bool) {

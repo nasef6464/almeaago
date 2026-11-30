@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"context"
+	"strings"
+	"time"
+
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
 )
 
@@ -60,6 +63,177 @@ func (r *Repository) listPublicCatalog(ctx context.Context, page, limit int, pat
 	if len(out.Items) > limit {
 		out.HasMore = true
 		out.Items = out.Items[:limit]
+	}
+	return out, nil
+}
+
+func (r *Repository) ListPublicMemberships(ctx context.Context) ([]commerce.Product, error) {
+	rows, err := r.db.Query(ctx, productSelect+`
+WHERE p.status='active'
+  AND p.is_visible=true
+  AND p.access_mode='paid'
+  AND p.price_minor>0
+  AND pk.package_kind='membership'
+ORDER BY p.price_minor ASC, p.id ASC
+LIMIT 100
+`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	products := make([]commerce.Product, 0, 12)
+	packageIndexes := make(map[string]int)
+	packageIDs := make([]string, 0, 12)
+	for rows.Next() {
+		p, e := scanProduct(rows)
+		if e != nil {
+			return nil, e
+		}
+		if p.Package != nil {
+			packageIndexes[p.Package.ID] = len(products)
+			packageIDs = append(packageIDs, p.Package.ID)
+		}
+		products = append(products, p)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(packageIDs) > 0 {
+		items, e := r.db.Query(ctx, `SELECT package_id::text,scope_type,COALESCE(course_id::text,''),COALESCE(path_id::text,''),COALESCE(subject_id::text,''),COALESCE(content_type,'') FROM commerce_package_items WHERE package_id::text=ANY($1::text[]) ORDER BY package_id,scope_type,course_id,path_id,subject_id,content_type`, packageIDs)
+		if e != nil {
+			return nil, e
+		}
+		defer items.Close()
+		for items.Next() {
+			var packageID string
+			var item commerce.PackageItem
+			if e = items.Scan(&packageID, &item.ScopeType, &item.CourseID, &item.PathID, &item.SubjectID, &item.ContentType); e != nil {
+				return nil, e
+			}
+			idx := packageIndexes[packageID]
+			products[idx].Package.Items = append(products[idx].Package.Items, item)
+		}
+		if e = items.Err(); e != nil {
+			return nil, e
+		}
+	}
+	return products, nil
+}
+
+func tierRank(tierID string) int {
+	switch tierID {
+	case "diamond_vip":
+		return 3
+	case "golden_excellence":
+		return 2
+	case "smart_foundation":
+		return 1
+	default:
+		return 0
+	}
+}
+
+func inferMembershipTierFromCode(code string) string {
+	upper := strings.ToUpper(strings.TrimSpace(code))
+	switch {
+	case strings.Contains(upper, "DIAMOND") || strings.Contains(upper, "VIP"):
+		return "diamond_vip"
+	case strings.Contains(upper, "EXCELLENCE"):
+		return "golden_excellence"
+	case strings.Contains(upper, "FOUNDATION"):
+		return "smart_foundation"
+	default:
+		return ""
+	}
+}
+
+func (r *Repository) ResolveStudentAccessSummary(ctx context.Context, userID string, schoolIDs []string) (commerce.StudentAccessSummary, error) {
+	out := commerce.StudentAccessSummary{
+		ActiveTierID:       "free_starter",
+		AllowedPaths:       []string{},
+		SchoolAllowedPaths: []string{},
+	}
+	rows, err := r.db.Query(ctx, `
+SELECT e.subject_type, p.code, COALESCE(pk.package_kind,''), e.expires_at,
+       COALESCE(s.name,''), COALESCE(pi.scope_type,''), COALESCE(pi.path_id::text,'')
+FROM commerce_entitlements e
+JOIN commerce_products p ON p.id=e.product_id
+LEFT JOIN commerce_packages pk ON pk.product_id=p.id
+LEFT JOIN commerce_package_items pi ON pi.package_id=pk.id
+LEFT JOIN schools s ON e.subject_type='school' AND s.id=e.school_id
+WHERE e.status='active'
+  AND e.starts_at<=now()
+  AND (e.expires_at IS NULL OR e.expires_at>now())
+  AND p.status='active'
+  AND (
+    (e.subject_type='user' AND e.user_id=$1::uuid)
+    OR
+    (e.subject_type='school' AND cardinality($2::text[])>0 AND e.school_id::text=ANY($2::text[]))
+  )
+ORDER BY e.created_at DESC, e.id DESC
+`, userID, schoolIDs)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+
+	userPathsSeen := map[string]struct{}{}
+	schoolPathsSeen := map[string]struct{}{}
+	var bestValidUntil *time.Time
+
+	for rows.Next() {
+		var subjectType, code, packageKind, schoolName, scopeType, pathID string
+		var expiresAt *time.Time
+		if err := rows.Scan(&subjectType, &code, &packageKind, &expiresAt, &schoolName, &scopeType, &pathID); err != nil {
+			return out, err
+		}
+		if subjectType == "school" {
+			if out.SchoolName == "" && schoolName != "" {
+				out.SchoolName = schoolName
+			}
+			if scopeType == "all" {
+				if _, ok := schoolPathsSeen["*"]; !ok {
+					schoolPathsSeen["*"] = struct{}{}
+					out.SchoolAllowedPaths = append(out.SchoolAllowedPaths, "*")
+				}
+			} else if scopeType == "path" && pathID != "" {
+				if _, ok := schoolPathsSeen[pathID]; !ok {
+					schoolPathsSeen[pathID] = struct{}{}
+					out.SchoolAllowedPaths = append(out.SchoolAllowedPaths, pathID)
+				}
+			}
+			continue
+		}
+
+		// User entitlement
+		tierID := inferMembershipTierFromCode(code)
+		if tierID == "" && packageKind == string(commerce.PackageMembership) {
+			tierID = "smart_foundation"
+		}
+		if tierRank(tierID) > tierRank(out.ActiveTierID) {
+			out.ActiveTierID = tierID
+			bestValidUntil = expiresAt
+		} else if tierID != "" && tierID == out.ActiveTierID && expiresAt != nil && (bestValidUntil == nil || expiresAt.After(*bestValidUntil)) {
+			bestValidUntil = expiresAt
+		}
+		if scopeType == "all" {
+			if _, ok := userPathsSeen["*"]; !ok {
+				userPathsSeen["*"] = struct{}{}
+				out.AllowedPaths = append(out.AllowedPaths, "*")
+			}
+		} else if scopeType == "path" && pathID != "" {
+			if _, ok := userPathsSeen[pathID]; !ok {
+				userPathsSeen[pathID] = struct{}{}
+				out.AllowedPaths = append(out.AllowedPaths, pathID)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	if bestValidUntil != nil {
+		out.ValidUntil = bestValidUntil.UTC().Format(time.RFC3339)
 	}
 	return out, nil
 }

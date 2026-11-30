@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,7 +32,7 @@ func (r *Repository) UpdateSelfProfile(
 		return domain.User{}, err
 	}
 
-	changed := make([]string, 0, 2)
+	changed := make([]string, 0, 5)
 	if input.Name != nil {
 		if _, err := tx.Exec(ctx,
 			"UPDATE users SET name = $2, updated_at = now() WHERE id = $1",
@@ -51,6 +53,36 @@ func (r *Repository) UpdateSelfProfile(
 		}
 		changed = append(changed, "avatar")
 	}
+	if input.AcademicStage != nil {
+		if _, err := tx.Exec(ctx,
+			"UPDATE users SET academic_stage = $2, updated_at = now() WHERE id = $1",
+			userID,
+			*input.AcademicStage,
+		); err != nil {
+			return domain.User{}, err
+		}
+		changed = append(changed, "academicStage")
+	}
+	if input.ClassNumber != nil {
+		if _, err := tx.Exec(ctx,
+			"UPDATE users SET class_number = $2, updated_at = now() WHERE id = $1",
+			userID,
+			*input.ClassNumber,
+		); err != nil {
+			return domain.User{}, err
+		}
+		changed = append(changed, "classNumber")
+	}
+	if input.SchoolName != nil {
+		if _, err := tx.Exec(ctx,
+			"UPDATE users SET school_name = $2, updated_at = now() WHERE id = $1",
+			userID,
+			*input.SchoolName,
+		); err != nil {
+			return domain.User{}, err
+		}
+		changed = append(changed, "schoolName")
+	}
 
 	if err := insertAudit(
 		ctx,
@@ -69,6 +101,61 @@ func (r *Repository) UpdateSelfProfile(
 		return domain.User{}, err
 	}
 	return r.UserByID(ctx, userID)
+}
+
+func (r *Repository) ChangeOwnPassword(
+	ctx context.Context,
+	userID string,
+	passwordHash string,
+	currentSessionID string,
+	changedAt time.Time,
+) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE users
+		SET password_hash = $2,
+		    password_changed_at = $3,
+		    updated_at = now()
+		WHERE id = $1
+	`, userID, passwordHash, changedAt)
+	if err != nil {
+		return fmt.Errorf("update own password: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+
+	if currentSessionID != "" {
+		if _, err := tx.Exec(ctx, `
+			UPDATE auth_sessions
+			SET revoked_at = COALESCE(revoked_at, now())
+			WHERE user_id = $1
+			  AND id <> $2::uuid
+			  AND revoked_at IS NULL
+		`, userID, currentSessionID); err != nil {
+			return fmt.Errorf("revoke other sessions after password change: %w", err)
+		}
+	}
+
+	if err := insertAudit(
+		ctx,
+		tx,
+		userID,
+		"auth.me.password.change",
+		"user",
+		userID,
+		"success",
+		map[string]any{"revokedOtherSessions": currentSessionID != ""},
+	); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
 }
 
 func (r *Repository) UpdateSelfIdentity(

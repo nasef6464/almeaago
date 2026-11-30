@@ -22,6 +22,9 @@ type User struct {
 	AvatarURL           string
 	NationalID          string
 	Phone               string
+	AcademicStage       string
+	ClassNumber         string
+	SchoolName          string
 	EmailVerified       bool
 	FailedLoginAttempts int
 	LoginLockedUntil    time.Time

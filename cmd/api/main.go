@@ -275,12 +275,13 @@ func main() {
 	lessonsHandler := contenthttp.NewLessons(contentService, identityService)
 	foundationHandler := contenthttp.NewFoundation(contentService, identityService)
 	libraryHandler := contenthttp.NewLibrary(contentService, identityService)
-	contentManagementHandler := contenthttp.NewManagementWithPresentation(
+	contentManagementHandler := contenthttp.NewManagementWithAnnouncements(
 		contentService,
 		identityService,
 		contentapp.NewFontService(contentRepository),
 		contentapp.NewHomepageService(contentRepository),
 		contentapp.NewContactWidgetService(contentRepository),
+		contentapp.NewAnnouncementService(contentRepository),
 	)
 	learningSpacesHandler := contenthttp.NewLearningSpaces(contentService, identityService)
 	learningReviewHandler := learninghttp.NewReview(learningService, identityService)

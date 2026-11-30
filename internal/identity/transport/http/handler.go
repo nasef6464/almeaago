@@ -56,6 +56,9 @@ type userResponse struct {
 	AvatarURL     string        `json:"avatarUrl"`
 	NationalID    string        `json:"nationalId,omitempty"`
 	Phone         string        `json:"phone,omitempty"`
+	AcademicStage string        `json:"academicStage,omitempty"`
+	ClassNumber   string        `json:"classNumber,omitempty"`
+	SchoolName    string        `json:"schoolName,omitempty"`
 	EmailVerified bool          `json:"emailVerified"`
 	Role          domain.Role   `json:"role"`
 	Roles         []domain.Role `json:"roles"`
@@ -92,6 +95,7 @@ func New(service *application.Service, production bool, options ...Options) http
 	router.Get("/me", handler.me)
 	router.Patch("/me/profile", handler.updateMyProfile)
 	router.Patch("/me/identity", handler.updateMyIdentity)
+	router.Post("/me/password", handler.changeMyPassword)
 	router.Get("/csrf", handler.csrf)
 	router.Get("/csrf-token", handler.csrf)
 	router.Post("/logout", handler.logout)
@@ -570,6 +574,9 @@ func presentUser(user domain.User) userResponse {
 		AvatarURL:     user.AvatarURL,
 		NationalID:    user.NationalID,
 		Phone:         user.Phone,
+		AcademicStage: user.AcademicStage,
+		ClassNumber:   user.ClassNumber,
+		SchoolName:    user.SchoolName,
 		EmailVerified: user.EmailVerified,
 		Role:          role,
 		Roles:         user.Roles,
