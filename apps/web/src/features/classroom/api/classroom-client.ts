@@ -29,7 +29,7 @@ export const classroomClient={
   const q=schoolId?`?schoolId=${encodeURIComponent(schoolId)}`:'';
   return request<{sessions:ClassroomSession[]}>(`/api/v1/classroom/teacher/sessions${q}`,{},abortSignal);
  },
- create(input:{schoolId:string;classId:string;subjectId:string;questionIds:string[];day:string;period:number|null;publishedMode:ClassroomPublishedMode},csrf:string){
+ create(input:{schoolId:string;classId:string;subjectId:string;questionIds:string[];challengeQuestionIds?:string[];challengeDurationSeconds?:number;day:string;period:number|null;publishedMode:ClassroomPublishedMode},csrf:string){
   return request<{session:ClassroomSession;pin:string}>('/api/v1/classroom/sessions',{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)});
  },
  start(id:string,expectedRevision:number,csrf:string){return request<{session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/start`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision})})},

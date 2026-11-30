@@ -194,23 +194,21 @@ func (r *Repository) UpsertAnswer(
 	}
 
 	var batchID string
-	var publishedAt, revealedAt, batchEndedAt, timerEndsAt *time.Time
+	var publishedAt, revealedAt, batchEndedAt, timerEndsAt, questionEndsAt *time.Time
 	var competitionEnabled bool
 	if err = tx.QueryRow(ctx, `
-		SELECT q.batch_id::text,q.published_at,q.revealed_at,b.ended_at,b.competition_enabled,b.timer_ends_at
+		SELECT q.batch_id::text,q.published_at,q.revealed_at,b.ended_at,b.competition_enabled,b.timer_ends_at,
+		       q.published_at + q.challenge_duration_seconds * interval '1 second'
 		FROM classroom_questions q
 		JOIN classroom_batches b ON b.id=q.batch_id AND b.session_id=q.session_id
 		WHERE q.session_id=$1::uuid AND q.ordinal=$2
 		FOR UPDATE OF q,b
 	`, sessionID, ordinal).Scan(
-		&batchID, &publishedAt, &revealedAt, &batchEndedAt, &competitionEnabled, &timerEndsAt,
+		&batchID, &publishedAt, &revealedAt, &batchEndedAt, &competitionEnabled, &timerEndsAt, &questionEndsAt,
 	); err != nil {
 		return realtime.Response{}, mapError(err)
 	}
 	if publishedAt == nil || revealedAt != nil || batchEndedAt != nil {
-		return realtime.Response{}, realtime.ErrConflict
-	}
-	if competitionEnabled && timerEndsAt != nil && !time.Now().UTC().Before(*timerEndsAt) {
 		return realtime.Response{}, realtime.ErrConflict
 	}
 	if mode == realtime.PublishedSingle {
@@ -235,6 +233,10 @@ func (r *Repository) UpsertAnswer(
 	}
 
 	now := time.Now().UTC()
+	if (competitionEnabled && timerEndsAt != nil && !now.Before(*timerEndsAt)) ||
+		(questionEndsAt != nil && !now.Before(*questionEndsAt)) {
+		return realtime.Response{}, realtime.ErrConflict
+	}
 	var out realtime.Response
 	err = tx.QueryRow(ctx, `
 		INSERT INTO classroom_responses(

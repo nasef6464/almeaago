@@ -121,6 +121,62 @@ paths:
         "403": { description: Staff role or CSRF denied }
         "409": { description: Question code, taxonomy, asset, or hierarchy conflict }
 
+  /api/v1/questions/classroom-templates:
+    get:
+      operationId: questionBankListClassroomTemplates
+      description: Lists a teacher's own prepared packages within an active school assignment.
+      parameters:
+        - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Private list of templates }
+        "400": { description: Invalid school ID }
+        "401": { description: Authentication required }
+        "403": { description: Teacher role or school assignment required }
+    post:
+      operationId: questionBankCreateClassroomTemplate
+      description: Saves approved questions in a package for the signed-in teacher.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolId, title, questionIds]
+              properties:
+                schoolId: { type: string, format: uuid }
+                title: { type: string }
+                questionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: uuid }
+                challengeIds:
+                  type: array
+                  description: IDs must also be present in questionIds.
+                  items: { type: string, format: uuid }
+      responses:
+        "201": { description: Persisted teacher template }
+        "400": { description: Invalid body or challenge IDs }
+        "401": { description: Authentication required }
+        "403": { description: Teacher, CSRF or school scope denied }
+        "409": { description: One or more questions are unavailable or unapproved }
+
+  /api/v1/questions/classroom-templates/{id}:
+    delete:
+      operationId: questionBankDeleteClassroomTemplate
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Template deleted }
+        "400": { description: Invalid template ID }
+        "401": { description: Authentication required }
+        "403": { description: Teacher or CSRF denied }
+        "404": { description: Template absent or outside the teacher's current scope }
+
   /api/v1/questions/coverage:
     get:
       operationId: questionBankCoverage
@@ -670,6 +726,43 @@ paths:
         "403": { description: Student role or CSRF denied }
         "409": { description: Goal ownership or concurrent-update conflict }
 
+  /api/v1/learning-progress/certificates/mine:
+    get:
+      operationId: learningMyCourseCertificates
+      description: Lists the signed-in student's own issued course certificates.
+      responses:
+        "200": { description: Private certificate list }
+        "401": { description: Authentication required }
+        "403": { description: Student role required }
+
+  /api/v1/learning-progress/certificates/{verificationCode}:
+    get:
+      operationId: learningVerifyCourseCertificate
+      description: Verifies an issued course certificate using its shared code and returns the details printed on it.
+      parameters:
+        - { in: path, name: verificationCode, required: true, schema: { type: string, maxLength: 80 } }
+      responses:
+        "200":
+          description: Verified course certificate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [certificate]
+                properties:
+                  certificate:
+                    type: object
+                    additionalProperties: false
+                    required: [verificationCode, courseName, studentName, completionPercentage, issuedAt]
+                    properties:
+                      verificationCode: { type: string }
+                      courseName: { type: string }
+                      studentName: { type: string }
+                      completionPercentage: { type: integer, minimum: 0, maximum: 100 }
+                      issuedAt: { type: string, format: date-time }
+        "400": { description: Invalid verification code }
+        "404": { description: Certificate not found }
+
   /api/v1/learning-progress/lessons/{lessonId}:
     get:
       operationId: learningLessonProgressGet
@@ -748,7 +841,8 @@ paths:
       operationId: learningStudyPlanDetail
       description: >
         Student-owned Study Plan detail with generated item references hydrated through
-        bounded owner-domain projections.
+        bounded owner-domain projections. Empty subjectIds, courseIds, offDays and items
+        are returned as arrays.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -845,7 +939,8 @@ paths:
       operationId: learningStudentInterventionList
       description: >
         Student-only bounded projection of interventions assigned to the authenticated learner.
-        Defaults to 20 and caps at 50.
+        Defaults to 20 and caps at 50. Each item identifies the assigned plan with studyPlanId
+        and returns skillName when the skill remains available in the intervention's subject.
       parameters:
         - { in: query, name: status, schema: { type: string, enum: [active, completed, cancelled], default: active } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
@@ -1805,6 +1900,36 @@ paths:
         CSRF-protected creation using 1-30 approved canonical questions. Exact question versions
         are pinned durably. A six-digit join PIN is returned once, stored only as an HMAC hash,
         and expires after 30 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolId, classId, subjectId, questionIds]
+              properties:
+                schoolId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                questionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items: { type: string, format: uuid }
+                challengeQuestionIds:
+                  description: Subset of questionIds that receive a timer on first publication.
+                  type: array
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+                challengeDurationSeconds:
+                  description: Omit when no challenge questions are selected. Defaults to 60 for selected questions.
+                  type: integer
+                  minimum: 10
+                  maximum: 600
+                day: { type: string, format: date }
+                period: { type: integer, nullable: true }
+                publishedMode: { type: string, enum: [single, batch] }
       responses:
         "201": { description: Draft classroom session plus one-time PIN }
         "400": { description: Invalid scope/questions/mode }
@@ -1863,7 +1988,8 @@ paths:
       operationId: classroomStudentState
       description: >
         Self-scoped student resume snapshot containing only the currently published question/batch,
-        the student's latest selected option, and answer/explanation only after reveal.
+        the student's latest selected option, and answer/explanation only after reveal. The snapshot
+        includes serverNow and a challengeEndsAt deadline on each timed question.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1875,7 +2001,8 @@ paths:
       operationId: classroomAnswer
       description: >
         CSRF-protected latest-answer upsert for a joined student. Revisions are allowed only while
-        the published question/batch remains open; correctness is calculated from the pinned
+        the published question/batch remains open and the question timer, if any, has not expired.
+        Correctness is calculated from the pinned
         Question Bank version on the server.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
@@ -1925,9 +2052,14 @@ paths:
   /api/v1/classroom/teacher/sessions:
     get:
       operationId: classroomTeacherSessionsAlias
-      description: Bounded recent sessions owned by the authenticated teacher or school supervisor scope.
+      description: Up to 50 recent classroom sessions visible to the authenticated staff account within its role and school scope.
+      parameters:
+        - { in: query, name: schoolId, schema: { type: string, format: uuid }, description: Scope the list to the selected school }
       responses:
         "200": { description: Recent classroom sessions }
+        "400": { description: Invalid school identifier }
+        "401": { description: Authentication required }
+        "403": { description: Staff role or school scope denied }
 
   /api/v1/classroom/join:
     post:
@@ -2106,7 +2238,7 @@ paths:
       operationId: organizationsTeacherWorkspace
       description: >
         Organizations-owned structural workspace for an authenticated teacher. Returns active
-        school/class/subject assignments and aggregate student counts, plus a platformTrainer
+        school/class/subject assignments with subjectId, subjectName and aggregate student counts, plus a platformTrainer
         persona boolean resolved from Content's canonical active trainer scope. Organizations
         does not infer platform-trainer authority from school membership. Entitlements,
         assessments, realtime state, and reporting data remain owned by their domains.

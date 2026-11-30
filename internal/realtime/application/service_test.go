@@ -264,10 +264,12 @@ func TestCreatePinsCanonicalQuestionsAndHashesSixDigitPIN(t *testing.T) {
 	service := NewService(repo, org, questions, &eventStub{}, "test-secret")
 	fixedNow := time.Date(2026, 9, 27, 8, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return fixedNow }
+	challengeDuration := 30
 
 	out, err := service.Create(context.Background(), teacher(), CreateInput{
 		SchoolID: "school-1", ClassID: "class-1", SubjectID: "subject-1",
 		QuestionIDs: []string{"question-1"}, PublishedMode: realtime.PublishedSingle,
+		ChallengeQuestionIDs: []string{"question-1"}, ChallengeDurationSeconds: &challengeDuration,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -283,8 +285,23 @@ func TestCreatePinsCanonicalQuestionsAndHashesSixDigitPIN(t *testing.T) {
 	}
 	if len(repo.createRecord.Questions) != 1 ||
 		repo.createRecord.Questions[0].ID != "question-1" ||
-		repo.createRecord.Questions[0].Version != 3 {
+		repo.createRecord.Questions[0].Version != 3 ||
+		repo.createRecord.Questions[0].ChallengeDurationSeconds == nil ||
+		*repo.createRecord.Questions[0].ChallengeDurationSeconds != 30 {
 		t.Fatalf("question version was not pinned: %#v", repo.createRecord.Questions)
+	}
+}
+
+func TestCreateRejectsChallengeOutsidePreparedQuestions(t *testing.T) {
+	repo := &repoStub{}
+	svc := NewService(repo, &orgStub{moduleEnabled: true, scopeOK: true, teacherOK: true},
+		&questionStub{rows: []question.ClassroomQuestion{classroomQuestion()}}, nil, "test-secret")
+	_, err := svc.Create(context.Background(), teacher(), CreateInput{
+		SchoolID: "school-1", ClassID: "class-1", SubjectID: "subject-1",
+		QuestionIDs: []string{"question-1"}, ChallengeQuestionIDs: []string{"other"},
+	})
+	if !errors.Is(err, ErrInvalidInput) || len(repo.createRecord.Questions) > 0 {
+		t.Fatalf("invalid challenge was accepted: %v", err)
 	}
 }
 

@@ -86,6 +86,11 @@ jobs:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/learning/repository/postgres -run '^TestEvidenceSerializationPostgres$' -count=3 -v
 
+      - name: Verify teacher classroom template persistence and access isolation
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: go test ./internal/questionbank/repository/postgres -run '^TestClassroomTemplateHTTPPersistenceAndIsolationPostgres$' -count=1 -v
+
       - name: Verify adaptive recommendation selection against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -94,13 +99,18 @@ jobs:
       - name: Verify bounded readiness against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/learning/repository/postgres -run '^TestReadinessSingleQueryPostgres$' -count=1 -v
+        run: go test ./internal/learning/repository/postgres -run '^Test(ReadinessSingleQuery|ScopedLearningEvidence)Postgres$' -count=1 -v
 
       - name: Verify student navigation preferences and stage constraints against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
           NAVIGATION_TEST_DB: "1"
         run: go test ./internal/learning/navigation -run '^TestPostgresSaveReloadIsolationForeignLevelAndAuditRollback$' -count=1 -v
+
+      - name: Verify public course certificate response and learner ownership
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: go test ./internal/learning/repository/postgres -run '^TestLearnerSummaryAchievementsCoursesAndCertificatePostgres$' -count=1 -v
 
       - name: Verify persisted homepage settings and relations against PostgreSQL
         env:

@@ -170,7 +170,7 @@ async function request<T>(path: string, init: RequestInit = {}) {
     } catch {
       // Preserve the localized fallback when a proxy sends non-JSON content.
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response.json() as Promise<T>;
 }
@@ -458,27 +458,37 @@ export interface StudyPlanWrite{
   status:StudyPlanStatus;
 }
 
+function normalizeStudyPlanResponse({plan}: {plan: StudyPlan}) {
+  return {plan: {
+    ...plan,
+    subjectIds: plan.subjectIds ?? [],
+    courseIds: plan.courseIds ?? [],
+    offDays: plan.offDays ?? [],
+    items: plan.items ?? [],
+  }};
+}
+
 export const studyPlanClient={
   list(pathId:string,status:StudyPlanStatus='active',page=1,limit=20,signal?:AbortSignal){
     const p=new URLSearchParams({pathId,status,page:String(page),limit:String(limit)});
     return request<StudyPlanPage>(`/api/v1/study-plans/?${p.toString()}`,{signal});
   },
   get(id:string,signal?:AbortSignal){
-    return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{signal});
+    return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{signal}).then(normalizeStudyPlanResponse);
   },
   create(input:StudyPlanWrite,csrfToken:string){
     return request<{plan:StudyPlan}>('/api/v1/study-plans/',{
       method:'POST',
       headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
       body:JSON.stringify(input),
-    });
+    }).then(normalizeStudyPlanResponse);
   },
   update(plan:StudyPlan,input:StudyPlanWrite,csrfToken:string){
     return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(plan.id)}`,{
       method:'PATCH',
       headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
       body:JSON.stringify({expectedUpdatedAt:plan.updatedAt,...input}),
-    });
+    }).then(normalizeStudyPlanResponse);
   },
   delete(id:string,csrfToken:string){
     return request<{success:boolean}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{
@@ -503,6 +513,7 @@ export interface SchoolIntervention{
   pathId:string;
   subjectId:string;
   skillId:string;
+  skillName?:string;
   actionType:'study_plan';
   studyPlanId:string;
   status:InterventionStatus;
@@ -686,8 +697,14 @@ export interface CourseCertificate {
   userId: string;
   courseId: string;
   verificationCode: string;
+  courseName?: string;
+  studentName?: string;
+  completionPercentage?: number;
   issuedAt: string;
 }
+
+export type CertificateVerification = Pick<CourseCertificate,
+  'verificationCode' | 'courseName' | 'studentName' | 'completionPercentage' | 'issuedAt'>;
 
 export type LearningEvidenceStatus =
   | 'unmeasured'
@@ -781,6 +798,15 @@ export const lessonProgressSummaryClient = {
         method: 'POST',
         headers: { 'X-CSRF-Token': csrfToken },
       },
+    );
+  },
+  myCertificates(signal?: AbortSignal) {
+    return request<{ certificates: CourseCertificate[] }>('/api/v1/learning-progress/certificates/mine', { signal });
+  },
+  certificateByCode(verificationCode: string, signal?: AbortSignal) {
+    return request<{ certificate: CertificateVerification }>(
+      `/api/v1/learning-progress/certificates/${encodeURIComponent(verificationCode)}`,
+      { signal },
     );
   },
 };

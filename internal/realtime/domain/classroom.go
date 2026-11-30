@@ -62,12 +62,14 @@ type Session struct {
 }
 
 type PinnedQuestion struct {
-	Ordinal         int
-	BatchID         string
-	QuestionID      string
-	QuestionVersion int
-	PublishedAt     *time.Time
-	RevealedAt      *time.Time
+	Ordinal                  int
+	BatchID                  string
+	QuestionID               string
+	QuestionVersion          int
+	PublishedAt              *time.Time
+	RevealedAt               *time.Time
+	ChallengeDurationSeconds *int
+	ChallengeEndsAt          *time.Time
 }
 
 type Batch struct {
@@ -136,6 +138,7 @@ type StudentQuestion struct {
 	CorrectOptionIndex     *int
 	Explanation            string
 	SelectedOptionIndex    *int
+	ChallengeEndsAt        *time.Time
 }
 
 type StudentOption struct {
@@ -152,6 +155,7 @@ type StudentState struct {
 	ActiveQuestionOrdinal *int
 	Questions             []StudentQuestion
 	Challenge             *CompetitionState
+	ServerNow             time.Time
 }
 
 type Presentation struct {
@@ -180,8 +184,9 @@ type CreateRecord struct {
 }
 
 type QuestionRef struct {
-	ID      string
-	Version int
+	ID                       string
+	Version                  int
+	ChallengeDurationSeconds *int
 }
 
 type AppendBatchRecord struct {

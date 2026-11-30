@@ -34,6 +34,31 @@ function state(sessionId: string, question: string) {
   };
 }
 
+test('a question challenge locks only its own answer on the server clock', async ({ page }) => {
+  await setup(page);
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') });
+  const sessionId = 'session-timed';
+  const snapshot = state(sessionId, 'سؤال التحدي');
+  const timed = { ...snapshot.state.questions[0], challengeEndsAt: '2026-11-28T10:00:30Z' };
+  const ordinary = { ...snapshot.state.questions[0], ordinal: 1, text: 'سؤال عادي' };
+  const endpoint = '**/api/v1/classroom/sessions/' + sessionId;
+  await page.route(endpoint + '/join', route => json(route, { joined: true }));
+  await page.route(endpoint + '/current', route => json(route, {
+    state: { ...snapshot.state, publishedMode: 'batch', serverNow: '2026-11-28T10:00:00Z', questions: [timed, ordinary] },
+  }));
+  await page.route(endpoint + '/answers/1', route => json(route, { response: { selectedOptionIndex: 0 } }));
+
+  await page.goto('/classroom/' + sessionId);
+  await expect(page.getByTestId('question-challenge-0')).toContainText('ثانية');
+  await expect(page.getByTestId('classroom-answer-0-0')).toBeEnabled();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByTestId('question-challenge-0')).toHaveText('انتهى وقت تحدي السؤال');
+  await expect(page.getByTestId('classroom-answer-0-0')).toBeDisabled();
+  const submitted = page.waitForRequest(request => request.url().endsWith('/answers/1'));
+  await page.getByTestId('classroom-answer-1-0').click();
+  expect((await submitted).postDataJSON()).toEqual({ selectedOptionIndex: 0 });
+});
+
 // React Router client-side route change; a full page.goto() would remount the
 // component and conceal the stale-state bug.
 async function switchSession(page: Page, id: string) {
