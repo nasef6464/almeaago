@@ -168,7 +168,18 @@ func TestHomepageSettingsHTTPPostgres(t *testing.T) {
 	call("PATCH", endpoint, `{}`, csrf, 403)
 	csrf = login(admin.Email)
 	call("PATCH", endpoint, `{}`, "", 403)
-	first := call("PATCH", endpoint, `{"brand":{"logoText":"هوية محفوظة","logoAccentText":"اختبار"},"hero":{"titlePrefix":"عنوان","description":"نص"},"navigation":{"showAutoPaths":false,"items":[{"id":"home","visible":false,"order":0}]},"featuredPathIds":["`+otherPathID+`","`+pathID+`","`+otherPathID+`"],"featuredCourseIds":["`+courseID+`"],"featuredArticleLessonIds":["`+lessonID+`"]}`, csrf, 200)
+	first := call("PATCH", endpoint, `{
+		"brand":{"logoText":"هوية محفوظة","logoAccentText":"اختبار"},
+		"hero":{"titlePrefix":"عنوان","description":"نص"},
+		"navigation":{"showAutoPaths":false,"items":[{"id":"home","visible":false,"order":0}]},
+		"stats":[
+			{"id":"learners","label":"متعلمون","mode":"manual","source":"students","manualValue":"125"},
+			{"id":"courses","label":"دورات منشورة","mode":"dynamic","source":"courses"}
+		],
+		"featuredPathIds":["`+otherPathID+`","`+pathID+`","`+otherPathID+`"],
+		"featuredCourseIds":["`+courseID+`"],
+		"featuredArticleLessonIds":["`+lessonID+`"]
+	}`, csrf, 200)
 	if len(first["featuredPathIds"].([]any)) != 3 || first["featuredPathIds"].([]any)[0] != otherPathID || first["featuredPathIds"].([]any)[1] != pathID {
 		t.Fatal("source duplicate/order semantics lost")
 	}
@@ -187,7 +198,20 @@ func TestHomepageSettingsHTTPPostgres(t *testing.T) {
 	for _, refs := range []string{`["01900000-0000-7000-8000-000000000099"]`, `["invalid-id"]`} {
 		call("PATCH", endpoint, `{"brand":{"logoText":"must roll back"},"featuredPathIds":`+refs+`}`, csrf, 409)
 	}
+	authenticatedJar := client.Jar
+	client.Jar = nil
 	fresh := call("GET", endpoint, "", "", 200)
+	client.Jar = authenticatedJar
+	stats, ok := fresh["stats"].([]any)
+	if !ok || len(stats) != 2 {
+		t.Fatal("guest read lost saved statistics", fresh["stats"])
+	}
+	manual := stats[0].(map[string]any)
+	dynamic := stats[1].(map[string]any)
+	if manual["id"] != "learners" || manual["mode"] != "manual" || manual["manualValue"] != "125" ||
+		dynamic["id"] != "courses" || dynamic["mode"] != "dynamic" || dynamic["source"] != "courses" {
+		t.Fatal("guest read changed saved statistic order or values", stats)
+	}
 	if fresh["brand"].(map[string]any)["logoText"] != "هوية محفوظة" || len(fresh["featuredPathIds"].([]any)) != 3 {
 		t.Fatal("failed transaction changed stored state", fresh)
 	}

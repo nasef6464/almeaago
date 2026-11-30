@@ -28,8 +28,9 @@ import { Link } from 'react-router-dom';
 import {useHomepageSettings} from '../../presentation/useHomepageSettings';
 import {heroGallery as buildHeroGallery,heroRotateSeconds,resolveHomepageHeroImage} from '../../presentation/homepageHero';
 import {defaultHomepageCoursesLink, homepageHref} from '../../presentation/homepageLinks';
+import { defaultHomepageStats } from '../../presentation/homepageStats';
 import { contentClient } from '../../content/api/content-client';
-import { getPublicCourses, type PublicCourse } from '../api/publicCourses';
+import { getPublicCourses, publicCourseListLimit, type PublicCourse } from '../api/publicCourses';
 import type { TaxonomyCore, TaxonomyPath } from '../../content/api/content-types';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { dashboardPathFor } from '../../auth/utils/dashboard-path';
@@ -304,6 +305,13 @@ function ArticleModal({article,onClose}:{article:PublicArticle;onClose():void}) 
   );
 }
 
+const homepageStatIcons = {
+  students: <Users size={18} className="text-blue-400" />,
+  courses: <BookOpen size={18} className="text-emerald-400" />,
+  assets: <Zap size={18} className="text-purple-400" />,
+  rating: <Star size={18} className="text-amber-400" />,
+};
+
 export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void}) {
   const {user}=useAuth();
   const settings=useHomepageSettings();
@@ -317,6 +325,10 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
   const [isHeroHovered,setIsHeroHovered]=useState(false);
   const [showcaseTab,setShowcaseTab]=useState<'daylight'|'neon'>('daylight');
   const [selectedArticle,setSelectedArticle]=useState<PublicArticle|null>(null);
+  const homepageStats = settings.stats?.length ? settings.stats : defaultHomepageStats;
+  const publicCourseCount = courseLoadState === 'ready'
+    ? (publicCourses.length >= publicCourseListLimit ? `${publicCourseListLimit}+` : String(publicCourses.length))
+    : undefined;
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -478,20 +490,21 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
       <section aria-label="إحصاءات المنصة" className="relative overflow-hidden border-y border-white/5 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-950 py-5 text-white sm:py-6">
         <div className="absolute inset-0 opacity-15" style={{backgroundImage:'radial-gradient(#6366f1 1.5px, transparent 1.5px)',backgroundSize:'24px 24px'}}/>
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            {[
-              {value:String(paths.length),label:'مسار تعليمي',icon:<Target size={18} className="text-blue-400"/>},
-              {value:String(taxonomy.subjects.length),label:'مادة مصنفة',icon:<BookOpen size={18} className="text-emerald-400"/>},
-              {value:'تعلم',label:'دورات وتأسيس ومكتبة',icon:<Zap size={18} className="text-purple-400"/>},
-              {value:'قياس',label:'اختبارات ومراجعة',icon:<Star size={18} className="text-amber-400"/>},
-            ].map(item=>(
-              <div key={item.label} className="group relative flex flex-col items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-center backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-white/25 hover:bg-white/[0.12] hover:shadow-xl sm:px-4 sm:py-3.5">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-10 sm:w-10">{item.icon}</div>
-                <div className="mb-0.5 text-xl font-black tracking-tight text-white transition-colors group-hover:text-amber-300 sm:text-2xl lg:text-3xl">{item.value}</div>
-                <div className="text-[11px] font-bold text-indigo-200/90 sm:text-xs">{item.label}</div>
-              </div>
-            ))}
-          </div>
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {homepageStats.map(stat => {
+              const manualValue = stat.mode === 'manual' ? stat.manualValue?.trim() : undefined;
+              const value = manualValue || (stat.source === 'courses' ? publicCourseCount : undefined);
+              return (
+                <li key={stat.id} className="group relative flex flex-col items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-center backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-white/25 hover:bg-white/[0.12] hover:shadow-xl sm:px-4 sm:py-3.5">
+                  <div aria-hidden="true" className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-10 sm:w-10">{homepageStatIcons[stat.source]}</div>
+                  <div className="mb-0.5 text-xl font-black tracking-tight text-white transition-colors [overflow-wrap:anywhere] group-hover:text-amber-300 sm:text-2xl lg:text-3xl">
+                    {value ? <bdi>{value}</bdi> : <><span aria-hidden="true">—</span><span className="sr-only">غير متاح</span></>}
+                  </div>
+                  <div className="text-[11px] font-bold text-indigo-200/90 [overflow-wrap:anywhere] sm:text-xs">{stat.label}</div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </section>
 

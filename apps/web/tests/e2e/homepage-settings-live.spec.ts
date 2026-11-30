@@ -21,9 +21,18 @@ test(`original homepage editor persists brand and hero through Go sessions/Postg
   await expect(page.getByRole('heading',{name:'إدارة الصفحة الرئيسية',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'نص الشعار الأول',exact:true}).fill('هوية محفوظة');
   await page.getByRole('textbox',{name:'مقدمة العنوان',exact:true}).fill('تعلم بثقة');
+  const statsEditor = page.locator('#stats-section');
+  await statsEditor.getByRole('button', { name: 'إضافة عداد', exact: true }).click();
+  const statLabel = `عداد يدوي ${width}`;
+  await statsEditor.getByRole('textbox', { name: 'عنوان العداد', exact: true }).last().fill(statLabel);
+  await statsEditor.getByRole('combobox', { name: 'نوع القيمة', exact: true }).last().selectOption('manual');
+  await statsEditor.getByRole('textbox', { name: 'القيمة اليدوية', exact: true }).last().fill('125');
   await page.getByRole('button',{name:'حفظ التعديلات',exact:true}).click();
   await expect(page.getByText('تم حفظ إعدادات الصفحة الرئيسية بنجاح.',{exact:true})).toBeVisible();
-  await page.reload();await expect(page.getByRole('textbox',{name:'نص الشعار الأول',exact:true})).toHaveValue('هوية محفوظة');await page.screenshot({path:`test-results/homepage-editor-actual-${width}.png`,fullPage:true,animations:'disabled'});
+  await page.reload();
+  await expect(page.getByRole('textbox',{name:'نص الشعار الأول',exact:true})).toHaveValue('هوية محفوظة');
+  await expect(statsEditor.getByRole('textbox', { name: 'عنوان العداد', exact: true }).last()).toHaveValue(statLabel);
+  await page.screenshot({path:`test-results/homepage-editor-actual-${width}.png`,fullPage:true,animations:'disabled'});
   for(const section of ['brand','hero']){
    const frames=[];
    for(const variant of ['source','go']){
@@ -74,6 +83,9 @@ test(`original homepage editor persists brand and hero through Go sessions/Postg
   // not finished restarting; clearing cookies exercises the same guest surface
   // against the server the test is already talking to.
   await expect(page.locator('header').getByRole('link',{name:'لوحتي',exact:true})).toHaveCount(0);
+  const guestStat = page.getByRole('region', { name: 'إحصاءات المنصة' })
+    .getByRole('listitem').filter({ hasText: statLabel });
+  await expect(guestStat.getByText('125', { exact: true })).toBeVisible();
   await page.screenshot({path:`test-results/homepage-guest-actual-${width}.png`,animations:'disabled'});
 });
 }

@@ -92,6 +92,54 @@ test('guest course button preserves its destination while homepage settings are 
   }
 });
 
+test('homepage honors saved statistic cards and distinguishes unavailable counts from zero', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signedOut(page);
+  let courseCount: number | null = 0;
+  await page.route('**/api/v1/courses/public?*', (route) => {
+    if (courseCount === null) return json(route, {}, 503);
+    return json(route, {
+      items: Array.from({ length: courseCount }, (_, index) => ({
+        id: String(index), title: `دورة ${index}`, instructorName: '', thumbnailUrl: '',
+      })),
+    });
+  });
+  await page.route('**/api/v1/content/homepage-settings', (route) => json(route, {
+    stats: [
+      { id: 'learners', label: 'متعلمون', mode: 'manual', source: 'students', manualValue: '125' },
+      { id: 'published', label: 'دورات منشورة', mode: 'dynamic', source: 'courses' },
+      { id: 'rating', label: 'التقييم العام', mode: 'dynamic', source: 'rating', manualValue: '4.9' },
+      { id: 'assets', label: 'المواد', mode: 'manual', source: 'assets', manualValue: '0' },
+    ],
+  }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const cards = page.getByRole('region', { name: 'إحصاءات المنصة' });
+  const courseCard = cards.getByRole('listitem').filter({ hasText: 'دورات منشورة' });
+  await expect(cards.getByRole('listitem')).toHaveCount(4);
+  await expect(cards.getByRole('listitem').first()).toContainText('125');
+  await expect(cards.getByRole('listitem').first()).toContainText('متعلمون');
+  await expect(courseCard.getByText('0', { exact: true })).toBeVisible();
+  await expect(cards.getByRole('listitem').filter({ hasText: 'التقييم العام' }).getByText('غير متاح', { exact: true })).toBeAttached();
+  await expect(cards.getByRole('listitem').filter({ hasText: 'المواد' }).getByText('0', { exact: true })).toBeVisible();
+  await expect(cards).not.toContainText('4.9');
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => cards.evaluate(element => getComputedStyle(element).direction)).toBe('rtl');
+    await testInfo.attach(`homepage-statistics-${viewport.width}`, { body: await cards.screenshot(), contentType: 'image/png' });
+  }
+
+  courseCount = 100;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(courseCard.getByText('100+', { exact: true })).toBeVisible();
+
+  courseCount = null;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('alert').filter({ hasText: 'تعذر تحميل الدورات حاليًا.' })).toBeVisible();
+  await expect(courseCard.getByText('غير متاح', { exact: true })).toBeAttached();
+  await expect(courseCard.getByText('0', { exact: true })).toHaveCount(0);
+});
+
 test('public landing is bounded on phone and opens the responsive menu',async({page})=>{
   await signedOut(page);
   await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{
