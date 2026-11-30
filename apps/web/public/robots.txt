@@ -13,3 +13,5 @@ Disallow: /favorites
 Disallow: /my-quizzes
 Disallow: /reset-password
 Disallow: /verify-email
+
+Sitemap: https://almeaago.vercel.app/sitemap.xml

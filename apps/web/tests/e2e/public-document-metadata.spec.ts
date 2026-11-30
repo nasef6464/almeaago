@@ -1,6 +1,8 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const sourceTitle = 'ALMEAA CODAX | Qudrat & Tahsili';
+const productionOrigin = 'https://almeaago.vercel.app';
 const protectedRoutes = [
   '/dashboard',
   '/admin-dashboard',
@@ -16,6 +18,16 @@ const protectedRoutes = [
   '/reset-password',
   '/verify-email',
 ];
+
+test('hosting sends the homepage canonical only for the homepage', async () => {
+  const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
+  const canonicalRules = config.headers.filter(
+    ({ headers }: { headers: { key: string }[] }) => headers.some(({ key }) => key.toLowerCase() === 'link'),
+  );
+  expect(canonicalRules).toEqual([
+    { source: '/', headers: [{ key: 'Link', value: `<${productionOrigin}/>; rel="canonical"` }] },
+  ]);
+});
 
 test('public document restores original SEO, manifest and crawler boundaries at all RTL widths', async ({ page, request }, testInfo) => {
   const manifestResponse = await request.get('/site.webmanifest');
@@ -41,14 +53,20 @@ test('public document restores original SEO, manifest and crawler boundaries at 
   const robotsResponse = await request.get('/robots.txt');
   expect(robotsResponse.status()).toBe(200);
   const robots = await robotsResponse.text();
+  expect(robots.split(/\r?\n/)).toContain(`Sitemap: ${productionOrigin}/sitemap.xml`);
+  const sitemapResponse = await request.get('/sitemap.xml');
+  expect(sitemapResponse.status()).toBe(200);
+  expect(sitemapResponse.headers()['content-type']).toMatch(/xml/);
+  const sitemap = await sitemapResponse.text();
+  expect([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((entry) => entry[1])).toEqual([`${productionOrigin}/`]);
   expect(robots).toContain('User-agent: *');
   expect(robots).toContain('Allow: /');
   for (const route of protectedRoutes) {
     expect(robots.split(/\r?\n/)).toContain(`Disallow: ${route}`);
   }
 
-  for (const width of [390, 820, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     // Keep the existing Arabic browser title until the shared header/site identity\n    // owner resolves its contract; source Open Graph title is checked below.\n    await expect(page).toHaveTitle(/منصة المئة/);
     const head = await page.evaluate(() => {
@@ -82,8 +100,9 @@ test('public document restores original SEO, manifest and crawler boundaries at 
       manifest: '/site.webmanifest',
     });
     expect(head.ogDescription.length).toBeGreaterThan(10);
-    expect(head.ogImage).toContain('/images/homepage-hero-boy-platform.webp');
-    expect(head.twitterImage).toContain('/images/homepage-hero-boy-platform.webp');
+    const socialImage = `${productionOrigin}/images/homepage-hero-boy-platform.webp`;
+    expect(head.ogImage).toBe(socialImage);
+    expect(head.twitterImage).toBe(socialImage);
     await testInfo.attach(`public-document-${width}`, {
       body: await page.screenshot({ animations: 'disabled' }),
       contentType: 'image/png',

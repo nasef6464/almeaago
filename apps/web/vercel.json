@@ -2,9 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "git": {
-    "deploymentEnabled": { "codex/almeaa-queue-release": false }
+    "deploymentEnabled": {
+      "codex/almeaa-queue-release": false,
+      "codex/p7-public-indexing": false
+    }
   },
   "headers": [
+    {
+      "source": "/",
+      "headers": [{ "key": "Link", "value": "<https://almeaago.vercel.app/>; rel=\"canonical\"" }]
+    },
     {
       "source": "/certificate/:code",
       "headers": [
