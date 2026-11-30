@@ -151,7 +151,7 @@ test(`authoring answer parity preserves embedded image answer positions for ${ty
   await page.getByLabel('نوع السؤال الجديد').selectOption(type);
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'embedded.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText(`Asset: ${asset.id} · active`)).toBeVisible();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   await page.getByLabel('الاختيارات وقيمها داخل صورة السؤال').check();
   await page.getByLabel('نص الخيار 2').fill('قيمة ب');
   if(type==='mcq')await page.getByLabel('نص الخيار 4').fill('قيمة د');
@@ -171,6 +171,7 @@ test(`authoring answer parity preserves embedded image answer positions for ${ty
 test('admin desktop creates a canonical question with direct media upload and no destructive delete',async({page})=>{
   await auth(page,admin);await mockBase(page);
   let presignCsrf='',completeCsrf='',createCsrf='',uploadPut=false;
+  let verified=true;
   let createBody:any=null;
 
   await page.route('**/api/v1/media/uploads/presign',async r=>{
@@ -180,7 +181,7 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';return r.fulfill({status:200,body:''})});
   await page.route('**/api/v1/media/uploads/asset-new/complete',r=>{
     completeCsrf=r.request().headers()['x-csrf-token']||'';
-    return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-09-27T10:05:00Z'}});
+    return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
   });
   await page.route('**/api/v1/questions/',async r=>{
     createCsrf=r.request().headers()['x-csrf-token']||'';
@@ -210,7 +211,26 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.getByLabel('وصف صورة السؤال').fill('رسم توضيحي للسؤال');
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText(/Asset: asset-new · active/)).toBeVisible();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+
+  verified=false;
+  const save=page.getByRole('button',{name:'حفظ السؤال كمسودة'});
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'replacement.webp',mimeType:'image/webp',buffer:Buffer.from([4,3,2,1])});
+  await expect(save).toBeDisabled();
+  await page.getByRole('button',{name:'رفع وتحقق'}).click();
+  await expect(page.getByText('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  verified=true;
+  await page.getByRole('button',{name:'رفع وتحقق'}).click();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+  const imagePanel=page.getByTestId('question-image-upload');
+  await expect(imagePanel.getByText('replacement.webp')).toBeVisible();
+  for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    expect(await imagePanel.evaluate(panel => getComputedStyle(panel).direction)).toBe('rtl');
+    expect(await imagePanel.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+    await test.info().attach(`verified-question-image-${width}`, {body:await imagePanel.screenshot(),contentType:'image/png'});
+  }
 
   await page.getByRole('button',{name:'حفظ السؤال كمسودة'}).click();
   await expect(page.getByText('تم إنشاء السؤال كمسودة بإصدار أول.')).toBeVisible();
@@ -248,7 +268,7 @@ test('admin uploads media straight to Cloudinary with signed POST form and no se
   await page.getByLabel('كود السؤال الجديد').fill('Q-NEW');
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
-  await expect(page.getByText(/Asset: asset-cloudinary · active/)).toBeVisible();
+  await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
   expect(uploadMethod).toBe('POST');
   for(const value of ['name="file"','name="signature"','fake-signature','name="public_id"','questions/v2/Q-NEW/hash','name="context"','sha256=hash'])expect(uploadBody).toContain(value);
   expect(uploadBody).not.toContain('api_secret');
@@ -292,21 +312,63 @@ test('admin import requires a successful dry run before write',async({page})=>{
   });
 
   await page.goto('/admin-dashboard/questions');
-  const commit=page.getByRole('button',{name:'تنفيذ الدفعة المطابقة'});
+  const commit=page.getByRole('button',{name:'استيراد الأسئلة كمسودات'});
   await expect(commit).toBeDisabled();
 
   await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_001');
-  await page.getByLabel('JSON عناصر الاستيراد').fill(JSON.stringify([{questionCode:'QDR-QNT-DOC-P001-Q01',version:{}}]));
-  await page.getByRole('button',{name:'فحص جاف'}).click();
-  await expect(page.getByText('اكتمل الفحص الجاف للدفعة.')).toBeVisible();
+  await page.getByLabel('عناصر الدفعة بصيغة JSON').fill(JSON.stringify([{questionCode:'QDR-QNT-DOC-P001-Q01',version:{}}]));
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect(page.getByText('الدفعة جاهزة للاستيراد.')).toBeVisible();
   await expect(commit).toBeEnabled();
 
+  await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_002');
+  await expect(commit).toBeDisabled();
+  await expect(page.getByText('الدفعة جاهزة للاستيراد.')).toHaveCount(0);
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await commit.click();
-  await expect(page.getByText('تم تنفيذ دفعة الاستيراد بعد الفحص الجاف.')).toBeVisible();
+  await expect(page.getByText('تم حفظ الأسئلة كمسودات.')).toBeVisible();
+  await expect(commit).toBeDisabled();
   expect(calls).toEqual([
+    {dryRun:true,csrf:'csrf-question-bank'},
     {dryRun:true,csrf:'csrf-question-bank'},
     {dryRun:false,csrf:'csrf-question-bank'},
   ]);
+});
+
+test('admin sees all structured import errors and conflicts in Arabic', async ({ page }) => {
+  await auth(page, admin);
+  await mockBase(page);
+  let attempts = 0;
+  await page.route('**/api/v1/questions/import-batches', route => {
+    const { batchId, dryRun } = route.request().postDataJSON();
+    expect(dryRun).toBe(true);
+    const summary = { mode: 'DRY_RUN', batchId, requested: 2, prepared: 1, inserted: 0, questionCodes: [] };
+    attempts += 1;
+    return attempts === 1
+      ? json(route, { ...summary, status: 'INVALID', conflicts: [], issues: [
+        { index: 0, questionCode: 'Q-001', code: 'INVALID_TAXONOMY', message: 'Invalid taxonomy' },
+        { index: 1, questionCode: 'Q-002', code: 'IMAGE_REQUIRED', message: 'Image asset is required' },
+      ] }, 400)
+      : json(route, { ...summary, status: 'CONFLICT', prepared: 2, issues: [], conflicts: [
+        { ID: 'question-1', QuestionCode: 'Q-001', ImportBatchID: 'LAST_BATCH', SourceItemID: 'doc-1' },
+      ] }, 409);
+  });
+  await page.goto('/admin-dashboard/questions');
+  const panel = page.getByRole('region', { name: 'استيراد الأسئلة' });
+  await panel.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_003');
+  await panel.getByLabel('عناصر الدفعة بصيغة JSON').fill('[{},{}]');
+  const check = panel.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' });
+  const save = panel.getByRole('button', { name: 'استيراد الأسئلة كمسودات' });
+  await check.click();
+  await expect(panel.getByText('تحتاج الدفعة إلى تصحيح.')).toBeVisible();
+  await expect(panel.getByText(/تصنيف السؤال غير صالح/)).toBeVisible();
+  await expect(panel.getByText(/أرفق صورة WebP موثقة/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await check.click();
+  await expect(panel.getByText('بعض الأسئلة تتعارض مع أسئلة موجودة.')).toBeVisible();
+  await expect(panel.getByText('LAST_BATCH', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/أرفق صورة WebP موثقة/)).toHaveCount(0);
+  await expect(save).toBeDisabled();
 });
 
 test('teacher mobile gets bounded authoring workspace without admin import controls',async({page})=>{
@@ -316,7 +378,7 @@ test('teacher mobile gets bounded authoring workspace without admin import contr
 
   await expect(page.getByRole('heading',{name:'مركز بنك الأسئلة'})).toBeVisible();
   await expect(page.getByText('Q-001')).toBeVisible();
-  await expect(page.getByText('استيراد إداري بفحص جاف أولًا')).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'سؤال جديد'})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 

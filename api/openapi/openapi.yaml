@@ -203,9 +203,9 @@ paths:
       responses:
         "200": { description: Dry-run PASS report }
         "201": { description: Draft-only batch imported }
-        "400": { description: Invalid batch/item/canonical source identity }
+        "400": { description: INVALID report with per-item issues, or an error for an invalid request }
         "403": { description: Platform admin or CSRF denied }
-        "409": { description: Existing identity/hash conflict or matching dry-run required }
+        "409": { description: CONFLICT report with existing question identities, or an error when a matching preflight is required }
 
   /api/v1/questions/import-batches/{batchId}:
     get:
