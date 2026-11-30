@@ -137,15 +137,15 @@ export interface QuestionFilters{
   withExplanation?:boolean|'';
 }
 export interface ImportResult{
-  status:'PASS'|'INVALID'|'CONFLICT'|'IMPORTED'|string;
-  mode:'DRY_RUN'|'WRITE'|string;
+  status:'PASS'|'INVALID'|'CONFLICT'|'IMPORTED';
+  mode:'DRY_RUN'|'WRITE';
   batchId:string;
   requested:number;
   prepared:number;
   inserted:number;
   questionCodes:string[];
   issues:Array<{index:number;questionCode:string;code:string;message:string}>;
-  conflicts:Array<Record<string,unknown>>;
+  conflicts:Array<{ID:string;QuestionCode:string;ImportBatchID:string;SourceItemID:string}>;
   batch?:Record<string,unknown>;
 }
 export interface MediaAsset{
@@ -165,6 +165,12 @@ interface PresignResponse{
 }
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
+class QuestionBankRequestError extends Error {
+  constructor(message:string, readonly status:number, readonly body:unknown) {
+    super(message);
+  }
+}
+
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{
   const response=await fetch(BASE+path,{
     ...init,
@@ -172,10 +178,18 @@ async function request<T>(path:string,init:RequestInit={}):Promise<T>{
     headers:{Accept:'application/json',...init.headers},
   });
   if(!response.ok){
-    const body=await response.json().catch(()=>({message:'تعذر تنفيذ طلب بنك الأسئلة'}));
-    throw new Error(body.message||body.error?.message||'تعذر تنفيذ طلب بنك الأسئلة');
+    const body=await response.json().catch(()=>null);
+    throw new QuestionBankRequestError(body?.message||body?.error?.message||'تعذر تنفيذ طلب بنك الأسئلة',response.status,body);
   }
   return response.json() as Promise<T>;
+}
+
+function rejectedImportReport(error:QuestionBankRequestError):ImportResult|undefined {
+  if ((error.status!==400 && error.status!==409) || !error.body || typeof error.body!=='object') return;
+  const report=error.body as Partial<ImportResult>;
+  if (report.status===(error.status===400?'INVALID':'CONFLICT') &&
+      typeof report.requested==='number' && typeof report.prepared==='number' &&
+      Array.isArray(report.issues) && Array.isArray(report.conflicts)) return report as ImportResult;
 }
 function qs(filters:QuestionFilters){
   const p=new URLSearchParams();
@@ -246,8 +260,22 @@ export const questionBankClient={
   bulkDelete(ids:string[],csrf:string){
     return request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/questions/bulk-delete',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({ids})});
   },
-  importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string){
-    return request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items})});
+  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string){
+    try {
+      return await request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items})});
+    } catch (error) {
+      if (error instanceof QuestionBankRequestError) {
+        const report=rejectedImportReport(error);
+        if (report) return report;
+        if (error.status===400) throw new Error('تحقق من معرف الدفعة وبيانات الأسئلة، ثم أعد الفحص.');
+        if (error.status===401) throw new Error('انتهت جلسة الدخول. سجّل الدخول مجددًا ثم أعد الفحص.');
+        if (error.status===403) throw new Error('تعذر تأكيد صلاحية الاستيراد. حدّث الصفحة ثم أعد المحاولة.');
+        if (error.status===409) throw new Error(dryRun
+          ? 'تعذر تسجيل الفحص لهذا المعرف. تحقق من الدفعة أو جرّب معرفًا جديدًا.'
+          : 'تعذر الاستيراد بنتيجة الفحص الحالية. أعد فحص الدفعة أولًا.');
+      }
+      throw new Error(dryRun ? 'تعذر فحص الدفعة. حاول مرة أخرى.' : 'تعذر تأكيد حفظ الدفعة. أعد فحصها قبل محاولة الاستيراد مجددًا.');
+    }
   },
   async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
     const sha256=await sha256Hex(file);
