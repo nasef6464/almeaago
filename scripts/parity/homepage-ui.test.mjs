@@ -61,7 +61,6 @@ test('extracted homepage defaults preserve preset images, Arabic branding and me
  const source=readFileSync(new URL('../../apps/web/src/features/presentation/homepageManagerDefaults.ts',import.meta.url),'utf8');
  const {defaultHomepageSettings,mergeHomepageSettings,PLATFORM_PRESET_IMAGES}=load(source,id=>{
   if(id==='./StudentExperienceSettings')return {defaultStudentSiteExperience:{visibilityMode:'all',promptEnrollment:true}};
-  if(id==='./defaultAvatar')return {DEFAULT_AVATAR:'/images/default-avatar.png'};
   if(id==='./homepageSanitizer')return sanitizer;
   if(id==='./homepageLinks')return links;
   if(id==='./homepageStats')return stats;

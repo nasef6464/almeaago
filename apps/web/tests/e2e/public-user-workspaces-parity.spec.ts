@@ -137,6 +137,32 @@ test('homepage assistant sends one question at a time and recovers from a failed
   }
 });
 
+test('homepage only shows student reviews saved in settings', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signedOut(page);
+  let hasReview = false;
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, {
+    testimonials: hasReview ? [
+      { id: 'published-review', name: 'طالب تجريبي', text: 'التدريب ساعدني في ترتيب المراجعة.', degree: '' },
+    ] : [],
+  }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const reviews = page.locator('#testimonials');
+  await expect(reviews.getByText('لا توجد آراء منشورة حاليًا.')).toBeVisible();
+  await expect(reviews.getByText('98% قدرات')).toHaveCount(0);
+
+  hasReview = true;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(reviews.getByText('التدريب ساعدني في ترتيب المراجعة.', { exact: false })).toBeVisible();
+  await expect(reviews.getByText(/مشترك معتمد|تجربة موثقة/)).toHaveCount(0);
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await reviews.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await reviews.screenshot({ path: testInfo.outputPath(`reviews-${viewport.width}.png`), animations: 'disabled' });
+  }
+});
+
 test('guest course button preserves its destination while homepage settings are unavailable', async ({ page }) => {
   await signedOut(page);
   let savedSettings = false;

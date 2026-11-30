@@ -2,7 +2,6 @@ import type { HomepageSettings } from './homepage-types';
 import { defaultHomepageCoursesLink } from './homepageLinks';
 import { defaultHomepageStats } from './homepageStats';
 import { defaultStudentSiteExperience } from './StudentExperienceSettings';
-import { DEFAULT_AVATAR } from './defaultAvatar';
 import { sanitizeHomepageSettings } from './homepageSanitizer';
 
 export const DEFAULT_HERO_BOY_IMAGE =
@@ -92,11 +91,7 @@ export const defaultHomepageSettings: HomepageSettings = {
             { id: 'blog', label: 'المدونة', visible: true, order: 100 },
         ],
     },
-    testimonials: [
-        { id: 't1', name: 'سارة العتيبي', degree: '98% قدرات', text: 'المنصة غيرت طريقة مذاكرتي تمامًا.', image: DEFAULT_AVATAR },
-        { id: 't2', name: 'فهد الشمري', degree: '96% تحصيلي', text: 'الشروحات والتدريبات كانت مرتبة جدًا.', image: DEFAULT_AVATAR },
-        { id: 't3', name: 'نورة السالم', degree: '99% قدرات', text: 'الاختبارات المحاكية كانت قريبة من الاختبار الحقيقي.', image: DEFAULT_AVATAR },
-    ],
+    testimonials: [],
     featuredPathIds: [],
     featuredCourseIds: [],
     featuredArticleLessonIds: [],
@@ -118,7 +113,6 @@ export const mergeHomepageSettings = (settings: HomepageSettings): HomepageSetti
             items: sanitized.navigation?.items?.length ? sanitized.navigation.items : defaultHomepageSettings.navigation?.items,
         },
         stats: sanitized.stats?.length ? sanitized.stats : defaultHomepageSettings.stats,
-        testimonials: sanitized.testimonials?.length ? sanitized.testimonials : defaultHomepageSettings.testimonials,
         featuredPathIds: sanitized.featuredPathIds || [],
         featuredCourseIds: sanitized.featuredCourseIds || [],
         featuredArticleLessonIds: sanitized.featuredArticleLessonIds || [],

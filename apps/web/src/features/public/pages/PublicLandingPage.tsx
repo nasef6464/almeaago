@@ -36,7 +36,6 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { dashboardPathFor } from '../../auth/utils/dashboard-path';
 import {
   DEFAULT_PUBLIC_ARTICLES,
-  DEFAULT_PUBLIC_TESTIMONIALS,
   LEGACY_HERO_GALLERY,
   PLATFORM_DAYLIGHT_IMAGES,
   PLATFORM_SHOWCASE_IMAGES,
@@ -260,22 +259,16 @@ function TestimonialCard({name,degree,text,image}:{name:string;degree:string;tex
                   {name.trim() ? name.trim().charAt(0) : '🎓'}
                 </div>
               )}
-              <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-black text-white shadow-sm">✓</span>
             </div>
             <div className="text-right">
               <h4 className="text-sm font-black text-white transition-colors group-hover:text-amber-200 sm:text-base">{name}</h4>
-              <span className="text-[11px] font-bold text-white/60">مشترك معتمد</span>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-gradient-to-r from-amber-500/20 to-orange-500/20 px-3 py-1 text-xs font-black text-amber-300 shadow-sm">
-            <Trophy size={12}/>{degree}
-          </span>
+          {degree && <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-gradient-to-r from-amber-500/20 to-orange-500/20 px-3 py-1 text-xs font-black text-amber-300 shadow-sm">
+            <Trophy size={12} aria-hidden="true"/>{degree}
+          </span>}
         </div>
         <p className="mb-6 text-sm font-medium italic leading-relaxed text-indigo-100/90 sm:text-base">"{text}"</p>
-      </div>
-      <div className="flex items-center justify-between border-t border-white/10 pt-4">
-        <div className="flex gap-1 text-amber-400">{[0,1,2,3,4].map(i=><Star key={i} size={15} fill="currentColor"/>)}</div>
-        <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400"><CheckCircle size={12}/> تجربة موثقة</span>
       </div>
     </div>
   );
@@ -651,7 +644,11 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
       <section id="testimonials" className="relative scroll-mt-20 overflow-hidden bg-gradient-to-b from-indigo-950 via-indigo-900 to-indigo-950 py-20 text-white">
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-14 text-center"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-300 backdrop-blur-sm"><Sparkles size={14}/><span>تجارب تصنع الفارق</span></div><h2 className="mb-3 text-3xl font-black tracking-tight text-white sm:text-4xl">{section.testimonialsTitle || 'قصص نجاح نعتز بها'}</h2><p className="mx-auto max-w-2xl text-base text-indigo-200">{section.testimonialsSubtitle || 'انضم للطلاب الذين بنوا رحلة تدريب أكثر تنظيمًا معنا'}</p></div>
-          <div className="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">{(settings.testimonials?.length?settings.testimonials:DEFAULT_PUBLIC_TESTIMONIALS).map(item=><TestimonialCard key={item.id} {...item} degree={item.degree || ''} image={item.image || ''}/>)}</div>
+          {settings.testimonials?.length ? (
+            <div className="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">
+              {settings.testimonials.map(item => <TestimonialCard key={item.id} {...item} degree={item.degree || ''} image={item.image || ''} />)}
+            </div>
+          ) : <p className="text-center text-sm text-indigo-200">لا توجد آراء منشورة حاليًا.</p>}
         </div>
         <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 translate-x-1/3 translate-y-1/3 rounded-full bg-amber-500/10 blur-3xl"/>
       </section>

@@ -27,11 +27,18 @@ test(`original homepage editor persists brand and hero through Go sessions/Postg
   await statsEditor.getByRole('textbox', { name: 'عنوان العداد', exact: true }).last().fill(statLabel);
   await statsEditor.getByRole('combobox', { name: 'نوع القيمة', exact: true }).last().selectOption('manual');
   await statsEditor.getByRole('textbox', { name: 'القيمة اليدوية', exact: true }).last().fill('125');
+  const reviewEditor = page.locator('#testimonials-section');
+  const reviewName = `طالب تجريبي ${width}`;
+  const reviewText = `تجربة من لوحة المدير ${width}`;
+  await reviewEditor.getByRole('button', { name: 'إضافة رأي', exact: true }).click();
+  await reviewEditor.getByRole('textbox', { name: 'اسم الطالب', exact: true }).last().fill(reviewName);
+  await reviewEditor.getByRole('textbox', { name: 'النص', exact: true }).last().fill(reviewText);
   await page.getByRole('button',{name:'حفظ التعديلات',exact:true}).click();
   await expect(page.getByText('تم حفظ إعدادات الصفحة الرئيسية بنجاح.',{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('textbox',{name:'نص الشعار الأول',exact:true})).toHaveValue('هوية محفوظة');
   await expect(statsEditor.getByRole('textbox', { name: 'عنوان العداد', exact: true }).last()).toHaveValue(statLabel);
+  await expect(reviewEditor.getByRole('textbox', { name: 'النص', exact: true }).last()).toHaveValue(reviewText);
   await page.screenshot({path:`test-results/homepage-editor-actual-${width}.png`,fullPage:true,animations:'disabled'});
   for(const section of ['brand','hero']){
    const frames=[];
@@ -86,6 +93,9 @@ test(`original homepage editor persists brand and hero through Go sessions/Postg
   const guestStat = page.getByRole('region', { name: 'إحصاءات المنصة' })
     .getByRole('listitem').filter({ hasText: statLabel });
   await expect(guestStat.getByText('125', { exact: true })).toBeVisible();
+  const reviews = page.locator('#testimonials');
+  await expect(reviews.getByRole('heading', { name: reviewName, exact: true })).toBeVisible();
+  await expect(reviews.getByText(reviewText, { exact: false })).toBeVisible();
   await page.screenshot({path:`test-results/homepage-guest-actual-${width}.png`,animations:'disabled'});
 });
 }

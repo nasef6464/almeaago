@@ -24,14 +24,6 @@ export interface PublicArticle {
   keyTakeaway:string;
 }
 
-export interface PublicTestimonial {
-  id:string;
-  name:string;
-  degree:string;
-  text:string;
-  image:string;
-}
-
 export const LEGACY_HERO_GALLERY = [
   {url:'/images/homepage-hero-boy-platform.webp',alt:'طالب يستخدم منصة المئة'},
   {url:'/images/smart-learning-tablet.webp',alt:'طالب منصة المئة يتدرب على التابلت مع مؤشرات حية'},
@@ -125,12 +117,6 @@ export const PLATFORM_SHOWCASE_IMAGES:PlatformShowcaseItem[] = [
     badge:'الفصول الذكية',badgeColor:'bg-cyan-50 text-cyan-700 border-cyan-200',link:'/classroom/join',cta:'استكشف الفصول الذكية',
     description:'مسابقات مباشرة بين الطلاب والفصول، لوحات شرف حية، وروح تنافسية تشعل الحماس.',pack:'neon',
   },
-];
-
-export const DEFAULT_PUBLIC_TESTIMONIALS:PublicTestimonial[] = [
-  {id:'t1',name:'سارة العتيبي',degree:'98% قدرات',text:'المنصة غيرت طريقة مذاكرتي تمامًا. تحليل نقاط الضعف ساعدني أركز جهدي في المكان الصح.',image:'https://i.pravatar.cc/100?img=5'},
-  {id:'t2',name:'فهد الشمري',degree:'96% تحصيلي',text:'الشروحات والتدريبات كانت مرتبة جدًا وواضحة، وحسيت فعلًا أن عندي خطة كاملة وليست مجرد دروس.',image:'https://i.pravatar.cc/100?img=11'},
-  {id:'t3',name:'نورة السالم',degree:'99% قدرات',text:'الاختبارات المحاكية كانت قريبة جدًا من الاختبار الحقيقي، وهذا رفع ثقتي قبل يوم الاختبار.',image:'https://i.pravatar.cc/100?img=9'},
 ];
 
 export const DEFAULT_PUBLIC_ARTICLES:PublicArticle[] = [
