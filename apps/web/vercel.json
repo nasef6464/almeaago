@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "git": {
+    "deploymentEnabled": { "codex/almeaa-queue-release": false }
+  },
   "headers": [
     {
       "source": "/certificate/:code",
