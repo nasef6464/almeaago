@@ -62,12 +62,19 @@ test('guest can open the original assistant launcher and navigate to student rev
   ] }));
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   const launcher = page.getByRole('button', { name: 'فتح المساعد الذكي', exact: true });
-  const panel = page.getByRole('dialog', { name: 'معلم المئة الذكي' });
+  const panel = page.getByRole('dialog', { name: 'المساعد الذكي', exact: true });
   for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
     await launcher.click();
     await expect(panel).toBeVisible();
     await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    const autoSpeech = panel.getByRole('button', { name: 'قراءة الردود صوتيًا' });
+    await expect(panel.getByRole('button', { name: 'إملاء صوتي' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'رفع صورة' })).toBeVisible();
+    await autoSpeech.click();
+    await expect(autoSpeech).toHaveAttribute('aria-pressed', 'true');
+    await autoSpeech.click();
+    await expect(autoSpeech).toHaveAttribute('aria-pressed', 'false');
     const box = await panel.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -85,6 +92,49 @@ test('guest can open the original assistant launcher and navigate to student rev
   await expect(page).toHaveURL(/#testimonials$/);
   await expect(page.getByText('تجربة مراجعة تجريبية')).toBeVisible();
   expect(tutorRequests).toEqual([]);
+});
+
+test('homepage assistant sends one question at a time and recovers from a failed reply', async ({ page }) => {
+  await signedOut(page);
+  let finishFirst!: () => void;
+  const firstReply = new Promise<void>(resolve => { finishFirst = resolve; });
+  const posted: Array<{ message: string; tutorSessionId: string }> = [];
+  await page.route('**/api/v1/ai/chat', async route => {
+    posted.push(route.request().postDataJSON());
+    if (posted.length === 1) {
+      await firstReply;
+      await json(route, {}, 503);
+      return;
+    }
+    await json(route, { text: 'ابدأ بتوحيد المقامات.' });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'فتح المساعد الذكي', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'المساعد الذكي', exact: true });
+  try {
+    await expect(panel.getByText('مرشد الطالب', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Gemini', { exact: true })).toHaveCount(0);
+    const question = panel.getByRole('textbox', { name: 'سؤالك' });
+    await question.fill('كيف أجمع الكسور؟');
+    await panel.getByRole('button', { name: 'إرسال السؤال' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    await question.fill('كيف أوحّد المقامات؟');
+    await question.press('Enter');
+    await expect(panel.getByRole('button', { name: 'إرسال السؤال' })).toBeDisabled();
+    await expect(question).toHaveValue('كيف أوحّد المقامات؟');
+    expect(posted.map(item => item.message)).toEqual(['كيف أجمع الكسور؟']);
+    finishFirst();
+
+    await expect(panel.getByText(/حدث خطأ مؤقت/)).toBeVisible();
+    await question.press('Enter');
+    await expect(panel.getByText('ابدأ بتوحيد المقامات.')).toBeVisible();
+    expect(posted.map(item => item.message)).toEqual(['كيف أجمع الكسور؟', 'كيف أوحّد المقامات؟']);
+    expect(posted[0].tutorSessionId).toBeTruthy();
+    expect(posted[1].tutorSessionId).toBe(posted[0].tutorSessionId);
+  } finally {
+    finishFirst();
+  }
 });
 
 test('guest course button preserves its destination while homepage settings are unavailable', async ({ page }) => {
