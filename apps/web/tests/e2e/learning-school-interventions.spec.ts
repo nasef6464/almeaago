@@ -174,7 +174,7 @@ test('school director creates intervention, measures outcome and completes it', 
   await page.getByLabel('مهارة التدخل').selectOption('skill-1');
   await page.getByRole('button', { name: 'إنشاء خطة علاج' }).click();
   await expect.poll(() => createCalls).toBe(1);
-  await expect(page.getByText('Baseline: 40.0% (5 أدلة)')).toBeVisible();
+  await expect(page.getByText('دقة الإجابات قبل التدخل: 40.0% (5 أدلة)')).toBeVisible();
 
   await page.getByRole('button', { name: 'قياس النتيجة' }).click();
   await expect.poll(() => measureCalls).toBe(1);
@@ -198,7 +198,17 @@ test('class scoped supervisor sends only exact class intervention reads', async 
   await page.goto('/supervisor-dashboard/interventions');
   await expect(page.getByRole('heading', { name: 'التدخلات والخطط العلاجية' })).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(0);
-  await expect(page.getByText('مهارة skill-1')).toBeVisible();
+  await expect(page.locator('article').getByText('النسبة', { exact: true })).toBeVisible();
+  await expect(page.locator('article').getByText('قيد المتابعة', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'حالة التدخل' })).toHaveValue('active');
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('main[dir="rtl"]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await test.info().attach('school-interventions-' + width, {
+      body: await page.screenshot(), contentType: 'image/png',
+    });
+  }
 });
 
 test('mobile student sees school intervention linked to generated study plan', async ({ page }) => {
