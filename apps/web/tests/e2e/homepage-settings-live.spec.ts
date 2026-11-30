@@ -21,6 +21,8 @@ test(`original homepage editor persists brand and hero through Go sessions/Postg
   await expect(page.getByRole('heading',{name:'إدارة الصفحة الرئيسية',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'نص الشعار الأول',exact:true}).fill('هوية محفوظة');
   await page.getByRole('textbox',{name:'مقدمة العنوان',exact:true}).fill('تعلم بثقة');
+  const customDescription = `وصف محفوظ من لوحة المدير ${width}`;
+  await page.getByRole('textbox', { name: 'الوصف الرئيسي', exact: true }).fill(customDescription);
   const statsEditor = page.locator('#stats-section');
   await statsEditor.getByRole('button', { name: 'إضافة عداد', exact: true }).click();
   const statLabel = `عداد يدوي ${width}`;
@@ -90,6 +92,7 @@ test(`original homepage editor persists brand and hero through Go sessions/Postg
   // not finished restarting; clearing cookies exercises the same guest surface
   // against the server the test is already talking to.
   await expect(page.locator('header').getByRole('link',{name:'لوحتي',exact:true})).toHaveCount(0);
+  await expect(page.getByText(customDescription, { exact: true })).toBeVisible();
   const guestStat = page.getByRole('region', { name: 'إحصاءات المنصة' })
     .getByRole('listitem').filter({ hasText: statLabel });
   await expect(guestStat.getByText('125', { exact: true })).toBeVisible();

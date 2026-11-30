@@ -157,6 +157,9 @@ func TestHomepageSettingsHTTPPostgres(t *testing.T) {
 	if defaults["hero"].(map[string]any)["titleHighlight"] != "المئة" {
 		t.Fatal(defaults)
 	}
+	if reviews, ok := defaults["testimonials"].([]any); !ok || len(reviews) != 0 {
+		t.Fatal("public homepage starts with sample reviews", defaults["testimonials"])
+	}
 	if count(`SELECT count(*) FROM content_homepage_settings`) != 0 {
 		t.Fatal("guest GET mutated settings")
 	}
@@ -185,6 +188,9 @@ func TestHomepageSettingsHTTPPostgres(t *testing.T) {
 	}
 	if first["navigation"].(map[string]any)["showAutoPaths"] != false {
 		t.Fatal("false lost")
+	}
+	if reviews, ok := first["testimonials"].([]any); !ok || len(reviews) != 0 {
+		t.Fatal("unrelated first save seeded sample reviews", first["testimonials"])
 	}
 	saved := call("PATCH", endpoint, `{"hero":{"titlePrefix":""}}`, csrf, 200)
 	if saved["brand"].(map[string]any)["logoText"] != "هوية محفوظة" {

@@ -1,6 +1,7 @@
 import type { HomepageSettings } from './homepage-types';
 import { defaultHomepageCoursesLink } from './homepageLinks';
 import { defaultHomepageStats } from './homepageStats';
+import { homepagePublicCopy } from './homepagePublicCopy';
 import { defaultStudentSiteExperience } from './StudentExperienceSettings';
 import { sanitizeHomepageSettings } from './homepageSanitizer';
 
@@ -36,11 +37,11 @@ export const defaultHomepageSettings: HomepageSettings = {
         logoAccentText: 'المئة',
     },
     hero: {
-        badgeText: 'المنصة الأولى للقدرات والتحصيلي',
+        badgeText: homepagePublicCopy.badgeText,
         titlePrefix: 'حقق',
         titleHighlight: 'المئة',
         titleSuffix: 'في اختباراتك',
-        description: 'رحلة تعليمية ذكية تجمع بين التدريب المكثف، الشروحات التفاعلية، والتحليل الدقيق لنقاط ضعفك لضمان أعلى الدرجات.',
+        description: homepagePublicCopy.description,
         primaryCtaLabel: 'ابدأ التدريب مجانًا',
         primaryCtaLink: '/dashboard',
         secondaryCtaLabel: defaultHomepageCoursesLink.label,
@@ -72,9 +73,9 @@ export const defaultHomepageSettings: HomepageSettings = {
         featuredArticlesTitle: 'مقالات ومراجعات مهمة',
         featuredArticlesSubtitle: 'اختر مجموعة مبسطة من المقالات والشروحات النصية لتظهر للزائر في الصفحة الرئيسية.',
         whyChooseTitle: 'لماذا يختار الطلاب منصة المئة؟',
-        whyChooseDescription: 'نحن لا نقدم مجرد دورات، بل نقدم نظامًا تعليميًا متكاملًا يساعدك على الفهم العميق، التدريب المستمر، وتحليل الأداء بطريقة بسيطة وفعالة.',
+        whyChooseDescription: homepagePublicCopy.whyChooseDescription,
         testimonialsTitle: 'قصص نجاح نعتز بها',
-        testimonialsSubtitle: 'انضم لآلاف الطلاب الذين حققوا أحلامهم معنا',
+        testimonialsSubtitle: homepagePublicCopy.testimonialsSubtitle,
     },
     typography: {
         headingFont: 'tajawal',

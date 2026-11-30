@@ -29,6 +29,7 @@ import {useHomepageSettings} from '../../presentation/useHomepageSettings';
 import {heroGallery as buildHeroGallery,heroRotateSeconds,resolveHomepageHeroImage} from '../../presentation/homepageHero';
 import {defaultHomepageCoursesLink, homepageHref} from '../../presentation/homepageLinks';
 import { defaultHomepageStats } from '../../presentation/homepageStats';
+import { homepagePublicCopy } from '../../presentation/homepagePublicCopy';
 import { contentClient } from '../../content/api/content-client';
 import { getPublicCourses, publicCourseListLimit, type PublicCourse } from '../api/publicCourses';
 import type { TaxonomyCore, TaxonomyPath } from '../../content/api/content-types';
@@ -395,7 +396,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75"/>
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500"/>
                 </span>
-                <span style={{color:hero.badgeTextColor || undefined}}>{hero.badgeText || 'المنصة الأولى للقدرات والتحصيلي'}</span>
+                <span style={{color:hero.badgeTextColor || undefined}}>{hero.badgeText || homepagePublicCopy.badgeText}</span>
               </div>
 
               <h1 className="mb-6 text-4xl font-black leading-[1.18] tracking-tight text-gray-900 sm:text-5xl lg:text-6xl xl:text-7xl">
@@ -406,7 +407,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
               </h1>
 
               <p style={{color:hero.descriptionColor || undefined}} className="mx-auto mb-8 max-w-2xl text-lg leading-relaxed text-gray-600 sm:text-xl lg:mx-0">
-                {hero.description || 'رحلة تعليمية ذكية تجمع بين التدريب المكثف، الشروحات التفاعلية، والتحليل الدقيق لنقاط ضعفك لضمان أعلى الدرجات.'}
+                {hero.description || homepagePublicCopy.description}
               </p>
 
               <div className="flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start">
@@ -593,7 +594,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
             <div className="text-right lg:w-5/12">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-black text-amber-800"><Sparkles size={14} className="text-amber-500"/><span>تجربة تعليمية استثنائية متكاملة</span></div>
               <h2 className="mb-5 text-3xl font-black leading-tight text-gray-900 sm:text-4xl">{section.whyChooseTitle || 'لماذا يختار الطلاب منصة المئة؟'}</h2>
-              <p className="mb-8 text-base leading-relaxed text-gray-600 sm:text-lg">{section.whyChooseDescription || 'نحن لا نقدم مجرد دورات، بل نقدم نظامًا تعليميًا متكاملًا يساعدك على الفهم العميق، التدريب المستمر، وتحليل الأداء بطريقة بسيطة وفعالة.'}</p>
+              <p className="mb-8 text-base leading-relaxed text-gray-600 sm:text-lg">{section.whyChooseDescription || homepagePublicCopy.whyChooseDescription}</p>
               <div className="mb-8 grid grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4"><div className="mb-0.5 text-xl font-black text-indigo-600 sm:text-2xl">تعلم مترابط</div><div className="text-xs font-bold text-gray-500">من المحتوى إلى القياس والمراجعة والخطة</div></div>
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4"><div className="mb-0.5 text-xl font-black text-emerald-600 sm:text-2xl">نطاق آمن</div><div className="text-xs font-bold text-gray-500">الصلاحيات والنتائج يقررها الخادم</div></div>
@@ -643,7 +644,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
 
       <section id="testimonials" className="relative scroll-mt-20 overflow-hidden bg-gradient-to-b from-indigo-950 via-indigo-900 to-indigo-950 py-20 text-white">
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-14 text-center"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-300 backdrop-blur-sm"><Sparkles size={14}/><span>تجارب تصنع الفارق</span></div><h2 className="mb-3 text-3xl font-black tracking-tight text-white sm:text-4xl">{section.testimonialsTitle || 'قصص نجاح نعتز بها'}</h2><p className="mx-auto max-w-2xl text-base text-indigo-200">{section.testimonialsSubtitle || 'انضم للطلاب الذين بنوا رحلة تدريب أكثر تنظيمًا معنا'}</p></div>
+          <div className="mb-14 text-center"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-300 backdrop-blur-sm"><Sparkles size={14}/><span>تجارب تصنع الفارق</span></div><h2 className="mb-3 text-3xl font-black tracking-tight text-white sm:text-4xl">{section.testimonialsTitle || 'قصص نجاح نعتز بها'}</h2><p className="mx-auto max-w-2xl text-base text-indigo-200">{section.testimonialsSubtitle || homepagePublicCopy.testimonialsSubtitle}</p></div>
           {settings.testimonials?.length ? (
             <div className="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">
               {settings.testimonials.map(item => <TestimonialCard key={item.id} {...item} degree={item.degree || ''} image={item.image || ''} />)}

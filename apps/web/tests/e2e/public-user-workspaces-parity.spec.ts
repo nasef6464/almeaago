@@ -28,13 +28,15 @@ const admin={
 
 test('public landing restores the real platform identity on desktop',async({page})=>{
   await signedOut(page);
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, {}, 503));
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
 
   await expect(page).toHaveTitle(/منصة المئة/);
   await expect(page.getByTestId('public-landing')).toBeVisible();
   await expect(page.getByRole('heading',{name:'حقق المئة في اختباراتك'})).toBeVisible();
-  await expect(page.getByText('المنصة الأولى للقدرات والتحصيلي')).toBeVisible();
+  await expect(page.getByText('منصة للتدريب على القدرات والتحصيلي')).toBeVisible();
+  await expect(page.getByText(/ضمان أعلى الدرجات|انضم لآلاف الطلاب/)).toHaveCount(0);
   await expect(page.getByRole('link',{name:'ابدأ التدريب مجانًا'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'كل ما تحتاجه للتفوق'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'الدورات الأكثر طلبًا'})).toBeVisible();

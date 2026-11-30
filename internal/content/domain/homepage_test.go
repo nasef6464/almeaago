@@ -63,6 +63,9 @@ func TestHomepageDefaultIsolation(t *testing.T) {
 	if first["key"] != "default" || first["hero"].(map[string]any)["titleHighlight"] != "المئة" {
 		t.Fatalf("bad source defaults: %#v", first)
 	}
+	if reviews, ok := first["testimonials"].([]any); !ok || len(reviews) != 0 {
+		t.Fatal("default homepage contains sample reviews")
+	}
 	first["brand"].(map[string]any)["logoText"] = "changed"
 	if DefaultHomepageSettings()["brand"].(map[string]any)["logoText"] != "منصة" {
 		t.Fatal("request mutated defaults shared with later visitors")
@@ -88,8 +91,26 @@ func TestHomepagePinnedSourceCases(t *testing.T) {
 	if err = json.Unmarshal(raw, &fixtures); err != nil {
 		t.Fatal(err)
 	}
+	// The published defaults intentionally remove sample reviews and unsupported
+	// claims. Keep the pinned source fixture and every other expectation intact.
+	applyPublishedDefaults := func(expected HomepageSettings, patch map[string]any) {
+		if _, edited := patch["hero"]; !edited {
+			hero := expected["hero"].(map[string]any)
+			hero["badgeText"] = "منصة للتدريب على القدرات والتحصيلي"
+			hero["description"] = "تدرّب على مهارات القدرات والتحصيلي مع الشروحات والاختبارات ومراجعة نتائجك."
+		}
+		if _, edited := patch["sections"]; !edited {
+			sections := expected["sections"].(map[string]any)
+			sections["whyChooseDescription"] = "تدريبات متدرجة وشروحات ومراجعة تساعدك على فهم المهارات ومتابعة تقدمك."
+			sections["testimonialsSubtitle"] = "تعرّف على تجارب الطلاب مع التدريب والمراجعة."
+		}
+		if _, edited := patch["testimonials"]; !edited {
+			expected["testimonials"] = []any{}
+		}
+	}
+	applyPublishedDefaults(fixtures.Defaults, nil)
 	if !reflect.DeepEqual(fixtures.Defaults, DefaultHomepageSettings()) {
-		t.Fatal("Go defaults differ from source model defaults")
+		t.Fatal("Go defaults differ from the expected homepage defaults")
 	}
 	for i, tc := range fixtures.Cases {
 		got, err := ParseHomepagePatch(tc.Input)
@@ -111,6 +132,7 @@ func TestHomepagePinnedSourceCases(t *testing.T) {
 		for key, value := range normalized {
 			stored[key] = value
 		}
+		applyPublishedDefaults(tc.Persisted, tc.Parsed)
 		if !reflect.DeepEqual(map[string]any(stored), tc.Persisted) {
 			t.Errorf("case %d stored: %#v want %#v", i, stored, tc.Persisted)
 		}
