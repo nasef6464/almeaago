@@ -49,6 +49,44 @@ test('public landing restores the real platform identity on desktop',async({page
   await page.screenshot({path:'test-results/public-landing-desktop.png',fullPage:true});
 });
 
+test('guest can open the original assistant launcher and navigate to student reviews', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signedOut(page);
+  const tutorRequests: string[] = [];
+  await page.route('**/api/v1/ai/chat', route => {
+    tutorRequests.push(route.request().method());
+    return json(route, {}, 503);
+  });
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, { testimonials: [
+    { id: 'review', name: 'طالب تجريبي', text: 'تجربة مراجعة تجريبية', degree: '', image: '' },
+  ] }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const launcher = page.getByRole('button', { name: 'فتح المساعد الذكي', exact: true });
+  const panel = page.getByRole('dialog', { name: 'معلم المئة الذكي' });
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await launcher.click();
+    await expect(panel).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    const box = await panel.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: testInfo.outputPath(`assistant-${viewport.width}.png`), animations: 'disabled' });
+    await panel.getByRole('button', { name: 'إغلاق', exact: true }).click();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+  }
+
+  const reviews = page.getByRole('link', { name: 'تقييم الطلاب', exact: true });
+  await expect(reviews).not.toContainText(/99%|98%|97%|4\.9/);
+  await reviews.click();
+  await expect(page).toHaveURL(/#testimonials$/);
+  await expect(page.getByText('تجربة مراجعة تجريبية')).toBeVisible();
+  expect(tutorRequests).toEqual([]);
+});
+
 test('guest course button preserves its destination while homepage settings are unavailable', async ({ page }) => {
   await signedOut(page);
   let savedSettings = false;

@@ -51,7 +51,7 @@ const providerLabels: Record<string, string> = {
   none: 'احتياطي ذكي',
 };
 
-export const ChatWidget: React.FC = () => {
+export const ChatWidget: React.FC<{ publicHomepage?: boolean }> = ({ publicHomepage = false }) => {
   const tutorSessionIdRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? `student:${crypto.randomUUID()}`
@@ -178,20 +178,27 @@ export const ChatWidget: React.FC = () => {
   };
 
   return (
-    <div dir="rtl" className="fixed bottom-6 left-6 z-50 select-none">
-      {!isOpen && (
+    <div dir="rtl" className={`fixed z-50 select-none ${publicHomepage ? 'bottom-20 left-4 md:bottom-8 md:left-8' : 'bottom-6 left-6'}`}>
+      {(publicHomepage || !isOpen) && (
         <button
           type="button"
-          onClick={() => setIsOpen(true)}
-          className="group flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 via-indigo-700 to-violet-600 text-white shadow-xl shadow-indigo-500/25 transition-all duration-300 hover:scale-105 active:scale-95"
-          aria-label="المساعد الذكي الصوتي"
+          onClick={() => setIsOpen(!isOpen)}
+          className={publicHomepage
+            ? 'flex h-14 w-14 items-center justify-center rounded-full bg-[#059669] text-white shadow-lg transition-all hover:bg-[#047857]'
+            : 'group flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 via-indigo-700 to-violet-600 text-white shadow-xl shadow-indigo-500/25 transition-all duration-300 hover:scale-105 active:scale-95'}
+          aria-label={publicHomepage ? 'فتح المساعد الذكي' : 'المساعد الذكي الصوتي'}
+          aria-expanded={isOpen}
         >
-          <Sparkles className="h-6 w-6 transition-transform group-hover:rotate-12" />
+          {publicHomepage
+            ? (isOpen ? <X size={24} /> : <MessageCircle size={24} />)
+            : <Sparkles className="h-6 w-6 transition-transform group-hover:rotate-12" />}
         </button>
       )}
 
       {isOpen && (
-        <div className="flex h-[580px] max-h-[calc(100dvh-3rem)] w-[min(370px,calc(100vw-3rem))] flex-col rounded-3xl border border-indigo-100 bg-white shadow-2xl shadow-slate-900/15 sm:w-[410px] dark:border-slate-800 dark:bg-slate-900">
+        <div role="dialog" aria-labelledby="almeaa-chat-heading" className={`flex flex-col rounded-3xl border border-indigo-100 bg-white shadow-2xl shadow-slate-900/15 dark:border-slate-800 dark:bg-slate-900 ${publicHomepage
+          ? 'absolute bottom-16 left-0 h-[60dvh] max-h-[calc(100dvh-10rem)] w-[90vw] md:max-h-[500px] md:w-96'
+          : 'h-[580px] max-h-[calc(100dvh-3rem)] w-[min(370px,calc(100vw-3rem))] sm:w-[410px]'}`}>
           {/* Header */}
           <div className="flex items-center justify-between border-b border-indigo-50 bg-gradient-to-r from-indigo-900 via-slate-900 to-slate-950 p-4 text-white rounded-t-3xl dark:border-slate-800">
             <div className="flex items-center gap-3">
@@ -199,7 +206,7 @@ export const ChatWidget: React.FC = () => {
                 <Sparkles size={20} />
               </div>
               <div>
-                <h3 className="text-sm font-black text-white">معلم المئة الذكي</h3>
+                <h3 id="almeaa-chat-heading" className="text-sm font-black text-white">معلم المئة الذكي</h3>
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   مستعد صوتياً وبصرياً

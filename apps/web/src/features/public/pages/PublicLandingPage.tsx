@@ -461,13 +461,11 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                   ))}
                 </div>
 
-                <a href="#testimonials" className="legacy-float absolute -right-2 -top-3 z-20 flex items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-3.5 py-2 shadow-xl backdrop-blur-md transition-all duration-300 hover:scale-105 sm:-right-4 sm:-top-5">
-                  <div className="flex -space-x-2 space-x-reverse overflow-hidden">
-                    {['99%','98%','97%'].map((value,index)=><div key={value} className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black text-white ring-2 ring-white ${index===0?'bg-amber-500':index===1?'bg-indigo-600':'bg-emerald-600'}`}>{value}</div>)}
-                  </div>
+                <a href="#testimonials" aria-label="تقييم الطلاب" className="group absolute -right-2 -top-3 z-20 flex items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-3.5 py-2 shadow-xl backdrop-blur-md transition-shadow duration-300 hover:shadow-2xl sm:-right-4 sm:-top-5">
+                  <div aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-600"><Star size={17} className="legacy-float fill-current" /></div>
                   <div className="text-right">
-                    <div className="flex items-center gap-1"><Star size={13} className="fill-amber-400 text-amber-400"/><span className="text-xs font-black text-gray-900">قصص نجاح</span></div>
-                    <div className="text-[10px] font-bold text-gray-500">شاهد تجارب الطلاب</div>
+                    <div className="text-xs font-black text-gray-900">تقييم الطلاب</div>
+                    <div className="flex items-center gap-0.5 text-[10px] font-bold text-gray-500 group-hover:text-indigo-600">شاهد تجارب الطلاب <ChevronLeft size={10} aria-hidden="true" /></div>
                   </div>
                 </a>
 

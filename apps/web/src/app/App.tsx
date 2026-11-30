@@ -367,7 +367,7 @@ export function App() {
 
         {!inAssessmentResult && location.pathname !== '/quiz' ? (
           <>
-            <ChatWidget />
+            <ChatWidget publicHomepage={location.pathname === '/'} />
             <FloatingContactWidget />
           </>
         ) : null}
