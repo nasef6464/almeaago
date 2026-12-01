@@ -590,7 +590,12 @@ test('الطالب ينفذ اختبار المدرسة ويرى نتيجته', 
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
   await studentNav.getByRole('link', { name: /الاختبارات السابقة/ }).click();
   await expect(page).toHaveURL('/dashboard?tab=quizzes');
-  await expect(page.getByRole('heading', { name: 'اختبار تجريبي جاهز', exact: true })).toBeVisible();
+  const historyResult = page.getByRole('link', { name: 'عرض النتيجة' })
+    .and(page.locator(`a[href="/assessment-results/${attemptId}"]`));
+  await expect(historyResult).toBeVisible();
+  await historyResult.click();
+  await expect(page).toHaveURL(`/assessment-results/${attemptId}`);
+  await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
   await login(process.env.PREPARED_OTHER_EMAIL!);
   const review = await page.request.get(`/api/v1/assessment-attempts/${attemptId}/review`);
   expect([403, 404]).toContain(review.status());

@@ -32,7 +32,8 @@ const (
 	MaxExportRows       = 5000
 )
 
-var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
+// Match the canonical text form of every UUID that PostgreSQL can return.
+var uuidPattern = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 type Repository interface {
 	ResolveScope(context.Context, identity.User, reporting.Query) (reporting.ResolvedScope, error)
