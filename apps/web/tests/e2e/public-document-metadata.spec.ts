@@ -30,6 +30,32 @@ test('hosting excludes account pages and assessment links from search indexing',
   }
 });
 
+test('hosting only rewrites recognised deep links to the React application', async () => {
+  const routes = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8')).rewrites;
+  expect(routes.filter(({ destination }: { destination: string }) => destination === '/index.html')).toHaveLength(1);
+  const shell = routes.find(({ destination }: { destination: string }) => destination === '/index.html');
+  const pattern = /^\/\((\(\?:.+\)\/\?)\)$/.exec(shell.source);
+  expect(pattern).not.toBeNull();
+  const matches = new RegExp(`^/${pattern![1]}$`, 'i');
+  const app = await readFile(new URL('../../src/app/App.tsx', import.meta.url), 'utf8');
+  const appRoutes = [...app.matchAll(/<Route path="([^"]+)"/g)].map(match => match[1]);
+  expect(appRoutes.length).toBeGreaterThan(50);
+  for (const path of appRoutes.filter(path => path !== '*' && path !== '/')) {
+    const concretePath = path.replace(/:[a-zA-Z]+/g, 'example');
+    expect(concretePath).toMatch(matches);
+    expect(`${concretePath}/`).toMatch(matches);
+  }
+  for (const path of [
+    '/missing-public-page', '/courses/missing', '/admin-dashboard/missing',
+    '/assessment-results/example/missing', '/verify/cert/example/missing',
+    '/category/example/topic/extra', '/foo.svg', '/api/v1/health', '/health/ready',
+  ]) expect(path).not.toMatch(matches);
+  expect(routes).toEqual(expect.arrayContaining([
+    expect.objectContaining({ source: '/api/:path*', destination: expect.stringContaining('/api/:path*') }),
+    expect.objectContaining({ source: '/health/:path*', destination: expect.stringContaining('/health/:path*') }),
+  ]));
+});
+
 test('missing pages request no indexing and restore homepage metadata on return', async ({ page }, testInfo) => {
   test.setTimeout(75_000);
   await page.route('**/api/v1/auth/me', route => route.fulfill({ status: 401, json: {} }));
