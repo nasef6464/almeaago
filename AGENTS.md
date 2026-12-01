@@ -93,3 +93,16 @@ Before stopping, update the existing checkpoint with exact code SHA/PR, changed
 files, PASS/FAIL/SKIPPED, visual evidence limits, blockers, merge state, the next
 action and its first local command. Do not claim unattended continuation unless
 a separately authorized scheduler actually exists.
+
+## توثيق المكتبات وأدوات الوكلاء
+
+- حدّد إصدار المكتبة المستخدم من `go.mod` أو `apps/web/package.json` وملف القفل قبل الرجوع للتوثيق أو تغيير الاستدعاءات. استخدم Context7 المتاح لاستعلام توثيق المكتبات العامة بالإصدار المطلوب. إذا غاب الموصل أو الإصدار، ارجع إلى توثيق الناشر أو وسم الإصدار الرسمي، وأثبت السلوك بفحص العمل الحالي.
+- استعلم باسم المكتبة وإصدارها والسؤال التقني فقط. أبقِ بيانات الطلاب والأسرار ومحتوى المشروع الداخلي خارج طلبات الخدمات الخارجية وسجلات التسليم. تبقى إعدادات الأدوات ومصادقتها ضمن حساب المستخدم. راجع [تثبيت Context7](https://context7.com/docs/installation) و[قواعد Antigravity](https://antigravity.google/docs/rules/).
+
+## Project memory — ذاكرة المشروع
+
+- **قرارات ثابتة.** `almeaago` هو مستودع التنفيذ، و`almeaacodax/main` مرجع السلوك. المعمارية Go وPostgreSQL بوحدات نطاق واضحة، وReact/Vite للواجهة. ذكاء التعلم وبحوث العمليات يتبعان خطة التنفيذ ونقطة الاستئناف.
+- **المثبت.** قواعد الوكلاء ومهارات ALMEAA في `.agents/`، وفحوص التبعيات في [Backend CI](.github/workflows/backend.yml) و[Frontend CI](.github/workflows/frontend.yml). دفعة فهرسة الموقع العام وأخطاء الروابط مدمجة في [#342](https://github.com/nasef6464/almeaago/pull/342).
+- **المفتوح عند المراجعة في 1 ديسمبر 2026.** إصلاح فتح تقرير المهارة من نتيجة الطالب اجتاز اختبار المتصفح محليًا وتبقى فحوص GitHub والمطابقة المقترنة مع القديم. حالة الدفعات التالية وأدلتها في [نقطة الاستئناف](docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md). راجع GitHub عند الاستئناف لتحديث حالة الدمج.
+- **تشغيل محلي.** اضبط في بيئة الطرفية `DATABASE_URL` لقاعدة PostgreSQL محلية معزولة، و`REDIS_URL` لخدمة Redis محلية، و`CLASSROOM_PIN_SECRET` بقيمة اختبار خاصة بجهازك. راجع أسماء المتغيرات في [قالب البيئة](.env.example). من الجذر شغّل `go run ./cmd/migrate up` ثم `go run ./cmd/api`. من `apps/web` شغّل `npm ci` عند غياب التبعيات ثم `npm run dev`. إعداد البيئة المحلية في [دليل الأدوات](docs/migration/owner-handoff/2026-11-01/LOCAL_TOOLCHAIN_AR.md).
+- **الفحوص.** من الجذر `go test ./...`. من `apps/web` استخدم `npm run typecheck` و`npm run build` و`npm run e2e -- <test-file>` لاختبار الشاشة المتأثرة. اتبع دليل الأدوات ونقطة الاستئناف لتجهيز اختبارات Go/PostgreSQL الحية.
