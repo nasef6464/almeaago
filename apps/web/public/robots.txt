@@ -1,17 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /dashboard
-Disallow: /admin-dashboard
-Disallow: /instructor-dashboard
-Disallow: /supervisor-dashboard
-Disallow: /parent-dashboard
-Disallow: /quiz
-Disallow: /results
-Disallow: /reports
-Disallow: /profile
-Disallow: /favorites
-Disallow: /my-quizzes
-Disallow: /reset-password
-Disallow: /verify-email
+# Crawlers must be able to read the X-Robots-Tag on account and assessment pages.
 
 Sitemap: https://almeaago.vercel.app/sitemap.xml

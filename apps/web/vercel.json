@@ -13,6 +13,10 @@
       "headers": [{ "key": "Link", "value": "<https://almeaago.vercel.app/>; rel=\"canonical\"" }]
     },
     {
+      "source": "/:scope(login|signup|forgot-password|reset-password|verify-email|dashboard|admin-dashboard|admin|section|school-teacher-dashboard|school-director|school-director-dashboard|instructor-dashboard|trainer-dashboard|coach-dashboard|supervisor-dashboard|parent-dashboard|classroom|quiz|results|assessment-results|assessment-attempts|assessment-assignments|assessments|my-quizzes|my-requests|reports|profile|favorites|review|plan|notifications|achievements|cart|checkout|live-assessment|barcode-test|b)/:path(.*)?",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/certificate/:code",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex" },

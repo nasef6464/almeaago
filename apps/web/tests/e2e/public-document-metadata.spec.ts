@@ -3,21 +3,32 @@ import { expect, test } from '@playwright/test';
 
 const sourceTitle = 'ALMEAA CODAX | Qudrat & Tahsili';
 const productionOrigin = 'https://almeaago.vercel.app';
-const protectedRoutes = [
-  '/dashboard',
-  '/admin-dashboard',
-  '/instructor-dashboard',
-  '/supervisor-dashboard',
-  '/parent-dashboard',
-  '/quiz',
-  '/results',
-  '/reports',
-  '/profile',
-  '/favorites',
-  '/my-quizzes',
-  '/reset-password',
-  '/verify-email',
+const nonIndexablePages = [
+  '/login', '/signup', '/forgot-password', '/reset-password', '/verify-email',
+  '/dashboard', '/dashboard/', '/admin-dashboard', '/admin/quiz-gen', '/section/example',
+  '/school-teacher-dashboard', '/school-director', '/school-director-dashboard',
+  '/instructor-dashboard', '/trainer-dashboard', '/coach-dashboard', '/supervisor-dashboard',
+  '/parent-dashboard', '/classroom/join', '/classroom/example/projector',
+  '/quiz', '/results', '/assessment-results/example/', '/assessment-attempts/example',
+  '/assessment-assignments', '/assessments/example/start', '/my-quizzes', '/my-requests',
+  '/reports', '/profile', '/favorites', '/review/practice', '/plan', '/notifications',
+  '/achievements', '/cart', '/checkout', '/live-assessment',
+  '/barcode-test/example', '/b/example',
 ];
+
+test('hosting excludes account pages and assessment links from search indexing', async () => {
+  const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
+  const rule = config.headers.find(({ headers }: { headers: { key: string; value: string }[] }) =>
+    headers.some(({ key, value }) => key === 'X-Robots-Tag' && value === 'noindex, nofollow'));
+  expect(rule).toBeDefined();
+  const routeGroup = /^\/:scope\(([a-z|-]+)\)\/:path\(\.\*\)\?$/.exec(rule.source);
+  expect(routeGroup).not.toBeNull();
+  const matches = new RegExp(`^/(${routeGroup![1]})(/.*)?$`);
+  for (const path of nonIndexablePages) expect(path).toMatch(matches);
+  for (const path of ['/', '/courses', '/mock-exams', '/quizzes', '/schools', '/blog', '/pricing', '/about', '/category/quant', '/api/v1/health', '/dashboard-demo']) {
+    expect(path).not.toMatch(matches);
+  }
+});
 
 test('missing pages request no indexing and restore homepage metadata on return', async ({ page }, testInfo) => {
   test.setTimeout(75_000);
@@ -79,8 +90,9 @@ test('public document restores original SEO, manifest and crawler boundaries at 
   expect([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((entry) => entry[1])).toEqual([`${productionOrigin}/`]);
   expect(robots).toContain('User-agent: *');
   expect(robots).toContain('Allow: /');
-  for (const route of protectedRoutes) {
-    expect(robots.split(/\r?\n/)).toContain(`Disallow: ${route}`);
+  const disallowedPrefixes = [...robots.matchAll(/^Disallow:[ \t]*(\/\S*)/gm)].map(match => match[1]);
+  for (const path of nonIndexablePages) {
+    expect(disallowedPrefixes.some(prefix => path.startsWith(prefix))).toBe(false);
   }
 
   for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
