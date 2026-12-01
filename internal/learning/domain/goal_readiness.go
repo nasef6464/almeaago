@@ -31,7 +31,8 @@ type GoalReadinessPolicy struct {
 }
 
 // GoalSkillEvidence is an already deduplicated projection of eligible evidence
-// under the selected policy, not the mixed evidence totals on SkillProgress.
+// inside the policy window, not the mixed totals on SkillProgress. A latest eligible
+// timestamp with a zero recent count distinguishes stale from unmeasured.
 type GoalSkillEvidence struct {
 	StudentID      string    `json:"studentId"`
 	PathID         string    `json:"pathId"`
@@ -111,8 +112,8 @@ func EvaluateGoalReadiness(input GoalReadinessInput) (GoalReadiness, error) {
 		if _, exists := evidence[key]; exists {
 			return GoalReadiness{}, fmt.Errorf("%w: duplicate eligible evidence summary", ErrInvalidGoalReadiness)
 		}
-		if row.EligibleCount < 0 || (row.EligibleCount > 0 &&
-			(row.LastEvidenceAt.IsZero() || row.LastEvidenceAt.After(input.EvaluatedAt))) {
+		if row.EligibleCount < 0 || row.LastEvidenceAt.After(input.EvaluatedAt) ||
+			(row.EligibleCount > 0 && row.LastEvidenceAt.IsZero()) {
 			return GoalReadiness{}, fmt.Errorf("%w: invalid eligible evidence summary", ErrInvalidGoalReadiness)
 		}
 		evidence[key] = row
@@ -129,10 +130,10 @@ func EvaluateGoalReadiness(input GoalReadinessInput) (GoalReadiness, error) {
 		row := evidence[goalSkillKey{skill.SubjectID, skill.SkillID}]
 		var reason string
 		switch {
+		case !row.LastEvidenceAt.IsZero() && row.LastEvidenceAt.Before(cutoff):
+			reason = "STALE_EVIDENCE"
 		case row.EligibleCount == 0:
 			reason = "NOT_MEASURED"
-		case row.LastEvidenceAt.Before(cutoff):
-			reason = "STALE_EVIDENCE"
 		case row.EligibleCount < policy.MinimumEvidence:
 			reason = "INSUFFICIENT_EVIDENCE"
 		default:
