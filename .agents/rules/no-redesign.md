@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # ALMEAA Binding Rule — Strict Legacy UI Parity & Zero Redesign
 
 ## المبدأ الحاكم

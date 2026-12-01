@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # ALMEAA Permanent Multi-Agent Execution Rule
 
 ## المبدأ الحاكم الملزم
