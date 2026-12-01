@@ -20,7 +20,12 @@ export function prepareSpokenArabicText(raw: string): string {
   text = text.replace(/\\(?:text|mathrm|mathbf|mathit)\{([^}]+)\}/g, '$1 ');
   text = text.replace(/\\left|\\right/g, '');
 
-  // 2. Transliterate fractions: \frac{a}{b} -> a على b
+  // 2. Transliterate fractions: \frac{a}{b} -> a على b, plus common Qudrat fractions
+  text = text.replace(/\\frac\{1\}\{2\}|\b1\/2\b/g, ' نصف ');
+  text = text.replace(/\\frac\{1\}\{3\}|\b1\/3\b/g, ' ثلث ');
+  text = text.replace(/\\frac\{1\}\{4\}|\b1\/4\b/g, ' ربع ');
+  text = text.replace(/\\frac\{3\}\{4\}|\b3\/4\b/g, ' ثلاثة أرباع ');
+  text = text.replace(/\\frac\{2\}\{3\}|\b2\/3\b/g, ' ثلثين ');
   text = text.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, ' $1 على $2 ');
 
   // 3. Transliterate square roots: \sqrt{x} -> جذر x
@@ -45,11 +50,18 @@ export function prepareSpokenArabicText(raw: string): string {
   // Negative or minus between variables or numbers
   text = text.replace(/(\s)-(\s)/g, ' ناقص ');
 
-  // 6. Geometry & Greek
+  // 6. Geometry, Qudrat & Greek symbols
   text = text.replace(/\\pi|π/g, ' باي ');
   text = text.replace(/\\theta|θ/g, ' ثيتا ');
-  text = text.replace(/%/g, ' في المائة ');
+  text = text.replace(/\\approx|≈/g, ' يساوي تقريباً ');
+  text = text.replace(/\\pm|±/g, ' زائد أو ناقص ');
+  text = text.replace(/∠/g, ' الزاوية ');
+  text = text.replace(/△/g, ' المثلث ');
+  text = text.replace(/∥/g, ' يوازي ');
+  text = text.replace(/⊥/g, ' عمودي على ');
+  text = text.replace(/[%٪]/g, ' في المية ');
   text = text.replace(/°/g, ' درجة ');
+  text = text.replace(/\(([أبجد])\)/g, ' خيار $1، ');
 
   // 7. Strip remaining stray LaTeX backslashes
   text = text.replace(/\\[a-zA-Z]+/g, ' ');

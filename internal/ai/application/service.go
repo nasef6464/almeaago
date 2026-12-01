@@ -115,7 +115,7 @@ func NewService(
 	cfg Config,
 ) *Service {
 	if cfg.CacheTTL <= 0 {
-		cfg.CacheTTL = 30 * time.Minute
+		cfg.CacheTTL = 7 * 24 * time.Hour
 	}
 	if cfg.InteractionTTL <= 0 {
 		cfg.InteractionTTL = 30 * 24 * time.Hour
@@ -867,35 +867,52 @@ func storyboardQuestionHasImage(q question.ReviewProjection) bool {
 }
 
 func buildFallbackStoryboard(q question.ReviewProjection, input ai.QuestionAssistInput) ai.TeachingStoryboard {
-	textSummary := truncate(q.TextContent, 100)
-	if storyboardQuestionHasImage(q) {
-		textSummary = "راجع صورة السؤال لتحديد المعطيات والمطلوب."
+	hasImage := storyboardQuestionHasImage(q)
+	textSummary := truncate(strings.TrimSpace(q.TextContent), 180)
+	if hasImage || textSummary == "" {
+		textSummary = "تأمّل صورة السؤال وحدّد المعطيات والمطلوب بدقة."
 	}
-	stratSummary := firstNonEmpty(q.SolvingStrategy, q.Hint, "تطبيق العلاقة الرياضية أو اللغوية المباشرة")
-	explSummary := firstNonEmpty(q.Explanation, "الوصول للإجابة الصحيحة بالاستدلال المنطقي")
+	stratRaw := strings.TrimSpace(q.SolvingStrategy)
+	hintRaw := strings.TrimSpace(q.Hint)
+	explRaw := strings.TrimSpace(q.Explanation)
+
+	stratSummary := firstNonEmpty(stratRaw, hintRaw, "تطبيق العلاقة الأساسية واستبعاد الخيارات غير المنطقية")
+	explSummary := firstNonEmpty(explRaw, "بالتعويض والتحقق نصل إلى الإجابة الصحيحة بثقة.")
+
+	stratKind := "text"
+	if strings.ContainsAny(stratSummary, "=+-*/^\\") {
+		stratKind = "formula"
+	}
+	explKind := "text"
+	if strings.ContainsAny(explSummary, "=+-*/^\\") {
+		explKind = "formula"
+	}
+
 	return ai.TeachingStoryboard{
 		Version:  1,
 		Language: "ar-SA",
 		Scenes: []ai.TeachingScene{
 			{
 				ID:        "scene_intro",
-				Narration: "لنبدأ بفهم معطيات السؤال والمطلوب خطوة بخطوة.",
+				Narration: "أهلاً بك يا بطل! لنبدأ بقراءة المعطيات وتحديد المطلوب في السؤال.",
 				Actions: []ai.TeachingAction{
 					{Type: "write", ID: "t1", Kind: "text", Content: "المعطيات: " + textSummary},
 				},
 			},
 			{
 				ID:        "scene_steps",
-				Narration: "بتطبيق خطوات التفكير السليمة والقانون الحاكم للحل:",
+				Narration: "هنا الفكرة الذهبية للحل السريع، ركّز على هذه القاعدة:",
 				Actions: []ai.TeachingAction{
-					{Type: "write", ID: "t2", Kind: "formula", Content: stratSummary},
+					{Type: "write", ID: "t2", Kind: stratKind, Content: stratSummary},
+					{Type: "highlight", Target: "t2"},
 				},
 			},
 			{
 				ID:        "scene_conclusion",
-				Narration: "بذلك نصل إلى النتيجة والتعليل المعتمد.",
+				Narration: "وبهذا التطبيق المباشر نصل إلى النتيجة النهائية المؤكدة.",
 				Actions: []ai.TeachingAction{
-					{Type: "write", ID: "t3", Kind: "text", Content: explSummary},
+					{Type: "write", ID: "t3", Kind: explKind, Content: explSummary},
+					{Type: "box", Target: "t3"},
 				},
 			},
 		},
@@ -1253,6 +1270,24 @@ func buildCacheKey(
 	input ai.QuestionAssistInput,
 ) string {
 	normalizedMessage := strings.Join(strings.Fields(input.Message), " ")
+	isDirect := strings.HasPrefix(card.ID, "direct-")
+
+	// Share canonical question-bank explanations across entitled students to eliminate
+	// redundant LLM token usage, while keeping untrusted direct-ID & custom chats per-user.
+	if !isDirect && input.HelpLevel != ai.HelpFollowUp {
+		parts := []string{
+			"canonical-q-v3",
+			card.QuestionID,
+			fmt.Sprint(card.QuestionVersion),
+			string(input.HelpLevel),
+			normalizedMessage,
+			PromptVersionQuestionTutor,
+		}
+		raw := strings.Join(parts, "|")
+		sum := sha256.Sum256([]byte(raw))
+		return hex.EncodeToString(sum[:])
+	}
+
 	parts := []string{
 		userID,
 		card.ID,
@@ -1262,7 +1297,7 @@ func buildCacheKey(
 		normalizedMessage,
 		PromptVersionQuestionTutor,
 	}
-	if strings.HasPrefix(card.ID, "direct-") {
+	if isDirect {
 		// Invalidate legacy direct-ID cache entries, which may contain trusted
 		// material, and distinguish different free-form questions for this user.
 		parts = append(parts, "untrusted-text-v2", strings.Join(strings.Fields(input.QuestionText), " "))
