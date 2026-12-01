@@ -2,9 +2,20 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "git": {
-    "deploymentEnabled": { "codex/almeaa-queue-release": false }
+    "deploymentEnabled": {
+      "codex/almeaa-queue-release": false,
+      "codex/p7-public-indexing": false
+    }
   },
   "headers": [
+    {
+      "source": "/",
+      "headers": [{ "key": "Link", "value": "<https://almeaago.vercel.app/>; rel=\"canonical\"" }]
+    },
+    {
+      "source": "/:scope(login|signup|forgot-password|reset-password|verify-email|dashboard|admin-dashboard|admin|section|school-teacher-dashboard|school-director|school-director-dashboard|instructor-dashboard|trainer-dashboard|coach-dashboard|supervisor-dashboard|parent-dashboard|classroom|quiz|results|assessment-results|assessment-attempts|assessment-assignments|assessments|my-quizzes|my-requests|reports|profile|favorites|review|plan|notifications|achievements|cart|checkout|live-assessment|barcode-test|b)/:path(.*)?",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
     {
       "source": "/certificate/:code",
       "headers": [
@@ -37,7 +48,7 @@
       "destination": "https://almeaago-api.onrender.com/health/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?:login|signup|forgot-password|reset-password|verify-email|terms|privacy|about|contact|faq|notifications|reports|dashboard|courses|pricing|memberships|for-schools|schools|cart|blog|mock-exams|quizzes|checkout|assessment-assignments|live-assessment|results|my-quizzes|my-requests|qa|book-session|instructor-dashboard|trainer-dashboard|coach-dashboard|school-director|parent-dashboard|profile|achievements|favorites|plan|admin-dashboard(?:/(?:homepage|platform-fonts|content|taxonomy|questions|assessments|commerce|users|trainers|schools|notifications|classroom|ai|reports|operations|announcements|integrations|backups|assessments/[^/]+/prepared))?|assessments(?:/[^/]+/start)?|quiz(?:/[^/]+)?|barcode-test(?:/[^/]+)?|b/[^/]+|assessment-attempts/[^/]+|assessment-results(?:/[^/]+)?|live-sessions(?:/[^/]+)?|admin/quiz-gen|learning(?:/courses/[^/]+)?|category/[^/]+(?:/[^/]+)?|(?:section|path|paths|course|certificate)/[^/]+|review(?:/practice)?|school-teacher-dashboard(?:/classroom)?|classroom/[^/]+(?:/(?:teacher|projector))?|(?:supervisor-dashboard|school-director-dashboard)(?:/interventions)?|verify/(?:cert/)?[^/]+)/?)",
       "destination": "/index.html"
     }
   ]

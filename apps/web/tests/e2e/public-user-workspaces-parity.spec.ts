@@ -28,13 +28,15 @@ const admin={
 
 test('public landing restores the real platform identity on desktop',async({page})=>{
   await signedOut(page);
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, {}, 503));
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
 
   await expect(page).toHaveTitle(/منصة المئة/);
   await expect(page.getByTestId('public-landing')).toBeVisible();
   await expect(page.getByRole('heading',{name:'حقق المئة في اختباراتك'})).toBeVisible();
-  await expect(page.getByText('المنصة الأولى للقدرات والتحصيلي')).toBeVisible();
+  await expect(page.getByText('منصة للتدريب على القدرات والتحصيلي')).toBeVisible();
+  await expect(page.getByText(/ضمان أعلى الدرجات|انضم لآلاف الطلاب/)).toHaveCount(0);
   await expect(page.getByRole('link',{name:'ابدأ التدريب مجانًا'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'كل ما تحتاجه للتفوق'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'الدورات الأكثر طلبًا'})).toBeVisible();
@@ -47,6 +49,211 @@ test('public landing restores the real platform identity on desktop',async({page
   await expect(page.getByText('بطل القدرات العامة')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/public-landing-desktop.png',fullPage:true});
+});
+
+test('guest can open the original assistant launcher and navigate to student reviews', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signedOut(page);
+  const tutorRequests: string[] = [];
+  await page.route('**/api/v1/ai/chat', route => {
+    tutorRequests.push(route.request().method());
+    return json(route, {}, 503);
+  });
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, { testimonials: [
+    { id: 'review', name: 'طالب تجريبي', text: 'تجربة مراجعة تجريبية', degree: '', image: '' },
+  ] }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const launcher = page.getByRole('button', { name: 'فتح المساعد الذكي', exact: true });
+  const panel = page.getByRole('dialog', { name: 'المساعد الذكي', exact: true });
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await launcher.click();
+    await expect(panel).toBeVisible();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    const autoSpeech = panel.getByRole('button', { name: 'قراءة الردود صوتيًا' });
+    await expect(panel.getByRole('button', { name: 'إملاء صوتي' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'رفع صورة' })).toBeVisible();
+    await autoSpeech.click();
+    await expect(autoSpeech).toHaveAttribute('aria-pressed', 'true');
+    await autoSpeech.click();
+    await expect(autoSpeech).toHaveAttribute('aria-pressed', 'false');
+    const box = await panel.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: testInfo.outputPath(`assistant-${viewport.width}.png`), animations: 'disabled' });
+    await panel.getByRole('button', { name: 'إغلاق', exact: true }).click();
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+  }
+
+  const reviews = page.getByRole('link', { name: 'تقييم الطلاب', exact: true });
+  await expect(reviews).not.toContainText(/99%|98%|97%|4\.9/);
+  await reviews.click();
+  await expect(page).toHaveURL(/#testimonials$/);
+  await expect(page.getByText('تجربة مراجعة تجريبية')).toBeVisible();
+  expect(tutorRequests).toEqual([]);
+});
+
+test('homepage assistant sends one question at a time and recovers from a failed reply', async ({ page }) => {
+  await signedOut(page);
+  let finishFirst!: () => void;
+  const firstReply = new Promise<void>(resolve => { finishFirst = resolve; });
+  const posted: Array<{ message: string; tutorSessionId: string }> = [];
+  await page.route('**/api/v1/ai/chat', async route => {
+    posted.push(route.request().postDataJSON());
+    if (posted.length === 1) {
+      await firstReply;
+      await json(route, {}, 503);
+      return;
+    }
+    await json(route, { text: 'ابدأ بتوحيد المقامات.' });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'فتح المساعد الذكي', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'المساعد الذكي', exact: true });
+  try {
+    await expect(panel.getByText('مرشد الطالب', { exact: true })).toBeVisible();
+    await expect(panel.getByText('Gemini', { exact: true })).toHaveCount(0);
+    const question = panel.getByRole('textbox', { name: 'سؤالك' });
+    await question.fill('كيف أجمع الكسور؟');
+    await panel.getByRole('button', { name: 'إرسال السؤال' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    await question.fill('كيف أوحّد المقامات؟');
+    await question.press('Enter');
+    await expect(panel.getByRole('button', { name: 'إرسال السؤال' })).toBeDisabled();
+    await expect(question).toHaveValue('كيف أوحّد المقامات؟');
+    expect(posted.map(item => item.message)).toEqual(['كيف أجمع الكسور؟']);
+    finishFirst();
+
+    await expect(panel.getByText(/حدث خطأ مؤقت/)).toBeVisible();
+    await question.press('Enter');
+    await expect(panel.getByText('ابدأ بتوحيد المقامات.')).toBeVisible();
+    expect(posted.map(item => item.message)).toEqual(['كيف أجمع الكسور؟', 'كيف أوحّد المقامات؟']);
+    expect(posted[0].tutorSessionId).toBeTruthy();
+    expect(posted[1].tutorSessionId).toBe(posted[0].tutorSessionId);
+  } finally {
+    finishFirst();
+  }
+});
+
+test('homepage only shows student reviews saved in settings', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signedOut(page);
+  let hasReview = false;
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, {
+    testimonials: hasReview ? [
+      { id: 'published-review', name: 'طالب تجريبي', text: 'التدريب ساعدني في ترتيب المراجعة.', degree: '' },
+    ] : [],
+  }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const reviews = page.locator('#testimonials');
+  await expect(reviews.getByText('لا توجد آراء منشورة حاليًا.')).toBeVisible();
+  await expect(reviews.getByText('98% قدرات')).toHaveCount(0);
+
+  hasReview = true;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(reviews.getByText('التدريب ساعدني في ترتيب المراجعة.', { exact: false })).toBeVisible();
+  await expect(reviews.getByText(/مشترك معتمد|تجربة موثقة/)).toHaveCount(0);
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await reviews.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await reviews.screenshot({ path: testInfo.outputPath(`reviews-${viewport.width}.png`), animations: 'disabled' });
+  }
+});
+
+test('guest course button preserves its destination while homepage settings are unavailable', async ({ page }) => {
+  await signedOut(page);
+  let savedSettings = false;
+  let releaseSettings!: () => void;
+  const pendingSettings = new Promise<void>((resolve) => { releaseSettings = resolve; });
+  const settingsRoute = '**/api/v1/content/homepage-settings';
+  await page.route(settingsRoute, async (route) => {
+    if (savedSettings) {
+      return json(route, { hero: { secondaryCtaLabel: 'تعرّف على المنصة', secondaryCtaLink: '/about' } });
+    }
+    await pendingSettings;
+    return json(route, { error: { message: 'Temporarily unavailable' } }, 503);
+  });
+
+  const landing = page.getByTestId('public-landing');
+  const courses = landing.getByRole('link', { name: 'تصفح الدورات', exact: true });
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await expect(courses).toBeVisible();
+      await expect(courses).toHaveAttribute('href', '/courses');
+    }
+    const unavailable = page.waitForResponse((response) =>
+      response.url().endsWith('/api/v1/content/homepage-settings') && response.status() === 503,
+    );
+    releaseSettings();
+    await unavailable;
+    await expect(courses).toHaveAttribute('href', '/courses');
+    await courses.click();
+    await expect(page).toHaveURL(/\/courses$/);
+
+    savedSettings = true;
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const configured = landing.getByRole('link', { name: 'تعرّف على المنصة', exact: true });
+    await expect(configured).toHaveAttribute('href', '/about');
+    await configured.click();
+    await expect(page).toHaveURL(/\/about$/);
+  } finally {
+    releaseSettings();
+  }
+});
+
+test('homepage honors saved statistic cards and distinguishes unavailable counts from zero', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await signedOut(page);
+  let courseCount: number | null = 0;
+  await page.route('**/api/v1/courses/public?*', (route) => {
+    if (courseCount === null) return json(route, {}, 503);
+    return json(route, {
+      items: Array.from({ length: courseCount }, (_, index) => ({
+        id: String(index), title: `دورة ${index}`, instructorName: '', thumbnailUrl: '',
+      })),
+    });
+  });
+  await page.route('**/api/v1/content/homepage-settings', (route) => json(route, {
+    stats: [
+      { id: 'learners', label: 'متعلمون', mode: 'manual', source: 'students', manualValue: '125' },
+      { id: 'published', label: 'دورات منشورة', mode: 'dynamic', source: 'courses' },
+      { id: 'rating', label: 'التقييم العام', mode: 'dynamic', source: 'rating', manualValue: '4.9' },
+      { id: 'assets', label: 'المواد', mode: 'manual', source: 'assets', manualValue: '0' },
+    ],
+  }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const cards = page.getByRole('region', { name: 'إحصاءات المنصة' });
+  const courseCard = cards.getByRole('listitem').filter({ hasText: 'دورات منشورة' });
+  await expect(cards.getByRole('listitem')).toHaveCount(4);
+  await expect(cards.getByRole('listitem').first()).toContainText('125');
+  await expect(cards.getByRole('listitem').first()).toContainText('متعلمون');
+  await expect(courseCard.getByText('0', { exact: true })).toBeVisible();
+  await expect(cards.getByRole('listitem').filter({ hasText: 'التقييم العام' }).getByText('غير متاح', { exact: true })).toBeAttached();
+  await expect(cards.getByRole('listitem').filter({ hasText: 'المواد' }).getByText('0', { exact: true })).toBeVisible();
+  await expect(cards).not.toContainText('4.9');
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => cards.evaluate(element => getComputedStyle(element).direction)).toBe('rtl');
+    await testInfo.attach(`homepage-statistics-${viewport.width}`, { body: await cards.screenshot(), contentType: 'image/png' });
+  }
+
+  courseCount = 100;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(courseCard.getByText('100+', { exact: true })).toBeVisible();
+
+  courseCount = null;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('alert').filter({ hasText: 'تعذر تحميل الدورات حاليًا.' })).toBeVisible();
+  await expect(courseCard.getByText('غير متاح', { exact: true })).toBeAttached();
+  await expect(courseCard.getByText('0', { exact: true })).toHaveCount(0);
 });
 
 test('public landing is bounded on phone and opens the responsive menu',async({page})=>{

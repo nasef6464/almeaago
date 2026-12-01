@@ -27,15 +27,16 @@ import { Link } from 'react-router-dom';
 
 import {useHomepageSettings} from '../../presentation/useHomepageSettings';
 import {heroGallery as buildHeroGallery,heroRotateSeconds,resolveHomepageHeroImage} from '../../presentation/homepageHero';
-import {homepageHref} from '../../presentation/homepageLinks';
+import {defaultHomepageCoursesLink, homepageHref} from '../../presentation/homepageLinks';
+import { defaultHomepageStats } from '../../presentation/homepageStats';
+import { homepagePublicCopy } from '../../presentation/homepagePublicCopy';
 import { contentClient } from '../../content/api/content-client';
-import { getPublicCourses, type PublicCourse } from '../api/publicCourses';
+import { getPublicCourses, publicCourseListLimit, type PublicCourse } from '../api/publicCourses';
 import type { TaxonomyCore, TaxonomyPath } from '../../content/api/content-types';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { dashboardPathFor } from '../../auth/utils/dashboard-path';
 import {
   DEFAULT_PUBLIC_ARTICLES,
-  DEFAULT_PUBLIC_TESTIMONIALS,
   LEGACY_HERO_GALLERY,
   PLATFORM_DAYLIGHT_IMAGES,
   PLATFORM_SHOWCASE_IMAGES,
@@ -259,22 +260,16 @@ function TestimonialCard({name,degree,text,image}:{name:string;degree:string;tex
                   {name.trim() ? name.trim().charAt(0) : '🎓'}
                 </div>
               )}
-              <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-black text-white shadow-sm">✓</span>
             </div>
             <div className="text-right">
               <h4 className="text-sm font-black text-white transition-colors group-hover:text-amber-200 sm:text-base">{name}</h4>
-              <span className="text-[11px] font-bold text-white/60">مشترك معتمد</span>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-gradient-to-r from-amber-500/20 to-orange-500/20 px-3 py-1 text-xs font-black text-amber-300 shadow-sm">
-            <Trophy size={12}/>{degree}
-          </span>
+          {degree && <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-gradient-to-r from-amber-500/20 to-orange-500/20 px-3 py-1 text-xs font-black text-amber-300 shadow-sm">
+            <Trophy size={12} aria-hidden="true"/>{degree}
+          </span>}
         </div>
         <p className="mb-6 text-sm font-medium italic leading-relaxed text-indigo-100/90 sm:text-base">"{text}"</p>
-      </div>
-      <div className="flex items-center justify-between border-t border-white/10 pt-4">
-        <div className="flex gap-1 text-amber-400">{[0,1,2,3,4].map(i=><Star key={i} size={15} fill="currentColor"/>)}</div>
-        <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-400"><CheckCircle size={12}/> تجربة موثقة</span>
       </div>
     </div>
   );
@@ -304,6 +299,13 @@ function ArticleModal({article,onClose}:{article:PublicArticle;onClose():void}) 
   );
 }
 
+const homepageStatIcons = {
+  students: <Users size={18} className="text-blue-400" />,
+  courses: <BookOpen size={18} className="text-emerald-400" />,
+  assets: <Zap size={18} className="text-purple-400" />,
+  rating: <Star size={18} className="text-amber-400" />,
+};
+
 export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void}) {
   const {user}=useAuth();
   const settings=useHomepageSettings();
@@ -317,6 +319,10 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
   const [isHeroHovered,setIsHeroHovered]=useState(false);
   const [showcaseTab,setShowcaseTab]=useState<'daylight'|'neon'>('daylight');
   const [selectedArticle,setSelectedArticle]=useState<PublicArticle|null>(null);
+  const homepageStats = settings.stats?.length ? settings.stats : defaultHomepageStats;
+  const publicCourseCount = courseLoadState === 'ready'
+    ? (publicCourses.length >= publicCourseListLimit ? `${publicCourseListLimit}+` : String(publicCourses.length))
+    : undefined;
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -390,7 +396,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75"/>
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500"/>
                 </span>
-                <span style={{color:hero.badgeTextColor || undefined}}>{hero.badgeText || 'المنصة الأولى للقدرات والتحصيلي'}</span>
+                <span style={{color:hero.badgeTextColor || undefined}}>{hero.badgeText || homepagePublicCopy.badgeText}</span>
               </div>
 
               <h1 className="mb-6 text-4xl font-black leading-[1.18] tracking-tight text-gray-900 sm:text-5xl lg:text-6xl xl:text-7xl">
@@ -401,15 +407,15 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
               </h1>
 
               <p style={{color:hero.descriptionColor || undefined}} className="mx-auto mb-8 max-w-2xl text-lg leading-relaxed text-gray-600 sm:text-xl lg:mx-0">
-                {hero.description || 'رحلة تعليمية ذكية تجمع بين التدريب المكثف، الشروحات التفاعلية، والتحليل الدقيق لنقاط ضعفك لضمان أعلى الدرجات.'}
+                {hero.description || homepagePublicCopy.description}
               </p>
 
               <div className="flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start">
                 <Link to={homepageHref(hero.primaryCtaLink,'/dashboard')} style={{backgroundColor:hero.primaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-amber-500 px-8 py-4 text-lg font-black text-white shadow-lg shadow-amber-500/25 transition-all hover:-translate-y-1 hover:bg-amber-600 hover:shadow-xl hover:shadow-amber-500/35 active:scale-[0.98] sm:w-auto">
                     <Zap size={20} fill="currentColor"/> {hero.primaryCtaLabel || 'ابدأ التدريب مجانًا'}
                   </Link>
-                <Link to={homepageHref(hero.secondaryCtaLink,'/learning')} style={{color:hero.secondaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white px-8 py-4 text-lg font-bold text-gray-800 shadow-sm transition-all hover:border-gray-300 hover:bg-gray-50 sm:w-auto">
-                  <BookOpen size={20}/> {hero.secondaryCtaLabel || 'تصفح مساحة التعلم'}
+                <Link to={homepageHref(hero.secondaryCtaLink,defaultHomepageCoursesLink.href)} style={{color:hero.secondaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white px-8 py-4 text-lg font-bold text-gray-800 shadow-sm transition-all hover:border-gray-300 hover:bg-gray-50 sm:w-auto">
+                  <BookOpen size={20}/> {hero.secondaryCtaLabel || defaultHomepageCoursesLink.label}
                 </Link>
                 {hero.tertiaryCtaLabel?<a href={homepageHref(hero.tertiaryCtaLink,'/')} style={{color:hero.tertiaryCtaColor || undefined}} className="rounded-2xl px-8 py-4 text-lg font-bold">{hero.tertiaryCtaLabel}</a>:null}
               </div>
@@ -449,13 +455,11 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                   ))}
                 </div>
 
-                <a href="#testimonials" className="legacy-float absolute -right-2 -top-3 z-20 flex items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-3.5 py-2 shadow-xl backdrop-blur-md transition-all duration-300 hover:scale-105 sm:-right-4 sm:-top-5">
-                  <div className="flex -space-x-2 space-x-reverse overflow-hidden">
-                    {['99%','98%','97%'].map((value,index)=><div key={value} className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black text-white ring-2 ring-white ${index===0?'bg-amber-500':index===1?'bg-indigo-600':'bg-emerald-600'}`}>{value}</div>)}
-                  </div>
+                <a href="#testimonials" aria-label="تقييم الطلاب" className="group absolute -right-2 -top-3 z-20 flex items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-3.5 py-2 shadow-xl backdrop-blur-md transition-shadow duration-300 hover:shadow-2xl sm:-right-4 sm:-top-5">
+                  <div aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-600"><Star size={17} className="legacy-float fill-current" /></div>
                   <div className="text-right">
-                    <div className="flex items-center gap-1"><Star size={13} className="fill-amber-400 text-amber-400"/><span className="text-xs font-black text-gray-900">قصص نجاح</span></div>
-                    <div className="text-[10px] font-bold text-gray-500">شاهد تجارب الطلاب</div>
+                    <div className="text-xs font-black text-gray-900">تقييم الطلاب</div>
+                    <div className="flex items-center gap-0.5 text-[10px] font-bold text-gray-500 group-hover:text-indigo-600">شاهد تجارب الطلاب <ChevronLeft size={10} aria-hidden="true" /></div>
                   </div>
                 </a>
 
@@ -478,20 +482,21 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
       <section aria-label="إحصاءات المنصة" className="relative overflow-hidden border-y border-white/5 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-950 py-5 text-white sm:py-6">
         <div className="absolute inset-0 opacity-15" style={{backgroundImage:'radial-gradient(#6366f1 1.5px, transparent 1.5px)',backgroundSize:'24px 24px'}}/>
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            {[
-              {value:String(paths.length),label:'مسار تعليمي',icon:<Target size={18} className="text-blue-400"/>},
-              {value:String(taxonomy.subjects.length),label:'مادة مصنفة',icon:<BookOpen size={18} className="text-emerald-400"/>},
-              {value:'تعلم',label:'دورات وتأسيس ومكتبة',icon:<Zap size={18} className="text-purple-400"/>},
-              {value:'قياس',label:'اختبارات ومراجعة',icon:<Star size={18} className="text-amber-400"/>},
-            ].map(item=>(
-              <div key={item.label} className="group relative flex flex-col items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-center backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-white/25 hover:bg-white/[0.12] hover:shadow-xl sm:px-4 sm:py-3.5">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-10 sm:w-10">{item.icon}</div>
-                <div className="mb-0.5 text-xl font-black tracking-tight text-white transition-colors group-hover:text-amber-300 sm:text-2xl lg:text-3xl">{item.value}</div>
-                <div className="text-[11px] font-bold text-indigo-200/90 sm:text-xs">{item.label}</div>
-              </div>
-            ))}
-          </div>
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {homepageStats.map(stat => {
+              const manualValue = stat.mode === 'manual' ? stat.manualValue?.trim() : undefined;
+              const value = manualValue || (stat.source === 'courses' ? publicCourseCount : undefined);
+              return (
+                <li key={stat.id} className="group relative flex flex-col items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-center backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:border-white/25 hover:bg-white/[0.12] hover:shadow-xl sm:px-4 sm:py-3.5">
+                  <div aria-hidden="true" className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-10 sm:w-10">{homepageStatIcons[stat.source]}</div>
+                  <div className="mb-0.5 text-xl font-black tracking-tight text-white transition-colors [overflow-wrap:anywhere] group-hover:text-amber-300 sm:text-2xl lg:text-3xl">
+                    {value ? <bdi>{value}</bdi> : <><span aria-hidden="true">—</span><span className="sr-only">غير متاح</span></>}
+                  </div>
+                  <div className="text-[11px] font-bold text-indigo-200/90 [overflow-wrap:anywhere] sm:text-xs">{stat.label}</div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </section>
 
@@ -589,7 +594,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
             <div className="text-right lg:w-5/12">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-black text-amber-800"><Sparkles size={14} className="text-amber-500"/><span>تجربة تعليمية استثنائية متكاملة</span></div>
               <h2 className="mb-5 text-3xl font-black leading-tight text-gray-900 sm:text-4xl">{section.whyChooseTitle || 'لماذا يختار الطلاب منصة المئة؟'}</h2>
-              <p className="mb-8 text-base leading-relaxed text-gray-600 sm:text-lg">{section.whyChooseDescription || 'نحن لا نقدم مجرد دورات، بل نقدم نظامًا تعليميًا متكاملًا يساعدك على الفهم العميق، التدريب المستمر، وتحليل الأداء بطريقة بسيطة وفعالة.'}</p>
+              <p className="mb-8 text-base leading-relaxed text-gray-600 sm:text-lg">{section.whyChooseDescription || homepagePublicCopy.whyChooseDescription}</p>
               <div className="mb-8 grid grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4"><div className="mb-0.5 text-xl font-black text-indigo-600 sm:text-2xl">تعلم مترابط</div><div className="text-xs font-bold text-gray-500">من المحتوى إلى القياس والمراجعة والخطة</div></div>
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4"><div className="mb-0.5 text-xl font-black text-emerald-600 sm:text-2xl">نطاق آمن</div><div className="text-xs font-bold text-gray-500">الصلاحيات والنتائج يقررها الخادم</div></div>
@@ -639,8 +644,12 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
 
       <section id="testimonials" className="relative scroll-mt-20 overflow-hidden bg-gradient-to-b from-indigo-950 via-indigo-900 to-indigo-950 py-20 text-white">
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-14 text-center"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-300 backdrop-blur-sm"><Sparkles size={14}/><span>تجارب تصنع الفارق</span></div><h2 className="mb-3 text-3xl font-black tracking-tight text-white sm:text-4xl">{section.testimonialsTitle || 'قصص نجاح نعتز بها'}</h2><p className="mx-auto max-w-2xl text-base text-indigo-200">{section.testimonialsSubtitle || 'انضم للطلاب الذين بنوا رحلة تدريب أكثر تنظيمًا معنا'}</p></div>
-          <div className="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">{(settings.testimonials?.length?settings.testimonials:DEFAULT_PUBLIC_TESTIMONIALS).map(item=><TestimonialCard key={item.id} {...item} degree={item.degree || ''} image={item.image || ''}/>)}</div>
+          <div className="mb-14 text-center"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-300 backdrop-blur-sm"><Sparkles size={14}/><span>تجارب تصنع الفارق</span></div><h2 className="mb-3 text-3xl font-black tracking-tight text-white sm:text-4xl">{section.testimonialsTitle || 'قصص نجاح نعتز بها'}</h2><p className="mx-auto max-w-2xl text-base text-indigo-200">{section.testimonialsSubtitle || homepagePublicCopy.testimonialsSubtitle}</p></div>
+          {settings.testimonials?.length ? (
+            <div className="grid grid-cols-1 gap-6 sm:gap-8 md:grid-cols-3">
+              {settings.testimonials.map(item => <TestimonialCard key={item.id} {...item} degree={item.degree || ''} image={item.image || ''} />)}
+            </div>
+          ) : <p className="text-center text-sm text-indigo-200">لا توجد آراء منشورة حاليًا.</p>}
         </div>
         <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 translate-x-1/3 translate-y-1/3 rounded-full bg-amber-500/10 blur-3xl"/>
       </section>

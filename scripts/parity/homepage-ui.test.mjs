@@ -56,15 +56,30 @@ test('partial homepage save events preserve omitted fields and explicit clears w
 
 test('extracted homepage defaults preserve preset images, Arabic branding and merge semantics', () => {
  const sanitizer=load(readFileSync(new URL('../../apps/web/src/features/presentation/homepageSanitizer.ts',import.meta.url),'utf8'));
+ const links=load(readFileSync(new URL('../../apps/web/src/features/presentation/homepageLinks.ts',import.meta.url),'utf8'));
+ const stats=load(readFileSync(new URL('../../apps/web/src/features/presentation/homepageStats.ts',import.meta.url),'utf8'));
+ const copy=load(readFileSync(new URL('../../apps/web/src/features/presentation/homepagePublicCopy.ts',import.meta.url),'utf8'));
  const source=readFileSync(new URL('../../apps/web/src/features/presentation/homepageManagerDefaults.ts',import.meta.url),'utf8');
  const {defaultHomepageSettings,mergeHomepageSettings,PLATFORM_PRESET_IMAGES}=load(source,id=>{
   if(id==='./StudentExperienceSettings')return {defaultStudentSiteExperience:{visibilityMode:'all',promptEnrollment:true}};
-  if(id==='./defaultAvatar')return {DEFAULT_AVATAR:'/images/default-avatar.png'};
   if(id==='./homepageSanitizer')return sanitizer;
+  if(id==='./homepageLinks')return links;
+  if(id==='./homepageStats')return stats;
+  if(id==='./homepagePublicCopy')return copy;
   return require(id);
  });
  assert.equal(defaultHomepageSettings.brand.logoAccentText,'المئة');
  assert.equal(defaultHomepageSettings.hero.imageUrl,'/images/homepage-hero-boy-platform.webp?v=20260512');
+ assert.equal(defaultHomepageSettings.hero.secondaryCtaLabel,'تصفح الدورات');
+ assert.equal(defaultHomepageSettings.hero.secondaryCtaLink,'/courses');
+ const goDefaults=JSON.parse(readFileSync(new URL('../../internal/content/domain/homepage_defaults.json',import.meta.url),'utf8'));
+ assert.deepEqual({
+  badgeText:goDefaults.hero.badgeText,
+  description:goDefaults.hero.description,
+  whyChooseDescription:goDefaults.sections.whyChooseDescription,
+  testimonialsSubtitle:goDefaults.sections.testimonialsSubtitle,
+ },copy.homepagePublicCopy);
+ assert.deepEqual(goDefaults.testimonials,[]);
  assert.equal(PLATFORM_PRESET_IMAGES.length,13);
  const incoming={
   ...defaultHomepageSettings,

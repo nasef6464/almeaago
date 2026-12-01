@@ -1,6 +1,8 @@
 import type { HomepageSettings } from './homepage-types';
+import { defaultHomepageCoursesLink } from './homepageLinks';
+import { defaultHomepageStats } from './homepageStats';
+import { homepagePublicCopy } from './homepagePublicCopy';
 import { defaultStudentSiteExperience } from './StudentExperienceSettings';
-import { DEFAULT_AVATAR } from './defaultAvatar';
 import { sanitizeHomepageSettings } from './homepageSanitizer';
 
 export const DEFAULT_HERO_BOY_IMAGE =
@@ -35,15 +37,15 @@ export const defaultHomepageSettings: HomepageSettings = {
         logoAccentText: 'المئة',
     },
     hero: {
-        badgeText: 'المنصة الأولى للقدرات والتحصيلي',
+        badgeText: homepagePublicCopy.badgeText,
         titlePrefix: 'حقق',
         titleHighlight: 'المئة',
         titleSuffix: 'في اختباراتك',
-        description: 'رحلة تعليمية ذكية تجمع بين التدريب المكثف، الشروحات التفاعلية، والتحليل الدقيق لنقاط ضعفك لضمان أعلى الدرجات.',
+        description: homepagePublicCopy.description,
         primaryCtaLabel: 'ابدأ التدريب مجانًا',
         primaryCtaLink: '/dashboard',
-        secondaryCtaLabel: 'تصفح الدورات',
-        secondaryCtaLink: '/courses',
+        secondaryCtaLabel: defaultHomepageCoursesLink.label,
+        secondaryCtaLink: defaultHomepageCoursesLink.href,
         tertiaryCtaLabel: '',
         tertiaryCtaLink: '',
         badgeTextColor: '',
@@ -64,21 +66,16 @@ export const defaultHomepageSettings: HomepageSettings = {
         floatingCardProgressLabel: 'التقدم',
         floatingCardProgressValue: '75%',
     },
-    stats: [
-        { id: 'students', label: 'طالب وطالبة', mode: 'dynamic', source: 'students', manualValue: '' },
-        { id: 'courses', label: 'دورة تدريبية', mode: 'dynamic', source: 'courses', manualValue: '' },
-        { id: 'assets', label: 'مادة تعليمية', mode: 'dynamic', source: 'assets', manualValue: '' },
-        { id: 'rating', label: 'تقييم عام', mode: 'dynamic', source: 'rating', manualValue: '' },
-    ],
+    stats: defaultHomepageStats,
     sections: {
         featuredCoursesTitle: 'الدورات الأكثر طلبًا',
         featuredCoursesSubtitle: 'اختر دورتك وابدأ رحلة التفوق اليوم',
         featuredArticlesTitle: 'مقالات ومراجعات مهمة',
         featuredArticlesSubtitle: 'اختر مجموعة مبسطة من المقالات والشروحات النصية لتظهر للزائر في الصفحة الرئيسية.',
         whyChooseTitle: 'لماذا يختار الطلاب منصة المئة؟',
-        whyChooseDescription: 'نحن لا نقدم مجرد دورات، بل نقدم نظامًا تعليميًا متكاملًا يساعدك على الفهم العميق، التدريب المستمر، وتحليل الأداء بطريقة بسيطة وفعالة.',
+        whyChooseDescription: homepagePublicCopy.whyChooseDescription,
         testimonialsTitle: 'قصص نجاح نعتز بها',
-        testimonialsSubtitle: 'انضم لآلاف الطلاب الذين حققوا أحلامهم معنا',
+        testimonialsSubtitle: homepagePublicCopy.testimonialsSubtitle,
     },
     typography: {
         headingFont: 'tajawal',
@@ -95,11 +92,7 @@ export const defaultHomepageSettings: HomepageSettings = {
             { id: 'blog', label: 'المدونة', visible: true, order: 100 },
         ],
     },
-    testimonials: [
-        { id: 't1', name: 'سارة العتيبي', degree: '98% قدرات', text: 'المنصة غيرت طريقة مذاكرتي تمامًا.', image: DEFAULT_AVATAR },
-        { id: 't2', name: 'فهد الشمري', degree: '96% تحصيلي', text: 'الشروحات والتدريبات كانت مرتبة جدًا.', image: DEFAULT_AVATAR },
-        { id: 't3', name: 'نورة السالم', degree: '99% قدرات', text: 'الاختبارات المحاكية كانت قريبة من الاختبار الحقيقي.', image: DEFAULT_AVATAR },
-    ],
+    testimonials: [],
     featuredPathIds: [],
     featuredCourseIds: [],
     featuredArticleLessonIds: [],
@@ -121,7 +114,6 @@ export const mergeHomepageSettings = (settings: HomepageSettings): HomepageSetti
             items: sanitized.navigation?.items?.length ? sanitized.navigation.items : defaultHomepageSettings.navigation?.items,
         },
         stats: sanitized.stats?.length ? sanitized.stats : defaultHomepageSettings.stats,
-        testimonials: sanitized.testimonials?.length ? sanitized.testimonials : defaultHomepageSettings.testimonials,
         featuredPathIds: sanitized.featuredPathIds || [],
         featuredCourseIds: sanitized.featuredCourseIds || [],
         featuredArticleLessonIds: sanitized.featuredArticleLessonIds || [],

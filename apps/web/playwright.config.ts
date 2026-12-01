@@ -18,7 +18,8 @@ function resolveChromiumPath(): string | undefined {
 }
 
 const localChromiumExecutable = resolveChromiumPath();
-const defaultBaseUrl = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5173';
+const vitePort = /^\d{1,5}$/.test(process.env.PLAYWRIGHT_VITE_PORT ?? '') ? process.env.PLAYWRIGHT_VITE_PORT : '5173';
+const defaultBaseUrl = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${vitePort}`;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -44,7 +45,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 5173 --strictPort',
+    command: `npm run dev -- --host 127.0.0.1 --port ${vitePort} --strictPort`,
     url: defaultBaseUrl,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
