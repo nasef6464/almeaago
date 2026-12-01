@@ -43,6 +43,15 @@ export function useTeachingPlayback(
       narrator.resume();
     }
 
+    // Safety fallback: if browser speechSynthesis never fires onend (e.g. muted/headless),
+    // ensure sequential progression still completes smoothly after estimated narration time.
+    const safetyMs = voice ? estimateNarrationMs(scene.narration) + 1200 : 0;
+    const safetyTimer = voice
+      ? setTimeout(() => {
+          finished.current = true;
+        }, safetyMs)
+      : undefined;
+
     let previous = performance.now();
     const timer = setInterval(() => {
       const now = performance.now();
@@ -76,6 +85,7 @@ export function useTeachingPlayback(
 
     return () => {
       clearInterval(timer);
+      if (safetyTimer) clearTimeout(safetyTimer);
       narrator.pause();
     };
   }, [plan, position.scene, position.revision, voice, enabled, playing, narrator, practice]);

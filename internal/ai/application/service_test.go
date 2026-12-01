@@ -666,3 +666,44 @@ func TestAIAdminCircuitBreakerResetAndSchoolQuotaRBAC(t *testing.T) {
 		t.Fatalf("unexpected quota update: %+v err=%v", quota, err)
 	}
 }
+
+func TestQuestionAssistSharesCanonicalCacheAcrossEntitledStudents(t *testing.T) {
+	repo := &repoStub{settings: []ai.ProviderSetting{{
+		Provider: ai.ProviderGemini, Enabled: true, Model: "gemini-2.5-flash", Priority: 10, MaxOutputTokens: 800,
+	}}}
+	providers := &providerStub{
+		configured: map[ai.Provider]bool{ai.ProviderGemini: true},
+		results: map[ai.Provider]ai.ProviderCallResult{
+			ai.ProviderGemini: {Text: "شرح موثوق مشترك", Model: "gemini-2.5-flash"},
+		},
+		errors: map[ai.Provider]error{},
+	}
+	learningReader := &learningStub{card: reviewCard()}
+	service := NewService(repo, learningReader, &questionStub{row: reviewQuestion()}, providers, Config{})
+
+	first, err := service.QuestionAssist(context.Background(), student(), ai.QuestionAssistInput{
+		ReviewCardID: "card-1",
+		HelpLevel:    ai.HelpSteps,
+		BoardMode:    "storyboard_v1",
+	})
+	if err != nil {
+		t.Fatalf("first student assist failed: %v", err)
+	}
+	if first.CacheHit || len(providers.calls) != 1 {
+		t.Fatalf("expected initial provider call, got cacheHit=%v calls=%d", first.CacheHit, len(providers.calls))
+	}
+
+	studentTwo := identity.User{ID: "student-2", Roles: []identity.Role{identity.RoleStudent}}
+	learningReader.card = learning.ReviewCard{ID: "card-2", QuestionID: "question-1", QuestionVersion: 3}
+	second, err := service.QuestionAssist(context.Background(), studentTwo, ai.QuestionAssistInput{
+		ReviewCardID: "card-2",
+		HelpLevel:    ai.HelpSteps,
+		BoardMode:    "storyboard_v1",
+	})
+	if err != nil {
+		t.Fatalf("second student assist failed: %v", err)
+	}
+	if !second.CacheHit || len(providers.calls) != 1 {
+		t.Fatalf("expected canonical cache hit with zero extra provider calls, got cacheHit=%v calls=%d", second.CacheHit, len(providers.calls))
+	}
+}

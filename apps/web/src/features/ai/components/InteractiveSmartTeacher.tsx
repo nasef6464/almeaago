@@ -3,15 +3,18 @@ import {
   Bot,
   ChevronLeft,
   ChevronRight,
+  Hand,
   Loader2,
-  MessageCircle,
   Mic,
   MicOff,
+  Moon,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   Send,
   Sparkles,
+  Sun,
   Volume2,
   VolumeX,
   X,
@@ -25,6 +28,7 @@ import {
   type TeachingStoryboard,
 } from './teaching/teachingStoryboard';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 
 export type AssistantContext =
   | 'result_review'
@@ -61,6 +65,9 @@ export interface InteractiveSmartTeacherProps {
   reviewCardId?: string;
   questionText?: string;
   hideQuestionTextFromDisplay?: boolean;
+  imageUrl?: string;
+  imageAssetId?: string;
+  imageAlt?: string;
   explanation?: string;
   solvingStrategy?: string;
   options?: Array<{ index?: number; label?: string; text: string }>;
@@ -83,17 +90,35 @@ function buildInstantQuestionStoryboard(props: InteractiveSmartTeacherProps): Te
   if (!text && !expl && !strat) return null;
 
   const scenes: TeachingStoryboard['scenes'] = [];
+  const hasWrongChoice =
+    props.selectedOptionIndex !== null &&
+    props.selectedOptionIndex !== undefined &&
+    props.correctOptionIndex !== undefined &&
+    props.selectedOptionIndex !== props.correctOptionIndex;
 
-  // Scene 1: Problem Definition & Givens
+  const selectedLabel =
+    props.selectedOptionIndex !== null && props.selectedOptionIndex !== undefined
+      ? props.options?.[props.selectedOptionIndex]?.label || String(props.selectedOptionIndex + 1)
+      : '';
+  const correctLabel =
+    props.correctOptionIndex !== undefined
+      ? props.options?.[props.correctOptionIndex]?.label || String(props.correctOptionIndex + 1)
+      : '';
+
+  // Scene 1: Problem Definition & Personalized Saudi Diagnosis (0 tokens)
   scenes.push({
     id: 'scene_givens',
-    narration: 'أهلاً بك يا بطل! لنبدأ معاً بتحليل معطيات هذا السؤال خطوة بخطوة للوصول إلى الحل الأسرع والأدق.',
+    narration: hasWrongChoice
+      ? `أهلاً بك يا بطل! شفت إنك اخترت (${selectedLabel})، والإجابة الأدق هي (${correctLabel}). خلّنا نفهم الفكرة سوا خطوة بخطوة.`
+      : 'أهلاً بك يا بطل! لنبدأ معاً بتحليل معطيات هذا السؤال للوصول إلى الحل الأسرع والأدق.',
     actions: [
       {
         type: 'write',
         id: 'act_given_1',
         kind: 'text',
-        content: `المسألة:\n${text || 'مسألة رياضية تتطلب تطبيق القوانين المباشرة.'}`,
+        content: hasWrongChoice
+          ? `تشخيص سريع: اخترت (${selectedLabel}) ← الصحيح (${correctLabel})\n${text || 'نراجع معطيات السؤال من الصورة.'}`
+          : `المسألة:\n${text || 'مسألة تتطلب تطبيق القوانين المباشرة.'}`,
       },
     ],
   });
@@ -154,6 +179,9 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
   reviewCardId,
   questionText = '',
   hideQuestionTextFromDisplay = false,
+  imageUrl = '',
+  imageAssetId = '',
+  imageAlt = 'صورة السؤال',
   explanation = '',
   solvingStrategy = '',
   options = [],
@@ -173,6 +201,8 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
   const [autoVoice, setAutoVoice] = useState(true);
   const [listening, setListening] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [boardTheme, setBoardTheme] = useState<'dark' | 'light'>('dark');
+  const [scratchpadOpen, setScratchpadOpen] = useState(false);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const requestRef = useRef(false);
@@ -220,21 +250,26 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
   const ask = async (
     studentText: string,
     helpLevel: 'concept' | 'steps' | 'follow_up' = 'follow_up',
-    replaceLesson = false
+    replaceLesson = false,
+    silent = false
   ) => {
     const clean = studentText.trim();
     if (!clean || requestRef.current) return;
     const interruptedContext = active.context || activeLesson?.text.slice(0, 1000) || '';
-    interrupt();
-    stopListening();
+    if (!silent) {
+      interrupt();
+      stopListening();
+    }
     requestRef.current = true;
     const requestGeneration = generation.current;
 
-    setTurns((current) => [...current, { id: `student-${Date.now()}`, role: 'student', text: clean }]);
+    if (!silent) {
+      setTurns((current) => [...current, { id: `student-${Date.now()}`, role: 'student', text: clean }]);
+      if (lesson && !replaceLesson) setChatOpen(true);
+    }
     setPending(true);
     setError('');
     setMessage('');
-    if (lesson && !replaceLesson) setChatOpen(true);
 
     try {
       const csrf = await getCsrfToken();
@@ -281,14 +316,19 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
         plan,
       };
 
-      setTurns((current) => [
-        ...current,
-        { id: `teacher-${Date.now()}`, role: 'teacher', text: next.text },
-      ]);
+      if (!silent) {
+        setTurns((current) => [
+          ...current,
+          { id: `teacher-${Date.now()}`, role: 'teacher', text: next.text },
+        ]);
+      }
 
       if (!lesson || replaceLesson) {
-        setLesson(next);
-        setReply(null);
+        // Keep instant playback running smoothly if already playing a local storyboard
+        if (!silent || !lesson) {
+          setLesson(next);
+          setReply(null);
+        }
       } else {
         setReply(next);
       }
@@ -332,9 +372,10 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
     setMessage('');
     setError('');
     setChatOpen(false);
+    setScratchpadOpen(false);
     requestRef.current = false;
 
-    // 1. Instant First Paint: render from local question props immediately (<50ms)!
+    // 1. Instant First Paint: render from local question props immediately (<50ms, 0 tokens)!
     const instantPlan = buildInstantQuestionStoryboard({
       isOpen,
       onClose,
@@ -343,6 +384,9 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
       hideQuestionTextFromDisplay,
       explanation,
       solvingStrategy,
+      options,
+      selectedOptionIndex,
+      correctOptionIndex,
     });
 
     if (instantPlan) {
@@ -352,8 +396,13 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
       });
     }
 
-    // 2. Fetch full background storyboard from Go backend / LLM provider
-    void ask('اشرح حل هذا السؤال بخطوات واضحة واكتب الرموز والمعادلات على السبورة.', 'steps', !instantPlan);
+    // 2. Fetch full background storyboard silently (does not interrupt sequential playback or pollute chat)
+    void ask(
+      'اشرح حل هذا السؤال بخطوات واضحة واكتب الرموز والمعادلات على السبورة.',
+      'steps',
+      !instantPlan,
+      true
+    );
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -438,6 +487,51 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
     }
   };
 
+  const handleQuickLocalAction = (kind: 'wrong_choice' | 'fast_way' | 'simplify') => {
+    interrupt();
+    if (kind === 'fast_way' && activeLesson?.plan) {
+      const idx = activeLesson.plan.scenes.findIndex((s) => s.id === 'scene_strategy' || s.id === 'scene_steps');
+      if (idx >= 0) {
+        active.seek(idx);
+        setChatOpen(false);
+        return;
+      }
+    }
+    if (kind === 'wrong_choice' && (explanation || solvingStrategy)) {
+      const selectedLabel =
+        selectedOptionIndex !== null && selectedOptionIndex !== undefined
+          ? options?.[selectedOptionIndex]?.label || String(selectedOptionIndex + 1)
+          : '';
+      const correctLabel =
+        correctOptionIndex !== undefined
+          ? options?.[correctOptionIndex]?.label || String(correctOptionIndex + 1)
+          : '';
+      const localReply = [
+        selectedLabel && correctLabel && selectedOptionIndex !== correctOptionIndex
+          ? `اخترت (${selectedLabel})، بينما الإجابة الصحيحة هي (${correctLabel}).`
+          : 'دعنا نراجع سبب صحة هذه الإجابة:',
+        solvingStrategy ? `القاعدة: ${solvingStrategy}` : '',
+        explanation ? `التعليل: ${explanation}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      setTurns((current) => [
+        ...current,
+        { id: `student-${Date.now()}`, role: 'student', text: 'ليش هذا هو الاختيار الصحيح؟' },
+        { id: `teacher-${Date.now() + 1}`, role: 'teacher', text: localReply },
+      ]);
+      setChatOpen(true);
+      if (autoVoice) legacyNarrator.speak(localReply, 'ar-SA', () => {});
+      return;
+    }
+    const promptMap = {
+      wrong_choice: 'لماذا هذا هو الاختيار الصحيح وما الفخ في بقية الخيارات؟',
+      fast_way: 'أعطني أسرع طريقة للحل في اختبار القدرات أو التحصيلي.',
+      simplify: 'اشرح لي هذه الخطوة بأسلوب أبسط وبخطوات أقصر.',
+    };
+    void ask(promptMap[kind], kind === 'fast_way' ? 'steps' : 'follow_up');
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -485,15 +579,27 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
 
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 min-h-10 rounded-xl bg-violet-600 px-3.5 text-xs font-black text-white hover:bg-violet-700 transition shadow-sm"
-              onClick={() => {
-                interrupt();
-                setChatOpen((value) => !value);
-              }}
-              aria-expanded={chatOpen}
+              className="min-h-10 min-w-10 rounded-xl bg-slate-800 p-2.5 text-slate-300 hover:text-white hover:bg-slate-700 transition border border-slate-700"
+              onClick={() => setBoardTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label={boardTheme === 'dark' ? 'التبديل للسبورة البيضاء' : 'التبديل للسبورة الليلية'}
+              title={boardTheme === 'dark' ? 'السبورة البيضاء' : 'السبورة الليلية'}
             >
-              <MessageCircle size={16} />
-              <span>اسأل المعلم</span>
+              {boardTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+
+            <button
+              type="button"
+              className={`min-h-10 rounded-xl px-3 text-xs font-black transition border inline-flex items-center gap-1.5 ${
+                scratchpadOpen
+                  ? 'bg-sky-600 text-white border-sky-500'
+                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
+              }`}
+              onClick={() => setScratchpadOpen((v) => !v)}
+              aria-pressed={scratchpadOpen}
+              title="مسودة للكتابة اليدوية"
+            >
+              <Pencil size={15} />
+              <span className="hidden sm:inline">مسودة</span>
             </button>
 
             <button
@@ -517,12 +623,73 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
         >
           {/* Main Blackboard View */}
           <section className="flex min-h-0 flex-col gap-3 bg-slate-900/50 p-3 sm:p-5 overflow-auto">
+            {/* Pinned Question Reference Card (Text or Image + Options, respecting privacy) */}
+            {(Boolean(!hideQuestionTextFromDisplay && questionText.trim()) ||
+              Boolean(imageUrl || imageAssetId) ||
+              options.length > 0) ? (
+              <div
+                data-testid="smart-teacher-question-card"
+                className="rounded-2xl border border-slate-800 bg-slate-900/90 px-4 py-3 text-xs sm:text-sm"
+              >
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    {!hideQuestionTextFromDisplay && questionText.trim() ? (
+                      <p className="font-bold leading-6 text-slate-100 whitespace-pre-wrap">
+                        {questionText}
+                      </p>
+                    ) : null}
+
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt={imageAlt}
+                        className="max-h-40 rounded-xl border border-slate-700 bg-white object-contain p-1"
+                      />
+                    ) : imageAssetId ? (
+                      <div className="max-w-xs rounded-xl border border-slate-700 bg-white p-1.5">
+                        <QuestionAssetImage assetId={imageAssetId} alt={imageAlt} />
+                      </div>
+                    ) : null}
+
+                    {options.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {options.map((opt, idx) => {
+                          const optIndex = opt.index ?? idx;
+                          const label = opt.label || String(optIndex + 1);
+                          const isSelected = selectedOptionIndex === optIndex;
+                          const isCorrect = correctOptionIndex === optIndex;
+                          const tone = isCorrect
+                            ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                            : isSelected
+                            ? 'border-rose-500/60 bg-rose-500/15 text-rose-200'
+                            : 'border-slate-700 bg-slate-800/70 text-slate-300';
+                          return (
+                            <span
+                              key={optIndex}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${tone}`}
+                            >
+                              <span className="font-black">{label})</span>
+                              {!hideQuestionTextFromDisplay ? <span>{opt.text}</span> : null}
+                              {isCorrect ? <span className="text-[10px] opacity-80">✓</span> : null}
+                              {isSelected && !isCorrect ? <span className="text-[10px] opacity-80">اختيارك</span> : null}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
             <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-slate-800 bg-slate-950 shadow-inner">
               {activeLesson?.plan ? (
                 <TeachingBoard
                   elements={active.elements}
                   narration={active.narration}
                   language={activeLesson.plan.language}
+                  boardTheme={boardTheme}
+                  scratchpadOpen={scratchpadOpen}
                 />
               ) : (
                 <div className="flex min-h-64 flex-col items-center justify-center gap-4 p-8 text-center">
@@ -639,32 +806,51 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
                     aria-label="إعادة الشرح من البداية"
                   >
                     <RotateCcw size={14} />
-                    <span>من البداية</span>
+                    <span className="hidden sm:inline">من البداية</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-1.5 min-h-9 rounded-xl px-3.5 text-xs font-black transition ${
+                      chatOpen
+                        ? 'bg-violet-600 text-white'
+                        : 'bg-violet-600/20 text-violet-200 border border-violet-500/40 hover:bg-violet-600 hover:text-white'
+                    }`}
+                    onClick={() => {
+                      interrupt();
+                      setChatOpen((value) => !value);
+                    }}
+                    aria-expanded={chatOpen}
+                  >
+                    <Hand size={15} />
+                    <span>{chatOpen ? 'إخفاء الحوار' : 'اسأل المعلم'}</span>
                   </button>
                 </div>
               </div>
             ) : null}
 
-            {/* Quick Action Chips */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {[
-                ['أبسط أكثر', 'اشرح لي هذه النقطة ببساطة وبخطوات أقصر.'],
-                ['مثال آخر', 'اعرض مثالاً تدريبياً مشابهاً لهذه النقطة.'],
-                ['لماذا هذه الخطوة؟', 'لماذا قمنا بهذه الخطوة الرياضية تحديداً؟'],
-                ['أعد الشرح', 'أعد شرح السؤال من البداية بطريقة أخرى.'],
-              ].map(([label, prompt]) => (
+            {/* Subtle Zero-Clutter Quick Action Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['أبسط أكثر', 'simplify'],
+                  ['لماذا هذه الخطوة؟', 'wrong_choice'],
+                  ['مثال آخر', 'fast_way'],
+                  ['أعد الشرح', 'restart'],
+                ] as const
+              ).map(([label, kind]) => (
                 <button
                   key={label}
                   type="button"
                   disabled={pending || listening}
-                  className="min-h-9 rounded-xl border border-slate-800 bg-slate-900/90 px-3 text-xs font-bold text-slate-300 hover:border-violet-500/50 hover:bg-slate-800 hover:text-white disabled:opacity-40 transition"
-                  onClick={() =>
-                    void ask(
-                      prompt,
-                      label === 'أعد الشرح' ? 'steps' : 'follow_up',
-                      label === 'أعد الشرح'
-                    )
-                  }
+                  className="min-h-8 rounded-full border border-slate-800 bg-slate-900/70 px-3 text-[11px] font-bold text-slate-300 hover:border-emerald-500/50 hover:text-white disabled:opacity-40 transition"
+                  onClick={() => {
+                    if (kind === 'restart') {
+                      active.seek(0);
+                      return;
+                    }
+                    handleQuickLocalAction(kind);
+                  }}
                 >
                   {label}
                 </button>
@@ -698,9 +884,37 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
 
               <div className="min-h-0 flex-1 space-y-2.5 overflow-auto py-3">
                 {turns.length === 0 ? (
-                  <p className="text-center text-xs text-slate-500 py-6">
-                    يمكنك كتابة أي استفسار أو التحدث صوتياً مع المعلم.
-                  </p>
+                  <div className="space-y-2 py-2">
+                    <p className="text-center text-xs text-slate-400">
+                      اختر سؤالاً سريعاً أو اكتب استفسارك:
+                    </p>
+                    <div className="flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        disabled={pending || listening}
+                        onClick={() => handleQuickLocalAction('wrong_choice')}
+                        className="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-right text-xs font-bold text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800 transition"
+                      >
+                        💡 ليش هذا هو الاختيار الصحيح؟
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending || listening}
+                        onClick={() => handleQuickLocalAction('fast_way')}
+                        className="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-right text-xs font-bold text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800 transition"
+                      >
+                        ⚡ أبي طريقة الحل السريع (قدرات)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending || listening}
+                        onClick={() => handleQuickLocalAction('simplify')}
+                        className="rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-right text-xs font-bold text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800 transition"
+                      >
+                        🧩 بسّط لي هذه الخطوة أكثر
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
                 {turns.map((turn) => (
                   <div
