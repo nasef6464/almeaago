@@ -19,6 +19,24 @@ const protectedRoutes = [
   '/verify-email',
 ];
 
+test('missing pages request no indexing and restore homepage metadata on return', async ({ page }, testInfo) => {
+  test.setTimeout(75_000);
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ status: 401, json: {} }));
+  const robots = page.locator('head meta[name="robots"]');
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/missing-public-page-for-indexing-check', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'الصفحة غير موجودة' })).toBeVisible();
+    await expect(robots).toHaveAttribute('content', 'noindex, follow');
+    await expect(page).toHaveTitle('الصفحة غير موجودة | منصة المئة');
+    await page.screenshot({ path: testInfo.outputPath(`missing-${width}.png`), animations: 'disabled' });
+    await page.getByRole('link', { name: 'العودة للرئيسية' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(robots).toHaveAttribute('content', 'index, follow');
+    await expect(page).toHaveTitle('منصة المئة | قدرات وتحصيلي');
+  }
+});
+
 test('hosting sends the homepage canonical only for the homepage', async () => {
   const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
   const canonicalRules = config.headers.filter(

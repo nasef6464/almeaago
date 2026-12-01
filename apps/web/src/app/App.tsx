@@ -171,6 +171,20 @@ function RouteLoadingFallback() {
 }
 
 function NotFoundPage() {
+  useEffect(() => {
+    const previousTitle = document.title;
+    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const previousRobots = robots?.content;
+
+    document.title = 'الصفحة غير موجودة | منصة المئة';
+    if (robots) robots.content = 'noindex, follow';
+
+    return () => {
+      document.title = previousTitle;
+      if (robots && previousRobots !== undefined) robots.content = previousRobots;
+    };
+  }, []);
+
   return (
     <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-slate-50 px-4 py-16">
       <section className="mx-auto max-w-xl rounded-3xl border border-slate-100 bg-white p-7 text-center shadow-sm">
