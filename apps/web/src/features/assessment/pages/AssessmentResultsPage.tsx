@@ -266,17 +266,12 @@ function ReviewQuestionCard({
         })}
       </div>
 
-      {(showNotes || videoURL) && (
+      {showNotes && (
         <section aria-label="ملاحظات السؤال" className="mt-4 space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm leading-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-black text-indigo-700">مراجعة وتقييم السؤال</h4>
-            {videoURL && (
-              <button type="button" onClick={() => setVideoOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700">
-                <Play size={15} /> تشغيل شرح الفيديو
-              </button>
-            )}
           </div>
-          {showNotes && detail.showExplanations && (question.explanation || question.hint || question.solvingStrategy) ? (
+          {detail.showExplanations && (question.explanation || question.hint || question.solvingStrategy) ? (
             <div className="space-y-2 text-slate-700">
               {question.explanation && <p><strong>الشرح:</strong> {question.explanation}</p>}
               {question.hint && <p><strong>تلميح:</strong> {question.hint}</p>}
@@ -314,15 +309,6 @@ function ReviewQuestionCard({
           >
             <Sparkles size={15} className="text-amber-300" />
             <span>افتح المعلم الذكي والسبورة التفاعلية 🧑‍🏫</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenStepSolution?.(question)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
-          >
-            <Volume2 size={14} className="text-indigo-600" />
-            <span>شرح صوتي خطوة بخطوة بالسبورة 🎙️</span>
           </button>
 
           <button
