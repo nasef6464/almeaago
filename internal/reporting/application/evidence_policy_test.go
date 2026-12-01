@@ -41,11 +41,17 @@ func TestReportingQueryValidatesSkillID(t *testing.T) {
 		t.Fatalf("invalid skillId must return ErrInvalidInput, got %v", err)
 	}
 
-	const validSkillID = "0199aabb-ccdd-7eee-8fff-001122334477"
-	if _, err := svc.Overview(context.Background(), reportActor(identity.RoleStudent), reporting.Query{SkillID: validSkillID}); err != nil {
-		t.Fatalf("valid skillId rejected: %v", err)
-	}
-	if repo.lastQuery.SkillID != validSkillID {
-		t.Fatalf("expected repo to receive skillId=%s, got %s", validSkillID, repo.lastQuery.SkillID)
+	for _, validSkillID := range []string{
+		"0199aabb-ccdd-7eee-8fff-001122334477",
+		"00000000-0000-0000-0000-000000000021",
+	} {
+		t.Run(validSkillID, func(t *testing.T) {
+			if _, err := svc.Overview(context.Background(), reportActor(identity.RoleStudent), reporting.Query{SkillID: validSkillID}); err != nil {
+				t.Fatalf("stored skillId rejected: %v", err)
+			}
+			if repo.lastQuery.SkillID != validSkillID {
+				t.Fatalf("expected repo to receive skillId=%s, got %s", validSkillID, repo.lastQuery.SkillID)
+			}
+		})
 	}
 }
