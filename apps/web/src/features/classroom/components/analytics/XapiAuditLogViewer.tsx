@@ -26,8 +26,18 @@ export const XapiAuditLogViewer: React.FC<XapiAuditLogViewerProps> = ({ sessionI
         if (controller.signal.aborted) return;
         const serverList = res.statements || [];
         const localList = xapi.getStatements(sessionId);
-        const seen = new Set(serverList.map((s) => s.id));
-        const merged = [...serverList, ...localList.filter((s) => !seen.has(s.id))];
+        const semanticKey = (s: XAPIStatement) =>
+          `${s.actor?.account?.name || ''}::${s.verb?.id || ''}::${s.object?.id || ''}`;
+        const seenIds = new Set(serverList.map((s) => s.id));
+        const seenSemantic = new Set(serverList.map(semanticKey));
+        const merged = [...serverList];
+        for (const item of localList) {
+          const key = semanticKey(item);
+          if (seenIds.has(item.id) || seenSemantic.has(key)) continue;
+          seenIds.add(item.id);
+          seenSemantic.add(key);
+          merged.push(item);
+        }
         merged.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
         setStatements(merged);
         setSelectedStatement(merged[0] || null);

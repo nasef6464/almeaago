@@ -217,6 +217,7 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
 
   // Helper to draw single element
   const drawElement = (ctx: CanvasRenderingContext2D, el: WhiteboardElement) => {
+    if (!el || typeof el !== 'object' || typeof el.tool !== 'string' || !el.tool) return;
     ctx.save();
 
     if (el.tool === 'highlighter') {
@@ -566,7 +567,9 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
     }
   };
 
-  const formulaElements = elements.filter((el) => el.tool === 'formula' && el.formula);
+  const formulaElements = elements.filter((el) =>
+    Boolean(el && typeof el === 'object' && el.tool === 'formula' && el.formula)
+  );
 
   return (
     <div

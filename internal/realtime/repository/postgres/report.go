@@ -63,6 +63,13 @@ func (r *Repository) FinalizeSession(
 		return realtime.ReportSnapshot{}, err
 	}
 	if _, err = tx.Exec(ctx, `
+		UPDATE classroom_polls
+		SET status='closed',closed_at=COALESCE(closed_at,$2)
+		WHERE session_id=$1::uuid AND status='active'
+	`, sessionID, now); err != nil {
+		return realtime.ReportSnapshot{}, mapError(err)
+	}
+	if _, err = tx.Exec(ctx, `
 		UPDATE classroom_sessions
 		SET status='ended',active_batch_id=NULL,active_question_ordinal=NULL,
 		    ended_at=$2,revision=revision+1,updated_at=$2

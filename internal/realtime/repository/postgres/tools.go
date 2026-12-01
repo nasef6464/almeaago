@@ -218,17 +218,19 @@ func (r *Repository) VotePoll(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	now := time.Now().UTC()
 	var pollStatus realtime.PollStatus
 	var optionsRaw []byte
+	var expired bool
 	if err = tx.QueryRow(ctx, `
-		SELECT status,options
+		SELECT status,options,(time_limit_seconds IS NOT NULL AND started_at + (time_limit_seconds * interval '1 second') <= $3)
 		FROM classroom_polls
 		WHERE id=$1::uuid AND session_id=$2::uuid
 		FOR UPDATE
-	`, pollID, sessionID).Scan(&pollStatus, &optionsRaw); err != nil {
+	`, pollID, sessionID, now).Scan(&pollStatus, &optionsRaw, &expired); err != nil {
 		return realtime.Poll{}, mapError(err)
 	}
-	if pollStatus != realtime.PollActive {
+	if pollStatus != realtime.PollActive || expired {
 		return realtime.Poll{}, realtime.ErrConflict
 	}
 
@@ -253,7 +255,6 @@ func (r *Repository) VotePoll(
 		return realtime.Poll{}, realtime.ErrConflict
 	}
 
-	now := time.Now().UTC()
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO classroom_poll_votes(poll_id,session_id,student_id,option_index,voted_at)
 		VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5)
@@ -496,20 +497,51 @@ func (r *Repository) CreateRemedialSchedule(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	targetJSON, err := json.Marshal(uniqueStrings(record.TargetStudentIDs))
+	uniqueTargets := uniqueStrings(record.TargetStudentIDs)
+	if len(uniqueTargets) > 0 {
+		var validCount int
+		if err = tx.QueryRow(ctx, `
+			SELECT count(*)::int
+			FROM unnest($1::uuid[]) AS req(student_id)
+			JOIN users u
+			  ON u.id=req.student_id
+			 AND u.status='active'
+			JOIN school_memberships sm
+			  ON sm.user_id=u.id
+			 AND sm.school_id=$2::uuid
+			 AND sm.role='student'
+			 AND sm.status='active'
+			JOIN classes c
+			  ON c.id=$3::uuid
+			 AND c.school_id=sm.school_id
+			 AND c.status='active'
+			JOIN class_memberships cm
+			  ON cm.class_id=c.id
+			 AND cm.user_id=u.id
+			 AND cm.status='active'
+		`, uniqueTargets, record.SchoolID, record.ClassID).Scan(&validCount); err != nil {
+			return realtime.RemedialSchedule{}, mapError(err)
+		}
+		if validCount != len(uniqueTargets) {
+			return realtime.RemedialSchedule{}, realtime.ErrInvalidInput
+		}
+	}
+
+	targetJSON, err := json.Marshal(uniqueTargets)
 	if err != nil {
 		return realtime.RemedialSchedule{}, err
 	}
 
 	var skillParam any
-	if strings.TrimSpace(record.SkillID) != "" {
+	if trimmedSkill := strings.TrimSpace(record.SkillID); trimmedSkill != "" {
 		var skillExists bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id::text=$1)`, strings.TrimSpace(record.SkillID)).Scan(&skillExists); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id::text=$1)`, trimmedSkill).Scan(&skillExists); err != nil {
 			return realtime.RemedialSchedule{}, mapError(err)
 		}
-		if skillExists {
-			skillParam = strings.TrimSpace(record.SkillID)
+		if !skillExists {
+			return realtime.RemedialSchedule{}, realtime.ErrInvalidInput
 		}
+		skillParam = trimmedSkill
 	}
 
 	var sessionParam any
@@ -689,6 +721,12 @@ func (r *Repository) ListSchoolAdminRemedialSchedules(
 			  AND sm.school_id=classroom_remedial_schedules.school_id
 			  AND sm.role='school_admin'
 			  AND sm.status='active'
+			  AND EXISTS (
+				SELECT 1
+				FROM school_membership_permissions p
+				WHERE p.membership_id=sm.id
+				  AND p.permission='SCHOOL_SMART_CLASSROOM_VIEW'
+			  )
 		)
 		AND ($2 = '' OR school_id=$2::uuid)
 		AND ($3 = '' OR source_session_id=$3::uuid)

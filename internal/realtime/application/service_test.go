@@ -764,9 +764,14 @@ func TestWhiteboardPollHandRaiseRemedialAndXAPI(t *testing.T) {
 		"secret",
 	)
 
-	// Whiteboard: student cannot save, teacher saves & emits event, joined student reads.
+	// Whiteboard: student cannot save, invalid payloads rejected, teacher saves & emits event, joined student reads.
 	if _, err := service.SaveWhiteboard(context.Background(), student(), "session-1", realtime.WhiteboardDarkChalkboard, json.RawMessage(`[]`)); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected student SaveWhiteboard to fail with ErrForbidden, got %v", err)
+	}
+	for _, invalid := range []string{`[null]`, `[123]`, `[{}]`, `[{"id":"1","tool":""}]`, `[{"id":"1","tool":"unknown_tool"}]`} {
+		if _, err := service.SaveWhiteboard(context.Background(), teacher(), "session-1", realtime.WhiteboardWhite, json.RawMessage(invalid)); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for whiteboard payload %s, got %v", invalid, err)
+		}
 	}
 	wb, err := service.SaveWhiteboard(context.Background(), teacher(), "session-1", realtime.WhiteboardDarkChalkboard, json.RawMessage(`[{"id":"el-1","tool":"pen"}]`))
 	if err != nil || wb.Theme != realtime.WhiteboardDarkChalkboard {
@@ -811,16 +816,26 @@ func TestWhiteboardPollHandRaiseRemedialAndXAPI(t *testing.T) {
 		t.Fatalf("teacher LowerHand failed: %v", err)
 	}
 
-	// Remedial schedule: teacher creates, student rejected.
+	// Remedial schedule: teacher creates, student rejected, non-roster student rejected, duplicate roster student deduplicated.
+	validStudentID := "018f3a21-9999-7000-8000-000000000011"
+	foreignStudentID := "018f3a21-9999-7000-8000-000000000099"
+	service.org.(*orgStub).roster = []string{validStudentID}
 	if _, err = service.ScheduleRemedial(context.Background(), student(), "session-1", ScheduleRemedialInput{
 		Title: "دعم الجبر", ScheduledAt: "2026-10-01T17:00", DurationMinutes: 45, Provider: realtime.RemedialInternal,
 	}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("student ScheduleRemedial should fail: %v", err)
 	}
+	if _, err = service.ScheduleRemedial(context.Background(), teacher(), "session-1", ScheduleRemedialInput{
+		Title: "دعم الجبر", ScheduledAt: "2026-10-01T17:00", DurationMinutes: 45, Provider: realtime.RemedialInternal,
+		TargetStudentIDs: []string{foreignStudentID},
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("cross-roster targetStudentIds should fail with ErrInvalidInput, got %v", err)
+	}
 	sched, err := service.ScheduleRemedial(context.Background(), teacher(), "session-1", ScheduleRemedialInput{
 		Title: "دعم الجبر", SkillName: "الجبر", ScheduledAt: "2026-10-01T17:00", DurationMinutes: 45, Provider: realtime.RemedialZoom, MeetingURL: "https://zoom.us/j/123",
+		TargetStudentIDs: []string{validStudentID, validStudentID},
 	})
-	if err != nil || sched.Title != "دعم الجبر" {
+	if err != nil || sched.Title != "دعم الجبر" || len(sched.TargetStudentIDs) != 1 || sched.TargetStudentIDs[0] != validStudentID {
 		t.Fatalf("ScheduleRemedial failed: %v %#v", err, sched)
 	}
 

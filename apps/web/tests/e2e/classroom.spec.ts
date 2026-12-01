@@ -362,7 +362,65 @@ test('M4 teacher tools: whiteboard, live poll, roster drawer, remedial scheduler
  await expect(page.getByText(/حصص الدعم المجدولة لهذه الجلسة/)).toBeVisible();
 
  await page.getByRole('button',{name:'سجل نشاط xAPI'}).click();
- await expect(page.getByText('انضم للحصة الذكية',{exact:true})).toBeVisible();
+ await expect(page.getByText('انضم للحصة الذكية',{exact:true})).toHaveCount(1);
+});
+
+test('teacher QR modal has dialog ARIA and opening ended sessionId auto-loads post-session report',async({page})=>{
+ await auth(page,teacher);
+ await page.addInitScript(()=>{
+  sessionStorage.setItem('almeaa:classroom:pin:session-1','654321');
+  sessionStorage.setItem('almeaa:xapi:classroom',JSON.stringify([{
+   id:'stmt-local-dup-join',timestamp:new Date().toISOString(),
+   actor:{name:'سارة',account:{homePage:'https://almeaa.com/users',name:'student-1'}},
+   verb:{id:'http://adlnet.gov/expapi/verbs/launched',display:{'ar-SA':'انضم للحصة الذكية','en-US':'launched'}},
+   object:{id:'https://almeaa.com/classroom/sessions/session-1'}
+  }]));
+ });
+ await page.route('**/api/v1/schools/teacher-workspace',route=>json(route,{
+  personas:{platformTrainer:false,schoolTeacher:true},
+  schools:[{schoolId:'school-1',schoolName:'مدرسة المئة',source:'membership',assignments:[{
+   assignmentId:'assignment-1',classId:'class-1',className:'الصف الأول',subjectId:'subject-1',studentCount:1
+  }]}]
+ }));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{
+  paths:[{id:'path-1',code:'PATH',name:'المسار'}],
+  subjects:[{id:'subject-1',pathId:'path-1',code:'MATH',name:'الرياضيات'}]
+ }));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full',route=>json(route,{paths:[],subjects:[],skills:[]}));
+ await page.route('**/api/v1/schools/school-1/roster?**',route=>json(route,{
+  members:[{userId:'student-1',name:'سارة',email:'sara@school.test',status:'active',roles:['student'],classIds:['class-1']}],
+  pagination:{page:1,limit:100,total:1,totalPages:1}
+ }));
+ const endedSession={...baseSession,status:'ended',endedAt:'2026-09-28T09:10:00Z'};
+ await page.route('**/api/v1/classroom/teacher/sessions',route=>json(route,{sessions:[endedSession]}));
+ await page.route('**/api/v1/classroom/questions*',route=>json(route,{items:[],page:1,limit:30,hasMore:false}));
+ await page.route('**/api/v1/classroom/sessions/session-1/report',route=>json(route,{
+  report:{
+   sessionId:'session-1',schoolId:'school-1',classId:'class-1',subjectId:'subject-1',teacherId:'teacher-1',status:'ended',
+   startedAt:'2026-09-28T09:01:00Z',endedAt:'2026-09-28T09:10:00Z',durationMinutes:9,
+   roster:{expected:1,joined:1,absentFromSession:0,present:1,late:0,absent:0,excused:0},
+   attendance:[{studentId:'student-1',studentName:'سارة',status:'present',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'qr',attendanceOverriddenBy:'',attendanceOverriddenAt:null}],
+   batches:[],questions:[],totals:{responses:1,correct:1}
+  },finalizedAt:'2026-09-28T09:10:00Z'
+ }));
+ await page.route('**/api/v1/classroom/remedial-schedules*',route=>json(route,{schedules:[]}));
+ await page.route('**/api/v1/classroom/sessions/session-1/xapi',route=>json(route,{statements:[{
+  id:'pg-join-session-1-student-1',timestamp:new Date().toISOString(),
+  actor:{name:'سارة',account:{homePage:'https://almeaa.com/users',name:'student-1'}},
+  verb:{id:'http://adlnet.gov/expapi/verbs/launched',display:{'ar-SA':'انضم للحصة الذكية','en-US':'launched'}},
+  object:{id:'https://almeaa.com/classroom/sessions/session-1',definition:{name:{'ar-SA':'حصة تفاعلية #session-1'}}}
+ }]}));
+
+ await page.goto('/school-teacher-dashboard/classroom?schoolId=school-1&assignmentId=assignment-1&sessionId=session-1');
+ await expect(page.getByRole('heading',{name:'التقرير النهائي'})).toBeVisible();
+ await page.getByTitle('عرض باركود QR').click();
+ const qrDialog=page.getByRole('dialog',{name:'رمز الانضمام السريع للحصة'});
+ await expect(qrDialog).toBeVisible();
+ await expect(qrDialog).toHaveAttribute('aria-modal','true');
+ await qrDialog.getByRole('button',{name:'إغلاق'}).click();
+ await expect(qrDialog).toHaveCount(0);
+ await page.getByRole('button',{name:'سجل نشاط xAPI'}).click();
+ await expect(page.getByText('انضم للحصة الذكية',{exact:true})).toHaveCount(1);
 });
 
 test('M4 student tools: hand raise, live poll vote, whiteboard sync & revealed StepSolutionPlayer',async({page})=>{

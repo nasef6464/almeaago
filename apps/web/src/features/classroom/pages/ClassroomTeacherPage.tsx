@@ -95,9 +95,25 @@ export function ClassroomTeacherPage() {
   const activeLiveSessionRef = useRef('');
   activeLiveSessionRef.current = session?.status === 'live' ? session.id : '';
   const wbTimerRef = useRef<number | undefined>(undefined);
+  const wbPendingRef = useRef(false);
+  const wbInFlightRef = useRef(0);
+  const wbDirtySeqRef = useRef(0);
+  const loadedReportSessionIdRef = useRef('');
+
+  const resetWhiteboardSync = useCallback(() => {
+    if (wbTimerRef.current) {
+      window.clearTimeout(wbTimerRef.current);
+      wbTimerRef.current = undefined;
+    }
+    wbPendingRef.current = false;
+    wbInFlightRef.current = 0;
+    wbDirtySeqRef.current += 1;
+  }, []);
 
   const loadWorkspace = useCallback(async () => {
     const epoch = ++scopeEpoch.current;
+    resetWhiteboardSync();
+    loadedReportSessionIdRef.current = '';
     // Clear the previous school before requesting fresh authorization from Go.
     setBusy('load');
     setError('');
@@ -233,17 +249,24 @@ export function ClassroomTeacherPage() {
     try {
       if (session.status === 'ended' || session.status === 'archived') {
         const x = await classroomClient.report(session.id);
-        if (epoch === scopeEpoch.current) setReport(x.report);
+        if (epoch === scopeEpoch.current) {
+          loadedReportSessionIdRef.current = x.report.sessionId || session.id;
+          setReport(x.report);
+        }
         return;
       }
       if (session.status === 'live') {
         const sessionId = session.id;
+        const wbSeq = wbDirtySeqRef.current;
         void classroomClient
           .getWhiteboard(sessionId)
           .then((wb) => {
             if (
               epoch !== scopeEpoch.current ||
               activeLiveSessionRef.current !== sessionId ||
+              wbPendingRef.current ||
+              wbInFlightRef.current > 0 ||
+              wbSeq !== wbDirtySeqRef.current ||
               !wb?.whiteboard
             ) {
               return;
@@ -309,7 +332,14 @@ export function ClassroomTeacherPage() {
   useEffect(() => {
     socketRef.current?.close();
     socketRef.current = null;
-    if (!session || session.status !== 'live') return;
+    if (!session) return;
+    if (session.status === 'ended' || session.status === 'archived') {
+      if (loadedReportSessionIdRef.current !== session.id) {
+        void refreshLive();
+      }
+      return;
+    }
+    if (session.status !== 'live') return;
     let closed = false;
     let timer: number | undefined;
     const connect = () => {
@@ -387,6 +417,8 @@ export function ClassroomTeacherPage() {
 
   function chooseScope(school: TeacherWorkspaceSchool, assignment: TeacherWorkspaceAssignment) {
     ++scopeEpoch.current;
+    resetWhiteboardSync();
+    loadedReportSessionIdRef.current = '';
     setScope({ school, assignment });
     setSelected([]);
     setSession(null);
@@ -398,6 +430,11 @@ export function ClassroomTeacherPage() {
     setActivePoll(null);
     setRaisedHands([]);
     setWhiteboardElements([]);
+    setWhiteboardTheme('math_grid');
+    setShowWhiteboard(false);
+    setShowPollModal(false);
+    setShowRosterDrawer(false);
+    setShowPushDrawer(false);
     setSearchParams(
       new URLSearchParams({ schoolId: school.schoolId, assignmentId: assignment.assignmentId })
     );
@@ -593,19 +630,36 @@ export function ClassroomTeacherPage() {
   const handleWhiteboardSync = useCallback(
     (nextElements: WhiteboardElement[], nextTheme: WhiteboardTheme) => {
       if (!session || session.status !== 'live') return;
+      const targetSessionId = session.id;
+      const saveEpoch = scopeEpoch.current;
+      wbDirtySeqRef.current += 1;
+      wbPendingRef.current = true;
       setWhiteboardElements(nextElements);
       setWhiteboardTheme(nextTheme);
       if (wbTimerRef.current) window.clearTimeout(wbTimerRef.current);
       wbTimerRef.current = window.setTimeout(async () => {
+        wbTimerRef.current = undefined;
+        wbPendingRef.current = false;
+        if (saveEpoch !== scopeEpoch.current || activeLiveSessionRef.current !== targetSessionId) {
+          return;
+        }
+        wbInFlightRef.current += 1;
         try {
           const csrf = await getCsrfToken();
+          if (saveEpoch !== scopeEpoch.current || activeLiveSessionRef.current !== targetSessionId) {
+            return;
+          }
           await classroomClient.saveWhiteboard(
-            session.id,
+            targetSessionId,
             { theme: nextTheme, elements: nextElements },
             csrf
           );
         } catch {
           // Keep local drawing state even if transient sync fails
+        } finally {
+          if (saveEpoch === scopeEpoch.current) {
+            wbInFlightRef.current = Math.max(0, wbInFlightRef.current - 1);
+          }
         }
       }, 250);
     },
@@ -661,6 +715,8 @@ export function ClassroomTeacherPage() {
     try {
       const csrf = await getCsrfToken();
       const out = await classroomClient.end(session.id, csrf);
+      resetWhiteboardSync();
+      loadedReportSessionIdRef.current = out.report.sessionId || session.id;
       setReport(out.report);
       setSession((x) =>
         x ? { ...x, status: 'ended', activeBatchId: '', activeQuestionOrdinal: null } : x
@@ -1115,6 +1171,7 @@ export function ClassroomTeacherPage() {
                 roster={roster}
                 skillNames={skillNames}
                 onBackToDashboard={() => {
+                  loadedReportSessionIdRef.current = '';
                   setSession(null);
                   setReport(null);
                   void loadWorkspace();

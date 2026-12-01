@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -40,8 +41,15 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 
 	teacherID := newTestUUID()
 	studentID := newTestUUID()
+	foreignStudentID := newTestUUID()
+	adminNoPermID := newTestUUID()
+	adminWithPermID := newTestUUID()
+	adminNoPermMembershipID := newTestUUID()
+	adminWithPermMembershipID := newTestUUID()
 	schoolID := newTestUUID()
+	schoolBID := newTestUUID()
 	classID := newTestUUID()
+	classBID := newTestUUID()
 	pathID := newTestUUID()
 	subjectID := newTestUUID()
 	skillID := newTestUUID()
@@ -51,8 +59,12 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanCancel()
-		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_remedial_schedules WHERE school_id=$1::uuid`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_remedial_schedules WHERE school_id IN ($1::uuid,$2::uuid)`, schoolID, schoolBID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_report_snapshots WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_poll_votes WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_polls WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_hand_raises WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_whiteboards WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_responses WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_participants WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
 		_, _ = pool.Exec(cleanCtx, `UPDATE classroom_sessions SET active_batch_id=NULL,active_question_ordinal=NULL WHERE school_id=$1::uuid`, schoolID)
@@ -69,9 +81,12 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM skills WHERE id=$1::uuid`, skillID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM subjects WHERE id=$1::uuid`, subjectID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM paths WHERE id=$1::uuid`, pathID)
-		_, _ = pool.Exec(cleanCtx, `DELETE FROM classes WHERE id=$1::uuid`, classID)
-		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id=$1::uuid`, schoolID)
-		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id IN ($1::uuid,$2::uuid)`, teacherID, studentID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM class_memberships WHERE class_id IN ($1::uuid,$2::uuid)`, classID, classBID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_membership_permissions WHERE membership_id IN ($1::uuid,$2::uuid)`, adminNoPermMembershipID, adminWithPermMembershipID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_memberships WHERE school_id IN ($1::uuid,$2::uuid)`, schoolID, schoolBID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM classes WHERE id IN ($1::uuid,$2::uuid)`, classID, classBID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id IN ($1::uuid,$2::uuid)`, schoolID, schoolBID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id IN ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid)`, teacherID, studentID, foreignStudentID, adminNoPermID, adminWithPermID)
 	})
 
 	seedTx, err := pool.Begin(ctx)
@@ -84,8 +99,21 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 	}{
 		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'معلم المئة','hash','active')`, []any{teacherID, "t-" + teacherID + "@test.local"}},
 		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'سارة','hash','active')`, []any{studentID, "s-" + studentID + "@test.local"}},
+		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'طالب مدرسة أخرى','hash','active')`, []any{foreignStudentID, "fs-" + foreignStudentID + "@test.local"}},
+		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'مدير بلا صلاحية','hash','active')`, []any{adminNoPermID, "an-" + adminNoPermID + "@test.local"}},
+		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'مدير بصلاحية','hash','active')`, []any{adminWithPermID, "aw-" + adminWithPermID + "@test.local"}},
 		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,$2,'مدرسة الاختبار','active')`, []any{schoolID, "SCH-" + schoolID[:8]}},
+		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,$2,'مدرسة أخرى','active')`, []any{schoolBID, "SCHB-" + schoolBID[:8]}},
 		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'الأول أ','active')`, []any{classID, schoolID, "CLS-" + classID[:8]}},
+		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'الثاني ب','active')`, []any{classBID, schoolBID, "CLSB-" + classBID[:8]}},
+		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'teacher','active')`, []any{schoolID, teacherID}},
+		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'student','active')`, []any{schoolID, studentID}},
+		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'student','active')`, []any{schoolBID, foreignStudentID}},
+		{`INSERT INTO school_memberships(id,school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,$3::uuid,'school_admin','active')`, []any{adminNoPermMembershipID, schoolID, adminNoPermID}},
+		{`INSERT INTO school_memberships(id,school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,$3::uuid,'school_admin','active')`, []any{adminWithPermMembershipID, schoolID, adminWithPermID}},
+		{`INSERT INTO school_membership_permissions(membership_id,permission) VALUES($1::uuid,'SCHOOL_SMART_CLASSROOM_VIEW')`, []any{adminWithPermMembershipID}},
+		{`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active')`, []any{classID, studentID}},
+		{`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active')`, []any{classBID, foreignStudentID}},
 		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,$2,'مسار','active')`, []any{pathID, "P-" + pathID[:8]}},
 		{`INSERT INTO subjects(id,path_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'رياضيات','active')`, []any{subjectID, pathID, "SUB-" + subjectID[:8]}},
 		{`INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1::uuid,$2::uuid,$3,'مهارة الجبر','main',1)`, []any{skillID, subjectID, "SK-" + skillID[:8]}},
@@ -159,6 +187,21 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		t.Fatalf("ClosePoll failed: %v %#v", err, closed)
 	}
 
+	// Expired poll vote must fail with ErrConflict; active poll left open must be closed on FinalizeSession
+	expPoll, err := repo.CreatePoll(ctx, realtime.CreatePollRecord{
+		ActorUserID: teacherID, SessionID: sess.ID, Type: realtime.PollOptions2,
+		Prompt: "تصويت مؤقت", Options: []string{"أ", "ب"}, TimeLimitSeconds: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE classroom_polls SET started_at=now() - interval '30 seconds' WHERE id=$1::uuid`, expPoll.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = repo.VotePoll(ctx, sess.ID, expPoll.ID, studentID, 0); !errors.Is(err, realtime.ErrConflict) {
+		t.Fatalf("expected ErrConflict for expired poll vote, got %v", err)
+	}
+
 	// Hand raise persistence
 	if _, err = repo.RaiseHand(ctx, sess.ID, studentID); err != nil {
 		t.Fatal(err)
@@ -175,7 +218,24 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 		t.Fatalf("LowerHand failed: %v %#v", err, handsAfter)
 	}
 
-	// Remedial schedule persistence
+	// Remedial schedule persistence & integrity checks
+	if _, err = repo.CreateRemedialSchedule(ctx, realtime.CreateRemedialScheduleRecord{
+		SourceSessionID: sess.ID, SchoolID: schoolID, ClassID: classID, SubjectID: subjectID,
+		TeacherID: teacherID, SkillID: newTestUUID(), SkillName: "غير موجودة",
+		Title: "حصة مهارة غير موجودة", ScheduledAt: time.Now().UTC().Add(24 * time.Hour),
+		DurationMinutes: 45, Provider: realtime.RemedialInternal, TargetStudentIDs: []string{studentID},
+	}); !errors.Is(err, realtime.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for non-existent skillId, got %v", err)
+	}
+	if _, err = repo.CreateRemedialSchedule(ctx, realtime.CreateRemedialScheduleRecord{
+		SourceSessionID: sess.ID, SchoolID: schoolID, ClassID: classID, SubjectID: subjectID,
+		TeacherID: teacherID, SkillID: skillID, SkillName: "مهارة الجبر",
+		Title: "حصة طالب من مدرسة أخرى", ScheduledAt: time.Now().UTC().Add(24 * time.Hour),
+		DurationMinutes: 45, Provider: realtime.RemedialInternal, TargetStudentIDs: []string{foreignStudentID},
+	}); !errors.Is(err, realtime.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for cross-school targetStudentIds, got %v", err)
+	}
+
 	sched, err := repo.CreateRemedialSchedule(ctx, realtime.CreateRemedialScheduleRecord{
 		SourceSessionID: sess.ID, SchoolID: schoolID, ClassID: classID, SubjectID: subjectID,
 		TeacherID: teacherID, SkillID: skillID, SkillName: "مهارة الجبر",
@@ -189,11 +249,31 @@ func TestClassroomToolsPostgresIntegration(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListTeacherRemedialSchedules failed: %v %#v", err, list)
 	}
+	noPermSchedules, err := repo.ListSchoolAdminRemedialSchedules(ctx, adminNoPermID, "", "", 10)
+	if err != nil || len(noPermSchedules) != 0 {
+		t.Fatalf("expected empty remedial schedules for school_admin without SCHOOL_SMART_CLASSROOM_VIEW, got %#v err=%v", noPermSchedules, err)
+	}
+	withPermSchedules, err := repo.ListSchoolAdminRemedialSchedules(ctx, adminWithPermID, "", "", 10)
+	if err != nil || len(withPermSchedules) != 1 {
+		t.Fatalf("expected 1 remedial schedule for school_admin with SCHOOL_SMART_CLASSROOM_VIEW, got %#v err=%v", withPermSchedules, err)
+	}
+	noPermSessions, err := repo.ListSchoolAdminSessions(ctx, adminNoPermID, "", 10)
+	if err != nil || len(noPermSessions) != 0 {
+		t.Fatalf("expected empty sessions for school_admin without SCHOOL_SMART_CLASSROOM_VIEW, got %#v err=%v", noPermSessions, err)
+	}
+	withPermSessions, err := repo.ListSchoolAdminSessions(ctx, adminWithPermID, "", 10)
+	if err != nil || len(withPermSessions) != 1 {
+		t.Fatalf("expected 1 session for school_admin with SCHOOL_SMART_CLASSROOM_VIEW, got %#v err=%v", withPermSessions, err)
+	}
 
-	// FinalizeSession enriches report with skillIds & studentName
+	// FinalizeSession closes active polls and enriches report with skillIds & studentName
 	reportSnap, err := repo.FinalizeSession(ctx, sess.ID, teacherID, []string{studentID})
 	if err != nil {
 		t.Fatal(err)
+	}
+	activeAfterEnd, err := repo.GetActivePoll(ctx, sess.ID, studentID)
+	if err != nil || activeAfterEnd != nil {
+		t.Fatalf("expected nil active poll after FinalizeSession, got %#v err=%v", activeAfterEnd, err)
 	}
 	var reportData struct {
 		Attendance []struct {

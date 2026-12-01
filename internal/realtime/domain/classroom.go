@@ -7,8 +7,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("classroom resource not found")
-	ErrConflict = errors.New("classroom state conflict")
+	ErrNotFound     = errors.New("classroom resource not found")
+	ErrConflict     = errors.New("classroom state conflict")
+	ErrInvalidInput = errors.New("invalid classroom input")
 )
 
 type SessionStatus string
@@ -270,6 +271,15 @@ func ValidWhiteboardTheme(theme WhiteboardTheme) bool {
 		theme == WhiteboardMathGrid ||
 		theme == WhiteboardLined ||
 		theme == WhiteboardDarkChalkboard
+}
+
+func ValidWhiteboardTool(tool string) bool {
+	switch tool {
+	case "pen", "highlighter", "eraser", "line", "arrow", "rectangle", "circle", "triangle", "coordinate_plane", "text", "formula":
+		return true
+	default:
+		return false
+	}
 }
 
 type WhiteboardState struct {

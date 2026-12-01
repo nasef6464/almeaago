@@ -165,7 +165,9 @@ export function ClassroomStudentPage() {
     setError('');
     setConnected(false);
     setHandRaised(false);
+    setHandBusy(false);
     setActivePoll(null);
+    setPollBusy(false);
     setWhiteboardElements([]);
     setWhiteboardTheme('math_grid');
     if (loading || !user?.roles.includes('student') || !sessionId) return;
@@ -290,36 +292,44 @@ export function ClassroomStudentPage() {
 
   async function toggleHandRaise() {
     if (!sessionId || handBusy || joinedSessionId !== sessionId) return;
+    const scope = sessionId;
     setHandBusy(true);
     setError('');
     try {
       const csrf = await getCsrfToken();
+      if (activeSessionRef.current !== scope) return;
       if (handRaised) {
-        await classroomClient.lowerHand(sessionId, csrf);
-        setHandRaised(false);
+        await classroomClient.lowerHand(scope, csrf);
+        if (activeSessionRef.current === scope) setHandRaised(false);
       } else {
-        await classroomClient.raiseHand(sessionId, csrf);
-        setHandRaised(true);
+        await classroomClient.raiseHand(scope, csrf);
+        if (activeSessionRef.current === scope) setHandRaised(true);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر تحديث حالة رفع اليد');
+      if (activeSessionRef.current === scope) {
+        setError(e instanceof Error ? e.message : 'تعذر تحديث حالة رفع اليد');
+      }
     } finally {
-      setHandBusy(false);
+      if (activeSessionRef.current === scope) setHandBusy(false);
     }
   }
 
   async function voteLivePoll(optionIndex: number) {
     if (!sessionId || !activePoll || activePoll.status !== 'active' || pollBusy) return;
+    const scope = sessionId;
     setPollBusy(true);
     setError('');
     try {
       const csrf = await getCsrfToken();
-      const out = await classroomClient.votePoll(sessionId, activePoll.id, optionIndex, csrf);
-      setActivePoll(out.poll);
+      if (activeSessionRef.current !== scope) return;
+      const out = await classroomClient.votePoll(scope, activePoll.id, optionIndex, csrf);
+      if (activeSessionRef.current === scope) setActivePoll(out.poll);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'تعذر تسجيل صوتك');
+      if (activeSessionRef.current === scope) {
+        setError(e instanceof Error ? e.message : 'تعذر تسجيل صوتك');
+      }
     } finally {
-      setPollBusy(false);
+      if (activeSessionRef.current === scope) setPollBusy(false);
     }
   }
 

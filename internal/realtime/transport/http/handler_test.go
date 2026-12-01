@@ -340,8 +340,15 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 			t.Fatalf("expected 400 for trailing JSON document, got %d", rec.Code)
 		}
 	}
+	// Teacher PUT whiteboard with [null] or invalid tool element -> 400
+	if rec := doReq(h, http.MethodPut, "/sessions/session-1/whiteboard", "teacher-token", "valid-csrf", map[string]any{"theme": "white", "elements": []any{nil}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for [null] whiteboard element, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(h, http.MethodPut, "/sessions/session-1/whiteboard", "teacher-token", "valid-csrf", map[string]any{"theme": "white", "elements": []any{map[string]any{"id": "1"}}}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for whiteboard element missing tool, got %d body=%s", rec.Code, rec.Body.String())
+	}
 	// Teacher PUT whiteboard -> 200
-	if rec := doReq(h, http.MethodPut, "/sessions/session-1/whiteboard", "teacher-token", "valid-csrf", map[string]any{"theme": "dark_chalkboard", "elements": []any{map[string]any{"id": "1"}}}); rec.Code != http.StatusOK {
+	if rec := doReq(h, http.MethodPut, "/sessions/session-1/whiteboard", "teacher-token", "valid-csrf", map[string]any{"theme": "dark_chalkboard", "elements": []any{map[string]any{"id": "1", "tool": "pen"}}}); rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for teacher whiteboard write, got %d body=%s", rec.Code, rec.Body.String())
 	}
 	// Student GET studentState includes explanation when revealed == true
@@ -395,6 +402,12 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 		"title": "دعم الكسور", "scheduledAt": "2026-10-05T17:00", "durationMinutes": 45, "provider": "invalid",
 	}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 invalid provider scheduleRemedial, got %d", rec.Code)
+	}
+	if rec := doReq(h, http.MethodPost, "/sessions/session-1/remedial-schedule", "teacher-token", "valid-csrf", map[string]any{
+		"title": "دعم الكسور", "scheduledAt": "2026-10-05T17:00", "durationMinutes": 45, "provider": "internal",
+		"targetStudentIds": []string{"018f3a21-9999-7000-8000-000000000099"},
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 non-roster targetStudentIds scheduleRemedial, got %d body=%s", rec.Code, rec.Body.String())
 	}
 	if rec := doReq(h, http.MethodPost, "/sessions/session-1/remedial-schedule", "teacher-token", "valid-csrf", map[string]any{
 		"title": "دعم الكسور", "scheduledAt": "2026-10-05T17:00", "durationMinutes": 45, "provider": "internal",

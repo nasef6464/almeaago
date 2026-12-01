@@ -160,6 +160,9 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
       {/* QR Code Big Modal */}
       {qrModalOpen && pin && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="رمز الانضمام السريع للحصة"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
           dir="rtl"
         >
@@ -180,6 +183,7 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
 
             <button
               type="button"
+              aria-label="إغلاق"
               onClick={() => setQrModalOpen(false)}
               className="mt-5 w-full rounded-2xl bg-white/10 py-2.5 text-xs font-black hover:bg-white/20"
             >

@@ -21,7 +21,7 @@ import (
 
 var (
 	ErrForbidden    = errors.New("classroom operation forbidden")
-	ErrInvalidInput = errors.New("invalid classroom input")
+	ErrInvalidInput = realtime.ErrInvalidInput
 	ErrUnavailable  = errors.New("classroom service unavailable")
 	ErrNotFound     = realtime.ErrNotFound
 	ErrConflict     = realtime.ErrConflict
@@ -1202,6 +1202,16 @@ func (s *Service) SaveWhiteboard(
 	if len(elements) == 0 || json.Unmarshal(elements, &parsed) != nil || parsed == nil || len(parsed) > 500 {
 		return realtime.WhiteboardState{}, ErrInvalidInput
 	}
+	for _, rawEl := range parsed {
+		var obj map[string]any
+		if len(rawEl) == 0 || json.Unmarshal(rawEl, &obj) != nil || obj == nil {
+			return realtime.WhiteboardState{}, ErrInvalidInput
+		}
+		tool, _ := obj["tool"].(string)
+		if !realtime.ValidWhiteboardTool(strings.TrimSpace(tool)) {
+			return realtime.WhiteboardState{}, ErrInvalidInput
+		}
+	}
 	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
 	if err != nil {
 		return realtime.WhiteboardState{}, err
@@ -1505,9 +1515,16 @@ func (s *Service) ScheduleRemedial(
 	if len([]rune(skillName)) > 240 {
 		return realtime.RemedialSchedule{}, ErrInvalidInput
 	}
+	targets := make([]string, 0, len(input.TargetStudentIDs))
+	seenTargets := map[string]struct{}{}
 	for _, id := range input.TargetStudentIDs {
-		if !sessionSchoolUUIDPattern.MatchString(strings.TrimSpace(id)) {
+		trimmed := strings.TrimSpace(id)
+		if !sessionSchoolUUIDPattern.MatchString(trimmed) {
 			return realtime.RemedialSchedule{}, ErrInvalidInput
+		}
+		if _, dup := seenTargets[trimmed]; !dup {
+			seenTargets[trimmed] = struct{}{}
+			targets = append(targets, trimmed)
 		}
 	}
 
@@ -1517,6 +1534,24 @@ func (s *Service) ScheduleRemedial(
 	}
 	if err = s.canControl(ctx, actor, session); err != nil {
 		return realtime.RemedialSchedule{}, err
+	}
+	if len(targets) > 0 {
+		if s.org == nil {
+			return realtime.RemedialSchedule{}, ErrUnavailable
+		}
+		roster, err := s.org.SmartClassroomRoster(ctx, session.SchoolID, session.ClassID)
+		if err != nil {
+			return realtime.RemedialSchedule{}, err
+		}
+		allowed := make(map[string]struct{}, len(roster))
+		for _, studentID := range roster {
+			allowed[studentID] = struct{}{}
+		}
+		for _, studentID := range targets {
+			if _, ok := allowed[studentID]; !ok {
+				return realtime.RemedialSchedule{}, ErrInvalidInput
+			}
+		}
 	}
 
 	return s.repo.CreateRemedialSchedule(ctx, realtime.CreateRemedialScheduleRecord{
@@ -1532,7 +1567,7 @@ func (s *Service) ScheduleRemedial(
 		DurationMinutes:  duration,
 		Provider:         provider,
 		MeetingURL:       meetingURL,
-		TargetStudentIDs: input.TargetStudentIDs,
+		TargetStudentIDs: targets,
 	})
 }
 
