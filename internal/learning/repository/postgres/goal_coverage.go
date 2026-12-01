@@ -10,6 +10,10 @@ import (
 // ReadGoalSkillEvidence projects the read-only platform-exam pilot policy.
 // Only a single recorded skill link can attribute an answer to a goal skill.
 func (r *Repository) ReadGoalSkillEvidence(ctx context.Context, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
+	return readGoalSkillEvidence(ctx, r.db, input)
+}
+
+func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
 	subjectIDs := make([]string, 0, len(input.Goal.Skills))
 	skillIDs := make([]string, 0, len(input.Goal.Skills))
 	for _, target := range input.Goal.Skills {
@@ -19,7 +23,7 @@ func (r *Repository) ReadGoalSkillEvidence(ctx context.Context, input learning.G
 	evaluatedAt := input.EvaluatedAt.UTC()
 	cutoff := evaluatedAt.AddDate(0, 0, -input.Policy.MaxEvidenceAgeDays)
 
-	rows, err := r.db.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT target.subject_id, target.skill_id,
 		       count(DISTINCT me.question_id) FILTER (WHERE me.occurred_at >= $6),
 		       max(me.occurred_at)

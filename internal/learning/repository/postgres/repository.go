@@ -241,13 +241,17 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 }
 
 func (r *Repository) ListSkillProgress(ctx context.Context, student, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {
+	return listSkillProgress(ctx, r.db, student, pathID, subjectID, page, limit)
+}
+
+func listSkillProgress(ctx context.Context, q coverageQueryer, student, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {
 	args := []any{student, pathID, limit + 1, (page - 1) * limit}
 	subjectFilter := ""
 	if strings.TrimSpace(subjectID) != "" {
 		args = append(args, subjectID)
 		subjectFilter = fmt.Sprintf(" AND subject_id=$%d::uuid", len(args))
 	}
-	rows, err := r.db.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT sp.path_id::text,sp.subject_id::text,sp.skill_id::text,sp.mastery::float8,sp.status,
 		       sp.attempts,sp.evidence_count,COALESCE(sp.last_evidence_at,sp.created_at),sp.recommended_action,
 		       COALESCE(s.name,''),COALESCE(t.id::text,''),COALESCE(t.title,'')

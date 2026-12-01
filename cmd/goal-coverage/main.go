@@ -15,7 +15,7 @@ import (
 	"github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 )
 
-func run(ctx context.Context, input io.Reader, output io.Writer, usePostgres bool) error {
+func run(ctx context.Context, input io.Reader, output io.Writer, usePostgres, published bool) error {
 	decoder := json.NewDecoder(input)
 	decoder.DisallowUnknownFields()
 	var snapshot learning.GoalReadinessInput
@@ -26,6 +26,31 @@ func run(ctx context.Context, input io.Reader, output io.Writer, usePostgres boo
 		return errors.New("expected exactly one goal snapshot")
 	}
 
+	encoder := json.NewEncoder(output)
+	encoder.SetIndent("", "  ")
+	if published {
+		if len(snapshot.Evidence) != 0 || len(snapshot.Goal.Skills) != 0 || snapshot.Goal.PathID != "" ||
+			snapshot.Policy != (learning.GoalReadinessPolicy{}) {
+			return errors.New("published comparison accepts a goal ID and version without scope, policy, skills or evidence overrides")
+		}
+		if snapshot.StudentID == "" || snapshot.Goal.ID == "" || snapshot.Goal.Version == "" ||
+			snapshot.DataRevision == "" || snapshot.EvaluatedAt.IsZero() {
+			return learning.ErrInvalidGoalReadiness
+		}
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		db, err := openReadOnly(ctx)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		result, err := postgres.New(db).ComparePublishedCoverageGoal(ctx, snapshot)
+		if err != nil {
+			return err
+		}
+		return encoder.Encode(result)
+	}
+
 	if usePostgres && len(snapshot.Evidence) != 0 {
 		return errors.New("a PostgreSQL run requires an input without evidence rows")
 	}
@@ -34,7 +59,14 @@ func run(ctx context.Context, input io.Reader, output io.Writer, usePostgres boo
 		return err
 	}
 	if usePostgres {
-		snapshot.Evidence, err = readEvidence(ctx, snapshot)
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		db, err := openReadOnly(ctx)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		snapshot.Evidence, err = postgres.New(db).ReadGoalSkillEvidence(ctx, snapshot)
 		if err != nil {
 			return err
 		}
@@ -43,12 +75,10 @@ func run(ctx context.Context, input io.Reader, output io.Writer, usePostgres boo
 			return err
 		}
 	}
-	encoder := json.NewEncoder(output)
-	encoder.SetIndent("", "  ")
 	return encoder.Encode(result)
 }
 
-func readEvidence(ctx context.Context, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
+func openReadOnly(ctx context.Context) (*pgxpool.Pool, error) {
 	dsn := os.Getenv("GOAL_COVERAGE_DATABASE_URL")
 	if dsn == "" {
 		return nil, errors.New("GOAL_COVERAGE_DATABASE_URL is required for a PostgreSQL run")
@@ -59,20 +89,18 @@ func readEvidence(ctx context.Context, input learning.GoalReadinessInput) ([]lea
 	}
 	cfg.MaxConns = 1
 	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close()
-	return postgres.New(db).ReadGoalSkillEvidence(ctx, input)
+	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
 func main() {
 	usePostgres := flag.Bool("postgres", false, "use read-only evidence from GOAL_COVERAGE_DATABASE_URL")
+	published := flag.Bool("published", false, "compare a published goal revision with current path readiness")
 	flag.Parse()
-	if err := run(context.Background(), os.Stdin, os.Stdout, *usePostgres); err != nil {
+	if *usePostgres && *published {
+		fmt.Fprintln(os.Stderr, "use either -postgres or -published")
+		os.Exit(1)
+	}
+	if err := run(context.Background(), os.Stdin, os.Stdout, *usePostgres, *published); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

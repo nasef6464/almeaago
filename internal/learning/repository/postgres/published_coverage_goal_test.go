@@ -1,0 +1,170 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	learning "github.com/nasef6464/almeaago/internal/learning/domain"
+)
+
+func TestPublishedCoverageGoalPostgres(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("disposable migrated PostgreSQL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	db, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(context.Background())
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reject := func(sql string, args ...any) {
+		t.Helper()
+		probe, err := tx.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer probe.Rollback(ctx)
+		if _, err := probe.Exec(ctx, sql, args...); err == nil {
+			t.Fatal("expected the database to reject the change")
+		}
+	}
+	var path, otherPath, subject, otherSubject, skill, otherSkill, admin, student string
+	for _, seed := range []struct {
+		dest *string
+		sql  string
+		args []any
+	}{
+		{&path, "INSERT INTO paths(code,name) VALUES ('goal-version-test','Goal path') RETURNING id::text", nil},
+		{&otherPath, "INSERT INTO paths(code,name) VALUES ('goal-version-other','Other path') RETURNING id::text", nil},
+	} {
+		if err := tx.QueryRow(ctx, seed.sql, seed.args...).Scan(seed.dest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, seed := range []struct {
+		path           string
+		subject, skill *string
+	}{
+		{path, &subject, &skill}, {otherPath, &otherSubject, &otherSkill},
+	} {
+		if err := tx.QueryRow(ctx, "INSERT INTO subjects(path_id,code,name) VALUES ($1,'goal-subject','Subject') RETURNING id::text", seed.path).Scan(seed.subject); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,code,name,kind) VALUES ($1,'goal-skill','Skill','main') RETURNING id::text", *seed.subject).Scan(seed.skill); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.QueryRow(ctx, "INSERT INTO users(email,name,password_hash) VALUES ('goal-version-admin@example.invalid','Admin','fixture') RETURNING id::text").Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO user_roles(user_id,role) VALUES ($1,'admin')", admin)
+	if err := tx.QueryRow(ctx, "INSERT INTO users(email,name,password_hash) VALUES ('goal-version-student@example.invalid','Student','fixture') RETURNING id::text").Scan(&student); err != nil {
+		t.Fatal(err)
+	}
+	const goal = "00000000-0000-4000-8000-000000000065"
+	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days)
+	VALUES ($1,'v1',$2,'pilot-policy',3,30)`, goal, path)
+	at := time.Now().UTC()
+	if _, _, err := readPublishedCoverageGoal(ctx, tx, goal, "v1", at); !errors.Is(err, ErrCoverageGoalUnavailable) {
+		t.Fatalf("draft must be unavailable: %v", err)
+	}
+	const publish = "UPDATE readiness_goal_versions SET published_by=$2,published_at=$3 WHERE goal_id=$1 AND version='v1'"
+	reject(publish, goal, admin, at)
+	const insertSkill = "INSERT INTO readiness_goal_skills(goal_id,version,skill_id,weight) VALUES ($1,'v1',$2,2)"
+	reject(insertSkill, goal, otherSkill)
+	exec(insertSkill, goal, skill)
+	reject(publish, goal, student, at)
+	exec(publish, goal, admin, at)
+	set, policy, err := readPublishedCoverageGoal(ctx, tx, goal, "v1", at.Add(time.Second))
+	if err != nil || set.PathID != path || len(set.Skills) != 1 || set.Skills[0].SubjectID != subject ||
+		set.Skills[0].SkillID != skill || set.Skills[0].Weight != 2 || policy.Version != "pilot-policy" ||
+		policy.MinimumEvidence != 3 || policy.MaxEvidenceAgeDays != 30 {
+		t.Fatalf("wrong published snapshot: %+v %+v %v", set, policy, err)
+	}
+	if _, _, err := readPublishedCoverageGoal(ctx, tx, goal, "v1", at.Add(-time.Second)); !errors.Is(err, ErrCoverageGoalUnavailable) {
+		t.Fatalf("future publication must be unavailable: %v", err)
+	}
+	exec("INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,evidence_count,last_evidence_at) VALUES ($1,$2,$3,$4,100,3,$5)",
+		student, path, subject, skill, at)
+	comparison, err := comparePublishedCoverageGoal(ctx, tx, learning.GoalReadinessInput{
+		StudentID: student, EvaluatedAt: at.Add(time.Second), DataRevision: "fixture",
+		Goal: learning.GoalSkillSet{ID: goal, Version: "v1"},
+	})
+	if err != nil || comparison.CurrentPath.Coverage != 1 || comparison.GoalCoverage.Coverage != 0 ||
+		len(comparison.GoalCoverage.MissingSkills) != 1 || comparison.GoalCoverage.MissingSkills[0].Reason != "NOT_MEASURED" {
+		t.Fatalf("current progress and eligible goal evidence must remain distinct: %+v %v", comparison, err)
+	}
+	reject("UPDATE readiness_goal_skills SET weight=9 WHERE goal_id=$1 AND version='v1'", goal)
+	reject("UPDATE readiness_goal_versions SET minimum_evidence=9 WHERE goal_id=$1 AND version='v1'", goal)
+	// A second version fixes the goal denominator at ten. The same database
+	// snapshot has progress for three skills and three qualified answers each.
+	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days)
+	VALUES ($1,'v2',$2,'pilot-policy',3,30)`, goal, path)
+	var exam, attempt string
+	if err := tx.QueryRow(ctx, "INSERT INTO assessments(assessment_code) VALUES ('goal-version-exam') RETURNING id::text").Scan(&exam); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO assessment_versions(assessment_id,version,title,path_id,subject_id,assessment_kind,normal_mode,version_status,published_at)
+	VALUES ($1,1,'Goal exam',$2,$3,'normal','exam','published',$4)`, exam, path, subject, at.Add(-time.Hour))
+	if err := tx.QueryRow(ctx, `INSERT INTO assessment_attempts(assessment_id,assessment_version,student_id,attempt_number,status,started_at,submitted_at)
+	VALUES ($1,1,$2,1,'submitted',$3,$4) RETURNING id::text`, exam, student, at.Add(-time.Minute), at).Scan(&attempt); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 10; i++ {
+		var goalSkill string
+		if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,code,name,kind) VALUES ($1,$2,'Goal skill','main') RETURNING id::text",
+			subject, fmt.Sprintf("goal-v2-skill-%d", i)).Scan(&goalSkill); err != nil {
+			t.Fatal(err)
+		}
+		exec("INSERT INTO readiness_goal_skills(goal_id,version,skill_id,weight) VALUES ($1,'v2',$2,1)", goal, goalSkill)
+		if i > 3 {
+			continue
+		}
+		exec("INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,evidence_count,last_evidence_at) VALUES ($1,$2,$3,$4,100,3,$5)",
+			student, path, subject, goalSkill, at)
+		for j := 1; j <= 3; j++ {
+			var question, evidence string
+			if err := tx.QueryRow(ctx, "INSERT INTO questions(question_code) VALUES ($1) RETURNING id::text", fmt.Sprintf("goal-v2-q-%d-%d", i, j)).Scan(&question); err != nil {
+				t.Fatal(err)
+			}
+			exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,1,'mcq','Synthetic question')", question)
+			if err := tx.QueryRow(ctx, `INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,
+				question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+				VALUES ($1,'assessment',$2,$3,1,$4,1,$5,$6,true,true,$7) RETURNING id::text`,
+				student, attempt, exam, question, path, subject, at).Scan(&evidence); err != nil {
+				t.Fatal(err)
+			}
+			exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", evidence, goalSkill)
+		}
+	}
+	exec("DELETE FROM skill_progress WHERE student_id=$1 AND skill_id=$2", student, skill)
+	exec("UPDATE readiness_goal_versions SET published_by=$2,published_at=$3 WHERE goal_id=$1 AND version='v2'", goal, admin, at)
+	comparison, err = comparePublishedCoverageGoal(ctx, tx, learning.GoalReadinessInput{
+		StudentID: student, EvaluatedAt: at.Add(time.Second), DataRevision: "fixture",
+		Goal: learning.GoalSkillSet{ID: goal, Version: "v2"},
+	})
+	if err != nil || comparison.CurrentPath.Coverage != 1 || comparison.GoalCoverage.Coverage != .3 ||
+		comparison.GoalCoverage.CoveredSkills != 3 || comparison.GoalCoverage.TotalSkills != 10 ||
+		len(comparison.GoalCoverage.MissingSkills) != 7 {
+		t.Fatalf("want current 3/3 vs published 3/10: %+v %v", comparison, err)
+	}
+	t.Logf("current path %.0f%% vs published goal %.0f%% (%d/%d)", comparison.CurrentPath.Coverage*100, comparison.GoalCoverage.Coverage*100, comparison.GoalCoverage.CoveredSkills, comparison.GoalCoverage.TotalSkills)
+}
