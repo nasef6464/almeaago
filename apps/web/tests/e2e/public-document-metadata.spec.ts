@@ -74,6 +74,27 @@ test('missing pages request no indexing and restore homepage metadata on return'
   }
 });
 
+test('the hosting error document works without the React application', async ({ browser }, testInfo) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/404.html', { waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveTitle('الصفحة غير موجودة | منصة المئة');
+      await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+      await expect(page.locator('head meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+      await expect(page.getByRole('heading', { name: 'الصفحة غير موجودة' })).toBeVisible();
+      await expect(page.locator('script')).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath(`hosting-404-${width}.png`), animations: 'disabled' });
+    }
+    await page.getByRole('link', { name: 'العودة للرئيسية' }).click();
+    await expect(page).toHaveURL(/\/$/);
+  } finally {
+    await context.close();
+  }
+});
+
 test('hosting sends the homepage canonical only for the homepage', async () => {
   const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
   const canonicalRules = config.headers.filter(
