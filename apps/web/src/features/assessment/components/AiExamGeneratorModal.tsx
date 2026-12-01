@@ -20,11 +20,17 @@ import { aiClient, type GeneratedQuestion } from '../../ai/api/ai-client';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { normalizeQuestionHtml } from '../../../lib/questionHtml';
 
+export interface AiExamGeneratorResult {
+  title: string;
+  targetPath: 'qudrat' | 'tahsili' | 'nafis';
+  questions: GeneratedQuestion[];
+}
+
 interface AiExamGeneratorModalProps {
   isOpen: boolean;
   onClose: () => void;
   schoolId?: string;
-  onCreated?: (questions: GeneratedQuestion[]) => void;
+  onCreated?: (result: AiExamGeneratorResult) => void | Promise<void>;
 }
 
 export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
@@ -40,6 +46,7 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
   const [examTitle, setExamTitle] = useState('اختبار قياس الذكي - تجريبي');
   const [targetPath, setTargetPath] = useState<'qudrat' | 'tahsili' | 'nafis'>('qudrat');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [progressStep, setProgressStep] = useState<1 | 2 | 3>(1);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -160,18 +167,29 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
     setExtractedQuestions((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (extractedQuestions.length === 0) {
       setError('لا توجد أسئلة للاعتماد.');
       return;
     }
-    if (onCreated) {
-      onCreated(extractedQuestions);
-    }
-    setNotice('تم اعتماد الأسئلة وحفظها بنجاح في مركز الاختبارات!');
-    setTimeout(() => {
+    setError('');
+    setNotice('');
+    setIsPublishing(true);
+    try {
+      if (onCreated) {
+        await onCreated({
+          title: examTitle.trim() || `اختبار الذكاء الاصطناعي - ${extractedQuestions.length} أسئلة`,
+          targetPath,
+          questions: extractedQuestions,
+        });
+      }
+      setNotice('تم اعتماد الأسئلة وحفظها بنجاح في مركز الاختبارات!');
       onClose();
-    }, 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر حفظ الاختبار في الخادم.');
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -579,11 +597,12 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={handlePublish}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3 text-xs font-black text-white hover:bg-emerald-700 shadow-lg shadow-emerald-600/20"
+                    onClick={() => void handlePublish()}
+                    disabled={isPublishing}
+                    className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-3 text-xs font-black text-white hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 disabled:opacity-50"
                   >
-                    <CheckCircle2 size={16} />
-                    نشر واعتماد الاختبار الآن
+                    {isPublishing ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                    {isPublishing ? 'جارٍ الحفظ في الخادم...' : 'نشر واعتماد الاختبار الآن'}
                   </button>
                 </div>
               </div>

@@ -65,6 +65,7 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	q.PathID = strings.TrimSpace(q.PathID)
 	q.SubjectID = strings.TrimSpace(q.SubjectID)
 	q.Search = strings.TrimSpace(q.Search)
+	q.OwnerSchoolID = strings.TrimSpace(q.OwnerSchoolID)
 	if q.Page < 1 || q.Limit < 1 || q.Limit > 100 || len(q.Search) > 160 {
 		return ErrInvalidInput
 	}
@@ -74,7 +75,7 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	if q.NormalMode != "" && q.NormalMode != assessment.ModePractice && q.NormalMode != assessment.ModeExam {
 		return ErrInvalidInput
 	}
-	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
+	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
 		q.TeacherScopeUserID = actor.ID
 	}
 	return nil
@@ -83,6 +84,22 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 func (s *Service) List(ctx context.Context, actor identity.User, q assessment.ListQuery) (assessment.Page, error) {
 	if err := normalizeList(actor, &q); err != nil {
 		return assessment.Page{}, err
+	}
+	if !actor.HasRole(identity.RoleAdmin) && (actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)) {
+		if q.OwnerSchoolID == "" {
+			if actor.HasRole(identity.RoleTeacher) {
+				q.TeacherScopeUserID = actor.ID
+				return s.repo.List(ctx, q)
+			}
+			return assessment.Page{}, ErrForbidden
+		}
+		ok, err := s.canManageSchool(ctx, actor, q.OwnerSchoolID)
+		if err != nil {
+			return assessment.Page{}, err
+		}
+		if !ok {
+			return assessment.Page{}, ErrForbidden
+		}
 	}
 	return s.repo.List(ctx, q)
 }

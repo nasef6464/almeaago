@@ -12,6 +12,7 @@ import (
 type schoolRepoStub struct {
 	assessment.Assessment
 	canManageSchool bool
+	lastList        assessment.ListQuery
 }
 
 func (s *schoolRepoStub) Create(_ context.Context, _ string, w assessment.Write) (assessment.Assessment, error) {
@@ -32,7 +33,8 @@ func (s *schoolRepoStub) Update(context.Context, string, string, int, assessment
 func (s *schoolRepoStub) Get(context.Context, string) (assessment.Assessment, error) {
 	return s.Assessment, nil
 }
-func (s *schoolRepoStub) List(context.Context, assessment.ListQuery) (assessment.Page, error) {
+func (s *schoolRepoStub) List(_ context.Context, q assessment.ListQuery) (assessment.Page, error) {
+	s.lastList = q
 	return assessment.Page{}, nil
 }
 func (s *schoolRepoStub) SetWorkflow(_ context.Context, _, id string, rev int, status assessment.WorkflowStatus, _ string) (assessment.Assessment, error) {
@@ -119,5 +121,18 @@ func TestSchoolAdminAndSupervisorSchoolAssessmentRBAC(t *testing.T) {
 	repo.canManageSchool = false
 	if _, err := svc.SetPublication(context.Background(), schoolAdmin, "assess-1", 1, true); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected cross-school publish to be forbidden, got %v", err)
+	}
+	if _, err := svc.List(context.Background(), supervisor, assessment.ListQuery{OwnerSchoolID: "school-2"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected cross-school list to be forbidden, got %v", err)
+	}
+	if _, err := svc.List(context.Background(), supervisor, assessment.ListQuery{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected unscoped supervisor list to be forbidden, got %v", err)
+	}
+	repo.canManageSchool = true
+	if _, err := svc.List(context.Background(), supervisor, assessment.ListQuery{OwnerSchoolID: "school-1"}); err != nil {
+		t.Fatalf("expected scoped supervisor list to succeed, got %v", err)
+	}
+	if repo.lastList.OwnerSchoolID != "school-1" {
+		t.Fatalf("expected OwnerSchoolID school-1, got %q", repo.lastList.OwnerSchoolID)
 	}
 }

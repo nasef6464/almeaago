@@ -233,6 +233,14 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		clauses = append(clauses, fmt.Sprintf(format, len(args)))
 	}
 
+	if query.OwnerSchoolID != "" {
+		args = append(args, query.OwnerSchoolID)
+		index := len(args)
+		clauses = append(clauses, fmt.Sprintf(
+			"((q.owner_type='school' AND q.owner_id=$%d::uuid) OR (q.workflow_status='approved' AND q.owner_type <> 'school'))",
+			index,
+		))
+	}
 	if query.TeacherScopeUserID != "" {
 		args = append(args, query.TeacherScopeUserID)
 		index := len(args)

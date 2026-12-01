@@ -472,6 +472,49 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	if err != nil || support.Pagination.Total != 1 || support.Learners[0].Result == nil || support.Learners[0].Result.Score != 45 {
 		t.Fatalf("support must use latest saved passing decision: %+v %v", support, err)
 	}
+	// SCH-01: Multi-subject mock exam with sections, null subject_id and null normal_mode.
+	const secondSubject = "00000000-0000-0000-0000-000000001805"
+	const secondMockQuestion = "00000000-0000-0000-0000-000000001905"
+	if _, err := tx.Exec(ctx, `INSERT INTO subjects(id,path_id,code,name) VALUES ($1,$2,'ASSESS-S5','لفظي')`, secondSubject, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO questions(id,question_code,current_version,workflow_status,path_id,subject_id) VALUES ($1,'ASSESS-Q5',1,'approved',$2,$3)`, secondMockQuestion, path, secondSubject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES ($1,1,'mcq','سؤال لفظي',0)`, secondMockQuestion); err != nil {
+		t.Fatal(err)
+	}
+	mockTarget := 85.0
+	mockStrict := true
+	secMinutes := 20
+	mockInput := org.DirectorAssessmentCreate{
+		Title:                 "اختبار محاكاة قدرات شاملة",
+		TargetScope:           "school",
+		PathID:                path,
+		RequestKey:            "00000000-0000-0000-0000-000000001499",
+		AssessmentKind:        "mock",
+		MockCategory:          "qudrat",
+		MockTargetScore:       &mockTarget,
+		MockStrictSectionLock: &mockStrict,
+		MockPresentationMode:  "qiyas_strict",
+		Sections: []org.DirectorAssessmentSectionInput{
+			{Title: "القسم الكمي", SubjectID: subject, TimeLimitMinutes: &secMinutes, Domain: "quantitative", QuestionIDs: []string{goodQuestion}},
+			{Title: "القسم اللفظي", SubjectID: secondSubject, TimeLimitMinutes: &secMinutes, Domain: "verbal", QuestionIDs: []string{secondMockQuestion}},
+		},
+	}
+	mockCreated, err := createDirectorAssessmentTx(ctx, tx, probe, director, school, mockInput)
+	if err != nil || mockCreated.AssessmentKind != "mock" {
+		t.Fatalf("failed to create multi-subject mock exam: %+v err=%v", mockCreated, err)
+	}
+	mockRepeat, err := createDirectorAssessmentTx(ctx, tx, probe, director, school, mockInput)
+	if err != nil || mockRepeat.AssessmentID != mockCreated.AssessmentID || mockRepeat.AssessmentKind != "mock" {
+		t.Fatalf("mock exam idempotency replay lost AssessmentKind: %+v err=%v", mockRepeat, err)
+	}
+	mockDef, err := readDirectorAssessmentDefinition(ctx, tx, director, school, mockCreated.AssessmentID)
+	if err != nil || mockDef.AssessmentKind != "mock" || mockDef.SubjectID != "" || len(mockDef.Sections) != 2 || len(mockDef.QuestionIDs) != 2 {
+		t.Fatalf("mock definition mismatch: %+v err=%v", mockDef, err)
+	}
+
 	if _, err := tx.Exec(ctx, `UPDATE school_contract_modules SET enabled=false WHERE module_code='SCHOOL_INTELLIGENCE'`); err != nil {
 		t.Fatal(err)
 	}

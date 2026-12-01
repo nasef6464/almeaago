@@ -172,15 +172,21 @@ func (h *LegacyHandler) directorCreateAcademicAssessment(w http.ResponseWriter, 
 		return
 	}
 	var payload struct {
-		Title       string                                `json:"title"`
-		ClassID     string                                `json:"classId"`
-		ClassIDs    []string                              `json:"classIds"`
-		StudentIDs  []string                              `json:"studentIds"`
-		TargetScope string                                `json:"targetScope"`
-		PathID      string                                `json:"pathId"`
-		SubjectID   string                                `json:"subjectId"`
-		QuestionIDs []string                              `json:"questionIds"`
-		Settings    *orgdomain.DirectorAssessmentSettings `json:"settings"`
+		Title                 string                                     `json:"title"`
+		ClassID               string                                     `json:"classId"`
+		ClassIDs              []string                                   `json:"classIds"`
+		StudentIDs            []string                                   `json:"studentIds"`
+		TargetScope           string                                     `json:"targetScope"`
+		PathID                string                                     `json:"pathId"`
+		SubjectID             string                                     `json:"subjectId"`
+		QuestionIDs           []string                                   `json:"questionIds"`
+		Settings              *orgdomain.DirectorAssessmentSettings      `json:"settings"`
+		AssessmentKind        string                                     `json:"assessmentKind"`
+		MockCategory          string                                     `json:"mockCategory"`
+		MockTargetScore       *float64                                   `json:"mockTargetScore"`
+		MockStrictSectionLock *bool                                      `json:"mockStrictSectionLock"`
+		MockPresentationMode  string                                     `json:"mockPresentationMode"`
+		Sections              []orgdomain.DirectorAssessmentSectionInput `json:"sections"`
 	}
 	if !decodeJSON(w, r, &payload) {
 		return
@@ -188,16 +194,22 @@ func (h *LegacyHandler) directorCreateAcademicAssessment(w http.ResponseWriter, 
 	created, err := h.service.DirectorCreateAssessment(
 		r.Context(), auth.User, chi.URLParam(r, "schoolId"),
 		orgdomain.DirectorAssessmentCreate{
-			Title:       payload.Title,
-			ClassID:     payload.ClassID,
-			ClassIDs:    payload.ClassIDs,
-			StudentIDs:  payload.StudentIDs,
-			TargetScope: payload.TargetScope,
-			PathID:      payload.PathID,
-			SubjectID:   payload.SubjectID,
-			QuestionIDs: payload.QuestionIDs,
-			RequestKey:  r.Header.Get("Idempotency-Key"),
-			Settings:    payload.Settings,
+			Title:                 payload.Title,
+			ClassID:               payload.ClassID,
+			ClassIDs:              payload.ClassIDs,
+			StudentIDs:            payload.StudentIDs,
+			TargetScope:           payload.TargetScope,
+			PathID:                payload.PathID,
+			SubjectID:             payload.SubjectID,
+			QuestionIDs:           payload.QuestionIDs,
+			RequestKey:            r.Header.Get("Idempotency-Key"),
+			Settings:              payload.Settings,
+			AssessmentKind:        payload.AssessmentKind,
+			MockCategory:          payload.MockCategory,
+			MockTargetScore:       payload.MockTargetScore,
+			MockStrictSectionLock: payload.MockStrictSectionLock,
+			MockPresentationMode:  payload.MockPresentationMode,
+			Sections:              payload.Sections,
 		},
 	)
 	if err != nil {

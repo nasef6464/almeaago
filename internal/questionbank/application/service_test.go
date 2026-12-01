@@ -250,3 +250,77 @@ func TestAdminCannotAssignQuestionOutsideTrainerScope(t *testing.T) {
 		t.Fatalf("expected trainer assignment conflict, got %v", err)
 	}
 }
+
+type schoolRepoStub struct {
+	repoStub
+	allowedSchoolID string
+}
+
+func (s *schoolRepoStub) CanManageSchool(_ context.Context, _, schoolID string) (bool, error) {
+	return schoolID == s.allowedSchoolID, nil
+}
+
+func TestSchoolStaffQuestionBankRBAC(t *testing.T) {
+	const (
+		schoolA = "01900000-0000-4000-8000-000000000001"
+		schoolB = "01900000-0000-4000-8000-000000000002"
+	)
+	repo := &schoolRepoStub{allowedSchoolID: schoolA}
+	svc := NewService(repo)
+	supervisor := actor(identity.RoleSupervisor)
+	schoolAdmin := actor(identity.RoleSchoolAdmin)
+
+	if _, err := svc.StaffList(context.Background(), supervisor, question.ListQuery{}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden on unscoped supervisor StaffList, got %v", err)
+	}
+	if _, err := svc.StaffList(context.Background(), supervisor, question.ListQuery{OwnerSchoolID: schoolB}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden on cross-school supervisor StaffList, got %v", err)
+	}
+	if _, err := svc.StaffList(context.Background(), supervisor, question.ListQuery{OwnerSchoolID: schoolA}); err != nil {
+		t.Fatalf("expected scoped supervisor StaffList to succeed, got %v", err)
+	}
+	if _, err := svc.Create(context.Background(), supervisor, CreateInput{
+		QuestionCode: "Q-PLAT",
+		OwnerType:    question.OwnerPlatform,
+		Version:      baseVersion(),
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for supervisor creating platform question, got %v", err)
+	}
+	if _, err := svc.Create(context.Background(), supervisor, CreateInput{
+		QuestionCode: "Q-SCH",
+		OwnerType:    question.OwnerSchool,
+		OwnerID:      schoolA,
+		Version:      baseVersion(),
+	}); err != nil {
+		t.Fatalf("expected supervisor creating OwnerSchool question to succeed, got %v", err)
+	}
+
+	repo.current = question.Question{
+		ID:             "q-sch-1",
+		CurrentVersion: 1,
+		WorkflowStatus: question.WorkflowPendingReview,
+		OwnerType:      question.OwnerSchool,
+		OwnerID:        schoolA,
+		PathID:         "path-1",
+		SubjectID:      "subject-1",
+		Version: question.QuestionVersion{
+			Version:            1,
+			QuestionType:       question.QuestionMCQ,
+			TextContent:        "2+2?",
+			CorrectOptionIndex: intPtr(1),
+		},
+		Options:    []question.Option{{Index: 0, Text: "3"}, {Index: 1, Text: "4"}},
+		SkillLinks: []question.SkillLink{{SkillID: "s1", RelationType: question.RelationMain}},
+	}
+	if _, err := svc.SetWorkflow(context.Background(), schoolAdmin, "q-sch-1", WorkflowInput{
+		ExpectedCurrentVersion: 1,
+		Status:                 question.WorkflowApproved,
+	}); err != nil {
+		t.Fatalf("expected school_admin to approve own school question, got %v", err)
+	}
+
+	repo.current.OwnerID = schoolB
+	if _, err := svc.StaffGet(context.Background(), schoolAdmin, "q-sch-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for cross-school StaffGet, got %v", err)
+	}
+}

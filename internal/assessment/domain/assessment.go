@@ -151,6 +151,7 @@ type ListQuery struct {
 	NormalMode         NormalMode
 	WorkflowStatus     WorkflowStatus
 	Search             string
+	OwnerSchoolID      string
 	TeacherScopeUserID string
 }
 

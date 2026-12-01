@@ -32,6 +32,11 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 			return question.Question{}, err
 		}
 	}
+	if command.OwnerType == question.OwnerSchool {
+		if err := validateSchoolTx(ctx, tx, command.OwnerID); err != nil {
+			return question.Question{}, err
+		}
+	}
 	if command.AssignedTeacherID != "" {
 		if err := validateTeacherTx(ctx, tx, command.AssignedTeacherID); err != nil {
 			return question.Question{}, err
@@ -388,6 +393,47 @@ func (r *Repository) validateAssetsTx(ctx context.Context, tx pgx.Tx, command qu
 		}
 	}
 	return nil
+}
+
+func validateSchoolTx(ctx context.Context, tx pgx.Tx, schoolID string) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schools WHERE id=$1::uuid AND status='active')`, schoolID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return question.ErrConflict
+	}
+	return nil
+}
+
+func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM schools s
+			WHERE s.id = $2::uuid
+			  AND s.status = 'active'
+			  AND (
+				EXISTS(
+					SELECT 1
+					FROM school_memberships sm
+					WHERE sm.user_id = $1::uuid
+					  AND sm.school_id = s.id
+					  AND sm.role IN ('school_admin', 'supervisor')
+					  AND sm.status = 'active'
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM school_supervisor_scopes ss
+					WHERE ss.supervisor_user_id = $1::uuid
+					  AND ss.school_id = s.id
+					  AND ss.status = 'active'
+				)
+			  )
+		)
+	`, userID, schoolID).Scan(&ok)
+	return ok, err
 }
 
 func validateTeacherTx(ctx context.Context, tx pgx.Tx, userID string) error {

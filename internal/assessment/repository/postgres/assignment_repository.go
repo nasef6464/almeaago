@@ -27,7 +27,32 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 		return true, nil
 	}
 	var ok bool
-	e := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessments a WHERE a.id=$1::uuid AND ((a.owner_type='teacher' AND a.owner_user_id=$2::uuid) OR a.assigned_teacher_id=$2::uuid)) AND EXISTS(SELECT 1 FROM schools s WHERE s.id=$3::uuid AND s.status='active' AND (EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id=s.id AND ta.teacher_id=$2::uuid AND ta.status='active') OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id=s.id AND ss.supervisor_user_id=$2::uuid AND ss.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$2::uuid AND sm.role='school_admin' AND sm.status='active')))`, assessmentID, actor, school).Scan(&ok)
+	e := q.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM assessments a
+			JOIN schools s ON s.id = NULLIF($3, '')::uuid AND s.status = 'active'
+			WHERE a.id = $1::uuid
+			  AND (
+				(
+				  ((a.owner_type = 'teacher' AND a.owner_user_id = $2::uuid) OR a.assigned_teacher_id = $2::uuid)
+				  AND (
+					EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id = s.id AND ta.teacher_id = $2::uuid AND ta.status = 'active')
+					OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id = s.id AND ss.supervisor_user_id = $2::uuid AND ss.status = 'active')
+					OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role IN ('school_admin', 'supervisor') AND sm.status = 'active')
+				  )
+				)
+				OR (
+				  a.owner_type = 'school'
+				  AND a.owner_school_id = s.id
+				  AND (
+					EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id = s.id AND ss.supervisor_user_id = $2::uuid AND ss.status = 'active')
+					OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role IN ('school_admin', 'supervisor') AND sm.status = 'active')
+				  )
+				)
+			  )
+		)
+	`, assessmentID, actor, school).Scan(&ok)
 	return ok, e
 }
 func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles []identity.Role, aid string, w assessment.AssignmentWrite) (assessment.Assignment, error) {

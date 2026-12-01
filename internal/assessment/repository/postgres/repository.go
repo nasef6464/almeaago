@@ -38,11 +38,26 @@ func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID strin
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1
-			FROM school_memberships
-			WHERE user_id = $1::uuid
-			  AND school_id = $2::uuid
-			  AND role IN ('school_admin', 'supervisor')
-			  AND status = 'active'
+			FROM schools s
+			WHERE s.id = $2::uuid
+			  AND s.status = 'active'
+			  AND (
+				EXISTS(
+					SELECT 1
+					FROM school_memberships sm
+					WHERE sm.user_id = $1::uuid
+					  AND sm.school_id = s.id
+					  AND sm.role IN ('school_admin', 'supervisor')
+					  AND sm.status = 'active'
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM school_supervisor_scopes ss
+					WHERE ss.supervisor_user_id = $1::uuid
+					  AND ss.school_id = s.id
+					  AND ss.status = 'active'
+				)
+			  )
 		)
 	`, userID, schoolID).Scan(&ok)
 	return ok, err
@@ -324,6 +339,10 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		args = append(args, q.TeacherScopeUserID)
 		i := len(args)
 		parts = append(parts, fmt.Sprintf("(a.owner_user_id=$%d::uuid OR a.assigned_teacher_id=$%d::uuid)", i, i))
+	}
+	if q.OwnerSchoolID != "" {
+		parts = append(parts, "a.owner_type='school'")
+		add("a.owner_school_id=$%d::uuid", q.OwnerSchoolID)
 	}
 	subjectPlacement := "NULL::jsonb"
 	if q.NormalMode != "" && q.PathID != "" && q.SubjectID != "" {

@@ -16,19 +16,45 @@ type DirectorAssessmentWorkspace struct {
 	Classes     []DirectorOverviewClass    `json:"classes"`
 }
 
+type DirectorAssessmentSectionInput struct {
+	Title            string   `json:"title"`
+	SubjectID        string   `json:"subjectId"`
+	TimeLimitMinutes *int     `json:"timeLimitMinutes,omitempty"`
+	Domain           string   `json:"domain,omitempty"`
+	StrictLock       *bool    `json:"strictLock,omitempty"`
+	QuestionIDs      []string `json:"questionIds"`
+}
+
+type DirectorAssessmentSectionView struct {
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	SubjectID        string   `json:"subjectId,omitempty"`
+	SortOrder        int      `json:"sortOrder"`
+	TimeLimitMinutes *int     `json:"timeLimitMinutes,omitempty"`
+	Domain           string   `json:"domain"`
+	StrictLock       bool     `json:"strictLock"`
+	QuestionIDs      []string `json:"questionIds"`
+}
+
 // DirectorAssessmentCreate is the server-validated school director creation
 // command; the caller cannot choose owner ID, publication policy or creator.
 type DirectorAssessmentCreate struct {
-	Title       string
-	ClassID     string
-	ClassIDs    []string
-	StudentIDs  []string
-	TargetScope string
-	PathID      string
-	SubjectID   string
-	QuestionIDs []string
-	RequestKey  string
-	Settings    *DirectorAssessmentSettings
+	Title                 string
+	ClassID               string
+	ClassIDs              []string
+	StudentIDs            []string
+	TargetScope           string
+	PathID                string
+	SubjectID             string
+	QuestionIDs           []string
+	RequestKey            string
+	Settings              *DirectorAssessmentSettings
+	AssessmentKind        string
+	MockCategory          string
+	MockTargetScore       *float64
+	MockStrictSectionLock *bool
+	MockPresentationMode  string
+	Sections              []DirectorAssessmentSectionInput
 }
 
 // Optional settings match the legacy unified test creator. Pointer fields
@@ -49,12 +75,13 @@ type DirectorAssessmentSettings struct {
 }
 
 type DirectorAssessmentCreated struct {
-	AssessmentID string   `json:"assessmentId"`
-	Title        string   `json:"title"`
-	ClassID      string   `json:"classId"`
-	ClassIDs     []string `json:"classIds,omitempty"`
-	StudentIDs   []string `json:"studentIds,omitempty"`
-	TargetScope  string   `json:"targetScope"`
+	AssessmentID   string   `json:"assessmentId"`
+	Title          string   `json:"title"`
+	ClassID        string   `json:"classId"`
+	ClassIDs       []string `json:"classIds,omitempty"`
+	StudentIDs     []string `json:"studentIds,omitempty"`
+	TargetScope    string   `json:"targetScope"`
+	AssessmentKind string   `json:"assessmentKind,omitempty"`
 }
 
 // DirectorAssessmentDefinition is a restricted authoring snapshot for a
@@ -62,21 +89,27 @@ type DirectorAssessmentCreated struct {
 // answer explanations. Pinned versions preserve the original question set.
 // Mutations/clone are deliberately not advertised until their commands exist.
 type DirectorAssessmentDefinition struct {
-	AssessmentID     string                     `json:"assessmentId"`
-	Title            string                     `json:"title"`
-	PathID           string                     `json:"pathId"`
-	SubjectID        string                     `json:"subjectId"`
-	Version          int                        `json:"version"`
-	IsPublished      bool                       `json:"isPublished"`
-	TargetScope      string                     `json:"targetScope"`
-	ClassIDs         []string                   `json:"classIds"`
-	StudentIDs       []string                   `json:"studentIds"`
-	QuestionIDs      []string                   `json:"questionIds"`
-	QuestionVersions []int                      `json:"questionVersions"`
-	Settings         DirectorAssessmentSettings `json:"settings"`
-	CanManage        bool                       `json:"canManage"`
-	CanClone         bool                       `json:"canClone"`
-	CanEditContent   bool                       `json:"canEditContent"`
+	AssessmentID          string                          `json:"assessmentId"`
+	Title                 string                          `json:"title"`
+	PathID                string                          `json:"pathId"`
+	SubjectID             string                          `json:"subjectId"`
+	Version               int                             `json:"version"`
+	IsPublished           bool                            `json:"isPublished"`
+	TargetScope           string                          `json:"targetScope"`
+	ClassIDs              []string                        `json:"classIds"`
+	StudentIDs            []string                        `json:"studentIds"`
+	QuestionIDs           []string                        `json:"questionIds"`
+	QuestionVersions      []int                           `json:"questionVersions"`
+	Settings              DirectorAssessmentSettings      `json:"settings"`
+	AssessmentKind        string                          `json:"assessmentKind,omitempty"`
+	MockCategory          *string                         `json:"mockCategory,omitempty"`
+	MockTargetScore       *float64                        `json:"mockTargetScore,omitempty"`
+	MockStrictSectionLock *bool                           `json:"mockStrictSectionLock,omitempty"`
+	MockPresentationMode  *string                         `json:"mockPresentationMode,omitempty"`
+	Sections              []DirectorAssessmentSectionView `json:"sections,omitempty"`
+	CanManage             bool                            `json:"canManage"`
+	CanClone              bool                            `json:"canClone"`
+	CanEditContent        bool                            `json:"canEditContent"`
 }
 
 // School question picker never discloses answer keys or explanations.

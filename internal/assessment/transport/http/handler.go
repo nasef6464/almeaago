@@ -160,6 +160,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		WorkflowStatus: assessment.WorkflowStatus(query.Get("workflowStatus")), Search: query.Get("search"),
+		OwnerSchoolID: query.Get("schoolId"),
 	})
 	if e != nil {
 		writeError(w, e)

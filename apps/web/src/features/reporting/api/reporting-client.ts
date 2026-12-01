@@ -1,4 +1,4 @@
-import type{ReportingOverview,ReportingQuery,ReportingResultPage}from'./reporting-types';
+import type{ReportingOverview,ReportingQuery,ReportingResultPage,TrainerOverview}from'./reporting-types';
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 function qs(query:ReportingQuery&{page?:number;limit?:number}={}){
@@ -13,6 +13,39 @@ async function request<T>(path:string,signal?:AbortSignal):Promise<T>{
 }
 export const reportingClient={
   overview:(query:ReportingQuery={},signal?:AbortSignal)=>request<ReportingOverview>('/api/v1/reports/overview'+qs(query),signal),
+  async trainerOverview(signal?:AbortSignal):Promise<TrainerOverview>{
+    const raw=await request<Record<string,unknown>>('/api/v1/reports/trainer-overview',signal);
+    const rawCourses=(raw?.courses??{}) as Record<string,unknown>;
+    const rawRevenue=(raw?.revenue??null) as Record<string,unknown>|null;
+    const enrolled=Number(raw?.enrolledStudents??raw?.activeStudents??raw?.enrollments??0);
+    const attempts=Number(raw?.quizAttempts??raw?.attemptCount??0);
+    const avgRaw=raw?.averageQuizScore??raw?.avgScore??null;
+    const compRaw=raw?.completionRate??null;
+    return {
+      trainerId:String(raw?.trainerId??''),
+      courses:{
+        total:Number(rawCourses.total??0),
+        published:Number(rawCourses.approved??rawCourses.published??0),
+        draft:Number(rawCourses.draft??0),
+        pendingReview:Number(rawCourses.pendingReview??0),
+      },
+      enrollments:Number(raw?.enrollments??enrolled),
+      activeStudents:Number(raw?.activeStudents??enrolled),
+      completionRate:compRaw===null||compRaw===undefined?null:Number(compRaw),
+      completedLessons:Number(raw?.completedLessons??0),
+      avgScore:avgRaw===null||avgRaw===undefined?null:Number(avgRaw),
+      attemptCount:attempts,
+      skills:Array.isArray(raw?.skills)?raw.skills:[],
+      revenue:rawRevenue
+        ? {
+            available:Boolean(rawRevenue.available),
+            amountMinor:rawRevenue.amountMinor===null||rawRevenue.amountMinor===undefined?null:Number(rawRevenue.amountMinor),
+            currency:typeof rawRevenue.currency==='string'?rawRevenue.currency:undefined,
+            reason:String(rawRevenue.reason??''),
+          }
+        : {available:false,amountMinor:null,reason:'مستحقات المدربين غير مفعلة لهذا الحساب.'},
+    };
+  },
   results:(query:ReportingQuery={},page=1,limit=20,signal?:AbortSignal)=>request<ReportingResultPage>('/api/v1/reports/results'+qs({...query,page,limit}),signal),
   async exportCsv(query:ReportingQuery={}){
     const response=await fetch(BASE+'/api/v1/reports/results.csv'+qs(query),{credentials:'include',headers:{Accept:'text/csv'}});
