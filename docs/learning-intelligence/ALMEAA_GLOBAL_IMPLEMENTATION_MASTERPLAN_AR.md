@@ -18,7 +18,7 @@
 - من فحص GitHub في جلسة 25 نوفمبر 2026: آخر commit مرصود في المستودع `12b642b81e3f7b1cb9d5c2afa9fa90ddfa83fe21`، ويظهر دمج استعادة نتائج الطالب في #301، وإصلاح معلم في #304؛ وPR #280 مغلق. **هذه لقطة قابلة للتغير، ويجب تحديثها قبل أول كتابة**. لا تتعامل مع توجيه PDF القديم «PR #280 مفتوح» كحالة حالية.
 - `internal/learning/domain/learning.go` يحوي `MasteryReadinessFrom` وأنواع أدلة ومؤشرات تقدم مهارة؛ `apps/web/src/features/learning/pages/StudentDashboardPage.tsx` يحوي مسارًا ذكيًا وخططًا وتقارير؛ `ReviewLibraryPage.tsx` يقرأ الجاهزية؛ `StudyPlanPage.tsx` يحوي خطة؛ `SchoolInterventionsPage` موجود. هذه **نقاط مراجعة/إعادة استخدام** وليست شهادة صحة كل سلوك.
 - فحص `SmartLearningPathWidget.tsx` أظهر خطوات افتراضية؛ وفحص `ParentDashboardPage.tsx` أظهر مصفوفة موافقات تجريبية ونصًا يقترح عتبة إتقان ثابتة؛ يجب تدقيق كل قيمة Mock/Fallback/Hardcoded قبل ربط القرار الجديد.
-- ADR-0008 يسجل اتجاه OR، لكن عبارتي «مطابقة 100% لقياس» و«<10ms» و«التحسن المتوقع في الدرجة الرسمية» **وعود غير مثبتة**. يجب تعديل صياغة الادعاءات في نطاق PR حوكمة صغير، مع الاحتفاظ بالقرار الهندسي المقبول.
+- ADR-0008 يسجل اتجاه OR؛ لا تعامل «مطابقة 100% لقياس» و«<10ms» أو «التحسن المتوقع في الدرجة الرسمية» كوعود أو حقائق. يلزم benchmark ومعايرة ومواصفات معتمدة قبل الادعاء.
 
 ## 1. ميثاق المنتج: لماذا نفعل ذلك؟
 
@@ -315,7 +315,7 @@
 ### 15.1 أول دقيقتين في كل جلسة (أمر للمشغّل، لا مدة زمنية مضمونة)
 
 1. `pwd; git status --short; git branch --show-current; git rev-parse HEAD` ثم `git fetch origin --prune` بحذر على worktree محفوظ و`git rev-parse origin/main`.
-2. اقرأ `AGENTS.md`, `03_EXECUTION...`, آخر dated entry في `CHECKPOINT_AR.md`, `OWNER_BATCH_DELIVERY_CONTRACT_AR.md`, `ANTIGRAVITY_EXECUTION_STANDARD_AR.md`, `ALMEAA_ENGINEERING_PILLARS_MASTER.md`, السياسة التربوية، ADR-0008، ووثائق الشريحة.
+2. اقرأ AGENTS.md وأولوية plan03 وآخر بند checkpoint للشريحة وفهرس Learning Intelligence؛ حمّل أقسام عقد التسليم والبروتوكول والمحاور A–H والسياسة التربوية وADR-0008 ووثائق الشريحة حسب الحاجة. لا قراءة كاملة إلزامية.
 3. افحص `gh pr list`, `gh run list`, Branch/Worktree/file ownership؛ لا تستنتج حيوية Antigravity من رسالة قديمة.
 4. اقرأ أحدث مصدر `almeaacodax/main` للرحلة المقصودة فقط، واستخرج contract ومصفوفة عزل.
 5. اختر أصغر **vertical slice** لا تصطدم بممتلكات كتاب آخرين. سجل baseline tests وGolden Cases وملفات الملكية.
@@ -370,3 +370,16 @@
 - UNESCO public digital learning platforms charter: https://www.unesco.org/en/articles/unesco-unicef-and-itu-launch-charter-public-digital-learning-platforms
 
 **المرفقات التي وُحّدت أفكارها دون استنساخ:** `ALMEAA_UNIFIED_LEARNING_INTELLIGENCE_BLUEPRINT_AR.md`، `المخطط الشامل لمحرك ذكاء التعلم وبحوث العمليات في منصة المئة (نسخة تسليم ChatGPT).pdf` (خاصة ص 3–8)، `نص ملصق (2).txt`، وتاريخ المحادثة `نص ملصق.txt`. الوارد فيها Proposal إلا ما يثبته المصدر الجاري. لا يُسقط التفصيل الخاص بالمدارس أو الطالب من الوثائق الأقدم بلا مقارنة مقصودة.
+
+## 18. ضوابط تنفيذية مكملة — تابعة للمراحل القائمة
+| مرحلة | قبول إضافي |
+|---|---|
+| G1 | فصل coverage/mastery/readiness باختبار كل الإجابات خاطئة، توافق mastery_goals مع goal version المنشور، عائلات الأسئلة والأدلة وidempotency والحداثة، current/history فقط بعد جرد العقود والحاجة. |
+| G2 | حالة وخطوة واحدة مع لماذا، إعادة قياس مستقلة، خطة جزئية مع المؤجل، معلم سقراطي بلا سلطة درجة. سقف إشعارات حسب النوع والموافقة وdedupe وquiet hours وopt-out. |
+| G3/G4 | ترتيب الاحتياج المثبت مقابل غير المقاس؛ Bayes/Wilson وn_eff بعد تعريف العناقيد والمعنى؛ لا حكم فردي من متوسط مجموعة. حد المجموعة بسياسة خصوصية لا رقم ثابت؛ suppression متسق ضد تقاطع الفلاتر والتصدير وإلغاء التفويض. |
+| G5 | قيمة تعليمية مقيدة بالوقت والموارد؛ hard-constraint verifier مستقل، infeasible/timeout واضح، لا نشر تلقائي. أولوية المحتوى بقيمة معلومات/ساعة وإنصاف وأهلية؛ عدم تضارب المدارس. |
+| G6 | نتائج القدرات والتحصيلي اختيارية بموافقة مناسبة، source/time/goal-version ووسم self-reported أو verified، حد أدنى بيانات واحتفاظ/حذف، تحيز المشاركة الاختيارية، عينات زمنية/مدرسية مستقلة للمعايرة. لا تنبؤ رسمي قبل accuracy/calibration/equity. الزمن السريع إشارة لا عقوبة أو حكم تخمين؛ قارن الصعوبة والصحة والزمن المتوقع والاتصال والتسهيلات. تغطية متدرجة للعرض فقط مع بوابة دليل ثنائية معلنة. |
+| G7 | Shadow→isolated pilot→controlled school pilot بإذن→staged rollout/rollback→اعتماد؛ before/after ليس دليلًا سببيًا وحده، cohorts وتجارب مقارنة أخلاقية، مراقبة الإنصاف وfalse-ready والكمون والتكلفة. |
+**منع Mock:** fixtures وmock E2E للفشل النادر مسموحة، لكن اختبر البناء والمسارات الفعلية عند فراغ البيانات/رفض الوصول/فشل API؛ لا بيانات ثابتة كحقيقة طالب. CI rule مستهدفة للفجوة لا grep عامًا يكسر الاختبارات. وثق HTTP/PG الحقيقي بأدلة منقحة.
+**الكلفة:** Go/SQL للحساب والتوصيات والخطط وATA؛ LLM للشرح الطوعي بسياق مصرح وbudget/fallback. AI/solver لا يحجب التسليم أو التصحيح أو قراءة النتائج. لا خدمات جديدة بلا حاجة.
+**الملكية:** Product Blueprint 01/06/07 للإدارة والمدارس والمكافآت؛ reward وAI لا يملكان القياس. حافظ على plan03 وG0–G7؛ المواصفات لا تعني تنفيذًا.

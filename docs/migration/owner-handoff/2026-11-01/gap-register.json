@@ -142,10 +142,11 @@
       "priority": "P1",
       "owner": "assessment/learning",
       "source": "pages/Results.tsx:278-285; utils/skillActionLinks.ts:36-57",
-      "target": "apps/web/src/features/assessment/pages/AssessmentResultsPage.tsx:367-420; assessment/api/attempt-client.ts:ResultDetail",
-      "status": "GAP_PROVEN_CODE",
-      "defect": "Result displays question totals/review but lacks attempt-scoped skill analysis and explicit foundation/practice/support actions",
-      "next": "Expose/reuse attempt evidence with path/subject/skill identity, explicit Topic mapping and entitlements; no name heuristics or global/latest progress substitution"
+      "target": "apps/web/src/features/assessment/pages/AssessmentResultsPage.tsx; internal/reporting/application/service.go",
+      "status": "TESTED_LOCAL_PENDING_PARITY",
+      "defect": "The historical absence of attempt-scoped skills and topic actions is resolved in the current implementation. The real-stack retest found that a stored skill UUID could cause linked Reports to return 400.",
+      "resolution": "At local code SHA 1b25d8ea77e664a29e508ffc3aa360a8caa1a57e, stored canonical UUIDs are accepted and malformed IDs still fail validation. Browser re-read the current attempt and its exact linked topic, reports and saved question. See the 1 December checkpoint.",
+      "next": "PR #345 passed exact-head CI and shipped as 23e9be8d6d7c3195b6e314a0c69c8c6c664d9d39. The skill-analysis dialog has controlled paired browser evidence at 390/820/1440; compare the full same-data journeys before declaring parity."
     },
     {
       "id": "SCHOOL-CONTRACT-001",
