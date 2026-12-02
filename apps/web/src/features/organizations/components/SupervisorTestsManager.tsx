@@ -15,6 +15,38 @@ import {
   GraduationCap, Building2, SlidersHorizontal
 } from 'lucide-react';
 
+const createUuid = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+const parseEndOfDayISO = (dateStr: string): string | null => {
+  const trimmed = dateStr.trim();
+  if (!trimmed) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (match) {
+    const localEnd = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999);
+    if (!Number.isNaN(localEnd.getTime())) {
+      return localEnd.toISOString();
+    }
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
 export interface AssessmentItem {
   id: string;
   code: string;
@@ -123,6 +155,11 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const [message, setMessage] = useState('');
   const [savingAssign, setSavingAssign] = useState(false);
   const assigningRef = useRef(false);
+  const previewControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    previewControllerRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,7 +168,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       setError('');
       try {
         const params = new URLSearchParams({ limit: '100' });
-        if (schoolId) {
+        if (roleMode !== 'teacher' && schoolId) {
           params.set('schoolId', schoolId);
         }
         const res = await fetch(`/api/v1/assessments?${params.toString()}`, {
@@ -167,7 +204,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
     void fetchAssessments();
     return () => controller.abort();
-  }, [schoolId, reloadTick]);
+  }, [roleMode, schoolId, reloadTick]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -250,7 +287,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         50,
         controller.signal,
         1,
-        schoolId,
+        roleMode !== 'teacher' ? schoolId : undefined,
       )
       .then((page) => {
         if (controller.signal.aborted) return;
@@ -268,7 +305,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         if (!controller.signal.aborted) setComposeQuestionsLoading(false);
       });
     return () => controller.abort();
-  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, schoolId]);
+  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId]);
 
   const gradeOptions = useMemo(
     () => Array.from(new Set(assessments.map((a) => a.gradeName).filter((g): g is string => Boolean(g)))),
@@ -344,7 +381,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
       return true;
     });
-  }, [assessments, tabFilter, pathFilter, subjectFilter, gradeFilter, classFilter, scoreFilter, statusFilter, searchQuery, classes]);
+  }, [assessments, tabFilter, pathFilter, subjectFilter, gradeFilter, classFilter, scoreFilter, statusFilter, searchQuery, classes, taxonomyPaths, taxonomySubjects]);
 
   // Overall Stats
   const stats = useMemo(() => ({ total: assessments.length }), [assessments]);
@@ -421,15 +458,19 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   };
 
   const handleOpenPreview = async (quiz: AssessmentItem) => {
+    previewControllerRef.current?.abort();
+    const controller = new AbortController();
+    previewControllerRef.current = controller;
     setPreviewLoading(true);
     setFeedback('');
     try {
-      const { assessment } = await assessmentClient.get(quiz.id);
+      const { assessment } = await assessmentClient.get(quiz.id, controller.signal);
+      if (controller.signal.aborted) return;
       const qPlacements = assessment.questions.slice(0, 5);
       const sampleQuestions = await Promise.all(
         qPlacements.map(async (placement, idx) => {
           try {
-            const { question } = await questionBankClient.get(placement.questionId);
+            const { question } = await questionBankClient.get(placement.questionId, controller.signal);
             return {
               id: placement.questionId,
               number: idx + 1,
@@ -440,8 +481,11 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
               successRate: 0,
             };
           } catch {
+            if (controller.signal.aborted) {
+              throw new DOMException('Aborted', 'AbortError');
+            }
             try {
-              const { question } = await questionBankClient.getApprovedQuestionPreview(placement.questionId);
+              const { question } = await questionBankClient.getApprovedQuestionPreview(placement.questionId, controller.signal);
               return {
                 id: placement.questionId,
                 number: idx + 1,
@@ -452,6 +496,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 successRate: 0,
               };
             } catch {
+              if (controller.signal.aborted) {
+                throw new DOMException('Aborted', 'AbortError');
+              }
               return {
                 id: placement.questionId,
                 number: idx + 1,
@@ -465,6 +512,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           }
         }),
       );
+      if (controller.signal.aborted) return;
       setPreviewQuiz({
         ...quiz,
         durationMinutes:
@@ -475,9 +523,12 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         sampleQuestions,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       setFeedback(err instanceof Error ? err.message : 'تعذر تحميل تفاصيل الاختبار للمعاينة.');
     } finally {
-      setPreviewLoading(false);
+      if (previewControllerRef.current === controller) {
+        setPreviewLoading(false);
+      }
     }
   };
 
@@ -501,14 +552,17 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       return;
     }
     setSavingCompose(true);
+    let createdId = '';
+    let activeCsrf = '';
     try {
       const csrf = await getCsrf();
       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
+      activeCsrf = csrf;
       const isMock = composeKind === 'mock' && roleMode !== 'teacher';
       const selectedQuestions = selectedComposeQuestionIds
         .map((id) => availableComposeQuestions.find((q) => q.id === id))
         .filter((q): q is AssessmentBankQuestion => Boolean(q));
-      const sectionId = isMock && typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
+      const sectionId = isMock ? createUuid() : '';
       const createdRes = await assessmentClient.create(
         {
           code: `${roleMode === 'teacher' ? 'TCH' : 'SUP'}-${Date.now().toString(36).toUpperCase()}`,
@@ -571,7 +625,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       );
 
       let rev = createdRes.assessment.revision || 1;
-      const createdId = createdRes.assessment.id;
+      createdId = createdRes.assessment.id;
       if (roleMode === 'teacher') {
         await assessmentClient.workflow(createdId, rev, 'pending_review', 'رفع مسودة المعلم للمراجعة', csrf);
         setFeedback(`✅ تم حفظ "${composeTitle.trim()}" في الخادم وإرساله للمراجعة.`);
@@ -607,6 +661,20 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       setComposeModalOpen(false);
       setReloadTick((t) => t + 1);
     } catch (err) {
+      if (createdId) {
+        let rolledBack = false;
+        if (roleMode === 'teacher' && activeCsrf) {
+          try {
+            await assessmentClient.deleteAssessment(createdId, activeCsrf);
+            rolledBack = true;
+          } catch {
+            rolledBack = false;
+          }
+        }
+        if (!rolledBack) {
+          setReloadTick((t) => t + 1);
+        }
+      }
       setComposeError(err instanceof Error ? err.message : 'تعذر إنشاء الاختبار في الخادم.');
     } finally {
       setSavingCompose(false);
@@ -700,81 +768,101 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     }
 
     const isMock = roleMode !== 'teacher';
-    const sectionId = isMock && typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
-    const createdAssessment = await assessmentClient.create(
-      {
-        code: `AI-${Date.now().toString(36).toUpperCase()}`,
-        ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
-        ownerUserId: roleMode === 'teacher' ? (user?.id || '') : '',
-        ownerSchoolId: roleMode === 'teacher' ? '' : (schoolId || ''),
-        assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
-        isVisible: roleMode !== 'teacher',
-        version: {
-          version: 1,
-          accessType: 'private',
-          title,
-          description: '',
-          pathId: matchedPath.id,
-          subjectId: isMock ? '' : matchedSubject.id,
-          kind: isMock ? 'mock' : 'normal',
-          normalMode: isMock ? '' : 'exam',
-          showExplanations: true,
-          showAnswers: true,
-          showResultsReport: true,
-          returnToSourceOnFinish: true,
-          maxAttempts: 2,
-          passingScore: 60,
-          timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
-          randomizeQuestions: true,
-          randomizeOptions: false,
-          showProgressBar: true,
-          requireAnswerBeforeNext: false,
-          allowQuestionReview: true,
-          optionLayout: 'auto',
-          mockCategory: isMock ? (targetPath === 'tahsili' ? 'tahsili' : targetPath === 'qudrat' ? 'qudrat' : 'specialized') : '',
-          mockTargetScore: isMock ? 80 : null,
-          mockStrictSectionLock: isMock ? false : null,
-          mockPresentationMode: isMock ? 'flexible' : '',
-          presentation: {},
-          revisionNote: 'اختبار ذكاء اصطناعي محفوظ في الخادم',
+    const sectionId = isMock ? createUuid() : '';
+    let createdAssessmentId = '';
+    try {
+      const createdAssessment = await assessmentClient.create(
+        {
+          code: `AI-${Date.now().toString(36).toUpperCase()}`,
+          ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
+          ownerUserId: roleMode === 'teacher' ? (user?.id || '') : '',
+          ownerSchoolId: roleMode === 'teacher' ? '' : (schoolId || ''),
+          assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
+          isVisible: roleMode !== 'teacher',
+          version: {
+            version: 1,
+            accessType: 'private',
+            title,
+            description: '',
+            pathId: matchedPath.id,
+            subjectId: isMock ? '' : matchedSubject.id,
+            kind: isMock ? 'mock' : 'normal',
+            normalMode: isMock ? '' : 'exam',
+            showExplanations: true,
+            showAnswers: true,
+            showResultsReport: true,
+            returnToSourceOnFinish: true,
+            maxAttempts: 2,
+            passingScore: 60,
+            timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
+            randomizeQuestions: true,
+            randomizeOptions: false,
+            showProgressBar: true,
+            requireAnswerBeforeNext: false,
+            allowQuestionReview: true,
+            optionLayout: 'auto',
+            mockCategory: isMock ? (targetPath === 'tahsili' ? 'tahsili' : targetPath === 'qudrat' ? 'qudrat' : 'specialized') : '',
+            mockTargetScore: isMock ? 80 : null,
+            mockStrictSectionLock: isMock ? false : null,
+            mockPresentationMode: isMock ? 'flexible' : '',
+            presentation: {},
+            revisionNote: 'اختبار ذكاء اصطناعي محفوظ في الخادم',
+          },
+          sections: isMock
+            ? [
+                {
+                  id: sectionId,
+                  title,
+                  subjectId: matchedSubject.id,
+                  sortOrder: 0,
+                  timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
+                  domain: 'general',
+                  strictLock: false,
+                },
+              ]
+            : [],
+          questions: createdQuestions.map((q, idx) => ({
+            questionId: q.questionId,
+            questionVersion: q.questionVersion,
+            sectionId: isMock ? sectionId : '',
+            sortOrder: idx,
+            points: 1,
+          })),
         },
-        sections: isMock
-          ? [
-              {
-                id: sectionId,
-                title,
-                subjectId: matchedSubject.id,
-                sortOrder: 0,
-                timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
-                domain: 'general',
-                strictLock: false,
-              },
-            ]
-          : [],
-        questions: createdQuestions.map((q, idx) => ({
-          questionId: q.questionId,
-          questionVersion: q.questionVersion,
-          sectionId: isMock ? sectionId : '',
-          sortOrder: idx,
-          points: 1,
-        })),
-      },
-      csrf,
-    );
+        csrf,
+      );
 
-    let rev = createdAssessment.assessment.revision || 1;
-    if (roleMode === 'teacher') {
-      await assessmentClient.workflow(createdAssessment.assessment.id, rev, 'pending_review', 'رفع للمراجعة', csrf);
-      setFeedback(`✅ تم حفظ "${title}" في الخادم وإرساله للمراجعة.`);
-    } else {
-      const pendingRes = await assessmentClient.workflow(createdAssessment.assessment.id, rev, 'pending_review', 'رفع للاعتماد', csrf);
-      rev = pendingRes.assessment.revision || rev + 1;
-      const approvedRes = await assessmentClient.workflow(createdAssessment.assessment.id, rev, 'approved', 'اعتماد الاختبار', csrf);
-      rev = approvedRes.assessment.revision || rev + 1;
-      await assessmentClient.publication(createdAssessment.assessment.id, rev, true, csrf);
-      setFeedback(`✅ تم توليد وحفظ واعتماد "${title}" في الخادم بنجاح.`);
+      createdAssessmentId = createdAssessment.assessment.id;
+      let rev = createdAssessment.assessment.revision || 1;
+      if (roleMode === 'teacher') {
+        await assessmentClient.workflow(createdAssessmentId, rev, 'pending_review', 'رفع للمراجعة', csrf);
+        setFeedback(`✅ تم حفظ "${title}" في الخادم وإرساله للمراجعة.`);
+      } else {
+        const pendingRes = await assessmentClient.workflow(createdAssessmentId, rev, 'pending_review', 'رفع للاعتماد', csrf);
+        rev = pendingRes.assessment.revision || rev + 1;
+        const approvedRes = await assessmentClient.workflow(createdAssessmentId, rev, 'approved', 'اعتماد الاختبار', csrf);
+        rev = approvedRes.assessment.revision || rev + 1;
+        await assessmentClient.publication(createdAssessmentId, rev, true, csrf);
+        setFeedback(`✅ تم توليد وحفظ واعتماد "${title}" في الخادم بنجاح.`);
+      }
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      if (createdAssessmentId) {
+        let rolledBack = false;
+        if (roleMode === 'teacher') {
+          try {
+            await assessmentClient.deleteAssessment(createdAssessmentId, csrf);
+            rolledBack = true;
+          } catch {
+            rolledBack = false;
+          }
+        }
+        if (!rolledBack) {
+          setReloadTick((t) => t + 1);
+        }
+      }
+      throw err;
     }
-    setReloadTick((t) => t + 1);
   };
 
   const handleRemindAbsent = async (_quiz: AssessmentItem) => {
@@ -813,7 +901,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           userIds: selectedStudentIds,
           supervisorMessage: message,
           opensAt: new Date().toISOString(),
-          closesAt: dueDate ? new Date(dueDate).toISOString() : null,
+          closesAt: parseEndOfDayISO(dueDate),
           maxAttemptsOverride: maxAttempts,
         }),
       });

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -230,12 +231,17 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request"})
 		return false
 	}
+	var trailing json.RawMessage
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+		return false
+	}
 	return true
 }
 
 func writeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, questionapp.ErrInvalidInput):
+	case errors.Is(err, questionapp.ErrInvalidInput), errors.Is(err, question.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question request"})
 	case errors.Is(err, questionapp.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Forbidden"})

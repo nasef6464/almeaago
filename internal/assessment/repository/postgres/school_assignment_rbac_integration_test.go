@@ -36,9 +36,19 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	for _, table := range []string{
 		"schools",
 		"school_memberships",
+		"school_membership_permissions",
+		"school_contracts",
+		"school_contract_modules",
 		"school_supervisor_scopes",
 		"teaching_assignments",
 		"assessments",
+		"assessment_versions",
+		"assessment_sections",
+		"assessment_version_questions",
+		"paths",
+		"subjects",
+		"questions",
+		"question_versions",
 		"classes",
 		"class_memberships",
 		"user_roles",
@@ -59,8 +69,16 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	const directorUser = "20000000-0000-4000-8000-000000000012"
 	const teacherUser = "20000000-0000-4000-8000-000000000013"
 	const foreignSupervisor = "20000000-0000-4000-8000-000000000014"
+	const directorNoPerm = "20000000-0000-4000-8000-000000000015"
+	const directorNoContract = "20000000-0000-4000-8000-000000000016"
+	const foreignTeacher = "20000000-0000-4000-8000-000000000017"
 	const classA = "20000000-0000-4000-8000-000000000021"
 	const schoolAssessment = "20000000-0000-4000-8000-000000000031"
+	const schoolAssessmentWithTeacher = "20000000-0000-4000-8000-000000000032"
+	const dirMembershipA = "20000000-0000-4000-8000-000000000041"
+	const dirMembershipNoPerm = "20000000-0000-4000-8000-000000000042"
+	const dirMembershipNoContract = "20000000-0000-4000-8000-000000000043"
+	const contractA = "20000000-0000-4000-8000-000000000051"
 
 	for _, stmt := range []struct {
 		sql  string
@@ -79,9 +97,27 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 			[]any{classA, schoolA},
 		},
 		{
-			`INSERT INTO school_memberships(school_id, user_id, role, status) VALUES
-			  ($1::uuid, $2::uuid, 'school_admin', 'active')`,
-			[]any{schoolA, directorUser},
+			`INSERT INTO school_memberships(id, school_id, user_id, role, status) VALUES
+			  ($1::uuid, $2::uuid, $3::uuid, 'school_admin', 'active'),
+			  ($4::uuid, $2::uuid, $5::uuid, 'school_admin', 'active'),
+			  ($6::uuid, $7::uuid, $8::uuid, 'school_admin', 'active')`,
+			[]any{dirMembershipA, schoolA, directorUser, dirMembershipNoPerm, directorNoPerm, dirMembershipNoContract, schoolB, directorNoContract},
+		},
+		{
+			`INSERT INTO school_membership_permissions(membership_id, permission) VALUES
+			  ($1::uuid, 'SCHOOL_ASSESSMENTS_MANAGE'),
+			  ($2::uuid, 'SCHOOL_ASSESSMENTS_MANAGE')`,
+			[]any{dirMembershipA, dirMembershipNoContract},
+		},
+		{
+			`INSERT INTO school_contracts(id, school_id, status) VALUES
+			  ($1::uuid, $2::uuid, 'active')`,
+			[]any{contractA, schoolA},
+		},
+		{
+			`INSERT INTO school_contract_modules(contract_id, module_code, enabled) VALUES
+			  ($1::uuid, 'SCHOOL_ASSESSMENTS', true)`,
+			[]any{contractA},
 		},
 		{
 			`INSERT INTO school_supervisor_scopes(school_id, supervisor_user_id, scope_type, status) VALUES
@@ -96,9 +132,10 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 			[]any{schoolA, teacherUser, classA},
 		},
 		{
-			`INSERT INTO assessments(id, assessment_code, owner_type, owner_school_id, created_by, workflow_status, current_version, published_version, is_published, is_visible) VALUES
-			  ($1::uuid, 'SCH-ASM-1', 'school', $2::uuid, $3::uuid, 'approved', 1, 1, true, true)`,
-			[]any{schoolAssessment, schoolA, directorUser},
+			`INSERT INTO assessments(id, assessment_code, owner_type, owner_school_id, created_by, assigned_teacher_id, workflow_status, current_version, published_version, is_published, is_visible) VALUES
+			  ($1::uuid, 'SCH-ASM-1', 'school', $2::uuid, $3::uuid, NULL, 'approved', 1, 1, true, true),
+			  ($4::uuid, 'SCH-ASM-LEAK', 'school', $2::uuid, $3::uuid, $5::uuid, 'approved', 1, 1, true, true)`,
+			[]any{schoolAssessment, schoolA, directorUser, schoolAssessmentWithTeacher, foreignTeacher},
 		},
 	} {
 		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
@@ -117,6 +154,8 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	}{
 		{"supervisor scope active school", supervisorUser, schoolA, true},
 		{"director membership active school", directorUser, schoolA, true},
+		{"director missing SCHOOL_ASSESSMENTS_MANAGE denied", directorNoPerm, schoolA, false},
+		{"director missing SCHOOL_ASSESSMENTS contract denied", directorNoContract, schoolB, false},
 		{"supervisor archived school denied", supervisorUser, archivedSchool, false},
 		{"supervisor cross-school denied", supervisorUser, schoolB, false},
 		{"teacher denied", teacherUser, schoolA, false},
@@ -168,5 +207,114 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	})
 	if err != nil || dirCreated.ID == "" {
 		t.Fatalf("school director failed to assign school assessment: %+v err=%v", dirCreated, err)
+	}
+
+	// 6. Challenge 3: school_admin without SCHOOL_ASSESSMENTS_MANAGE cannot assign school-owned assessment.
+	if _, err := repo.CreateAssignment(ctx, directorNoPerm, []identity.Role{identity.RoleSchoolAdmin}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("director without SCHOOL_ASSESSMENTS_MANAGE assigned schoolA assessment: err=%v want ErrConflict", err)
+	}
+
+	// 7. Challenge 1: foreignTeacher cannot list or assign schoolA's assessment even if assigned_teacher_id is populated.
+	if _, err := repo.CreateAssignment(ctx, foreignTeacher, []identity.Role{identity.RoleTeacher}, schoolAssessmentWithTeacher, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("foreignTeacher assigned schoolA assessment via assigned_teacher_id: err=%v want ErrConflict", err)
+	}
+	listed, err := repo.List(ctx, assessment.ListQuery{TeacherScopeUserID: foreignTeacher, Limit: 20, Page: 1})
+	if err != nil {
+		t.Fatalf("teacher List error: %v", err)
+	}
+	for _, item := range listed.Items {
+		if item.ID == schoolAssessmentWithTeacher {
+			t.Fatalf("teacher List leaked schoolA assessment %s via assigned_teacher_id", schoolAssessmentWithTeacher)
+		}
+	}
+
+	// 8. Challenge 2: validateRefs blocks cross-school / foreign-teacher / unapproved-platform question embedding.
+	const path1 = "20000000-0000-4000-8000-000000000061"
+	const subj1 = "20000000-0000-4000-8000-000000000062"
+	const qPlatformApproved = "20000000-0000-4000-8000-000000000071"
+	const qPlatformDraft = "20000000-0000-4000-8000-000000000072"
+	const qSchoolA = "20000000-0000-4000-8000-000000000073"
+	const qSchoolB = "20000000-0000-4000-8000-000000000074"
+	const qTeacherA = "20000000-0000-4000-8000-000000000075"
+	const qTeacherB = "20000000-0000-4000-8000-000000000076"
+
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO paths(id, code, name, status) VALUES ($1::uuid, 'P1', 'مسار', 'active')`, []any{path1}},
+		{`INSERT INTO subjects(id, path_id, code, name, status) VALUES ($1::uuid, $2::uuid, 'S1', 'مادة', 'active')`, []any{subj1, path1}},
+		{
+			`INSERT INTO questions(id, question_code, current_version, workflow_status, owner_type, owner_id, path_id, subject_id) VALUES
+			  ($1::uuid, 'Q-PLAT-OK', 1, 'approved', 'platform', NULL, $7::uuid, $8::uuid),
+			  ($2::uuid, 'Q-PLAT-DR', 1, 'draft', 'platform', NULL, $7::uuid, $8::uuid),
+			  ($3::uuid, 'Q-SCH-A', 1, 'approved', 'school', $9::uuid, $7::uuid, $8::uuid),
+			  ($4::uuid, 'Q-SCH-B', 1, 'approved', 'school', $10::uuid, $7::uuid, $8::uuid),
+			  ($5::uuid, 'Q-TCH-A', 1, 'draft', 'teacher', $11::uuid, $7::uuid, $8::uuid),
+			  ($6::uuid, 'Q-TCH-B', 1, 'approved', 'teacher', $12::uuid, $7::uuid, $8::uuid)`,
+			[]any{qPlatformApproved, qPlatformDraft, qSchoolA, qSchoolB, qTeacherA, qTeacherB, path1, subj1, schoolA, schoolB, teacherUser, foreignTeacher},
+		},
+		{
+			`INSERT INTO question_versions(question_id, version, question_type, text_content, correct_option_index) VALUES
+			  ($1::uuid, 1, 'mcq', 'plat ok', 0),
+			  ($2::uuid, 1, 'mcq', 'plat draft', 0),
+			  ($3::uuid, 1, 'mcq', 'sch A', 0),
+			  ($4::uuid, 1, 'mcq', 'sch B', 0),
+			  ($5::uuid, 1, 'mcq', 'tch A', 0),
+			  ($6::uuid, 1, 'mcq', 'tch B', 0)`,
+			[]any{qPlatformApproved, qPlatformDraft, qSchoolA, qSchoolB, qTeacherA, qTeacherB},
+		},
+	} {
+		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	makeWrite := func(code string, ownerType assessment.OwnerType, ownerUser, ownerSchool, qID string) assessment.Write {
+		return assessment.Write{
+			Code:          code,
+			OwnerType:     ownerType,
+			OwnerUserID:   ownerUser,
+			OwnerSchoolID: ownerSchool,
+			Version: assessment.Version{
+				Title:        code,
+				PathID:       path1,
+				SubjectID:    subj1,
+				Kind:         assessment.KindNormal,
+				AccessType:   assessment.AccessPrivate,
+				NormalMode:   assessment.ModeExam,
+				MaxAttempts:  1,
+				PassingScore: 50,
+				OptionLayout: "auto",
+				Presentation: []byte(`{}`),
+			},
+			Questions: []assessment.QuestionPlacement{{QuestionID: qID, QuestionVersion: 1, SortOrder: 0, Points: 1}},
+		}
+	}
+
+	if _, err := repo.Create(ctx, directorUser, makeWrite("SCH-OK-PLAT", assessment.OwnerSchool, "", schoolA, qPlatformApproved)); err != nil {
+		t.Fatalf("school should embed approved platform question: %v", err)
+	}
+	if _, err := repo.Create(ctx, directorUser, makeWrite("SCH-OK-OWN", assessment.OwnerSchool, "", schoolA, qSchoolA)); err != nil {
+		t.Fatalf("school should embed own school question: %v", err)
+	}
+	for _, badQ := range []string{qPlatformDraft, qSchoolB, qTeacherA, qTeacherB} {
+		if _, err := repo.Create(ctx, directorUser, makeWrite("SCH-BAD-"+badQ[:8], assessment.OwnerSchool, "", schoolA, badQ)); !errors.Is(err, assessment.ErrConflict) {
+			t.Fatalf("school should NOT embed %s: err=%v want ErrConflict", badQ, err)
+		}
+	}
+	if _, err := repo.Create(ctx, teacherUser, makeWrite("TCH-OK-OWN", assessment.OwnerTeacher, teacherUser, "", qTeacherA)); err != nil {
+		t.Fatalf("teacher should embed own question: %v", err)
+	}
+	for _, badQ := range []string{qPlatformDraft, qSchoolA, qTeacherB} {
+		if _, err := repo.Create(ctx, teacherUser, makeWrite("TCH-BAD-"+badQ[:8], assessment.OwnerTeacher, teacherUser, "", badQ)); !errors.Is(err, assessment.ErrConflict) {
+			t.Fatalf("teacher should NOT embed %s: err=%v want ErrConflict", badQ, err)
+		}
 	}
 }

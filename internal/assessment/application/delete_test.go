@@ -38,34 +38,36 @@ func (r *deleteAssessmentRepoStub) DeleteAssessment(_ context.Context, _, id str
 }
 
 func TestAssessmentDeleteAndBulkDelete(t *testing.T) {
+	const id1 = "00000000-0000-4000-8000-000000000001"
+	const id2 = "00000000-0000-4000-8000-000000000002"
 	repo := &deleteAssessmentRepoStub{
 		items: map[string]assessment.Assessment{
-			"a1": {ID: "a1", Version: assessment.Version{PathID: "p1", SubjectID: "s1"}},
-			"a2": {ID: "a2", Version: assessment.Version{PathID: "p1", SubjectID: "s1"}},
+			id1: {ID: id1, Version: assessment.Version{PathID: "p1", SubjectID: "s1"}},
+			id2: {ID: id2, Version: assessment.Version{PathID: "p1", SubjectID: "s1"}},
 		},
-		failID: "a2",
+		failID: id2,
 	}
 	svc := NewService(repo)
 	teacher := identity.User{ID: "t1", Roles: []identity.Role{identity.RoleTeacher}}
 	admin := identity.User{ID: "a1", Roles: []identity.Role{identity.RoleAdmin}}
 
-	if err := svc.DeleteAssessment(context.Background(), teacher, "a1"); !errors.Is(err, ErrForbidden) {
+	if err := svc.DeleteAssessment(context.Background(), teacher, id1); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected forbidden without permission, got %v", err)
 	}
 
 	repo.trainerAllow = true
-	if err := svc.DeleteAssessment(context.Background(), teacher, "a1"); err != nil {
+	if err := svc.DeleteAssessment(context.Background(), teacher, id1); err != nil {
 		t.Fatalf("expected teacher delete to succeed, got %v", err)
 	}
 
-	res, err := svc.BulkDeleteAssessments(context.Background(), admin, []string{"a1", "a2"})
+	res, err := svc.BulkDeleteAssessments(context.Background(), admin, []string{id1, id2})
 	if err != nil {
 		t.Fatalf("bulk delete error: %v", err)
 	}
-	if len(res.DeletedIDs) != 1 || res.DeletedIDs[0] != "a1" {
+	if len(res.DeletedIDs) != 1 || res.DeletedIDs[0] != id1 {
 		t.Fatalf("unexpected deletedIds: %+v", res.DeletedIDs)
 	}
-	if len(res.Blocked) != 1 || res.Blocked[0].ID != "a2" {
+	if len(res.Blocked) != 1 || res.Blocked[0].ID != id2 {
 		t.Fatalf("unexpected blocked: %+v", res.Blocked)
 	}
 }

@@ -245,6 +245,7 @@ export function SchoolDirectorDashboardPage(){
 
   const [smartSessions, setSmartSessions] = useState<ClassroomSession[]>([]);
   const [reportingOverview, setReportingOverview] = useState<ReportingOverview | null>(null);
+  const [classOverviews, setClassOverviews] = useState<Record<string, ReportingOverview>>({});
   const [interventions, setInterventions] = useState<SchoolIntervention[]>([]);
   const [interventionsLoading, setInterventionsLoading] = useState(false);
   const [interventionsError, setInterventionsError] = useState('');
@@ -258,6 +259,7 @@ export function SchoolDirectorDashboardPage(){
   const assessmentReadEpoch=useRef(0);
   const smartReadEpoch=useRef(0);
   const overviewReportReadEpoch=useRef(0);
+  const classOverviewReadEpoch=useRef(0);
   const interventionsReadEpoch=useRef(0);
 
   const selectedSchool=useMemo(()=>schools.find(x=>x.schoolId===schoolId), [schoolId,schools]);
@@ -348,6 +350,35 @@ export function SchoolDirectorDashboardPage(){
 
   useEffect(()=>{
     const controller=new AbortController();
+    const epoch=++classOverviewReadEpoch.current;
+    const visit=schoolVisitEpoch.current;
+    const requestedSchool=selectedSchool?.schoolId;
+    setClassOverviews({});
+    if(section!=='overview'||!requestedSchool||!selectedSchool?.permissions.includes('SCHOOL_REPORTS_AGGREGATE_VIEW')||classes.length===0){
+      return ()=>controller.abort();
+    }
+    Promise.all(
+      classes.map(async cls=>{
+        try{
+          const res=await reportingClient.overview({schoolId:requestedSchool,classId:cls.id},controller.signal);
+          return [cls.id,res] as const;
+        }catch{
+          return null;
+        }
+      }),
+    ).then(entries=>{
+      if(controller.signal.aborted||epoch!==classOverviewReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      const next:Record<string,ReportingOverview>={};
+      for(const entry of entries){
+        if(entry)next[entry[0]]=entry[1];
+      }
+      setClassOverviews(next);
+    });
+    return ()=>controller.abort();
+  },[selectedSchool?.schoolId,selectedSchool?.permissions,section,classes]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
     const epoch=++interventionsReadEpoch.current;
     const visit=schoolVisitEpoch.current;
     const requestedSchool=selectedSchool?.schoolId;
@@ -384,7 +415,7 @@ export function SchoolDirectorDashboardPage(){
     setShowImportModal(false);
     setSchools([]);setClasses([]);setStudents([]);setStudentTotal(0);
     setTeachers([]);setAssignments([]);setOverview(null);setAssessmentWorkspace(null);
-    setSmartSessions([]);setReportingOverview(null);setInterventions([]);
+    setSmartSessions([]);setReportingOverview(null);setClassOverviews({});setInterventions([]);
     setOverviewLoading(false);setAssessmentLoading(false);setInterventionsLoading(false);setInterventionsError('');
     setSelectedAssessment(null);setShowAssessmentCreator(false);
     setShowAdd(false);setEditing({studentId:'',name:'',phone:''});
@@ -581,6 +612,7 @@ export function SchoolDirectorDashboardPage(){
     setAssessmentError('');
     setSmartSessions([]);
     setReportingOverview(null);
+    setClassOverviews({});
     setInterventions([]);
     setInterventionsLoading(false);
     setInterventionsError('');
@@ -779,19 +811,25 @@ export function SchoolDirectorDashboardPage(){
                   </td>
                 </tr>
               ) : classes.map((cls) => {
-                const classStudentsCount = students.filter(s => s.classId === cls.id).length;
+                const classOverview = classOverviews[cls.id];
+                const canCountStudentsLocally = !search.trim() && studentTotal <= students.length;
+                const classStudentsCount = classOverview
+                  ? classOverview.scope.studentCount
+                  : canCountStudentsLocally
+                    ? students.filter(s => s.classId === cls.id).length
+                    : null;
                 const canSmart = has('SCHOOL_SMART_CLASSROOM_VIEW') && selectedSchool.modules.includes('SMART_CLASSROOM');
                 const completedCount = canSmart
                   ? smartSessions.filter(s => s.classId === cls.id && s.status === 'ended').length
                   : null;
                 const hasAggregate = has('SCHOOL_REPORTS_AGGREGATE_VIEW');
-                const hasAttempts = Boolean(reportingOverview && reportingOverview.assessment.attemptCount > 0);
-                const mastery = hasAggregate && hasAttempts ? Math.round(reportingOverview!.assessment.averageScore) : null;
+                const hasAttempts = Boolean(classOverview && classOverview.assessment.attemptCount > 0);
+                const mastery = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
                 return (
                   <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="p-3 font-bold text-slate-900">{cls.name}</td>
                     <td className="p-3 text-slate-600">{cls.code || '—'}</td>
-                    <td className="p-3 font-bold text-indigo-700">{has('SCHOOL_STUDENTS_VIEW') ? `${classStudentsCount} طلاب` : 'غير متاح'}</td>
+                    <td className="p-3 font-bold text-indigo-700">{has('SCHOOL_STUDENTS_VIEW') && classStudentsCount !== null ? `${classStudentsCount} طلاب` : 'غير متاح'}</td>
                     <td className="p-3 text-slate-700">{completedCount !== null ? `${completedCount} حصة` : 'غير متاح'}</td>
                     <td className="p-3">
                       {mastery !== null ? (

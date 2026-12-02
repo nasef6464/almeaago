@@ -55,13 +55,17 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	const goodQuestion = "00000000-0000-0000-0000-000000001301"
 	const draftQuestion = "00000000-0000-0000-0000-000000001302"
 	const wrongQuestion = "00000000-0000-0000-0000-000000001303"
+	const ownSchoolQuestion = "00000000-0000-0000-0000-000000001304"
+	const foreignSchoolQuestion = "00000000-0000-0000-0000-000000001305"
+	const foreignTeacherQuestion = "00000000-0000-0000-0000-000000001306"
+	const foreignTeacher = "00000000-0000-0000-0000-000000001009"
 	const key = "00000000-0000-0000-0000-000000001401"
 
 	fixtures := []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO users(id,email,name,password_hash) VALUES ($1,'assessment-director@ci.invalid','مدير اختبارات','test-only')`, []any{director}},
+		{`INSERT INTO users(id,email,name,password_hash) VALUES ($1,'assessment-director@ci.invalid','مدير اختبارات','test-only'),($2,'foreign-teacher@ci.invalid','معلم خارجي','test-only')`, []any{director, foreignTeacher}},
 		{`INSERT INTO schools(id,code,name) VALUES ($1,'ASSESS-A','مدرسة أ'),($2,'ASSESS-B','مدرسة ب')`, []any{school, otherSchool}},
 		{`INSERT INTO classes(id,school_id,code,name,status) VALUES ($1,$2,'ASSESS-A1','فصل أ','active'),($3,$4,'ASSESS-B1','فصل ب','active'),($5,$2,'ASSESS-A2','فصل آخر','active'),($6,$2,'ASSESS-A3','فصل غير نشط','archived')`, []any{classA, school, classB, otherSchool, classC, inactiveClass}},
 		{`INSERT INTO paths(id,code,name) VALUES ($1,'ASSESS-P1','قدرات'),($2,'ASSESS-P2','تحصيلي')`, []any{path, otherPath}},
@@ -70,10 +74,10 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 		{`INSERT INTO school_membership_permissions(membership_id,permission) SELECT id,'SCHOOL_ASSESSMENTS_MANAGE' FROM school_memberships WHERE school_id=$1 AND user_id=$2 AND role='school_admin'`, []any{school, director}},
 		{`INSERT INTO school_contracts(school_id,status) VALUES ($1,'active')`, []any{school}},
 		{`INSERT INTO school_contract_modules(contract_id,module_code,enabled) SELECT id,'SCHOOL_ASSESSMENTS',true FROM school_contracts WHERE school_id=$1`, []any{school}},
-		{`INSERT INTO questions(id,question_code,current_version,workflow_status,path_id,subject_id) VALUES
-		 ($1,'ASSESS-Q1',1,'approved',$4,$5),($2,'ASSESS-Q2',1,'draft',$4,$5),($3,'ASSESS-Q3',1,'approved',$6,$7)`, []any{goodQuestion, draftQuestion, wrongQuestion, path, subject, otherPath, otherSubject}},
+		{`INSERT INTO questions(id,question_code,current_version,workflow_status,owner_type,owner_id,path_id,subject_id) VALUES
+		 ($1,'ASSESS-Q1',1,'approved','platform',NULL,$7,$8),($2,'ASSESS-Q2',1,'draft','platform',NULL,$7,$8),($3,'ASSESS-Q3',1,'approved','platform',NULL,$9,$10),($4,'ASSESS-Q4-OWN',1,'approved','school',$11,$7,$8),($5,'ASSESS-Q5-OTHER-SCH',1,'approved','school',$12,$7,$8),($6,'ASSESS-Q6-TCH',1,'approved','teacher',$13,$7,$8)`, []any{goodQuestion, draftQuestion, wrongQuestion, ownSchoolQuestion, foreignSchoolQuestion, foreignTeacherQuestion, path, subject, otherPath, otherSubject, school, otherSchool, foreignTeacher}},
 		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
-		 ($1,1,'mcq','سؤال معتمد',0),($2,1,'mcq','سؤال غير معتمد',0),($3,1,'mcq','سؤال من مسار آخر',0)`, []any{goodQuestion, draftQuestion, wrongQuestion}},
+		 ($1,1,'mcq','سؤال معتمد',0),($2,1,'mcq','سؤال غير معتمد',0),($3,1,'mcq','سؤال من مسار آخر',0),($4,1,'mcq','سؤال مدرستنا',0),($5,1,'mcq','سؤال مدرسة أجنبية',0),($6,1,'mcq','سؤال معلم خاص',0)`, []any{goodQuestion, draftQuestion, wrongQuestion, ownSchoolQuestion, foreignSchoolQuestion, foreignTeacherQuestion}},
 	}
 	for _, fixture := range fixtures {
 		if _, err := tx.Exec(ctx, fixture.sql, fixture.args...); err != nil {
@@ -88,10 +92,15 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL DEFERRED`); err != nil {
 		t.Fatal(err)
 	}
-	// The picker must not leak drafts, other paths, or another school's bank.
+	// The picker must not leak drafts, other paths, foreign schools, or private teacher banks.
 	page, err := listDirectorAssessmentQuestions(ctx, tx, director, school, path, subject, "", 1, 10)
-	if err != nil || len(page.Items) != 1 || page.Items[0].ID != goodQuestion || page.HasMore {
-		t.Fatalf("incorrect approved picker scope: %+v err=%v", page, err)
+	if err != nil || len(page.Items) != 2 || page.HasMore {
+		t.Fatalf("incorrect approved picker scope (expected platform + own school): %+v err=%v", page, err)
+	}
+	for _, item := range page.Items {
+		if item.ID == foreignSchoolQuestion || item.ID == foreignTeacherQuestion || item.ID == draftQuestion {
+			t.Fatalf("picker leaked unauthorized question %s", item.ID)
+		}
 	}
 	deniedPage, err := listDirectorAssessmentQuestions(ctx, tx, director, otherSchool, path, subject, "", 1, 10)
 	if err != nil || len(deniedPage.Items) != 0 {
@@ -101,7 +110,7 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	if err != nil || len(filtered.Items) != 0 {
 		t.Fatalf("picker search filter bypassed: %+v err=%v", filtered, err)
 	}
-	secondPage, err := listDirectorAssessmentQuestions(ctx, tx, director, school, path, subject, "", 2, 1)
+	secondPage, err := listDirectorAssessmentQuestions(ctx, tx, director, school, path, subject, "", 2, 2)
 	if err != nil || len(secondPage.Items) != 0 {
 		t.Fatalf("picker pagination leaked earlier page: %+v err=%v", secondPage, err)
 	}
@@ -183,6 +192,28 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 			w.RequestKey = "00000000-0000-0000-0000-000000001405"
 			return w
 		}(), school: otherSchool},
+		{name: "foreign school private question", write: func() org.DirectorAssessmentCreate {
+			w := valid
+			w.QuestionIDs = []string{foreignSchoolQuestion}
+			w.RequestKey = "00000000-0000-0000-0000-000000001415"
+			return w
+		}(), school: school},
+		{name: "foreign teacher private question", write: func() org.DirectorAssessmentCreate {
+			w := valid
+			w.QuestionIDs = []string{foreignTeacherQuestion}
+			w.RequestKey = "00000000-0000-0000-0000-000000001416"
+			return w
+		}(), school: school},
+		{name: "mock foreign school private question", write: func() org.DirectorAssessmentCreate {
+			w := valid
+			w.AssessmentKind = "mock"
+			w.MockCategory = "qudrat"
+			w.SubjectID = ""
+			w.QuestionIDs = nil
+			w.Sections = []org.DirectorAssessmentSectionInput{{Title: "قسم", SubjectID: subject, QuestionIDs: []string{foreignSchoolQuestion}}}
+			w.RequestKey = "00000000-0000-0000-0000-000000001417"
+			return w
+		}(), school: school},
 	}
 	for _, tc := range badCases {
 		_, err := createDirectorAssessmentTx(ctx, tx, probe, director, tc.school, tc.write)
@@ -195,6 +226,7 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	schoolMode.RequestKey = "00000000-0000-0000-0000-000000001406"
 	schoolMode.TargetScope = "school"
 	schoolMode.ClassID = ""
+	schoolMode.QuestionIDs = []string{goodQuestion, ownSchoolQuestion}
 	schoolCreated, err := createDirectorAssessmentTx(ctx, tx, probe, director, school, schoolMode)
 	if err != nil {
 		t.Fatal(err)

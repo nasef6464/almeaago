@@ -15,7 +15,7 @@ func TestEmbeddedAIOptionsMaterializeLabelOnlyChoices(t *testing.T) {
 	repo := &repoStub{}
 	v := baseVersion()
 	v.TextContent = ""
-	v.ImageAssetID = "image-1"
+	v.ImageAssetID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 	v.OptionsEmbeddedInImage = true
 	v.Explanation = "شرح"
 	v.Options = nil
@@ -36,7 +36,7 @@ func TestEmbeddedAIOptionsMaterializeLabelOnlyChoices(t *testing.T) {
 
 func TestEmbeddedAIOptionsRejectInvalidCorrectIndex(t *testing.T) {
 	v := baseVersion()
-	v.ImageAssetID = "image-1"
+	v.ImageAssetID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 	v.OptionsEmbeddedInImage = true
 	v.Options = nil
 	v.AIContext = json.RawMessage(`{"optionTexts":["داخلي أ","داخلي ب"]}`)

@@ -56,6 +56,7 @@ func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQu
 		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
 		LEFT JOIN assets a ON a.id=qv.image_asset_id AND a.status='active'
 		WHERE q.workflow_status='approved' AND q.path_id=$3::uuid AND q.subject_id=$4::uuid
+		  AND (q.owner_type='platform' OR (q.owner_type='school' AND q.owner_id=$1::uuid))
 		  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
 		  AND ($5='' OR q.question_code ILIKE '%'||$5||'%' OR qv.text_content ILIKE '%'||$5||'%')
 		  AND EXISTS (
@@ -317,9 +318,10 @@ func createDirectorAssessmentTx(
 				JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
 				WHERE q.id=$1::uuid AND q.path_id=$2::uuid AND q.subject_id=$3::uuid
 				  AND q.workflow_status='approved'
+				  AND (q.owner_type='platform' OR (q.owner_type='school' AND q.owner_id=$4::uuid))
 				  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
 				FOR SHARE OF q,qv
-			`, questionID, input.PathID, input.SubjectID).Scan(&currentVersion)
+			`, questionID, input.PathID, input.SubjectID, schoolID).Scan(&currentVersion)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return empty, org.ErrNotFound
 			}
@@ -351,9 +353,10 @@ func createDirectorAssessmentTx(
 					JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
 					WHERE q.id=$1::uuid AND q.path_id=$2::uuid AND q.subject_id=$3::uuid
 					  AND q.workflow_status='approved'
+					  AND (q.owner_type='platform' OR (q.owner_type='school' AND q.owner_id=$4::uuid))
 					  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
 					FOR SHARE OF q,qv
-				`, questionID, input.PathID, sec.SubjectID).Scan(&currentVersion)
+				`, questionID, input.PathID, sec.SubjectID, schoolID).Scan(&currentVersion)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return empty, org.ErrNotFound
 				}

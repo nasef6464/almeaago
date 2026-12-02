@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   FileText,
   Upload,
@@ -53,6 +53,31 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
   const [extractedQuestions, setExtractedQuestions] = useState<GeneratedQuestion[]>([]);
   const [previewMode, setPreviewMode] = useState<Record<number, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const timersRef = useRef<number[]>([]);
+  const extractionAbortRef = useRef<AbortController | null>(null);
+
+  const cancelPendingExtraction = useCallback(() => {
+    for (const timer of timersRef.current) {
+      window.clearTimeout(timer);
+    }
+    timersRef.current = [];
+    extractionAbortRef.current?.abort();
+    extractionAbortRef.current = null;
+    setIsProcessing(false);
+  }, []);
+
+  useEffect(() => cancelPendingExtraction, [cancelPendingExtraction]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      cancelPendingExtraction();
+    }
+  }, [isOpen, cancelPendingExtraction]);
+
+  const handleClose = () => {
+    cancelPendingExtraction();
+    onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -86,15 +111,21 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
       return;
     }
 
+    cancelPendingExtraction();
+    const controller = new AbortController();
+    extractionAbortRef.current = controller;
+
     setError('');
     setIsProcessing(true);
     setProgressStep(1);
 
-    const stepTimer1 = setTimeout(() => setProgressStep(2), 2200);
-    const stepTimer2 = setTimeout(() => setProgressStep(3), 5500);
+    const stepTimer1 = window.setTimeout(() => setProgressStep(2), 2200);
+    const stepTimer2 = window.setTimeout(() => setProgressStep(3), 5500);
+    timersRef.current = [stepTimer1, stepTimer2];
 
     try {
       const csrf = await getCsrfToken();
+      if (controller.signal.aborted) return;
       const res = await aiClient.generateAssessment(
         {
           file: activeTab === 'upload' && selectedFile ? selectedFile : undefined,
@@ -111,10 +142,10 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
           schoolId,
         },
         csrf,
+        controller.signal,
       );
 
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
+      if (controller.signal.aborted) return;
 
       if (!res.questions || res.questions.length === 0) {
         throw new Error('لم يتمكن الذكاء الاصطناعي من استخراج أي أسئلة من هذا الملف.');
@@ -123,11 +154,17 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
       setExtractedQuestions(res.questions);
       setNotice(`تم استخراج ${res.questions.length} سؤال بنجاح مع صيغ KaTeX الرياضية!`);
     } catch (err) {
-      clearTimeout(stepTimer1);
-      clearTimeout(stepTimer2);
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : 'تعذر استخراج الأسئلة.');
     } finally {
-      setIsProcessing(false);
+      for (const timer of timersRef.current) {
+        window.clearTimeout(timer);
+      }
+      timersRef.current = [];
+      if (extractionAbortRef.current === controller) {
+        extractionAbortRef.current = null;
+        setIsProcessing(false);
+      }
     }
   };
 
@@ -219,7 +256,7 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-xl p-2 text-slate-400 hover:text-white transition-colors"
           >
             <X size={20} />

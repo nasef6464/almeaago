@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -135,6 +136,11 @@ func decode(w http.ResponseWriter, r *http.Request, d any) bool {
 	x := json.NewDecoder(r.Body)
 	x.DisallowUnknownFields()
 	if x.Decode(d) != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid request"})
+		return false
+	}
+	var trailing json.RawMessage
+	if err := x.Decode(&trailing); err != io.EOF {
 		writeJSON(w, 400, map[string]string{"message": "Invalid request"})
 		return false
 	}
@@ -280,7 +286,7 @@ func (h *Handler) visibility(w http.ResponseWriter, r *http.Request) {
 
 func writeError(w http.ResponseWriter, e error) {
 	switch {
-	case errors.Is(e, app.ErrInvalidInput):
+	case errors.Is(e, app.ErrInvalidInput), errors.Is(e, assessment.ErrInvalidInput):
 		writeJSON(w, 400, map[string]string{"message": "Invalid assessment request"})
 	case errors.Is(e, app.ErrForbidden), errors.Is(e, assessment.ErrPreparedQuizAccessDenied):
 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})

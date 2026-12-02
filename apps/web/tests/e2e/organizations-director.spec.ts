@@ -1139,11 +1139,28 @@ test('director overview class benchmark and interventions render live server dat
       { id: 'sess-1', schoolId: 'school-1', classId: 'class-1', day: '2026-11-28', period: 1, status: 'ended', publishedMode: 'single', updatedAt: '2026-11-28T10:00:00Z' },
     ],
   }));
-  await page.route('**/api/v1/reports/overview?*', route => json(route, {
-    scope: { kind: 'school', schoolId: 'school-1', studentCount: 1, sampledStudentCount: 1, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
-    assessment: { resultCount: 2, sampledResultCount: 2, resultsTruncated: false, attemptCount: 2, sampledAttemptCount: 2, attemptsTruncated: false, averageScore: 91.4, passed: 2, failed: 0, passRate: 100 },
-    weakestSkills: [],
-  }));
+  await page.route('**/api/v1/reports/overview?*', route => {
+    const classId = new URL(route.request().url()).searchParams.get('classId');
+    if (classId === 'class-1') {
+      return json(route, {
+        scope: { kind: 'class', schoolId: 'school-1', classId: 'class-1', studentCount: 14, sampledStudentCount: 14, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
+        assessment: { resultCount: 2, sampledResultCount: 2, resultsTruncated: false, attemptCount: 2, sampledAttemptCount: 2, attemptsTruncated: false, averageScore: 91.4, passed: 2, failed: 0, passRate: 100 },
+        weakestSkills: [],
+      });
+    }
+    if (classId === 'class-2') {
+      return json(route, {
+        scope: { kind: 'class', schoolId: 'school-1', classId: 'class-2', studentCount: 9, sampledStudentCount: 9, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
+        assessment: { resultCount: 1, sampledResultCount: 1, resultsTruncated: false, attemptCount: 1, sampledAttemptCount: 1, attemptsTruncated: false, averageScore: 67.2, passed: 1, failed: 0, passRate: 100 },
+        weakestSkills: [],
+      });
+    }
+    return json(route, {
+      scope: { kind: 'school', schoolId: 'school-1', studentCount: 23, sampledStudentCount: 23, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
+      assessment: { resultCount: 3, sampledResultCount: 3, resultsTruncated: false, attemptCount: 3, sampledAttemptCount: 3, attemptsTruncated: false, averageScore: 83.3, passed: 3, failed: 0, passRate: 100 },
+      weakestSkills: [],
+    });
+  });
   await page.route('**/api/v1/interventions/staff?*', route => json(route, {
     items: [
       {
@@ -1173,10 +1190,16 @@ test('director overview class benchmark and interventions render live server dat
 
   await page.goto('/school-director-dashboard');
   const overviewRegion = page.getByRole('region', { name: 'مؤشرات المدرسة' });
-  await expect(overviewRegion).toContainText('A1');
-  await expect(overviewRegion).toContainText('1 طلاب');
-  await expect(overviewRegion).toContainText('1 حصة');
-  await expect(overviewRegion).toContainText('91%');
+  const rowA1 = overviewRegion.getByRole('row', { name: /الأول أ/ });
+  const rowA2 = overviewRegion.getByRole('row', { name: /الأول ب/ });
+  await expect(rowA1).toContainText('A1');
+  await expect(rowA1).toContainText('14 طلاب');
+  await expect(rowA1).toContainText('1 حصة');
+  await expect(rowA1).toContainText('91%');
+  await expect(rowA2).toContainText('A2');
+  await expect(rowA2).toContainText('9 طلاب');
+  await expect(rowA2).toContainText('67%');
+  await expect(rowA2).not.toContainText('91%');
   await expect(overviewRegion).not.toContainText('المرحلة الثانوية');
   await expect(overviewRegion).not.toContainText('84%');
 

@@ -175,6 +175,9 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 	if err != nil {
 		return question.Question{}, err
 	}
+	if err := validateVersionAssetUUIDs(version); err != nil {
+		return question.Question{}, err
+	}
 
 	ownerType := input.OwnerType
 	ownerID := strings.TrimSpace(input.OwnerID)
@@ -191,11 +194,10 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 			ownerID = ""
 		}
 		if (ownerType == question.OwnerTeacher || ownerType == question.OwnerSchool) && !validUUID(ownerID) {
-			if ownerType == question.OwnerTeacher && ownerID != "" {
-				// allow non-UUID test IDs in unit tests when ownerType == OwnerTeacher
-			} else {
-				return question.Question{}, ErrInvalidInput
-			}
+			return question.Question{}, ErrInvalidInput
+		}
+		if assignedTeacherID != "" && !validUUID(assignedTeacherID) {
+			return question.Question{}, ErrInvalidInput
 		}
 		if ownerType == question.OwnerTeacher {
 			if err := s.validateAssignedTeacherScope(ctx, ownerID, version.PathID, version.SubjectID); err != nil {
@@ -262,7 +264,7 @@ func (s *Service) requireRowAccess(ctx context.Context, actor identity.User, row
 
 func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questionID string, expected int, input VersionInput) (question.Question, error) {
 	questionID = strings.TrimSpace(questionID)
-	if questionID == "" || expected < 1 {
+	if !validUUID(questionID) || expected < 1 {
 		return question.Question{}, ErrInvalidInput
 	}
 	current, err := s.repo.Get(ctx, questionID)
@@ -280,6 +282,9 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 	if err != nil {
 		return question.Question{}, err
 	}
+	if err := validateVersionAssetUUIDs(version); err != nil {
+		return question.Question{}, err
+	}
 	if !isManager {
 		if err := s.requireAuthorScope(ctx, actor, version.PathID, version.SubjectID); err != nil {
 			return question.Question{}, err
@@ -295,7 +300,7 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, questionID string, input WorkflowInput) (question.Question, error) {
 	questionID = strings.TrimSpace(questionID)
 	input.ReviewerNotes = strings.TrimSpace(input.ReviewerNotes)
-	if questionID == "" || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || len(input.ReviewerNotes) > 4000 {
+	if !validUUID(questionID) || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || len(input.ReviewerNotes) > 4000 {
 		return question.Question{}, ErrInvalidInput
 	}
 	current, err := s.repo.Get(ctx, questionID)
@@ -342,7 +347,11 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, question
 }
 
 func (s *Service) StaffGet(ctx context.Context, actor identity.User, questionID string) (question.Question, error) {
-	row, err := s.repo.Get(ctx, strings.TrimSpace(questionID))
+	questionID = strings.TrimSpace(questionID)
+	if !validUUID(questionID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	row, err := s.repo.Get(ctx, questionID)
 	if err != nil {
 		return question.Question{}, err
 	}
@@ -356,7 +365,11 @@ func (s *Service) LearnerGet(ctx context.Context, actor identity.User, questionI
 	if strings.TrimSpace(actor.ID) == "" {
 		return question.Question{}, ErrForbidden
 	}
-	row, err := s.repo.Get(ctx, strings.TrimSpace(questionID))
+	questionID = strings.TrimSpace(questionID)
+	if !validUUID(questionID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	row, err := s.repo.Get(ctx, questionID)
 	if err != nil {
 		return question.Question{}, err
 	}
@@ -519,7 +532,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	input.Source = strings.TrimSpace(input.Source)
 	input.RevisionNote = strings.TrimSpace(input.RevisionNote)
 
-	if input.PathID == "" || input.SubjectID == "" || !question.ValidQuestionType(input.QuestionType) || (input.TextContent == "" && input.ImageAssetID == "") {
+	if !validUUID(input.PathID) || !validUUID(input.SubjectID) || !question.ValidQuestionType(input.QuestionType) || (input.TextContent == "" && input.ImageAssetID == "") {
 		return question.VersionCommand{}, ErrInvalidInput
 	}
 	if len(input.TextContent) > 20000 || len(input.Explanation) > 30000 || len(input.Hint) > 10000 || len(input.SolvingStrategy) > 20000 || len(input.ImageAlt) > 1000 || len(input.RevisionNote) > 1000 {
@@ -581,7 +594,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	mainCount := 0
 	for _, link := range input.SkillLinks {
 		id := strings.TrimSpace(link.SkillID)
-		if id == "" || (link.RelationType != question.RelationMain && link.RelationType != question.RelationSub && link.RelationType != question.RelationSecondary) {
+		if !validUUID(id) || (link.RelationType != question.RelationMain && link.RelationType != question.RelationSub && link.RelationType != question.RelationSecondary) {
 			return question.VersionCommand{}, ErrInvalidInput
 		}
 		if _, exists := seen[id]; exists {
@@ -679,6 +692,18 @@ func embeddedOptionTextCount(raw json.RawMessage) int {
 		}
 	}
 	return len(value.OptionTexts)
+}
+
+func validateVersionAssetUUIDs(version question.VersionCommand) error {
+	if version.ImageAssetID != "" && !validUUID(version.ImageAssetID) {
+		return ErrInvalidInput
+	}
+	for _, option := range version.Options {
+		if option.AssetID != "" && !validUUID(option.AssetID) {
+			return ErrInvalidInput
+		}
+	}
+	return nil
 }
 
 func normalizeJSON(raw json.RawMessage) json.RawMessage {

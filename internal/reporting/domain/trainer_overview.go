@@ -27,6 +27,7 @@ type TrainerOverview struct {
 	Courses           TrainerCourseCounts   `json:"courses"`
 	EnrolledStudents  int                   `json:"enrolledStudents"`
 	CompletionRate    *float64              `json:"completionRate"`
+	CompletedLessons  int                   `json:"completedLessons"`
 	QuizAttempts      int                   `json:"quizAttempts"`
 	PassedAttempts    int                   `json:"passedAttempts"`
 	AverageQuizScore  *float64              `json:"averageQuizScore"`

@@ -164,7 +164,7 @@ func (r *definitionRepoStub) CanAuthor(context.Context, string, string, string) 
 func placementDefinition(owner string) assessment.Assessment {
 	v := 1
 	return assessment.Assessment{
-		ID: "assessment-1", OwnerType: assessment.OwnerTeacher, OwnerUserID: owner, AssignedTeacherID: owner,
+		ID: "00000000-0000-4000-8000-000000000001", OwnerType: assessment.OwnerTeacher, OwnerUserID: owner, AssignedTeacherID: owner,
 		WorkflowStatus: assessment.WorkflowApproved, PublishedVersion: &v, IsPublished: true, IsVisible: true,
 		Version: assessment.Version{Version: 1, PathID: "path-1", SubjectID: "subject-1"},
 	}
@@ -177,7 +177,7 @@ func TestStaffPlacementListReturnsEmptyArray(t *testing.T) {
 	repo := &placementRepoStub{}
 	defs := NewService(&definitionRepoStub{a: placementDefinition("teacher-1")})
 	service := NewPlacementService(repo, defs, placementContentStub{ok: true})
-	page, err := service.List(context.Background(), placementTeacher("teacher-1"), "assessment-1", 1, 100)
+	page, err := service.List(context.Background(), placementTeacher("teacher-1"), "00000000-0000-4000-8000-000000000001", 1, 100)
 	if err != nil || page.Items == nil || len(page.Items) != 0 {
 		t.Fatalf("expected empty list, got %#v: %v", page.Items, err)
 	}
@@ -187,7 +187,7 @@ func TestPlacementCreateRequiresOwnedPublishedDefinitionAndValidContentTarget(t 
 	repo := &placementRepoStub{placement: assessment.Placement{ID: "p-1"}}
 	defs := NewService(&definitionRepoStub{a: placementDefinition("teacher-1")})
 	s := NewPlacementService(repo, defs, placementContentStub{ok: true})
-	out, err := s.Create(context.Background(), placementTeacher("teacher-1"), "assessment-1", assessment.PlacementWrite{
+	out, err := s.Create(context.Background(), placementTeacher("teacher-1"), "00000000-0000-4000-8000-000000000001", assessment.PlacementWrite{
 		Slot: assessment.PlacementCourse, PathID: "path-1", SubjectID: "subject-1", CourseID: "course-1", IsVisible: true,
 	})
 	if err != nil || out.ID != "p-1" {
@@ -199,13 +199,13 @@ func TestPlacementRejectsCrossScopeOrInvalidShape(t *testing.T) {
 	repo := &placementRepoStub{}
 	defs := NewService(&definitionRepoStub{a: placementDefinition("teacher-1")})
 	s := NewPlacementService(repo, defs, placementContentStub{ok: true})
-	_, err := s.Create(context.Background(), placementTeacher("teacher-1"), "assessment-1", assessment.PlacementWrite{
+	_, err := s.Create(context.Background(), placementTeacher("teacher-1"), "00000000-0000-4000-8000-000000000001", assessment.PlacementWrite{
 		Slot: assessment.PlacementFoundation, PathID: "path-X", SubjectID: "subject-1", TopicID: "topic-1",
 	})
 	if !errors.Is(err, assessment.ErrConflict) {
 		t.Fatalf("want scope conflict got %v", err)
 	}
-	_, err = s.Create(context.Background(), placementTeacher("teacher-1"), "assessment-1", assessment.PlacementWrite{
+	_, err = s.Create(context.Background(), placementTeacher("teacher-1"), "00000000-0000-4000-8000-000000000001", assessment.PlacementWrite{
 		Slot: assessment.PlacementFoundation, PathID: "path-1", SubjectID: "subject-1",
 	})
 	if !errors.Is(err, ErrInvalidInput) {

@@ -51,7 +51,7 @@ func (s *Service) requireDeletePermission(ctx context.Context, actor identity.Us
 
 func (s *Service) DeleteQuestion(ctx context.Context, actor identity.User, id string) error {
 	id = strings.TrimSpace(id)
-	if id == "" {
+	if !validUUID(id) {
 		return ErrInvalidInput
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
@@ -102,6 +102,8 @@ func (s *Service) BulkDeleteQuestions(ctx context.Context, actor identity.User, 
 		}
 		reason := "تعذر الحذف"
 		switch {
+		case errors.Is(err, ErrInvalidInput):
+			reason = "معرف السؤال غير صالح"
 		case errors.Is(err, ErrHasDependencies):
 			reason = "السؤال مرتبط باختبارات أو محاولات نشطة"
 		case errors.Is(err, ErrForbidden):

@@ -27,7 +27,7 @@ func (s scopeStub) CanAuthor(context.Context, string, string, string) (bool, err
 
 func (r *repoStub) Create(_ context.Context, _ string, command question.CreateCommand) (question.Question, error) {
 	r.create = command
-	return question.Question{ID: "question-1"}, nil
+	return question.Question{ID: "11111111-1111-4111-8111-111111111111"}, nil
 }
 
 func (r *repoStub) AppendVersion(context.Context, string, string, int, question.VersionCommand) (question.Question, error) {
@@ -62,8 +62,8 @@ func actor(role identity.Role) identity.User {
 func baseVersion() VersionInput {
 	correct := 1
 	return VersionInput{
-		PathID:             "path-1",
-		SubjectID:          "subject-1",
+		PathID:             "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		SubjectID:          "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 		QuestionType:       question.QuestionMCQ,
 		TextContent:        "2 + 2 = ?",
 		CorrectOptionIndex: &correct,
@@ -71,7 +71,7 @@ func baseVersion() VersionInput {
 			{Text: "3"},
 			{Text: "4"},
 		},
-		SkillLinks: []SkillLinkInput{{SkillID: "skill-main", RelationType: question.RelationMain}},
+		SkillLinks: []SkillLinkInput{{SkillID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", RelationType: question.RelationMain}},
 	}
 }
 
@@ -82,23 +82,23 @@ func TestCreateAcceptsImageOnlyWithAccessibleEmbeddedOptions(t *testing.T) {
 	input := CreateInput{
 		QuestionCode: "IMG-001",
 		Version: VersionInput{
-			PathID:                 "path-1",
-			SubjectID:              "subject-1",
+			PathID:                 "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			SubjectID:              "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 			QuestionType:           question.QuestionMCQ,
-			ImageAssetID:           "asset-1",
+			ImageAssetID:           "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 			ImageAlt:               "سؤال هندسي مصور",
 			OptionsEmbeddedInImage: true,
 			CorrectOptionIndex:     &correct,
 			Explanation:            "شرح مكتوب للسؤال المصور",
 			AIContext:              json.RawMessage(`{"readableText":"سؤال هندسي","visualDescription":"شكل هندسي","optionTexts":["أ","ب","ج","د"]}`),
-			SkillLinks:             []SkillLinkInput{{SkillID: "skill-main", RelationType: question.RelationMain}},
+			SkillLinks:             []SkillLinkInput{{SkillID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", RelationType: question.RelationMain}},
 		},
 	}
 
 	if _, err := service.Create(context.Background(), actor(identity.RoleAdmin), input); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if repo.create.Version.TextContent != "" || repo.create.Version.ImageAssetID != "asset-1" {
+	if repo.create.Version.TextContent != "" || repo.create.Version.ImageAssetID != "dddddddd-dddd-4ddd-8ddd-dddddddddddd" {
 		t.Fatalf("unexpected image-only normalization: %#v", repo.create.Version)
 	}
 	if len(repo.create.Version.AIContext) == 0 {
@@ -127,7 +127,7 @@ func TestCreateRejectsMalformedAIJSON(t *testing.T) {
 
 func TestTeacherCannotApproveOwnQuestion(t *testing.T) {
 	current := question.Question{
-		ID:             "question-1",
+		ID:             "11111111-1111-4111-8111-111111111111",
 		WorkflowStatus: question.WorkflowPendingReview,
 		OwnerType:      question.OwnerTeacher,
 		OwnerID:        "actor-1",
@@ -149,7 +149,7 @@ func TestTeacherCannotApproveOwnQuestion(t *testing.T) {
 
 func TestAdminCannotSkipDraftDirectlyToApproved(t *testing.T) {
 	repo := &repoStub{current: question.Question{
-		ID:             "question-1",
+		ID:             "11111111-1111-4111-8111-111111111111",
 		WorkflowStatus: question.WorkflowDraft,
 		CurrentVersion: 1,
 		Version: question.QuestionVersion{
@@ -158,7 +158,7 @@ func TestAdminCannotSkipDraftDirectlyToApproved(t *testing.T) {
 		},
 	}}
 	service := NewService(repo)
-	_, err := service.SetWorkflow(context.Background(), actor(identity.RoleAdmin), "question-1", WorkflowInput{
+	_, err := service.SetWorkflow(context.Background(), actor(identity.RoleAdmin), "11111111-1111-4111-8111-111111111111", WorkflowInput{
 		ExpectedCurrentVersion: 1,
 		Status:                 question.WorkflowApproved,
 	})
@@ -242,7 +242,7 @@ func TestAdminCannotAssignQuestionOutsideTrainerScope(t *testing.T) {
 	input := CreateInput{
 		QuestionCode:      "Q-ASSIGN",
 		OwnerType:         question.OwnerPlatform,
-		AssignedTeacherID: "teacher-2",
+		AssignedTeacherID: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
 		Version:           baseVersion(),
 	}
 	service := NewServiceWithAuthorScope(&repoStub{}, scopeStub{allowed: false})
@@ -296,13 +296,13 @@ func TestSchoolStaffQuestionBankRBAC(t *testing.T) {
 	}
 
 	repo.current = question.Question{
-		ID:             "q-sch-1",
+		ID:             "33333333-3333-4333-8333-333333333333",
 		CurrentVersion: 1,
 		WorkflowStatus: question.WorkflowPendingReview,
 		OwnerType:      question.OwnerSchool,
 		OwnerID:        schoolA,
-		PathID:         "path-1",
-		SubjectID:      "subject-1",
+		PathID:         "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		SubjectID:      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 		Version: question.QuestionVersion{
 			Version:            1,
 			QuestionType:       question.QuestionMCQ,
@@ -310,9 +310,9 @@ func TestSchoolStaffQuestionBankRBAC(t *testing.T) {
 			CorrectOptionIndex: intPtr(1),
 		},
 		Options:    []question.Option{{Index: 0, Text: "3"}, {Index: 1, Text: "4"}},
-		SkillLinks: []question.SkillLink{{SkillID: "s1", RelationType: question.RelationMain}},
+		SkillLinks: []question.SkillLink{{SkillID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", RelationType: question.RelationMain}},
 	}
-	if _, err := svc.SetWorkflow(context.Background(), schoolAdmin, "q-sch-1", WorkflowInput{
+	if _, err := svc.SetWorkflow(context.Background(), schoolAdmin, "33333333-3333-4333-8333-333333333333", WorkflowInput{
 		ExpectedCurrentVersion: 1,
 		Status:                 question.WorkflowApproved,
 	}); err != nil {
@@ -320,7 +320,7 @@ func TestSchoolStaffQuestionBankRBAC(t *testing.T) {
 	}
 
 	repo.current.OwnerID = schoolB
-	if _, err := svc.StaffGet(context.Background(), schoolAdmin, "q-sch-1"); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.StaffGet(context.Background(), schoolAdmin, "33333333-3333-4333-8333-333333333333"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for cross-school StaffGet, got %v", err)
 	}
 }

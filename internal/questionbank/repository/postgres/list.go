@@ -63,7 +63,7 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 
 	rows, err := r.db.Query(ctx, sql, args...)
 	if err != nil {
-		return question.QuestionPage{}, err
+		return question.QuestionPage{}, mapError(err)
 	}
 	defer rows.Close()
 
@@ -237,7 +237,7 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		args = append(args, query.OwnerSchoolID)
 		index := len(args)
 		clauses = append(clauses, fmt.Sprintf(
-			"((q.owner_type='school' AND q.owner_id=$%d::uuid) OR (q.workflow_status='approved' AND q.owner_type <> 'school'))",
+			"((q.owner_type='school' AND q.owner_id=$%d::uuid) OR (q.workflow_status='approved' AND q.owner_type = 'platform'))",
 			index,
 		))
 	}

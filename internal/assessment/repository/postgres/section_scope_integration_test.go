@@ -33,11 +33,11 @@ func TestAssessmentSectionSubjectScopePostgres(t *testing.T) {
 	_, err = tx.Exec(ctx, `
 CREATE TEMP TABLE paths(id uuid, status text);
 CREATE TEMP TABLE subjects(id uuid, path_id uuid, status text);
-CREATE TEMP TABLE questions(id uuid, subject_id uuid, workflow_status text);
+CREATE TEMP TABLE questions(id uuid, subject_id uuid, workflow_status text, owner_type text NOT NULL DEFAULT 'platform', owner_id uuid, assigned_teacher_id uuid);
 CREATE TEMP TABLE question_versions(question_id uuid, version int);
 INSERT INTO paths VALUES ('00000000-0000-0000-0000-000000000001','active'),('00000000-0000-0000-0000-000000000002','active');
 INSERT INTO subjects VALUES ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','active'),('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000001','active'),('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000002','active');
-INSERT INTO questions VALUES ('00000000-0000-0000-0000-000000000021','00000000-0000-0000-0000-000000000011','approved'),('00000000-0000-0000-0000-000000000022',NULL,'approved');
+INSERT INTO questions(id, subject_id, workflow_status) VALUES ('00000000-0000-0000-0000-000000000021','00000000-0000-0000-0000-000000000011','approved'),('00000000-0000-0000-0000-000000000022',NULL,'approved');
 INSERT INTO question_versions SELECT id,1 FROM questions;
 `)
 	if err != nil {

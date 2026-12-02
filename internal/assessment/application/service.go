@@ -52,6 +52,21 @@ func (s *Service) canManageSchool(ctx context.Context, actor identity.User, scho
 	return sa.CanManageSchool(ctx, actor.ID, schoolID)
 }
 
+func validUUID(value string) bool {
+	if len(value) != 36 || value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-' {
+		return false
+	}
+	for i, ch := range value {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			continue
+		}
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
 func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleSupervisor) && !actor.HasRole(identity.RoleSchoolAdmin) {
 		return ErrForbidden
@@ -68,6 +83,11 @@ func normalizeList(actor identity.User, q *assessment.ListQuery) error {
 	q.OwnerSchoolID = strings.TrimSpace(q.OwnerSchoolID)
 	if q.Page < 1 || q.Limit < 1 || q.Limit > 100 || len(q.Search) > 160 {
 		return ErrInvalidInput
+	}
+	for _, id := range []string{q.PathID, q.SubjectID, q.OwnerSchoolID} {
+		if id != "" && !validUUID(id) {
+			return ErrInvalidInput
+		}
 	}
 	if q.WorkflowStatus != "" && !assessment.ValidWorkflowStatus(q.WorkflowStatus) {
 		return ErrInvalidInput
@@ -107,7 +127,11 @@ func (s *Service) Get(ctx context.Context, actor identity.User, id string) (asse
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleSupervisor) && !actor.HasRole(identity.RoleSchoolAdmin) {
 		return assessment.Assessment{}, ErrForbidden
 	}
-	a, err := s.repo.Get(ctx, strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	if !validUUID(id) {
+		return assessment.Assessment{}, ErrInvalidInput
+	}
+	a, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return assessment.Assessment{}, err
 	}
@@ -126,7 +150,7 @@ func (s *Service) Get(ctx context.Context, actor identity.User, id string) (asse
 				return assessment.Assessment{}, ErrForbidden
 			}
 		}
-		if actor.HasRole(identity.RoleTeacher) && a.OwnerUserID != actor.ID && a.AssignedTeacherID != actor.ID {
+		if actor.HasRole(identity.RoleTeacher) && (a.OwnerType == assessment.OwnerSchool || (a.OwnerUserID != actor.ID && a.AssignedTeacherID != actor.ID)) {
 			return assessment.Assessment{}, ErrForbidden
 		}
 	}
@@ -134,6 +158,9 @@ func (s *Service) Get(ctx context.Context, actor identity.User, id string) (asse
 }
 func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *assessment.Write) error {
 	w.Code = strings.TrimSpace(w.Code)
+	w.OwnerUserID = strings.TrimSpace(w.OwnerUserID)
+	w.OwnerSchoolID = strings.TrimSpace(w.OwnerSchoolID)
+	w.AssignedTeacherID = strings.TrimSpace(w.AssignedTeacherID)
 	w.Version.Title = strings.TrimSpace(w.Version.Title)
 	w.Version.PathID = strings.TrimSpace(w.Version.PathID)
 	w.Version.SubjectID = strings.TrimSpace(w.Version.SubjectID)
@@ -143,12 +170,15 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 	if !assessment.ValidAccessType(w.Version.AccessType) {
 		return ErrInvalidInput
 	}
-	if w.Code == "" || w.Version.Title == "" || w.Version.PathID == "" || len(w.Code) > 120 || len(w.Version.Title) > 240 || len(w.Version.Description) > 8000 || len(w.Sections) > 100 || len(w.Questions) > 500 {
+	if w.Code == "" || !validUUID(w.Version.PathID) || (w.Version.SubjectID != "" && !validUUID(w.Version.SubjectID)) || w.Version.Title == "" || len(w.Code) > 120 || len(w.Version.Title) > 240 || len(w.Version.Description) > 8000 || len(w.Sections) > 100 || len(w.Questions) > 500 {
 		return ErrInvalidInput
 	}
 	if actor.HasRole(identity.RoleAdmin) {
 		// Platform admins can author any owner type.
 	} else if (actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)) && w.OwnerType == assessment.OwnerSchool {
+		if !validUUID(w.OwnerSchoolID) {
+			return ErrInvalidInput
+		}
 		ok, err := s.canManageSchool(ctx, actor, w.OwnerSchoolID)
 		if err != nil {
 			return err
@@ -178,10 +208,17 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 		w.OwnerUserID = ""
 		w.OwnerSchoolID = ""
 	}
-	if w.OwnerType == assessment.OwnerTeacher && w.OwnerUserID == "" {
+	if w.OwnerType == assessment.OwnerTeacher && !validUUID(w.OwnerUserID) {
 		return ErrInvalidInput
 	}
-	if w.OwnerType == assessment.OwnerSchool && w.OwnerSchoolID == "" {
+	if w.OwnerType == assessment.OwnerSchool {
+		if !validUUID(w.OwnerSchoolID) {
+			return ErrInvalidInput
+		}
+		w.OwnerUserID = ""
+		w.AssignedTeacherID = ""
+	}
+	if w.AssignedTeacherID != "" && !validUUID(w.AssignedTeacherID) {
 		return ErrInvalidInput
 	}
 	if w.Version.MaxAttempts < 1 || w.Version.MaxAttempts > 100 || w.Version.PassingScore < 0 || w.Version.PassingScore > 100 {
@@ -189,23 +226,32 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 	}
 	seen := map[string]bool{}
 	sections := map[string]bool{}
-	for _, sec := range w.Sections {
+	for i := range w.Sections {
+		sec := &w.Sections[i]
+		sec.ID = strings.TrimSpace(sec.ID)
+		sec.SubjectID = strings.TrimSpace(sec.SubjectID)
 		if strings.TrimSpace(sec.Title) == "" || sec.SortOrder < 0 {
 			return ErrInvalidInput
 		}
+		if sec.SubjectID != "" && !validUUID(sec.SubjectID) {
+			return ErrInvalidInput
+		}
 		if sec.ID != "" {
-			if sections[sec.ID] {
+			if !validUUID(sec.ID) || sections[sec.ID] {
 				return ErrInvalidInput
 			}
 			sections[sec.ID] = true
 		}
 	}
-	for _, q := range w.Questions {
-		if q.QuestionID == "" || q.QuestionVersion < 1 || q.Points <= 0 || q.SortOrder < 0 || seen[q.QuestionID] {
+	for i := range w.Questions {
+		q := &w.Questions[i]
+		q.QuestionID = strings.TrimSpace(q.QuestionID)
+		q.SectionID = strings.TrimSpace(q.SectionID)
+		if !validUUID(q.QuestionID) || q.QuestionVersion < 1 || q.Points <= 0 || q.SortOrder < 0 || seen[q.QuestionID] {
 			return ErrInvalidInput
 		}
 		seen[q.QuestionID] = true
-		if q.SectionID != "" && !sections[q.SectionID] {
+		if q.SectionID != "" && (!validUUID(q.SectionID) || !sections[q.SectionID]) {
 			return ErrInvalidInput
 		}
 	}
@@ -218,7 +264,8 @@ func (s *Service) Create(ctx context.Context, actor identity.User, w assessment.
 	return s.repo.Create(ctx, actor.ID, w)
 }
 func (s *Service) Update(ctx context.Context, actor identity.User, id string, rev int, w assessment.Write) (assessment.Assessment, error) {
-	if rev < 1 {
+	id = strings.TrimSpace(id)
+	if !validUUID(id) || rev < 1 {
 		return assessment.Assessment{}, ErrInvalidInput
 	}
 	current, err := s.Get(ctx, actor, id)
@@ -248,7 +295,8 @@ func validTransition(from, to assessment.WorkflowStatus, admin bool) bool {
 	return (from == assessment.WorkflowDraft || from == assessment.WorkflowRejected) && to == assessment.WorkflowPendingReview || from == assessment.WorkflowPendingReview && to == assessment.WorkflowDraft
 }
 func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, id string, rev int, to assessment.WorkflowStatus, notes string) (assessment.Assessment, error) {
-	if rev < 1 || !assessment.ValidWorkflowStatus(to) || len(strings.TrimSpace(notes)) > 4000 {
+	id = strings.TrimSpace(id)
+	if !validUUID(id) || rev < 1 || !assessment.ValidWorkflowStatus(to) || len(strings.TrimSpace(notes)) > 4000 {
 		return assessment.Assessment{}, ErrInvalidInput
 	}
 	a, err := s.Get(ctx, actor, id)
@@ -272,7 +320,8 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, id strin
 	return s.repo.SetWorkflow(ctx, actor.ID, id, rev, to, strings.TrimSpace(notes))
 }
 func (s *Service) SetPublication(ctx context.Context, actor identity.User, id string, rev int, published bool) (assessment.Assessment, error) {
-	if rev < 1 {
+	id = strings.TrimSpace(id)
+	if !validUUID(id) || rev < 1 {
 		return assessment.Assessment{}, ErrInvalidInput
 	}
 	a, err := s.Get(ctx, actor, id)
@@ -320,7 +369,8 @@ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id st
 }
 
 func (s *Service) SetVisibility(ctx context.Context, actor identity.User, id string, rev int, visible bool) (assessment.Assessment, error) {
-	if rev < 1 {
+	id = strings.TrimSpace(id)
+	if !validUUID(id) || rev < 1 {
 		return assessment.Assessment{}, ErrInvalidInput
 	}
 	a, err := s.Get(ctx, actor, id)

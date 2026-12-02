@@ -70,6 +70,7 @@ func (r *ReportRepository) TrainerOverview(
 		rate := float64(completedProgress) / float64(totalProgress) * 100
 		out.CompletionRate = &rate
 	}
+	out.CompletedLessons = completedProgress
 
 	var resultCount int
 	var avgScore *float64
