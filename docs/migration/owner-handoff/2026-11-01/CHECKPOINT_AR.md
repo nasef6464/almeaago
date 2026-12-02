@@ -1,5 +1,12 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 2 ديسمبر — نقطة استئناف توحيد المرجع (قراءة GitHub، لا اختبارات محلية)
+- لقطة الأساس: main 23e9be8d6d7c3195b6e314a0c69c8c6c664d9d39، [PR #346](https://github.com/nasef6464/almeaago/pull/346) مفتوح Draft عند 5764bfb0f2d38cb342b75f6931b4bb61d7f2a0a2، mergeable_state: unstable، ست check-runs مرصودة ناجحة (frontend/database/review-saved/backend/overlap/Vercel Preview Comments) من فحص الجلسة السابقة؛ ليست كل البوابات ولا اختبارًا محليًا لهذه الدفعة. وصف PR يذكر رأسًا أقدم. main ظهر protected:false. أعد التحقق من الحالة الحية.
+- دفعة توثيق فقط على فرع مستقل، لا تعديل كود أو CI أو إنتاج/Legacy. AGENTS.md يوجّه إلى plan03 وهذا checkpoint وProduct Blueprint وLearning Intelligence؛ البروتوكول §10 للحوكمة والتوكنز؛ Masterplan §18 وFirst Slice وADR-0008 للقياس؛ Blueprint 01/06/07 للإدارة والمدارس والمكافآت. لا ميزة جديدة منفذة. التغييرات تحتاج مراجعة/دمج قبل main.
+- **Codex:** أول أمر gh pr view 346 --json state,isDraft,headRefOid,mergeStateStatus,mergeable ثم gh pr checks 346 وgh pr diff 346 --name-only؛ افحص الفرع والعمل المحلي، استكمل Coverage Foundation في Shadow على exact HEAD، اختبارات all-wrong/full coverage وتوافق mastery_goals بنطاق صحيح؛ سجل المتبقي G1 دون تضخيم PR. لا تفعيل للطالب.
+- **Antigravity:** أول أمر git status --short ثم gh pr list --state open؛ راجع دفعة التوثيق والملكية، استكمل P0 المتبقي (lockfile/npm ci وsecret scan/config/rulesets حسب تفويض) ثم أصغر فجوة مثبتة من ترتيب 28 نوفمبر. لا يلمس ملفات #346 أو يكرر المرجع. حسابات GitHub/Render/Vercel/Neon والأسرار تحتاج تفويضًا منفصلًا. لا أسرار في الملفات أو المحادثة.
+- عند إغلاق دفعة أضف بندًا موجزًا فوق التاريخ: scope/owner/worktree/source & target SHA/PR/CI/PASS-FAIL-SKIP/evidence/blocker/next command. حافظ على التاريخ ولا تعيد قراءته كاملًا. DOCUMENTATION ONLY / PARTIAL؛ لا اعتماد إنتاج أو تشغيل وكيل أو scheduler.
+
 ## 1 ديسمبر — التحقق من حزمة صفحة الخطأ في بناء Vercel
 
 - المرجع `ed28102d7084899856de0371dc2c93a3d602d518` في `almeaacodax/vercel.json`. أساس [#342](https://github.com/nasef6464/almeaago/pull/342) هو `a795d988f4e63fb554ed8ed17a7896406a486712` وكود الشريحة `6311a5225d813274a491b7287af0479bec39afb0`. لا تداخل مع #343. آخر إصدار إنتاج Vercel عند القراءة كان `c9b452be026bab28b2111008c2964488c87e4e2d`.
