@@ -8,12 +8,17 @@ import {
   PenTool,
   HelpCircle,
   Trophy,
-  Award,
   QrCode,
 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { classroomClient } from '../api/classroom-client';
-import type { ClassroomPresentation, WhiteboardElement, WhiteboardTheme } from '../api/classroom-types';
+import type {
+  ClassroomCompetition,
+  ClassroomLivePoll,
+  ClassroomPresentation,
+  WhiteboardElement,
+  WhiteboardTheme,
+} from '../api/classroom-types';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
 
@@ -21,7 +26,10 @@ type ProjectorMode = 'question' | 'whiteboard' | 'lobby' | 'podium';
 
 export function ClassroomProjectorPage() {
   const { sessionId = '' } = useParams();
-  const [snapshot, setSnapshot] = useState<{ sessionId: string; value: ClassroomPresentation } | null>(null);
+  const [snapshot, setSnapshot] = useState<{
+    sessionId: string;
+    value: ClassroomPresentation;
+  } | null>(null);
   const [loadError, setLoadError] = useState<{ sessionId: string; message: string } | null>(null);
   const requestEpoch = useRef(0);
   const presentation = snapshot?.sessionId === sessionId ? snapshot.value : null;
@@ -31,6 +39,8 @@ export function ClassroomProjectorPage() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [whiteboardElements, setWhiteboardElements] = useState<WhiteboardElement[]>([]);
   const [whiteboardTheme, setWhiteboardTheme] = useState<WhiteboardTheme>('math_grid');
+  const [activePoll, setActivePoll] = useState<ClassroomLivePoll | null>(null);
+  const [competition, setCompetition] = useState<ClassroomCompetition | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   const pin = sessionId ? sessionStorage.getItem('almeaa:classroom:pin:' + sessionId) || '' : '';
@@ -38,15 +48,7 @@ export function ClassroomProjectorPage() {
   const refresh = useCallback(async () => {
     if (!sessionId) return;
     const epoch = ++requestEpoch.current;
-    try {
-      const out = await classroomClient.presentation(sessionId);
-      if (epoch !== requestEpoch.current) return;
-      if (!out.presentation || out.presentation.sessionId !== sessionId)
-        throw new Error('تعذر تحميل شاشة العرض');
-      setSnapshot({ sessionId, value: out.presentation });
-      setLoadError(null);
-
-      // Check whiteboard storage if synced
+    const readSessionWhiteboard = () => {
       try {
         const wbRaw = sessionStorage.getItem(`almeaa:whiteboard:${sessionId}`);
         if (wbRaw) {
@@ -55,6 +57,47 @@ export function ClassroomProjectorPage() {
           if (parsed.theme) setWhiteboardTheme(parsed.theme);
         }
       } catch {}
+    };
+    try {
+      const out = await classroomClient.presentation(sessionId);
+      if (epoch !== requestEpoch.current) return;
+      if (!out.presentation || out.presentation.sessionId !== sessionId)
+        throw new Error('تعذر تحميل شاشة العرض');
+      setSnapshot({ sessionId, value: out.presentation });
+      setLoadError(null);
+
+      void classroomClient
+        .getWhiteboard(sessionId)
+        .then((wbRes) => {
+          if (epoch !== requestEpoch.current) return;
+          if (wbRes?.whiteboard) {
+            setWhiteboardElements((wbRes.whiteboard.elements || []) as WhiteboardElement[]);
+            setWhiteboardTheme(wbRes.whiteboard.theme || 'math_grid');
+          } else {
+            readSessionWhiteboard();
+          }
+        })
+        .catch(() => {
+          if (epoch === requestEpoch.current) readSessionWhiteboard();
+        });
+
+      void classroomClient
+        .activePoll(sessionId)
+        .then((pollRes) => {
+          if (epoch === requestEpoch.current && pollRes) {
+            setActivePoll(pollRes.poll);
+          }
+        })
+        .catch(() => {});
+
+      void classroomClient
+        .competition(sessionId)
+        .then((compRes) => {
+          if (epoch === requestEpoch.current && compRes?.competition) {
+            setCompetition(compRes.competition);
+          }
+        })
+        .catch(() => {});
     } catch (e) {
       if (epoch !== requestEpoch.current) return;
       setSnapshot(null);
@@ -68,6 +111,10 @@ export function ClassroomProjectorPage() {
   useEffect(() => {
     setSnapshot(null);
     setLoadError(null);
+    setActivePoll(null);
+    setCompetition(null);
+    setWhiteboardElements([]);
+    setWhiteboardTheme('math_grid');
     void refresh();
     return () => {
       requestEpoch.current += 1;
@@ -124,9 +171,15 @@ export function ClassroomProjectorPage() {
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+      document.documentElement
+        .requestFullscreen()
+        .then(() => setIsFullscreen(true))
+        .catch(() => {});
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      document
+        .exitFullscreen()
+        .then(() => setIsFullscreen(false))
+        .catch(() => {});
     }
   };
 
@@ -152,7 +205,9 @@ export function ClassroomProjectorPage() {
                 type="button"
                 onClick={() => setMode('question')}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                  mode === 'question' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
+                  mode === 'question'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <HelpCircle size={14} />
@@ -163,7 +218,9 @@ export function ClassroomProjectorPage() {
                 type="button"
                 onClick={() => setMode('whiteboard')}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                  mode === 'whiteboard' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
+                  mode === 'whiteboard'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <PenTool size={14} />
@@ -174,15 +231,31 @@ export function ClassroomProjectorPage() {
                 type="button"
                 onClick={() => setMode('lobby')}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
-                  mode === 'lobby' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
+                  mode === 'lobby'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 <QrCode size={14} />
                 رمز الدخول
               </button>
+
+              {presentation?.challenge?.competitionEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => setMode('podium')}
+                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                    mode === 'podium'
+                      ? 'bg-violet-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Trophy size={14} />
+                  الصدارة
+                </button>
+              ) : null}
             </div>
 
-            {/* Challenge Countdown */}
             {presentation?.challenge?.competitionEnabled ? (
               <div
                 data-testid="projector-challenge-timer"
@@ -196,7 +269,6 @@ export function ClassroomProjectorPage() {
               </div>
             ) : null}
 
-            {/* Joined Count */}
             <div className="rounded-2xl bg-white/10 px-4 py-2.5 text-center border border-white/10">
               <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-300">
                 <Users size={14} />
@@ -207,7 +279,6 @@ export function ClassroomProjectorPage() {
               </div>
             </div>
 
-            {/* PIN Badge */}
             {pin ? (
               <div className="rounded-2xl bg-cyan-400 px-5 py-2 text-center text-slate-950 font-bold shadow-md">
                 <div className="text-[10px] font-black">PIN الدخول</div>
@@ -217,7 +288,6 @@ export function ClassroomProjectorPage() {
               </div>
             ) : null}
 
-            {/* Fullscreen Toggle */}
             <button
               type="button"
               aria-label="ملء الشاشة"
@@ -234,6 +304,40 @@ export function ClassroomProjectorPage() {
             {error}
           </div>
         ) : null}
+
+        {/* Active Live Poll Overlay Banner */}
+        {activePoll && activePoll.status === 'active' && (
+          <section
+            data-testid="projector-live-poll"
+            className="rounded-3xl border border-amber-400/40 bg-amber-500/15 p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between text-xs font-black text-amber-300">
+              <span>تصويت سريع مباشر</span>
+              <span>إجمالي الأصوات: {activePoll.totalVotes || 0}</span>
+            </div>
+            <h2 className="mt-2 text-2xl font-black text-white">{activePoll.prompt}</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {activePoll.options.map((opt, idx) => {
+                const count = activePoll.counts?.[String(idx)] || 0;
+                const total = activePoll.totalVotes || 0;
+                const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-black"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>{opt}</span>
+                      <span className="font-mono text-amber-300">
+                        {pct}% ({count})
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Projector Mode 1: Whiteboard Mirror */}
         {mode === 'whiteboard' && (
@@ -276,7 +380,40 @@ export function ClassroomProjectorPage() {
           </section>
         )}
 
-        {/* Projector Mode 3: Question Display (Default) */}
+        {/* Projector Mode 3: Challenge Podium */}
+        {mode === 'podium' && (
+          <section className="rounded-[2.5rem] border border-violet-400/30 bg-violet-950/30 p-8 text-center shadow-2xl sm:p-12">
+            <Trophy className="mx-auto text-amber-400" size={52} />
+            <h2 className="mt-4 text-3xl font-black text-white">منصة صدارة التحدي</h2>
+            {competition?.leaderboard && competition.leaderboard.length > 0 ? (
+              <div className="mt-8 grid gap-4 sm:grid-cols-3">
+                {competition.leaderboard.slice(0, 3).map((item, idx) => (
+                  <div
+                    key={item.studentId}
+                    className="rounded-3xl border border-white/15 bg-white/10 p-6 text-center"
+                  >
+                    <div className="text-3xl">{['🥇', '🥈', '🥉'][idx] || `#${idx + 1}`}</div>
+                    <div className="mt-2 text-xl font-black text-white">
+                      {item.studentName || item.studentId}
+                    </div>
+                    <div className="mt-2 font-mono text-3xl font-black text-amber-300">
+                      {item.score}
+                    </div>
+                    <div className="mt-1 text-xs font-bold text-slate-300">
+                      {item.correct}/{item.answered} · {item.accuracy}%
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm font-bold text-slate-300">
+                بانتظار إجابات الطلاب في التحدي التنافسي.
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* Projector Mode 4: Question Display (Default) */}
         {mode === 'question' && (
           <>
             {active ? (
@@ -297,7 +434,6 @@ export function ClassroomProjectorPage() {
                   {active.text || 'سؤال بصري'}
                 </h2>
 
-                {/* Options Grid with Live Bars */}
                 <div className="mt-10 grid gap-5 sm:grid-cols-2">
                   {active.options.map((o) => {
                     const isCorrect = active.revealed && active.correctOptionIndex === o.index;
@@ -315,7 +451,6 @@ export function ClassroomProjectorPage() {
                             : 'border-slate-200 bg-slate-50/50 text-slate-900'
                         }`}
                       >
-                        {/* Live animated progress bar */}
                         <div
                           className={`absolute inset-y-0 right-0 opacity-20 transition-all duration-700 ${
                             isCorrect ? 'bg-emerald-500' : 'bg-indigo-600'
@@ -349,7 +484,6 @@ export function ClassroomProjectorPage() {
                   })}
                 </div>
 
-                {/* Solution Explanation if revealed */}
                 {active.revealed && active.explanation && (
                   <div className="mt-10 rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-6 text-xl font-bold leading-relaxed text-emerald-900 shadow-sm">
                     <div className="font-black text-emerald-800 mb-2">طريقة الحل والتوضيح:</div>

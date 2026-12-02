@@ -75,15 +75,16 @@ export const ClassroomTeacherMobileRemote: React.FC<ClassroomTeacherMobileRemote
           {hasActiveBatch && (
             <button
               type="button"
+              disabled={isRevealed}
               onClick={onToggleReveal}
-              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-black transition ${
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-black transition disabled:opacity-60 ${
                 isRevealed
                   ? 'bg-amber-500 text-slate-950 shadow-xs'
                   : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
               }`}
             >
               {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
-              <span>{isRevealed ? 'إخفاء' : 'كشف الحل'}</span>
+              <span>{isRevealed ? 'تم الكشف' : 'كشف الحل'}</span>
             </button>
           )}
 

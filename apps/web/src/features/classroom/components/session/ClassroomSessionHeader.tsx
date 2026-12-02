@@ -49,11 +49,13 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const copyPin = () => {
+  const copyPin = async () => {
     if (!pin) return;
-    navigator.clipboard.writeText(pin);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard?.writeText(pin);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
   };
 
   const statusInfo = session?.status ? statusBadge[session.status] : statusBadge.draft;
@@ -117,6 +119,15 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
                 <div className="text-right">
                   <div className="text-[10px] font-bold text-cyan-200">رمز الحصة مفعّل</div>
                 </div>
+                <button
+                  type="button"
+                  title="نسخ رمز الدخول"
+                  aria-label="نسخ رمز الدخول"
+                  onClick={() => void copyPin()}
+                  className="rounded-lg p-1 text-cyan-300 hover:bg-cyan-400/20"
+                >
+                  {copied ? <CheckCircle2 size={15} /> : <Copy size={15} />}
+                </button>
               </div>
             )}
 
@@ -149,6 +160,9 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
       {/* QR Code Big Modal */}
       {qrModalOpen && pin && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="رمز الانضمام السريع للحصة"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
           dir="rtl"
         >
@@ -169,6 +183,7 @@ export const ClassroomSessionHeader: React.FC<ClassroomSessionHeaderProps> = ({
 
             <button
               type="button"
+              aria-label="إغلاق"
               onClick={() => setQrModalOpen(false)}
               className="mt-5 w-full rounded-2xl bg-white/10 py-2.5 text-xs font-black hover:bg-white/20"
             >

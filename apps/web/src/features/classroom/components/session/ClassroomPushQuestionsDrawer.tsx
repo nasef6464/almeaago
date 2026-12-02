@@ -52,7 +52,13 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs" dir="rtl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="إرسال أسئلة جديدة أثناء الحصة"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      dir="rtl"
+    >
       <div className="flex h-full max-h-[85vh] w-full max-w-3xl flex-col rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800">
@@ -71,6 +77,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
           </div>
           <button
             type="button"
+            aria-label="إغلاق"
             onClick={onClose}
             className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
@@ -225,6 +232,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
             <input
               type="text"
               aria-label="اسم الدفعة"
+              maxLength={160}
               value={batchLabel}
               onChange={(e) => setBatchLabel(e.target.value)}
               placeholder="اسم الدفعة"

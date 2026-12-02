@@ -1,21 +1,20 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   UserCheck,
   Target,
-  Award,
-  Calendar,
   Printer,
-  Sparkles,
-  Layers,
   Activity,
   CheckCircle2,
-  Clock,
   ArrowRight,
+  Calendar,
 } from 'lucide-react';
-import type { ClassroomReport, SkillMasteryStat } from '../../api/classroom-types';
+import { useAuth } from '../../../auth/state/AuthProvider';
+import type { RosterMember } from '../../../organizations/api/organizations-client';
+import { classroomClient } from '../../api/classroom-client';
+import type { ClassroomRemedialSchedule, ClassroomReport, SkillMasteryStat } from '../../api/classroom-types';
 import { SkillMasteryBreakdown } from './SkillMasteryBreakdown';
-import { RemedialSchedulerModal } from './RemedialSchedulerModal';
+import { RemedialSchedulerModal, type RemedialScheduleSubmission } from './RemedialSchedulerModal';
 import { XapiAuditLogViewer } from './XapiAuditLogViewer';
 
 interface ClassroomPostSessionReportProps {
@@ -23,6 +22,8 @@ interface ClassroomPostSessionReportProps {
   schoolName?: string;
   className?: string;
   subjectName?: string;
+  roster?: RosterMember[];
+  skillNames?: Record<string, string>;
   onBackToDashboard?: () => void;
 }
 
@@ -31,31 +32,52 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
   schoolName,
   className,
   subjectName,
+  roster = [],
+  skillNames = {},
   onBackToDashboard,
 }) => {
+  const { getCsrfToken } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'skills' | 'attendance' | 'xapi'>('overview');
   const [selectedSkillForRemedial, setSelectedSkillForRemedial] = useState<SkillMasteryStat | null>(null);
   const [remedialModalOpen, setRemedialModalOpen] = useState(false);
-  const [remedialNotice, setRemedialNotice] = useState('');
+  const [remedialSchedules, setRemedialSchedules] = useState<ClassroomRemedialSchedule[]>([]);
+  const [remedialError, setRemedialError] = useState('');
 
-  // Compute skill stats from questions
+  const rosterById = useMemo(() => new Map(roster.map((m) => [m.userId, m])), [roster]);
+
+  useEffect(() => {
+    if (!report.sessionId) return;
+    const controller = new AbortController();
+    classroomClient
+      .remedialSchedules({ sessionId: report.sessionId }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setRemedialSchedules(res.schedules || []);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setRemedialSchedules([]);
+        }
+      });
+    return () => controller.abort();
+  }, [report.sessionId]);
+
   const skillStats = useMemo<SkillMasteryStat[]>(() => {
     const map = new Map<string, { total: number; correct: number; skillName: string }>();
 
     (report.questions || []).forEach((q) => {
-      const skillId = `skill-${(q.ordinal % 4) + 1}`;
-      const skillNames = [
-        'المتتابعات والأنماط الهندسية',
-        'النسب والتناسب المئوي',
-        'تحليل المقادير الجبرية',
-        'حساب المساحات والحجوم',
-      ];
-      const sName = skillNames[q.ordinal % skillNames.length];
-
-      const current = map.get(skillId) || { total: 0, correct: 0, skillName: sName };
-      current.total += q.answered || 0;
-      current.correct += q.correct || 0;
-      map.set(skillId, current);
+      const ids = Array.isArray(q.skillIds) ? q.skillIds.filter(Boolean) : [];
+      ids.forEach((skillId) => {
+        const current = map.get(skillId) || {
+          total: 0,
+          correct: 0,
+          skillName: skillNames[skillId] || skillId,
+        };
+        current.total += q.answered || 0;
+        current.correct += q.correct || 0;
+        map.set(skillId, current);
+      });
     });
 
     return Array.from(map.entries()).map(([skillId, data]) => {
@@ -67,10 +89,10 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
         correctCount: data.correct,
         accuracy,
         isWeak: accuracy < 60,
-        targetStudentIds: [],
+        targetStudentIds: (report.attendance || []).map((row) => row.studentId),
       };
     });
-  }, [report.questions]);
+  }, [report.questions, report.attendance, skillNames]);
 
   const overallAccuracy = useMemo(() => {
     if (!report.totals.responses) return 0;
@@ -82,17 +104,20 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
   };
 
   const handleScheduleRemedial = (skill: SkillMasteryStat) => {
+    setRemedialError('');
     setSelectedSkillForRemedial(skill);
     setRemedialModalOpen(true);
   };
 
-  const handleConfirmRemedial = (details: any) => {
-    setRemedialNotice(`تمت جدولة حصة الدعم بنجاح: "${details.title}" بتاريخ ${new Date(details.scheduledAt).toLocaleString('ar-SA')}`);
-    setTimeout(() => setRemedialNotice(''), 6000);
+  const handleConfirmRemedial = async (details: RemedialScheduleSubmission) => {
+    setRemedialError('');
+    const csrf = await getCsrfToken();
+    const res = await classroomClient.scheduleRemedial(report.sessionId, details, csrf);
+    setRemedialSchedules((prev) => [res.schedule, ...prev.filter((s) => s.id !== res.schedule.id)]);
   };
 
   return (
-    <div dir="rtl" className="space-y-6">
+    <section dir="rtl" className="space-y-6">
       {/* Top Banner & Header */}
       <div className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -102,8 +127,11 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
           </div>
 
           <h2 className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
-            تقرير الحصة التفاعلية · {subjectName || 'المادة'}
+            التقرير النهائي
           </h2>
+          <p className="mt-0.5 text-sm font-bold text-slate-600 dark:text-slate-300">
+            تقرير الحصة التفاعلية · {subjectName || 'المادة'}
+          </p>
 
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold text-slate-500">
             {schoolName && <span>{schoolName} ·</span>}
@@ -138,48 +166,49 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
         </div>
       </div>
 
-      {remedialNotice && (
-        <div className="rounded-2xl bg-emerald-50 p-4 text-xs font-black text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-          {remedialNotice}
+      {remedialError && (
+        <div role="alert" className="rounded-2xl bg-rose-50 p-4 text-xs font-black text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+          {remedialError}
         </div>
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-3xl font-black text-indigo-600 dark:text-indigo-400">
+          <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
             {report.roster.joined}
           </div>
           <div className="mt-1 text-xs font-bold text-slate-500">
-            طالب حضر من أصل {report.roster.expected}
+            المنضمون ({report.roster.expected})
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
-            {overallAccuracy}%
+          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+            {report.roster.present}
           </div>
-          <div className="mt-1 text-xs font-bold text-slate-500">
-            متوسط الإتقان العام
-          </div>
+          <div className="mt-1 text-xs font-bold text-slate-500">حاضر</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-3xl font-black text-slate-900 dark:text-white">
-            {report.totals.responses}
+          <div className="text-2xl font-black text-amber-600 dark:text-amber-400">
+            {report.roster.late}
           </div>
-          <div className="mt-1 text-xs font-bold text-slate-500">
-            إجمالي الإجابات المسلمة
-          </div>
+          <div className="mt-1 text-xs font-bold text-slate-500">متأخر</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-3xl font-black text-amber-600 dark:text-amber-400">
-            {skillStats.filter((s) => s.isWeak).length}
+          <div className="text-2xl font-black text-sky-600 dark:text-sky-400">
+            {report.roster.excused}
           </div>
-          <div className="mt-1 text-xs font-bold text-slate-500">
-            مهارات حرجة بحاجة لدعم
+          <div className="mt-1 text-xs font-bold text-slate-500">بعذر</div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900 col-span-2 sm:col-span-1">
+          <div className="text-2xl font-black text-slate-900 dark:text-white">
+            {report.totals.responses} ({overallAccuracy}%)
           </div>
+          <div className="mt-1 text-xs font-bold text-slate-500">الإجابات والإتقان</div>
         </div>
       </div>
 
@@ -246,74 +275,100 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
               أداء الطلاب في كل سؤال (Questions Accuracy & Distribution)
             </h4>
 
-            <div className="space-y-4">
-              {(report.questions || []).map((q) => {
-                const total = q.answered || 0;
-                const accuracy = total > 0 ? Math.round((q.correct / total) * 100) : 0;
-                return (
-                  <div
-                    key={q.ordinal}
-                    className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-100 font-mono text-xs font-black text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                          #{q.ordinal + 1}
-                        </span>
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                          {q.answered} إجابة مسجلة
+            {(!report.questions || report.questions.length === 0) ? (
+              <p className="text-xs font-bold text-slate-400">
+                هذا Snapshot نهائي محفوظ في PostgreSQL ويحتفظ بحقيقة الحضور وطرق الانضمام ولا يعتمد على حالة المتصفح أو Redis.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {report.questions.map((q) => {
+                  const total = q.answered || 0;
+                  const accuracy = total > 0 ? Math.round((q.correct / total) * 100) : 0;
+                  return (
+                    <div
+                      key={q.ordinal}
+                      className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-100 font-mono text-xs font-black text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                            #{q.ordinal + 1}
+                          </span>
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                            {q.answered} إجابة مسجلة
+                          </span>
+                        </div>
+
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-black ${
+                            accuracy >= 60
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                          }`}
+                        >
+                          إتقان {accuracy}% ({q.correct} صحيح)
                         </span>
                       </div>
 
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-black ${
-                          accuracy >= 60
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                        }`}
-                      >
-                        إتقان {accuracy}% ({q.correct} صحيح)
-                      </span>
+                      <div className="mt-3 flex items-center gap-2">
+                        {Object.entries(q.distribution || {}).map(([optIdx, count]) => {
+                          const optPercent = total > 0 ? Math.round((count / total) * 100) : 0;
+                          const letters = ['أ', 'ب', 'ج', 'د'];
+                          return (
+                            <div key={optIdx} className="flex-1 text-center">
+                              <div className="text-[10px] font-bold text-slate-400">
+                                خيار {letters[Number(optIdx)] || optIdx}
+                              </div>
+                              <div className="mt-1 h-3 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className="h-full bg-indigo-500 rounded-full"
+                                  style={{ width: `${optPercent}%` }}
+                                />
+                              </div>
+                              <div className="mt-1 text-[10px] font-bold text-slate-600 dark:text-slate-400">
+                                {count} ({optPercent}%)
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-
-                    {/* Distribution Bar */}
-                    <div className="mt-3 flex items-center gap-2">
-                      {Object.entries(q.distribution || {}).map(([optIdx, count]) => {
-                        const optPercent = total > 0 ? Math.round((count / total) * 100) : 0;
-                        const letters = ['أ', 'ب', 'ج', 'د'];
-                        return (
-                          <div key={optIdx} className="flex-1 text-center">
-                            <div className="text-[10px] font-bold text-slate-400">
-                              خيار {letters[Number(optIdx)] || optIdx}
-                            </div>
-                            <div className="mt-1 h-3 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                              <div
-                                className="h-full bg-indigo-500 rounded-full"
-                                style={{ width: `${optPercent}%` }}
-                              />
-                            </div>
-                            <div className="mt-1 text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                              {count} ({optPercent}%)
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Tab 2: Skills Breakdown */}
       {activeTab === 'skills' && (
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <SkillMasteryBreakdown
-            skills={skillStats}
-            onScheduleRemedial={handleScheduleRemedial}
-          />
+        <div className="space-y-4">
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <SkillMasteryBreakdown
+              skills={skillStats}
+              onScheduleRemedial={handleScheduleRemedial}
+            />
+          </div>
+
+          {remedialSchedules.length > 0 && (
+            <div className="rounded-3xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm dark:border-emerald-900/50 dark:bg-emerald-950/20">
+              <div className="flex items-center gap-2 text-sm font-black text-emerald-900 dark:text-emerald-200">
+                <Calendar size={16} />
+                <span>حصص الدعم المجدولة لهذه الجلسة ({remedialSchedules.length})</span>
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {remedialSchedules.map((item) => (
+                  <div key={item.id} className="rounded-2xl border border-emerald-200 bg-white p-3.5 text-xs dark:border-emerald-900 dark:bg-slate-900">
+                    <div className="font-black text-slate-900 dark:text-white">{item.title}</div>
+                    <div className="mt-1 font-bold text-slate-500">
+                      {new Date(item.scheduledAt).toLocaleString('ar-SA')} · {item.durationMinutes} دقيقة · {item.provider}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -338,7 +393,7 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
                 {report.attendance.map((row) => (
                   <tr key={row.studentId}>
                     <td className="py-3 font-black text-slate-900 dark:text-white">
-                      {row.studentId}
+                      {row.studentName || rosterById.get(row.studentId)?.name || row.studentId}
                     </td>
                     <td className="py-3">
                       <span
@@ -387,6 +442,6 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
         skill={selectedSkillForRemedial}
         onConfirmSchedule={handleConfirmRemedial}
       />
-    </div>
+    </section>
   );
 };

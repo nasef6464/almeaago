@@ -43,9 +43,13 @@
       {
         "id": "CLASSROOM-TEACHER-TOOLS",
         "scope": "Teacher whiteboard, polling, remote and advanced report wiring",
-        "status": "GAP_PROVEN_CODE",
+        "status": "MERGED_PASS_PENDING_P7",
         "priority": "P1",
-        "next": "Restore by capability while preserving scoped attendance and session operations"
+        "pr": 349,
+        "mergeCommit": "b6edce2983f234af1d8a35674acbb7d456e32471",
+        "migration": "000073_m4_classroom_tools",
+        "evidence": "PR #349 merged (b6edce29); reviewer_r2a_gen8 APPROVE (27/27 Playwright, 71/71 PG 18.6, 15/15 parity CI), challenger_r2a_gen8 CONFIRM_CORRECT (0H/0M/4L, 6/6 adversarial PG+HTTP probes), auditor_r2a_gen8 CLEAN; GitHub CI backend/database/frontend/e2e(1..3)/overlap PASS",
+        "next": "Complete R2-B and R1, document the 15 M4 classroom routes in api/openapi/openapi.yaml in a follow-up PR, then run Gate P7 + Tier 5 certification across 390/820/1440 RTL while keeping overall platform status PARTIAL"
       },
       {
         "id": "CLASSROOM-OPENAPI-COVERAGE",

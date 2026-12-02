@@ -1,5 +1,28 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 2 ديسمبر — تقارير الطالب وتجربة الهندسة على خادم Go الكامل
+
+- رُفع إصلاح [#348](https://github.com/nasef6464/almeaago/pull/348) عند 901f284878c63301c99116f152cd72a724b54c81. أعاد GET /api/v1/mastery/goals سابقًا HTTP 200 مع null لقائمة الأهداف الفارغة فتوقفت «تقاريري». Go يرجع قائمة فارغة والواجهة تقبل أيضًا الصيغة القديمة عند اختلاف إصدار الخادم والواجهة. لا ترحيل قاعدة بيانات ضمن #348. PASS لاختبار PostgreSQL وChromium لعقد القائمة وتوافق النسخة السابقة، وGo المستهدف وTypeScript وبناء Vite.
+- PASS لرحلة الهندسة على React وcmd/api وPostgreSQL وRedis محليين. ظهر 17 رسمًا من البنك في النموذجين والتدريبين. ظهرت النتائج بعد Reload في «تقاريري» وظل تدريب المساحة مكتملًا في «خططي»، ورُفض الوصول من حساب آخر. لقطات 390/820/1440. الدليل المحلي geometry-real-api-combined-162558/browser.log، والتدفق المخصص للأهداف reports-empty-goals-regression-162828/browser.log. الإجابات بيانات اختبار. التحقق من تطابق الشكل وخدمة الخطوط وتجربة الطلاب ما زال PARTIAL.
+- معاينات Vercel تتجه إلى API Render المشتركة وفق apps/web/vercel.json. لم يظهر خادم اختبار مستقل في جرد Render، لذلك تجربة الاستضافة معلقة حتى توفر بيئة معزولة معتمدة. الأمر التالي gh pr checks 348 --repo nasef6464/almeaago. مهارات الرحلة والترحيلات وإدارة PR، ومحاور B/C/D/E/G/H.
+
+## 2 ديسمبر — تسوية رقم ترحيل تغطية الأهداف
+
+- بعد دخول الفصل الذكي إلى main عند 328c96f0df887d54110d36781f1c75c6ba7c50c3، رفض مشغّل Go الرقم المكرر 000073 قبل الاتصال بالقاعدة. بقي 000073 للفصل الذكي. نُقل ترحيل التغطية غير المدمج إلى 000074 ضمن [#346](https://github.com/nasef6464/almeaago/pull/346) عند 828bb5bd3900eb3c9f34b0bb882a5f6a36235c98 مع الحفاظ على SQL نفسه.
+- PASS في قاعدة PostgreSQL فارغة ومعزولة. تطبيق كل الترحيلات الـ72، ثم التراجع عنها وإعادة تطبيقها. نجحت اختبارات التغطية والهدف المنشور والدليل المعزول وقراءة الجاهزية الأربع. أدلة migration-074-red.log وmigration-074-up.log وmigration-074-down-complete.log وmigration-074-reapply.log وmigration-074-scope-tests.log. أول أمر متابعة gh pr checks 346 --repo nasef6464/almeaago. لم يُطبق الترحيل على الإنتاج. المحاور E/G/H ومهارة ترحيلات قاعدة البيانات.
+
+## 2 ديسمبر — إتمام ودمج R2-A (أدوات المعلم والتقارير والجلسات التفاعلية في الفصل الذكي) / PARTIAL
+
+- دُمج **[PR #349](https://github.com/nasef6464/almeaago/pull/349)** (دمج Squash Commit `b6edce2983f234af1d8a35674acbb7d456e32471` على `origin/main` بتاريخ `2026-12-02T16:15:49Z` من فرع `feat/tw-m4-classroom` / Worktree `tw-m4-classroom` عند `e1dab6f795383aa60a27dcd3653b510ee4c253b7` مع الحفاظ التام على `#335` و`#336`):
+  1. **التخزين والترحيل (`000073_m4_classroom_tools`):** إضافة جداول `classroom_whiteboards` و`classroom_polls` و`classroom_poll_votes` و`classroom_hand_raises` و`classroom_remedial_schedules` و`classroom_report_snapshots` في PostgreSQL مع التحقق الكامل لدورة الترحيل `71/71` (`up -> up -> down -> up`).
+  2. **إغلاق مكونات M4 المتبقية (`CLASSROOM-TEACHER-TOOLS`):** ربط المكونات التسعة غير الموصولة (`ClassroomSessionHeader` مع ARIA لحوار QR، و`ClassroomRosterDrawer`، و`ClassroomPushQuestionsDrawer`، و`ClassroomChallengeController`، و`ClassroomTeacherMobileRemote`، و`ClassroomPostSessionReport` + `SkillMasteryBreakdown` مع `skillIds` وأسماء المهارات، و`RemedialSchedulerModal`، و`XapiAuditLogViewer` مع استخلاص xAPI من الخادم وإزالة التكرار الدلالي)، وإصلاح مخالفة Hook في `StepSolutionPlayer`، وتحصين مزامنة السبورة الذكية (`wbPendingRef`/`wbInFlightRef`/`wbDirtySeqRef`) وقبول أدواتها الـ 11 مع رفض المدخلات غير الصالحة (`[null]`/`400`)، وإنفاذ انتهاء مهلة التصويت (`time_limit_seconds` -> `409`) وإغلاقه عند إنهاء الحصة، والتحقق من عضويات الطلاب والمهارات في الخطط العلاجية وتطبيق تفويض `SCHOOL_SMART_CLASSROOM_VIEW` على قوائم مدير المدرسة.
+  3. **نتائج التحقق والمراجعة المستقلة (`PASS`):**
+     - `reviewer_r2a_gen8`: **APPROVE** (`gofmt`/`go vet` **PASS**، وترحيل `71/71` على PostgreSQL 18.6 معزول `127.0.0.1:55447` **PASS**، و`go test ./internal/realtime/...` **PASS**، و`typecheck` + `vite build` **PASS**، و`15/15` فحص Parity CI **PASS**، و`27/27` اختبار Playwright + فحص RTL `390/820/1440` **PASS**: `classroom.spec.ts` `7/7`، و`schools-classroom-projector-session-scope.spec.ts` `7/7`، و`schools-classroom-student-session-scope.spec.ts` `10/10`، و`teacher-prepared-templates.spec.ts` `3/3`).
+     - `challenger_r2a_gen8`: **CONFIRM_CORRECT** (`0 High / 0 Medium / 4 Low` غير مانعة) — `TestAdversarialR2AGen8Probe` `6/6` **PASS** على PostgreSQL 18.6 معزول `127.0.0.1:55448`.
+     - `auditor_r2a_gen8`: **CLEAN** — `30` ملفًا ضمن نطاق R2-A فقط دون أي تعديلات محظورة أو انتهاكات نزاهة، مع اجتياز فحوص PostgreSQL 18.6 (`127.0.0.1:55449`).
+     - بوابات GitHub CI على PR #349 (`e1dab6f7`): `backend` **PASS**، `database` **PASS**، `frontend` **PASS**، `e2e (1)` **PASS**، `e2e (2)` **PASS**، `e2e (3)` **PASS**، `overlap` **PASS**، `Vercel Preview Comments` **PASS** (معاينة Vercel غير مطلوبة لحماية الفرع).
+- **الحالة العامة والخطوة التالية (`PARTIAL`):** تبقى حالة المنصة العامة **`PARTIAL`** لحين إتمام الدفعات المتبقية ثم اجتياز **بوابة P7** + **شهادة Tier 5** بالأدلة المقترنة (`390/820/1440 RTL`). الخطوات التالية: استكمال **R2-B** و**R1** (وتوثيق مسارات M4 الـ 15 الجديدة في `api/openapi/openapi.yaml` ضمن دفعة مستقلة بعد تسوية ملكيته)، ثم تنفيذ **Gate P7 + Tier 5**.
+
 ## مزامنة مراجع التشغيل وتسليم أدلة القياس
 
 - النسخة المعتمدة للتشغيل اليومي تُقرأ من main. إلى حين اعتماد #347، تُقرأ وثائقها من فرع التوثيق المعزول، ويظل #346 في فرع القياس. صالحت هذه الدفعة تعديل AGENTS المحلي وسجل الأدلة مع المراجع القائمة، وحفظت النسخ المحلية الخام. GitHub لا يستقبل نسخ قاعدة البيانات أو بنك الأسئلة الخام.
@@ -14,6 +37,7 @@
 - **دليل G1 المقدم من التنفيذ:** على رأس #346 المذكور نجح بناء Go واختبار PostgreSQL في تمييز {مهارة فرعية + أب مباشر} من روابط الفروع المتعددة. أثبتت العينة المحلية ذات المهارات الثماني 3/8 مقابل 3/3، وحالة بلا أدلة 0/8. في لقطتي بنك تاريخيتين من 1 نوفمبر ظهر 214 سؤالًا مرتبطًا بسبع مهارات، وصفر لمساحة المثلث وسؤال واحد للمثلثات الخاصة. هذا جرد تاريخي؛ تحقق من نسخة اختبار حديثة ومحتوى وصور الأسئلة قبل اعتماد الهدف. راجع الأسئلة الموسومة بالمثلثات فقط لسد الفجوتين. لا تغير وسوم البنك الحي. اختبارات التغطية لا تثبت إتقانًا أو جاهزية للعرض.
 - **Antigravity:** أول أمر git status --short ثم gh pr list --state open؛ راجع دفعة التوثيق والملكية، استكمل P0 المتبقي (lockfile/npm ci وsecret scan/config/rulesets حسب تفويض) ثم أصغر فجوة مثبتة من ترتيب 28 نوفمبر. لا يلمس ملفات #346 أو يكرر المرجع. حسابات GitHub/Render/Vercel/Neon والأسرار تحتاج تفويضًا منفصلًا. لا أسرار في الملفات أو المحادثة.
 - عند إغلاق دفعة أضف بندًا موجزًا فوق التاريخ: scope/owner/worktree/source & target SHA/PR/CI/PASS-FAIL-SKIP/evidence/blocker/next command. حافظ على التاريخ ولا تعيد قراءته كاملًا. DOCUMENTATION ONLY / PARTIAL؛ لا اعتماد إنتاج أو تشغيل وكيل أو scheduler.
+
 
 ## 1 ديسمبر — التحقق من حزمة صفحة الخطأ في بناء Vercel
 
