@@ -2,7 +2,7 @@
 
 1. اقرأ AGENTS.md وأولوية plan03 وآخر بند مناسب من CHECKPOINT_AR.md وفهرس docs/learning-intelligence/README_AR.md. تحقق من git status/HEAD/PRs/CI/worktrees/ملكية الملفات؛ لا تعِد discovery أو تقرأ الخطة والمهارات والسجلات كاملة.
 2. حمّل أقسام Masterplan/Blueprint/ADR-0008 والمهارات والمحاور A–H المرتبطة بالشريحة حسب الفهرس. Codax مرجع read-only؛ Go للتنفيذ، لا redesign أو منطق مكرر أو تغيير درجات تاريخية.
-3. استأنف G1 Coverage Foundation من PR الجاري أو بديله المثبت؛ coverage != mastery != readiness. Shadow على بيانات اختبار معزولة. راجع First Slice وGolden Cases؛ RED/GREEN للفجوة. لا تفعيل واجهة/سياسة أو بيانات إنتاج قبل الاعتماد.
+3. استأنف G1 Coverage Foundation من PR الجاري أو بديله المثبت؛ coverage != mastery != readiness. Shadow على بيانات اختبار معزولة. راجع First Slice وGolden Cases واختبر الإجابات الخاطئة مع تغطية كاملة وعلاقة الهدف الشخصي بإصدار الهدف المنشور. افصل ما يتطلب قرار G1 التالي. استخدم نتيجة جرد بنك الهندسة في Checkpoint وحدد أهلية التشخيص وإعادة القياس من بنك اختبار حديث.
 4. slice معتمدة واحدة ومالك ملفات واحد؛ Codex للقياس/Go وAntigravity لتثبيت المنتج/RTL والمراجعة حسب الملكية. وكيل واحد افتراضيًا، مراجعة مستقلة عند المخاطر، FAST/STANDARD/DEEP حسب الخطر ودعم البيئة.
 5. اختبارات مستهدفة ثم البوابات المطلوبة DB/Backend/Frontend/E2E على exact HEAD، Go/PG حقيقي وHTTP/RBAC وRTL 390/820/1440 عند انطباقها. Mock ليس بيانات حقيقية؛ لا إضعاف scan/assertions.
 6. حدّث checkpoint الموجود مع PR/SHA/PASS/FAIL/SKIPPED/حدود الدليل والمالك والأمر التالي. استمر في الشرائح الآمنة المعتمدة وفق plan03. لا خطة موازية أو دمج/نشر/أسرار/مال/صلاحيات دون تفويض، ولا ادعاء عمل خلفي.
