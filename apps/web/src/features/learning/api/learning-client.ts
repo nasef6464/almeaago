@@ -275,7 +275,7 @@ export const learningClient = {
     );
   },
 
-  goals(
+  async goals(
     pathId: string,
     subjectId: string,
     status: MasteryGoalStatus = 'active',
@@ -290,7 +290,8 @@ export const learningClient = {
       limit: String(limit),
     });
     if (subjectId) params.set('subjectId', subjectId);
-    return request<MasteryGoalPage>(`/api/v1/mastery/goals?${params.toString()}`, { signal });
+    const result = await request<Omit<MasteryGoalPage, 'items'> & { items: MasteryGoalPage['items'] | null }>(`/api/v1/mastery/goals?${params.toString()}`, { signal });
+    return { ...result, items: result.items ?? [] };
   },
 
   createGoal(
