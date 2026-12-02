@@ -1,5 +1,17 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 2 ديسمبر — إتمام ودمج R2-A (أدوات المعلم والتقارير والجلسات التفاعلية في الفصل الذكي) / PARTIAL
+
+- دُمج **[PR #349](https://github.com/nasef6464/almeaago/pull/349)** (دمج Squash Commit `b6edce2983f234af1d8a35674acbb7d456e32471` على `origin/main` بتاريخ `2026-12-02T16:15:49Z` من فرع `feat/tw-m4-classroom` / Worktree `tw-m4-classroom` عند `e1dab6f795383aa60a27dcd3653b510ee4c253b7` مع الحفاظ التام على `#335` و`#336`):
+  1. **التخزين والترحيل (`000073_m4_classroom_tools`):** إضافة جداول `classroom_whiteboards` و`classroom_polls` و`classroom_poll_votes` و`classroom_hand_raises` و`classroom_remedial_schedules` و`classroom_report_snapshots` في PostgreSQL مع التحقق الكامل لدورة الترحيل `71/71` (`up -> up -> down -> up`).
+  2. **إغلاق مكونات M4 المتبقية (`CLASSROOM-TEACHER-TOOLS`):** ربط المكونات التسعة غير الموصولة (`ClassroomSessionHeader` مع ARIA لحوار QR، و`ClassroomRosterDrawer`، و`ClassroomPushQuestionsDrawer`، و`ClassroomChallengeController`، و`ClassroomTeacherMobileRemote`، و`ClassroomPostSessionReport` + `SkillMasteryBreakdown` مع `skillIds` وأسماء المهارات، و`RemedialSchedulerModal`، و`XapiAuditLogViewer` مع استخلاص xAPI من الخادم وإزالة التكرار الدلالي)، وإصلاح مخالفة Hook في `StepSolutionPlayer`، وتحصين مزامنة السبورة الذكية (`wbPendingRef`/`wbInFlightRef`/`wbDirtySeqRef`) وقبول أدواتها الـ 11 مع رفض المدخلات غير الصالحة (`[null]`/`400`)، وإنفاذ انتهاء مهلة التصويت (`time_limit_seconds` -> `409`) وإغلاقه عند إنهاء الحصة، والتحقق من عضويات الطلاب والمهارات في الخطط العلاجية وتطبيق تفويض `SCHOOL_SMART_CLASSROOM_VIEW` على قوائم مدير المدرسة.
+  3. **نتائج التحقق والمراجعة المستقلة (`PASS`):**
+     - `reviewer_r2a_gen8`: **APPROVE** (`gofmt`/`go vet` **PASS**، وترحيل `71/71` على PostgreSQL 18.6 معزول `127.0.0.1:55447` **PASS**، و`go test ./internal/realtime/...` **PASS**، و`typecheck` + `vite build` **PASS**، و`15/15` فحص Parity CI **PASS**، و`27/27` اختبار Playwright + فحص RTL `390/820/1440` **PASS**: `classroom.spec.ts` `7/7`، و`schools-classroom-projector-session-scope.spec.ts` `7/7`، و`schools-classroom-student-session-scope.spec.ts` `10/10`، و`teacher-prepared-templates.spec.ts` `3/3`).
+     - `challenger_r2a_gen8`: **CONFIRM_CORRECT** (`0 High / 0 Medium / 4 Low` غير مانعة) — `TestAdversarialR2AGen8Probe` `6/6` **PASS** على PostgreSQL 18.6 معزول `127.0.0.1:55448`.
+     - `auditor_r2a_gen8`: **CLEAN** — `30` ملفًا ضمن نطاق R2-A فقط دون أي تعديلات محظورة أو انتهاكات نزاهة، مع اجتياز فحوص PostgreSQL 18.6 (`127.0.0.1:55449`).
+     - بوابات GitHub CI على PR #349 (`e1dab6f7`): `backend` **PASS**، `database` **PASS**، `frontend` **PASS**، `e2e (1)` **PASS**، `e2e (2)` **PASS**، `e2e (3)` **PASS**، `overlap` **PASS**، `Vercel Preview Comments` **PASS** (معاينة Vercel غير مطلوبة لحماية الفرع).
+- **الحالة العامة والخطوة التالية (`PARTIAL`):** تبقى حالة المنصة العامة **`PARTIAL`** لحين إتمام الدفعات المتبقية ثم اجتياز **بوابة P7** + **شهادة Tier 5** بالأدلة المقترنة (`390/820/1440 RTL`). الخطوات التالية: استكمال **R2-B** و**R1** (وتوثيق مسارات M4 الـ 15 الجديدة في `api/openapi/openapi.yaml` ضمن دفعة مستقلة بعد تسوية ملكيته)، ثم تنفيذ **Gate P7 + Tier 5**.
+
 ## 1 ديسمبر — التحقق من حزمة صفحة الخطأ في بناء Vercel
 
 - المرجع `ed28102d7084899856de0371dc2c93a3d602d518` في `almeaacodax/vercel.json`. أساس [#342](https://github.com/nasef6464/almeaago/pull/342) هو `a795d988f4e63fb554ed8ed17a7896406a486712` وكود الشريحة `6311a5225d813274a491b7287af0479bec39afb0`. لا تداخل مع #343. آخر إصدار إنتاج Vercel عند القراءة كان `c9b452be026bab28b2111008c2964488c87e4e2d`.
