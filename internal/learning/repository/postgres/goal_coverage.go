@@ -8,7 +8,7 @@ import (
 )
 
 // ReadGoalSkillEvidence projects the read-only platform-exam pilot policy.
-// Only a single recorded skill link can attribute an answer to a goal skill.
+// An answer must identify one target skill, optionally with its goal-defined parent.
 func (r *Repository) ReadGoalSkillEvidence(ctx context.Context, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
 	return readGoalSkillEvidence(ctx, r.db, input)
 }
@@ -16,9 +16,11 @@ func (r *Repository) ReadGoalSkillEvidence(ctx context.Context, input learning.G
 func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
 	subjectIDs := make([]string, 0, len(input.Goal.Skills))
 	skillIDs := make([]string, 0, len(input.Goal.Skills))
+	parentIDs := make([]string, 0, len(input.Goal.Skills))
 	for _, target := range input.Goal.Skills {
 		subjectIDs = append(subjectIDs, target.SubjectID)
 		skillIDs = append(skillIDs, target.SkillID)
+		parentIDs = append(parentIDs, target.ParentSkillID)
 	}
 	evaluatedAt := input.EvaluatedAt.UTC()
 	cutoff := evaluatedAt.AddDate(0, 0, -input.Policy.MaxEvidenceAgeDays)
@@ -29,7 +31,7 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 		       max(me.occurred_at)
 		FROM mastery_evidence me
 		JOIN mastery_evidence_skills link ON link.evidence_id = me.id
-		JOIN unnest($3::text[], $4::text[]) AS target(subject_id, skill_id)
+		JOIN unnest($3::text[], $4::text[], $7::text[]) AS target(subject_id, skill_id, parent_skill_id)
 		  ON me.subject_id = target.subject_id::uuid AND link.skill_id = target.skill_id::uuid
 		JOIN assessment_attempts aa
 		  ON aa.id = me.source_attempt_id AND aa.student_id = me.student_id
@@ -47,10 +49,11 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 		  AND NOT EXISTS (
 		      SELECT 1 FROM mastery_evidence_skills other
 		      WHERE other.evidence_id = me.id AND other.skill_id <> link.skill_id
+		        AND other.skill_id IS DISTINCT FROM NULLIF(target.parent_skill_id, '')::uuid
 		  )
 		GROUP BY target.subject_id, target.skill_id
 		ORDER BY target.subject_id, target.skill_id`,
-		input.StudentID, input.Goal.PathID, subjectIDs, skillIDs, evaluatedAt, cutoff)
+		input.StudentID, input.Goal.PathID, subjectIDs, skillIDs, evaluatedAt, cutoff, parentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("read goal coverage evidence: %w", err)
 	}

@@ -129,17 +129,33 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 10; i++ {
-		var goalSkill string
-		if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,code,name,kind) VALUES ($1,$2,'Goal skill','main') RETURNING id::text",
-			subject, fmt.Sprintf("goal-v2-skill-%d", i)).Scan(&goalSkill); err != nil {
-			t.Fatal(err)
+		var goalSkill, sibling string
+		switch i {
+		case 1, 4:
+			if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,parent_skill_id,code,name,kind) VALUES ($1,$2,$3,'Goal child','sub') RETURNING id::text",
+				subject, skill, fmt.Sprintf("goal-v2-skill-%d", i)).Scan(&goalSkill); err != nil {
+				t.Fatal(err)
+			}
+			if i == 4 {
+				if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,parent_skill_id,code,name,kind) VALUES ($1,$2,'goal-v2-sibling','Sibling','sub') RETURNING id::text",
+					subject, skill).Scan(&sibling); err != nil {
+					t.Fatal(err)
+				}
+			}
+		default:
+			if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,code,name,kind) VALUES ($1,$2,'Goal skill','main') RETURNING id::text",
+				subject, fmt.Sprintf("goal-v2-skill-%d", i)).Scan(&goalSkill); err != nil {
+				t.Fatal(err)
+			}
 		}
 		exec("INSERT INTO readiness_goal_skills(goal_id,version,skill_id,weight) VALUES ($1,'v2',$2,1)", goal, goalSkill)
-		if i > 3 {
+		if i > 4 {
 			continue
 		}
-		exec("INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,evidence_count,last_evidence_at) VALUES ($1,$2,$3,$4,100,3,$5)",
-			student, path, subject, goalSkill, at)
+		if i <= 3 {
+			exec("INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,evidence_count,last_evidence_at) VALUES ($1,$2,$3,$4,100,3,$5)",
+				student, path, subject, goalSkill, at)
+		}
 		for j := 1; j <= 3; j++ {
 			var question, evidence string
 			if err := tx.QueryRow(ctx, "INSERT INTO questions(question_code) VALUES ($1) RETURNING id::text", fmt.Sprintf("goal-v2-q-%d-%d", i, j)).Scan(&question); err != nil {
@@ -153,6 +169,12 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 				t.Fatal(err)
 			}
 			exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", evidence, goalSkill)
+			if i == 1 || i == 4 {
+				exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", evidence, skill)
+			}
+			if sibling != "" {
+				exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", evidence, sibling)
+			}
 		}
 	}
 	exec("DELETE FROM skill_progress WHERE student_id=$1 AND skill_id=$2", student, skill)
