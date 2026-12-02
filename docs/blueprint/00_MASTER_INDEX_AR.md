@@ -2,7 +2,7 @@
 
 **الفرع:** `almeaa-product-blueprint-v1`  
 **مرجع الفحص:** `main @ 4aec4bc265299ecc1ba7e32738a0fdc60681a878` — 2026-09-24  
-**حالة البيانات:** المنصة ما زالت Development/Test، ولا يوجد مستخدمون Production حقيقيون أو بيانات أعمال Production يجب الحفاظ عليها.
+**حالة البيانات:** هذا الفهرس يحافظ على جرد Legacy التاريخي في سبتمبر 2026. حالة المستخدمين والبيانات في إنتاج Go تحتاج تحققًا مستقلًا. طبّق ضوابط بيانات الإنتاج والتفويض الواردة في AGENTS.md على كل بيئة حية.
 
 ## الهدف
 
@@ -25,7 +25,7 @@
 - **PROPOSED:** تحسين مستهدف للنسخة الجديدة.
 - **REVERIFY:** سلوك/مشكلة تاريخية يجب إعادة التحقق منها قبل النقل.
 
-## لقطة المستودع
+## لقطة Legacy التاريخية (Express وMongoDB)
 
 - حوالي 1,644 ملفًا و122 مجلدًا.
 - Frontend: React 19.2 + TypeScript + Vite.
@@ -75,7 +75,7 @@ Permission = Role + Scope + Ownership/Assignment + Resource State + Delivery Con
 7. لا نخلط School Membership مع Entitlement؛ العضوية تحدد الانتماء، والوصول التعليمي تحدده المنحة/الباقة.
 8. لا ننقل Mongo arrays إلى PostgreSQL حرفيًا إذا كانت تمثل علاقات حقيقية.
 9. لا تُعلن Feature مكتملة إلا بعد round-trip + authorization + E2E.
-10. لا يبدأ Agent تنفيذ Go قبل قراءة هذه الحزمة وإخراج Gap Report.
+10. يبدأ الوكيل من هذا الفهرس وAGENTS.md وplan03/Checkpoint ثم يقرأ أقسام الحزمة المرتبطة بالشريحة ويحدد الفجوة بدليل؛ لا يعيد جرد الحزمة كاملة كل مرة.
 
 ## مصدر الحقيقة عند التعارض
 
@@ -92,3 +92,8 @@ Permission = Role + Scope + Ownership/Assignment + Resource State + Delivery Con
 17. `16_MODEL_CATALOG_AR.md` — قاموس الـ59 Model الحالية وما يقابلها في التصميم الجديد.
 18. `17_UI_SCREEN_WORKFLOW_MAP_AR.md` — خريطة الشاشات والـWorkflows.
 19. `18_MODULE_API_BOUNDARY_MAP_AR.md` — حدود الـModules والـAPI والاعتماد بينها.
+
+## توجيه موحد للتطوير الإضافي
+- [ذكاء التعلم وبحوث العمليات](../learning-intelligence/README_AR.md) للمراحل G0–G7، [ADR-0008](../architecture/ADR-0008-OPERATIONS-RESEARCH-OPTIMIZATION.md) للتحسين الرياضي، [المحاور A–H](../ALMEAA_ENGINEERING_PILLARS_MASTER.md) للقبول، [بروتوكول العمل](../engineering/ANTIGRAVITY_EXECUTION_STANDARD_AR.md) للمهارات والتوكنز.
+- إدارة المنصة والأدوار والصفحات في 01/02/17، مركز المهارات وبنك الأسئلة في 03، رحلة التقييم 04، الطالب 05، المدارس 06، التجارة والمكافآت 07، المعلم الذكي 08؛ لا لوحة أو محرك مواز.
+- [خطة التنفيذ الوحيدة](../migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) و[Checkpoint](../migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md) تحكمان التنفيذ. INTENDED/PROPOSED لا يثبت التنفيذ.
