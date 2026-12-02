@@ -86,18 +86,30 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
     expect.objectContaining({ skillId: originalSkillId, evidenceCount: 1 }),
   ]);
 
+  const goals = await page.request.get('/api/v1/mastery/goals', {
+    params: { pathId, subjectId, status: 'active' },
+  });
+  expect(goals.status()).toBe(200);
+  expect((await goals.json()).items).toEqual([]);
+  // A frontend deployed ahead of the API still has to read the old empty-list shape.
+  await page.route('**/api/v1/mastery/goals?*', route =>
+    route.fulfill({ json: { items: null, page: 1, limit: 20, hasMore: false } }),
+  );
+
   let releaseSession = () => {};
   const sessionCheck = new Promise<void>(resolve => { releaseSession = resolve; });
   await page.route('**/api/v1/auth/me', async route => {
     await sessionCheck;
     await route.continue();
   });
+  const legacyGoals = page.waitForResponse(response => response.url().includes('/api/v1/mastery/goals?'));
   try {
-    await page.goto('/reports', { waitUntil: 'domcontentloaded' });
+    await page.goto('/reports?' + new URLSearchParams({ pathId, subjectId }), { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('جاري التحقق من الحساب...', { exact: true })).toBeVisible();
   } finally {
     releaseSession();
   }
+  expect((await (await legacyGoals).json()).items).toBeNull();
   const attemptLink = page.locator(`article a[href="/assessment-results/${attempt.id}"]`);
   await expect(attemptLink).toHaveCount(1);
   await attemptLink.click();

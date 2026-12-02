@@ -104,7 +104,7 @@ func (r *Repository) ListMasteryGoals(
 	}
 	defer rows.Close()
 
-	out := learning.MasteryGoalPage{Page: page, Limit: limit}
+	out := learning.MasteryGoalPage{Items: []learning.MasteryGoal{}, Page: page, Limit: limit}
 	for rows.Next() {
 		item, scanErr := scanMasteryGoal(rows)
 		if scanErr != nil {
