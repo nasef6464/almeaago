@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"testing"
@@ -27,6 +28,11 @@ type repoStub struct {
 	competition     realtime.Competition
 	challenge       *realtime.CompetitionState
 	joinMethod      string
+	whiteboard      realtime.WhiteboardState
+	poll            *realtime.Poll
+	raisedHands     []realtime.HandRaise
+	remedialList    []realtime.RemedialSchedule
+	xapiStatements  []realtime.XAPIStatement
 }
 
 func (r *repoStub) CreateSession(_ context.Context, record realtime.CreateRecord) (realtime.Session, error) {
@@ -162,6 +168,102 @@ func (r *repoStub) FinalizeSession(_ context.Context, sessionID, _ string, roste
 }
 func (r *repoStub) GetReport(context.Context, string) (realtime.ReportSnapshot, error) {
 	return realtime.ReportSnapshot{SessionID: r.session.ID, Snapshot: []byte(`{"status":"ended"}`)}, nil
+}
+func (r *repoStub) GetWhiteboard(_ context.Context, sessionID string) (realtime.WhiteboardState, error) {
+	if r.whiteboard.SessionID == "" {
+		return realtime.WhiteboardState{SessionID: sessionID, Theme: realtime.WhiteboardMathGrid, Elements: json.RawMessage(`[]`)}, nil
+	}
+	return r.whiteboard, nil
+}
+func (r *repoStub) SaveWhiteboard(_ context.Context, sessionID, actorID string, theme realtime.WhiteboardTheme, elements json.RawMessage) (realtime.WhiteboardState, error) {
+	now := time.Date(2026, 9, 27, 8, 5, 0, 0, time.UTC)
+	r.whiteboard = realtime.WhiteboardState{
+		SessionID: sessionID, Theme: theme, Elements: elements, Revision: r.whiteboard.Revision + 1, UpdatedBy: actorID, UpdatedAt: &now,
+	}
+	return r.whiteboard, nil
+}
+func (r *repoStub) CreatePoll(_ context.Context, record realtime.CreatePollRecord) (realtime.Poll, error) {
+	now := time.Date(2026, 9, 27, 8, 5, 0, 0, time.UTC)
+	p := realtime.Poll{
+		ID: "poll-1", SessionID: record.SessionID, Type: record.Type, Prompt: record.Prompt,
+		Options: record.Options, CorrectOptionIndex: record.CorrectOptionIndex,
+		TimeLimitSeconds: record.TimeLimitSeconds, Status: realtime.PollActive, StartedAt: now,
+		Counts: map[string]int{"0": 0, "1": 0},
+	}
+	r.poll = &p
+	return p, nil
+}
+func (r *repoStub) GetActivePoll(context.Context, string, string) (*realtime.Poll, error) {
+	if r.poll == nil {
+		return nil, nil
+	}
+	copyPoll := *r.poll
+	return &copyPoll, nil
+}
+func (r *repoStub) VotePoll(_ context.Context, _ string, _ string, _ string, optionIndex int) (realtime.Poll, error) {
+	if r.poll == nil {
+		return realtime.Poll{}, realtime.ErrNotFound
+	}
+	if r.poll.Counts == nil {
+		r.poll.Counts = map[string]int{}
+	}
+	r.poll.Counts["0"]++
+	r.poll.TotalVotes++
+	r.poll.MyVote = &optionIndex
+	return *r.poll, nil
+}
+func (r *repoStub) ClosePoll(context.Context, string, string, string) (realtime.Poll, error) {
+	if r.poll == nil {
+		return realtime.Poll{}, realtime.ErrNotFound
+	}
+	now := time.Date(2026, 9, 27, 8, 6, 0, 0, time.UTC)
+	r.poll.Status = realtime.PollClosed
+	r.poll.ClosedAt = &now
+	return *r.poll, nil
+}
+func (r *repoStub) RaiseHand(_ context.Context, sessionID, studentID string) (realtime.HandRaise, error) {
+	now := time.Date(2026, 9, 27, 8, 5, 0, 0, time.UTC)
+	hr := realtime.HandRaise{SessionID: sessionID, StudentID: studentID, StudentName: "سارة", RaisedAt: now}
+	r.raisedHands = []realtime.HandRaise{hr}
+	return hr, nil
+}
+func (r *repoStub) LowerHand(_ context.Context, _ string, studentID, _ string) error {
+	filtered := make([]realtime.HandRaise, 0, len(r.raisedHands))
+	for _, row := range r.raisedHands {
+		if row.StudentID != studentID {
+			filtered = append(filtered, row)
+		}
+	}
+	r.raisedHands = filtered
+	return nil
+}
+func (r *repoStub) ListRaisedHands(context.Context, string) ([]realtime.HandRaise, error) {
+	return append([]realtime.HandRaise(nil), r.raisedHands...), nil
+}
+func (r *repoStub) CreateRemedialSchedule(_ context.Context, record realtime.CreateRemedialScheduleRecord) (realtime.RemedialSchedule, error) {
+	sched := realtime.RemedialSchedule{
+		ID: "remedial-1", SourceSessionID: record.SourceSessionID, SchoolID: record.SchoolID, ClassID: record.ClassID,
+		SubjectID: record.SubjectID, TeacherID: record.TeacherID, SkillID: record.SkillID, SkillName: record.SkillName,
+		Title: record.Title, ScheduledAt: record.ScheduledAt, DurationMinutes: record.DurationMinutes,
+		Provider: record.Provider, MeetingURL: record.MeetingURL, TargetStudentIDs: record.TargetStudentIDs, Status: "scheduled",
+	}
+	r.remedialList = append(r.remedialList, sched)
+	return sched, nil
+}
+func (r *repoStub) ListTeacherRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error) {
+	return r.remedialList, nil
+}
+func (r *repoStub) ListSupervisorRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error) {
+	return r.remedialList, nil
+}
+func (r *repoStub) ListSchoolAdminRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error) {
+	return r.remedialList, nil
+}
+func (r *repoStub) ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error) {
+	return r.remedialList, nil
+}
+func (r *repoStub) SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error) {
+	return r.xapiStatements, nil
 }
 
 type orgStub struct {
@@ -645,4 +747,103 @@ func TestTeacherSessionsRBACAndTenantIsolation(t *testing.T) {
 			t.Fatalf("expected ErrInvalidInput for invalid UUID, got %v", err)
 		}
 	})
+}
+
+func TestWhiteboardPollHandRaiseRemedialAndXAPI(t *testing.T) {
+	joinedAt := time.Date(2026, 9, 27, 8, 0, 0, 0, time.UTC)
+	repo := &repoStub{
+		session:     liveSession(),
+		participant: realtime.Participant{SessionID: "session-1", StudentID: "student-1", JoinedAt: &joinedAt},
+	}
+	events := &eventStub{}
+	service := NewService(
+		repo,
+		&orgStub{moduleEnabled: true, teacherOK: true, studentOK: true, staffOK: true},
+		&questionStub{},
+		events,
+		"secret",
+	)
+
+	// Whiteboard: student cannot save, invalid payloads rejected, teacher saves & emits event, joined student reads.
+	if _, err := service.SaveWhiteboard(context.Background(), student(), "session-1", realtime.WhiteboardDarkChalkboard, json.RawMessage(`[]`)); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected student SaveWhiteboard to fail with ErrForbidden, got %v", err)
+	}
+	for _, invalid := range []string{`[null]`, `[123]`, `[{}]`, `[{"id":"1","tool":""}]`, `[{"id":"1","tool":"unknown_tool"}]`} {
+		if _, err := service.SaveWhiteboard(context.Background(), teacher(), "session-1", realtime.WhiteboardWhite, json.RawMessage(invalid)); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for whiteboard payload %s, got %v", invalid, err)
+		}
+	}
+	wb, err := service.SaveWhiteboard(context.Background(), teacher(), "session-1", realtime.WhiteboardDarkChalkboard, json.RawMessage(`[{"id":"el-1","tool":"pen"}]`))
+	if err != nil || wb.Theme != realtime.WhiteboardDarkChalkboard {
+		t.Fatalf("SaveWhiteboard failed: %v %#v", err, wb)
+	}
+	gotWB, err := service.GetWhiteboard(context.Background(), student(), "session-1")
+	if err != nil || gotWB.Theme != realtime.WhiteboardDarkChalkboard {
+		t.Fatalf("student GetWhiteboard failed: %v", err)
+	}
+
+	// Poll: teacher creates with correctOptionIndex=1, student sees nil correctOptionIndex while active.
+	correctIdx := 1
+	poll, err := service.CreatePoll(context.Background(), teacher(), "session-1", CreatePollInput{
+		Type: realtime.PollOptions2, Prompt: "هل فهمتم؟", Options: []string{"نعم", "لا"}, CorrectOptionIndex: &correctIdx, TimeLimitSeconds: 30,
+	})
+	if err != nil || poll.ID != "poll-1" {
+		t.Fatalf("CreatePoll failed: %v", err)
+	}
+	studentPoll, err := service.ActivePoll(context.Background(), student(), "session-1")
+	if err != nil || studentPoll == nil || studentPoll.CorrectOptionIndex != nil {
+		t.Fatalf("active poll leaked answer key to student: %#v err=%v", studentPoll, err)
+	}
+	if _, err = service.VotePoll(context.Background(), student(), "session-1", "poll-1", 0); err != nil {
+		t.Fatalf("VotePoll failed: %v", err)
+	}
+	if _, err = service.ClosePoll(context.Background(), teacher(), "session-1", "poll-1"); err != nil {
+		t.Fatalf("ClosePoll failed: %v", err)
+	}
+
+	// Hand-raise: student raises, teacher sees & lowers, student cannot lower another student.
+	if _, err = service.RaiseHand(context.Background(), student(), "session-1"); err != nil {
+		t.Fatalf("RaiseHand failed: %v", err)
+	}
+	summary, err := service.RaisedHands(context.Background(), teacher(), "session-1")
+	if err != nil || len(summary.RaisedHands) != 1 {
+		t.Fatalf("teacher RaisedHands failed: %v %#v", err, summary)
+	}
+	if err = service.LowerHand(context.Background(), student(), "session-1", "student-2"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("student lowering another student's hand should fail: %v", err)
+	}
+	if err = service.LowerHand(context.Background(), teacher(), "session-1", "student-1"); err != nil {
+		t.Fatalf("teacher LowerHand failed: %v", err)
+	}
+
+	// Remedial schedule: teacher creates, student rejected, non-roster student rejected, duplicate roster student deduplicated.
+	validStudentID := "018f3a21-9999-7000-8000-000000000011"
+	foreignStudentID := "018f3a21-9999-7000-8000-000000000099"
+	service.org.(*orgStub).roster = []string{validStudentID}
+	if _, err = service.ScheduleRemedial(context.Background(), student(), "session-1", ScheduleRemedialInput{
+		Title: "دعم الجبر", ScheduledAt: "2026-10-01T17:00", DurationMinutes: 45, Provider: realtime.RemedialInternal,
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("student ScheduleRemedial should fail: %v", err)
+	}
+	if _, err = service.ScheduleRemedial(context.Background(), teacher(), "session-1", ScheduleRemedialInput{
+		Title: "دعم الجبر", ScheduledAt: "2026-10-01T17:00", DurationMinutes: 45, Provider: realtime.RemedialInternal,
+		TargetStudentIDs: []string{foreignStudentID},
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("cross-roster targetStudentIds should fail with ErrInvalidInput, got %v", err)
+	}
+	sched, err := service.ScheduleRemedial(context.Background(), teacher(), "session-1", ScheduleRemedialInput{
+		Title: "دعم الجبر", SkillName: "الجبر", ScheduledAt: "2026-10-01T17:00", DurationMinutes: 45, Provider: realtime.RemedialZoom, MeetingURL: "https://zoom.us/j/123",
+		TargetStudentIDs: []string{validStudentID, validStudentID},
+	})
+	if err != nil || sched.Title != "دعم الجبر" || len(sched.TargetStudentIDs) != 1 || sched.TargetStudentIDs[0] != validStudentID {
+		t.Fatalf("ScheduleRemedial failed: %v %#v", err, sched)
+	}
+
+	// xAPI: student rejected, teacher succeeds.
+	if _, err = service.XAPIStatements(context.Background(), student(), "session-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("student XAPIStatements should fail: %v", err)
+	}
+	if _, err = service.XAPIStatements(context.Background(), teacher(), "session-1"); err != nil {
+		t.Fatalf("teacher XAPIStatements failed: %v", err)
+	}
 }
