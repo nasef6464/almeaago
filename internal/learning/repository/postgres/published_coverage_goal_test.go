@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -189,4 +190,55 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		t.Fatalf("want current 3/3 vs published 3/10: %+v %v", comparison, err)
 	}
 	t.Logf("current path %.0f%% vs published goal %.0f%% (%d/%d)", comparison.CurrentPath.Coverage*100, comparison.GoalCoverage.Coverage*100, comparison.GoalCoverage.CoveredSkills, comparison.GoalCoverage.TotalSkills)
+
+	input := learning.GoalReadinessInput{
+		StudentID: student, EvaluatedAt: at.Add(time.Second), DataRevision: "fixture",
+		Goal: learning.GoalSkillSet{ID: goal, Version: "v2"},
+	}
+	publishedBefore, policyBefore, err := readPublishedCoverageGoal(ctx, tx, goal, "v2", input.EvaluatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var personalGoalID string
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO mastery_goals(student_id,created_by_user_id,path_id,target_type,target_id,title,target_mastery)
+		VALUES ($1,$1,$2,'path',$2,'Personal goal',60) RETURNING id::text
+	`, student, path).Scan(&personalGoalID); err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE mastery_goals SET title='Revised personal goal',target_mastery=95 WHERE id=$1 AND student_id=$2", personalGoalID, student)
+	var personalMastery int
+	if err := tx.QueryRow(ctx, "SELECT target_mastery FROM mastery_goals WHERE id=$1", personalGoalID).Scan(&personalMastery); err != nil || personalMastery != 95 {
+		t.Fatalf("personal goal edit did not persist: %d, %v", personalMastery, err)
+	}
+	publishedAfter, policyAfter, err := readPublishedCoverageGoal(ctx, tx, goal, "v2", input.EvaluatedAt)
+	if err != nil || !reflect.DeepEqual(publishedAfter, publishedBefore) || policyAfter != policyBefore {
+		t.Fatalf("personal goal edit affected the stored goal or policy: %+v %+v %v", publishedAfter, policyAfter, err)
+	}
+	afterEdit, err := comparePublishedCoverageGoal(ctx, tx, input)
+	if err != nil || !reflect.DeepEqual(afterEdit, comparison) {
+		t.Fatalf("personal goal edit affected the platform comparison: %+v, %v", afterEdit, err)
+	}
+	if _, _, err := readPublishedCoverageGoal(ctx, tx, personalGoalID, "v2", at.Add(time.Second)); !errors.Is(err, ErrCoverageGoalUnavailable) {
+		t.Fatalf("personal goal ID must not resolve to a platform target: %v", err)
+	}
+
+	// Limit this goal to the three measured skills and simulate zero correct
+	// answers and zero mastery in the isolated fixture.
+	exec("INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days) VALUES ($1,'v3',$2,'pilot-policy',3,30)", goal, path)
+	exec(`
+		INSERT INTO readiness_goal_skills(goal_id,version,skill_id,weight)
+		SELECT $1,'v3',skill_id,1 FROM skill_progress WHERE student_id=$2 AND path_id=$3
+	`, goal, student, path)
+	exec("UPDATE readiness_goal_versions SET published_by=$2,published_at=$3 WHERE goal_id=$1 AND version='v3'", goal, admin, at)
+	exec("UPDATE mastery_evidence SET is_correct=false WHERE student_id=$1 AND source_attempt_id=$2", student, attempt)
+	exec("UPDATE skill_progress SET mastery=0 WHERE student_id=$1 AND path_id=$2", student, path)
+	input.Goal.Version = "v3"
+	allWrong, err := comparePublishedCoverageGoal(ctx, tx, input)
+	if err != nil || allWrong.GoalCoverage.Coverage != 1 || allWrong.GoalCoverage.CoveredSkills != 3 ||
+		allWrong.GoalCoverage.TotalSkills != 3 || allWrong.CurrentPath.Mastery != 0 || allWrong.CurrentPath.Status != "building" {
+		t.Fatalf("incorrect answers must cover measured skills without indicating mastery or readiness: %+v, %v", allWrong, err)
+	}
+	t.Logf("all-wrong: %d/%d covered, current mastery %.0f, current status %s; personal goal independent",
+		allWrong.GoalCoverage.CoveredSkills, allWrong.GoalCoverage.TotalSkills, allWrong.CurrentPath.Mastery, allWrong.CurrentPath.Status)
 }
