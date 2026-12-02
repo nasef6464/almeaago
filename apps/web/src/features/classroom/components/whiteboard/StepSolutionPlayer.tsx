@@ -77,6 +77,13 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const timerRef = useRef<any>(null);
+  const hasNavigatedRef = useRef(false);
+
+  useEffect(() => {
+    setCurrentStepIdx(0);
+    setIsPlaying(false);
+    hasNavigatedRef.current = false;
+  }, [questionText, explanation, steps]);
 
   const activeStep = resolvedSteps[currentStepIdx] || resolvedSteps[0];
 
@@ -94,10 +101,11 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
   };
 
   useEffect(() => {
+    if (!hasNavigatedRef.current && !isPlaying) return;
     if (activeStep) {
       speakStep(`${activeStep.title}. ${activeStep.explanation}`);
     }
-  }, [currentStepIdx, soundEnabled]);
+  }, [currentStepIdx, soundEnabled, isPlaying]);
 
   // Auto-play timer
   useEffect(() => {
@@ -216,6 +224,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
             type="button"
             aria-label={`الانتقال للخطوة ${idx + 1}`}
             onClick={() => {
+              hasNavigatedRef.current = true;
               setIsPlaying(false);
               setCurrentStepIdx(idx);
             }}
@@ -249,6 +258,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
             type="button"
             disabled={currentStepIdx === 0}
             onClick={() => {
+              hasNavigatedRef.current = true;
               setIsPlaying(false);
               setCurrentStepIdx((prev) => Math.max(0, prev - 1));
             }}
@@ -269,6 +279,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
             type="button"
             disabled={currentStepIdx === resolvedSteps.length - 1}
             onClick={() => {
+              hasNavigatedRef.current = true;
               setIsPlaying(false);
               setCurrentStepIdx((prev) => Math.min(resolvedSteps.length - 1, prev + 1));
             }}
@@ -368,12 +379,12 @@ export const StepSolutionModal: React.FC<StepSolutionModalProps> = ({
   solvingStrategy,
   steps,
 }) => {
-  if (!isOpen) return null;
-
   const resolvedSteps = useMemo(() => {
     if (steps && steps.length > 0) return steps;
     return buildStepsFromQuestion(questionText, explanation, solvingStrategy);
   }, [steps, questionText, explanation, solvingStrategy]);
+
+  if (!isOpen) return null;
 
   return (
     <div

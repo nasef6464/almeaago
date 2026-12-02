@@ -217,3 +217,252 @@ test('platform admin controls SMART_CLASSROOM school module with csrf',async({pa
  await page.getByRole('button',{name:'حفظ العقد'}).click();
  await expect(page.getByText('تم تفعيل Smart Classroom بعقد المدرسة.')).toBeVisible();
 });
+
+test('M4 teacher tools: whiteboard, live poll, roster drawer, remedial scheduler, xAPI & RTL viewports',async({page})=>{
+ await auth(page,teacher);
+ await page.routeWebSocket('**/api/v1/classroom/sessions/**/stream',()=>{});
+ await page.route('**/api/v1/schools/teacher-workspace',route=>json(route,{
+  personas:{platformTrainer:false,schoolTeacher:true},
+  schools:[{schoolId:'school-1',schoolName:'مدرسة المئة',source:'membership',assignments:[{
+   assignmentId:'assignment-1',classId:'class-1',className:'الصف الأول',subjectId:'subject-1',studentCount:2
+  }]}]
+ }));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{
+  paths:[{id:'path-1',code:'PATH',name:'المسار'}],
+  subjects:[{id:'subject-1',pathId:'path-1',code:'MATH',name:'الرياضيات'}]
+ }));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full',route=>json(route,{
+  paths:[{id:'path-1',code:'PATH',name:'المسار'}],
+  subjects:[{id:'subject-1',pathId:'path-1',code:'MATH',name:'الرياضيات'}],
+  skills:[{id:'skill-1',subjectId:'subject-1',code:'SK1',name:'جمع الكسور',description:'',kind:'main',sortOrder:1}]
+ }));
+ await page.route('**/api/v1/schools/school-1/roster?**',route=>json(route,{
+  members:[
+   {userId:'student-1',name:'سارة',email:'sara@school.test',status:'active',roles:['student'],classIds:['class-1']},
+   {userId:'student-2',name:'أحمد',email:'ahmad@school.test',status:'active',roles:['student'],classIds:['class-1']}
+  ],pagination:{page:1,limit:100,total:2,totalPages:1}
+ }));
+ const liveSession={...baseSession,status:'live',activeBatchId:'batch-1',activeQuestionOrdinal:0,revision:2,startedAt:'2026-09-28T09:01:00Z'};
+ let sessionEnded=false;
+ await page.route('**/api/v1/classroom/teacher/sessions',route=>json(route,{sessions:[liveSession]}));
+ await page.route('**/api/v1/classroom/questions*',route=>json(route,{
+  items:[{id:'question-1',version:3,questionType:'mcq',text:'٢ + ٢ = ؟',difficulty:'easy'}],
+  page:1,limit:30,hasMore:false
+ }));
+ await page.route('**/api/v1/classroom/sessions/session-1/presentation',route=>json(route,{presentation:{
+  sessionId:'session-1',status:sessionEnded?'ended':'live',publishedMode:'single',activeBatchId:'batch-1',activeQuestionOrdinal:0,challenge:null,
+  questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'٢ + ٢ = ؟',imageAssetId:'',imageAlt:'',optionsEmbeddedInImage:false,options:[{index:0,text:'٣',assetId:''},{index:1,text:'٤',assetId:''}],difficulty:'easy',revealed:true,correctOptionIndex:1,explanation:'١. نجمع ٢ + ٢ = ٤',selectedOptionIndex:null}],
+  aggregate:{sessionId:'session-1',status:'live',activeBatchId:'batch-1',activeQuestionOrdinal:0,joinedCount:2,questions:[{ordinal:0,questionId:'question-1',responseCount:2,correctCount:1,distribution:{'0':1,'1':1}}]}
+ }}));
+ await page.route('**/api/v1/classroom/sessions/session-1/attendance',route=>json(route,{attendance:{
+  sessionId:'session-1',expected:2,joined:2,present:2,late:0,absent:0,excused:0,
+  rows:[
+   {studentId:'student-1',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'qr',attendanceStatus:'present',attendanceOverriddenBy:'',attendanceOverriddenAt:null},
+   {studentId:'student-2',joinedAt:'2026-09-28T09:01:30Z',joinedMethod:'pin',attendanceStatus:'present',attendanceOverriddenBy:'',attendanceOverriddenAt:null}
+  ]
+ }}));
+ await page.route('**/api/v1/classroom/sessions/session-1/competition',route=>json(route,{competition:{
+  state:{sessionId:'session-1',activeBatchId:'batch-1',competitionEnabled:false,challengeDurationSeconds:null,timerStartedAt:null,timerEndsAt:null,expired:false,serverNow:new Date().toISOString()},
+  participantCount:0,leaderboard:[],podium:[],scoring:{correctAnswerPoints:100,speedBonus:false}
+ }}));
+ let wbSaved=0;
+ await page.route('**/api/v1/classroom/sessions/session-1/whiteboard',async route=>{
+  if(route.request().method()==='GET')return json(route,{whiteboard:{sessionId:'session-1',theme:'math_grid',elements:[],revision:1,updatedBy:'',updatedAt:null}});
+  wbSaved++;
+  const body=route.request().postDataJSON() as{theme:string;elements:unknown[]};
+  return json(route,{whiteboard:{sessionId:'session-1',theme:body.theme,elements:body.elements,revision:wbSaved+1,updatedBy:'teacher-1',updatedAt:new Date().toISOString()}});
+ });
+ let raisedHands=['student-1'];
+ await page.route('**/api/v1/classroom/sessions/session-1/hand-raise',route=>json(route,{
+  raisedHands,rows:raisedHands.map(id=>({sessionId:'session-1',studentId:id,studentName:'سارة',raisedAt:new Date().toISOString()})),myHandRaised:false
+ }));
+ await page.route('**/api/v1/classroom/sessions/session-1/hand-raise/student-1/lower',route=>{
+  raisedHands=[];return json(route,{raised:false,studentId:'student-1'});
+ });
+ let pollClosed=false;
+ await page.route('**/api/v1/classroom/sessions/session-1/polls/active',route=>json(route,{poll:null}));
+ await page.route('**/api/v1/classroom/sessions/session-1/polls',route=>{
+  const body=route.request().postDataJSON() as{type:string;prompt:string;options:string[];timeLimitSeconds:number};
+  return json(route,{poll:{id:'poll-1',sessionId:'session-1',type:body.type,prompt:body.prompt,options:body.options,correctOptionIndex:0,timeLimitSeconds:body.timeLimitSeconds,status:'active',startedAt:new Date().toISOString(),closedAt:null,counts:{'0':1,'1':0},totalVotes:1,myVote:null}},201);
+ });
+ await page.route('**/api/v1/classroom/sessions/session-1/polls/poll-1/close',route=>{
+  pollClosed=true;
+  return json(route,{poll:{id:'poll-1',sessionId:'session-1',type:'options_4',prompt:'تصويت تجريبي',options:['أ','ب'],correctOptionIndex:0,timeLimitSeconds:45,status:'closed',startedAt:new Date().toISOString(),closedAt:new Date().toISOString(),counts:{'0':1,'1':0},totalVotes:1,myVote:null}});
+ });
+ const schedules:any[]=[];
+ await page.route('**/api/v1/classroom/remedial-schedules*',route=>json(route,{schedules}));
+ await page.route('**/api/v1/classroom/sessions/session-1/remedial-schedule',route=>{
+  const body=route.request().postDataJSON() as any;
+  const created={id:'rem-1',sourceSessionId:'session-1',schoolId:'school-1',classId:'class-1',subjectId:'subject-1',teacherId:'teacher-1',skillId:body.skillId,skillName:body.skillName,title:body.title,scheduledAt:body.scheduledAt,durationMinutes:body.durationMinutes,provider:body.provider,meetingUrl:body.meetingUrl||'',targetStudentIds:body.targetStudentIds||[],status:'scheduled',createdAt:new Date().toISOString()};
+  schedules.push(created);
+  return json(route,{schedule:created},201);
+ });
+ await page.route('**/api/v1/classroom/sessions/session-1/xapi',route=>json(route,{statements:[{
+  id:'pg-join-session-1-student-1',timestamp:new Date().toISOString(),
+  actor:{name:'سارة',account:{homePage:'https://almeaa.com/users',name:'student-1'}},
+  verb:{id:'http://adlnet.gov/expapi/verbs/launched',display:{'ar-SA':'انضم للحصة الذكية','en-US':'launched'}},
+  object:{id:'https://almeaa.com/classroom/sessions/session-1',definition:{name:{'ar-SA':'حصة تفاعلية #session-1'}}}
+ }]}));
+ await page.route('**/api/v1/classroom/sessions/session-1/end',route=>{
+  sessionEnded=true;
+  return json(route,{report:{
+   sessionId:'session-1',schoolId:'school-1',classId:'class-1',subjectId:'subject-1',teacherId:'teacher-1',status:'ended',
+   startedAt:'2026-09-28T09:01:00Z',endedAt:'2026-09-28T09:10:00Z',durationMinutes:9,
+   roster:{expected:2,joined:2,absentFromSession:0,present:2,late:0,absent:0,excused:0},
+   attendance:[{studentId:'student-1',studentName:'سارة',status:'present',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'qr',attendanceOverriddenBy:'',attendanceOverriddenAt:null}],
+   batches:[],
+   questions:[{ordinal:0,questionId:'question-1',questionVersion:3,answered:2,correct:1,wrong:1,unanswered:0,distribution:{'0':1,'1':1},skillIds:['skill-1']}],
+   totals:{responses:2,correct:1}
+  },finalizedAt:'2026-09-28T09:10:00Z'});
+ });
+
+ // Check RTL layout without horizontal overflow across 390, 820, 1440
+ for(const width of [390,820,1440]){
+  await page.setViewportSize({width,height:900});
+  await page.goto('/school-teacher-dashboard/classroom');
+  await expect(page.getByRole('heading',{name:'الفصل الذكي'})).toBeVisible();
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+ }
+
+ // Mobile remote visible at 390px
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.getByLabel('شريط تحكم المعلم المتنقل بالجوال')).toBeVisible();
+
+ // Desktop checks: Roster drawer + hand-lower, Push drawer, Whiteboard text+formula, Poll, PostSessionReport (Skill + Remedial + xAPI)
+ await page.setViewportSize({width:1440,height:900});
+ await page.getByRole('button',{name:/إدارة الكشف/}).click();
+ await expect(page.getByText('حضور وغياب الطلاب اللحظي')).toBeVisible();
+ await page.getByRole('dialog').first().getByRole('button').first().click().catch(async()=>{await page.locator('button:has-text("✕")').first().click();});
+ if(raisedHands.length>0){await page.locator('button:has-text("✕")').first().click();}
+ await expect.poll(()=>raisedHands.length).toBe(0);
+
+ await page.getByRole('button',{name:'فتح السبورة الذكية'}).click();
+ await expect(page.getByTestId('classroom-whiteboard')).toBeVisible();
+ await page.getByLabel('ملاحظة نصية').click();
+ const canvasBox=await page.locator('[data-testid="classroom-whiteboard"] canvas').boundingBox();
+ if(canvasBox){await page.mouse.click(canvasBox.x+60,canvasBox.y+60);}
+ await page.getByLabel('إدخال نص على السبورة').fill('ملاحظة اختبار');
+ await page.getByRole('button',{name:'إضافة'}).click();
+ await expect.poll(()=>wbSaved).toBeGreaterThanOrEqual(1);
+
+ await page.getByRole('button',{name:'تصويت سريع'}).click();
+ await page.getByLabel('نص السؤال اللحظي:').fill('هل الفكرة واضحة؟');
+ await page.getByRole('button',{name:'إطلاق السؤال اللحظي الآن'}).click();
+ await expect(page.getByTestId('classroom-live-poll')).toContainText('هل الفكرة واضحة؟');
+ await page.getByRole('button',{name:'إغلاق التصويت'}).click();
+ await expect.poll(()=>pollClosed).toBe(true);
+
+ await page.getByRole('button',{name:'إنهاء الحصة وحفظ التقرير'}).click();
+ await expect(page.getByRole('heading',{name:'التقرير النهائي'})).toBeVisible();
+ await page.getByRole('button',{name:'خريطة المهارات وحصص الدعم'}).click();
+ await expect(page.getByText('جمع الكسور')).toBeVisible();
+ await page.getByRole('button',{name:/جدولة حصة دعم/}).click();
+ await page.getByRole('button',{name:'اعتماد وجدولة حصة الدعم فوراً'}).click();
+ await expect(page.getByText(/حصص الدعم المجدولة لهذه الجلسة/)).toBeVisible();
+
+ await page.getByRole('button',{name:'سجل نشاط xAPI'}).click();
+ await expect(page.getByText('انضم للحصة الذكية',{exact:true})).toHaveCount(1);
+});
+
+test('teacher QR modal has dialog ARIA and opening ended sessionId auto-loads post-session report',async({page})=>{
+ await auth(page,teacher);
+ await page.addInitScript(()=>{
+  sessionStorage.setItem('almeaa:classroom:pin:session-1','654321');
+  sessionStorage.setItem('almeaa:xapi:classroom',JSON.stringify([{
+   id:'stmt-local-dup-join',timestamp:new Date().toISOString(),
+   actor:{name:'سارة',account:{homePage:'https://almeaa.com/users',name:'student-1'}},
+   verb:{id:'http://adlnet.gov/expapi/verbs/launched',display:{'ar-SA':'انضم للحصة الذكية','en-US':'launched'}},
+   object:{id:'https://almeaa.com/classroom/sessions/session-1'}
+  }]));
+ });
+ await page.route('**/api/v1/schools/teacher-workspace',route=>json(route,{
+  personas:{platformTrainer:false,schoolTeacher:true},
+  schools:[{schoolId:'school-1',schoolName:'مدرسة المئة',source:'membership',assignments:[{
+   assignmentId:'assignment-1',classId:'class-1',className:'الصف الأول',subjectId:'subject-1',studentCount:1
+  }]}]
+ }));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',route=>json(route,{
+  paths:[{id:'path-1',code:'PATH',name:'المسار'}],
+  subjects:[{id:'subject-1',pathId:'path-1',code:'MATH',name:'الرياضيات'}]
+ }));
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full',route=>json(route,{paths:[],subjects:[],skills:[]}));
+ await page.route('**/api/v1/schools/school-1/roster?**',route=>json(route,{
+  members:[{userId:'student-1',name:'سارة',email:'sara@school.test',status:'active',roles:['student'],classIds:['class-1']}],
+  pagination:{page:1,limit:100,total:1,totalPages:1}
+ }));
+ const endedSession={...baseSession,status:'ended',endedAt:'2026-09-28T09:10:00Z'};
+ await page.route('**/api/v1/classroom/teacher/sessions',route=>json(route,{sessions:[endedSession]}));
+ await page.route('**/api/v1/classroom/questions*',route=>json(route,{items:[],page:1,limit:30,hasMore:false}));
+ await page.route('**/api/v1/classroom/sessions/session-1/report',route=>json(route,{
+  report:{
+   sessionId:'session-1',schoolId:'school-1',classId:'class-1',subjectId:'subject-1',teacherId:'teacher-1',status:'ended',
+   startedAt:'2026-09-28T09:01:00Z',endedAt:'2026-09-28T09:10:00Z',durationMinutes:9,
+   roster:{expected:1,joined:1,absentFromSession:0,present:1,late:0,absent:0,excused:0},
+   attendance:[{studentId:'student-1',studentName:'سارة',status:'present',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'qr',attendanceOverriddenBy:'',attendanceOverriddenAt:null}],
+   batches:[],questions:[],totals:{responses:1,correct:1}
+  },finalizedAt:'2026-09-28T09:10:00Z'
+ }));
+ await page.route('**/api/v1/classroom/remedial-schedules*',route=>json(route,{schedules:[]}));
+ await page.route('**/api/v1/classroom/sessions/session-1/xapi',route=>json(route,{statements:[{
+  id:'pg-join-session-1-student-1',timestamp:new Date().toISOString(),
+  actor:{name:'سارة',account:{homePage:'https://almeaa.com/users',name:'student-1'}},
+  verb:{id:'http://adlnet.gov/expapi/verbs/launched',display:{'ar-SA':'انضم للحصة الذكية','en-US':'launched'}},
+  object:{id:'https://almeaa.com/classroom/sessions/session-1',definition:{name:{'ar-SA':'حصة تفاعلية #session-1'}}}
+ }]}));
+
+ await page.goto('/school-teacher-dashboard/classroom?schoolId=school-1&assignmentId=assignment-1&sessionId=session-1');
+ await expect(page.getByRole('heading',{name:'التقرير النهائي'})).toBeVisible();
+ await page.getByTitle('عرض باركود QR').click();
+ const qrDialog=page.getByRole('dialog',{name:'رمز الانضمام السريع للحصة'});
+ await expect(qrDialog).toBeVisible();
+ await expect(qrDialog).toHaveAttribute('aria-modal','true');
+ await qrDialog.getByRole('button',{name:'إغلاق'}).click();
+ await expect(qrDialog).toHaveCount(0);
+ await page.getByRole('button',{name:'سجل نشاط xAPI'}).click();
+ await expect(page.getByText('انضم للحصة الذكية',{exact:true})).toHaveCount(1);
+});
+
+test('M4 student tools: hand raise, live poll vote, whiteboard sync & revealed StepSolutionPlayer',async({page})=>{
+ await auth(page,student);
+ await page.setViewportSize({width:390,height:844});
+ await page.routeWebSocket('**/api/v1/classroom/sessions/**/stream',()=>{});
+ const live={...baseSession,status:'live',activeBatchId:'batch-1',activeQuestionOrdinal:0,revision:3,startedAt:'2026-09-28T09:01:00Z'};
+ let handRaised=false;
+ let myVote:number|null=null;
+ await page.route('**/api/v1/classroom/sessions/session-1/join',route=>json(route,{participant:{sessionId:'session-1',studentId:'student-1',joinedAt:'2026-09-28T09:01:00Z',joinedMethod:'dashboard_cta',attendanceStatus:'present'},session:live}));
+ await page.route('**/api/v1/classroom/sessions/session-1/current',route=>json(route,{state:{
+  sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'batch-1',activeQuestionOrdinal:0,challenge:null,
+  questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'ما ناتج ٣ + ٥؟',imageAssetId:'',imageAlt:'',optionsEmbeddedInImage:false,options:[{index:0,text:'٧',assetId:''},{index:1,text:'٨',assetId:''}],difficulty:'easy',revealed:true,correctOptionIndex:1,explanation:'١. نجمع ٣ + ٥\n٢. النتيجة النهائية: ٨',selectedOptionIndex:1}]
+ }}));
+ await page.route('**/api/v1/classroom/sessions/session-1/whiteboard',route=>json(route,{whiteboard:{sessionId:'session-1',theme:'dark_chalkboard',elements:[{id:'t1',tool:'text',color:'#ffffff',strokeWidth:4,startX:40,startY:40,text:'شرح السبورة'}],revision:2,updatedBy:'teacher-1',updatedAt:new Date().toISOString()}}));
+ await page.route('**/api/v1/classroom/sessions/session-1/hand-raise',async route=>{
+  const method=route.request().method();
+  if(method==='POST'){handRaised=true;return json(route,{raised:true,studentId:'student-1',raisedAt:new Date().toISOString()});}
+  if(method==='DELETE'){handRaised=false;return json(route,{raised:false,studentId:'student-1'});}
+  return json(route,{raisedHands:[],rows:[],myHandRaised:handRaised});
+ });
+ await page.route('**/api/v1/classroom/sessions/session-1/polls/active',route=>json(route,{poll:{id:'poll-1',sessionId:'session-1',type:'options_2',prompt:'هل الحل مفهوم؟',options:['نعم','أحتاج إعادة'],correctOptionIndex:null,timeLimitSeconds:45,status:'active',startedAt:new Date().toISOString(),closedAt:null,counts:{'0':myVote===0?1:0,'1':myVote===1?1:0},totalVotes:myVote===null?0:1,myVote}}));
+ await page.route('**/api/v1/classroom/sessions/session-1/polls/poll-1/vote',route=>{
+  const body=route.request().postDataJSON() as{optionIndex:number};
+  myVote=body.optionIndex;
+  return json(route,{poll:{id:'poll-1',sessionId:'session-1',type:'options_2',prompt:'هل الحل مفهوم؟',options:['نعم','أحتاج إعادة'],correctOptionIndex:null,timeLimitSeconds:45,status:'active',startedAt:new Date().toISOString(),closedAt:null,counts:{'0':1,'1':0},totalVotes:1,myVote}});
+ });
+
+ await page.goto('/classroom/session-1');
+ await expect(page.getByRole('heading',{name:'الحصة التفاعلية'})).toBeVisible();
+ await page.getByRole('button',{name:'طلب المشاركة'}).click();
+ await expect(page.getByRole('button',{name:'يدك مرفوعة ✋'})).toBeVisible();
+ await expect(page.getByTestId('student-live-poll')).toContainText('هل الحل مفهوم؟');
+ await page.getByRole('button',{name:'نعم'}).click();
+ await expect.poll(()=>myVote).toBe(0);
+
+ await page.getByRole('button',{name:'شرح الحل (خطوة بخطوة)'}).click();
+ await expect(page.getByText('نجمع ٣ + ٥')).toBeVisible();
+ await expect(page.getByText('2x + 10 = 30')).toHaveCount(0);
+
+ await page.getByRole('button',{name:'سبورة المعلم'}).click();
+ await expect(page.locator('canvas')).toBeVisible();
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+ expect(overflow).toBeLessThanOrEqual(2);
+});
