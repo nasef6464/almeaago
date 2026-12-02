@@ -86,7 +86,18 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
     expect.objectContaining({ skillId: originalSkillId, evidenceCount: 1 }),
   ]);
 
-  await page.goto('/reports');
+  let releaseSession = () => {};
+  const sessionCheck = new Promise<void>(resolve => { releaseSession = resolve; });
+  await page.route('**/api/v1/auth/me', async route => {
+    await sessionCheck;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.goto('/reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('جاري التحقق من الحساب...', { exact: true })).toBeVisible();
+  } finally {
+    releaseSession();
+  }
   const attemptLink = page.locator(`article a[href="/assessment-results/${attempt.id}"]`);
   await expect(attemptLink).toHaveCount(1);
   await attemptLink.click();
