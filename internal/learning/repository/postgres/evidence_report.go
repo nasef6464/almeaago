@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 )
@@ -16,11 +17,17 @@ func (r *Repository) ReadLearningEvidence(
 	actor identity.User,
 	query learning.LearningEvidenceQuery,
 ) (learning.LearningEvidenceReport, error) {
+	// Read staff scope, roster and evidence as of one database snapshot.
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return learning.LearningEvidenceReport{}, err
+	}
+	defer tx.Rollback(ctx)
+
 	isAdmin := actor.HasRole(identity.RoleAdmin)
 	var scope evidenceScope
 	if !isAdmin {
-		var err error
-		scope, err = r.resolveEvidenceScope(ctx, actor, query)
+		scope, err = resolveEvidenceScope(ctx, tx, actor, query)
 		if err != nil {
 			return learning.LearningEvidenceReport{}, err
 		}
@@ -87,7 +94,7 @@ func (r *Repository) ReadLearningEvidence(
 	}
 	studentSQL += ` ORDER BY display_name ASC, u.id::text ASC`
 
-	sRows, err := r.db.Query(ctx, studentSQL, args...)
+	sRows, err := tx.Query(ctx, studentSQL, args...)
 	if err != nil {
 		return learning.LearningEvidenceReport{}, err
 	}
@@ -210,7 +217,7 @@ func (r *Repository) ReadLearningEvidence(
 	}
 	evSQL += ` GROUP BY me.student_id, mes.skill_id, sk.name`
 
-	evRows, err := r.db.Query(ctx, evSQL, evArgs...)
+	evRows, err := tx.Query(ctx, evSQL, evArgs...)
 	if err != nil {
 		return learning.LearningEvidenceReport{}, err
 	}

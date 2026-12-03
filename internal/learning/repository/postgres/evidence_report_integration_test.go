@@ -251,4 +251,23 @@ func TestScopedLearningEvidencePostgres(t *testing.T) {
 	if _, err := service.Read(ctx, director, q); !errors.Is(err, learningapp.ErrForbidden) {
 		t.Fatalf("director with revoked contract module was accepted: %v", err)
 	}
+
+	// The actual entry point must bind authorization, roster and evidence to
+	// the same read-only snapshot. Separate pool queries see an empty fixture.
+	for _, table := range []string{"teaching_assignments", "class_memberships", "mastery_evidence"} {
+		if _, err := db.Exec(ctx, "ALTER TABLE pg_temp."+table+" RENAME TO "+table+"_fixture"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, "CREATE TEMP VIEW "+table+" AS SELECT * FROM "+table+"_fixture "+
+			"WHERE current_setting('transaction_isolation')='repeatable read' AND current_setting('transaction_read_only')='on'"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q.Source = "school_assessment"
+	q.ClassID = "10000000-0000-0000-0000-000000000005"
+	snapshot, err := service.Read(ctx, teacher, q)
+	if err != nil || len(snapshot.Students) != 1 || len(snapshot.Students[0].Skills) != 1 ||
+		snapshot.Students[0].Skills[0].Tests != 3 {
+		t.Fatalf("school evidence was not read in one repeatable read-only snapshot: %+v %v", snapshot, err)
+	}
 }

@@ -15,13 +15,13 @@ type evidenceScope struct {
 	wholeSchools []string
 }
 
-func (r *Repository) resolveEvidenceScope(ctx context.Context, actor identity.User, q learning.LearningEvidenceQuery) (evidenceScope, error) {
+func resolveEvidenceScope(ctx context.Context, tx pgx.Tx, actor identity.User, q learning.LearningEvidenceQuery) (evidenceScope, error) {
 	var result evidenceScope
 	var rows pgx.Rows
 	var err error
 	switch {
 	case actor.HasRole(identity.RoleTeacher):
-		rows, err = r.db.Query(ctx, `
+		rows, err = tx.Query(ctx, `
 			SELECT DISTINCT ta.school_id::text, ta.class_id::text, false
 			FROM teaching_assignments ta
 			JOIN schools s ON s.id=ta.school_id AND s.status='active'
@@ -38,7 +38,7 @@ func (r *Repository) resolveEvidenceScope(ctx context.Context, actor identity.Us
 		if q.SchoolID == "" {
 			return result, learningapp.ErrForbidden
 		}
-		rows, err = r.db.Query(ctx, `
+		rows, err = tx.Query(ctx, `
 			SELECT DISTINCT s.id::text, COALESCE(c.id::text,''), true
 			FROM school_memberships sm
 			JOIN schools s ON s.id=sm.school_id AND s.status='active'
@@ -54,7 +54,7 @@ func (r *Repository) resolveEvidenceScope(ctx context.Context, actor identity.Us
 				AND sm.role='school_admin' AND sm.status='active'
 		`, actor.ID, q.SchoolID)
 	case actor.HasRole(identity.RoleSupervisor):
-		rows, err = r.db.Query(ctx, `
+		rows, err = tx.Query(ctx, `
 			SELECT DISTINCT s.id::text, COALESCE(c.id::text,''), sc.scope_type='school'
 			FROM school_supervisor_scopes sc
 			JOIN schools s ON s.id=sc.school_id AND s.status='active'
