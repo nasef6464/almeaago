@@ -60,7 +60,7 @@ export interface TeacherAssessmentItem {
 }
 
 const EVIDENCE_STATUS_LABELS: Record<LearningEvidenceStatus, { label: string; badgeClass: string }> = {
-  ready: { label: 'جاهز', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  ready: { label: 'مستوى جيد في المهارات المقاسة', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   developing: { label: 'قيد التطور', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
   support: { label: 'يحتاج دعم', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
   insufficient: { label: 'شواهد غير كافية', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
@@ -1372,7 +1372,7 @@ export function TeacherWorkspacePage() {
                     </div>
                     <div>
                       <h2 className="text-lg font-black text-slate-900">التعلم والجاهزية</h2>
-                      <p className="text-xs text-slate-500">متابعة مؤشرات إتقان الطلاب والشواهد الحقيقية للاختبارات المدرسية والدراسة الذاتية.</p>
+                      <p className="text-xs text-slate-500">متابعة دقة الإجابات وعدد الشواهد في الاختبارات المدرسية والدراسة الذاتية.</p>
                     </div>
                   </div>
                   <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
@@ -1426,13 +1426,13 @@ export function TeacherWorkspacePage() {
                     ))}
                   </select>
                   <select
-                    aria-label="فلتر حالة الجاهزية"
+                    aria-label="فلتر حالة الأدلة"
                     value={evidenceStatusFilter}
                     onChange={(e) => setEvidenceStatusFilter(e.target.value as LearningEvidenceStatus | '')}
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
                   >
                     <option value="">كل الحالات (5 حالات)</option>
-                    <option value="ready">جاهز</option>
+                    <option value="ready">{EVIDENCE_STATUS_LABELS.ready.label}</option>
                     <option value="developing">قيد التطور</option>
                     <option value="support">يحتاج دعم</option>
                     <option value="insufficient">شواهد غير كافية</option>
@@ -1459,7 +1459,7 @@ export function TeacherWorkspacePage() {
                 </div>
 
                 {!evidenceSubjectId && (
-                  <p role="status" className="text-sm text-slate-600">تظهر الجاهزية عند إسناد مادة للمعلم في هذه المدرسة.</p>
+                  <p role="status" className="text-sm text-slate-600">يظهر تقرير الأدلة عند إسناد مادة للمعلم في هذه المدرسة.</p>
                 )}
 
                 {/* Policy + Summary */}
@@ -1467,7 +1467,7 @@ export function TeacherWorkspacePage() {
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-4 py-2.5 text-[11px] font-bold text-slate-600">
                       <span>
-                        سياسة القياس: الحد الأدنى {evidenceReport.policy.minimumAnswers} إجابات · دعم &lt; {evidenceReport.policy.supportBelow}% · جاهز ≥ {evidenceReport.policy.readyFrom}%
+                        سياسة القياس: الحد الأدنى {evidenceReport.policy.minimumAnswers} إجابات · دعم &lt; {evidenceReport.policy.supportBelow}% · مستوى جيد في المهارات المقاسة ≥ {evidenceReport.policy.readyFrom}%
                       </span>
                       <span>
                         النتائج: {evidenceReport.filteredTotal} من {evidenceReport.total} طالب

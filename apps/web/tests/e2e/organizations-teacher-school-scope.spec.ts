@@ -303,6 +303,9 @@ test('teacher assessments load from server and learning evidence supports 5-stat
   await expect(page.getByText('سياسة القياس: الحد الأدنى 5 إجابات')).toBeVisible();
   await expect(page.getByText('خالد عبدالله')).toBeVisible();
   await expect(page.getByTestId('teacher-learning-evidence').locator('span', { hasText: 'شواهد غير كافية' }).first()).toBeVisible();
+  const evidencePanel = page.getByTestId('teacher-learning-evidence');
+  await expect(evidencePanel.locator('span').filter({ hasText: /^مستوى جيد في المهارات المقاسة$/ }).first()).toBeVisible();
+  await expect(evidencePanel.getByText('جاهز', { exact: true })).toHaveCount(0);
   await page.getByRole('navigation', { name: 'صفحات شواهد التعلم' }).getByRole('button', { name: 'التالي' }).click();
   await expect(page.getByText('طالب الصفحة الثانية')).toBeVisible();
   expect(evidenceRequests.some(url => new URL(url).searchParams.get('page') === '2')).toBe(true);
