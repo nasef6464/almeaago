@@ -97,7 +97,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: 
       const csrf = await getCsrfToken().catch(() => {
         throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
       });
-      const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf, {allowRepeatedImages,collectionIds:collectionId?[collectionId]:undefined});
+      const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf, {allowRepeatedImages:allowRepeatedImages||undefined,collectionIds:collectionId?[collectionId]:undefined});
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') onImported();
     } catch (failure) {
@@ -122,13 +122,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: 
         </label>
         <label className="min-w-0 space-y-1 text-sm font-bold">
           <span>عناصر الدفعة بصيغة JSON</span>
-          <label className="my-2 flex gap-2"><input type="checkbox" checked={allowRepeatedImages} disabled={!!pending}
-          onChange={e=>{setAllowRepeatedImages(e.target.checked);setResult(null);}}/>
-          السماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.</label>
-        {collectionId && <p className="my-2 text-xs">تُربط الدفعة بالبنك المحدد في فلتر المركز.</p>}
-        <textarea dir="ltr" spellCheck={false} value={text} onChange={event => { setText(event.target.value); clearReport(); }} disabled={pending !== null} className="block min-h-40 w-full rounded-xl border p-3 font-mono text-xs" />
+          <textarea dir="ltr" spellCheck={false} value={text} onChange={event => { setText(event.target.value); clearReport(); }} disabled={pending !== null} className="block min-h-40 w-full rounded-xl border p-3 font-mono text-xs" />
         </label>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={allowRepeatedImages} disabled={pending !== null}
+          onChange={event => { setAllowRepeatedImages(event.target.checked); clearReport(); }} />
+        <span>السماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.</span>
+      </label>
+      {collectionId && <p className="text-xs">تُربط الدفعة بالبنك المحدد في فلتر المركز.</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={pending !== null} onClick={() => void submit(true)} className="min-h-11 rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white disabled:opacity-50">فحص الدفعة قبل الاستيراد</button>
         <button type="button" disabled={!canImport || pending !== null} onClick={() => void submit(false)} className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-sm font-black text-white disabled:opacity-40">استيراد الأسئلة كمسودات</button>
