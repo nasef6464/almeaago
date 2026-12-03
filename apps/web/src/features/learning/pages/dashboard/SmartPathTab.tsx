@@ -1,146 +1,68 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Brain, CheckCircle2, ChevronLeft, FileText, Loader2, Play, Sparkles, Target, Video, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Brain, CheckCircle2, FileText, Loader2, Target, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { learningClient } from '../../api/learning-client';
+import { learningClient, type SkillProgress } from '../../api/learning-client';
 import { GoalCoverageCard } from '../../components/GoalCoverageCard';
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyCore } from '../../../content/api/content-types';
-import type { StudentAggregatedSkill } from '../../../reporting/student/studentReportTypes';
+
+
+type ScopedProgress =
+  | { key: string; status: 'loaded'; items: SkillProgress[] }
+  | { key: string; status: 'failed' };
 
 export const SmartPathTab: React.FC = () => {
   const { user } = useAuth();
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
+  const [taxonomyStatus, setTaxonomyStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
+  const [taxonomyRetry, setTaxonomyRetry] = useState(0);
   const [selectedPathId, setSelectedPathId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
-  const [skills, setSkills] = useState<StudentAggregatedSkill[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [progress, setProgress] = useState<ScopedProgress | null>(null);
+  const [progressRetry, setProgressRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    contentClient
-      .taxonomyCore(controller.signal)
-      .then((tax) => {
-        if (!controller.signal.aborted) {
-          setTaxonomy(tax);
-          if (tax.paths.length > 0 && !selectedPathId) {
-            setSelectedPathId(tax.paths[0].id);
-          }
-        }
-      })
-      .catch(() => {});
+    contentClient.taxonomyCore(controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setTaxonomy(result);
+      setSelectedPathId(current => current || result.paths[0]?.id || '');
+      setTaxonomyStatus('loaded');
+    }).catch(() => {
+      if (!controller.signal.aborted) setTaxonomyStatus('failed');
+    });
     return () => controller.abort();
-  }, []);
+  }, [taxonomyRetry]);
 
-  const subjects = useMemo(
-    () => taxonomy.subjects.filter((s) => !selectedPathId || s.pathId === selectedPathId),
-    [selectedPathId, taxonomy.subjects],
-  );
-
+  const subjects = taxonomy.subjects.filter(subject => subject.pathId === selectedPathId);
+  const progressKey = user?.id && selectedPathId
+    ? JSON.stringify([user.id, selectedPathId, selectedSubjectId, progressRetry])
+    : '';
+  const currentProgress = progress?.key === progressKey ? progress : null;
   useEffect(() => {
-    if (!selectedPathId) { setLoading(false); return; }
+    if (!progressKey) return;
     const controller = new AbortController();
-    setLoading(true);
-
-    Promise.all([
-      learningClient.progress(selectedPathId || '', selectedSubjectId || '', 1, 50, controller.signal),
-      learningClient.readiness(selectedPathId || '', selectedSubjectId || '', controller.signal),
-    ])
-      .then(([prog, _read]) => {
-        if (controller.signal.aborted) return;
-        const mapped: StudentAggregatedSkill[] = (prog.items || []).map((s) => ({
-          skillId: s.skillId,
-          skill: s.skillTitle || s.topicTitle || 'مهارة دراسية',
-          topicId: s.topicId,
-          topicTitle: s.topicTitle,
-          pathId: s.pathId,
-          subjectId: s.subjectId,
-          sectionName: 'تأسيس وتدريب',
-          mastery: Math.round(s.mastery),
-          attempts: s.attempts || s.evidenceCount,
-          recentEvidence: s.evidenceCount,
-          totalEvidence: s.evidenceCount,
-          correctAttempts: Math.round((s.mastery / 100) * s.evidenceCount),
-          isReliable: s.evidenceCount >= 3,
-          status: s.mastery < 50 ? 'weak' : s.mastery < 75 ? 'average' : 'strong',
-        }));
-
-        if (mapped.length === 0) {
-          setSkills(mapped);
-          return;
-        }
-        if (false) {
-          // Curated standard curriculum skills if progress is fresh
-          setSkills([
-            {
-              skillId: 'sk-1',
-              skill: 'العمليات الحسابية والكسور والجذور',
-              pathId: selectedPathId || 'p_qudrat',
-              sectionName: 'القسم الكمي',
-              mastery: 42,
-              attempts: 4,
-              recentEvidence: 4,
-              totalEvidence: 4,
-              correctAttempts: 2,
-              isReliable: true,
-              status: 'weak',
-            },
-            {
-              skillId: 'sk-2',
-              skill: 'التناظر اللفظي والعلاقات المنطقية',
-              pathId: selectedPathId || 'p_qudrat',
-              sectionName: 'القسم اللفظي',
-              mastery: 58,
-              attempts: 5,
-              recentEvidence: 5,
-              totalEvidence: 5,
-              correctAttempts: 3,
-              isReliable: true,
-              status: 'average',
-            },
-            {
-              skillId: 'sk-3',
-              skill: 'الهندسة والزوايا والمثلثات',
-              pathId: selectedPathId || 'p_qudrat',
-              sectionName: 'القسم الكمي',
-              mastery: 35,
-              attempts: 3,
-              recentEvidence: 3,
-              totalEvidence: 3,
-              correctAttempts: 1,
-              isReliable: true,
-              status: 'weak',
-            },
-            {
-              skillId: 'sk-4',
-              skill: 'استيعاب المقروء وتحليل النصوص',
-              pathId: selectedPathId || 'p_qudrat',
-              sectionName: 'القسم اللفظي',
-              mastery: 84,
-              attempts: 6,
-              recentEvidence: 6,
-              totalEvidence: 6,
-              correctAttempts: 5,
-              isReliable: true,
-              status: 'strong',
-            },
-          ]);
-        } else {
-          setSkills(mapped);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSkills([]);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
+    learningClient.progress(selectedPathId, selectedSubjectId, 1, 50, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      // Go serializes an empty progress slice as null.
+      const items = result.items === null ? [] : result.items;
+      if (!Array.isArray(items) || items.some(item =>
+        item.pathId !== selectedPathId || (selectedSubjectId && item.subjectId !== selectedSubjectId))) {
+        setProgress({ key: progressKey, status: 'failed' });
+        return;
+      }
+      setProgress({ key: progressKey, status: 'loaded', items });
+    }).catch(() => {
+      if (!controller.signal.aborted) setProgress({ key: progressKey, status: 'failed' });
+    });
     return () => controller.abort();
-  }, [selectedPathId, selectedSubjectId]);
+  }, [progressKey, selectedPathId, selectedSubjectId]);
 
-  const weakSkills = useMemo(() => skills.filter((s) => s.mastery < 60), [skills]);
-  const masteredSkills = useMemo(() => skills.filter((s) => s.mastery >= 60), [skills]);
+  const skills = currentProgress?.status === 'loaded' ? currentProgress.items : [];
+  const weakSkills = skills.filter(skill => Math.round(skill.mastery) < 60);
+  const masteredSkills = skills.filter(skill => Math.round(skill.mastery) >= 60);
+  const progressLoading = progressKey && !currentProgress;
 
   return (
     <div className="space-y-6 animate-fade-in pb-16 w-full min-w-0" dir="rtl">
@@ -166,10 +88,11 @@ export const SmartPathTab: React.FC = () => {
             onChange={(e) => {
               setSelectedPathId(e.target.value);
               setSelectedSubjectId('');
+              setProgress(null);
             }}
             className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-200"
           >
-            <option value="">كل المسارات</option>
+            <option value="">اختر المسار</option>
             {taxonomy.paths.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -180,7 +103,11 @@ export const SmartPathTab: React.FC = () => {
           <select
             aria-label="اختيار المادة"
             value={selectedSubjectId}
-            onChange={(e) => setSelectedSubjectId(e.target.value)}
+            disabled={!selectedPathId}
+            onChange={(e) => {
+              setSelectedSubjectId(e.target.value);
+              setProgress(null);
+            }}
             className="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-200"
           >
             <option value="">كل المواد</option>
@@ -195,12 +122,40 @@ export const SmartPathTab: React.FC = () => {
 
       <GoalCoverageCard pathId={selectedPathId} learnerId={user?.id} />
 
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 font-bold text-gray-500 dark:text-slate-400">
-          <Loader2 size={20} className="animate-spin text-emerald-600" />
-          جارٍ تحليل مستوى المهارات...
+      {(taxonomyStatus === 'loading' || progressLoading) && (
+        <div role="status" className="flex items-center justify-center gap-2 rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 font-bold text-gray-600 dark:text-slate-300">
+          <Loader2 size={20} className="animate-spin text-emerald-600" aria-hidden="true" />
+          {taxonomyStatus === 'loading' ? 'جارٍ تحميل المسارات…' : 'جارٍ تحميل تقدم المهارات…'}
         </div>
-      ) : (
+      )}
+      {taxonomyStatus === 'failed' && (
+        <div role="alert" className="rounded-2xl border border-slate-200 p-4 text-sm font-bold dark:border-slate-700">
+          <p>تعذر تحميل المسارات.</p>
+          <button type="button" className="mt-2 text-indigo-700 underline dark:text-indigo-300" onClick={() => {
+            setTaxonomyStatus('loading');
+            setTaxonomyRetry(value => value + 1);
+          }}>إعادة تحميل المسارات</button>
+        </div>
+      )}
+      {taxonomyStatus === 'loaded' && !selectedPathId && (
+        <p role="status" className="rounded-2xl border border-slate-200 p-4 text-sm font-bold dark:border-slate-700">
+          {taxonomy.paths.length ? 'اختر مسارًا لعرض تقدم المهارات.' : 'لا توجد مسارات متاحة حاليًا.'}
+        </p>
+      )}
+      {currentProgress?.status === 'failed' && (
+        <div role="alert" className="rounded-2xl border border-slate-200 p-4 text-sm font-bold dark:border-slate-700">
+          <p>تعذر تحميل تقدم المهارات لهذا النطاق.</p>
+          <button type="button" className="mt-2 text-indigo-700 underline dark:text-indigo-300" onClick={() => setProgressRetry(value => value + 1)}>
+            إعادة تحميل تقدم المهارات
+          </button>
+        </div>
+      )}
+      {currentProgress?.status === 'loaded' && skills.length === 0 && (
+        <p role="status" className="rounded-2xl border border-slate-200 p-4 text-sm font-bold dark:border-slate-700">
+          لا توجد أدلة قياس للمهارات في هذا النطاق.
+        </p>
+      )}
+      {skills.length > 0 && (
         <div className="space-y-6">
           {/* Weak Skills Section - Top Priority */}
           {weakSkills.length > 0 && (
@@ -212,7 +167,7 @@ export const SmartPathTab: React.FC = () => {
 
               <div className="grid gap-3.5 sm:grid-cols-2">
                 {weakSkills.map((sk) => {
-                  const sId = sk.skillId || 'general';
+                  const sId = sk.skillId;
                   const linkPath = sk.pathId || selectedPathId;
                   const linkSubject = sk.subjectId || selectedSubjectId;
                   const baseLink = `/category/${encodeURIComponent(linkPath)}?subject=${encodeURIComponent(linkSubject)}&tab=skills&topic=${encodeURIComponent(sk.topicId || '')}`;
@@ -226,18 +181,18 @@ export const SmartPathTab: React.FC = () => {
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="text-[11px] font-bold text-gray-400 dark:text-slate-500">{sk.sectionName || sk.sectionId || 'تأسيس'}</span>
+                          <span className="text-[11px] font-bold text-gray-400 dark:text-slate-500">تأسيس وتدريب</span>
                           <span className="rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 px-2.5 py-0.5 text-xs font-black">
-                            {sk.mastery}% إتقان
+                            {Math.round(sk.mastery)}% إتقان
                           </span>
                         </div>
 
-                        <h4 className="text-base font-black text-gray-900 dark:text-white leading-snug">{sk.skill}</h4>
+                        <h4 className="text-base font-black text-gray-900 dark:text-white leading-snug">{sk.skillTitle || sk.topicTitle || 'مهارة دراسية'}</h4>
 
                         <div className="mt-2.5 w-full bg-gray-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                           <div
                             className="bg-rose-500 h-full rounded-full transition-all duration-500"
-                            style={{ width: `${sk.mastery}%` }}
+                            style={{ width: `${Math.round(sk.mastery)}%` }}
                           />
                         </div>
                       </div>
@@ -290,7 +245,7 @@ export const SmartPathTab: React.FC = () => {
 
             <div className="grid gap-3.5 sm:grid-cols-2">
               {masteredSkills.map((sk) => {
-                const sId = sk.skillId || 'general';
+                const sId = sk.skillId;
                 return (
                 <article
                   key={sId}
@@ -298,24 +253,24 @@ export const SmartPathTab: React.FC = () => {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-[11px] font-bold text-gray-400 dark:text-slate-500">{sk.sectionName || sk.sectionId || 'متقن'}</span>
+                      <span className="text-[11px] font-bold text-gray-400 dark:text-slate-500">تأسيس وتدريب</span>
                       <span className="rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-xs font-black">
-                        {sk.mastery}% متقن
+                        {Math.round(sk.mastery)}% متقن
                       </span>
                     </div>
 
-                    <h4 className="text-base font-black text-gray-900 dark:text-white leading-snug">{sk.skill}</h4>
+                    <h4 className="text-base font-black text-gray-900 dark:text-white leading-snug">{sk.skillTitle || sk.topicTitle || 'مهارة دراسية'}</h4>
 
                     <div className="mt-2.5 w-full bg-gray-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                       <div
                         className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                        style={{ width: `${sk.mastery}%` }}
+                        style={{ width: `${Math.round(sk.mastery)}%` }}
                       />
                     </div>
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-gray-500 dark:text-slate-400">
-                    <span>عدد الأدلة: {sk.totalEvidence || sk.recentEvidence || 0} محاولة</span>
+                    <span>عدد الأدلة: {sk.evidenceCount} محاولة</span>
                     <Link
                       to={sk.topicId ? `/learning?path=${encodeURIComponent(sk.pathId || selectedPathId)}&subject=${encodeURIComponent(sk.subjectId || selectedSubjectId)}&tab=questions&topic=${encodeURIComponent(sk.topicId)}` : '/dashboard?tab=assessments'}
                       className="text-indigo-600 dark:text-indigo-400 hover:underline font-black"
