@@ -2,6 +2,8 @@
 
 ## Start here — shared execution, not a new plan
 
+- Consult [Institutional Capability Standard](docs/engineering/INSTITUTIONAL_CAPABILITY_STANDARD.md) for educational and enterprise responsibilities beyond the engineering pillars. Route educational/assessment/psychometrics tasks to `almeaa-institutional-education` and service/cost/incident/governance tasks to `almeaa-institutional-operations` where applicable. This is a capability reference, not a second roadmap or permission to implement new product policy.
+
 - Apply the [Engineering Operating Model](docs/engineering/ENGINEERING_OPERATING_MODEL.md): the owner supplies educational/product intent; the lead agent owns engineering analysis, implementation, verification and handoff. Make safe reversible technical decisions independently; escalate material business ambiguity, irreversible operations, new cost or external access. Resume existing plan on «أكمل». Use [local activation](docs/engineering/AGENT_LOCAL_ACTIVATION.md) for toolchain verification; never claim installation from documentation.
 
 - For every engineering task, consult the [shared engineering handbook](docs/engineering/AGENT_ENGINEERING_HANDBOOK.md) for pillar-to-skill routing and load applicable `.agents/skills/*/SKILL.md` only. Use `almeaa-engineering-method` for design/debugging/review, `almeaa-performance-reliability` for measured performance/operations, and `almeaa-accessibility-privacy` for accessibility and protected data. Apply proportionate checks; the handbook is a supplement, not a competing plan. Verify harness discovery rather than assuming tools are installed.
