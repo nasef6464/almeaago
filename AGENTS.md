@@ -2,6 +2,8 @@
 
 ## Start here — shared execution, not a new plan
 
+- **Selective skill loading:** run `node scripts/engineering/skill-router.mjs --list` only if the route is unknown, then `node scripts/engineering/skill-router.mjs <task> [additional-route ...]` (for example `ui`, `bug`, or `questions graphics`). Read only applicable primary skill bodies; defer followup skills until their subtask. Never load all skill bodies or all historical logs by default. If the tool is unavailable, choose from the handbook manually. Existing mandatory rules, risk checks and actual dependency inspection still apply; no token saving justifies skipping them.
+
 - For new or modified source use `almeaa-code-craft`: English technical identifiers/comments/test descriptions, preserve Arabic/English learner content and external contracts; no mass translation or unrelated cleanup. Begin local continuation with `node scripts/engineering/agent-toolchain.mjs resume [base-sha]` (optional SHA), then verify the relevant current plan/checkpoint and live PR ownership. Use `impact <base-sha>` before review; inspect committed and uncommitted changes and untracked work separately. These are read-only hints, not proof of scope or correctness.
 - For content production read [educational content production standard](docs/engineering/CONTENT_PRODUCTION_STANDARD.md) and applicable `almeaa-bilingual-item-authoring`, `almeaa-educational-content-review`, `almeaa-educational-visual-design`, `almeaa-instructional-content-production`. Preserve bank identity, reviewed versions, pedagogy, Arabic/English rendering and existing workflow. Never publish unreviewed content or expose active answer keys.
 
