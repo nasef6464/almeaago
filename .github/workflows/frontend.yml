@@ -1,10 +1,10 @@
 name: Frontend CI
 on:
   pull_request:
-    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**",".github/workflows/frontend.yml","docs/**"]
+    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**","scripts/engineering/**",".agents/skills/**","AGENTS.md",".github/workflows/frontend.yml","docs/**"]
   push:
     branches: [main]
-    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**",".github/workflows/frontend.yml","docs/**"]
+    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**","scripts/engineering/**",".agents/skills/**","AGENTS.md",".github/workflows/frontend.yml","docs/**"]
   workflow_dispatch:
 concurrency:
   group: frontend-ci-${{ github.ref }}
@@ -24,6 +24,11 @@ jobs:
         run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
+      - name: Engineering toolchain contracts
+        working-directory: .
+        run: |
+          node --test scripts/engineering/agent-toolchain.test.mjs
+          node scripts/engineering/agent-toolchain.mjs doctor
       - name: Platform parity inventory contracts
         working-directory: .
         run: |
