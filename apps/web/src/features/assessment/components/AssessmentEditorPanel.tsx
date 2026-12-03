@@ -1,3 +1,4 @@
+import { normalizedBankName, type BankDraftCommand } from '../bankDraftCommand';
 import { useQuestionCollections } from '../../questionbank/components/QuestionCollections';
 import {
   ArrowRight,
@@ -39,6 +40,7 @@ import { PreparedQuizAdminPanel } from './PreparedQuizAdminPanel';
 
 interface Props {
   assessmentId?: string;
+  bankDraftCommand?: BankDraftCommand;
   taxonomy: TaxonomyCore;
   initialPathId: string;
   initialSubjectId: string;
@@ -91,6 +93,7 @@ function sourceIDs(value: unknown): string[] {
   return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string'):[];
 }
 export function AssessmentEditorPanel(p: Props) {
+  const command=p.isAdmin && !p.assessmentId?p.bankDraftCommand:undefined;
   const [activeTab, setActiveTab] = useState<'info' | 'sections' | 'questions' | 'settings' | 'access'>('info');
   const [detail, setDetail] = useState<AssessmentDetail | null>(null);
   const [code, setCode] = useState('');
@@ -109,6 +112,15 @@ export function AssessmentEditorPanel(p: Props) {
   const [qDifficulty, setQDifficulty] = useState<string>('all');
   const sourceSubject = version.kind === 'mock' ? questionSubjectId : version.subjectId;
   const sourceBanks = useQuestionCollections(p.isAdmin ? version.pathId : '', sourceSubject, 0);
+  const commandBankScope=JSON.stringify([version.pathId,sourceSubject]);
+  const [commandBankChoice,setCommandBankChoice]=useState({scope:'',id:''});
+  const commandBankMatches=command?sourceBanks.items.filter(bank=>normalizedBankName(bank.name)===command.bankName):[];
+  const chosenCommandBank=commandBankChoice.scope===commandBankScope
+    ?sourceBanks.items.find(bank=>bank.id===commandBankChoice.id)
+    :commandBankMatches.length===1?commandBankMatches[0]:undefined;
+  const [preparedDrafts,setPreparedDrafts]=useState<{
+    groups:QuestionSummary[][]; index:number; bankId:string; bankName:string; pathId:string; subjectId:string; prefix:string;
+  }>();
   const [bankFilter, setBankFilter] = useState({ subject: '', id: '' });
   const selectedSource = bankFilter.subject === sourceSubject ? bankFilter.id : '';
   const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, questionSubjectId, qSearch, qDifficulty, selectedSource]);
@@ -379,6 +391,65 @@ export function AssessmentEditorPanel(p: Props) {
     }
   }
 
+  function showPreparedDraft(batch:NonNullable<typeof preparedDrafts>) {
+    const items=batch.groups[batch.index];
+    const number=batch.index+1;
+    setPreparedDrafts(batch);
+    setCode(`${batch.prefix}-${number}`);
+    setVersion({...baseVersion(batch.pathId,batch.subjectId),title:`اختبار ${batch.bankName} - ${number}`,
+      presentation:{questionBankCollectionIds:[batch.bankId]}});
+    setSections([]);
+    setQuestions(items.map((q,index)=>({questionId:q.id,questionVersion:q.currentVersion,sectionId:'',sortOrder:index+1,points:1})));
+    setQKnown(Object.fromEntries(items.map(item=>[item.id,item])));
+    setQSearch('');
+    setActiveTab('questions');
+  }
+
+  async function prepareCommandDrafts() {
+    if (!command || !chosenCommandBank || preparedDrafts || effectiveId || autoGenerationRef.current) return;
+    if (version.kind!=='normal' || !version.pathId || !version.subjectId || questions.length) {
+      setError('اختر مسارًا ومادة لاختبار عادي بلا أسئلة قبل تجهيز المسودة.');
+      return;
+    }
+    const bank=chosenCommandBank;
+    const controller=new AbortController();
+    autoGenerationRef.current=controller;
+    setAutoGenerating(true);
+    setError('');
+    const needed=command.forms*command.count;
+    const sample:QuestionSummary[]=[];
+    const seen=new Set<string>();
+    try {
+      for(let page=1;;page++){
+        if(page>100) throw new Error('تعذر استكمال قراءة البنك. لم تُجهّز مسودات.');
+        const result=await sourcePicker(version.pathId,version.subjectId,'','all',page,bank.id,controller.signal);
+        if(controller.signal.aborted)return;
+        for(const item of result.items){
+          if(item.ownerType!=='platform' || item.workflowStatus!=='approved' || item.pathId!==version.pathId || item.subjectId!==version.subjectId || seen.has(item.id))continue;
+          seen.add(item.id);
+          if(sample.length<needed) sample.push(item);
+          else {
+            const position=Math.floor(Math.random()*seen.size);
+            if(position<needed)sample[position]=item;
+          }
+        }
+        if(!result.hasMore)break;
+      }
+      if(controller.signal.aborted)return;
+      if(sample.length<needed){setError(`البنك فيه ${sample.length} سؤال مؤهل من ${needed} مطلوب. لم تُجهّز أي مسودة.`);return;}
+      if(questionCountRef.current){setError('تغيّرت أسئلة الاختبار. لم تُجهّز المسودات.');return;}
+      const shuffled=shuffleBankItems(sample);
+      const groups=Array.from({length:command.forms},(_,i)=>shuffled.slice(i*command.count,(i+1)*command.count));
+      showPreparedDraft({groups,index:0,bankId:bank.id,bankName:bank.name,pathId:version.pathId,subjectId:version.subjectId,
+        prefix:`BANK-${crypto.randomUUID().slice(0,12)}`});
+      setSuccessNotice('راجع الأسئلة قبل حفظ المسودة. لم يُحفَظ أو يُنشَر شيء تلقائيًا.');
+    }catch(cause){
+      if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'تعذر تجهيز مسودات البنك.');
+    }finally{
+      if(autoGenerationRef.current===controller){autoGenerationRef.current=null;setAutoGenerating(false);}
+    }
+  }
+
   // Generate standard Tahsili Qiyas Sections (4 sections x 25 min)
   function generateTahsiliSections() {
     if (!canReplaceSections()) return;
@@ -510,6 +581,16 @@ export function AssessmentEditorPanel(p: Props) {
 
   // Save handler
   async function save(andPublish = false) {
+    if (command) {
+      if (andPublish) return;
+      if (!preparedDrafts) { setError('جهّز المسودة أولًا.'); return; }
+      if (version.kind!=='normal' || version.pathId!==preparedDrafts.pathId || version.subjectId!==preparedDrafts.subjectId
+        || sourceIDs(version.presentation).join(',')!==preparedDrafts.bankId
+        || questions.length!==preparedDrafts.groups[preparedDrafts.index].length) {
+        setError('تغيّر نطاق المسودة أو عدد أسئلتها. ارجع لمركز الاختبارات لتجهيز مسودة جديدة.');
+        return;
+      }
+    }
     if (savingRef.current || visibilitySaving || writeUncertain) return;
     savingRef.current = true;
     setSaving(true);
@@ -592,6 +673,14 @@ export function AssessmentEditorPanel(p: Props) {
         if (p.isAdmin ? !current.isPublished : current.workflowStatus !== 'pending_review') {
           throw new Error('تعذر استكمال حالة الاختبار المطلوبة.');
         }
+      }
+      if(command && preparedDrafts && preparedDrafts.index+1<preparedDrafts.groups.length) {
+        savedWrite.current=null;
+        setDetail(null);
+        setCreatedId('');
+        showPreparedDraft({...preparedDrafts,index:preparedDrafts.index+1});
+        setSuccessNotice('حُفظت المسودة السابقة. راجع هذه المسودة واضغط حفظ لحفظها أيضًا.');
+        return;
       }
       p.onSaved();
     } catch (e) {
@@ -712,14 +801,35 @@ export function AssessmentEditorPanel(p: Props) {
             </button>
           ) : null}
           <button
-            disabled={saving || writeUncertain}
+            disabled={saving || writeUncertain || Boolean(command && !preparedDrafts)}
             onClick={() => void save()}
             className="rounded-xl bg-indigo-600 px-6 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            {saving ? 'جاري الحفظ...' : 'حفظ الاختبار'}
+            {saving ? 'جاري الحفظ...' : command ? 'حفظ المسودة الحالية' : 'حفظ الاختبار'}
           </button>
         </div>
       </div>
+
+      {command && <section className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
+        <h2 className="text-lg font-bold">مسودة من بنك الأسئلة</h2>
+        <p>{command.forms===2?'اختباران':command.forms===1?'اختبار واحد':`${command.forms} اختبارات`}، {command.count} أسئلة لكل اختبار.</p>
+        {command.usesDefaultCount && <p className="text-xs">لم يحدد الأمر عدد الأسئلة؛ استُخدم العدد الافتراضي: ١٠.</p>}
+        {preparedDrafts ? <p role="status">راجع المسودة {preparedDrafts.index+1} من {preparedDrafts.groups.length}، ثم احفظها من أعلى الصفحة. لا نشر تلقائي.</p> :
+          <div className="flex flex-wrap items-end gap-2">
+            <p className="w-full text-xs">البنك المطلوب: {command.bankName}. اختر المسار والمادة من بيانات الاختبار.</p>
+            {commandBankMatches.length>1 && <p className="w-full text-xs">يوجد أكثر من بنك بالاسم نفسه؛ اختر البنك المقصود.</p>}
+            {sourceBanks.error && <p className="w-full text-xs">{sourceBanks.error}</p>}
+            <label className="text-xs font-bold">بنك مسودة المساعد
+              <select className="ms-2 rounded-lg border p-2" disabled={autoGenerating || !sourceBanks.items.length}
+                value={chosenCommandBank?.id ?? ''} onChange={e=>setCommandBankChoice({scope:commandBankScope,id:e.target.value})}>
+                <option value="">اختر البنك المقصود</option>
+                {sourceBanks.items.map(bank=><option key={bank.id} value={bank.id}>{bank.name} ({bank.color})</option>)}
+              </select>
+            </label>
+            <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+              disabled={autoGenerating || !chosenCommandBank} onClick={()=>void prepareCommandDrafts()}>جهّز المسودات للمراجعة</button>
+          </div>}
+      </section>}
 
       {/* Main Title & Kind Badge */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -1712,10 +1822,10 @@ export function AssessmentEditorPanel(p: Props) {
               <button
                 type="button"
                 disabled={saving || writeUncertain}
-                onClick={() => void save(true)}
+                onClick={() => void save(!command)}
                 className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-black text-slate-950 shadow-xs hover:bg-amber-400 disabled:opacity-50"
               >
-                {saving ? 'جاري الحفظ...' : p.isAdmin ? 'حفظ ونشر الاختبار الآن' : 'حفظ وإرسال للمراجعة'}
+                {saving ? 'جاري الحفظ...' : command ? 'احفظ هذه المسودة' : p.isAdmin ? 'حفظ ونشر الاختبار الآن' : 'حفظ وإرسال للمراجعة'}
               </button>
             </div>
           </div>
