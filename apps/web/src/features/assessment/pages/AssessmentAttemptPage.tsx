@@ -702,7 +702,7 @@ export function AssessmentAttemptPage() {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]">
         {/* Question Area Card */}
         <section
-          className={`rounded-3xl border p-5 sm:p-7 shadow-xs transition-colors ${
+          className={`rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
             isNightMode ? 'border-slate-800 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
           }`}
         >
@@ -754,7 +754,7 @@ export function AssessmentAttemptPage() {
           {/* صورة السؤال المعتمدة مع إمكانية التكبير */}
           {hasImage ? (
             <div
-              className={`my-4 overflow-hidden rounded-2xl border p-3 text-center ${
+              className={`my-2.5 overflow-hidden rounded-2xl border p-2 text-center ${
                 isNightMode ? 'border-slate-800 bg-black' : 'border-slate-100 bg-slate-50'
               }`}
             >
@@ -763,7 +763,7 @@ export function AssessmentAttemptPage() {
                   <img
                     src={resolvedImageUrl}
                     alt={question.imageAlt || 'صورة السؤال'}
-                    className="mx-auto max-h-[380px] sm:max-h-[460px] w-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
+                    className="mx-auto max-h-[min(320px,36dvh)] w-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
                   />
                   </button>
                 ) : question.imageAssetId ? (

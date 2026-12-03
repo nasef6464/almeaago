@@ -9,7 +9,14 @@ export const StudentPathBar = () => {
     const navigate = useNavigate(); const location = useLocation();
     const { levels } = useStudentExperience();
     const [notice, setNotice] = useState('');
-    if (!scope.isStudent) return null;
+    const isFocusedSession =
+        location.pathname.startsWith('/assessment-attempts/') ||
+        location.pathname.startsWith('/quiz') ||
+        location.pathname.startsWith('/simulated-test') ||
+        location.pathname.startsWith('/review') ||
+        location.pathname.startsWith('/learning/courses/') ||
+        (location.pathname.startsWith('/course/') && new URLSearchParams(location.search).get('learn') === '1');
+    if (!scope.isStudent || isFocusedSession) return null;
     const missingStage = scope.registeredPaths.find(path => resolveStageRequirement(path, levels).requiresStage && !scope.stageByPath.has(path.id));
     const showPrompt = homepageSettings?.studentExperience?.promptEnrollment !== false && !scope.registeredPaths.length;
     return <>
