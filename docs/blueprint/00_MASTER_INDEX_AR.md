@@ -94,6 +94,7 @@ Permission = Role + Scope + Ownership/Assignment + Resource State + Delivery Con
 19. `18_MODULE_API_BOUNDARY_MAP_AR.md` — حدود الـModules والـAPI والاعتماد بينها.
 
 ## توجيه موحد للتطوير الإضافي
+- [مجموعات الأسئلة الديناميكية Q0–Q3](20_DYNAMIC_QUESTION_COLLECTIONS_AR.md) — عقد مشترك لبنك الأسئلة والتقييم والإتاحة، تابع لـG5 وT5/T6؛ لا تصنيفات ثابتة أو بنك موازي.
 - [برنامج الأدوات التعليمية والمهنية T0–T7](19_EDUCATIONAL_PROFESSIONAL_TOOLS_AR.md) — توجيه المالك 3 ديسمبر 2026؛ أدوات وتقارير وشواهد قابلة للتوسع دون إدخال محتوى جديد. تابع لـplan03، مكمل لـG0–G7، لا خطة تنفيذ موازية.
 - [ذكاء التعلم وبحوث العمليات](../learning-intelligence/README_AR.md) للمراحل G0–G7، [ADR-0008](../architecture/ADR-0008-OPERATIONS-RESEARCH-OPTIMIZATION.md) للتحسين الرياضي، [المحاور A–H](../ALMEAA_ENGINEERING_PILLARS_MASTER.md) للقبول، [بروتوكول العمل](../engineering/ANTIGRAVITY_EXECUTION_STANDARD_AR.md) للمهارات والتوكنز.
 - إدارة المنصة والأدوار والصفحات في 01/02/17، مركز المهارات وبنك الأسئلة في 03، رحلة التقييم 04، الطالب 05، المدارس 06، التجارة والمكافآت 07، المعلم الذكي 08؛ لا لوحة أو محرك مواز.
