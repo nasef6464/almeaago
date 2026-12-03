@@ -4,6 +4,12 @@ This is the operating companion to AGENT_ENGINEERING_HANDBOOK.md. Existing plan 
 ## Synchronize
 Inspect git status, branch, remote and open PR ownership. Fetch origin; do not reset, stash or overwrite another writer. For review use a separate worktree on governance/agent-engineering-tool-review-2026-12-03 (or main after approved merge). Verify exact SHA. From repository root:
 - node scripts/engineering/agent-toolchain.mjs doctor
+- node scripts/engineering/agent-toolchain.mjs resume
+- node scripts/engineering/skill-router.mjs --check
+- node scripts/engineering/skill-router.mjs questions graphics
+- node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs
+
+Use the router's primary paths only for the current task and defer followup paths until needed. It is deterministic, reads no skill bodies, and requires no model or external service. For an actual reviewed base commit, use `node scripts/engineering/agent-toolchain.mjs impact <base-sha>`; inspect untracked work separately. Measure context/token usage with the actual harness if supported; do not claim a saving from skill counts alone.
 - node scripts/engineering/agent-toolchain.mjs map > ../almeaa-dependency-hints.json
 The map is a local fallback, not Graphify: relative JS/TS imports and Go package string hints, no semantic claims, dynamic routes or full data relationships. Keep output outside source and never upload to external services. Verify edges against actual code. Dirty worktree output is not exact-HEAD proof.
 
