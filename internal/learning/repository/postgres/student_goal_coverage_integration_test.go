@@ -96,6 +96,10 @@ func TestStudentGoalCoverageHTTPPostgres(t *testing.T) {
 	}
 
 	first := read("first", target, http.StatusOK)
+	current := "/goal-coverage?pathId=" + evidencePath
+	if selected := read("first", current, http.StatusOK); selected.GoalID != goal || selected.GoalVersion != "v1" || selected.DataRevision != first.DataRevision {
+		t.Fatalf("path-selected coverage diverged from explicit published goal: %+v", selected)
+	}
 	if first.CoveredSkills != 1 || first.TotalSkills != 2 || first.Coverage != .5 || len(first.MissingSkills) != 1 ||
 		first.MissingSkills[0].SkillID != unmeasuredSkill || first.MissingSkills[0].Reason != "NOT_MEASURED" ||
 		first.PolicyVersion != "shadow-policy" || len(first.DataRevision) != 64 {
@@ -114,6 +118,22 @@ func TestStudentGoalCoverageHTTPPostgres(t *testing.T) {
 	read("staff", target, http.StatusForbidden)
 	read("first", strings.Replace(target, "version=v1", "version=draft", 1), http.StatusNotFound)
 	read("first", strings.Replace(target, evidencePath, rootPath, 1), http.StatusNotFound)
+
+	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,published_at,published_by)
+		VALUES ($1,'v2',$2,'shadow-policy-2',1,30,$3,$4)`, goal, evidencePath, f.now.Add(-time.Minute), author)
+	exec(`INSERT INTO readiness_goal_skills(goal_id,version,skill_id,subject_id,weight)
+		VALUES ($1,'v2',$2,$3,1)`, goal, evidenceSkill, evidenceSubject)
+	if newer := read("first", current, http.StatusOK); newer.GoalVersion != "v2" || newer.TotalSkills != 1 || newer.DataRevision == first.DataRevision {
+		t.Fatalf("latest published revision not selected: %+v", newer)
+	}
+	const anotherGoal = "00000000-0000-4000-8000-000000000099"
+	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,published_at,published_by)
+		VALUES ($1,'v1',$2,'other-policy',1,30,$3,$4)`, anotherGoal, evidencePath, f.now.Add(-time.Minute), author)
+	read("first", current, http.StatusNotFound)
+	read("first", target, http.StatusOK)
+	exec("DELETE FROM readiness_goal_versions WHERE goal_id=$1", anotherGoal)
+	exec("UPDATE readiness_goal_versions SET published_at=(SELECT published_at FROM readiness_goal_versions WHERE goal_id=$1 AND version='v1') WHERE goal_id=$1 AND version='v2'", goal)
+	read("first", current, http.StatusNotFound)
 
 	exec(`UPDATE paths SET presentation='{"isVisible":false}' WHERE id=$1`, rootPath)
 	read("first", target, http.StatusNotFound)

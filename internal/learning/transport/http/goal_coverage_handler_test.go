@@ -41,6 +41,9 @@ type goalCoverageTestReader struct {
 
 func (r *goalCoverageTestReader) ReadStudentGoalCoverage(_ context.Context, studentID, pathID, goalID, version string, at time.Time) (learning.GoalReadiness, error) {
 	r.studentID, r.pathID, r.goalID, r.version, r.at = studentID, pathID, goalID, version, at
+	if goalID == "" && version == "" {
+		goalID, version = "selected-goal", "v1"
+	}
 	return learning.GoalReadiness{
 		GoalID: goalID, GoalVersion: version, PolicyVersion: "shadow-policy", DataRevision: "snapshot",
 		TotalSkills: 1, MissingSkills: []learning.GoalSkillGap{{SkillID: "internal-skill", Reason: "NOT_MEASURED"}},
@@ -77,6 +80,8 @@ func TestGoalCoverageShadowHTTP(t *testing.T) {
 		{name: "write forbidden", target: valid, method: http.MethodPost, auth: goalCoverageTestAuth{actor: student}, status: 405},
 		{name: "draft or unauthorized path", target: valid, auth: goalCoverageTestAuth{actor: student}, readError: learning.ErrNotFound, status: 404, wantStorage: true},
 		{name: "read storage error", target: valid, auth: goalCoverageTestAuth{actor: student}, readError: errors.New("underlying private database detail"), status: 500, wantStorage: true},
+		{name: "path-selected coverage", target: "/goal-coverage?pathId=" + pathID, auth: goalCoverageTestAuth{actor: student}, status: 200, wantStorage: true},
+		{name: "missing explicit version", target: "/goal-coverage?pathId=" + pathID + "&goalId=" + goalID, auth: goalCoverageTestAuth{actor: student}, status: 400},
 		{name: "own coverage", target: valid, auth: goalCoverageTestAuth{actor: student}, status: 200, wantStorage: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -100,7 +105,11 @@ func TestGoalCoverageShadowHTTP(t *testing.T) {
 				t.Fatalf("cache control = %q", rec.Header().Get("Cache-Control"))
 			}
 			if tc.wantStorage {
-				if reader.studentID != studentID || reader.pathID != pathID || reader.goalID != goalID || reader.version != "v1" || reader.at.IsZero() {
+				wantGoal, wantVersion := goalID, "v1"
+				if tc.name == "path-selected coverage" {
+					wantGoal, wantVersion = "", ""
+				}
+				if reader.studentID != studentID || reader.pathID != pathID || reader.goalID != wantGoal || reader.version != wantVersion || reader.at.IsZero() {
 					t.Fatalf("unexpected storage request: %+v", reader)
 				}
 			} else if reader.studentID != "" {

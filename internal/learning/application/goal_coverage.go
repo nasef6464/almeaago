@@ -30,9 +30,12 @@ func (s *GoalCoverageService) Read(ctx context.Context, actor identity.User, pat
 	if err := requireStudent(actor); err != nil {
 		return learning.GoalReadiness{}, err
 	}
-	if !coverageUUID.MatchString(pathID) || !coverageUUID.MatchString(goalID) ||
-		version == "" || strings.TrimSpace(version) != version || utf8.RuneCountInString(version) > 128 ||
-		!utf8.ValidString(version) || strings.IndexFunc(version, unicode.IsControl) >= 0 {
+	if !coverageUUID.MatchString(pathID) || (goalID == "") != (version == "") {
+		return learning.GoalReadiness{}, ErrInvalidInput
+	}
+	if goalID != "" && (!coverageUUID.MatchString(goalID) || strings.TrimSpace(version) != version ||
+		utf8.RuneCountInString(version) > 128 || !utf8.ValidString(version) ||
+		strings.IndexFunc(version, unicode.IsControl) >= 0) {
 		return learning.GoalReadiness{}, ErrInvalidInput
 	}
 	return s.reader.ReadStudentGoalCoverage(ctx, actor.ID, strings.ToLower(pathID), strings.ToLower(goalID), version, time.Now().UTC())

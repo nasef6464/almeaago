@@ -21,6 +21,12 @@ func (r *Repository) ReadStudentGoalCoverage(ctx context.Context, studentID, pat
 	}
 	defer tx.Rollback(ctx)
 
+	if goalID == "" {
+		goalID, version, err = solePublishedGoalRevision(ctx, tx, pathID, at)
+		if err != nil {
+			return learning.GoalReadiness{}, err
+		}
+	}
 	goal, policy, err := readPublishedCoverageGoal(ctx, tx, goalID, version, at)
 	if errors.Is(err, ErrCoverageGoalUnavailable) || (err == nil && goal.PathID != pathID) {
 		return learning.GoalReadiness{}, learning.ErrNotFound
@@ -52,6 +58,27 @@ func (r *Repository) ReadStudentGoalCoverage(ctx context.Context, studentID, pat
 	revision := sha256.Sum256(canonical)
 	input.DataRevision = hex.EncodeToString(revision[:])
 	return learning.EvaluateGoalReadiness(input)
+}
+
+// When the path offers more than one goal, the learner needs an explicit
+// selection. A tie between latest publication times is also ambiguous.
+func solePublishedGoalRevision(ctx context.Context, tx pgx.Tx, pathID string, at time.Time) (string, string, error) {
+	var goalID, version string
+	err := tx.QueryRow(ctx, `
+		WITH latest AS (
+			SELECT goal_id, max(published_at) AS published_at
+			FROM readiness_goal_versions
+			WHERE path_id=$1::uuid AND published_at <= $2
+			GROUP BY goal_id
+		)
+		SELECT min(revision.goal_id::text), min(revision.version)
+		FROM latest JOIN readiness_goal_versions revision USING (goal_id, published_at)
+		WHERE revision.path_id=$1::uuid
+		HAVING count(*)=1`, pathID, at).Scan(&goalID, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", learning.ErrNotFound
+	}
+	return goalID, version, err
 }
 
 // Apply the learner taxonomy visibility rules to every target subject and

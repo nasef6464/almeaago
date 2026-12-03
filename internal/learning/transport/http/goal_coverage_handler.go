@@ -14,7 +14,10 @@ func (h *Handler) readGoalCoverage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(query) != 3 || len(query["pathId"]) != 1 || len(query["goalId"]) != 1 || len(query["version"]) != 1 {
+	pathOnly := len(query) == 1
+	exact := len(query) == 3 && len(query["goalId"]) == 1 && query.Get("goalId") != "" &&
+		len(query["version"]) == 1 && query.Get("version") != ""
+	if err != nil || len(query["pathId"]) != 1 || (!pathOnly && !exact) {
 		writeError(w, learningapp.ErrInvalidInput)
 		return
 	}

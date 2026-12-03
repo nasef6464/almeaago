@@ -686,14 +686,16 @@ paths:
       operationId: learningGoalCoverageShadow
       description: >-
         Experimental read available only when GOAL_COVERAGE_SHADOW_ENABLED is true.
-        Uses the authenticated student's own eligible evidence for exactly the requested
+        Uses the authenticated student's own eligible evidence for the selected
         published goal revision in a publicly visible learning path. The result describes
         coverage for diagnosis and does not assert mastery, exam readiness or content access.
-        Query parameter names must occur once. Other query parameters are rejected.
+        With pathId alone, exactly one published goal and a unique latest revision must exist.
+        Supply goalId and version together for an explicit revision. Query parameter names
+        must occur once. Other query parameters are rejected.
       parameters:
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
-        - { in: query, name: goalId, required: true, schema: { type: string, format: uuid } }
-        - { in: query, name: version, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { in: query, name: goalId, required: false, schema: { type: string, format: uuid } }
+        - { in: query, name: version, required: false, schema: { type: string, minLength: 1, maxLength: 128 } }
       responses:
         "200":
           description: Shadow coverage calculated against the entire frozen skill set
@@ -726,7 +728,7 @@ paths:
         "400": { description: Missing, malformed, duplicated or unexpected query parameter }
         "401": { description: Authentication required }
         "403": { description: Student role required }
-        "404": { description: Feature disabled or requested published revision unavailable in this path }
+        "404": { description: Feature disabled, selected published revision unavailable, or path selection ambiguous }
         "500": { description: Coverage unavailable }
 
   /api/v1/mastery/goals:
