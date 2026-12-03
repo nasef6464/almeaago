@@ -60,6 +60,7 @@ func decodeIntervention(w http.ResponseWriter, r *http.Request, out any) bool {
 }
 
 func (h *InterventionHandler) listStaff(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, false)
 	if !ok {
 		return

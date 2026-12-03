@@ -1,5 +1,7 @@
 BEGIN;
 
+LOCK TABLE school_interventions IN ACCESS EXCLUSIVE MODE;
+
 -- Earlier versions cannot represent saved drafts or separate approval dates.
 DO $$
 BEGIN

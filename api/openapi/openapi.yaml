@@ -1051,7 +1051,7 @@ paths:
         "400": { description: Invalid revision or current taxonomy scope }
         "401": { description: Authentication required }
         "403": { description: Manage scope, student membership or CSRF denied }
-        "404": { description: Intervention absent }
+        "404": { description: Intervention absent or outside staff scope }
         "409": { description: Draft revision changed or active assignment conflicts }
 
 

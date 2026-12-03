@@ -124,9 +124,10 @@ const interventionColumns = `
 	remediation_threshold::float8,minimum_evidence,
 	baseline_evidence_count,baseline_correct,baseline_accuracy::float8,
 	outcome_evidence_count,outcome_correct,outcome_accuracy::float8,outcome_measured_at,
-	created_at,updated_at,CASE WHEN status <> 'draft' THEN COALESCE(activated_at,created_at) END,
+	created_at,updated_at,activated_at,
 	COALESCE((SELECT skills.name FROM skills
-	          WHERE skills.id=school_interventions.skill_id AND skills.subject_id=school_interventions.subject_id), '')
+	          WHERE skills.id=school_interventions.skill_id AND skills.subject_id=school_interventions.subject_id), ''),
+	COALESCE((SELECT btrim(users.name) FROM users WHERE users.id=school_interventions.student_id), '')
 `
 
 type interventionScanner interface{ Scan(...any) error }
@@ -141,7 +142,7 @@ func scanIntervention(row interventionScanner) (learning.SchoolIntervention, err
 		&out.SkillID, &out.ActionType, &out.StudyPlanID, &out.Status, &out.AssignedBy, &out.FollowUpAt,
 		&out.RemediationThreshold, &out.MinimumEvidence,
 		&out.Baseline.EvidenceCount, &out.Baseline.Correct, &out.Baseline.Accuracy,
-		&outcomeCount, &outcomeCorrect, &outcomeAccuracy, &outcomeMeasured, &out.CreatedAt, &out.UpdatedAt, &out.ActivatedAt, &out.SkillName,
+		&outcomeCount, &outcomeCorrect, &outcomeAccuracy, &outcomeMeasured, &out.CreatedAt, &out.UpdatedAt, &out.ActivatedAt, &out.SkillName, &out.StudentName,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -154,7 +155,10 @@ func scanIntervention(row interventionScanner) (learning.SchoolIntervention, err
 			EvidenceCount: *outcomeCount, Correct: *outcomeCorrect, Accuracy: outcomeAccuracy, MeasuredAt: outcomeMeasured,
 		}
 	}
-	out.Baseline.MeasuredAt = out.ActivatedAt
+	if out.Status != learning.InterventionDraft && out.ActivatedAt == nil {
+		baselineAt := out.CreatedAt
+		out.Baseline.MeasuredAt = &baselineAt
+	}
 	return out, nil
 }
 

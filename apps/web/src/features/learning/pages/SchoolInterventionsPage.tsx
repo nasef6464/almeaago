@@ -142,8 +142,8 @@ export function SchoolInterventionsPage(){
     }
   }
 
-  async function activateDraft(row: SchoolIntervention) {
-    if (!canManage || row.schoolId !== schoolId || row.classId !== classId) return;
+  async function activateDraft(row: SchoolIntervention, studentName: string) {
+    if (!canManage || !studentName || row.schoolId !== schoolId || row.classId !== classId) return;
     setSaving(true);
     setError('');
     setNotice('');
@@ -244,6 +244,7 @@ export function SchoolInterventionsPage(){
       ) : <div className="divide-y">
         {rows.map(row => {
           const outcome = outcomes[row.id];
+          const studentName = row.studentName || students.find(student => student.userId === row.studentId)?.name || '';
           const measuredEvidence = outcome?.intervention.outcome ?? row.outcome;
           return <article key={row.id} className="p-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -254,9 +255,15 @@ export function SchoolInterventionsPage(){
                     {interventionStatusLabels[row.status] ?? 'حالة غير معروفة'}
                   </span>
                 </div>
+                {row.status === 'draft' && (
+                  <p className="mt-2 text-sm font-semibold">
+                    {studentName ? <>الطالب <bdi>{studentName}</bdi> · مرجع <bdi>{row.studentId.slice(-8)}</bdi></> : 'تعذر تحديد الطالب'}
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-500">
-                  {row.status !== 'draft' && <span>دقة الإجابات قبل التدخل: {accuracy(row.baseline.accuracy)} ({row.baseline.evidenceCount} أدلة)</span>}
+                  {row.status !== 'draft' && !row.activatedAt && <span>دقة الإجابات قبل التدخل: {accuracy(row.baseline.accuracy)} ({row.baseline.evidenceCount} أدلة)</span>}
                   {row.studyPlanId && <span>خطة علاج مرتبطة</span>}
+                  {row.activatedAt && <span>إعادة القياس غير متاحة لهذه الخطة حاليًا.</span>}
                   {row.followUpAt && <span>متابعة: {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
                 </div>
                 {(outcome || measuredEvidence) && (
@@ -270,9 +277,9 @@ export function SchoolInterventionsPage(){
               </div>
               <div className="flex flex-wrap gap-2">
                 {row.status === 'draft' && canManage && (
-                  <button type="button" disabled={saving} onClick={() => void activateDraft(row)} className="rounded-xl border px-3 py-2 text-sm font-black">اعتماد المسودة وإسنادها</button>
+                  <button type="button" disabled={saving || !studentName || row.schoolId !== schoolId || row.classId !== classId} onClick={() => void activateDraft(row, studentName)} className="rounded-xl border px-3 py-2 text-sm font-black">اعتماد المسودة وإسنادها</button>
                 )}
-                {row.status !== 'draft' && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
+                {row.status !== 'draft' && !row.activatedAt && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
                   <Target size={15} aria-hidden="true"/>قياس النتيجة
                 </button>}
                 {row.status === 'active' && canManage && (

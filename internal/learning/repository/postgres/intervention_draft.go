@@ -39,7 +39,7 @@ func (r *Repository) SaveSchoolInterventionDraft(ctx context.Context, actor stri
 }
 
 func (r *Repository) ActivateSchoolInterventionDraft(ctx context.Context, actor, id string, expected time.Time,
-	plan learning.StudyPlanWrite, items []learning.StudyPlanItemSeed, baseline learning.InterventionEvidence,
+	plan learning.StudyPlanWrite, items []learning.StudyPlanItemSeed,
 ) (learning.SchoolIntervention, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -61,10 +61,9 @@ func (r *Repository) ActivateSchoolInterventionDraft(ctx context.Context, actor,
 	}
 	active, err := scanIntervention(tx.QueryRow(ctx, `
 		UPDATE school_interventions SET status='active',study_plan_id=$2,assigned_by=$3,
-			activated_at=now(),updated_at=now(),baseline_evidence_count=$4,
-			baseline_correct=$5,baseline_accuracy=$6
+			activated_at=now(),updated_at=now()
 		WHERE id=$1 RETURNING `+interventionColumns,
-		id, planID, actor, baseline.EvidenceCount, baseline.Correct, baseline.Accuracy))
+		id, planID, actor))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.ConstraintName == "school_interventions_active_student_skill_unique" {

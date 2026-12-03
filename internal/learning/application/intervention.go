@@ -12,7 +12,7 @@ import (
 
 type InterventionRepository interface {
 	SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error)
-	ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error)
+	ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed) (learning.SchoolIntervention, error)
 	InterventionEvidenceSnapshot(context.Context, string, string, string, string, *time.Time) (learning.InterventionEvidence, error)
 	CreateSchoolIntervention(context.Context, string, learning.InterventionCreate, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error)
 	ListSchoolInterventions(context.Context, string, string, learning.InterventionStatus, int, int) (learning.InterventionPage, error)
@@ -255,13 +255,10 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 	if err = s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
 		return learning.InterventionOutcome{}, err
 	}
-	if current.Status == learning.InterventionDraft {
+	if current.Status == learning.InterventionDraft || current.ActivatedAt != nil {
 		return learning.InterventionOutcome{}, ErrConflict
 	}
 	since := current.CreatedAt
-	if current.ActivatedAt != nil {
-		since = *current.ActivatedAt
-	}
 	snapshot, err := s.repo.InterventionEvidenceSnapshot(ctx, current.StudentID, current.PathID, current.SubjectID, current.SkillID, &since)
 	if err != nil {
 		return learning.InterventionOutcome{}, err

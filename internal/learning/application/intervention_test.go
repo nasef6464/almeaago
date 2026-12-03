@@ -48,7 +48,7 @@ func (r *interventionRepoStub) ListStudentInterventions(context.Context, string,
 func (r *interventionRepoStub) SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error) {
 	return learning.SchoolIntervention{Status: learning.InterventionDraft}, nil
 }
-func (r *interventionRepoStub) ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error) {
+func (r *interventionRepoStub) ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed) (learning.SchoolIntervention, error) {
 	return learning.SchoolIntervention{Status: learning.InterventionActive}, nil
 }
 

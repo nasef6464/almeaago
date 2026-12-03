@@ -32,16 +32,16 @@ func TestSchoolInterventionDraftPostgres(t *testing.T) {
 		DailyMinutes: 30, PreferredStartTime: "17:00", Status: learning.StudyPlanActive,
 	}
 	if _, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
-		draft.UpdatedAt.Add(-time.Second), plan, nil, learning.InterventionEvidence{}); !errors.Is(err, learning.ErrConflict) {
+		draft.UpdatedAt.Add(-time.Second), plan, nil); !errors.Is(err, learning.ErrConflict) {
 		t.Fatalf("stale approval = %v, want conflict", err)
 	}
 	active, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
-		draft.UpdatedAt, plan, nil, learning.InterventionEvidence{})
-	if err != nil || active.Status != learning.InterventionActive || active.StudyPlanID == "" || active.ActivatedAt == nil {
+		draft.UpdatedAt, plan, nil)
+	if err != nil || active.Status != learning.InterventionActive || active.StudyPlanID == "" || active.ActivatedAt == nil || active.Baseline.MeasuredAt != nil {
 		t.Fatalf("active = %+v, error = %v", active, err)
 	}
 	if _, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
-		draft.UpdatedAt, plan, nil, learning.InterventionEvidence{}); !errors.Is(err, learning.ErrConflict) {
+		draft.UpdatedAt, plan, nil); !errors.Is(err, learning.ErrConflict) {
 		t.Fatalf("repeated approval = %v, want conflict", err)
 	}
 	mine, err = f.repo.ListStudentInterventions(f.ctx, input.StudentID, learning.InterventionActive, 1, 20)

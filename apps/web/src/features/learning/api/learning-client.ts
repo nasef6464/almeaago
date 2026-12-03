@@ -536,6 +536,7 @@ export interface SchoolIntervention{
   schoolId:string;
   classId:string;
   studentId:string;
+  studentName?:string;
   pathId:string;
   subjectId:string;
   skillId:string;
@@ -551,6 +552,7 @@ export interface SchoolIntervention{
   outcome?:InterventionEvidence|null;
   createdAt:string;
   updatedAt:string;
+  activatedAt?:string;
 }
 export interface InterventionPage{items:SchoolIntervention[];page:number;limit:number;hasMore:boolean}
 export interface InterventionOutcome{

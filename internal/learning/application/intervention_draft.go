@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -31,6 +32,9 @@ func (s *InterventionService) ActivateDraft(ctx context.Context, actor identity.
 		return learning.SchoolIntervention{}, err
 	}
 	if err = s.authorize(ctx, actor, draft.SchoolID, draft.ClassID, true); err != nil {
+		if errors.Is(err, ErrForbidden) {
+			return learning.SchoolIntervention{}, ErrNotFound
+		}
 		return learning.SchoolIntervention{}, err
 	}
 	if draft.Status != learning.InterventionDraft || !draft.UpdatedAt.Equal(expected) {
@@ -49,9 +53,5 @@ func (s *InterventionService) ActivateDraft(ctx context.Context, actor identity.
 	if err != nil {
 		return learning.SchoolIntervention{}, err
 	}
-	baseline, err := s.repo.InterventionEvidenceSnapshot(ctx, input.StudentID, input.PathID, input.SubjectID, input.SkillID, nil)
-	if err != nil {
-		return learning.SchoolIntervention{}, err
-	}
-	return s.repo.ActivateSchoolInterventionDraft(ctx, actor.ID, id, expected, plan, items, baseline)
+	return s.repo.ActivateSchoolInterventionDraft(ctx, actor.ID, id, expected, plan, items)
 }

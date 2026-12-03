@@ -55,6 +55,7 @@ type SchoolIntervention struct {
 	SchoolID             string                `json:"schoolId"`
 	ClassID              string                `json:"classId"`
 	StudentID            string                `json:"studentId"`
+	StudentName          string                `json:"studentName,omitempty"`
 	PathID               string                `json:"pathId"`
 	SubjectID            string                `json:"subjectId"`
 	SkillID              string                `json:"skillId"`

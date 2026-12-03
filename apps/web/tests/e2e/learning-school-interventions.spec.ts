@@ -344,16 +344,16 @@ test('school director preview validates the proposed settings and waits for expl
   expect(creations).toBe(1);
 });
 
-test('saved support draft is reopened and assigned only by explicit approval', async ({ page }) => {
+test('saved support draft is reopened and assigned only by explicit approval', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await staffFoundation(page, schoolAdmin);
-  let draft: typeof baseIntervention | undefined;
+  let draft: (typeof baseIntervention & { studentName: string }) | undefined;
   let activationCount = 0;
   await page.route('**/api/v1/interventions/staff**', route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/drafts')) {
       expect(route.request().postDataJSON()).toMatchObject({ schoolId: 'school-1', classId: 'class-1', studentId: 'student-1' });
-      draft = { ...baseIntervention, status: 'draft', studyPlanId: '' };
+      draft = { ...baseIntervention, status: 'draft', studyPlanId: '', studentName: 'طالب خطة الدعم' };
       return json(route, { intervention: draft }, 201);
     }
     if (url.pathname.endsWith('/activate')) {
@@ -361,10 +361,10 @@ test('saved support draft is reopened and assigned only by explicit approval', a
       expect(route.request().postDataJSON()).toEqual({ expectedUpdatedAt: baseIntervention.updatedAt });
       activationCount++;
       draft = undefined;
-      return json(route, { intervention: baseIntervention });
+      return json(route, { intervention: { ...baseIntervention, activatedAt: baseIntervention.updatedAt } });
     }
     return json(route, {
-      items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [baseIntervention] : []),
+      items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [{ ...baseIntervention, activatedAt: baseIntervention.updatedAt }] : []),
       page: 1, limit: 50, hasMore: false,
     });
   });
@@ -375,11 +375,19 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   await expect(page.getByLabel('حالة التدخل')).toHaveValue('draft');
   await expect(page.getByRole('button', { name: 'اعتماد المسودة وإسنادها' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'قياس النتيجة' })).toHaveCount(0);
+  const draftCard = page.getByRole('article').filter({ hasText: 'طالب خطة الدعم' });
+  await expect(draftCard.getByRole('button', { name: 'اعتماد المسودة وإسنادها' })).toBeEnabled();
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(draftCard).toBeVisible();
+    await draftCard.screenshot({ path: testInfo.outputPath(`intervention-draft-${width}.png`) });
+  }
   expect(activationCount).toBe(0);
   await page.reload();
   await page.getByLabel('حالة التدخل').selectOption('draft');
   await page.getByRole('button', { name: 'اعتماد المسودة وإسنادها' }).click();
   await expect(page.getByText('اعتمدت خطة العلاج وأُسندت إلى الطالب.')).toBeVisible();
   await expect(page.getByText('خطة علاج مرتبطة')).toBeVisible();
+  await expect(page.getByText('إعادة القياس غير متاحة لهذه الخطة حاليًا.')).toBeVisible();
   expect(activationCount).toBe(1);
 });
