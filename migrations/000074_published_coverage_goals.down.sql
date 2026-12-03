@@ -5,4 +5,5 @@ DROP TABLE readiness_goal_versions;
 DROP FUNCTION readiness_guard_goal_question_family();
 DROP FUNCTION readiness_guard_goal_skill();
 DROP FUNCTION readiness_guard_goal_publication();
+DROP VIEW readiness_question_version_skills;
 COMMIT;

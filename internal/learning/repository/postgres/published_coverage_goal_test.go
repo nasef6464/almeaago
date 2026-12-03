@@ -286,6 +286,15 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,1,'mcq','Outside goal path')", foreignQuestion)
 	exec("INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)", foreignQuestion, otherPath, otherSubject)
 	reject(mapFamily, goal, "family-v1", foreignQuestion, independent)
+	// Current questions keep their tags on the question row until a later version
+	// archives those tags. Curating them must not require a fake archived snapshot.
+	var currentQuestion string
+	if err := tx.QueryRow(ctx, "INSERT INTO questions(question_code,path_id,subject_id) VALUES ('goal-family-current',$1,$2) RETURNING id::text", path, subject).Scan(&currentQuestion); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,1,'mcq','Current reviewed question')", currentQuestion)
+	exec("INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES ($1,$2,'main')", currentQuestion, familySkill)
+	exec(mapFamily, goal, "family-v2", currentQuestion, independent)
 	const publishFamily = "UPDATE readiness_goal_versions SET published_by=$3,published_at=$4 WHERE goal_id=$1 AND version=$2"
 	reject(publishFamily, goal, "family-v1", admin, at)
 	for _, version := range []string{"family-v1", "family-v2"} {

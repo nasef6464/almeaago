@@ -25,6 +25,22 @@ CREATE TABLE readiness_goal_skills (
   FOREIGN KEY (goal_id, version) REFERENCES readiness_goal_versions(goal_id, version) ON DELETE RESTRICT
 );
 
+-- Active question versions are classified on the question. The same tags
+-- move to the version archive atomically when a successor is saved.
+CREATE VIEW readiness_question_version_skills AS
+  SELECT archived.question_id, archived.question_version, archived.path_id,
+         archived.subject_id, links.skill_id
+  FROM question_version_taxonomy archived
+  LEFT JOIN question_version_taxonomy_skills links USING (question_id, question_version)
+  UNION ALL
+  SELECT q.id, q.current_version, q.path_id, q.subject_id, links.skill_id
+  FROM questions q
+  LEFT JOIN question_skill_links links ON links.question_id = q.id
+  WHERE NOT EXISTS (
+    SELECT 1 FROM question_version_taxonomy archived
+    WHERE (archived.question_id, archived.question_version) = (q.id, q.current_version)
+  );
+
 CREATE TABLE readiness_goal_question_families (
   goal_id uuid NOT NULL,
   version text NOT NULL,
@@ -34,7 +50,7 @@ CREATE TABLE readiness_goal_question_families (
   PRIMARY KEY (goal_id, version, question_id, question_version),
   FOREIGN KEY (goal_id, version) REFERENCES readiness_goal_versions(goal_id, version) ON DELETE RESTRICT,
   FOREIGN KEY (question_id, question_version)
-    REFERENCES question_version_taxonomy(question_id, question_version) ON DELETE RESTRICT
+    REFERENCES question_versions(question_id, version) ON DELETE RESTRICT
 );
 
 CREATE FUNCTION readiness_guard_goal_question_family() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -60,7 +76,7 @@ BEGIN
   SELECT path_id, published_at INTO goal_path, publication FROM readiness_goal_versions
     WHERE (goal_id, version) = (NEW.goal_id, NEW.version) FOR UPDATE;
   IF publication IS NOT NULL THEN RAISE EXCEPTION 'published goal question families are immutable'; END IF;
-  SELECT path_id INTO question_path FROM question_version_taxonomy
+  SELECT path_id INTO question_path FROM readiness_question_version_skills
     WHERE (question_id, question_version) = (NEW.question_id, NEW.question_version);
   IF question_path IS NULL OR goal_path IS DISTINCT FROM question_path THEN
     RAISE EXCEPTION 'question version is outside the goal path';
@@ -134,19 +150,17 @@ BEGIN
   IF NEW.require_reviewed_families AND EXISTS (
     SELECT 1
     FROM readiness_goal_question_families family
-    JOIN question_version_taxonomy taxonomy
-      USING (question_id, question_version)
     WHERE (family.goal_id, family.version) = (NEW.goal_id, NEW.version)
       AND NOT EXISTS (
         SELECT 1
         FROM readiness_goal_skills target
-        JOIN question_version_taxonomy_skills link
+        JOIN readiness_question_version_skills link
           ON (link.question_id, link.question_version, link.skill_id) =
              (family.question_id, family.question_version, target.skill_id)
         WHERE (target.goal_id, target.version, target.subject_id) =
-              (family.goal_id, family.version, taxonomy.subject_id)
+              (family.goal_id, family.version, link.subject_id)
           AND NOT EXISTS (
-            SELECT 1 FROM question_version_taxonomy_skills other
+            SELECT 1 FROM readiness_question_version_skills other
             WHERE (other.question_id, other.question_version) = (link.question_id, link.question_version)
               AND other.skill_id <> target.skill_id
               AND other.skill_id IS DISTINCT FROM target.parent_skill_id
