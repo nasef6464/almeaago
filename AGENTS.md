@@ -2,6 +2,8 @@
 
 ## Start here — shared execution, not a new plan
 
+- Apply the [Engineering Operating Model](docs/engineering/ENGINEERING_OPERATING_MODEL.md): the owner supplies educational/product intent; the lead agent owns engineering analysis, implementation, verification and handoff. Make safe reversible technical decisions independently; escalate material business ambiguity, irreversible operations, new cost or external access. Resume existing plan on «أكمل». Use [local activation](docs/engineering/AGENT_LOCAL_ACTIVATION.md) for toolchain verification; never claim installation from documentation.
+
 - For every engineering task, consult the [shared engineering handbook](docs/engineering/AGENT_ENGINEERING_HANDBOOK.md) for pillar-to-skill routing and load applicable `.agents/skills/*/SKILL.md` only. Use `almeaa-engineering-method` for design/debugging/review, `almeaa-performance-reliability` for measured performance/operations, and `almeaa-accessibility-privacy` for accessibility and protected data. Apply proportionate checks; the handbook is a supplement, not a competing plan. Verify harness discovery rather than assuming tools are installed.
 
 - Read this file, current priority of [plan03](docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md), and latest relevant [checkpoint](docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md). Inspect git status/HEAD/PRs and file ownership before edits. [Product blueprint index](docs/blueprint/00_MASTER_INDEX_AR.md) routes product work; [learning index](docs/learning-intelligence/README_AR.md) routes intelligence/OR work.
