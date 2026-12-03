@@ -27,8 +27,9 @@ jobs:
       - name: Engineering toolchain contracts
         working-directory: .
         run: |
-          node --test scripts/engineering/agent-toolchain.test.mjs
+          node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs
           node scripts/engineering/agent-toolchain.mjs doctor
+          node scripts/engineering/skill-router.mjs --check
       - name: Platform parity inventory contracts
         working-directory: .
         run: |
