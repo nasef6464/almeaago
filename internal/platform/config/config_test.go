@@ -63,3 +63,21 @@ func TestLoadDefaultsToR2AndRequiresExplicitValidCloudinaryChoice(t *testing.T) 
 		t.Fatal("unknown media provider must fail closed")
 	}
 }
+
+func TestLoadGoalCoverageShadowIsExplicitlyOptIn(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("GOAL_COVERAGE_SHADOW_ENABLED", "")
+	cfg, err := Load()
+	if err != nil || cfg.GoalCoverageShadowEnabled {
+		t.Fatalf("default goal coverage shadow must be off: %v", err)
+	}
+	t.Setenv("GOAL_COVERAGE_SHADOW_ENABLED", "true")
+	cfg, err = Load()
+	if err != nil || !cfg.GoalCoverageShadowEnabled {
+		t.Fatalf("explicit shadow configuration was not loaded: %v", err)
+	}
+	t.Setenv("GOAL_COVERAGE_SHADOW_ENABLED", "enabled?")
+	if _, err = Load(); err == nil {
+		t.Fatal("misspelled shadow settings must fail closed")
+	}
+}

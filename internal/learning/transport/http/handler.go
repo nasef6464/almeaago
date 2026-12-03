@@ -22,9 +22,10 @@ type Authenticator interface {
 }
 
 type Handler struct {
-	service *learningapp.Service
-	goals   *learningapp.MasteryGoalService
-	auth    Authenticator
+	service      *learningapp.Service
+	goals        *learningapp.MasteryGoalService
+	auth         Authenticator
+	goalCoverage *learningapp.GoalCoverageService
 }
 
 func NewReview(service *learningapp.Service, auth Authenticator) http.Handler {
@@ -43,7 +44,11 @@ func NewMastery(service *learningapp.Service, auth Authenticator) http.Handler {
 }
 
 func NewMasteryWithGoals(service *learningapp.Service, goals *learningapp.MasteryGoalService, auth Authenticator) http.Handler {
-	h := &Handler{service: service, goals: goals, auth: auth}
+	return NewMasteryWithGoalCoverage(service, goals, nil, auth)
+}
+
+func NewMasteryWithGoalCoverage(service *learningapp.Service, goals *learningapp.MasteryGoalService, coverage *learningapp.GoalCoverageService, auth Authenticator) http.Handler {
+	h := &Handler{service: service, goals: goals, goalCoverage: coverage, auth: auth}
 	r := chi.NewRouter()
 	r.Get("/progress", h.progress)
 	r.Get("/next-action", h.nextAction)
@@ -51,6 +56,9 @@ func NewMasteryWithGoals(service *learningapp.Service, goals *learningapp.Master
 	r.Get("/goals", h.goalsList)
 	r.Post("/goals", h.goalsCreate)
 	r.Patch("/goals/{goalId}", h.goalsUpdate)
+	if coverage != nil {
+		r.Get("/goal-coverage", h.readGoalCoverage)
+	}
 	return r
 }
 
