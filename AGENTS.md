@@ -2,6 +2,9 @@
 
 ## Start here — shared execution, not a new plan
 
+- For new or modified source use `almeaa-code-craft`: English technical identifiers/comments/test descriptions, preserve Arabic/English learner content and external contracts; no mass translation or unrelated cleanup. Begin local continuation with `node scripts/engineering/agent-toolchain.mjs resume [base-sha]` (optional SHA), then verify the relevant current plan/checkpoint and live PR ownership. Use `impact <base-sha>` before review; inspect committed and uncommitted changes and untracked work separately. These are read-only hints, not proof of scope or correctness.
+- For content production read [educational content production standard](docs/engineering/CONTENT_PRODUCTION_STANDARD.md) and applicable `almeaa-bilingual-item-authoring`, `almeaa-educational-content-review`, `almeaa-educational-visual-design`, `almeaa-instructional-content-production`. Preserve bank identity, reviewed versions, pedagogy, Arabic/English rendering and existing workflow. Never publish unreviewed content or expose active answer keys.
+
 - Load `almeaa-system-design` for material architecture/interface changes, `almeaa-test-debug-refactor` for defects/TDD/refactoring, `almeaa-security-threat-model` for new trust boundaries or dependency risks, and `almeaa-agent-context-evaluation` for agent/tool/model evaluations and context orchestration. Use the handbook routing; do not load every skill indiscriminately.
 
 - Consult [Institutional Capability Standard](docs/engineering/INSTITUTIONAL_CAPABILITY_STANDARD.md) for educational and enterprise responsibilities beyond the engineering pillars. Route educational/assessment/psychometrics tasks to `almeaa-institutional-education` and service/cost/incident/governance tasks to `almeaa-institutional-operations` where applicable. This is a capability reference, not a second roadmap or permission to implement new product policy.
