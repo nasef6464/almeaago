@@ -1,3 +1,5 @@
+import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
+
 export interface LearnerQuestionPresentation {
   questionNumber?: string;
   showQuestionNumber?: boolean;
@@ -23,6 +25,7 @@ export interface AttemptQuestion {
   videoUrl: string;
   passage?: string;
   difficulty: string;
+  banks?: CollectionLabel[];
   options: Array<{ index: number; text: string; assetId: string }>;
 }
 

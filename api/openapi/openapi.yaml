@@ -357,6 +357,23 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Student role required }
 
+  /api/v1/assessment-attempts/{id}:
+    get:
+      operationId: assessmentLearnerAttempt
+      description: >
+        Reads the authenticated learner's existing attempt. An eligible question
+        may include banks (id, name, color, subjectId) for the attempt's visible
+        surface. Absent banks means there is no visible badge. Badges do not
+        change access, question versions, strict sections, answers, or scoring.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Learner attempt and its authorized questions }
+        "400": { description: Invalid attempt ID }
+        "401": { description: Authentication required }
+        "403": { description: Attempt access denied }
+        "404": { description: Attempt not found }
+
   /api/v1/assessment-attempts/{id}/review:
     get:
       operationId: assessmentLearnerResultReview

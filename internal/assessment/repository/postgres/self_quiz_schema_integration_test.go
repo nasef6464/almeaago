@@ -155,6 +155,25 @@ COMMIT;`)
 	if _, err = db.Exec(ctx, `UPDATE questions SET path_id='00000000-0000-0000-0000-000000000102',subject_id='00000000-0000-0000-0000-000000000103' WHERE id='00000000-0000-0000-0000-000000000105'`); err != nil {
 		t.Fatal(err)
 	}
+	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks"} {
+		sql, e := os.ReadFile("../../../../migrations/" + file + ".up.sql")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.Exec(ctx, string(sql)); e != nil {
+			t.Fatalf("apply %s: %v", file, e)
+		}
+	}
+	_, err = db.Exec(ctx, `
+INSERT INTO question_collections(id,path_id,subject_id,name,color,show_exams) VALUES
+ ('00000000-0000-0000-0000-000000000107','00000000-0000-0000-0000-000000000102','00000000-0000-0000-0000-000000000103','أزرق','blue',true),
+ ('00000000-0000-0000-0000-000000000108','00000000-0000-0000-0000-000000000102','00000000-0000-0000-0000-000000000103','مخفي','red',false);
+INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id) SELECT id,
+ '00000000-0000-0000-0000-000000000105',path_id,subject_id FROM question_collections;
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	preparedRepo := New(db, operationspg.NewAuditWriter())
 	if _, err = db.Exec(ctx, `UPDATE assessment_attempts SET started_at=now()-interval '30 seconds' WHERE id='00000000-0000-0000-0000-000000000106'`); err != nil {
 		t.Fatal(err)
@@ -170,6 +189,19 @@ COMMIT;`)
 	beforeBlank, err := preparedRepo.GetAttempt(ctx, "00000000-0000-0000-0000-000000000106")
 	if err != nil || len(beforeBlank.Answers) != 1 || beforeBlank.Answers[0].SelectedOptionIndex == nil || *beforeBlank.Answers[0].SelectedOptionIndex != 0 || beforeBlank.Answers[0].TimeSpentSeconds != 17 {
 		t.Fatalf("time write changed prepared answer: %+v %v", beforeBlank.Answers, err)
+	}
+	if len(beforeBlank.Questions) != 1 || len(beforeBlank.Questions[0].Banks) != 1 || beforeBlank.Questions[0].Banks[0].Name != "أزرق" {
+		t.Fatalf("prepared questions did not respect exam bank visibility: %+v", beforeBlank.Questions)
+	}
+	if _, err = db.Exec(ctx, `UPDATE subjects SET presentation='{"isVisible":false}' WHERE id='00000000-0000-0000-0000-000000000103'`); err != nil {
+		t.Fatal(err)
+	}
+	suppressed, err := preparedRepo.GetAttempt(ctx, beforeBlank.ID)
+	if err != nil || len(suppressed.Questions) != 1 || len(suppressed.Questions[0].Banks) != 0 {
+		t.Fatalf("hiding the subject should suppress badges, not change the version: %+v %v", suppressed.Questions, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE subjects SET presentation='{}' WHERE id='00000000-0000-0000-0000-000000000103'`); err != nil {
+		t.Fatal(err)
 	}
 	blank, err := preparedService.Save(ctx, preparedActor, "00000000-0000-0000-0000-000000000106", "00000000-0000-0000-0000-000000000105", assessment.AnswerWrite{TimeSpentSeconds: 17, MarkedForReview: true})
 	if err != nil || len(blank.Answers) != 1 || blank.Answers[0].SelectedOptionIndex != nil || blank.Answers[0].TimeSpentSeconds != 17 {
@@ -254,6 +286,78 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES
 	learnerAttempt, err := snapshotRepo.GetAttempt(ctx, snapshotID)
 	if err != nil || learnerAttempt.StudentID != "00000000-0000-0000-0000-000000000001" || learnerAttempt.ServerTime == nil || learnerAttempt.TotalQuestions != 1 || len(learnerAttempt.Questions) != 1 || learnerAttempt.Questions[0].Version != 1 || len(learnerAttempt.Questions[0].Options) != 1 {
 		t.Fatalf("self attempt learner view: %+v %v", learnerAttempt, err)
+	}
+	if len(learnerAttempt.Questions[0].Banks) != 0 {
+		t.Fatal("unfiltered self attempt inherited labels")
+	}
+	const skillBank = "00000000-0000-0000-0000-000000000111"
+	const trainingBank = "00000000-0000-0000-0000-000000000112"
+	if _, err = db.Exec(ctx, `
+INSERT INTO question_collections(id,path_id,subject_id,name,color,show_practice,show_skills) VALUES
+ ($1::uuid,$3::uuid,$4::uuid,'مهارات','blue',false,true),
+ ($2::uuid,$3::uuid,$4::uuid,'تدريب','red',true,false)
+`, skillBank, trainingBank, input.PathID, input.SubjectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `
+INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+SELECT id,$3::uuid,path_id,subject_id FROM question_collections WHERE id IN ($1::uuid,$2::uuid)
+`, skillBank, trainingBank, chosen[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	scoped := input
+	scoped.CollectionID, scoped.CollectionSurface = skillBank, "skills"
+	scoped.SkillIDs = []string{"00000000-0000-0000-0000-000000000010"}
+	scoped.StartKey = "skill-bank-labels"
+	bankedID, err := snapshotRepo.CreateSelfQuizSnapshot(ctx, learnerAttempt.StudentID, scoped, chosen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	banked, err := snapshotRepo.GetAttempt(ctx, bankedID)
+	if err != nil || len(banked.Questions) != 1 || len(banked.Questions[0].Banks) != 1 || banked.Questions[0].Banks[0].ID != skillBank {
+		t.Fatalf("self question labels must use the frozen skills surface: %+v %v", banked.Questions, err)
+	}
+	badgeHTTP := func(student string) *httptest.ResponseRecorder {
+		t.Helper()
+		auth := selfQuizTestAuth{user: identity.User{ID: student, Roles: []identity.Role{identity.RoleStudent}}}
+		res := httptest.NewRecorder()
+		assessmenthttp.NewAttempts(assessmentapp.NewAttemptService(snapshotRepo), auth).ServeHTTP(res,
+			httptest.NewRequest(http.MethodGet, "/"+bankedID, nil))
+		return res
+	}
+	if res := badgeHTTP(learnerAttempt.StudentID); res.Code != http.StatusOK ||
+		!strings.Contains(res.Body.String(), skillBank) || strings.Contains(res.Body.String(), trainingBank) ||
+		strings.Contains(res.Body.String(), "correctOption") {
+		t.Fatalf("unexpected learner badge response %d: %s", res.Code, res.Body)
+	}
+	if res := badgeHTTP("00000000-0000-0000-0000-000000000002"); res.Code == http.StatusOK ||
+		strings.Contains(res.Body.String(), skillBank) {
+		t.Fatalf("other student saw bank metadata %d: %s", res.Code, res.Body)
+	}
+	if _, err = db.Exec(ctx, `UPDATE question_collections SET name='المهارات الأوسع',show_skills=false WHERE id=$1::uuid`, skillBank); err != nil {
+		t.Fatal(err)
+	}
+	banked, err = snapshotRepo.GetAttempt(ctx, bankedID)
+	if err != nil || len(banked.Questions) != 1 || len(banked.Questions[0].Banks) != 0 {
+		t.Fatalf("bank hidden after start must not remove the saved question: %+v %v", banked.Questions, err)
+	}
+	// Keep legacy downgrade assertions below isolated from this additional attempt.
+	badgeTx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"self_quiz_question_skills", "self_quiz_target_skills", "self_quiz_questions", "self_quiz_settings", "assessment_attempts"} {
+		key := "attempt_id"
+		if table == "assessment_attempts" {
+			key = "id"
+		}
+		if _, err = badgeTx.Exec(ctx, "DELETE FROM "+table+" WHERE "+key+"=$1::uuid", bankedID); err != nil {
+			_ = badgeTx.Rollback(ctx)
+			t.Fatal(err)
+		}
+	}
+	if err = badgeTx.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 	payload, err := json.Marshal(learnerAttempt)
 	if err != nil || strings.Contains(string(payload), "correctOption") || strings.Contains(string(payload), "explanation") || strings.Contains(string(payload), "example.invalid/solution") {
@@ -784,6 +888,15 @@ INSERT INTO assessment_answers(attempt_id,assessment_id,assessment_version,quest
 	}
 	if _, err = db.Exec(ctx, string(timingDown)); err != nil {
 		t.Fatalf("timing downgrade after restore: %v", err)
+	}
+	for _, file := range []string{"000077_attempt_question_banks", "000075_question_collections"} {
+		sql, e := os.ReadFile("../../../../migrations/" + file + ".down.sql")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.Exec(ctx, string(sql)); e != nil {
+			t.Fatalf("rollback %s: %v", file, e)
+		}
 	}
 	down, err := os.ReadFile("../../../../migrations/000055_self_quiz_attempts.down.sql")
 	if err != nil {

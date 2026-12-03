@@ -1,3 +1,4 @@
+import { BankBadges } from '../../questionbank/components/BankFilters';
 import { safeReturnPath, returnPathLabel } from '../navigation/returnPath';
 import { readSavedAttempts, removeAttemptBookmark, saveAttemptBookmark } from '../navigation/savedAttempts';
 import {
@@ -722,6 +723,12 @@ export function AssessmentAttemptPage() {
               {saved?.selectedOptionIndex != null ? 'تمت الإجابة' : 'لم تُجب بعد'}
             </span>
           </div>
+
+          {question.banks?.length ? (
+            <div role="group" aria-label="بنوك هذا السؤال" className="mb-4">
+              <BankBadges banks={question.banks} />
+            </div>
+          ) : null}
 
           {!hasImage && question.passage ? (
             <div

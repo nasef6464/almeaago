@@ -245,7 +245,7 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 	if err != nil {
 		return "", mapError(err)
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO self_quiz_settings(attempt_id,path_id,subject_id,difficulty,question_type,evidence_type,question_count,time_limit_minutes,request_fingerprint,section_id) VALUES($1::uuid,NULLIF($2,'')::uuid,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,NULLIF($10,'')::uuid)`, id, in.PathID, in.SubjectID, in.Difficulty, in.QuestionType, in.EvidenceType, in.QuestionCount, in.TimeLimitMinutes, fingerprint, in.SectionID)
+	_, err = tx.Exec(ctx, `INSERT INTO self_quiz_settings(attempt_id,path_id,subject_id,difficulty,question_type,evidence_type,question_count,time_limit_minutes,request_fingerprint,section_id,collection_surface) VALUES($1::uuid,NULLIF($2,'')::uuid,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,NULLIF($10,'')::uuid,$11)`, id, in.PathID, in.SubjectID, in.Difficulty, in.QuestionType, in.EvidenceType, in.QuestionCount, in.TimeLimitMinutes, fingerprint, in.SectionID, in.CollectionSurface)
 	if err != nil {
 		return "", mapError(err)
 	}
