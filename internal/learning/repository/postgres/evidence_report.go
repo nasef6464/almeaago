@@ -134,11 +134,42 @@ func (r *Repository) ReadLearningEvidence(
 	evArgs := []any{studentIDs, query.SubjectID, cutoff}
 	evIdx := 4
 	if query.Source == "school_assessment" {
-		evSQL += ` AND a.owner_type='school' AND EXISTS (
-			SELECT 1 FROM school_memberships sm
-			WHERE sm.user_id=me.student_id AND sm.school_id=a.owner_school_id
-				AND sm.role='student' AND sm.status='active'
-		)`
+		// Authorize evidence from its exact assignment and published version.
+		// An in-school transfer does not erase a prior class assignment when
+		// membership dates still prove the student was targeted at attempt start.
+		evSQL += ` AND a.owner_type='school' AND me.evidence_type='assessment'
+			AND EXISTS (
+				SELECT 1
+				FROM assessment_attempts att
+				JOIN assessment_assignments aa
+					ON (aa.id,aa.assessment_id,aa.assessment_version)=(att.assignment_id,att.assessment_id,att.assessment_version)
+					AND aa.school_id=a.owner_school_id AND aa.status IN ('active','closed')
+				JOIN assessment_versions av
+					ON (av.assessment_id,av.version)=(att.assessment_id,att.assessment_version)
+					AND av.version_status IN ('published','superseded') AND av.published_at<=att.started_at
+				JOIN assessment_results result
+					ON (result.attempt_id,result.assessment_id,result.assessment_version,result.student_id)
+						=(att.id,att.assessment_id,att.assessment_version,att.student_id)
+				JOIN schools s ON s.id=aa.school_id AND s.status='active'
+				JOIN school_memberships sm ON sm.school_id=s.id AND sm.user_id=att.student_id
+					AND sm.role='student' AND sm.status='active'
+				WHERE (att.id,att.student_id,att.assessment_id,att.assessment_version)
+					=(me.source_attempt_id,me.student_id,me.assessment_id,me.assessment_version)
+					AND att.status='submitted'
+					AND (aa.targets_entire_school
+						OR EXISTS (
+							SELECT 1 FROM assessment_assignment_users au
+							WHERE au.assignment_id=aa.id AND au.user_id=att.student_id
+						)
+						OR EXISTS (
+							SELECT 1 FROM assessment_assignment_classes ac
+							JOIN classes c ON c.id=ac.class_id AND c.school_id=aa.school_id
+							JOIN class_memberships cm ON cm.class_id=c.id AND cm.user_id=att.student_id
+							WHERE ac.assignment_id=aa.id AND cm.joined_at<=att.started_at
+								AND ((cm.status='active' AND c.status='active' AND cm.left_at IS NULL)
+									OR (cm.status='inactive' AND att.started_at<cm.left_at))
+						))
+			)`
 		if query.SchoolID != "" {
 			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = $%d`, evIdx)
 			evArgs = append(evArgs, query.SchoolID)
@@ -148,9 +179,21 @@ func (r *Repository) ReadLearningEvidence(
 			evArgs = append(evArgs, query.ClassID)
 			evIdx++
 		} else if !isAdmin {
-			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = ANY($%d::text[])`, evIdx)
-			evArgs = append(evArgs, scope.schools)
-			evIdx++
+			// Whole-school delegations cover every current school member. A
+			// class grant covers only learners in the granted class at the
+			// source school. Teacher scope.classes is already subject-specific.
+			evSQL += fmt.Sprintf(` AND (
+				a.owner_school_id::text=ANY($%d::text[])
+				OR EXISTS (
+					SELECT 1 FROM class_memberships roster
+					JOIN classes scoped_class ON scoped_class.id=roster.class_id
+						AND scoped_class.school_id=a.owner_school_id AND scoped_class.status='active'
+					WHERE roster.user_id=me.student_id AND roster.status='active'
+						AND scoped_class.id::text=ANY($%d::text[])
+				)
+			)`, evIdx, evIdx+1)
+			evArgs = append(evArgs, scope.wholeSchools, scope.classes)
+			evIdx += 2
 		}
 	} else {
 		evSQL += ` AND (me.self_attempt_id IS NOT NULL OR a.owner_type<>'school')`
