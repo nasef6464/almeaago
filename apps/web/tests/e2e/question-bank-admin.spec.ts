@@ -458,3 +458,38 @@ test('admin can save and reopen a source and year rule for an existing bank', as
   await expect(page.getByLabel('مصدر السؤال المطابق')).toHaveValue('تجميع القدرات');
   await expect(page.getByLabel('سنة المصدر المطابقة')).toHaveValue('2020');
 });
+
+test('admin previews all filter matches before applying bank membership', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[
+    {id:'bank-blue',pathId:'path-1',subjectId:'subject-1',name:'البنك الأزرق',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false},
+  ]}));
+  let writes=0;
+  await page.route('**/api/v1/questions/collections/bank-blue/members/filter?**',r=>{
+    const req=r.request(), url=new URL(req.url());
+    expect(url.searchParams.get('pathId')).toBe('path-1');
+    expect(url.searchParams.get('subjectId')).toBe('subject-1');
+    expect(url.searchParams.get('operation')).toBe('add');
+    if(req.method()==='GET') return json(r,{matched:137,limit:5000,token:'preview'});
+    writes++;
+    expect(req.headers()['x-csrf-token']).toBe('csrf-question-bank');
+    expect(req.postDataJSON()).toEqual({token:'preview'});
+    return json(r,{matched:137,changed:137,limit:5000});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await page.getByLabel('البنك المستهدف لكل النتائج').selectOption('bank-blue');
+  await page.getByRole('button',{name:'عاين كل نتائج الفلتر'}).click();
+  await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();
+  expect(writes).toBe(0);
+  await page.getByLabel('إجراء كل النتائج').selectOption('remove');
+  await expect(page.getByRole('button',{name:'أكّد تعديل كل النتائج'})).toHaveCount(0);
+  await page.getByLabel('إجراء كل النتائج').selectOption('add');
+  await page.getByRole('button',{name:'عاين كل نتائج الفلتر'}).click();
+  await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();
+  await page.getByRole('button',{name:'أكّد تعديل كل النتائج'}).click();
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
+  expect(writes).toBe(1);
+});

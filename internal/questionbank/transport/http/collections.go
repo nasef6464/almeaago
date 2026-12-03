@@ -116,3 +116,34 @@ func (h *Handler) changeCollectionMembers(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"changed": changed})
 }
+
+func (h *Handler) changeMatchingCollectionMembers(w http.ResponseWriter, r *http.Request) {
+	apply := r.Method == http.MethodPost
+	auth, ok := h.authenticate(w, r, apply)
+	if !ok {
+		return
+	}
+	op := r.URL.Query().Get("operation")
+	filters, valid := parseListQuery(r)
+	if !valid || (op != "add" && op != "remove") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid bank operation or filters"})
+		return
+	}
+	var token *string
+	if apply {
+		var in struct {
+			Token string `json:"token"`
+		}
+		if !decodeJSON(w, r, &in) {
+			return
+		}
+		token = &in.Token
+	}
+	out, err := h.service.ChangeMatchingCollectionMembers(r.Context(), auth.User, chi.URLParam(r, "collectionId"), filters, op == "add", token)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, out)
+}

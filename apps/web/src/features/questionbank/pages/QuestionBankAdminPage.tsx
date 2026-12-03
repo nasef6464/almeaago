@@ -44,6 +44,7 @@ import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { QuestionImportPanel } from '../components/QuestionImportPanel';
 import { QuestionPresentationEditor } from '../components/QuestionPresentationEditor';
+import { MatchingCollectionMembers } from '../components/MatchingCollectionMembers';
 import { CollectionsManager, EditQuestionCollections, QuestionCollectionChecks, useQuestionCollections } from '../components/QuestionCollections';
 import { QuestionSectionEditor } from '../components/QuestionSectionEditor';
 import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
@@ -1668,6 +1669,14 @@ export function QuestionBankAdminPage() {
           </div>
         </section>
       ) : null}
+
+      {isAdmin && filterCollections.items.length > 0 && (
+        <MatchingCollectionMembers
+          key={JSON.stringify({...filters,page:0,limit:0})}
+          filters={filters} banks={filterCollections.items}
+          getCsrf={getCsrfToken} onApplied={() => { setSelectedQuestionIds(new Set()); setReload(x=>x+1); }}
+        />
+      )}
 
       {/* Bulk Action Bar */}
       {isAdmin && selectedQuestionIds.size > 0 && filterCollections.items.length > 0 && (

@@ -150,6 +150,74 @@ COMMIT;
 		t.Fatal(err)
 	}
 	matched(2)
+	// Exercise a full filter larger than one UI page and the explicit bulk limit.
+	if _, err = db.Exec(ctx, `
+  WITH inserted AS (
+    INSERT INTO questions(path_id,subject_id,question_code)
+    SELECT $1::uuid,$2::uuid,'filter-'||x FROM generate_series(1,137) x
+    RETURNING id
+  )
+  INSERT INTO question_versions(question_id,version,question_type,text_content,source_year)
+  SELECT id,1,'mcq','filter question',2019 FROM inserted
+  `, path, subject); err != nil {
+		t.Fatal(err)
+	}
+	filterYear := 2019
+	filters := question.ListQuery{PathID: path, SubjectID: subject, Year: &filterYear, Page: 6, Limit: 1}
+	preview, e := repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, nil)
+	if e != nil || preview.Matched != 137 || preview.Changed != 0 || preview.Token == "" {
+		t.Fatalf("unpaginated read-only preview: %+v %v", preview, e)
+	}
+	matched(2)
+	if _, e = repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, false, &preview.Token); !errors.Is(e, question.ErrCollectionPreviewChanged) {
+		t.Fatalf("changed operation: %v", e)
+	}
+	if _, e = repo.ChangeMatchingCollectionMembers(ctx, id, o.ID, filters, true, &preview.Token); !errors.Is(e, question.ErrNotFound) {
+		t.Fatalf("cross-scope apply: %v", e)
+	}
+	if _, err = db.Exec(ctx, `UPDATE question_versions v SET source_year=2021 FROM questions q WHERE q.id=v.question_id AND q.question_code='filter-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, e = repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, &preview.Token); !errors.Is(e, question.ErrCollectionPreviewChanged) {
+		t.Fatalf("stale filter confirmed: %v", e)
+	}
+	matched(2)
+	preview, e = repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, nil)
+	if e != nil || preview.Matched != 136 {
+		t.Fatalf("refresh: %+v %v", preview, e)
+	}
+	applied, e := repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, &preview.Token)
+	if e != nil || applied.Matched != 136 || applied.Changed != 136 {
+		t.Fatalf("apply all matching: %+v %v", applied, e)
+	}
+	matched(138)
+
+	// Empty and excessive results are previewable but never confirmable.
+	filterYear = 1900
+	empty, e := repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, nil)
+	if e != nil || empty.Matched != 0 || empty.Token != "" {
+		t.Fatalf("empty preview: %+v %v", empty, e)
+	}
+	if _, err = db.Exec(ctx, `
+  WITH inserted AS (
+    INSERT INTO questions(path_id,subject_id,question_code)
+    SELECT $1::uuid,$2::uuid,'over-'||x FROM generate_series(1,5001) x
+    RETURNING id
+  )
+  INSERT INTO question_versions(question_id,version,question_type,text_content,source_year)
+  SELECT id,1,'mcq','over limit',1900 FROM inserted
+  `, path, subject); err != nil {
+		t.Fatal(err)
+	}
+	over, e := repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, nil)
+	if e != nil || over.Matched != 5001 || over.Token != "" {
+		t.Fatalf("limit preview: %+v %v", over, e)
+	}
+	if _, e = repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, &preview.Token); !errors.Is(e, question.ErrCollectionPreviewChanged) {
+		t.Fatalf("limit apply: %v", e)
+	}
+	matched(138)
+
 	down, e := os.ReadFile("../../../../migrations/000078_smart_question_collections.down.sql")
 	if e != nil {
 		t.Fatal(e)

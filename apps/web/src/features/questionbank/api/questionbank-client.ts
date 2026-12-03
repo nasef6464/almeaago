@@ -260,6 +260,13 @@ export const questionBankClient={
   },
   section:(id:string,signal?:AbortSignal)=>request<{sectionId:string}>(`/api/v1/questions/${encodeURIComponent(id)}/section`,{signal,cache:'no-store'}),
   setSection:(id:string,sectionId:string,csrf:string,signal?:AbortSignal)=>request<{sectionId:string}>(`/api/v1/questions/${encodeURIComponent(id)}/section`,{method:'PUT',signal,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({sectionId})}),
+  matchingCollectionMembers(id:string,filters:QuestionFilters,operation:'add'|'remove',commit?:{token:string;csrf:string},signal?:AbortSignal){
+    const query=qs({...filters,page:1,limit:1});
+    return request<{matched:number;changed:number;limit:number;token?:string}>(
+      `/api/v1/questions/collections/${encodeURIComponent(id)}/members/filter?${query}&operation=${operation}`,
+      {signal,cache:'no-store',...(commit?{method:'POST',headers:csrfHeaders(commit.csrf),body:JSON.stringify({token:commit.token})}:{})},
+    );
+  },
   list(filters:QuestionFilters,signal?:AbortSignal){
     return request<QuestionPage>(`/api/v1/questions?${qs(filters)}`,{signal});
   },

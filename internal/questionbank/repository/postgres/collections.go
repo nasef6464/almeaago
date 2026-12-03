@@ -159,6 +159,17 @@ func (r *Repository) ChangeCollectionMembers(ctx context.Context, actor, collect
 	if count != len(ids) {
 		return 0, question.ErrInvalidTaxonomy
 	}
+	changed, err := r.changeCollectionMembersTx(ctx, tx, actor, collectionID, path, subject, ids, add, ruleEnabled, false)
+	if err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return changed, nil
+}
+
+func (r *Repository) changeCollectionMembersTx(ctx context.Context, tx pgx.Tx, actor, collectionID, path, subject string, ids []string, add, ruleEnabled, filtered bool) (int, error) {
 	query := `DELETE FROM question_collection_members WHERE collection_id=$1::uuid AND NOT is_excluded AND question_id=ANY(ARRAY(SELECT unnest($2::text[])::uuid))`
 	args := []any{collectionID, ids}
 	if add || ruleEnabled {
@@ -177,10 +188,7 @@ func (r *Repository) ChangeCollectionMembers(ctx context.Context, actor, collect
 	if add {
 		action = "questionbank.collection.members.add"
 	}
-	if err = r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: action, ResourceType: "question_collection", ResourceID: collectionID, Metadata: map[string]any{"selected": len(ids), "changed": changed}}); err != nil {
-		return 0, err
-	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: action, ResourceType: "question_collection", ResourceID: collectionID, Metadata: map[string]any{"selected": len(ids), "changed": changed, "allMatching": filtered}}); err != nil {
 		return 0, err
 	}
 	return changed, nil

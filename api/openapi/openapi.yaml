@@ -176,6 +176,41 @@ paths:
         "200": { description: Count of changed memberships }
         "403": { description: Administrator and CSRF required }
         "409": { description: Scope mismatch }
+  /api/v1/questions/collections/{collectionId}/members/filter:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+      - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+      - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+      - { in: query, name: operation, required: true, schema: { type: string, enum: [add, remove] } }
+    get:
+      operationId: previewMatchingQuestionCollectionMembership
+      description: >
+        Uses the existing question list filters without pagination. Returns a matched
+        count (capped at 5001), the action limit of 5000 and an opaque confirmation token
+        for a nonempty bounded result. Administrator only. Does not mutate memberships.
+      responses:
+        "200": { description: Matching count and optional confirmation token }
+        "403": { description: Administrator required }
+    post:
+      operationId: applyMatchingQuestionCollectionMembership
+      description: >
+        With the same filters, revalidate the token against the administrator,
+        action, bank revision and exact question IDs and versions in one
+        transaction. Changes membership only, never questions or results.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        "200": { description: Count matched and count changed }
+        "403": { description: Administrator and CSRF required }
+        "409": { description: Preview stale or outside the bounded result; no partial changes }
   /api/v1/questions/{id}/collections:
     parameters:
       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
