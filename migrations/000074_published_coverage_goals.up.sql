@@ -7,6 +7,7 @@ CREATE TABLE readiness_goal_versions (
   policy_version text NOT NULL CHECK (btrim(policy_version) <> ''),
   minimum_evidence integer NOT NULL CHECK (minimum_evidence > 0),
   max_evidence_age_days integer NOT NULL CHECK (max_evidence_age_days > 0),
+  require_reviewed_families boolean NOT NULL DEFAULT false,
   published_at timestamptz,
   published_by uuid REFERENCES users(id) ON DELETE RESTRICT,
   PRIMARY KEY (goal_id, version),
@@ -23,6 +24,54 @@ CREATE TABLE readiness_goal_skills (
   PRIMARY KEY (goal_id, version, skill_id),
   FOREIGN KEY (goal_id, version) REFERENCES readiness_goal_versions(goal_id, version) ON DELETE RESTRICT
 );
+
+CREATE TABLE readiness_goal_question_families (
+  goal_id uuid NOT NULL,
+  version text NOT NULL,
+  question_id uuid NOT NULL,
+  question_version integer NOT NULL,
+  family_id uuid NOT NULL,
+  PRIMARY KEY (goal_id, version, question_id, question_version),
+  FOREIGN KEY (goal_id, version) REFERENCES readiness_goal_versions(goal_id, version) ON DELETE RESTRICT,
+  FOREIGN KEY (question_id, question_version)
+    REFERENCES question_version_taxonomy(question_id, question_version) ON DELETE RESTRICT
+);
+
+CREATE FUNCTION readiness_guard_goal_question_family() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  goal_path uuid;
+  publication timestamptz;
+  question_path uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' AND
+     (NEW.goal_id, NEW.version, NEW.question_id, NEW.question_version) IS DISTINCT FROM
+     (OLD.goal_id, OLD.version, OLD.question_id, OLD.question_version) THEN
+    RAISE EXCEPTION 'goal question family identity cannot change';
+  END IF;
+
+  -- Serialize changes to curated mappings with publication.
+  IF TG_OP = 'DELETE' THEN
+    SELECT published_at INTO publication FROM readiness_goal_versions
+      WHERE (goal_id, version) = (OLD.goal_id, OLD.version) FOR UPDATE;
+    IF publication IS NOT NULL THEN RAISE EXCEPTION 'published goal question families are immutable'; END IF;
+    RETURN OLD;
+  END IF;
+
+  SELECT path_id, published_at INTO goal_path, publication FROM readiness_goal_versions
+    WHERE (goal_id, version) = (NEW.goal_id, NEW.version) FOR UPDATE;
+  IF publication IS NOT NULL THEN RAISE EXCEPTION 'published goal question families are immutable'; END IF;
+  SELECT path_id INTO question_path FROM question_version_taxonomy
+    WHERE (question_id, question_version) = (NEW.question_id, NEW.question_version);
+  IF question_path IS NULL OR goal_path IS DISTINCT FROM question_path THEN
+    RAISE EXCEPTION 'question version is outside the goal path';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER readiness_goal_question_family_guard
+BEFORE INSERT OR UPDATE OR DELETE ON readiness_goal_question_families
+FOR EACH ROW EXECUTE FUNCTION readiness_guard_goal_question_family();
 
 CREATE FUNCTION readiness_guard_goal_skill() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -73,6 +122,11 @@ BEGIN
     WHERE u.id=NEW.published_by AND u.status='active' AND ur.role='admin'
   ) THEN
     RAISE EXCEPTION 'publishing requires an active platform admin';
+  END IF;
+  IF NEW.require_reviewed_families AND NOT EXISTS (
+    SELECT 1 FROM readiness_goal_question_families WHERE (goal_id, version) = (NEW.goal_id, NEW.version)
+  ) THEN
+    RAISE EXCEPTION 'goal must contain reviewed question families before publication';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM readiness_goal_skills WHERE (goal_id, version) = (NEW.goal_id, NEW.version)) THEN
     RAISE EXCEPTION 'goal must contain skills before publication';

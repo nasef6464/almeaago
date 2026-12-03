@@ -241,4 +241,71 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 	}
 	t.Logf("all-wrong: %d/%d covered, current mastery %.0f, current status %s; personal goal independent",
 		allWrong.GoalCoverage.CoveredSkills, allWrong.GoalCoverage.TotalSkills, allWrong.CurrentPath.Mastery, allWrong.CurrentPath.Status)
+
+	var familySkill string
+	if err := tx.QueryRow(ctx, "INSERT INTO skills(subject_id,code,name,kind) VALUES ($1,'goal-family-skill','Family skill','main') RETURNING id::text", subject).Scan(&familySkill); err != nil {
+		t.Fatal(err)
+	}
+	const family = "00000000-0000-4000-8000-000000000066"
+	const independent = "00000000-0000-4000-8000-000000000067"
+	const mapFamily = "INSERT INTO readiness_goal_question_families(goal_id,version,question_id,question_version,family_id) VALUES ($1,$2,$3,1,$4)"
+	for _, version := range []string{"family-v1", "family-v2"} {
+		exec("INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,require_reviewed_families) VALUES ($1,$2,$3,'reviewed-families',2,30,true)", goal, version, path)
+		exec("INSERT INTO readiness_goal_skills(goal_id,version,skill_id,weight) VALUES ($1,$2,$3,1)", goal, version, familySkill)
+	}
+	var questions []string
+	for i := 1; i <= 4; i++ {
+		var question, evidence string
+		if err := tx.QueryRow(ctx, "INSERT INTO questions(question_code) VALUES ($1) RETURNING id::text", fmt.Sprintf("goal-family-q-%d", i)).Scan(&question); err != nil {
+			t.Fatal(err)
+		}
+		questions = append(questions, question)
+		exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,1,'mcq','Reviewed fixture')", question)
+		exec("INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)", question, path, subject)
+		version := 1
+		if i == 4 {
+			version = 2
+			exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,2,'mcq','Unreviewed revision')", question)
+			exec("INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,2,$2,$3)", question, path, subject)
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,
+			question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
+			VALUES ($1,'assessment',$2,$3,1,$4,$5,$6,$7,true,true,$8) RETURNING id::text`,
+			student, attempt, exam, question, version, path, subject, at).Scan(&evidence); err != nil {
+			t.Fatal(err)
+		}
+		exec("INSERT INTO mastery_evidence_skills(evidence_id,skill_id) VALUES ($1,$2)", evidence, familySkill)
+	}
+	var foreignQuestion string
+	if err := tx.QueryRow(ctx, "INSERT INTO questions(question_code) VALUES ('goal-family-outside') RETURNING id::text").Scan(&foreignQuestion); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,1,'mcq','Outside goal path')", foreignQuestion)
+	exec("INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)", foreignQuestion, otherPath, otherSubject)
+	reject(mapFamily, goal, "family-v1", foreignQuestion, independent)
+	const publishFamily = "UPDATE readiness_goal_versions SET published_by=$3,published_at=$4 WHERE goal_id=$1 AND version=$2"
+	reject(publishFamily, goal, "family-v1", admin, at)
+	for _, version := range []string{"family-v1", "family-v2"} {
+		exec(mapFamily, goal, version, questions[0], family)
+		exec(mapFamily, goal, version, questions[1], family)
+		exec(mapFamily, goal, version, questions[3], independent)
+	}
+	exec(mapFamily, goal, "family-v2", questions[2], independent)
+	exec(publishFamily, goal, "family-v1", admin, at)
+	exec(publishFamily, goal, "family-v2", admin, at)
+	reject(mapFamily, goal, "family-v1", questions[2], independent)
+	reject("UPDATE readiness_goal_question_families SET family_id=$4 WHERE goal_id=$1 AND version=$2 AND question_id=$3", goal, "family-v1", questions[0], independent)
+	reject("DELETE FROM readiness_goal_question_families WHERE goal_id=$1 AND version=$2 AND question_id=$3", goal, "family-v1", questions[0])
+
+	input.Goal.Version = "family-v1"
+	sameFamily, err := comparePublishedCoverageGoal(ctx, tx, input)
+	if err != nil || sameFamily.GoalCoverage.CoveredSkills != 0 || len(sameFamily.GoalCoverage.MissingSkills) != 1 ||
+		sameFamily.GoalCoverage.MissingSkills[0].Reason != "INSUFFICIENT_EVIDENCE" {
+		t.Fatalf("same-family variants and unreviewed question versions must not meet the threshold: %+v %v", sameFamily, err)
+	}
+	input.Goal.Version = "family-v2"
+	distinctFamilies, err := comparePublishedCoverageGoal(ctx, tx, input)
+	if err != nil || distinctFamilies.GoalCoverage.CoveredSkills != 1 || !reflect.DeepEqual(distinctFamilies.CurrentPath, sameFamily.CurrentPath) {
+		t.Fatalf("an additional independent reviewed family should affect only goal coverage: %+v %v", distinctFamilies, err)
+	}
 }

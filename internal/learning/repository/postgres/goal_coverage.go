@@ -10,10 +10,10 @@ import (
 // ReadGoalSkillEvidence projects the read-only platform-exam pilot policy.
 // An answer must identify one target skill, optionally with its goal-defined parent.
 func (r *Repository) ReadGoalSkillEvidence(ctx context.Context, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
-	return readGoalSkillEvidence(ctx, r.db, input)
+	return readGoalSkillEvidence(ctx, r.db, input, false)
 }
 
-func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learning.GoalReadinessInput) ([]learning.GoalSkillEvidence, error) {
+func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learning.GoalReadinessInput, published bool) ([]learning.GoalSkillEvidence, error) {
 	subjectIDs := make([]string, 0, len(input.Goal.Skills))
 	skillIDs := make([]string, 0, len(input.Goal.Skills))
 	parentIDs := make([]string, 0, len(input.Goal.Skills))
@@ -25,11 +25,26 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 	evaluatedAt := input.EvaluatedAt.UTC()
 	cutoff := evaluatedAt.AddDate(0, 0, -input.Policy.MaxEvidenceAgeDays)
 
+	args := []any{input.StudentID, input.Goal.PathID, subjectIDs, skillIDs, evaluatedAt, cutoff, parentIDs}
+	evidenceKey := "me.question_id"
+	familyJoins, familyFilter := "", ""
+	if published {
+		// A curated goal counts only reviewed versions and treats variants in
+		// the same family as one item. Existing goal policies keep question IDs.
+		args = append(args, input.Goal.ID, input.Goal.Version)
+		evidenceKey = "CASE WHEN goal.require_reviewed_families THEN family.family_id ELSE me.question_id END"
+		familyJoins = `
+		JOIN readiness_goal_versions goal ON goal.goal_id = $8::uuid AND goal.version = $9
+		LEFT JOIN readiness_goal_question_families family
+		  ON goal.require_reviewed_families AND (family.goal_id, family.version) = (goal.goal_id, goal.version)
+		  AND (family.question_id, family.question_version) = (me.question_id, me.question_version)`
+		familyFilter = "AND (NOT goal.require_reviewed_families OR family.family_id IS NOT NULL)"
+	}
 	rows, err := q.Query(ctx, `
 		SELECT target.subject_id, target.skill_id,
-		       count(DISTINCT me.question_id) FILTER (WHERE me.occurred_at >= $6),
+		       count(DISTINCT `+evidenceKey+`) FILTER (WHERE me.occurred_at >= $6),
 		       max(me.occurred_at)
-		FROM mastery_evidence me
+		FROM mastery_evidence me `+familyJoins+`
 		JOIN mastery_evidence_skills link ON link.evidence_id = me.id
 		JOIN unnest($3::text[], $4::text[], $7::text[]) AS target(subject_id, skill_id, parent_skill_id)
 		  ON me.subject_id = target.subject_id::uuid AND link.skill_id = target.skill_id::uuid
@@ -40,7 +55,7 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 		JOIN assessments a ON a.id = aa.assessment_id
 		WHERE me.student_id = $1::uuid AND me.path_id = $2::uuid
 		  AND me.evidence_type = 'assessment' AND me.self_attempt_id IS NULL
-		  AND me.answered AND me.occurred_at <= $5
+		  AND me.answered AND me.occurred_at <= $5 `+familyFilter+`
 		  AND aa.status = 'submitted' AND aa.submitted_at <= $5
 		  AND aa.assignment_id IS NULL AND aa.session_id IS NULL
 		  AND a.owner_type = 'platform'
@@ -53,7 +68,7 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 		  )
 		GROUP BY target.subject_id, target.skill_id
 		ORDER BY target.subject_id, target.skill_id`,
-		input.StudentID, input.Goal.PathID, subjectIDs, skillIDs, evaluatedAt, cutoff, parentIDs)
+		args...)
 	if err != nil {
 		return nil, fmt.Errorf("read goal coverage evidence: %w", err)
 	}

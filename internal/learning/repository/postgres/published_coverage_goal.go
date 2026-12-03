@@ -67,7 +67,7 @@ func comparePublishedCoverageGoal(ctx context.Context, q coverageQueryer, input 
 	if err != nil {
 		return CoverageComparison{}, err
 	}
-	input.Evidence, err = readGoalSkillEvidence(ctx, q, input)
+	input.Evidence, err = readGoalSkillEvidence(ctx, q, input, true)
 	if err != nil {
 		return CoverageComparison{}, err
 	}
