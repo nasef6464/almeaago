@@ -52,13 +52,15 @@ func TestStudentGoalCoverageHTTPPostgres(t *testing.T) {
 	const goal = "00000000-0000-4000-8000-000000000007"
 	const author = "00000000-0000-4000-8000-000000000008"
 	const unmeasuredSkill = "00000000-0000-4000-8000-000000000009"
+	const anotherSubject = "00000000-0000-4000-8000-000000000010"
 	exec("INSERT INTO paths(id,code,name) VALUES($1,'root','Root')", rootPath)
 	exec("INSERT INTO paths(id,code,name,parent_path_id) VALUES($1,'geometry','Path',$2)", evidencePath, rootPath)
 	exec("INSERT INTO subjects(id,code,name,path_id) VALUES($1,'quant','Subject',$2)", evidenceSubject, evidencePath)
+	exec("INSERT INTO subjects(id,code,name,path_id) VALUES($1,'verbal','Verbal subject',$2)", anotherSubject, evidencePath)
 	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,published_at,published_by)
 		VALUES ($1,'v1',$2,'shadow-policy',1,30,$3,$4), ($1,'draft',$2,'shadow-policy',1,30,NULL,NULL)`, goal, evidencePath, f.now.Add(-time.Hour), author)
 	exec(`INSERT INTO readiness_goal_skills(goal_id,version,skill_id,subject_id,weight)
-		VALUES ($1,'v1',$2,$4,1), ($1,'v1',$3,$4,1), ($1,'draft',$2,$4,1)`, goal, evidenceSkill, unmeasuredSkill, evidenceSubject)
+		VALUES ($1,'v1',$2,$4,1), ($1,'v1',$3,$5,1), ($1,'draft',$2,$4,1)`, goal, evidenceSkill, unmeasuredSkill, evidenceSubject, anotherSubject)
 
 	exec("INSERT INTO assessments(id,assessment_code,owner_type) VALUES($1,'goal-exam','platform')", evidencePath)
 	exec(`INSERT INTO assessment_versions(assessment_id,version,title,path_id,assessment_kind,normal_mode,version_status,published_at)
@@ -101,7 +103,7 @@ func TestStudentGoalCoverageHTTPPostgres(t *testing.T) {
 		t.Fatalf("path-selected coverage diverged from explicit published goal: %+v", selected)
 	}
 	if first.CoveredSkills != 1 || first.TotalSkills != 2 || first.Coverage != .5 || len(first.MissingSkills) != 1 ||
-		first.MissingSkills[0].SkillID != unmeasuredSkill || first.MissingSkills[0].Reason != "NOT_MEASURED" ||
+		first.MissingSkills[0].SubjectID != anotherSubject || first.MissingSkills[0].SkillID != unmeasuredSkill || first.MissingSkills[0].Reason != "NOT_MEASURED" ||
 		first.PolicyVersion != "shadow-policy" || len(first.DataRevision) != 64 {
 		t.Fatalf("first learner coverage did not include the wrong answer as one diagnostic observation: %+v", first)
 	}
@@ -118,6 +120,22 @@ func TestStudentGoalCoverageHTTPPostgres(t *testing.T) {
 	read("staff", target, http.StatusForbidden)
 	read("first", strings.Replace(target, "version=v1", "version=draft", 1), http.StatusNotFound)
 	read("first", strings.Replace(target, evidencePath, rootPath, 1), http.StatusNotFound)
+	const alternatePath = "00000000-0000-4000-8000-000000000011"
+	const alternateSubject = "00000000-0000-4000-8000-000000000012"
+	const alternateGoal = "00000000-0000-4000-8000-000000000013"
+	const alternateSkill = "00000000-0000-4000-8000-000000000014"
+	exec("INSERT INTO paths(id,code,name,parent_path_id) VALUES($1,'verbal-path','Independent track',$2)", alternatePath, rootPath)
+	exec("INSERT INTO subjects(id,code,name,path_id) VALUES($1,'reading','Reading',$2)", alternateSubject, alternatePath)
+	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,published_at,published_by)
+		VALUES ($1,'reading-v1',$2,'reading-policy',1,30,$3,$4)`, alternateGoal, alternatePath, f.now.Add(-time.Hour), author)
+	exec(`INSERT INTO readiness_goal_skills(goal_id,version,skill_id,subject_id,weight)
+		VALUES ($1,'reading-v1',$2,$3,1)`, alternateGoal, alternateSkill, alternateSubject)
+	alternate := read("first", "/goal-coverage?pathId="+alternatePath, http.StatusOK)
+	if alternate.GoalID != alternateGoal || alternate.GoalVersion != "reading-v1" || alternate.CoveredSkills != 0 ||
+		alternate.TotalSkills != 1 || len(alternate.MissingSkills) != 1 || alternate.MissingSkills[0].SkillID != alternateSkill ||
+		alternate.MissingSkills[0].SubjectID != alternateSubject {
+		t.Fatalf("independent track used another path's eligible evidence: %+v", alternate)
+	}
 
 	exec(`INSERT INTO readiness_goal_versions(goal_id,version,path_id,policy_version,minimum_evidence,max_evidence_age_days,published_at,published_by)
 		VALUES ($1,'v2',$2,'shadow-policy-2',1,30,$3,$4)`, goal, evidencePath, f.now.Add(-time.Minute), author)
