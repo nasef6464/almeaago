@@ -3,7 +3,6 @@ package postgres
 import (
 	"errors"
 	"testing"
-	"time"
 
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 )
@@ -27,18 +26,43 @@ func TestSchoolInterventionDraftPostgres(t *testing.T) {
 	if err != nil || len(mine.Items) != 0 {
 		t.Fatalf("learner draft leak: %+v, %v", mine, err)
 	}
+	threshold := 71.0
+	edited, err := f.repo.UpdateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID, learning.InterventionDraftSettings{
+		ExpectedUpdatedAt: draft.UpdatedAt, RemediationThreshold: &threshold, MinimumEvidence: 5,
+	})
+	if err != nil || edited.StudentID != draft.StudentID || edited.Status != learning.InterventionDraft ||
+		edited.StudyPlanID != "" || edited.MinimumEvidence != 5 || edited.RemediationThreshold == nil ||
+		*edited.RemediationThreshold != threshold || !edited.UpdatedAt.After(draft.UpdatedAt) {
+		t.Fatalf("edited draft = %+v, error = %v", edited, err)
+	}
+	if err := f.repo.DiscardSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID, draft.UpdatedAt); !errors.Is(err, learning.ErrConflict) {
+		t.Fatalf("stale discard = %v, want conflict", err)
+	}
+	discarded, err := f.repo.SaveSchoolInterventionDraft(f.ctx, evidenceOtherStudent, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.DiscardSchoolInterventionDraft(f.ctx, evidenceOtherStudent, discarded.ID, discarded.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repo.GetSchoolIntervention(f.ctx, discarded.ID); !errors.Is(err, learning.ErrNotFound) {
+		t.Fatalf("discarded draft returned %v, want not found", err)
+	}
 	plan := learning.StudyPlanWrite{
 		Name: "Support", PathID: input.PathID, StartDate: "2026-12-03", EndDate: "2026-12-16",
 		DailyMinutes: 30, PreferredStartTime: "17:00", Status: learning.StudyPlanActive,
 	}
 	if _, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
-		draft.UpdatedAt.Add(-time.Second), plan, nil); !errors.Is(err, learning.ErrConflict) {
+		draft.UpdatedAt, plan, nil); !errors.Is(err, learning.ErrConflict) {
 		t.Fatalf("stale approval = %v, want conflict", err)
 	}
 	active, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
-		draft.UpdatedAt, plan, nil)
+		edited.UpdatedAt, plan, nil)
 	if err != nil || active.Status != learning.InterventionActive || active.StudyPlanID == "" || active.ActivatedAt == nil || active.Baseline.MeasuredAt != nil {
 		t.Fatalf("active = %+v, error = %v", active, err)
+	}
+	if err := f.repo.DiscardSchoolInterventionDraft(f.ctx, evidenceOtherStudent, active.ID, active.UpdatedAt); !errors.Is(err, learning.ErrConflict) {
+		t.Fatalf("discard active plan = %v, want conflict", err)
 	}
 	if _, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
 		draft.UpdatedAt, plan, nil); !errors.Is(err, learning.ErrConflict) {

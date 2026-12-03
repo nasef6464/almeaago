@@ -599,6 +599,20 @@ export const interventionClient={
       body: JSON.stringify(input),
     });
   },
+  updateDraft(row: SchoolIntervention, settings: Pick<InterventionCreateInput, 'followUpAt' | 'minimumEvidence' | 'remediationThreshold'>, csrfToken: string) {
+    return request<{intervention: SchoolIntervention}>(`/api/v1/interventions/staff/drafts/${encodeURIComponent(row.id)}`, {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
+      body: JSON.stringify({...settings, expectedUpdatedAt: row.updatedAt}),
+    });
+  },
+  discardDraft(row: SchoolIntervention, csrfToken: string) {
+    return request<{discarded: boolean}>(`/api/v1/interventions/staff/drafts/${encodeURIComponent(row.id)}/discard`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
+      body: JSON.stringify({expectedUpdatedAt: row.updatedAt}),
+    });
+  },
   activateDraft(row: SchoolIntervention, csrfToken: string) {
     return request<{intervention: SchoolIntervention}>(`/api/v1/interventions/staff/${encodeURIComponent(row.id)}/activate`, {
       method: 'POST',

@@ -391,3 +391,50 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   await expect(page.getByText('إعادة القياس غير متاحة لهذه الخطة حاليًا.')).toBeVisible();
   expect(activationCount).toBe(1);
 });
+
+test('staff can revise and discard a saved support draft without assigning it', async ({page}, testInfo) => {
+  await staffFoundation(page, schoolAdmin);
+  let draft: (typeof baseIntervention & {studentName: string}) | undefined = {
+    ...baseIntervention, status: 'draft', studyPlanId: '', studentName: 'طالب المسودة',
+  };
+  const newRevision = '2026-12-03T08:00:00Z';
+  await page.route('**/api/v1/interventions/staff**', route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'GET') {
+      return json(route, {items: url.searchParams.get('status') === 'draft' && draft ? [draft] : [], page: 1, limit: 50, hasMore: false});
+    }
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');
+    if (route.request().method() === 'PUT' && url.pathname.endsWith(`/drafts/${baseIntervention.id}`)) {
+      expect(route.request().postDataJSON()).toMatchObject({expectedUpdatedAt: baseIntervention.updatedAt, minimumEvidence: 5});
+      draft = {...draft!, updatedAt: newRevision, minimumEvidence: 5};
+      return json(route, {intervention: draft});
+    }
+    expect(url.pathname).toContain(`/drafts/${baseIntervention.id}/discard`);
+    expect(route.request().postDataJSON()).toEqual({expectedUpdatedAt: newRevision});
+    draft = undefined;
+    return json(route, {discarded: true});
+  });
+  await page.goto('/school-director-dashboard/interventions', {waitUntil: 'domcontentloaded'});
+  await page.getByLabel('حالة التدخل').selectOption('draft');
+  const card = page.getByRole('article').filter({hasText: 'طالب المسودة'});
+  await card.getByRole('button', {name: 'تعديل المسودة'}).click({timeout: 8_000});
+  const form = card.getByRole('form', {name: 'إعدادات المسودة'});
+  await form.getByLabel('الحد الأدنى للأدلة').fill('5');
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({width, height});
+    await form.screenshot({path: testInfo.outputPath(`intervention-edit-draft-${width}.png`)});
+  }
+  await form.getByRole('button', {name: 'حفظ التعديلات'}).click();
+  await expect(page.getByText('حُفظت تعديلات المسودة.')).toBeVisible();
+  await page.reload();
+  await page.getByLabel('حالة التدخل').selectOption('draft');
+  await card.getByRole('button', {name: 'تعديل المسودة'}).click();
+  await expect(form.getByLabel('الحد الأدنى للأدلة')).toHaveValue('5');
+  await form.getByRole('button', {name: 'رجوع'}).click();
+  await card.getByRole('button', {name: 'إلغاء المسودة', exact: true}).click();
+  await card.getByRole('button', {name: 'تأكيد إلغاء المسودة'}).click();
+  await expect(page.getByText('لا توجد تدخلات في هذا النطاق.')).toBeVisible();
+  await page.reload();
+  await page.getByLabel('حالة التدخل').selectOption('draft');
+  await expect(card).toHaveCount(0);
+});

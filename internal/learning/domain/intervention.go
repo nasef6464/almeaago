@@ -42,6 +42,13 @@ type InterventionPreview struct {
 	MinimumEvidence    int    `json:"minimumEvidence"`
 }
 
+type InterventionDraftSettings struct {
+	ExpectedUpdatedAt    time.Time  `json:"expectedUpdatedAt"`
+	FollowUpAt           *time.Time `json:"followUpAt"`
+	RemediationThreshold *float64   `json:"remediationThreshold"`
+	MinimumEvidence      int        `json:"minimumEvidence"`
+}
+
 type InterventionPatch struct {
 	ExpectedUpdatedAt    time.Time          `json:"expectedUpdatedAt"`
 	Status               InterventionStatus `json:"status"`

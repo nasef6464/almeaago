@@ -1029,6 +1029,67 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Manage scope or CSRF denied }
 
+  /api/v1/interventions/staff/drafts/{id}:
+    put:
+      operationId: learningSchoolInterventionUpdateDraft
+      description: Replaces draft follow-up settings at the expected revision. Student, class and skill remain fixed. An omitted or null date or threshold clears that setting.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedUpdatedAt, minimumEvidence]
+              properties:
+                expectedUpdatedAt: { type: string, format: date-time }
+                followUpAt: { type: string, format: date-time, nullable: true }
+                remediationThreshold: { type: number, minimum: 0, maximum: 100, nullable: true }
+                minimumEvidence: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: Updated staff draft }
+        "400": { description: Invalid draft settings }
+        "401": { description: Authentication required }
+        "403": { description: Staff role or CSRF denied }
+        "404": { description: Intervention absent or outside staff scope }
+        "409": { description: Draft revision or status changed }
+
+  /api/v1/interventions/staff/drafts/{id}/discard:
+    post:
+      operationId: learningSchoolInterventionDiscardDraft
+      description: Discards an unassigned draft at the expected revision and records the audit event.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedUpdatedAt]
+              properties:
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Draft discarded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [discarded]
+                properties:
+                  discarded: { type: boolean }
+        "400": { description: Invalid draft revision }
+        "401": { description: Authentication required }
+        "403": { description: Staff role or CSRF denied }
+        "404": { description: Intervention absent or outside staff scope }
+        "409": { description: Draft revision or status changed }
+
   /api/v1/interventions/staff/{id}/activate:
     post:
       operationId: learningSchoolInterventionActivateDraft

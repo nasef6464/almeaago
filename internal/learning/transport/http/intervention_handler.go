@@ -25,6 +25,8 @@ func NewInterventions(service *learningapp.InterventionService, auth Authenticat
 	r.Post("/staff", h.create)
 	r.Post("/staff/preview", h.preview)
 	r.Post("/staff/drafts", h.saveDraft)
+	r.Put("/staff/drafts/{id}", h.updateDraft)
+	r.Post("/staff/drafts/{id}/discard", h.discardDraft)
 	r.Post("/staff/{id}/activate", h.activateDraft)
 	r.Patch("/staff/{id}", h.patch)
 	r.Post("/staff/{id}/measure", h.measure)
@@ -203,6 +205,43 @@ func (h *InterventionHandler) saveDraft(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"intervention": out})
+}
+
+func (h *InterventionHandler) updateDraft(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var input learning.InterventionDraftSettings
+	if !decodeLearningWriteJSON(w, r, &input, 64<<10) {
+		return
+	}
+	out, err := h.service.UpdateDraft(r.Context(), actor.User, chi.URLParam(r, "id"), input)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"intervention": out})
+}
+
+func (h *InterventionHandler) discardDraft(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		ExpectedUpdatedAt time.Time `json:"expectedUpdatedAt"`
+	}
+	if !decodeLearningWriteJSON(w, r, &input, 64<<10) {
+		return
+	}
+	if err := h.service.DiscardDraft(r.Context(), actor.User, chi.URLParam(r, "id"), input.ExpectedUpdatedAt); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"discarded": true})
 }
 
 func (h *InterventionHandler) activateDraft(w http.ResponseWriter, r *http.Request) {

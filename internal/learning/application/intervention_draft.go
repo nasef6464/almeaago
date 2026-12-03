@@ -20,7 +20,7 @@ func (s *InterventionService) SaveDraft(ctx context.Context, actor identity.User
 	return s.repo.SaveSchoolInterventionDraft(ctx, actor.ID, input)
 }
 
-func (s *InterventionService) ActivateDraft(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
+func (s *InterventionService) currentDraft(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
 	if !learningScopeUUID.MatchString(id) || expected.IsZero() {
 		return learning.SchoolIntervention{}, ErrInvalidInput
 	}
@@ -39,6 +39,32 @@ func (s *InterventionService) ActivateDraft(ctx context.Context, actor identity.
 	}
 	if draft.Status != learning.InterventionDraft || !draft.UpdatedAt.Equal(expected) {
 		return learning.SchoolIntervention{}, ErrConflict
+	}
+	return draft, nil
+}
+
+func (s *InterventionService) UpdateDraft(ctx context.Context, actor identity.User, id string, settings learning.InterventionDraftSettings) (learning.SchoolIntervention, error) {
+	if settings.MinimumEvidence < 1 || settings.MinimumEvidence > 100 ||
+		(settings.RemediationThreshold != nil && (*settings.RemediationThreshold < 0 || *settings.RemediationThreshold > 100)) {
+		return learning.SchoolIntervention{}, ErrInvalidInput
+	}
+	if _, err := s.currentDraft(ctx, actor, id, settings.ExpectedUpdatedAt); err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	return s.repo.UpdateSchoolInterventionDraft(ctx, actor.ID, id, settings)
+}
+
+func (s *InterventionService) DiscardDraft(ctx context.Context, actor identity.User, id string, expected time.Time) error {
+	if _, err := s.currentDraft(ctx, actor, id, expected); err != nil {
+		return err
+	}
+	return s.repo.DiscardSchoolInterventionDraft(ctx, actor.ID, id, expected)
+}
+
+func (s *InterventionService) ActivateDraft(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
+	draft, err := s.currentDraft(ctx, actor, id, expected)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
 	}
 	input := learning.InterventionCreate{
 		SchoolID: draft.SchoolID, ClassID: draft.ClassID, StudentID: draft.StudentID, PathID: draft.PathID,

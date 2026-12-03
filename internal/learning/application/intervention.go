@@ -12,6 +12,8 @@ import (
 
 type InterventionRepository interface {
 	SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error)
+	UpdateSchoolInterventionDraft(context.Context, string, string, learning.InterventionDraftSettings) (learning.SchoolIntervention, error)
+	DiscardSchoolInterventionDraft(context.Context, string, string, time.Time) error
 	ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed) (learning.SchoolIntervention, error)
 	InterventionEvidenceSnapshot(context.Context, string, string, string, string, *time.Time) (learning.InterventionEvidence, error)
 	CreateSchoolIntervention(context.Context, string, learning.InterventionCreate, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error)

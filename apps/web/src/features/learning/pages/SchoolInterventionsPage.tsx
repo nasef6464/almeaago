@@ -1,5 +1,5 @@
 import {Activity,CheckCircle2,Loader2,Plus,RefreshCcw,School,Target,Users} from 'lucide-react';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {TaxonomyFull} from '../../content/api/content-types';
@@ -15,6 +15,12 @@ const interventionStatusLabels: Record<StaffInterventionStatus,string> = {
 
 function accuracy(v:number|null|undefined){return v==null?'—':`${v.toFixed(1)}%`}
 function localISO(v:string){return v?new Date(v).toISOString():null}
+
+function localDateTime(value: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
 
 export function SchoolInterventionsPage(){
   const{user,loading:authLoading,getCsrfToken}=useAuth();
@@ -39,6 +45,7 @@ export function SchoolInterventionsPage(){
   const[saving,setSaving]=useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<{key: string; settings: InterventionPreview}>();
+  const [draftAction, setDraftAction] = useState<{row: SchoolIntervention; mode: 'edit' | 'discard'}>();
   const previewKey = JSON.stringify([user?.id, schoolId, classId, studentId, pathId, subjectId, skillId, followUp, threshold, minimumEvidence]);
   const currentPreview = preview?.key === previewKey ? preview.settings : undefined;
   const[error,setError]=useState('');
@@ -102,6 +109,8 @@ export function SchoolInterventionsPage(){
     return()=>c.abort();
   },[classId,isSupervisor,reload,schoolId,status]);
 
+  useEffect(() => setDraftAction(undefined), [user?.id, schoolId, classId, status]);
+
   async function submitSettings(mode: 'preview' | 'draft' | 'create') {
     if (!canManage || !schoolId || !classId || !studentId || !pathId || !subjectId || !skillId) {
       setError('أكمل المدرسة والفصل والطالب والمسار والمادة والمهارة.');
@@ -156,6 +165,40 @@ export function SchoolInterventionsPage(){
     } catch (error) {
       setError(error instanceof Error ? error.message : 'تعذر اعتماد المسودة');
       setReload(value => value + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function manageDraft(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (!draftAction || !canManage) return;
+    const {row, mode} = draftAction;
+    if (row.schoolId !== schoolId || row.classId !== classId) return;
+    const fields = event ? new FormData(event.currentTarget) : undefined;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const csrf = await getCsrfToken();
+      if (mode === 'edit' && fields) {
+        const threshold = String(fields.get('draftThreshold') ?? '');
+        const followUp = String(fields.get('draftFollowUp') ?? '');
+        await interventionClient.updateDraft(row, {
+          followUpAt: followUp === localDateTime(row.followUpAt) ? row.followUpAt : localISO(followUp),
+          remediationThreshold: threshold === '' ? null : Number(threshold),
+          minimumEvidence: Number(fields.get('draftMinimumEvidence')),
+        }, csrf);
+        setNotice('حُفظت تعديلات المسودة.');
+      }
+      if (mode === 'discard') {
+        await interventionClient.discardDraft(row, csrf);
+        setNotice('أُلغيت المسودة.');
+      }
+      setDraftAction(undefined);
+      setReload(value => value + 1);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'تعذر حفظ الإجراء على المسودة');
     } finally {
       setSaving(false);
     }
@@ -246,6 +289,8 @@ export function SchoolInterventionsPage(){
           const outcome = outcomes[row.id];
           const studentName = row.studentName || students.find(student => student.userId === row.studentId)?.name || '';
           const measuredEvidence = outcome?.intervention.outcome ?? row.outcome;
+          const manageDraftRow = row.status === 'draft' && canManage && row.schoolId === schoolId && row.classId === classId;
+          const draftMode = manageDraftRow && draftAction?.row.id === row.id ? draftAction.mode : undefined;
           return <article key={row.id} className="p-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0">
@@ -276,9 +321,11 @@ export function SchoolInterventionsPage(){
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                {row.status === 'draft' && canManage && (
-                  <button type="button" disabled={saving || !studentName || row.schoolId !== schoolId || row.classId !== classId} onClick={() => void activateDraft(row, studentName)} className="rounded-xl border px-3 py-2 text-sm font-black">اعتماد المسودة وإسنادها</button>
-                )}
+                {manageDraftRow && !draftMode && <>
+                  <button type="button" disabled={saving || !studentName} onClick={() => void activateDraft(row, studentName)} className="rounded-xl border px-3 py-2 text-sm font-black">اعتماد المسودة وإسنادها</button>
+                  <button type="button" disabled={saving} onClick={() => setDraftAction({row, mode: 'edit'})} className="rounded-xl border px-3 py-2 text-sm font-black">تعديل المسودة</button>
+                  <button type="button" disabled={saving} onClick={() => setDraftAction({row, mode: 'discard'})} className="rounded-xl border px-3 py-2 text-sm font-black text-rose-700">إلغاء المسودة</button>
+                </>}
                 {row.status !== 'draft' && !row.activatedAt && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
                   <Target size={15} aria-hidden="true"/>قياس النتيجة
                 </button>}
@@ -289,6 +336,32 @@ export function SchoolInterventionsPage(){
                 )}
               </div>
             </div>
+            {draftMode === 'edit' && (
+              <form aria-label="إعدادات المسودة" className="mt-3 space-y-3 rounded-xl border p-3" onSubmit={event => void manageDraft(event)}>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="text-sm font-bold">موعد المتابعة
+                    <input name="draftFollowUp" type="datetime-local" defaultValue={localDateTime(row.followUpAt)} className="block w-full min-w-0 rounded-lg border p-2"/>
+                  </label>
+                  <label className="text-sm font-bold">الحد العلاجي %
+                    <input name="draftThreshold" type="number" min={0} max={100} step="any" defaultValue={row.remediationThreshold ?? ''} className="block w-full min-w-0 rounded-lg border p-2"/>
+                  </label>
+                  <label className="text-sm font-bold">الحد الأدنى للأدلة
+                    <input name="draftMinimumEvidence" type="number" min={1} max={100} required defaultValue={row.minimumEvidence} className="block w-full min-w-0 rounded-lg border p-2"/>
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" disabled={saving} className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-bold text-white">حفظ التعديلات</button>
+                  <button type="button" disabled={saving} onClick={() => setDraftAction(undefined)} className="rounded-lg border px-3 py-2 text-sm font-bold">رجوع</button>
+                </div>
+              </form>
+            )}
+            {draftMode === 'discard' && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 p-3">
+                <p className="w-full text-sm font-bold">إلغاء هذه المسودة يحذف إعداداتها المحفوظة.</p>
+                <button type="button" disabled={saving} onClick={() => void manageDraft()} className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white">تأكيد إلغاء المسودة</button>
+                <button type="button" disabled={saving} onClick={() => setDraftAction(undefined)} className="rounded-lg border px-3 py-2 text-sm font-bold">رجوع</button>
+              </div>
+            )}
           </article>;
         })}
       </div>}

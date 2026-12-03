@@ -48,6 +48,12 @@ func (r *interventionRepoStub) ListStudentInterventions(context.Context, string,
 func (r *interventionRepoStub) SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error) {
 	return learning.SchoolIntervention{Status: learning.InterventionDraft}, nil
 }
+func (r *interventionRepoStub) UpdateSchoolInterventionDraft(context.Context, string, string, learning.InterventionDraftSettings) (learning.SchoolIntervention, error) {
+	panic("unexpected draft update")
+}
+func (r *interventionRepoStub) DiscardSchoolInterventionDraft(context.Context, string, string, time.Time) error {
+	panic("unexpected draft discard")
+}
 func (r *interventionRepoStub) ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed) (learning.SchoolIntervention, error) {
 	return learning.SchoolIntervention{Status: learning.InterventionActive}, nil
 }
