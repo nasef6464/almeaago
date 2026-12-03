@@ -70,7 +70,7 @@ type SchoolIntervention struct {
 	Outcome              *InterventionEvidence `json:"outcome,omitempty"`
 	CreatedAt            time.Time             `json:"createdAt"`
 	UpdatedAt            time.Time             `json:"updatedAt"`
-	ActivatedAt          time.Time             `json:"activatedAt"`
+	ActivatedAt          *time.Time            `json:"activatedAt,omitempty"`
 }
 
 type InterventionPage struct {

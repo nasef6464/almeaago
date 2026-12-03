@@ -124,7 +124,7 @@ const interventionColumns = `
 	remediation_threshold::float8,minimum_evidence,
 	baseline_evidence_count,baseline_correct,baseline_accuracy::float8,
 	outcome_evidence_count,outcome_correct,outcome_accuracy::float8,outcome_measured_at,
-	created_at,updated_at,COALESCE(activated_at,created_at),
+	created_at,updated_at,CASE WHEN status <> 'draft' THEN COALESCE(activated_at,created_at) END,
 	COALESCE((SELECT skills.name FROM skills
 	          WHERE skills.id=school_interventions.skill_id AND skills.subject_id=school_interventions.subject_id), '')
 `
@@ -154,10 +154,7 @@ func scanIntervention(row interventionScanner) (learning.SchoolIntervention, err
 			EvidenceCount: *outcomeCount, Correct: *outcomeCorrect, Accuracy: outcomeAccuracy, MeasuredAt: outcomeMeasured,
 		}
 	}
-	baselineMeasured := out.ActivatedAt
-	if out.Status != learning.InterventionDraft {
-		out.Baseline.MeasuredAt = &baselineMeasured
-	}
+	out.Baseline.MeasuredAt = out.ActivatedAt
 	return out, nil
 }
 

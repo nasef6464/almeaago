@@ -258,9 +258,9 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 	if current.Status == learning.InterventionDraft {
 		return learning.InterventionOutcome{}, ErrConflict
 	}
-	since := current.ActivatedAt
-	if since.IsZero() {
-		since = current.CreatedAt
+	since := current.CreatedAt
+	if current.ActivatedAt != nil {
+		since = *current.ActivatedAt
 	}
 	snapshot, err := s.repo.InterventionEvidenceSnapshot(ctx, current.StudentID, current.PathID, current.SubjectID, current.SkillID, &since)
 	if err != nil {

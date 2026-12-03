@@ -20,7 +20,7 @@ func TestSchoolInterventionDraftPostgres(t *testing.T) {
 		PathID: evidencePath, SubjectID: evidenceSubject, SkillID: evidenceSkill, MinimumEvidence: 3,
 	}
 	draft, err := f.repo.SaveSchoolInterventionDraft(f.ctx, evidenceOtherStudent, input)
-	if err != nil || draft.Status != learning.InterventionDraft || draft.StudyPlanID != "" {
+	if err != nil || draft.Status != learning.InterventionDraft || draft.StudyPlanID != "" || draft.ActivatedAt != nil || draft.Baseline.MeasuredAt != nil {
 		t.Fatalf("draft = %+v, error = %v", draft, err)
 	}
 	mine, err := f.repo.ListStudentInterventions(f.ctx, input.StudentID, learning.InterventionDraft, 1, 20)
@@ -37,7 +37,7 @@ func TestSchoolInterventionDraftPostgres(t *testing.T) {
 	}
 	active, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
 		draft.UpdatedAt, plan, nil, learning.InterventionEvidence{})
-	if err != nil || active.Status != learning.InterventionActive || active.StudyPlanID == "" {
+	if err != nil || active.Status != learning.InterventionActive || active.StudyPlanID == "" || active.ActivatedAt == nil {
 		t.Fatalf("active = %+v, error = %v", active, err)
 	}
 	if _, err := f.repo.ActivateSchoolInterventionDraft(f.ctx, evidenceOtherStudent, draft.ID,
