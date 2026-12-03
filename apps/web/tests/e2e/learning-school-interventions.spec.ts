@@ -343,3 +343,43 @@ test('school director preview validates the proposed settings and waits for expl
   await expect(pane).toHaveCount(0);
   expect(creations).toBe(1);
 });
+
+test('saved support draft is reopened and assigned only by explicit approval', async ({ page }) => {
+  test.setTimeout(90_000);
+  await staffFoundation(page, schoolAdmin);
+  let draft: typeof baseIntervention | undefined;
+  let activationCount = 0;
+  await page.route('**/api/v1/interventions/staff**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/drafts')) {
+      expect(route.request().postDataJSON()).toMatchObject({ schoolId: 'school-1', classId: 'class-1', studentId: 'student-1' });
+      draft = { ...baseIntervention, status: 'draft', studyPlanId: '' };
+      return json(route, { intervention: draft }, 201);
+    }
+    if (url.pathname.endsWith('/activate')) {
+      expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');
+      expect(route.request().postDataJSON()).toEqual({ expectedUpdatedAt: baseIntervention.updatedAt });
+      activationCount++;
+      draft = undefined;
+      return json(route, { intervention: baseIntervention });
+    }
+    return json(route, {
+      items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [baseIntervention] : []),
+      page: 1, limit: 50, hasMore: false,
+    });
+  });
+  await page.goto('/school-director-dashboard/interventions', { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('مادة التدخل').selectOption('subject-1');
+  await page.getByLabel('مهارة التدخل').selectOption('skill-1');
+  await page.getByRole('button', { name: 'حفظ مسودة' }).click();
+  await expect(page.getByLabel('حالة التدخل')).toHaveValue('draft');
+  await expect(page.getByRole('button', { name: 'اعتماد المسودة وإسنادها' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'قياس النتيجة' })).toHaveCount(0);
+  expect(activationCount).toBe(0);
+  await page.reload();
+  await page.getByLabel('حالة التدخل').selectOption('draft');
+  await page.getByRole('button', { name: 'اعتماد المسودة وإسنادها' }).click();
+  await expect(page.getByText('اعتمدت خطة العلاج وأُسندت إلى الطالب.')).toBeVisible();
+  await expect(page.getByText('خطة علاج مرتبطة')).toBeVisible();
+  expect(activationCount).toBe(1);
+});

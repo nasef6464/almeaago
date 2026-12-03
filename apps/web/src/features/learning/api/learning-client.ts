@@ -524,6 +524,7 @@ export const studyPlanClient={
 };
 
 export type InterventionStatus='active'|'completed'|'cancelled';
+export type StaffInterventionStatus=InterventionStatus|'draft';
 export interface InterventionEvidence{
   evidenceCount:number;
   correct:number;
@@ -541,7 +542,7 @@ export interface SchoolIntervention{
   skillName?:string;
   actionType:'study_plan';
   studyPlanId:string;
-  status:InterventionStatus;
+  status:StaffInterventionStatus;
   assignedBy:string;
   followUpAt:string|null;
   remediationThreshold:number|null;
@@ -577,7 +578,7 @@ export interface InterventionPreview {
   minimumEvidence: number;
 }
 export const interventionClient={
-  staff(schoolId:string,classId:string,status:InterventionStatus='active',page=1,limit=50,signal?:AbortSignal){
+  staff(schoolId:string,classId:string,status:StaffInterventionStatus='active',page=1,limit=50,signal?:AbortSignal){
     const p=new URLSearchParams({schoolId,status,page:String(page),limit:String(limit)});
     if(classId)p.set('classId',classId);
     return request<InterventionPage>(`/api/v1/interventions/staff?${p.toString()}`,{signal});
@@ -587,6 +588,20 @@ export const interventionClient={
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
       body: JSON.stringify(input),
+    });
+  },
+  saveDraft(input: InterventionCreateInput, csrfToken: string) {
+    return request<{intervention: SchoolIntervention}>('/api/v1/interventions/staff/drafts', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
+      body: JSON.stringify(input),
+    });
+  },
+  activateDraft(row: SchoolIntervention, csrfToken: string) {
+    return request<{intervention: SchoolIntervention}>(`/api/v1/interventions/staff/${encodeURIComponent(row.id)}/activate`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
+      body: JSON.stringify({expectedUpdatedAt: row.updatedAt}),
     });
   },
   create(input:InterventionCreateInput,csrfToken:string){

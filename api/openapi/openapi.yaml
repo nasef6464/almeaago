@@ -936,7 +936,7 @@ paths:
       parameters:
         - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: classId, schema: { type: string, format: uuid } }
-        - { in: query, name: status, schema: { type: string, enum: [active, completed, cancelled], default: active } }
+        - { in: query, name: status, schema: { type: string, enum: [draft, active, completed, cancelled], default: active } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
@@ -1014,6 +1014,46 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Staff manage scope, exact student membership or CSRF denied }
         "500": { description: Validation unavailable }
+
+  /api/v1/interventions/staff/drafts:
+    post:
+      operationId: learningSchoolInterventionSaveDraft
+      description: Saves a staff-only target and settings after manage-scope and taxonomy validation. No Study Plan is assigned.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        $ref: "#/paths/~1api~1v1~1interventions~1staff~1preview/post/requestBody"
+      responses:
+        "201": { description: Saved intervention with draft status and empty studyPlanId }
+        "400": { description: Invalid target or settings }
+        "401": { description: Authentication required }
+        "403": { description: Manage scope or CSRF denied }
+
+  /api/v1/interventions/staff/{id}/activate:
+    post:
+      operationId: learningSchoolInterventionActivateDraft
+      description: Revalidates the saved target for the current actor and assigns one Study Plan atomically at the expected draft revision.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedUpdatedAt]
+              properties:
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        "200": { description: Active intervention and its linked Study Plan }
+        "400": { description: Invalid revision or current taxonomy scope }
+        "401": { description: Authentication required }
+        "403": { description: Manage scope, student membership or CSRF denied }
+        "404": { description: Intervention absent }
+        "409": { description: Draft revision changed or active assignment conflicts }
+
 
   /api/v1/interventions/staff/{id}:
     patch:

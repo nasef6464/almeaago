@@ -11,6 +11,8 @@ import (
 )
 
 type InterventionRepository interface {
+	SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error)
+	ActivateSchoolInterventionDraft(context.Context, string, string, time.Time, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error)
 	InterventionEvidenceSnapshot(context.Context, string, string, string, string, *time.Time) (learning.InterventionEvidence, error)
 	CreateSchoolIntervention(context.Context, string, learning.InterventionCreate, learning.StudyPlanWrite, []learning.StudyPlanItemSeed, learning.InterventionEvidence) (learning.SchoolIntervention, error)
 	ListSchoolInterventions(context.Context, string, string, learning.InterventionStatus, int, int) (learning.InterventionPage, error)
@@ -142,14 +144,21 @@ func (s *InterventionService) prepare(ctx context.Context, actor identity.User, 
 
 // Preview validates the proposed target and plan settings without reading the
 // student's personal evidence, generating their individual tasks or assigning a plan.
-func (s *InterventionService) Preview(ctx context.Context, actor identity.User, input learning.InterventionCreate) (learning.InterventionPreview, error) {
+func validateInterventionDraftInput(actor identity.User, input learning.InterventionCreate) error {
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
-		return learning.InterventionPreview{}, ErrForbidden
+		return ErrForbidden
 	}
 	for _, id := range []string{input.SchoolID, input.ClassID, input.StudentID, input.PathID, input.SubjectID, input.SkillID} {
 		if !learningScopeUUID.MatchString(strings.TrimSpace(id)) {
-			return learning.InterventionPreview{}, ErrInvalidInput
+			return ErrInvalidInput
 		}
+	}
+	return nil
+}
+
+func (s *InterventionService) Preview(ctx context.Context, actor identity.User, input learning.InterventionCreate) (learning.InterventionPreview, error) {
+	if err := validateInterventionDraftInput(actor, input); err != nil {
+		return learning.InterventionPreview{}, err
 	}
 	input, write, err := s.prepare(ctx, actor, input)
 	if err != nil {
@@ -189,7 +198,7 @@ func (s *InterventionService) List(ctx context.Context, actor identity.User, sch
 	if status == "" {
 		status = learning.InterventionActive
 	}
-	if !learning.ValidInterventionStatus(status) {
+	if !learning.ValidInterventionStatus(status) && status != learning.InterventionDraft {
 		return learning.InterventionPage{}, ErrInvalidInput
 	}
 	if page < 1 {
@@ -228,6 +237,9 @@ func (s *InterventionService) Patch(ctx context.Context, actor identity.User, id
 	if err = s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
 		return learning.SchoolIntervention{}, err
 	}
+	if current.Status == learning.InterventionDraft {
+		return learning.SchoolIntervention{}, ErrConflict
+	}
 	return s.repo.PatchSchoolIntervention(ctx, actor.ID, id, patch)
 }
 
@@ -243,7 +255,13 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 	if err = s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
 		return learning.InterventionOutcome{}, err
 	}
-	since := current.CreatedAt
+	if current.Status == learning.InterventionDraft {
+		return learning.InterventionOutcome{}, ErrConflict
+	}
+	since := current.ActivatedAt
+	if since.IsZero() {
+		since = current.CreatedAt
+	}
 	snapshot, err := s.repo.InterventionEvidenceSnapshot(ctx, current.StudentID, current.PathID, current.SubjectID, current.SkillID, &since)
 	if err != nil {
 		return learning.InterventionOutcome{}, err

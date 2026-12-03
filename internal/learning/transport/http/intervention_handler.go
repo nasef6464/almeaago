@@ -24,6 +24,8 @@ func NewInterventions(service *learningapp.InterventionService, auth Authenticat
 	r.Get("/staff", h.listStaff)
 	r.Post("/staff", h.create)
 	r.Post("/staff/preview", h.preview)
+	r.Post("/staff/drafts", h.saveDraft)
+	r.Post("/staff/{id}/activate", h.activateDraft)
 	r.Patch("/staff/{id}", h.patch)
 	r.Post("/staff/{id}/measure", h.measure)
 	r.Get("/mine", h.mine)
@@ -182,4 +184,42 @@ func (h *InterventionHandler) mine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InterventionHandler) saveDraft(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var input learning.InterventionCreate
+	if !decodeLearningWriteJSON(w, r, &input, 64<<10) {
+		return
+	}
+	out, err := h.service.SaveDraft(r.Context(), actor.User, input)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"intervention": out})
+}
+
+func (h *InterventionHandler) activateDraft(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		ExpectedUpdatedAt time.Time `json:"expectedUpdatedAt"`
+	}
+	if !decodeLearningWriteJSON(w, r, &input, 64<<10) {
+		return
+	}
+	out, err := h.service.ActivateDraft(r.Context(), actor.User, chi.URLParam(r, "id"), input.ExpectedUpdatedAt)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"intervention": out})
 }

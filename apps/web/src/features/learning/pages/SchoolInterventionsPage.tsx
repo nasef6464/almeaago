@@ -4,10 +4,11 @@ import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {TaxonomyFull} from '../../content/api/content-types';
 import {organizationsClient,type RosterMember,type SchoolClass,type SchoolContext} from '../../organizations/api/organizations-client';
-import {interventionClient,type InterventionOutcome,type InterventionPreview,type InterventionStatus,type SchoolIntervention} from '../api/learning-client';
+import {interventionClient,type InterventionOutcome,type InterventionPreview,type StaffInterventionStatus,type SchoolIntervention} from '../api/learning-client';
 
-const interventionStatusLabels: Record<InterventionStatus,string> = {
+const interventionStatusLabels: Record<StaffInterventionStatus,string> = {
   active: 'قيد المتابعة',
+  draft: 'مسودة',
   completed: 'مكتملة',
   cancelled: 'ملغاة',
 };
@@ -30,7 +31,7 @@ export function SchoolInterventionsPage(){
   const[minimumEvidence,setMinimumEvidence]=useState(3);
   const[threshold,setThreshold]=useState('65');
   const[followUp,setFollowUp]=useState('');
-  const[status,setStatus]=useState<InterventionStatus>('active');
+  const[status,setStatus]=useState<StaffInterventionStatus>('active');
   const[rows,setRows]=useState<SchoolIntervention[]>([]);
   const[hasMore,setHasMore]=useState(false);
   const[outcomes,setOutcomes]=useState<Record<string,InterventionOutcome>>({});
@@ -101,7 +102,7 @@ export function SchoolInterventionsPage(){
     return()=>c.abort();
   },[classId,isSupervisor,reload,schoolId,status]);
 
-  async function submitSettings(mode: 'preview' | 'create') {
+  async function submitSettings(mode: 'preview' | 'draft' | 'create') {
     if (!canManage || !schoolId || !classId || !studentId || !pathId || !subjectId || !skillId) {
       setError('أكمل المدرسة والفصل والطالب والمسار والمادة والمهارة.');
       return;
@@ -124,6 +125,13 @@ export function SchoolInterventionsPage(){
         setPreview({key: previewKey, settings: result.preview});
         return;
       }
+      if (mode === 'draft') {
+        await interventionClient.saveDraft(input, csrf);
+        setStatus('draft');
+        setNotice('حُفظت المسودة. ستظهر خطة العلاج للطالب بعد اعتمادها.');
+        setReload(value => value + 1);
+        return;
+      }
       await interventionClient.create(input, csrf);
       setNotice('تم إنشاء التدخل وخطة علاج الطالب لمدة 14 يومًا.');
       setReload(value => value + 1);
@@ -131,6 +139,25 @@ export function SchoolInterventionsPage(){
       setError(error instanceof Error ? error.message : mode === 'preview' ? 'تعذر معاينة إعدادات الخطة' : 'تعذر إنشاء التدخل');
     } finally {
       setPending(false);
+    }
+  }
+
+  async function activateDraft(row: SchoolIntervention) {
+    if (!canManage || row.schoolId !== schoolId || row.classId !== classId) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const csrf = await getCsrfToken();
+      await interventionClient.activateDraft(row, csrf);
+      setStatus('active');
+      setNotice('اعتمدت خطة العلاج وأُسندت إلى الطالب.');
+      setReload(value => value + 1);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'تعذر اعتماد المسودة');
+      setReload(value => value + 1);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -167,7 +194,7 @@ export function SchoolInterventionsPage(){
     <section className="grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-3">
       <label className="space-y-1"><span className="text-xs font-black">المدرسة</span><select aria-label="المدرسة" value={schoolId} onChange={e=>setSchoolId(e.target.value)} className="w-full rounded-xl border p-2.5">{contexts.map(x=><option key={x.schoolId} value={x.schoolId}>{x.schoolName}</option>)}</select></label>
       <label className="space-y-1"><span className="text-xs font-black">الفصل</span><select aria-label="الفصل" value={classId} onChange={e=>setClassId(e.target.value)} className="w-full rounded-xl border p-2.5"><option value="">اختر الفصل</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-      <label className="space-y-1"><span className="text-xs font-black">الحالة</span><select aria-label="حالة التدخل" value={status} onChange={e=>setStatus(e.target.value as InterventionStatus)} className="w-full rounded-xl border p-2.5">{Object.entries(interventionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="space-y-1"><span className="text-xs font-black">الحالة</span><select aria-label="حالة التدخل" value={status} onChange={e=>setStatus(e.target.value as StaffInterventionStatus)} className="w-full rounded-xl border p-2.5">{Object.entries(interventionStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     </section>
 
     {canManage?<section className="space-y-4 rounded-3xl border bg-white p-4 shadow-sm sm:p-6">
@@ -184,6 +211,9 @@ export function SchoolInterventionsPage(){
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={saving || previewing} onClick={() => void submitSettings('preview')} className="rounded-xl border px-5 py-2.5 font-black disabled:opacity-40">
           {previewing ? 'جارٍ التحقق…' : 'معاينة إعدادات الخطة'}
+        </button>
+        <button type="button" disabled={saving || previewing} onClick={() => void submitSettings('draft')} className="rounded-xl border px-5 py-2.5 font-black disabled:opacity-40">
+          حفظ مسودة
         </button>
         <button type="button" disabled={saving || previewing} onClick={() => void submitSettings('create')} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 font-black text-slate-950 disabled:opacity-40">
           {saving ? <Loader2 size={18} className="animate-spin"/> : <Plus size={18}/>}
@@ -225,7 +255,7 @@ export function SchoolInterventionsPage(){
                   </span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-500">
-                  <span>دقة الإجابات قبل التدخل: {accuracy(row.baseline.accuracy)} ({row.baseline.evidenceCount} أدلة)</span>
+                  {row.status !== 'draft' && <span>دقة الإجابات قبل التدخل: {accuracy(row.baseline.accuracy)} ({row.baseline.evidenceCount} أدلة)</span>}
                   {row.studyPlanId && <span>خطة علاج مرتبطة</span>}
                   {row.followUpAt && <span>متابعة: {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
                 </div>
@@ -239,9 +269,12 @@ export function SchoolInterventionsPage(){
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
+                {row.status === 'draft' && canManage && (
+                  <button type="button" disabled={saving} onClick={() => void activateDraft(row)} className="rounded-xl border px-3 py-2 text-sm font-black">اعتماد المسودة وإسنادها</button>
+                )}
+                {row.status !== 'draft' && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
                   <Target size={15} aria-hidden="true"/>قياس النتيجة
-                </button>
+                </button>}
                 {row.status === 'active' && canManage && (
                   <button type="button" disabled={saving} onClick={() => void complete(row)} className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">
                     <CheckCircle2 size={15} aria-hidden="true"/>إكمال

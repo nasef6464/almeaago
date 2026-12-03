@@ -5,6 +5,7 @@ import "time"
 type InterventionStatus string
 
 const (
+	InterventionDraft     InterventionStatus = "draft"
 	InterventionActive    InterventionStatus = "active"
 	InterventionCompleted InterventionStatus = "completed"
 	InterventionCancelled InterventionStatus = "cancelled"
@@ -69,6 +70,7 @@ type SchoolIntervention struct {
 	Outcome              *InterventionEvidence `json:"outcome,omitempty"`
 	CreatedAt            time.Time             `json:"createdAt"`
 	UpdatedAt            time.Time             `json:"updatedAt"`
+	ActivatedAt          time.Time             `json:"activatedAt"`
 }
 
 type InterventionPage struct {
