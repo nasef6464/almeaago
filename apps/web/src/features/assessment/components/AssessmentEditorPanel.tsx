@@ -1,3 +1,4 @@
+import { useQuestionCollections } from '../../questionbank/components/QuestionCollections';
 import {
   ArrowRight,
   Plus,
@@ -81,6 +82,13 @@ function editableFingerprint(code: string, isVisible: boolean, version: Assessme
   return JSON.stringify({ code: code.trim(), isVisible, version: { ...version, timeLimitSeconds: version.timeLimitSeconds ? Number(version.timeLimitSeconds) : null }, sections, questions });
 }
 
+function presentationObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+function sourceIDs(value: unknown): string[] {
+  const ids=presentationObject(value).questionBankCollectionIds;
+  return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string'):[];
+}
 export function AssessmentEditorPanel(p: Props) {
   const [activeTab, setActiveTab] = useState<'info' | 'sections' | 'questions' | 'settings' | 'access'>('info');
   const [detail, setDetail] = useState<AssessmentDetail | null>(null);
@@ -98,7 +106,21 @@ export function AssessmentEditorPanel(p: Props) {
   const [qSearch, setQSearch] = useState('');
   const [questionSubjectId, setQuestionSubjectId] = useState('');
   const [qDifficulty, setQDifficulty] = useState<string>('all');
-  const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, questionSubjectId, qSearch, qDifficulty]);
+  const sourceSubject = version.kind === 'mock' ? questionSubjectId : version.subjectId;
+  const sourceBanks = useQuestionCollections(p.isAdmin ? version.pathId : '', sourceSubject, 0);
+  const [bankFilter, setBankFilter] = useState({ subject: '', id: '' });
+  const selectedSource = bankFilter.subject === sourceSubject ? bankFilter.id : '';
+  const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, questionSubjectId, qSearch, qDifficulty, selectedSource]);
+  function rememberSource(id: string) {
+    if (!id) return;
+    setVersion(v => {
+      const earlier = sourceIDs(v.presentation);
+      return { ...v, presentation: { ...presentationObject(v.presentation), questionBankCollectionIds: [...new Set([...earlier, id])] } };
+    });
+  }
+  const sourcePicker = (pathId:string,subjectId:string,search:string,difficulty:string,page:number,bank:string,signal:AbortSignal) =>
+    assessmentClient.questions(pathId,subjectId,search,difficulty,100,signal,page,bank);
+
   const qPage = qPagination.scope === qScope ? qPagination.page : 1;
   const [loading, setLoading] = useState(Boolean(p.assessmentId));
   const [saving, setSaving] = useState(false);
@@ -187,8 +209,7 @@ export function AssessmentEditorPanel(p: Props) {
     setQLoading(true);
     const t = window.setTimeout(
       () =>
-        assessmentClient
-          .questions(version.pathId, searchSubject, qSearch.trim(), qDifficulty, 100, c.signal, qPage)
+        sourcePicker(version.pathId, searchSubject, qSearch.trim(), qDifficulty, qPage, selectedSource, c.signal)
           .then((r) => { if (!c.signal.aborted) { setQRows(r.items); setQHasMore(r.hasMore); setQKnown((known) => ({ ...known, ...Object.fromEntries(r.items.map((item) => [item.id, item])) })); } })
           .catch(() => { if (!c.signal.aborted) setQError('تعذر تحميل بنك الأسئلة. تحقق من الصلاحية أو الاتصال ثم حاول مجددًا.'); })
           .finally(() => { if (!c.signal.aborted) setQLoading(false); }),
@@ -198,11 +219,12 @@ export function AssessmentEditorPanel(p: Props) {
       window.clearTimeout(t);
       c.abort();
     };
-  }, [qSearch, qDifficulty, qReload, qPage, questionSubjectId, version.kind, version.pathId, version.subjectId]);
+  }, [qSearch, qDifficulty, qReload, qPage, selectedSource, questionSubjectId, version.kind, version.pathId, version.subjectId]);
 
   // Add individual question
   function addQuestion(q: QuestionSummary, targetSectionId = '') {
     if (questions.some((x) => x.questionId === q.id)) return;
+    rememberSource(selectedSource);
     setQuestions((x) => [
       ...x,
       {
@@ -220,7 +242,7 @@ export function AssessmentEditorPanel(p: Props) {
     setQuestions((prev) => prev.filter((_, i) => i !== index));
   }
 
-  useEffect(() => () => { autoGenerationRef.current?.abort(); }, [version.pathId, version.subjectId, version.kind, questionSubjectId]);
+  useEffect(() => () => { autoGenerationRef.current?.abort(); }, [version.pathId, version.subjectId, version.kind, questionSubjectId, selectedSource]);
 
   function cancelAutoGeneration() {
     autoGenerationRef.current?.abort();
@@ -269,7 +291,7 @@ export function AssessmentEditorPanel(p: Props) {
       let hasMore = true;
       while (hasMore) {
         if (page > 1000) throw new Error('تعذر إكمال قراءة صفحات بنك الأسئلة.');
-        const result = await assessmentClient.questions(version.pathId, subjectId, '', autoGenDifficulty, 100, controller.signal, page);
+        const result = await sourcePicker(version.pathId, subjectId, '', autoGenDifficulty, page, selectedSource, controller.signal);
         for (const question of result.items) {
           if (excluded.has(question.id) || seen.has(question.id)) continue;
           seen.add(question.id);
@@ -286,6 +308,8 @@ export function AssessmentEditorPanel(p: Props) {
       if (controller.signal.aborted) return;
       if (!chosen.length) { setError('لم يتم العثور على أسئلة تطابق معايير التوليد التلقائي.'); return; }
       setQKnown((known) => ({ ...known, ...Object.fromEntries(chosen.map((item) => [item.id, item])) }));
+      if (selectedSource && chosen.length < remaining) { setError(`البنك المختار فيه ${chosen.length} سؤال مؤهل فقط من ${remaining} مطلوب.`); return; }
+      rememberSource(selectedSource);
       const targetSectionId = autoGenSectionId;
       setQuestions((current) => {
         const existing = new Set(current.map((question) => question.questionId));
@@ -1250,6 +1274,17 @@ export function AssessmentEditorPanel(p: Props) {
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="relative">
                   <Search className="absolute right-3 top-2.5 text-gray-400" size={16} />
+                  {p.isAdmin && sourceSubject && <select aria-label="مصدر أسئلة الاختبار" className="rounded-xl border p-2 text-xs" value={selectedSource}
+                    onChange={e=>setBankFilter({subject:sourceSubject,id:e.target.value})}>
+                    <option value="">كل بنوك المادة</option>
+                    {sourceBanks.items.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>}
+                  {p.isAdmin && sourceIDs(version.presentation).length > 0 &&
+                    <button type="button" className="rounded-xl border p-2 text-xs" onClick={()=>setVersion(v=>{
+                      const { questionBankCollectionIds: unused, ...presentation }=presentationObject(v.presentation);
+                      void unused;
+                      return {...v,presentation};
+                    })}>مسح ربط مصادر النموذج</button>}
                   <input
                     aria-label="بحث بنك الأسئلة"
                     value={qSearch}

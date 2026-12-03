@@ -116,6 +116,13 @@ func (s *Service) Get(ctx context.Context, actor identity.User, id string) (asse
 	return a, nil
 }
 func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *assessment.Write) error {
+	ids, sourceError := assessment.CollectionSourceIDs(w.Version.Presentation)
+	if sourceError != nil {
+		return ErrInvalidInput
+	}
+	if len(ids) > 0 && (!actor.HasRole(identity.RoleAdmin) || w.OwnerType != assessment.OwnerPlatform) {
+		return ErrForbidden
+	}
 	w.Code = strings.TrimSpace(w.Code)
 	w.Version.Title = strings.TrimSpace(w.Version.Title)
 	w.Version.PathID = strings.TrimSpace(w.Version.PathID)

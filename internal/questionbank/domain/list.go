@@ -8,6 +8,7 @@ type ListQuery struct {
 	Search                   string
 	PathID                   string
 	SubjectID                string
+	CollectionID             string
 	MainSkillID              string
 	SkillIDs                 []string
 	Linked                   *bool

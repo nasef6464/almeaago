@@ -230,6 +230,9 @@ func canStartPlacement(a identity.User) bool {
 }
 
 func (s *PlacementService) Learner(ctx context.Context, actor identity.User, q assessment.LearnerPlacementQuery) (assessment.LearnerPlacementPage, error) {
+	if q.CollectionID != "" && (len(q.CollectionID) != 36 || (q.Slot != assessment.PlacementSlot("training") && q.Slot != assessment.PlacementSlot("tests"))) {
+		return assessment.LearnerPlacementPage{}, ErrInvalidInput
+	}
 	if !canAccessLearner(actor) {
 		return assessment.LearnerPlacementPage{}, ErrForbidden
 	}

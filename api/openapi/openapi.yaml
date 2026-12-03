@@ -89,6 +89,7 @@ paths:
         - { in: query, name: search, schema: { type: string, maxLength: 200 } }
         - { in: query, name: pathId, schema: { type: string } }
         - { in: query, name: subjectId, schema: { type: string } }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Administrator-only collection filter. }
         - { in: query, name: mainSkillId, schema: { type: string } }
         - { in: query, name: skillId, schema: { type: string }, description: Repeatable skill filter; any matching skill qualifies. }
         - { in: query, name: linked, schema: { type: boolean } }
@@ -114,12 +115,65 @@ paths:
         the target teacher's combined authoring scope.
         A question may be text-only, image-only, or text+image. Image bytes are never sent
         through this endpoint; media is referenced by asset ID. AI-readable metadata stays
-        server-side in the staff version payload.
+        server-side in the staff version payload. Administrators may supply collectionIds; membership and draft creation commit together.
       responses:
         "201": { description: Draft question created }
         "400": { description: Invalid question/version payload }
         "403": { description: Staff role or CSRF denied }
         "409": { description: Question code, taxonomy, asset, or hierarchy conflict }
+
+  /api/v1/questions/collection-catalog:
+    get:
+      operationId: visibleQuestionCollectionLabels
+      description: Lists only names, colors and IDs for banks enabled on a visible public taxonomy surface. Does not grant question or attempt access.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: false, schema: { type: string, format: uuid }, description: Required except for path-wide mocks. }
+        - { in: query, name: surface, required: true, schema: { type: string, enum: [training, skills, tests, mocks] } }
+      responses:
+        "200": { description: Surface-enabled scoped labels }
+        "400": { description: Invalid scope or surface }
+  /api/v1/questions/collections:
+    get:
+      operationId: listQuestionCollections
+      description: List collection metadata for one path and subject. Platform administrator only.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Scoped collection metadata }
+        "403": { description: Administrator required }
+    post:
+      operationId: createQuestionCollection
+      description: Add scoped collection metadata. Administrator and CSRF required.
+      responses:
+        "200": { description: Collection created }
+        "409": { description: Invalid scope or collection name conflict }
+  /api/v1/questions/collections/{collectionId}:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateQuestionCollection
+      description: Update name, color and visibility settings without changing scope or membership.
+      responses:
+        "200": { description: Collection updated }
+        "403": { description: Administrator or CSRF required }
+        "404": { description: Collection not found in the provided scope }
+  /api/v1/questions/{id}/collections:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listQuestionCollectionMemberships
+      responses:
+        "200": { description: Collection IDs for the question }
+        "403": { description: Administrator required }
+    put:
+      operationId: replaceQuestionCollectionMemberships
+      description: Atomically replace the collectionIds array; memberships outside the question scope are rejected.
+      responses:
+        "200": { description: Memberships replaced }
+        "403": { description: Administrator or CSRF required }
+        "409": { description: Collection is outside the question scope }
 
   /api/v1/questions/classroom-templates:
     get:
@@ -403,6 +457,7 @@ paths:
         each item returns accessAllowed/accessReason and canStart is false when Commerce denies.
         No broad Assessment or Content inventory is loaded.
       parameters:
+        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination; only visible bank labels qualify. }
         - { in: query, name: slot, required: true, schema: { type: string, enum: [training, tests, foundation, course] } }
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }

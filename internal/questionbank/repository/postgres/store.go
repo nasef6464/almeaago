@@ -64,6 +64,11 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 		}
 	}
 
+	if len(command.CollectionIDs) > 0 {
+		if err := replaceCollectionsTx(ctx, tx, questionID, command.PathID, command.SubjectID, command.CollectionIDs); err != nil {
+			return question.Question{}, err
+		}
+	}
 	if err := insertVersionTx(ctx, tx, questionID, 1, actorUserID, command.Version); err != nil {
 		return question.Question{}, err
 	}

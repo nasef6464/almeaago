@@ -1,4 +1,4 @@
-export type MockSummary={id?:string;pathId:string;subjectId?:string;title?:string;questionCount:number;sectionCount:number;timeLimitSeconds:number};
+export type MockSummary={banks?:import("../../../questionbank/api/questionbank-client").CollectionLabel[];id?:string;pathId:string;subjectId?:string;title?:string;questionCount:number;sectionCount:number;timeLimitSeconds:number};
 export type MockPath={id:string;name:string;isActive?:boolean;showInNavbar?:boolean;settings?:{showMockExamCard?:unknown;[key:string]:unknown}};
 export function visibleMockPaths<T extends MockPath>(paths:T[],role:string){
  const canSeeHiddenPaths=['admin','teacher','supervisor'].includes(role);

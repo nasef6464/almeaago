@@ -62,7 +62,7 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 	if len(selected) == 0 {
 		return "", assessment.ErrNoSelfQuizQuestions
 	}
-	if len(selected) > in.QuestionCount {
+	if len(selected) > in.QuestionCount || (in.CollectionID != "" && len(selected) != in.QuestionCount) {
 		return "", assessment.ErrInvalidSelfQuizInput
 	}
 	if in.SectionID != "" {
@@ -114,6 +114,28 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		qIDs[i] = q.ID
 	}
 
+	if in.CollectionID != "" {
+		var bank string
+		err = tx.QueryRow(ctx, `SELECT id::text FROM question_collections
+      WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid
+      AND CASE $4 WHEN 'skills' THEN show_skills ELSE show_practice END FOR SHARE`,
+			in.CollectionID, in.PathID, in.SubjectID, in.CollectionSurface).Scan(&bank)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", assessment.ErrNoSelfQuizQuestions
+		}
+		if err != nil {
+			return "", err
+		}
+		var matched int
+		err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT question_id FROM question_collection_members
+      WHERE collection_id=$1::uuid AND question_id::text=ANY($2::text[]) FOR SHARE) members`, bank, qIDs).Scan(&matched)
+		if err != nil {
+			return "", err
+		}
+		if matched != len(qIDs) {
+			return "", assessment.ErrNoSelfQuizQuestions
+		}
+	}
 	type questionRow struct {
 		currentVersion      int
 		questionPath        *string

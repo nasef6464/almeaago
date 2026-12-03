@@ -40,6 +40,13 @@ func (r *Repository) ValidateImportBatch(
 			command.Create.SubjectID,
 			command.Create.SkillLinks,
 		)
+		if err == nil && len(command.Create.CollectionIDs) > 0 {
+			var n int
+			err = tx.QueryRow(ctx, `SELECT count(*) FROM question_collections WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id::text=ANY($3::text[])`, command.Create.PathID, command.Create.SubjectID, command.Create.CollectionIDs).Scan(&n)
+			if err == nil && n != len(command.Create.CollectionIDs) {
+				err = question.ErrInvalidTaxonomy
+			}
+		}
 		if errors.Is(err, question.ErrInvalidTaxonomy) {
 			issues = append(issues, question.ImportIssue{
 				Index:        index,
@@ -176,6 +183,11 @@ func (r *Repository) WriteImportBatch(
 			return question.ImportBatch{}, mapError(err)
 		}
 
+		if len(command.Create.CollectionIDs) > 0 {
+			if err := replaceCollectionsTx(ctx, tx, questionID, command.Create.PathID, command.Create.SubjectID, command.Create.CollectionIDs); err != nil {
+				return question.ImportBatch{}, err
+			}
+		}
 		if err := insertVersionTx(ctx, tx, questionID, 1, actorUserID, command.Create.Version); err != nil {
 			return question.ImportBatch{}, err
 		}
@@ -475,7 +487,9 @@ func importIdentityLists(commands []question.ImportCommand) ([]string, []string,
 	for _, command := range commands {
 		codes = append(codes, command.Create.QuestionCode)
 		sourceIDs = append(sourceIDs, command.Provenance.SourceItemID)
-		hashes = append(hashes, command.Provenance.ImageHash)
+		if !command.AllowRepeatedImage {
+			hashes = append(hashes, command.Provenance.ImageHash)
+		}
 	}
 	return codes, sourceIDs, hashes
 }

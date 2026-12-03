@@ -270,6 +270,9 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 	if query.PathID != "" {
 		add("q.path_id=$%d::uuid", query.PathID)
 	}
+	if query.CollectionID != "" {
+		add("EXISTS (SELECT 1 FROM question_collection_members bcm WHERE bcm.question_id=q.id AND bcm.collection_id=$%d::uuid)", query.CollectionID)
+	}
 	if query.SubjectID != "" {
 		add("q.subject_id=$%d::uuid", query.SubjectID)
 	}

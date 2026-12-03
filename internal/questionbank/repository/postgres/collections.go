@@ -1,0 +1,128 @@
+package postgres
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
+)
+
+const collectionFields = `id::text,path_id::text,subject_id::text,name,color,show_practice,show_skills,show_exams,show_mocks`
+
+func readCollection(row pgx.Row) (question.Collection, error) {
+	var c question.Collection
+	err := row.Scan(&c.ID, &c.PathID, &c.SubjectID, &c.Name, &c.Color, &c.ShowPractice, &c.ShowSkills, &c.ShowExams, &c.ShowMocks)
+	return c, mapError(err)
+}
+func (r *Repository) ListCollections(ctx context.Context, path, subject string) ([]question.Collection, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+collectionFields+` FROM question_collections WHERE path_id=$1::uuid AND subject_id=$2::uuid ORDER BY lower(name),id`, path, subject)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []question.Collection{}
+	for rows.Next() {
+		c, e := readCollection(rows)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+func (r *Repository) SaveCollection(ctx context.Context, actor string, input question.Collection) (question.Collection, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return question.Collection{}, err
+	}
+	defer tx.Rollback(ctx)
+	args := []any{input.PathID, input.SubjectID, input.Name, input.Color, input.ShowPractice, input.ShowSkills, input.ShowExams, input.ShowMocks}
+	var row pgx.Row
+	if input.ID == "" {
+		row = tx.QueryRow(ctx, `INSERT INTO question_collections(path_id,subject_id,name,color,show_practice,show_skills,show_exams,show_mocks) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8) RETURNING `+collectionFields, args...)
+	} else {
+		row = tx.QueryRow(ctx, `UPDATE question_collections SET name=$3,color=$4,show_practice=$5,show_skills=$6,show_exams=$7,show_mocks=$8,updated_at=now() WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id=$9::uuid RETURNING `+collectionFields, append(args, input.ID)...)
+	}
+	c, err := readCollection(row)
+	if err != nil {
+		return question.Collection{}, err
+	}
+	if err = r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "questionbank.collection.save", ResourceType: "question_collection", ResourceID: c.ID, Metadata: map[string]any{"pathId": c.PathID, "subjectId": c.SubjectID}}); err != nil {
+		return question.Collection{}, err
+	}
+	return c, tx.Commit(ctx)
+}
+func (r *Repository) QuestionCollectionIDs(ctx context.Context, id string) ([]string, error) {
+	var out []string
+	err := r.db.QueryRow(ctx, `SELECT ARRAY(SELECT collection_id::text FROM question_collection_members WHERE question_id=q.id ORDER BY collection_id) FROM questions q WHERE q.id=$1::uuid`, id).Scan(&out)
+	return out, mapError(err)
+}
+func replaceCollectionsTx(ctx context.Context, tx pgx.Tx, id, path, subject string, ids []string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM question_collection_members WHERE question_id=$1::uuid`, id); err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	result, err := tx.Exec(ctx, `INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+ SELECT id,$1::uuid,path_id,subject_id FROM question_collections WHERE path_id=$2::uuid AND subject_id=$3::uuid AND id::text=ANY($4::text[])`, id, path, subject, ids)
+	if err != nil {
+		return mapError(err)
+	}
+	if result.RowsAffected() != int64(len(ids)) {
+		return question.ErrInvalidTaxonomy
+	}
+	return nil
+}
+func (r *Repository) SetQuestionCollectionIDs(ctx context.Context, actor, id string, ids []string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var path, subject string
+	err = tx.QueryRow(ctx, `SELECT COALESCE(path_id::text,''),COALESCE(subject_id::text,'') FROM questions WHERE id=$1::uuid FOR UPDATE`, id).Scan(&path, &subject)
+	if err != nil {
+		return mapError(err)
+	}
+	if len(ids) > 0 && (path == "" || subject == "") {
+		return question.ErrInvalidTaxonomy
+	}
+	if err = replaceCollectionsTx(ctx, tx, id, path, subject, ids); err != nil {
+		return err
+	}
+	if err = r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "questionbank.question.collections", ResourceType: "question", ResourceID: id, Metadata: map[string]any{"collectionIds": ids}}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *Repository) CollectionCatalog(ctx context.Context, path, subject, surface string) ([]question.Collection, error) {
+	rows, err := r.db.Query(ctx, `
+ WITH RECURSIVE active_paths AS (
+ SELECT id FROM paths WHERE parent_path_id IS NULL AND status='active' AND COALESCE(presentation->>'isVisible','true')<>'false'
+ UNION ALL SELECT p.id FROM paths p JOIN active_paths a ON a.id=p.parent_path_id WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true')<>'false'
+ )
+ SELECT c.id::text,c.path_id::text,c.subject_id::text,c.name,c.color,c.show_practice,c.show_skills,c.show_exams,c.show_mocks
+ FROM question_collections c JOIN active_paths p ON p.id=c.path_id JOIN subjects s ON s.id=c.subject_id AND s.path_id=c.path_id
+ LEFT JOIN levels l ON l.id=s.level_id
+ WHERE c.path_id=$1::uuid AND ($2='' OR c.subject_id=NULLIF($2,'')::uuid)
+ AND s.status='active' AND COALESCE(s.presentation->>'isVisible','true')<>'false'
+ AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true')<>'false'))
+ AND CASE $3 WHEN 'training' THEN c.show_practice WHEN 'skills' THEN c.show_skills WHEN 'tests' THEN c.show_exams WHEN 'mocks' THEN c.show_mocks ELSE false END
+ ORDER BY lower(c.name),c.id LIMIT 200`, path, subject, surface)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []question.Collection{}
+	for rows.Next() {
+		c, e := readCollection(rows)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

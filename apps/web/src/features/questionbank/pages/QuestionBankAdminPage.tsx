@@ -44,6 +44,7 @@ import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { QuestionImportPanel } from '../components/QuestionImportPanel';
 import { QuestionPresentationEditor } from '../components/QuestionPresentationEditor';
+import { CollectionsManager, EditQuestionCollections, QuestionCollectionChecks, useQuestionCollections } from '../components/QuestionCollections';
 import { QuestionSectionEditor } from '../components/QuestionSectionEditor';
 import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
@@ -139,6 +140,9 @@ export function QuestionBankAdminPage() {
   const [imageOnlyFilter, setImageOnlyFilter] = useState<'all' | 'with_image' | 'without_image'>('all');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
 
+  const [showCollectionManager, setShowCollectionManager] = useState(false);
+  const [collectionsVersion, setCollectionsVersion] = useState(0);
+  const filterCollections = useQuestionCollections(isAdmin ? filters.pathId || '' : '', filters.subjectId || '', collectionsVersion);
   const displayedRows = useMemo(() => {
     if (imageOnlyFilter === 'all') return rows;
     return rows.filter((r) => {
@@ -151,6 +155,7 @@ export function QuestionBankAdminPage() {
   const [create, setCreate] = useState({
     questionCode: '',
     sectionId: '',
+    collectionIds: [] as string[],
     pathId: '',
     subjectId: '',
     type: 'mcq' as QuestionType,
@@ -184,6 +189,7 @@ export function QuestionBankAdminPage() {
     correctOptionIndex: 0,
     options: ['', '', '', ''],
   });
+  const createCollections = useQuestionCollections(isAdmin ? create.pathId : '', create.subjectId, collectionsVersion);
 
   function autoGenerateCode() {
     const code = `Q-${Date.now().toString().slice(-6)}`;
@@ -697,6 +703,7 @@ export function QuestionBankAdminPage() {
         {
           questionCode: create.questionCode.trim(),
           sectionId: isAdmin ? create.sectionId : '',
+          collectionIds: isAdmin ? create.collectionIds : undefined,
           ownerType: isAdmin ? 'platform' : 'teacher',
           ownerId: isAdmin ? '' : user?.id || '',
           assignedTeacherId: isAdmin ? '' : user?.id || '',
@@ -735,6 +742,7 @@ export function QuestionBankAdminPage() {
       setCreate({
         questionCode: '',
         sectionId: '',
+        collectionIds: [],
         pathId: '',
         subjectId: '',
         type: 'mcq',
@@ -854,14 +862,28 @@ export function QuestionBankAdminPage() {
             </button>
             <button
               type="button"
-              onClick={() => setShowCreate((x) => !x)}
+              onClick={() => {
+                if (!showCreate && filters.pathId && filters.subjectId) {
+                  setCreate(prev => ({ ...prev, pathId: filters.pathId || '', subjectId: filters.subjectId || '',
+                    sectionId: '', mainSkillId: '', subSkillId: '', collectionIds: filters.collectionId ? [filters.collectionId] : [] }));
+                }
+                setShowCreate(x => !x);
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-black text-slate-950 cursor-pointer"
             >
               <Plus size={17} /> سؤال جديد
             </button>
+            {isAdmin && <button type="button" className="rounded-xl border border-white/30 px-4 py-2 text-sm font-bold"
+              aria-expanded={showCollectionManager} onClick={() => setShowCollectionManager(x => !x)}>إدارة البنوك</button>}
           </div>
         </div>
       </header>
+
+      {isAdmin && showCollectionManager && <section className="rounded-2xl border bg-white p-4">
+        <CollectionsManager key={`${filters.pathId}:${filters.subjectId}`} pathId={filters.pathId || ''}
+          subjectId={filters.subjectId || ''} collections={filterCollections.items} getCsrf={getCsrfToken}
+          onSaved={() => setCollectionsVersion(x => x + 1)} />
+      </section>}
 
       {selectedSkillId ? (
         <section
@@ -919,7 +941,7 @@ export function QuestionBankAdminPage() {
             aria-label="مسار فلتر الأسئلة"
             value={filters.pathId || ''}
             onChange={(e) =>
-              setFilters((x) => ({ ...x, pathId: e.target.value, subjectId: '', mainSkillId: '', page: 1 }))
+              setFilters((x) => ({ ...x, pathId: e.target.value, subjectId: '', collectionId: '', mainSkillId: '', page: 1 }))
             }
             className="rounded-xl border p-2.5 text-sm font-medium bg-slate-50"
           >
@@ -933,7 +955,7 @@ export function QuestionBankAdminPage() {
           <select
             aria-label="مادة فلتر الأسئلة"
             value={filters.subjectId || ''}
-            onChange={(e) => setFilters((x) => ({ ...x, subjectId: e.target.value, mainSkillId: '', page: 1 }))}
+            onChange={(e) => setFilters((x) => ({ ...x, subjectId: e.target.value, collectionId: '', mainSkillId: '', page: 1 }))}
             className="rounded-xl border p-2.5 text-sm font-medium bg-slate-50"
           >
             <option value="">كل المواد</option>
@@ -943,6 +965,12 @@ export function QuestionBankAdminPage() {
               </option>
             ))}
           </select>
+          {isAdmin && <select aria-label="بنك فلتر الأسئلة" className="rounded-xl border p-2.5 text-sm"
+            value={filters.collectionId || ''} disabled={!filters.subjectId}
+            onChange={e => setFilters(x => ({ ...x, collectionId: e.target.value, page: 1 }))}>
+            <option value="">{filterCollections.error || 'كل البنوك'}</option>
+            {filterCollections.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>}
           <select
             aria-label="حالة فلتر الأسئلة"
             value={filters.workflowStatus || ''}
@@ -1307,7 +1335,7 @@ export function QuestionBankAdminPage() {
                   aria-label="مسار السؤال الجديد"
                   value={create.pathId}
                   onChange={(e) =>
-                    setCreate({ ...create, pathId: e.target.value, subjectId: '', sectionId: '', mainSkillId: '', subSkillId: '' })
+                    setCreate({ ...create, pathId: e.target.value, subjectId: '', sectionId: '', collectionIds: [], mainSkillId: '', subSkillId: '' })
                   }
                   className="rounded-xl border p-2.5"
                 >
@@ -1322,7 +1350,7 @@ export function QuestionBankAdminPage() {
                   aria-label="مادة السؤال الجديد"
                   value={create.subjectId}
                   onChange={(e) =>
-                    setCreate({ ...create, subjectId: e.target.value, sectionId: '', mainSkillId: '', subSkillId: '' })
+                    setCreate({ ...create, subjectId: e.target.value, sectionId: '', collectionIds: [], mainSkillId: '', subSkillId: '' })
                   }
                   className="rounded-xl border p-2.5"
                 >
@@ -1334,6 +1362,9 @@ export function QuestionBankAdminPage() {
                   ))}
                 </select>
               </div>
+              {isAdmin && create.subjectId && <QuestionCollectionChecks collections={createCollections.items}
+                ids={create.collectionIds} onChange={ids => setCreate(prev => ({ ...prev, collectionIds: ids }))} />}
+              {isAdmin && createCollections.error && <p role="alert" className="text-xs text-rose-700">{createCollections.error}</p>}
               {isAdmin && <label className="block text-xs font-bold text-slate-700">قسم السؤال (اختياري)<select aria-label="قسم السؤال الجديد" value={create.sectionId} onChange={event=>setCreate({...create,sectionId:event.target.value})} disabled={!create.subjectId} className="mt-1 w-full rounded-xl border p-2.5"><option value="">بدون قسم</option>{(taxonomy.sections||[]).filter(section=>section.subjectId===create.subjectId).map(section=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label>}
               <div className="grid gap-2 sm:grid-cols-2">
                 <select
@@ -2121,6 +2152,9 @@ export function QuestionBankAdminPage() {
             </div>
 
             {isAdmin && <QuestionSectionEditor key={`${user?.id}:${detail.id}:${detail.subjectId}`} questionId={detail.id} subjectId={detail.subjectId} sections={taxonomy.sections||[]} getCsrfToken={getCsrfToken} />}
+            {isAdmin && detail.pathId && detail.subjectId && <EditQuestionCollections key={detail.id}
+              questionId={detail.id} pathId={detail.pathId} subjectId={detail.subjectId} scopeVersion={collectionsVersion}
+              getCsrf={getCsrfToken} onSaved={() => setReload(x => x + 1)} />}
             <QuestionPresentationEditor
               key={`${detail.id}:${detail.currentVersion}`}
               question={detail}
@@ -2302,7 +2336,7 @@ export function QuestionBankAdminPage() {
         </div>
       ) : null}
 
-      {isAdmin && <QuestionImportPanel getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
+      {isAdmin && <QuestionImportPanel key={filters.collectionId||'unscoped'} collectionId={filters.collectionId} getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
 
       <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm leading-7 text-violet-950">
         <b>حدود الملكية:</b> Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ

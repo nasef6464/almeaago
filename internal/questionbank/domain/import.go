@@ -15,8 +15,9 @@ type ImportProvenance struct {
 }
 
 type ImportCommand struct {
-	Create     CreateCommand
-	Provenance ImportProvenance
+	AllowRepeatedImage bool `json:",omitempty"`
+	Create             CreateCommand
+	Provenance         ImportProvenance
 }
 
 type ImportConflict struct {

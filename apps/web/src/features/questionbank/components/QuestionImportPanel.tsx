@@ -59,10 +59,11 @@ function ImportReport({ result }: { result: ImportResult }) {
   );
 }
 
-export function QuestionImportPanel({ getCsrfToken, onImported }: {
+export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: {
   getCsrfToken: () => Promise<string>;
-  onImported: () => void;
+  collectionId?: string; onImported: () => void;
 }) {
+  const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -96,7 +97,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported }: {
       const csrf = await getCsrfToken().catch(() => {
         throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
       });
-      const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf);
+      const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf, {allowRepeatedImages,collectionIds:collectionId?[collectionId]:undefined});
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') onImported();
     } catch (failure) {
@@ -121,7 +122,11 @@ export function QuestionImportPanel({ getCsrfToken, onImported }: {
         </label>
         <label className="min-w-0 space-y-1 text-sm font-bold">
           <span>عناصر الدفعة بصيغة JSON</span>
-          <textarea dir="ltr" spellCheck={false} value={text} onChange={event => { setText(event.target.value); clearReport(); }} disabled={pending !== null} className="block min-h-40 w-full rounded-xl border p-3 font-mono text-xs" />
+          <label className="my-2 flex gap-2"><input type="checkbox" checked={allowRepeatedImages} disabled={!!pending}
+          onChange={e=>{setAllowRepeatedImages(e.target.checked);setResult(null);}}/>
+          السماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.</label>
+        {collectionId && <p className="my-2 text-xs">تُربط الدفعة بالبنك المحدد في فلتر المركز.</p>}
+        <textarea dir="ltr" spellCheck={false} value={text} onChange={event => { setText(event.target.value); clearReport(); }} disabled={pending !== null} className="block min-h-40 w-full rounded-xl border p-3 font-mono text-xs" />
         </label>
       </div>
       <div className="flex flex-wrap gap-2">

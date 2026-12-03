@@ -197,7 +197,7 @@ async function req<T>(path: string, init: RequestInit = {}) {
 export const attemptClient = {
   availablePrepared: (signal?: AbortSignal) => req<{ quizzes: Array<{ id: string; title: string; mode: 'saher' | 'central'; subjectName: string; questionCount: number; dueExclusive?: string }> }>('/api/v1/assessments/prepared-available', { signal }),
   currentSelf: () => req<{ attempt: Attempt }>('/api/v1/assessment-attempts/self/current'),
-  startSelf: (input: { pathId: string; subjectId: string; sectionId: string; skillIds: string[]; difficulty: string; questionType: string; evidenceType: string; questionCount: number; timeLimitMinutes: number; startKey: string }, csrf: string) =>
+  startSelf: (input: { collectionId?:string;collectionSurface?:string;pathId: string; subjectId: string; sectionId: string; skillIds: string[]; difficulty: string; questionType: string; evidenceType: string; questionCount: number; timeLimitMinutes: number; startKey: string }, csrf: string) =>
     req<{ attempt: Attempt }>('/api/v1/assessment-attempts/self', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(input),
     }),
