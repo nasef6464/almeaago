@@ -131,6 +131,30 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM readiness_goal_skills WHERE (goal_id, version) = (NEW.goal_id, NEW.version)) THEN
     RAISE EXCEPTION 'goal must contain skills before publication';
   END IF;
+  IF NEW.require_reviewed_families AND EXISTS (
+    SELECT 1
+    FROM readiness_goal_question_families family
+    JOIN question_version_taxonomy taxonomy
+      USING (question_id, question_version)
+    WHERE (family.goal_id, family.version) = (NEW.goal_id, NEW.version)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM readiness_goal_skills target
+        JOIN question_version_taxonomy_skills link
+          ON (link.question_id, link.question_version, link.skill_id) =
+             (family.question_id, family.question_version, target.skill_id)
+        WHERE (target.goal_id, target.version, target.subject_id) =
+              (family.goal_id, family.version, taxonomy.subject_id)
+          AND NOT EXISTS (
+            SELECT 1 FROM question_version_taxonomy_skills other
+            WHERE (other.question_id, other.question_version) = (link.question_id, link.question_version)
+              AND other.skill_id <> target.skill_id
+              AND other.skill_id IS DISTINCT FROM target.parent_skill_id
+          )
+      )
+  ) THEN
+    RAISE EXCEPTION 'reviewed question must measure one goal skill';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM readiness_goal_skills g
     JOIN skills s ON s.id = g.skill_id

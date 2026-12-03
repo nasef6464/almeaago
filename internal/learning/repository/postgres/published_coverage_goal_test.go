@@ -262,6 +262,9 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		questions = append(questions, question)
 		exec("INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,1,'mcq','Reviewed fixture')", question)
 		exec("INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)", question, path, subject)
+		if i != 4 {
+			exec("INSERT INTO question_version_taxonomy_skills(question_id,question_version,skill_id) VALUES ($1,1,$2)", question, familySkill)
+		}
 		version := 1
 		if i == 4 {
 			version = 2
@@ -289,6 +292,8 @@ func TestPublishedCoverageGoalPostgres(t *testing.T) {
 		exec(mapFamily, goal, version, questions[0], family)
 		exec(mapFamily, goal, version, questions[1], family)
 		exec(mapFamily, goal, version, questions[3], independent)
+		reject(publishFamily, goal, version, admin, at)
+		exec("DELETE FROM readiness_goal_question_families WHERE goal_id=$1 AND version=$2 AND question_id=$3", goal, version, questions[3])
 	}
 	exec(mapFamily, goal, "family-v2", questions[2], independent)
 	exec(publishFamily, goal, "family-v1", admin, at)
