@@ -1,0 +1,59 @@
+# ALMEAA — Engineering agent handbook and skill routing
+2026-12-03 | Proposed supplement to AGENTS.md and Engineering Pillars A–H. Not a competing roadmap, product redesign, or proof of runtime implementation.
+
+## Entry and authority
+Read AGENTS.md, active plan03 and current checkpoint; inspect exact HEAD, open PRs, ownership and Legacy source. Read this routing table and only relevant pillar/skill sections. One implementation writer per owned scope; independent review proportional to risk. No production or unauthorized merge. Existing skills remain canonical under .agents/skills. New skills below are native project instructions, not imported executable packages.
+
+## Mandatory engineering method
+1. Define actor, problem, scope/non-goals, observable acceptance, invariants and failure cases. Identify owner domain and all consumers; inspect existing code before proposing changes.
+2. Choose smallest safe vertical slice; for material design choices compare alternatives, record tradeoffs/ADR and migration/rollback. Reproduce bugs before changing code, distinguish test/environment/product failure.
+3. Implement contract-first; use exact library version docs (Context7 or official fallback), type-safe interfaces, server authority, bounded resources. Never introduce a new dependency without benefit and review.
+4. Test positive, negative, boundary, concurrency and retry cases as applicable. Verify actual storage and reload; mock evidence is not live evidence. Review diff for security, correctness, simplicity, performance, accessibility and maintenance.
+5. Record changed files, source/target SHA, test commands/results, limitations, PR/CI and next action in existing checkpoint. Do not change acceptance to hide failure. Keep merge, deployment and parity status separate.
+
+## Routing by engineering concern
+| Pillar / concern | Existing canonical skill (almeaa- prefix) or new procedure | Evidence / triggers |
+|---|---|---|
+| G/H requirements, architecture, debugging, review | engineering-method | scope, acceptance, root cause, ownership, ADR if needed, independent review |
+| G2 API / Go | api-contract-validator | strict DTO, OpenAPI, authorization, errors, client/server contract |
+| A1–A3/A5 database and scale | performance-reliability + db-migrator | plans, query count, bounded pages, scoped invalidation, transaction/rollback |
+| A4/A6/D UI | parity-checker + rtl-browser-verifier | legacy paired screenshots 390/820/1440, real actions, loading/error/empty states |
+| D/F2/F3 accessibility | accessibility-privacy | keyboard/focus, names, contrast, RTL, manual + automated evidence |
+| B/F1/F4 security & privacy | rbac-audit + accessibility-privacy | actor/resource/scope isolation, CSRF/XSS, secrets, negative tests, retention |
+| C operations and reliability | performance-reliability + ci-health-monitor | timeouts, RED metrics, trace, recovery, dependency checks |
+| E learning intelligence | learning-workflow-validator + content-taxonomy-guard + ai-tutor-guard | approved mathematical/pedagogical contract, deterministic scoring, replay guards |
+| B/G commerce | commerce-tap-guard | signed webhook, server pricing, atomic entitlement, retries |
+| B/G schools and parents | school-director-validator + rbac-audit | assignment, membership, contract and entitlement distinct; linked children only |
+| E/F Arabic content | arabic-normalizer + content-taxonomy-guard | original text, math, question identity, media/version and review |
+| H delivery | pr-controller + release-orchestrator + ci-health-monitor | exact-head CI, real parity, reproducible checkpoint |
+| H toolchain/context | engineering-method + external tool review | targeted context, pinned sources, evaluation and safe adoption |
+
+## Platform-specific invariants
+- Question identity is stable; references and versions, not duplicated questions/media. No answer keys or private explanations in active assessment responses. Server owns scoring; idempotent submit; immutable result history. Mastery uses scoped evidence, not AI-generated scores; preserve approved learning policies, OR constraints and test assembly rules.
+- Keep B2C/B2B and one student identity; school membership, assignment, audience, parent relationship and entitlement separate. Deny cross-school/cross-student access server-side.
+- PostgreSQL durable truth; Redis cache/queues/realtime are not independent authority. Protect retries, outbox when appropriate, WebSocket reconnect/revocation, R2 signed URLs and object references. AI provider adapters, prompt version, bounded context, redaction, cost and cache policy.
+- No silent UI redesign. Preserve Arabic, RTL, math, focus, responsive and workflow; new UI only within approved scope. Do not publish developer instructions via frontend assets.
+- Payments: server price, signature verification, unique provider events, transactional entitlement, audit and refund/revocation policy.
+- Privacy: minimize and redact student data; synthetic fixtures; verify approved retention and local legal obligations with appropriate owner/legal review. No real personal data in prompts, graphs, external tools or logs.
+
+## Pillar interpretation guardrails for review
+Existing A–H reference has useful goals but dated percentages and examples are not live proof. Do not use a fixed row threshold to decide indexes: assess plans, selectivity, write cost and workload. EXPLAIN ANALYZE executes statements; use isolated safe reads. Cache keys include authorization scope/version where necessary; invalidate/revoke safely. Never cache protected question answers or student data offline by default. Measure actual latency in ms with endpoint/browser timing, not Lighthouse score or cache hit ratio as proxy; record load, environment and percentile. Accessibility target WCAG 2.2 AA is proposed advancement from existing 2.1 AA, not certification. Legal consent and retention rules require verified applicability, not blanket assumptions. Avoid destructive down migrations and blanket deletion; test safe forward recovery. Security scans are not a pentest certificate.
+
+## Harness discovery and compatibility
+- Codex: root AGENTS.md + .agents/skills/<name>/SKILL.md. Read metadata first, load relevant body on demand. Verify skill discovery and execution in installed version.
+- Antigravity: AGENTS.md and .agents/skills per official docs; legacy .agent/skills supported. Avoid duplicating rule bodies. Verify workspace root and discovery.
+- DeepSeek: model/API alone does not load repository files; harness controls filesystem, tools, instruction and skill registry. DeepSeek Harness supports a skill subsystem; actual adapter/config and permissions must be verified in installed environment. Fallback explicitly read AGENTS.md, this index, chosen SKILL.md via permitted tools. No claim of native auto-discovery before smoke test.
+- Claude Code: optional adapter via its supported project rules/skill/plugin configuration; no duplicate canonical copies unless a tested sync mechanism is needed.
+- All: least privilege, no hidden external installs, no private context to external MCP, no automatic production access. If tools unavailable report BLOCKED and use official docs/manual checks when possible.
+
+## Evaluation and adoption
+Test each new or changed skill with one positive trigger, one non-trigger, one failure/unsafe scenario, and a real representative task. Compare baseline and candidate on correctness, regression detection, evidence quality, context/time/cost where measurable. Capture tool/version, repo SHA and results; no synthetic PASS. Review external packages per AGENT_ENGINEERING_TOOL_REVIEW_2026-12-03.md. Skills are instructions, not enforcement: implement deterministic checks in existing CI only via approved tested PR. No new mandatory CI workflow in this docs-only change.
+
+## References (reviewed 2026-12-03)
+- https://github.com/addyosmani/agent-skills — lifecycle engineering patterns; no wholesale import.
+- https://developers.openai.com/api/reference/cli — project skill directory.
+- https://developers.openai.com/blog/eval-skills — skill evaluation.
+- https://antigravity.google/docs/skills/ and https://antigravity.google/docs/rules/ — discovery.
+- https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md — harness skill registry.
+- https://owasp.org/projects/asvs — security verification; https://csrc.nist.gov/Projects/SSDF — secure development.
+- https://www.w3.org/TR/WCAG22/ — accessibility; https://opentelemetry.io/docs/concepts/signals/ — telemetry.
