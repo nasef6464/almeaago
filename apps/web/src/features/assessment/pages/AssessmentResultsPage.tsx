@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { GoalCoverageCard } from '../../learning/components/GoalCoverageCard';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { InteractiveSmartTeacher } from '../../ai/components/InteractiveSmartTeacher';
 import { StepSolutionModal } from '../../classroom/components/whiteboard/StepSolutionPlayer';
@@ -546,6 +547,8 @@ export function AssessmentResultsPage({ embedded, resultAttemptId, hideReturnLin
   }
 
   const shouldShowReview = !detail.showResultsReport || reviewOpen;
+  const analysisPaths = new Set(detail.skillAnalysis?.complete ? detail.skillAnalysis.items.map(skill => skill.pathId) : []);
+  const coveragePath = analysisPaths.size === 1 ? analysisPaths.values().next().value : undefined;
   const weakestSkill = detail.skillAnalysis?.complete
     ? detail.skillAnalysis.items.reduce<(typeof detail.skillAnalysis.items)[number] | undefined>((lowest, skill) => (
       skill.status !== 'strong' && (!lowest || skill.mastery < lowest.mastery) ? skill : lowest
@@ -601,6 +604,7 @@ export function AssessmentResultsPage({ embedded, resultAttemptId, hideReturnLin
         <>
           <AssessmentResultSummary detail={detail} navigation={resultNavigation} full={fullResult} onToggleFull={() => setFullResult((current) => !current)} onReview={() => changeReviewView(true)} onMoreDetails={() => analysisDialog.current?.showModal()} onHistory={() => changeResultView('history')} practiceURL={practiceURL} retryURL={retryURL} />
           <AssessmentSkillAnalysisDialog key={activeContext} detail={detail} dialogRef={analysisDialog} />
+          {user.roles.includes('student') && <GoalCoverageCard pathId={coveragePath} learnerId={user.id} />}
         </>
       ) : null}
         {!shouldShowReview && detail.showResultsReport && detail.skillAnalysis ? (

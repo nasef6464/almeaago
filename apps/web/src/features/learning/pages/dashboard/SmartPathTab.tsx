@@ -2,11 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Brain, CheckCircle2, ChevronLeft, FileText, Loader2, Play, Sparkles, Target, Video, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { learningClient } from '../../api/learning-client';
+import { GoalCoverageCard } from '../../components/GoalCoverageCard';
+import { useAuth } from '../../../auth/state/AuthProvider';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyCore } from '../../../content/api/content-types';
 import type { StudentAggregatedSkill } from '../../../reporting/student/studentReportTypes';
 
 export const SmartPathTab: React.FC = () => {
+  const { user } = useAuth();
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
   const [selectedPathId, setSelectedPathId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
@@ -189,6 +192,8 @@ export const SmartPathTab: React.FC = () => {
           </select>
         </div>
       </div>
+
+      <GoalCoverageCard pathId={selectedPathId} learnerId={user?.id} />
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 font-bold text-gray-500 dark:text-slate-400">

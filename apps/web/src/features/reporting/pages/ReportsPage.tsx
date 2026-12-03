@@ -6,6 +6,7 @@ import{useAuth}from'../../auth/state/AuthProvider';
 import{contentClient}from'../../content/api/content-client';
 import type{TaxonomyCore}from'../../content/api/content-types';
 import{learningClient,type MasteryGoal,type MasteryReadiness,type SkillProgress}from'../../learning/api/learning-client';
+import { GoalCoverageCard } from '../../learning/components/GoalCoverageCard';
 import{organizationsClient,type SchoolClass,type SchoolContext}from'../../organizations/api/organizations-client';
 import{reportingClient}from'../api/reporting-client';
 import type{ReportingOverview,ReportingQuery,ReportingResultPage}from'../api/reporting-types';
@@ -244,6 +245,8 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
      </div>
     </div>
    </section>
+
+   <GoalCoverageCard pathId={taxonomy.paths.some(path => path.id === pathId) ? pathId : undefined} learnerId={user?.id} refresh={reload} />
 
    <section className="rounded-2xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm sm:p-5">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -47,6 +47,20 @@ export interface SkillProgress {
 
 export interface MasteryReadiness{score:number;status:'needs_measurement'|'building'|'ready_for_recheck'|'ready_to_advance';mastery:number;coverage:number;evidenceConfidence:number;recency:number;totalSkills:number;reliableSkills:number;totalEvidence:number;explanation:string}
 
+export type GoalCoverageGapReason = 'NOT_MEASURED' | 'INSUFFICIENT_EVIDENCE' | 'STALE_EVIDENCE';
+
+export interface GoalCoverage {
+  goalId: string;
+  goalVersion: string;
+  policyVersion: string;
+  dataRevision: string;
+  evaluatedAt: string;
+  coverage: number;
+  coveredSkills: number;
+  totalSkills: number;
+  missingSkills: Array<{ subjectId: string; skillId: string; reason: GoalCoverageGapReason }>;
+}
+
 export interface SkillProgressPage {
   items: SkillProgress[];
   page: number;
@@ -176,6 +190,16 @@ async function request<T>(path: string, init: RequestInit = {}) {
 }
 
 export const learningClient = {
+  async goalCoverage(pathId: string, signal?: AbortSignal): Promise<GoalCoverage | null> {
+    const params = new URLSearchParams({ pathId });
+    try {
+      return await request<GoalCoverage>(`/api/v1/mastery/goal-coverage?${params.toString()}`, { signal });
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 404) return null;
+      throw error;
+    }
+  },
+
   reviewLibrary(
     tab: ReviewTab,
     pathId: string,

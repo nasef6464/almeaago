@@ -19,6 +19,7 @@ import {Link,Navigate,useSearchParams} from 'react-router-dom';
 import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {LearnerCourseSummary,TaxonomyCore} from '../../content/api/content-types';
+import { GoalCoverageCard } from '../components/GoalCoverageCard';
 import {
   interventionClient,
   studyPlanClient,
@@ -244,6 +245,8 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
         {(['active','archived'] as StudyPlanStatus[]).map(value=><button key={value} type="button" onClick={()=>changeStatus(value)} disabled={saving} className={`rounded-lg px-4 py-2 text-sm font-black ${statusView===value?'bg-white text-indigo-700 shadow-sm':'text-gray-500'}`}>{value==='active'?'نشطة':'مؤرشفة'}</button>)}
       </div>
     </section>
+
+    <GoalCoverageCard pathId={requestedPlanId ? openedPlan?.pathId : selectedPathId} learnerId={user.id} refresh={reload} />
 
     {error?<div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
       <p>{error}</p>
