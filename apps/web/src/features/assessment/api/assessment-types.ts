@@ -8,7 +8,7 @@ export interface AssessmentVersion{version:number;accessType:AssessmentAccessTyp
 export interface AssessmentDetail extends AssessmentSummary{ownerUserId:string;ownerSchoolId:string;assignedTeacherId:string;reviewerNotes:string;isVisible:boolean;version:AssessmentVersion;sections:AssessmentSection[];questions:AssessmentQuestionPlacement[]}
 export interface AssessmentFilters{page?:number;limit?:number;pathId?:string;subjectId?:string;workflowStatus?:AssessmentWorkflowStatus|'';kind?:'normal'|'mock'|'';normalMode?:AssessmentVersion['normalMode'];search?:string}
 export interface AssessmentPage{items:AssessmentSummary[];page:number;limit:number;hasMore:boolean}
-export interface QuestionSummary{id:string;questionCode:string;currentVersion:number;pathId:string;subjectId:string;workflowStatus:string;type:string;text:string;imageAssetId:string;imageUrl?:string;hasImage?:boolean;optionsEmbeddedInImage?:boolean;difficulty:string}
+export interface QuestionSummary{id:string;questionCode:string;currentVersion:number;pathId:string;subjectId:string;workflowStatus:string;ownerType?:string;type:string;text:string;imageAssetId:string;imageUrl?:string;hasImage?:boolean;optionsEmbeddedInImage?:boolean;difficulty:string}
 export interface QuestionPage{items:QuestionSummary[];page:number;limit:number;hasMore:boolean}
 export interface AssessmentWriteInput{expectedRevision?:number;code:string;ownerType:'platform'|'teacher'|'school';ownerUserId:string;ownerSchoolId:string;assignedTeacherId:string;isVisible:boolean;version:AssessmentVersion;sections:AssessmentSection[];questions:AssessmentQuestionPlacement[]}
 

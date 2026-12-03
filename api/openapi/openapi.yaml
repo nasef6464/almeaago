@@ -475,6 +475,20 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Staff role required }
 
+    post:
+      operationId: assessmentCreate
+      description: >
+        Creates a staff assessment draft. For a platform administrator, optional
+        version.presentation.questionBankMix contains count and weights
+        (bankId, percent); its bank IDs must equal questionBankCollectionIds.
+        Integer percentages total 100. The draft must admit an exact allocation
+        of distinct, current approved question versions across the weighted banks
+        of one subject. Rejects shortages and does not publish the draft.
+      responses:
+        "201": { description: Assessment draft saved }
+        "403": { description: Staff scope or CSRF denied }
+        "409": { description: Invalid or infeasible bank mix or other assessment conflict }
+
   /api/v1/assessments/{id}/placements:
     get:
       operationId: assessmentStaffLearningPlacementList

@@ -34,6 +34,7 @@ import type {
 } from '../api/assessment-types';
 import type { TaxonomyCore } from '../../content/api/content-types';
 import { QuestionImageZoomModal } from './QuestionImageZoomModal';
+import { allocateBankMix, bankMixQuotas, shuffleBankItems, type BankMix } from '../collectionMix';
 import { PreparedQuizAdminPanel } from './PreparedQuizAdminPanel';
 
 interface Props {
@@ -144,6 +145,15 @@ export function AssessmentEditorPanel(p: Props) {
   const [autoGenCount, setAutoGenCount] = useState<number>(20);
   const [autoGenDifficulty, setAutoGenDifficulty] = useState<string>('all');
   const [autoGenSectionId, setAutoGenSectionId] = useState<string>('');
+  const mixScope=JSON.stringify([version.pathId,sourceSubject]);
+  const [mixInput,setMixInput]=useState({scope:'', values:{} as Record<string,number>});
+  const mixValues=mixInput.scope===mixScope?mixInput.values:{};
+  const mixWeights=sourceBanks.items.flatMap(bank=>mixValues[bank.id] ? [{bankId:bank.id,percent:mixValues[bank.id]}] : []);
+  const savedMix=presentationObject(version.presentation).questionBankMix as BankMix | undefined;
+  const savedMixQuotas=savedMix && Array.isArray(savedMix.weights) ? bankMixQuotas(savedMix) : null;
+  const questionCountRef=useRef(questions.length);
+  questionCountRef.current=questions.length;
+
 
   useEffect(() => {
     if (!p.assessmentId) return;
@@ -224,6 +234,8 @@ export function AssessmentEditorPanel(p: Props) {
   // Add individual question
   function addQuestion(q: QuestionSummary, targetSectionId = '') {
     if (questions.some((x) => x.questionId === q.id)) return;
+    if (savedMix) { setError('امسح توزيع نسب البنوك أولًا إذا أردت إضافة سؤال يدويًا.'); return; }
+
     rememberSource(selectedSource);
     setQuestions((x) => [
       ...x,
@@ -275,6 +287,48 @@ export function AssessmentEditorPanel(p: Props) {
       setError('مادة بنك الأسئلة لا تطابق مادة القسم المحدد.');
       return;
     }
+    if (mixWeights.length > 0) {
+      const mix={count:autoGenCount,weights:mixWeights};
+      const quotas=bankMixQuotas(mix);
+      if (!p.isAdmin || !quotas) { setError('اختر من بنكَين إلى ١٠ بنوك بنِسَب صحيحة مجموعها ١٠٠٪، وبعدد يسمح بسؤال واحد على الأقل لكل بنك.'); return; }
+      if (questions.length) { setError('اختيار الاختبار بالنِّسب يبدأ من مسودة بلا أسئلة، حتى يظل التوزيع دقيقًا.'); return; }
+      const controller=new AbortController();
+      autoGenerationRef.current?.abort();
+      autoGenerationRef.current=controller;
+      setAutoGenerating(true);
+      setError('');
+      try {
+        const candidates: QuestionSummary[][]=[];
+        for (const w of mix.weights) {
+          const rows=new Map<string,QuestionSummary>();
+          for (let page=1;;page++) {
+            if (page>100) throw new Error('نتائج البنك كثيرة. ضيّق نطاق الاختيار قبل التوزيع.');
+            const result=await sourcePicker(version.pathId,subjectId,'',autoGenDifficulty,page,w.bankId,controller.signal);
+            if (controller.signal.aborted) return;
+            for(const item of result.items) if (item.ownerType==='platform') rows.set(item.id,item);
+            if(!result.hasMore) break;
+          }
+          candidates.push(shuffleBankItems([...rows.values()]));
+        }
+        if (controller.signal.aborted) return;
+        const chosen=allocateBankMix(quotas,candidates);
+        if (!chosen) { setError('الأسئلة المؤهلة لا تكفي لتوزيع النسب من غير تكرار. لم تُضف أي أسئلة.'); return; }
+        if (questionCountRef.current !== 0) {setError('تغيّرت أسئلة المسودة. لم تُضف أسئلة جديدة.'); return;}
+        const items=shuffleBankItems(chosen);
+        setVersion(v=>({...v,presentation:{...presentationObject(v.presentation),
+          questionBankCollectionIds:mix.weights.map(w=>w.bankId),questionBankMix:mix}}));
+        setQKnown(known=>({...known,...Object.fromEntries(items.map(q=>[q.id,q]))}));
+        setQuestions(items.map((q,i)=>({questionId:q.id,questionVersion:q.currentVersion,sectionId:autoGenSectionId,sortOrder:i+1,points:1})));
+        setShowAutoGenerate(false);
+        setSuccessNotice(`تم اختيار ${items.length} سؤال بنِسَب البنوك المطلوبة.`);
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'تعذر اختيار أسئلة البنوك.');
+      } finally {
+        if (autoGenerationRef.current===controller){ autoGenerationRef.current=null;setAutoGenerating(false); }
+      }
+      return;
+    }
+    if (savedMix) { setError('امسح توزيع نسب البنوك أولًا لاختيار أسئلة إضافية.'); return; }
     const remaining = Math.min(autoGenCount, Math.max(0, 500 - questions.length));
     if (!remaining) { setError('وصل الاختبار للحد الأقصى لعدد الأسئلة.'); return; }
     const controller = new AbortController();
@@ -1175,6 +1229,15 @@ export function AssessmentEditorPanel(p: Props) {
             </button>
           </div>
 
+          {savedMixQuotas && savedMix && (
+            <div role="group" aria-label="توزيع البنوك في المسودة" className="flex flex-wrap gap-3 rounded-xl border p-3 text-sm">
+              {savedMix.weights.map((w,i) => <span key={w.bankId}>
+                {sourceBanks.items.find(bank=>bank.id===w.bankId)?.name || `البنك ${i+1}`}: {savedMixQuotas[i]} {savedMixQuotas[i]>=3 && savedMixQuotas[i]<=10?'أسئلة':'سؤال'}
+              </span>)}
+              <p className="text-xs text-slate-600">التوزيع مثبت للمسودة. إذا غيّرت عدد الأسئلة، أعد التوليد أو امسح ربط المصادر.</p>
+            </div>
+          )}
+
           {/* Auto-Generation Drawer/Box */}
           {showAutoGenerate ? (
             <div className="rounded-3xl border border-indigo-200 bg-indigo-50/70 p-5 shadow-xs space-y-3">
@@ -1196,6 +1259,8 @@ export function AssessmentEditorPanel(p: Props) {
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">عدد الأسئلة المطلوب</label>
                   <select
+                    aria-label="عدد الأسئلة المطلوب"
+                    disabled={autoGenerating}
                     value={autoGenCount}
                     onChange={(e) => setAutoGenCount(Number(e.target.value))}
                     className="w-full rounded-xl border bg-white p-2.5 text-xs font-bold"
@@ -1212,6 +1277,7 @@ export function AssessmentEditorPanel(p: Props) {
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">مستوى الصعوبة</label>
                   <select
+                    disabled={autoGenerating}
                     value={autoGenDifficulty}
                     onChange={(e) => setAutoGenDifficulty(e.target.value)}
                     className="w-full rounded-xl border bg-white p-2.5 text-xs font-bold"
@@ -1226,6 +1292,7 @@ export function AssessmentEditorPanel(p: Props) {
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">تعيين للقسم</label>
                   <select
+                    disabled={autoGenerating}
                     value={autoGenSectionId}
                     onChange={(e) => { cancelAutoGeneration(); setAutoGenSectionId(e.target.value); }}
                     className="w-full rounded-xl border bg-white p-2.5 text-xs font-bold"
@@ -1240,6 +1307,19 @@ export function AssessmentEditorPanel(p: Props) {
                 </div>
               </div>
 
+              {p.isAdmin && sourceBanks.items.length >= 2 && (
+                <fieldset disabled={autoGenerating} className="space-y-2 rounded-xl border bg-white p-3">
+                  <legend className="px-1 text-sm font-bold">نِسَب توزيع الأسئلة بين البنوك</legend>
+                  <p className="text-xs text-slate-600">اترك الحقول فارغة للاختيار المعتاد. للتوزيع بين بنوك المادة، ابدأ بمسودة بلا أسئلة واجعل المجموع ١٠٠٪.</p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {sourceBanks.items.map(bank=><label key={bank.id} className="text-xs font-bold">
+                      نسبة بنك {bank.name}
+                      <input type="number" min={1} max={99} step={1} className="ms-2 w-20 rounded-lg border p-1"
+                        value={mixValues[bank.id] || ''} onChange={e=>setMixInput({scope:mixScope,values:{...mixValues,[bank.id]:Number(e.target.value)}})} />
+                    </label>)}
+                  </div>
+                </fieldset>
+              )}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
@@ -1281,8 +1361,9 @@ export function AssessmentEditorPanel(p: Props) {
                   </select>}
                   {p.isAdmin && sourceIDs(version.presentation).length > 0 &&
                     <button type="button" className="rounded-xl border p-2 text-xs" onClick={()=>setVersion(v=>{
-                      const { questionBankCollectionIds: unused, ...presentation }=presentationObject(v.presentation);
-                      void unused;
+                      const presentation={...presentationObject(v.presentation)};
+                      delete presentation.questionBankCollectionIds;
+                      delete presentation.questionBankMix;
                       return {...v,presentation};
                     })}>مسح ربط مصادر النموذج</button>}
                   <input

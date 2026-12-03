@@ -274,6 +274,58 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Draft source quotas are checked with real membership rows, not trusted
+	// client allocation. Roll back this fixture to leave other cases unchanged.
+	t.Run("bank mix needs a unique allocation", func(t *testing.T) {
+		tx, e := db.Begin(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer tx.Rollback(ctx)
+		const path = "00000000-0000-0000-0000-000000000003"
+		const subject = "00000000-0000-0000-0000-000000000004"
+		const firstBank = "00000000-0000-0000-0000-000000000131"
+		const secondBank = "00000000-0000-0000-0000-000000000132"
+		ids := []string{"00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000006", "00000000-0000-0000-0000-000000000133", "00000000-0000-0000-0000-000000000134"}
+		if _, e = tx.Exec(ctx, `WITH seeded AS (
+          INSERT INTO questions(id,question_code,path_id,subject_id,workflow_status) VALUES
+          ($1::uuid,'MIX3',$3::uuid,$4::uuid,'approved'),
+          ($2::uuid,'MIX4',$3::uuid,$4::uuid,'approved') RETURNING id
+        ) INSERT INTO question_versions(question_id,version,question_type,text_content) SELECT id,1,'mcq','mix' FROM seeded`, ids[2], ids[3], path, subject); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `UPDATE questions SET path_id=$1::uuid,subject_id=$2::uuid,workflow_status='approved' WHERE id=$3::uuid`, path, subject, ids[1]); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `INSERT INTO question_collections(id,path_id,subject_id,name,color) VALUES
+          ($1::uuid,$3::uuid,$4::uuid,'blue','blue'),($2::uuid,$3::uuid,$4::uuid,'green','green')`, firstBank, secondBank, path, subject); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+          SELECT $1::uuid,id,$3::uuid,$4::uuid FROM unnest($5::uuid[]) AS selected(id)
+          UNION ALL SELECT $2::uuid,($5::uuid[])[1],$3::uuid,$4::uuid`, firstBank, secondBank, path, subject, ids); e != nil {
+			t.Fatal(e)
+		}
+		draft := assessment.Write{OwnerType: assessment.OwnerPlatform, Version: assessment.Version{PathID: path, SubjectID: subject}}
+		for _, id := range ids {
+			draft.Questions = append(draft.Questions, assessment.QuestionPlacement{QuestionID: id, QuestionVersion: 1})
+		}
+		plan := func(a, b int) json.RawMessage {
+			out, err := json.Marshal(map[string]any{"questionBankCollectionIds": []string{firstBank, secondBank}, "questionBankMix": assessment.CollectionMix{Count: 4, Weights: []assessment.CollectionWeight{{BankID: firstBank, Percent: a}, {BankID: secondBank, Percent: b}}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		draft.Version.Presentation = plan(75, 25)
+		if e = validateAssessmentCollectionSource(ctx, tx, draft); e != nil {
+			t.Fatalf("expected feasible overlap: %v", e)
+		}
+		draft.Version.Presentation = plan(50, 50)
+		if e = validateAssessmentCollectionSource(ctx, tx, draft); !errors.Is(e, assessment.ErrInvalidCollectionSource) {
+			t.Fatalf("infeasible quotas accepted: %v", e)
+		}
+	})
 	// The optional full browser journey runs before these fixtures are submitted.
 	// Keep their deadlines independent of a slow local browser startup.
 	input := assessment.SelfQuizInput{PathID: "00000000-0000-0000-0000-000000000003", SubjectID: "00000000-0000-0000-0000-000000000004", QuestionType: "all", EvidenceType: "assessment", QuestionCount: 1, TimeLimitMinutes: 30, StartKey: "self-snapshot-key"}

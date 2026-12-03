@@ -120,6 +120,10 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 	if sourceError != nil {
 		return ErrInvalidInput
 	}
+	mix, mixError := assessment.ReadCollectionMix(w.Version.Presentation, ids)
+	if mixError != nil || (mix != nil && mix.Count != len(w.Questions)) {
+		return assessment.ErrInvalidCollectionSource
+	}
 	if len(ids) > 0 && (!actor.HasRole(identity.RoleAdmin) || w.OwnerType != assessment.OwnerPlatform) {
 		return ErrForbidden
 	}
