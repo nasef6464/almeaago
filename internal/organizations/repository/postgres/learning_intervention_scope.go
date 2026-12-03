@@ -24,6 +24,8 @@ func (r *Repository) CanManageLearningIntervention(ctx context.Context, actorID,
 				OR EXISTS(
 					SELECT 1
 					FROM school_supervisor_scopes ss
+					JOIN school_memberships sm ON sm.school_id=ss.school_id AND sm.user_id=ss.supervisor_user_id
+						AND sm.role='supervisor' AND sm.status='active'
 					WHERE ss.school_id=s.id
 					  AND ss.supervisor_user_id=$1::uuid
 					  AND ss.status='active'
@@ -60,6 +62,8 @@ func (r *Repository) CanViewLearningInterventions(ctx context.Context, actorID, 
 				OR EXISTS(
 					SELECT 1
 					FROM school_supervisor_scopes ss
+					JOIN school_memberships sm ON sm.school_id=ss.school_id AND sm.user_id=ss.supervisor_user_id
+						AND sm.role='supervisor' AND sm.status='active'
 					WHERE ss.school_id=s.id
 					  AND ss.supervisor_user_id=$1::uuid
 					  AND ss.status='active'
