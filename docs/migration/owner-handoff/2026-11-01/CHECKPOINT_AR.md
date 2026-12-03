@@ -1,5 +1,12 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 3 ديسمبر — تفعيل المنظومة الهندسية وإصلاح أبعاد المشغل والاختبارات على الإنتاج
+
+- **النطاق والمرجع:** دمج **[PR #353](https://github.com/nasef6464/almeaago/pull/353)** (`governance/agent-engineering-tool-review-2026-12-03` عند `f829e74e5e4ae59a2eeefac39a3d71627233401a`) في `main` (`4e67e21368a55ee068d38e6ba28108a813a3286b`) بعد نجاح بوابات `backend`/`database`/`e2e (1..3)`/`frontend`/`overlap`/`Vercel Preview Comments`، وتحديث المستودع المحلي `c:\almeaago\almeaago` مع الحفاظ على جميع worktrees القائمة.
+- **الأدوات والمهارات (`PASS`):** تحققت محليًا `agent-toolchain.mjs doctor` (`28` مهارة، `0` مشاكل)، و`resume`، و`skill-router.mjs --check` (`28/28` موجهة)، و`--list` (`23` مسارًا)، و`questions graphics`، و`map`، و`impact 26634710...`، و`node --test` (`13/13 PASS`). `Context7` متاح في البيئة؛ `Graphify` وبقية الأدوات الاختيارية غير مثبتة (`map` المحلي بديل جاهز). تحقق اختبار معزول بالبيانات الاصطناعية لـ `KaTeX` (عربي/إنجليزي) و`SVG` بدون لمس البنك الحقيقي.
+- **إصلاحات الواجهة المنشورة (`26634710` -> Vercel `dpl_C6f4L5yAAsiWYKFc3CAiQPThCyQG` `READY`):** إزالة التدرج الأسود في `SharedVideoPlayer.tsx`، وتثبيت فهرس الدورة `lg:sticky` وتناسب الفيديو `16:9` في `CourseLearningPage.tsx`، وإخفاء `StudentPathBar` أثناء الاختبار/الدرس، وضبط صور الأسئلة `max-h-[min(320px,36dvh)]` في `AssessmentAttemptPage.tsx` و`AssessmentResultsPage.tsx` و`QuestionAssetImage.tsx` مع نجاح `tsc -b && vite build`.
+- **الخطوة التالية:** مراجعة ودمج **R2-B** (`feat/tw-r2b-profile-commerce` بعد تسوية رقم الترحيل `000074`/`000075`) و**R1** (`feat/tw-r1-role-mocks` بعد إعادة التأسيس على `main`)، وتوثيق مسارات M4 الـ 15 في `api/openapi/openapi.yaml`، ثم **Gate P7 + Tier 5**. أول أمر استئناف: `node scripts/engineering/agent-toolchain.mjs resume`.
+
 ## 2 ديسمبر — تقارير الطالب وتجربة الهندسة على خادم Go الكامل
 
 - رُفع إصلاح [#348](https://github.com/nasef6464/almeaago/pull/348) عند 901f284878c63301c99116f152cd72a724b54c81. أعاد GET /api/v1/mastery/goals سابقًا HTTP 200 مع null لقائمة الأهداف الفارغة فتوقفت «تقاريري». Go يرجع قائمة فارغة والواجهة تقبل أيضًا الصيغة القديمة عند اختلاف إصدار الخادم والواجهة. لا ترحيل قاعدة بيانات ضمن #348. PASS لاختبار PostgreSQL وChromium لعقد القائمة وتوافق النسخة السابقة، وGo المستهدف وTypeScript وبناء Vite.
