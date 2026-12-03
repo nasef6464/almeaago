@@ -230,6 +230,11 @@ async function sha256Hex(file:File){
 }
 
 export const questionBankClient={
+  changeCollectionMembers(id:string,questionIds:string[],operation:'add'|'remove',csrf:string){
+    return request<{changed:number}>(`/api/v1/questions/collections/${encodeURIComponent(id)}/members`,{
+      method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({questionIds,operation}),
+    });
+  },
   collectionCatalog(pathId:string,subjectId:string,surface:string,signal?:AbortSignal){
     const params=new URLSearchParams({pathId,subjectId,surface});
     return request<{items:CollectionLabel[]}>(`/api/v1/questions/collection-catalog?${params}`,{signal,cache:'no-store'});

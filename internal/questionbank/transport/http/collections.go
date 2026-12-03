@@ -92,3 +92,27 @@ func (h *Handler) collectionCatalog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
+
+func (h *Handler) changeCollectionMembers(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var in struct {
+		QuestionIDs []string `json:"questionIds"`
+		Operation   string   `json:"operation"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if in.Operation != "add" && in.Operation != "remove" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid collection membership operation"})
+		return
+	}
+	changed, err := h.service.ChangeCollectionMembers(r.Context(), auth.User, chi.URLParam(r, "collectionId"), in.QuestionIDs, in.Operation == "add")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"changed": changed})
+}

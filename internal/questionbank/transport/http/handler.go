@@ -42,6 +42,7 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r.Get("/collection-catalog", h.collectionCatalog)
 	r.Post("/collections", h.saveCollection)
 	r.Put("/collections/{collectionId}", h.saveCollection)
+	r.Post("/collections/{collectionId}/members", h.changeCollectionMembers)
 	r.Get("/{id}/collections", h.getCollectionsForQuestion)
 	r.Put("/{id}/collections", h.setCollectionsForQuestion)
 	r.Get("/classroom-templates", h.listClassroomTemplates)

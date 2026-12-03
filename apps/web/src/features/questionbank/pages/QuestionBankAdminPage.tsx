@@ -138,6 +138,7 @@ export function QuestionBankAdminPage() {
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [imageOnlyFilter, setImageOnlyFilter] = useState<'all' | 'with_image' | 'without_image'>('all');
+  const [bulkBankId,setBulkBankId]=useState('');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
 
   const [showCollectionManager, setShowCollectionManager] = useState(false);
@@ -1669,6 +1670,27 @@ export function QuestionBankAdminPage() {
       ) : null}
 
       {/* Bulk Action Bar */}
+      {isAdmin && selectedQuestionIds.size > 0 && filterCollections.items.length > 0 && (
+        <section aria-label="إدارة بنوك الأسئلة المحددة" className="flex flex-wrap items-end gap-2 rounded-xl border bg-white p-3">
+          <label className="text-xs font-bold">البنك المستهدف للمحدد
+            <select className="ms-2 rounded-lg border p-2" value={filterCollections.items.some(b=>b.id===bulkBankId)?bulkBankId:''}
+                onChange={e=>setBulkBankId(e.target.value)}>
+              <option value="">اختر بنكًا</option>
+              {filterCollections.items.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+          {(['add','remove'] as const).map(operation=><button type="button" key={operation}
+            disabled={!!pending||selectedQuestionIds.size>100||!filterCollections.items.some(b=>b.id===bulkBankId)}
+            className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50"
+            onClick={()=>void run('bank-members',async csrf=>{
+              const response=await questionBankClient.changeCollectionMembers(bulkBankId,[...selectedQuestionIds],operation,csrf);
+              setNotice(`تم تعديل عضوية ${response.changed} سؤال في البنك.`);
+              setSelectedQuestionIds(new Set());
+              setReload(x=>x+1);
+            })}>{operation==='add'?'أضف المحدد للبنك':'أزل المحدد من البنك'}</button>)}
+          <p className="text-xs text-slate-600">تعديل العضوية فقط، من غير حذف السؤال أو تغيير الاختبارات القديمة.</p>
+        </section>
+      )}
       {selectedQuestionIds.size > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -1780,6 +1802,7 @@ export function QuestionBankAdminPage() {
                     type="checkbox"
                     checked={rows.length > 0 && selectedQuestionIds.size === rows.length}
                     onChange={toggleSelectAll}
+                    aria-label="تحديد جميع الأسئلة المعروضة"
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                     title={
                       selectedQuestionIds.size === rows.length ? 'إلغاء تحديد كل الأسئلة' : 'تحديد جميع الأسئلة المعروضة'

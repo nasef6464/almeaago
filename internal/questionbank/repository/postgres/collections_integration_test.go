@@ -75,6 +75,18 @@ func TestQuestionCollectionPostgresRoundTrip(t *testing.T) {
 	if err = repo.SetQuestionCollectionIDs(ctx, id, id, []string{o.ID}); !errors.Is(err, question.ErrInvalidTaxonomy) {
 		t.Fatalf("cross subject: %v", err)
 	}
+	if n, e := repo.ChangeCollectionMembers(ctx, id, o.ID, []string{id}, true); n != 0 || !errors.Is(e, question.ErrInvalidTaxonomy) {
+		t.Fatalf("bulk scope: %d %v", n, e)
+	}
+	if n, e := repo.ChangeCollectionMembers(ctx, id, c.ID, []string{id}, true); n != 0 || e != nil {
+		t.Fatalf("bulk repeat: %d %v", n, e)
+	}
+	if n, e := repo.ChangeCollectionMembers(ctx, id, c.ID, []string{id}, false); n != 1 || e != nil {
+		t.Fatalf("bulk remove: %d %v", n, e)
+	}
+	if n, e := repo.ChangeCollectionMembers(ctx, id, c.ID, []string{id}, true); n != 1 || e != nil {
+		t.Fatalf("bulk add: %d %v", n, e)
+	}
 	c.Name = "مختارات"
 	if _, err = repo.SaveCollection(ctx, id, c); err != nil {
 		t.Fatal(err)

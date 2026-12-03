@@ -159,6 +159,16 @@ paths:
         "200": { description: Collection updated }
         "403": { description: Administrator or CSRF required }
         "404": { description: Collection not found in the provided scope }
+  /api/v1/questions/collections/{collectionId}/members:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: updateSelectedQuestionCollectionMembership
+      description: Add or remove up to 100 explicitly selected questions. Administrator and CSRF required. Out-of-scope selection is rejected atomically.
+      responses:
+        "200": { description: Count of changed memberships }
+        "403": { description: Administrator and CSRF required }
+        "409": { description: Scope mismatch }
   /api/v1/questions/{id}/collections:
     parameters:
       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }

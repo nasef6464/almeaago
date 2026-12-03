@@ -121,3 +121,31 @@ func (s *Service) CollectionCatalog(ctx context.Context, path, subject, surface 
 	}
 	return r.CollectionCatalog(ctx, path, subject, surface)
 }
+
+func (s *Service) ChangeCollectionMembers(ctx context.Context, actor identity.User, collectionID string, questionIDs []string, add bool) (int, error) {
+	if !actor.HasRole(identity.RoleAdmin) || actor.ID == "" {
+		return 0, ErrForbidden
+	}
+	if !sectionUUID.MatchString(collectionID) || len(questionIDs) < 1 || len(questionIDs) > 100 {
+		return 0, ErrInvalidInput
+	}
+	ids := make([]string, 0, len(questionIDs))
+	seen := map[string]bool{}
+	for _, id := range questionIDs {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if !sectionUUID.MatchString(id) {
+			return 0, ErrInvalidInput
+		}
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	repo, ok := s.repo.(interface {
+		ChangeCollectionMembers(context.Context, string, string, []string, bool) (int, error)
+	})
+	if !ok {
+		return 0, ErrWorkflow
+	}
+	return repo.ChangeCollectionMembers(ctx, actor.ID, collectionID, ids, add)
+}

@@ -126,3 +126,50 @@ func (r *Repository) CollectionCatalog(ctx context.Context, path, subject, surfa
 	}
 	return out, rows.Err()
 }
+
+// ChangeCollectionMembers applies an explicit selection atomically and leaves every
+// other bank membership and question version untouched.
+func (r *Repository) ChangeCollectionMembers(ctx context.Context, actor, collectionID string, ids []string, add bool) (int, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	var path, subject string
+	if err = tx.QueryRow(ctx, `SELECT path_id::text,subject_id::text FROM question_collections WHERE id=$1::uuid`, collectionID).Scan(&path, &subject); err != nil {
+		return 0, mapError(err)
+	}
+	var count int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM (
+   SELECT id FROM questions WHERE id=ANY(ARRAY(SELECT unnest($1::text[])::uuid))
+   AND path_id=$2::uuid AND subject_id=$3::uuid ORDER BY id FOR UPDATE
+ ) selected`, ids, path, subject).Scan(&count); err != nil {
+		return 0, mapError(err)
+	}
+	if count != len(ids) {
+		return 0, question.ErrInvalidTaxonomy
+	}
+	query := `DELETE FROM question_collection_members WHERE collection_id=$1::uuid AND question_id=ANY(ARRAY(SELECT unnest($2::text[])::uuid))`
+	args := []any{collectionID, ids}
+	if add {
+		query = `INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+    SELECT $1::uuid,qid::uuid,$3::uuid,$4::uuid FROM unnest($2::text[]) qid ON CONFLICT DO NOTHING`
+		args = append(args, path, subject)
+	}
+	result, err := tx.Exec(ctx, query, args...)
+	if err != nil {
+		return 0, mapError(err)
+	}
+	changed := int(result.RowsAffected())
+	action := "questionbank.collection.members.remove"
+	if add {
+		action = "questionbank.collection.members.add"
+	}
+	if err = r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: action, ResourceType: "question_collection", ResourceID: collectionID, Metadata: map[string]any{"selected": len(ids), "changed": changed}}); err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return changed, nil
+}

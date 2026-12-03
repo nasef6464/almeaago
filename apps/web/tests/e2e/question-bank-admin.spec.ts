@@ -407,3 +407,25 @@ test('admin tablet keeps dashboard hierarchy readable without horizontal page ov
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/question-bank-admin-tablet.png',fullPage:true});
 });
+
+test('admin adds selected questions to an existing bank without deleting or replacing them', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[
+    {id:'bank-blue',pathId:'path-1',subjectId:'subject-1',name:'البنك الأزرق',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false},
+  ]}));
+  let payload:unknown;
+  await page.route('**/api/v1/questions/collections/bank-blue/members',r=>{
+    payload=r.request().postDataJSON();
+    expect(r.request().headers()['x-csrf-token']).toBe('csrf-question-bank');
+    return json(r,{changed:1});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await page.getByLabel('تحديد جميع الأسئلة المعروضة').check();
+  await page.getByLabel('البنك المستهدف للمحدد').selectOption('bank-blue');
+  await page.getByRole('button',{name:'أضف المحدد للبنك'}).click();
+  await expect(page.getByText('تم تعديل عضوية 1 سؤال في البنك.')).toBeVisible();
+  expect(payload).toEqual({questionIds:['question-1'],operation:'add'});
+});
