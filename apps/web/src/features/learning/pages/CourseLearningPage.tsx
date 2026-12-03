@@ -604,7 +604,7 @@ export function CourseLearningPage() {
 
         <aside
           aria-label="فهرس محتوى الدورة"
-          className={`fixed bottom-0 right-0 top-16 z-30 w-[88vw] max-w-[340px] shrink-0 overflow-y-auto border-l transition-transform duration-300 lg:static lg:h-[calc(100vh-4rem)] lg:w-80 lg:max-w-none lg:translate-x-0 ${
+          className={`fixed bottom-0 right-0 top-16 z-30 w-[88vw] max-w-[340px] shrink-0 overflow-y-auto border-l transition-transform duration-300 lg:sticky lg:top-0 lg:h-[calc(100vh-4rem)] lg:w-80 lg:max-w-none lg:translate-x-0 ${
             isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
           } ${
             isDarkMode ? 'border-slate-800 bg-[#111827]' : 'border-slate-200 bg-white'
@@ -791,7 +791,7 @@ export function CourseLearningPage() {
                 >
                   <div className={`relative w-full ${
                     activeDetail.type === 'video' && activeDetail.videoUrl
-                      ? 'aspect-video bg-black'
+                      ? 'w-full max-w-[min(100%,max(320px,calc((100dvh-13rem)*16/9)))] mx-auto aspect-video bg-black'
                       : isDarkMode
                       ? 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-900'
                       : 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-100'

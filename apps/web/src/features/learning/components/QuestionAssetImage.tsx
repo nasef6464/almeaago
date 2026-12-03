@@ -104,7 +104,7 @@ export function QuestionAssetImage({
           onZoom(current.url);
         }
       } : undefined}
-      className={`${className || 'mx-auto max-h-[340px] max-w-full rounded-xl object-contain'} ${
+      className={`${className || 'mx-auto max-h-[min(320px,36dvh)] max-w-full rounded-xl object-contain'} ${
         onZoom ? 'cursor-zoom-in hover:opacity-90 transition' : ''
       }`}
       onError={() => setState({ assetId, url: '', loading: false, error: true })}
