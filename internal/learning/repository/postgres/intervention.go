@@ -205,7 +205,7 @@ func (r *Repository) ListStudentInterventions(ctx context.Context, student strin
 	rows, err := r.db.Query(ctx, `
 		SELECT `+interventionColumns+`
 		FROM school_interventions
-		WHERE student_id=::uuid AND status= AND study_plan_id IS NOT NULL
+		WHERE student_id=$1::uuid AND status=$2 AND study_plan_id IS NOT NULL
 		ORDER BY updated_at DESC,id DESC
 		LIMIT $3 OFFSET $4
 	`, student, string(status), limit+1, (page-1)*limit)
