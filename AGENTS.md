@@ -2,6 +2,8 @@
 
 ## Start here — shared execution, not a new plan
 
+- Load `almeaa-system-design` for material architecture/interface changes, `almeaa-test-debug-refactor` for defects/TDD/refactoring, `almeaa-security-threat-model` for new trust boundaries or dependency risks, and `almeaa-agent-context-evaluation` for agent/tool/model evaluations and context orchestration. Use the handbook routing; do not load every skill indiscriminately.
+
 - Consult [Institutional Capability Standard](docs/engineering/INSTITUTIONAL_CAPABILITY_STANDARD.md) for educational and enterprise responsibilities beyond the engineering pillars. Route educational/assessment/psychometrics tasks to `almeaa-institutional-education` and service/cost/incident/governance tasks to `almeaa-institutional-operations` where applicable. This is a capability reference, not a second roadmap or permission to implement new product policy.
 
 - Apply the [Engineering Operating Model](docs/engineering/ENGINEERING_OPERATING_MODEL.md): the owner supplies educational/product intent; the lead agent owns engineering analysis, implementation, verification and handoff. Make safe reversible technical decisions independently; escalate material business ambiguity, irreversible operations, new cost or external access. Resume existing plan on «أكمل». Use [local activation](docs/engineering/AGENT_LOCAL_ACTIVATION.md) for toolchain verification; never claim installation from documentation.
