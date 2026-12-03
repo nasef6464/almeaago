@@ -26,7 +26,12 @@ Read AGENTS.md, active plan03 and current checkpoint; inspect exact HEAD, open P
 | B/G schools and parents | school-director-validator + rbac-audit | assignment, membership, contract and entitlement distinct; linked children only |
 | E/F Arabic content | arabic-normalizer + content-taxonomy-guard | original text, math, question identity, media/version and review |
 | H delivery | pr-controller + release-orchestrator + ci-health-monitor | exact-head CI, real parity, reproducible checkpoint |
-| H toolchain/context | engineering-method + external tool review | targeted context, pinned sources, evaluation and safe adoption |
+| H toolchain/context | agent-context-evaluation + engineering-method | targeted context, pinned sources, evaluation and safe adoption |
+| G material system design | system-design | boundaries, alternatives, ADR, failure modes and rollback |
+| G/H TDD, defects, safe refactor | test-debug-refactor | RED/GREEN, hypotheses, characterized behavior |
+| B new trust boundaries and dependencies | security-threat-model | threat inventory, controls and negative tests |
+| E institutional education | institutional-education | educational validity and assessment evidence |
+| C/H institutional operations | institutional-operations | service objectives, incident recovery and cost evidence |
 
 ## Platform-specific invariants
 - Question identity is stable; references and versions, not duplicated questions/media. No answer keys or private explanations in active assessment responses. Server owns scoring; idempotent submit; immutable result history. Mastery uses scoped evidence, not AI-generated scores; preserve approved learning policies, OR constraints and test assembly rules.
@@ -47,7 +52,7 @@ Existing A–H reference has useful goals but dated percentages and examples are
 - All: least privilege, no hidden external installs, no private context to external MCP, no automatic production access. If tools unavailable report BLOCKED and use official docs/manual checks when possible.
 
 ## Evaluation and adoption
-Test each new or changed skill with one positive trigger, one non-trigger, one failure/unsafe scenario, and a real representative task. Compare baseline and candidate on correctness, regression detection, evidence quality, context/time/cost where measurable. Capture tool/version, repo SHA and results; no synthetic PASS. Review external packages per AGENT_ENGINEERING_TOOL_REVIEW_2026-12-03.md. Skills are instructions, not enforcement: implement deterministic checks in existing CI only via approved tested PR. No new mandatory CI workflow in this docs-only change.
+Test each new or changed skill with one positive trigger, one non-trigger, one failure/unsafe scenario, and a real representative task. Compare baseline and candidate on correctness, regression detection, evidence quality, context/time/cost where measurable. Capture tool/version, repo SHA and results; no synthetic PASS. Review external packages per AGENT_ENGINEERING_TOOL_REVIEW_2026-12-03.md. Skills are instructions, not enforcement: implement deterministic checks in existing CI only via approved tested PR. The existing Frontend CI runs the engineering toolchain fixture tests and doctor; this proves structural validity, not model skill effectiveness.
 
 ## References (reviewed 2026-12-03)
 - https://github.com/addyosmani/agent-skills — lifecycle engineering patterns; no wholesale import.
