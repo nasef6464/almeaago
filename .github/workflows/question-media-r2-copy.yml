@@ -1,0 +1,46 @@
+name: Question media R2 copy
+on:
+  push:
+    branches: [maintenance/question-media-r2-copy]
+    paths: ['.github/workflows/question-media-r2-copy.yml']
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Number of images; 0 copies all'
+        default: '5'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: question-media-r2-copy
+  cancel-in-progress: false
+jobs:
+  copy:
+    if: github.ref == 'refs/heads/maintenance/question-media-r2-copy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      R2_BUCKET: ${{ secrets.MEDIA_MIGRATION_R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.MEDIA_MIGRATION_R2_ENDPOINT }}
+      R2_PUBLIC_BASE: ${{ secrets.MEDIA_MIGRATION_R2_PUBLIC_BASE }}
+      R2_ACCESS_KEY_ID: ${{ secrets.MEDIA_MIGRATION_R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_MIGRATION_R2_SECRET_ACCESS_KEY }}
+      MEDIA_DATABASE_URL: ${{ secrets.MEDIA_MIGRATION_DATABASE_URL }}
+      COPY_LIMIT: ${{ inputs.limit || '5' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check configuration
+        run: |
+          python -c 'import os; missing=[k for k in ("R2_BUCKET","R2_ENDPOINT","R2_PUBLIC_BASE","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY","MEDIA_DATABASE_URL") if not os.getenv(k)]; print("Missing settings:", ", ".join(missing)); raise SystemExit(bool(missing))'
+      - run: pip install 'boto3>=1.40,<2' 'psycopg[binary]>=3.2,<4' 'requests>=2.32,<3' 'Pillow>=11,<13'
+      - run: python scripts/question_media_r2_copy.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: question-media-copy-report
+          path: question-media-copy-report.json
+          if-no-files-found: ignore
+          retention-days: 7
