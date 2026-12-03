@@ -4,6 +4,9 @@
 ## Entry and authority
 Read AGENTS.md, active plan03 and current checkpoint; inspect exact HEAD, open PRs, ownership and Legacy source. Read this routing table and only relevant pillar/skill sections. One implementation writer per owned scope; independent review proportional to risk. No production or unauthorized merge. Existing skills remain canonical under .agents/skills. New skills below are native project instructions, not imported executable packages.
 
+## Selective routing and context budget
+Use `node scripts/engineering/skill-router.mjs <task> [additional-route ...]` to select at most three primary skills per route; `--list` shows route names and `--check` verifies that every tracked canonical skill is reachable. Followup paths are deferred, not mandatory preload. The router does not inspect natural-language intent automatically: the agent selects the route based on the approved task and adds affected domains as evidence warrants. Read current checkpoint sections and affected code, not the entire repository. Revalidate stale context against HEAD and live PRs; mandatory risk checks remain binding. For content see CONTENT_PRODUCTION_STANDARD.md.
+
 ## Mandatory engineering method
 1. Define actor, problem, scope/non-goals, observable acceptance, invariants and failure cases. Identify owner domain and all consumers; inspect existing code before proposing changes.
 2. Choose smallest safe vertical slice; for material design choices compare alternatives, record tradeoffs/ADR and migration/rollback. Reproduce bugs before changing code, distinguish test/environment/product failure.
