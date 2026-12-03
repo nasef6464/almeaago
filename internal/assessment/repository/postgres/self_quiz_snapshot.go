@@ -114,8 +114,8 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		qIDs[i] = q.ID
 	}
 
+	bank := ""
 	if in.CollectionID != "" {
-		var bank string
 		err = tx.QueryRow(ctx, `SELECT id::text FROM question_collections
       WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid
       AND CASE $4 WHEN 'skills' THEN show_skills ELSE show_practice END FOR SHARE`,
@@ -125,15 +125,6 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		}
 		if err != nil {
 			return "", err
-		}
-		var matched int
-		err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT question_id FROM question_collection_members
-      WHERE collection_id=$1::uuid AND question_id::text=ANY($2::text[]) FOR SHARE) members`, bank, qIDs).Scan(&matched)
-		if err != nil {
-			return "", err
-		}
-		if matched != len(qIDs) {
-			return "", assessment.ErrNoSelfQuizQuestions
 		}
 	}
 	type questionRow struct {
@@ -147,7 +138,7 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		sectionID           string
 	}
 	questionMap := make(map[string]questionRow, len(verified))
-	qRows, err := tx.Query(ctx, `SELECT q.id::text,q.current_version,q.path_id::text,q.subject_id::text,v.question_type,COALESCE(v.difficulty,''),v.correct_option_index,EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=v.question_id AND o.version=v.version AND o.option_index=v.correct_option_index),COALESCE(q.section_id::text,'') FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.id=ANY($1::uuid[]) AND q.workflow_status='approved' AND q.owner_type='platform' FOR SHARE OF q,v`, qIDs)
+	qRows, err := tx.Query(ctx, `SELECT q.id::text,q.current_version,q.path_id::text,q.subject_id::text,v.question_type,COALESCE(v.difficulty,''),v.correct_option_index,EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=v.question_id AND o.version=v.version AND o.option_index=v.correct_option_index),COALESCE(q.section_id::text,'') FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.id=ANY($1::uuid[]) AND q.workflow_status='approved' AND q.owner_type='platform' ORDER BY q.id FOR SHARE OF q,v`, qIDs)
 	if err != nil {
 		return "", err
 	}
@@ -165,6 +156,17 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		return "", err
 	}
 	qRows.Close()
+	if bank != "" {
+		var matched int
+		err = tx.QueryRow(ctx, `SELECT count(*) FROM effective_question_collection_members
+      WHERE collection_id=$1::uuid AND question_id=ANY($2::uuid[])`, bank, qIDs).Scan(&matched)
+		if err != nil {
+			return "", err
+		}
+		if matched != len(qIDs) {
+			return "", assessment.ErrNoSelfQuizQuestions
+		}
+	}
 
 	type skillLink struct {
 		skillID      string

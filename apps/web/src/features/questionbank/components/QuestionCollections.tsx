@@ -9,6 +9,7 @@ const colors: Record<QuestionCollection['color'], string> = {
 const visibility = {
   showPractice: 'التدريبات', showSkills: 'المهارات', showExams: 'الاختبارات', showMocks: 'المحاكيات',
 } as const;
+const emptyRule = { source: '', year: null };
 const empty = (pathId: string, subjectId: string): QuestionCollection => ({
   id: '', pathId, subjectId, name: '', color: 'blue',
   showPractice: false, showSkills: false, showExams: false, showMocks: false,
@@ -36,12 +37,14 @@ export function CollectionsManager({ pathId, subjectId, collections, getCsrf, on
   const [form, setForm] = useState(() => empty(pathId, subjectId));
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const rule = form.rule ?? emptyRule;
+  const invalidYear = rule.year !== null && (!Number.isInteger(rule.year) || rule.year < 1900 || rule.year > 2200);
   if (!pathId || !subjectId) return <p className="text-sm">اختر المسار والمادة من فلاتر مركز الأسئلة أولًا.</p>;
   async function save() {
-    if (busy || !form.name.trim()) return;
+    if (busy || !form.name.trim() || invalidYear) return;
     setBusy(true); setStatus('');
     try {
-      const { item } = await questionBankClient.saveCollection(form, await getCsrf());
+      const { item } = await questionBankClient.saveCollection({ ...form, rule }, await getCsrf());
       setForm(item);
       setStatus('تم حفظ البنك وإعدادات ظهوره.');
       onSaved();
@@ -65,6 +68,17 @@ export function CollectionsManager({ pathId, subjectId, collections, getCsrf, on
         {Object.entries(colors).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
     </div>
+    <fieldset className="space-y-2 rounded-xl border p-3" disabled={busy}>
+      <legend>إضافة الأسئلة تلقائيًا</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label>مصدر السؤال المطابق<input className={inputStyle} maxLength={160} value={rule.source}
+          onChange={e => setForm({ ...form, rule: { ...rule, source: e.target.value } })} /></label>
+        <label>سنة المصدر المطابقة<input className={inputStyle} type="number" min={1900} max={2200} step={1}
+          value={rule.year ?? ''} onChange={e => setForm({ ...form, rule: { ...rule, year: e.target.value ? Number(e.target.value) : null } })} /></label>
+      </div>
+      <p className="text-xs text-slate-600">لو ملأت الحقلين، لازم السؤال يطابق المصدر والسنة معًا. لو تركتهما فارغين، يبقى البنك يدويًا فقط. للإضافة أو الاستبعاد يدويًا، حدِّد الأسئلة من قائمة المركز.</p>
+      {invalidYear && <p role="alert" className="text-xs text-red-700">أدخل سنة صحيحة من 1900 إلى 2200.</p>}
+    </fieldset>
     <fieldset className="flex flex-wrap gap-4 rounded-xl border p-3">
       <legend>أماكن العرض</legend>
       {Object.entries(visibility).map(([key, label]) => {
@@ -74,7 +88,7 @@ export function CollectionsManager({ pathId, subjectId, collections, getCsrf, on
       })}
     </fieldset>
     <p className="text-xs text-slate-600">تُحفظ إعدادات الظهور، دون نشر أي سؤال أو اختبار تلقائيًا.</p>
-    <button type="button" className={buttonStyle} disabled={busy || !form.name.trim()} onClick={() => void save()}>حفظ البنك</button>
+    <button type="button" className={buttonStyle} disabled={busy || !form.name.trim() || invalidYear} onClick={() => void save()}>حفظ البنك</button>
     <p role="status" className="text-sm">{status}</p>
   </div>;
 }
@@ -84,6 +98,7 @@ export function QuestionCollectionChecks({ collections, ids, onChange, disabled 
 }) {
   return <fieldset disabled={disabled} className="rounded-xl border p-3">
     <legend className="px-1 text-sm font-bold">بنوك السؤال</legend>
+    {collections.some(c => c.rule) && <p className="mb-2 text-xs text-slate-600">هذه خانات الربط اليدوي فقط. العضوية التلقائية تظهر عند فلترة قائمة الأسئلة بالبنك.</p>}
     {collections.length === 0 ? <p className="text-xs text-slate-600">لا توجد بنوك متاحة في هذا النطاق.</p> :
       <div className="flex flex-wrap gap-4">{collections.map(c => <label className="flex items-center gap-2 text-sm" key={c.id}>
         <input type="checkbox" checked={ids.includes(c.id)} onChange={e =>

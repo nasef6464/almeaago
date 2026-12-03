@@ -115,6 +115,7 @@ export interface QuestionVersionWrite{
 }
 export interface CollectionLabel { id:string; name:string; color:string; subjectId:string }
 export interface QuestionCollection {
+  rule?: { source: string; year: number | null };
   id: string;
   pathId: string;
   subjectId: string;

@@ -35,6 +35,15 @@ func (s *Service) SaveCollection(ctx context.Context, actor identity.User, c que
 		return question.Collection{}, ErrForbidden
 	}
 	c.Name = strings.TrimSpace(c.Name)
+	if c.Rule != nil {
+		rule := *c.Rule
+		rule.Source = strings.TrimSpace(rule.Source)
+		if utf8.RuneCountInString(rule.Source) > 160 || (rule.Year != nil && (*rule.Year < 1900 || *rule.Year > 2200)) {
+			return question.Collection{}, ErrInvalidInput
+		}
+		c.Rule = &rule
+	}
+
 	if !sectionUUID.MatchString(c.PathID) || !sectionUUID.MatchString(c.SubjectID) || (c.ID != "" && !sectionUUID.MatchString(c.ID)) || c.Name == "" || utf8.RuneCountInString(c.Name) > 80 {
 		return question.Collection{}, ErrInvalidInput
 	}

@@ -429,3 +429,32 @@ test('admin adds selected questions to an existing bank without deleting or repl
   await expect(page.getByText('تم تعديل عضوية 1 سؤال في البنك.')).toBeVisible();
   expect(payload).toEqual({questionIds:['question-1'],operation:'add'});
 });
+
+test('admin can save and reopen a source and year rule for an existing bank', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  let bank:Record<string,unknown>={id:'bank-blue',pathId:'path-1',subjectId:'subject-1',name:'البنك الأزرق',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false};
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[bank]}));
+  await page.route('**/api/v1/questions/collections/bank-blue',r=>{
+    expect(r.request().headers()['x-csrf-token']).toBe('csrf-question-bank');
+    bank=r.request().postDataJSON();
+    expect(bank.rule).toEqual({source:'تجميع القدرات',year:2020});
+    return json(r,{item:bank});
+  });
+  async function openBank() {
+    await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+    await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+    await page.getByRole('button',{name:'إدارة البنوك',exact:true}).click();
+    await page.getByLabel('إدارة بنوك المادة').selectOption('bank-blue');
+  }
+  await page.goto('/admin-dashboard/questions');
+  await openBank();
+  await page.getByLabel('مصدر السؤال المطابق').fill('تجميع القدرات');
+  await page.getByLabel('سنة المصدر المطابقة').fill('2020');
+  await page.getByRole('button',{name:'حفظ البنك',exact:true}).click();
+  await expect(page.getByText('تم حفظ البنك وإعدادات ظهوره.')).toBeVisible();
+  await page.reload();
+  await openBank();
+  await expect(page.getByLabel('مصدر السؤال المطابق')).toHaveValue('تجميع القدرات');
+  await expect(page.getByLabel('سنة المصدر المطابقة')).toHaveValue('2020');
+});

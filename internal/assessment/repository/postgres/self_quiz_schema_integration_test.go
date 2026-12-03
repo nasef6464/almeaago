@@ -155,7 +155,7 @@ COMMIT;`)
 	if _, err = db.Exec(ctx, `UPDATE questions SET path_id='00000000-0000-0000-0000-000000000102',subject_id='00000000-0000-0000-0000-000000000103' WHERE id='00000000-0000-0000-0000-000000000105'`); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks"} {
+	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections"} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".up.sql")
 		if e != nil {
 			t.Fatal(e)
@@ -305,10 +305,24 @@ SELECT id,$3::uuid,path_id,subject_id FROM question_collections WHERE id IN ($1:
 `, skillBank, trainingBank, chosen[0].ID); err != nil {
 		t.Fatal(err)
 	}
+	// Substitute automatic selection for the skill bank's manual membership.
+	if _, err = db.Exec(ctx, `UPDATE question_versions SET source_year=2020 WHERE question_id=$1::uuid AND version=1`, chosen[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE question_collections SET rule_year=2020 WHERE id=$1::uuid`, skillBank); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `DELETE FROM question_collection_members WHERE collection_id=$1::uuid`, skillBank); err != nil {
+		t.Fatal(err)
+	}
 	scoped := input
 	scoped.CollectionID, scoped.CollectionSurface = skillBank, "skills"
 	scoped.SkillIDs = []string{"00000000-0000-0000-0000-000000000010"}
 	scoped.StartKey = "skill-bank-labels"
+	candidates, err := snapshotRepo.ListSelfQuizCandidates(ctx, scoped)
+	if err != nil || len(candidates) != 1 || candidates[0].ID != chosen[0].ID {
+		t.Fatalf("smart practice candidates: %+v %v", candidates, err)
+	}
 	bankedID, err := snapshotRepo.CreateSelfQuizSnapshot(ctx, learnerAttempt.StudentID, scoped, chosen)
 	if err != nil {
 		t.Fatal(err)
@@ -334,12 +348,26 @@ SELECT id,$3::uuid,path_id,subject_id FROM question_collections WHERE id IN ($1:
 		strings.Contains(res.Body.String(), skillBank) {
 		t.Fatalf("other student saw bank metadata %d: %s", res.Code, res.Body)
 	}
+	if _, err = db.Exec(ctx, `INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id,is_excluded)
+    VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,true)`, skillBank, chosen[0].ID, input.PathID, input.SubjectID); err != nil {
+		t.Fatal(err)
+	}
+	scoped.StartKey = "stale-rule-selection"
+	if _, err = snapshotRepo.CreateSelfQuizSnapshot(ctx, learnerAttempt.StudentID, scoped, chosen); !errors.Is(err, assessment.ErrNoSelfQuizQuestions) {
+		t.Fatalf("snapshot accepted a stale candidate excluded by staff: %v", err)
+	}
+	if _, err = db.Exec(ctx, `DELETE FROM question_collection_members WHERE collection_id=$1::uuid`, skillBank); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.Exec(ctx, `UPDATE question_collections SET name='المهارات الأوسع',show_skills=false WHERE id=$1::uuid`, skillBank); err != nil {
 		t.Fatal(err)
 	}
 	banked, err = snapshotRepo.GetAttempt(ctx, bankedID)
 	if err != nil || len(banked.Questions) != 1 || len(banked.Questions[0].Banks) != 0 {
 		t.Fatalf("bank hidden after start must not remove the saved question: %+v %v", banked.Questions, err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE question_collections SET rule_year=NULL WHERE id=$1::uuid`, skillBank); err != nil {
+		t.Fatal(err)
 	}
 	// Keep legacy downgrade assertions below isolated from this additional attempt.
 	badgeTx, err := db.Begin(ctx)
@@ -889,7 +917,7 @@ INSERT INTO assessment_answers(attempt_id,assessment_id,assessment_version,quest
 	if _, err = db.Exec(ctx, string(timingDown)); err != nil {
 		t.Fatalf("timing downgrade after restore: %v", err)
 	}
-	for _, file := range []string{"000077_attempt_question_banks", "000075_question_collections"} {
+	for _, file := range []string{"000078_smart_question_collections", "000077_attempt_question_banks", "000075_question_collections"} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".down.sql")
 		if e != nil {
 			t.Fatal(e)

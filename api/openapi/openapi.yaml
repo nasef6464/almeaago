@@ -154,7 +154,11 @@ paths:
       - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: updateQuestionCollection
-      description: Update name, color and visibility settings without changing scope or membership.
+      description: >
+        Update name, color, visibility and the optional rule in the same scope.
+        A rule matches source (case-insensitive exact match) and/or year, requiring
+        both when supplied. Omit rule to preserve it; send source empty and year
+        null to disable it. Existing manual links and exclusions remain.
       responses:
         "200": { description: Collection updated }
         "403": { description: Administrator or CSRF required }
@@ -164,7 +168,10 @@ paths:
       - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: updateSelectedQuestionCollectionMembership
-      description: Add or remove up to 100 explicitly selected questions. Administrator and CSRF required. Out-of-scope selection is rejected atomically.
+      description: >
+        Add or remove up to 100 explicitly selected questions. Removing from a
+        bank with a rule stores an exclusion; adding overrides an exclusion.
+        Administrator and CSRF required. Cross-scope selection fails atomically.
       responses:
         "200": { description: Count of changed memberships }
         "403": { description: Administrator and CSRF required }
@@ -175,11 +182,11 @@ paths:
     get:
       operationId: listQuestionCollectionMemberships
       responses:
-        "200": { description: Collection IDs for the question }
+        "200": { description: Manually included collection IDs for the question }
         "403": { description: Administrator required }
     put:
       operationId: replaceQuestionCollectionMemberships
-      description: Atomically replace the collectionIds array; memberships outside the question scope are rejected.
+      description: Replace manual include links without erasing other exclusions. IDs outside the question scope are rejected.
       responses:
         "200": { description: Memberships replaced }
         "403": { description: Administrator or CSRF required }
