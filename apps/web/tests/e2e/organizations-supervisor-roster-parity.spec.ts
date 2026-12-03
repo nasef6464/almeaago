@@ -334,11 +334,92 @@ test('supervisor live sessions renders honest error alert on 403 or failure with
  await expect(page.getByRole('alert')).not.toBeVisible();
 });
 
-test('supervisor skills map renders honest empty state when no skills data', async ({ page }) => {
+test('supervisor skills map reads exact school evidence and clears denied or changed scope', async ({ page }) => {
+ test.setTimeout(60_000);
  await mockRoster(page);
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core', route => json(route, {
+   paths: [
+     { id: 'path-1', code: 'QDR', name: 'القدرات' },
+     { id: 'path-2', code: 'SCI', name: 'التحصيلي' },
+   ],
+   subjects: [
+     { id: 'subject-1', pathId: 'path-1', name: 'الكمي' },
+     { id: 'subject-2', pathId: 'path-2', name: 'الفيزياء' },
+   ],
+ }));
+ await page.route('**/api/v1/schools/*/classes?*', route => {
+   const own = route.request().url().includes('/school-1/');
+   const classes = own
+     ? [
+         { id: 'class-a', schoolId: 'school-1', name: 'الفصل أ', status: 'active' },
+         { id: 'class-revoked', schoolId: 'school-1', name: 'الفصل المسحوب', status: 'active' },
+         { id: 'class-b', schoolId: 'school-2', name: 'فصل مدرسة أخرى', status: 'active' },
+       ]
+     : [{ id: 'class-b', schoolId: 'school-2', name: 'الفصل ب', status: 'active' }];
+   return json(route, { classes, pagination: { page: 1, limit: 100, total: classes.length, totalPages: 1 } });
+ });
+
+ const requests: Array<Record<string, string>> = [];
+ await page.route('**/api/v1/learning/evidence?*', route => {
+   const params = Object.fromEntries(new URL(route.request().url()).searchParams);
+   requests.push(params);
+   if (params.classId === 'class-revoked') return json(route, { message: 'Forbidden' }, 403);
+   const students = params.schoolId === 'school-1' ? [{
+     id: 'student-one', name: 'طالب بأدلة المدرسة الأولى', status: 'insufficient', skillCount: 1,
+     skills: [{ id: 'skill-1', name: 'مهارة الكسور', accuracy: 0, questions: 1, correct: 0, tests: 1, status: 'insufficient' }],
+   }] : [];
+   return json(route, {
+     source: 'school_assessment', subjectId: params.subjectId, days: 90, total: students.length,
+     filteredTotal: students.length, page: 1, limit: 20,
+     summary: { unmeasured: 0, insufficient: students.length, support: 0, developing: 0, ready: 0 },
+     policy: { minimumAnswers: 5, supportBelow: 60, readyFrom: 80 }, coverage: 'complete', students,
+   });
+ });
+
  await page.goto('/supervisor-dashboard?tab=skills');
  await expect(page.getByRole('heading', { name: 'خريطة المهارات وتحليل الفجوات' })).toBeVisible();
- await expect(page.getByText('لا توجد بيانات مهارات كافية بعد.')).toBeVisible();
+ const panel = page.getByRole('region', { name: 'أدلة اختبارات المدرسة' });
+ await expect(panel).toBeVisible();
+ await panel.getByLabel('المسار', { exact: true }).selectOption('path-1');
+ await expect(panel.getByRole('option', { name: 'الفيزياء' })).toHaveCount(0);
+ await panel.getByLabel('المادة', { exact: true }).selectOption('subject-1');
+ await expect(panel.getByText('اختر المسار والمادة والفصل لعرض أدلة المهارات.')).toBeVisible();
+ await expect(panel.getByRole('option', { name: 'فصل مدرسة أخرى' })).toHaveCount(0);
+ expect(requests).toHaveLength(0);
+ await panel.getByLabel('الفصل', { exact: true }).selectOption('class-a');
+
+ await expect(panel.getByRole('heading', { name: 'طالب بأدلة المدرسة الأولى' })).toBeVisible();
+ await expect(panel.getByText('مهارة الكسور')).toBeVisible();
+ await expect(panel.getByText('0%', { exact: true })).toBeVisible();
+ expect(requests).toEqual([{
+   source: 'school_assessment', schoolId: 'school-1', pathId: 'path-1',
+   subjectId: 'subject-1', classId: 'class-a', page: '1', limit: '20',
+ }]);
+
+ for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+   await page.setViewportSize({ width, height });
+   await expect(panel.getByLabel('الفصل', { exact: true })).toBeVisible();
+   expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1
+     && getComputedStyle(node).direction === 'rtl')).toBe(true);
+   await test.info().attach('supervisor-school-evidence-' + width, {
+     body: await panel.screenshot(), contentType: 'image/png',
+   });
+ }
+
+ await panel.getByLabel('الفصل', { exact: true }).selectOption('class-revoked');
+ await expect(panel.getByRole('alert')).toContainText('تعذر تحميل أدلة المهارات.');
+ await expect(panel.getByRole('heading', { name: 'طالب بأدلة المدرسة الأولى' })).toHaveCount(0);
+ expect(requests.at(-1)).toMatchObject({ schoolId: 'school-1', classId: 'class-revoked' });
+
+ await page.getByLabel('المدرسة', { exact: true }).selectOption('school-2');
+ await expect(panel.getByLabel('المسار', { exact: true })).toHaveValue('');
+ await expect(panel.getByRole('heading', { name: 'طالب بأدلة المدرسة الأولى' })).toHaveCount(0);
+ expect(requests).toHaveLength(2);
+ await panel.getByLabel('المسار', { exact: true }).selectOption('path-1');
+ await panel.getByLabel('المادة', { exact: true }).selectOption('subject-1');
+ await panel.getByLabel('الفصل', { exact: true }).selectOption('class-b');
+ await expect(panel.getByText('لا يوجد طلاب مطابقون للفلاتر.')).toBeVisible();
+ expect(requests.at(-1)).toMatchObject({ source: 'school_assessment', schoolId: 'school-2', classId: 'class-b', subjectId: 'subject-1' });
 });
 
 test('supervisor all 7 tabs display truthful data, functional panels, and respect school isolation', async ({ page }) => {

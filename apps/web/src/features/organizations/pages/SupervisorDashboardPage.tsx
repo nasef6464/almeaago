@@ -7,7 +7,7 @@ import { reportingClient } from '../../reporting/api/reporting-client';
 import type { ReportingOverview } from '../../reporting/api/reporting-types';
 import { OrganizationsApiError, organizationsClient, type RosterMember, type SchoolClass, type SchoolContext } from '../api/organizations-client';
 import { ClassReportPanel } from '../components/ClassReportPanel';
-import { ClassSkillsMapPanel } from '../components/ClassSkillsMapPanel';
+import { SchoolSkillsEvidencePanel } from '../components/SchoolSkillsEvidencePanel';
 import { LiveSessionsManager } from '../components/LiveSessionsManager';
 import { StudentIntelligenceProfile } from '../components/StudentIntelligenceProfile';
 import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
@@ -179,7 +179,7 @@ export function SupervisorDashboardPage() {
   }, [scopeBusy, scopeError, currentSchool?.schoolId, schoolId, authorized, tab, search, page, rosterReload]);
 
   useEffect(() => {
-    if (!currentSchool || !user?.id || !['students', 'tests', 'skills', 'reports'].includes(tab)) {
+    if (!currentSchool || !user?.id || !['students', 'tests', 'reports'].includes(tab)) {
       return;
     }
     const owner = user.id;
@@ -228,7 +228,7 @@ export function SupervisorDashboardPage() {
   }
 
   useEffect(() => {
-    if (!schoolId || !authorized || !['overview', 'skills', 'reports'].includes(tab)) {
+    if (!schoolId || !authorized || !['overview', 'reports'].includes(tab)) {
       return;
     }
     const controller = new AbortController();
@@ -315,31 +315,6 @@ export function SupervisorDashboardPage() {
       setAlertSending(false);
     }
   };
-
-  const mappedStudentsForSkills = useMemo(() => {
-    const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
-    const hasSkills = Boolean(overviewReport?.weakestSkills && overviewReport.weakestSkills.length > 0);
-    return visibleRoster.map((m) => {
-      const cls = classes.find((c) => m.classIds?.includes(c.id));
-      return {
-        id: m.userId,
-        name: m.name,
-        className: cls?.name || 'الفصل العام',
-        average: avg,
-        status: avg >= 60 ? 'active' : 'needs_support',
-        resultsList: hasSkills
-          ? [
-              {
-                skillsAnalysis: (overviewReport?.weakestSkills || []).map((sk) => ({
-                  skill: sk.skillName,
-                  mastery: sk.mastery,
-                })),
-              },
-            ]
-          : [],
-      };
-    });
-  }, [visibleRoster, classes, overviewReport]);
 
   const mappedStudentsForReports = useMemo(() => {
     const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
@@ -906,7 +881,7 @@ export function SupervisorDashboardPage() {
             ) : null}
 
             {/* ===== SKILLS TAB ===== */}
-            {tab === 'skills' ? (
+            {tab === 'skills' && user && currentSchool ? (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
                   <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
@@ -914,14 +889,10 @@ export function SupervisorDashboardPage() {
                     خريطة المهارات وتحليل الفجوات
                   </h2>
                   <p className="mt-1 text-xs text-gray-500">
-                    متابعة تمكن الطلاب من مهارات القدرات والتحصيلي ومؤشرات الدعم المطلوب
+                    دقة إجابات الطلاب في المهارات المقاسة من اختبارات المدرسة
                   </p>
                 </div>
-                <ClassSkillsMapPanel
-                  students={mappedStudentsForSkills}
-                  groupSnapshots={groupSnapshots}
-                  onSelectStudent={(id) => setSelectedStudentId(id)}
-                />
+                <SchoolSkillsEvidencePanel key={user.id + ':' + currentSchool.schoolId} school={currentSchool} />
               </div>
             ) : null}
 

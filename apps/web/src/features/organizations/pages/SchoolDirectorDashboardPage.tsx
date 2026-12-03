@@ -33,7 +33,7 @@ import { DirectorSmartClassrooms } from '../components/DirectorSmartClassrooms';
 import { DirectorAssessmentCreator } from '../components/DirectorAssessmentCreator';
 import { DirectorAssessmentReportPanel } from '../components/DirectorAssessmentReportPanel';
 import { DirectorTeacherAssignments } from '../components/DirectorTeacherAssignments';
-import { DirectorSkillsRadar } from '../components/DirectorSkillsRadar';
+import { SchoolSkillsEvidencePanel } from '../components/SchoolSkillsEvidencePanel';
 import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
 import { SchoolDirectorBreadcrumb, SchoolDirectorSectionNav, directorNavItems, type DirectorSectionID } from '../components/SchoolDirectorSectionNav';
 import { SchoolImportPanel, type ImportSummary, type ImportCredentialItem } from '../components/SchoolImportPanel';
@@ -825,7 +825,7 @@ export function SchoolDirectorDashboardPage(){
     /> : null}
 
     {/* SECTION: SCHOOL SKILLS RADAR */}
-    {section==='school-skills'?<DirectorSkillsRadar key={selectedSchool.schoolId} school={selectedSchool}/>:null}
+    {section==='school-skills'?<SchoolSkillsEvidencePanel key={selectedSchool.schoolId} school={selectedSchool}/>:null}
 
     {/* SECTION: INTERVENTIONS */}
     {section==='interventions'?<section aria-label="مركز التدخلات العلاجية" className="mt-6 space-y-6">

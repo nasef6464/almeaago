@@ -29,8 +29,9 @@ function SkillResult({ skill }: { skill: LearningEvidenceSkill }) {
   </li>;
 }
 
-export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
+export function SchoolSkillsEvidencePanel({ school }: { school: SchoolContext }) {
   const { schoolId, allowedPaths } = school;
+  const requireClass = school.role === 'supervisor';
   const [taxonomy, setTaxonomy] = useState<{ paths: TaxonomyPath[]; subjects: TaxonomySubject[] }>();
   const [classes, setClasses] = useState<SchoolClass[]>();
   const [catalogError, setCatalogError] = useState(false);
@@ -51,6 +52,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
   const paths = (taxonomy?.paths ?? []).filter(path =>
     !allowedPaths?.length || allowedPaths.includes(path.id) || allowedPaths.includes(path.code));
   const subjects = (taxonomy?.subjects ?? []).filter(subject => subject.pathId === pathId);
+  const canRead = Boolean(subjectId && (!requireClass || classes?.some(item => item.id === classId)));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,14 +66,16 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
         const result = await organizationsClient.classes(schoolId, controller.signal, next);
         all.push(...result.classes);
       }
-      if (!controller.signal.aborted) setClasses(all.filter(item => item.schoolId === schoolId));
+      if (!controller.signal.aborted) {
+        setClasses(all.filter(item => item.schoolId === schoolId && (!requireClass || item.status === 'active')));
+      }
     }
     loadClasses().catch(() => { if (!controller.signal.aborted) setClassesError(true); });
     return () => controller.abort();
-  }, [schoolId, catalogRetry]);
+  }, [schoolId, requireClass, catalogRetry]);
 
   useEffect(() => {
-    if (!subjectId) return;
+    if (!canRead) return;
     const controller = new AbortController();
     learningEvidenceClient.get({
       source: 'school_assessment', schoolId, pathId, subjectId, classId, status, search, page, limit: pageSize,
@@ -83,18 +87,22 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
       if (!controller.signal.aborted) setRead({ key, report: null });
     });
     return () => controller.abort();
-  }, [key, schoolId, pathId, subjectId, classId, status, search, page]);
+  }, [canRead, key, schoolId, pathId, subjectId, classId, status, search, page]);
 
-  return <section aria-label="رادار مهارات المدرسة" className="mt-6 min-w-0 space-y-4">
-    <header className="rounded-3xl border bg-white p-5 shadow-sm">
+  return <section aria-label={requireClass ? 'أدلة اختبارات المدرسة' : 'رادار مهارات المدرسة'} className="mt-6 min-w-0 space-y-4">
+    {!requireClass ? <header className="rounded-3xl border bg-white p-5 shadow-sm">
       <h2 className="flex items-center gap-2 text-lg font-black"><Activity size={20} className="text-emerald-600" /> رادار مهارات المدرسة</h2>
       <p className="mt-2 text-sm text-slate-600">يعرض دقة الإجابات في المهارات المقاسة من اختبارات المدرسة للمادة المختارة.</p>
-    </header>
+    </header> : null}
     <div className="rounded-3xl border bg-white p-4 sm:p-5">
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="text-sm font-bold">المسار
           <select aria-label="المسار" className={fieldClass} value={pathId} disabled={!taxonomy} onChange={event => {
-            setPathId(event.target.value); setSubjectId(''); setRead(undefined); setPage(1);
+            setPathId(event.target.value);
+            setSubjectId('');
+            if (requireClass) setClassId('');
+            setRead(undefined);
+            setPage(1);
           }}>
             <option value="">اختر المسار</option>
             {paths.map(path => <option key={path.id} value={path.id}>{path.name}</option>)}
@@ -102,7 +110,10 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
         </label>
         <label className="text-sm font-bold">المادة
           <select aria-label="المادة" className={fieldClass} value={subjectId} disabled={!pathId} onChange={event => {
-            setSubjectId(event.target.value); setRead(undefined); setPage(1);
+            setSubjectId(event.target.value);
+            if (requireClass) setClassId('');
+            setRead(undefined);
+            setPage(1);
           }}>
             <option value="">اختر المادة</option>
             {subjects.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
@@ -112,7 +123,7 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
           <select aria-label="الفصل" className={fieldClass} value={classId} disabled={!classes} onChange={event => {
             setClassId(event.target.value); setRead(undefined); setPage(1);
           }}>
-            <option value="">جميع الفصول</option>
+            <option value="">{requireClass ? 'اختر الفصل' : 'جميع الفصول'}</option>
             {classes?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
@@ -145,13 +156,15 @@ export function DirectorSkillsRadar({ school }: { school: SchoolContext }) {
       {taxonomy && !paths.length ? <p className="mt-3 text-sm text-slate-600">لا توجد مسارات متاحة للمدرسة.</p> : null}
       {pathId && !subjects.length ? <p className="mt-3 text-sm text-slate-600">لا توجد مواد متاحة في هذا المسار.</p> : null}
     </div>
-    {!subjectId ? <p className="rounded-2xl border bg-white p-4 text-sm">اختر المسار والمادة لعرض أدلة المهارات.</p> : null}
-    {subjectId && report === undefined ? <p role="status" className="rounded-2xl border bg-white p-4 text-sm">جارٍ تحميل أدلة المهارات…</p> : null}
-    {report === null ? <div role="alert" className="rounded-2xl border border-rose-200 bg-white p-4 text-sm text-rose-800">
+    {!canRead ? <p className="rounded-2xl border bg-white p-4 text-sm">{requireClass
+      ? 'اختر المسار والمادة والفصل لعرض أدلة المهارات.'
+      : 'اختر المسار والمادة لعرض أدلة المهارات.'}</p> : null}
+    {canRead && report === undefined ? <p role="status" className="rounded-2xl border bg-white p-4 text-sm">جارٍ تحميل أدلة المهارات…</p> : null}
+    {canRead && report === null ? <div role="alert" className="rounded-2xl border border-rose-200 bg-white p-4 text-sm text-rose-800">
       <p>تعذر تحميل أدلة المهارات.</p>
       <button type="button" className={`mt-2 ${buttonClass}`} onClick={() => setRetry(current => current + 1)}>إعادة المحاولة</button>
     </div> : null}
-    {report ? <div className="space-y-3">
+    {canRead && report ? <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="text-sm text-slate-700">آخر {report.days} يومًا · {report.filteredTotal} طالب مطابق</p>
         <div aria-label="طريقة عرض النتائج" role="group" className="flex flex-wrap gap-2">
