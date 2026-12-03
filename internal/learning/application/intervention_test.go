@@ -102,3 +102,54 @@ func TestInterventionMeasureNeedsMinimumEvidenceForMeasuredConfidence(t *testing
 		t.Fatalf("unexpected outcome: %#v", out)
 	}
 }
+
+func TestInterventionPreviewUsesExistingScopeAndNeverWrites(t *testing.T) {
+	input := learning.InterventionCreate{
+		SchoolID: "00000000-0000-4000-8000-000000000001", ClassID: "00000000-0000-4000-8000-000000000002",
+		StudentID: "00000000-0000-4000-8000-000000000003", PathID: "00000000-0000-4000-8000-000000000004",
+		SubjectID: "00000000-0000-4000-8000-000000000005", SkillID: "00000000-0000-4000-8000-000000000006",
+	}
+	// No plan/evidence repository or assessment reader is provided. Accessing
+	// one would fail this test even if it did not leave a persistent row.
+	plan := NewStudyPlanService(nil, studyPlanTaxonomyStub{ok: true}, studyPlanContentStub{ok: true}, nil)
+	for _, tc := range []struct {
+		name string
+		role identity.Role
+		org  interventionOrgStub
+		tax  bool
+		want error
+	}{
+		{name: "scoped director", role: identity.RoleSchoolAdmin, org: interventionOrgStub{manage: true, student: true}, tax: true},
+		{name: "scoped supervisor", role: identity.RoleSupervisor, org: interventionOrgStub{manage: true, student: true}, tax: true},
+		{name: "platform admin", role: identity.RoleAdmin, org: interventionOrgStub{student: true}, tax: true},
+		{name: "view only", role: identity.RoleSchoolAdmin, org: interventionOrgStub{view: true, student: true}, tax: true, want: ErrForbidden},
+		{name: "foreign student", role: identity.RoleSupervisor, org: interventionOrgStub{manage: true}, tax: true, want: ErrForbidden},
+		{name: "taxonomy mismatch", role: identity.RoleSchoolAdmin, org: interventionOrgStub{manage: true, student: true}, want: ErrInvalidInput},
+		{name: "teacher", role: identity.RoleTeacher, org: interventionOrgStub{manage: true, student: true}, tax: true, want: ErrForbidden},
+		{name: "student", role: identity.RoleStudent, org: interventionOrgStub{manage: true, student: true}, tax: true, want: ErrForbidden},
+		{name: "parent", role: identity.RoleParent, org: interventionOrgStub{manage: true, student: true}, tax: true, want: ErrForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewInterventionService(nil, tc.org, interventionTaxonomyStub{ok: tc.tax}, plan)
+			out, err := s.Preview(context.Background(), interventionActor(tc.role), input)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err=%v, want %v", err, tc.want)
+			}
+			if tc.want != nil {
+				return
+			}
+			start, startErr := time.Parse(time.DateOnly, out.StartDate)
+			end, endErr := time.Parse(time.DateOnly, out.EndDate)
+			if startErr != nil || endErr != nil || !start.AddDate(0, 0, 13).Equal(end) ||
+				out.DailyMinutes != 30 || out.PreferredStartTime != "17:00" || out.MinimumEvidence != 3 {
+				t.Fatalf("preview does not match existing plan defaults: %+v", out)
+			}
+		})
+	}
+	malformed := input
+	malformed.SkillID = "not-a-uuid"
+	s := NewInterventionService(nil, nil, nil, nil)
+	if _, err := s.Preview(context.Background(), interventionActor(identity.RoleAdmin), malformed); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("malformed identifier must be rejected before repository: %v", err)
+	}
+}

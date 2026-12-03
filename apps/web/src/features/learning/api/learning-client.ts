@@ -569,11 +569,25 @@ export interface InterventionCreateInput{
   remediationThreshold:number|null;
   minimumEvidence:number;
 }
+export interface InterventionPreview {
+  startDate: string;
+  endDate: string;
+  dailyMinutes: number;
+  preferredStartTime: string;
+  minimumEvidence: number;
+}
 export const interventionClient={
   staff(schoolId:string,classId:string,status:InterventionStatus='active',page=1,limit=50,signal?:AbortSignal){
     const p=new URLSearchParams({schoolId,status,page:String(page),limit:String(limit)});
     if(classId)p.set('classId',classId);
     return request<InterventionPage>(`/api/v1/interventions/staff?${p.toString()}`,{signal});
+  },
+  preview(input: InterventionCreateInput, csrfToken: string) {
+    return request<{preview: InterventionPreview}>('/api/v1/interventions/staff/preview', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
+      body: JSON.stringify(input),
+    });
   },
   create(input:InterventionCreateInput,csrfToken:string){
     return request<{intervention:SchoolIntervention}>('/api/v1/interventions/staff',{

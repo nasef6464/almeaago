@@ -295,3 +295,51 @@ test('mobile student sees school intervention linked to generated study plan', a
   await expect(page.getByRole('alert').filter({ hasText: 'تعذر فتح الخطة المطلوبة' })).toBeVisible();
   await expect(page.getByText(plan.name, { exact: true })).toHaveCount(0);
 });
+
+test('school director preview validates the proposed settings and waits for explicit creation', async ({ page }) => {
+  test.setTimeout(90_000);
+  await staffFoundation(page, schoolAdmin);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let previews = 0;
+  let creations = 0;
+  await page.route('**/api/v1/interventions/staff/preview', route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');
+    const input = route.request().postDataJSON();
+    expect(input).toMatchObject({ schoolId: 'school-1', classId: 'class-1', studentId: 'student-1', skillId: 'skill-1' });
+    previews += 1;
+    return json(route, {
+      preview: { startDate: '2026-12-03', endDate: '2026-12-16', dailyMinutes: 30, preferredStartTime: '17:00', minimumEvidence: input.minimumEvidence },
+    });
+  });
+  await page.route('**/api/v1/interventions/staff**', route => {
+    if (new URL(route.request().url()).pathname !== '/api/v1/interventions/staff') return route.fallback();
+    if (route.request().method() === 'GET') return json(route, { items: [], page: 1, limit: 50, hasMore: false });
+    creations += 1;
+    expect(route.request().postDataJSON().minimumEvidence).toBe(4);
+    return json(route, { intervention: { ...baseIntervention, minimumEvidence: 4 } }, 201);
+  });
+
+  await page.goto('/school-director-dashboard/interventions', { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('مادة التدخل').selectOption('subject-1');
+  await page.getByLabel('مهارة التدخل').selectOption('skill-1');
+  await page.getByRole('button', { name: 'معاينة إعدادات الخطة' }).click();
+  const pane = page.getByRole('region', { name: 'إعدادات الخطة المقترحة' });
+  await expect(pane).toContainText('2026-12-03');
+  await expect(pane).toContainText('2026-12-16');
+  await expect(pane).toContainText('17:00');
+  expect(previews).toBe(1);
+  expect(creations).toBe(0);
+
+  await page.getByLabel('أقل عدد أدلة').fill('4');
+  await expect(pane).toHaveCount(0);
+  await page.getByRole('button', { name: 'معاينة إعدادات الخطة' }).click();
+  await expect(pane).toContainText('الحد الأدنى للأدلة');
+  expect(previews).toBe(2);
+  expect(creations).toBe(0);
+
+  await page.getByRole('button', { name: 'إنشاء خطة علاج', exact: true }).click();
+  await expect(page.getByText('تم إنشاء التدخل وخطة علاج الطالب لمدة 14 يومًا.')).toBeVisible();
+  await expect(pane).toHaveCount(0);
+  expect(creations).toBe(1);
+});

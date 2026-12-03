@@ -4,7 +4,7 @@ import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {TaxonomyFull} from '../../content/api/content-types';
 import {organizationsClient,type RosterMember,type SchoolClass,type SchoolContext} from '../../organizations/api/organizations-client';
-import {interventionClient,type InterventionOutcome,type InterventionStatus,type SchoolIntervention} from '../api/learning-client';
+import {interventionClient,type InterventionOutcome,type InterventionPreview,type InterventionStatus,type SchoolIntervention} from '../api/learning-client';
 
 const interventionStatusLabels: Record<InterventionStatus,string> = {
   active: 'قيد المتابعة',
@@ -36,6 +36,10 @@ export function SchoolInterventionsPage(){
   const[outcomes,setOutcomes]=useState<Record<string,InterventionOutcome>>({});
   const[busy,setBusy]=useState(true);
   const[saving,setSaving]=useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [preview, setPreview] = useState<{key: string; settings: InterventionPreview}>();
+  const previewKey = JSON.stringify([user?.id, schoolId, classId, studentId, pathId, subjectId, skillId, followUp, threshold, minimumEvidence]);
+  const currentPreview = preview?.key === previewKey ? preview.settings : undefined;
   const[error,setError]=useState('');
   const[notice,setNotice]=useState('');
   const[reload,setReload]=useState(0);
@@ -97,21 +101,37 @@ export function SchoolInterventionsPage(){
     return()=>c.abort();
   },[classId,isSupervisor,reload,schoolId,status]);
 
-  async function create(){
-    if(!canManage||!schoolId||!classId||!studentId||!pathId||!subjectId||!skillId){setError('أكمل المدرسة والفصل والطالب والمسار والمادة والمهارة.');return}
-    setSaving(true);setError('');setNotice('');
-    try{
-      const csrf=await getCsrfToken();
-      await interventionClient.create({
-        schoolId,classId,studentId,pathId,subjectId,skillId,
-        followUpAt:followUp?localISO(followUp):null,
-        remediationThreshold:threshold===''?null:Number(threshold),
+  async function submitSettings(mode: 'preview' | 'create') {
+    if (!canManage || !schoolId || !classId || !studentId || !pathId || !subjectId || !skillId) {
+      setError('أكمل المدرسة والفصل والطالب والمسار والمادة والمهارة.');
+      return;
+    }
+    const setPending = mode === 'preview' ? setPreviewing : setSaving;
+    setPending(true);
+    setError('');
+    setNotice('');
+    setPreview(undefined);
+    try {
+      const csrf = await getCsrfToken();
+      const input = {
+        schoolId, classId, studentId, pathId, subjectId, skillId,
+        followUpAt: localISO(followUp),
+        remediationThreshold: threshold === '' ? null : Number(threshold),
         minimumEvidence,
-      },csrf);
+      };
+      if (mode === 'preview') {
+        const result = await interventionClient.preview(input, csrf);
+        setPreview({key: previewKey, settings: result.preview});
+        return;
+      }
+      await interventionClient.create(input, csrf);
       setNotice('تم إنشاء التدخل وخطة علاج الطالب لمدة 14 يومًا.');
-      setReload(x=>x+1);
-    }catch(e){setError(e instanceof Error?e.message:'تعذر إنشاء التدخل')}
-    finally{setSaving(false)}
+      setReload(value => value + 1);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : mode === 'preview' ? 'تعذر معاينة إعدادات الخطة' : 'تعذر إنشاء التدخل');
+    } finally {
+      setPending(false);
+    }
   }
 
   async function measure(row:SchoolIntervention){
@@ -161,7 +181,20 @@ export function SchoolInterventionsPage(){
         <label className="space-y-1"><span className="text-xs font-black">أقل عدد أدلة</span><input aria-label="أقل عدد أدلة" type="number" min={1} max={100} value={minimumEvidence} onChange={e=>setMinimumEvidence(Math.max(1,Number(e.target.value)||3))} className="w-full rounded-xl border p-2.5"/></label>
         <label className="space-y-1 sm:col-span-2"><span className="text-xs font-black">موعد المتابعة</span><input aria-label="موعد المتابعة" type="datetime-local" value={followUp} onChange={e=>setFollowUp(e.target.value)} className="w-full rounded-xl border p-2.5"/></label>
       </div>
-      <button type="button" disabled={saving} onClick={()=>void create()} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 font-black text-slate-950 disabled:opacity-40">{saving?<Loader2 size={18} className="animate-spin"/>:<Plus size={18}/>}إنشاء خطة علاج</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={saving || previewing} onClick={() => void submitSettings('preview')} className="rounded-xl border px-5 py-2.5 font-black disabled:opacity-40">
+          {previewing ? 'جارٍ التحقق…' : 'معاينة إعدادات الخطة'}
+        </button>
+        <button type="button" disabled={saving || previewing} onClick={() => void submitSettings('create')} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 font-black text-slate-950 disabled:opacity-40">
+          {saving ? <Loader2 size={18} className="animate-spin"/> : <Plus size={18}/>}
+          إنشاء خطة علاج
+        </button>
+      </div>
+      {currentPreview && <section aria-label="إعدادات الخطة المقترحة" className="rounded-xl border bg-slate-50 p-3 text-sm leading-7">
+        <p>المدة من <bdi>{currentPreview.startDate}</bdi> إلى <bdi>{currentPreview.endDate}</bdi>.</p>
+        <p>{currentPreview.dailyMinutes} دقيقة يوميًا عند <bdi>{currentPreview.preferredStartTime}</bdi>.</p>
+        <p>الحد الأدنى للأدلة {currentPreview.minimumEvidence}.</p>
+      </section>}
     </section>:null}
 
     <section aria-labelledby="intervention-list-heading" className="overflow-hidden rounded-2xl border bg-white">

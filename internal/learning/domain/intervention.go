@@ -33,6 +33,14 @@ type InterventionCreate struct {
 	MinimumEvidence      int        `json:"minimumEvidence"`
 }
 
+type InterventionPreview struct {
+	StartDate          string `json:"startDate"`
+	EndDate            string `json:"endDate"`
+	DailyMinutes       int    `json:"dailyMinutes"`
+	PreferredStartTime string `json:"preferredStartTime"`
+	MinimumEvidence    int    `json:"minimumEvidence"`
+}
+
 type InterventionPatch struct {
 	ExpectedUpdatedAt    time.Time          `json:"expectedUpdatedAt"`
 	Status               InterventionStatus `json:"status"`

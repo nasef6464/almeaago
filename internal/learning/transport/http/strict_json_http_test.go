@@ -37,6 +37,8 @@ func TestStudentLearningHTTPRejectsAmbiguousJSONBeforeMutation(t *testing.T) {
 		{"review answer", NewReview(nil, auth), http.MethodPost, "/cards/card-1/answer", `{"submissionKey":"first"}{"submissionKey":"second"}`},
 		{"goal create", NewMasteryWithGoals(nil, &learningapp.MasteryGoalService{}, auth), http.MethodPost, "/goals", `{"title":"first"}[]`},
 		{"goal update", NewMasteryWithGoals(nil, &learningapp.MasteryGoalService{}, auth), http.MethodPatch, "/goals/goal-1", `{"title":"first"}oops`},
+		{"intervention preview trailing object", NewInterventions(nil, auth), http.MethodPost, "/staff/preview", `{}{}`},
+		{"intervention preview unknown field", NewInterventions(nil, auth), http.MethodPost, "/staff/preview", `{"activate":true}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

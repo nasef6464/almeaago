@@ -24,16 +24,16 @@ func NewGoalCoverageService(reader GoalCoverageReader) *GoalCoverageService {
 	return &GoalCoverageService{reader: reader}
 }
 
-var coverageUUID = regexp.MustCompile("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+var learningScopeUUID = regexp.MustCompile("^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 
 func (s *GoalCoverageService) Read(ctx context.Context, actor identity.User, pathID, goalID, version string) (learning.GoalReadiness, error) {
 	if err := requireStudent(actor); err != nil {
 		return learning.GoalReadiness{}, err
 	}
-	if !coverageUUID.MatchString(pathID) || (goalID == "") != (version == "") {
+	if !learningScopeUUID.MatchString(pathID) || (goalID == "") != (version == "") {
 		return learning.GoalReadiness{}, ErrInvalidInput
 	}
-	if goalID != "" && (!coverageUUID.MatchString(goalID) || strings.TrimSpace(version) != version ||
+	if goalID != "" && (!learningScopeUUID.MatchString(goalID) || strings.TrimSpace(version) != version ||
 		utf8.RuneCountInString(version) > 128 || !utf8.ValidString(version) ||
 		strings.IndexFunc(version, unicode.IsControl) >= 0) {
 		return learning.GoalReadiness{}, ErrInvalidInput

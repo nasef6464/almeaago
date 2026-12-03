@@ -956,6 +956,65 @@ paths:
         "403": { description: School scope, student membership or CSRF denied }
         "409": { description: Active intervention or learning-state conflict }
 
+  /api/v1/interventions/staff/preview:
+    post:
+      operationId: learningSchoolInterventionPreview
+      description: >-
+        CSRF-protected validation of a proposed intervention for an active student in the exact
+        school/class and active path/subject/skill. This read-only preview returns schedule and
+        evidence-policy settings only. Staff approval and assignment continue to use the explicit
+        intervention create action, which revalidates scope.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schoolId, classId, studentId, pathId, subjectId, skillId]
+              properties:
+                schoolId: { type: string, format: uuid }
+                classId: { type: string, format: uuid }
+                studentId: { type: string, format: uuid }
+                pathId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                skillId: { type: string, format: uuid }
+                followUpAt: { type: [string, "null"], format: date-time }
+                remediationThreshold: { type: [number, "null"], minimum: 0, maximum: 100 }
+                minimumEvidence:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  default: 3
+                  description: Omit or pass zero to use the existing default of 3.
+      responses:
+        "200":
+          description: Validated schedule settings to review
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: ["private, no-store"] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview]
+                properties:
+                  preview:
+                    type: object
+                    required: [startDate, endDate, dailyMinutes, preferredStartTime, minimumEvidence]
+                    properties:
+                      startDate: { type: string, format: date }
+                      endDate: { type: string, format: date }
+                      dailyMinutes: { type: integer, minimum: 1 }
+                      preferredStartTime: { type: string, example: "17:00" }
+                      minimumEvidence: { type: integer, minimum: 1, maximum: 100 }
+        "400": { description: Invalid input or taxonomy scope }
+        "401": { description: Authentication required }
+        "403": { description: Staff manage scope, exact student membership or CSRF denied }
+        "500": { description: Validation unavailable }
+
   /api/v1/interventions/staff/{id}:
     patch:
       operationId: learningSchoolInterventionUpdate

@@ -89,31 +89,31 @@ func (s *InterventionService) authorize(ctx context.Context, actor identity.User
 	return nil
 }
 
-func (s *InterventionService) Create(ctx context.Context, actor identity.User, input learning.InterventionCreate) (learning.SchoolIntervention, error) {
+func (s *InterventionService) prepare(ctx context.Context, actor identity.User, input learning.InterventionCreate) (learning.InterventionCreate, learning.StudyPlanWrite, error) {
 	var err error
 	input, err = normalizeInterventionCreate(input)
 	if err != nil {
-		return learning.SchoolIntervention{}, err
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, err
 	}
 	if err = s.authorize(ctx, actor, input.SchoolID, input.ClassID, true); err != nil {
-		return learning.SchoolIntervention{}, err
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, err
 	}
 	if s.org == nil || s.taxonomy == nil || s.studyPlan == nil {
-		return learning.SchoolIntervention{}, ErrForbidden
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, ErrForbidden
 	}
 	ok, err := s.org.ValidateLearningInterventionStudent(ctx, input.SchoolID, input.ClassID, input.StudentID)
 	if err != nil {
-		return learning.SchoolIntervention{}, err
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, err
 	}
 	if !ok {
-		return learning.SchoolIntervention{}, ErrForbidden
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, ErrForbidden
 	}
 	ok, err = s.taxonomy.ValidateLearningInterventionSkill(ctx, input.PathID, input.SubjectID, input.SkillID)
 	if err != nil {
-		return learning.SchoolIntervention{}, err
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, err
 	}
 	if !ok {
-		return learning.SchoolIntervention{}, ErrInvalidInput
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, ErrInvalidInput
 	}
 
 	now := time.Now().UTC()
@@ -132,9 +132,38 @@ func (s *InterventionService) Create(ctx context.Context, actor identity.User, i
 	}
 	write, err = normalizeStudyPlanWrite(write)
 	if err != nil {
-		return learning.SchoolIntervention{}, err
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, err
 	}
 	if err = s.studyPlan.validatePlanScope(ctx, write); err != nil {
+		return learning.InterventionCreate{}, learning.StudyPlanWrite{}, err
+	}
+	return input, write, nil
+}
+
+// Preview validates the proposed target and plan settings without reading the
+// student's personal evidence, generating their individual tasks or assigning a plan.
+func (s *InterventionService) Preview(ctx context.Context, actor identity.User, input learning.InterventionCreate) (learning.InterventionPreview, error) {
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
+		return learning.InterventionPreview{}, ErrForbidden
+	}
+	for _, id := range []string{input.SchoolID, input.ClassID, input.StudentID, input.PathID, input.SubjectID, input.SkillID} {
+		if !learningScopeUUID.MatchString(strings.TrimSpace(id)) {
+			return learning.InterventionPreview{}, ErrInvalidInput
+		}
+	}
+	input, write, err := s.prepare(ctx, actor, input)
+	if err != nil {
+		return learning.InterventionPreview{}, err
+	}
+	return learning.InterventionPreview{
+		StartDate: write.StartDate, EndDate: write.EndDate, DailyMinutes: write.DailyMinutes,
+		PreferredStartTime: write.PreferredStartTime, MinimumEvidence: input.MinimumEvidence,
+	}, nil
+}
+
+func (s *InterventionService) Create(ctx context.Context, actor identity.User, input learning.InterventionCreate) (learning.SchoolIntervention, error) {
+	input, write, err := s.prepare(ctx, actor, input)
+	if err != nil {
 		return learning.SchoolIntervention{}, err
 	}
 	items, err := s.studyPlan.generateItems(ctx, input.StudentID, write)

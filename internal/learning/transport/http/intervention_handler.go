@@ -23,6 +23,7 @@ func NewInterventions(service *learningapp.InterventionService, auth Authenticat
 	r := chi.NewRouter()
 	r.Get("/staff", h.listStaff)
 	r.Post("/staff", h.create)
+	r.Post("/staff/preview", h.preview)
 	r.Patch("/staff/{id}", h.patch)
 	r.Post("/staff/{id}/measure", h.measure)
 	r.Get("/mine", h.mine)
@@ -83,6 +84,24 @@ func (h *InterventionHandler) listStaff(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InterventionHandler) preview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var in learning.InterventionCreate
+	if !decodeLearningWriteJSON(w, r, &in, 64<<10) {
+		return
+	}
+	out, err := h.service.Preview(r.Context(), a.User, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"preview": out})
 }
 
 func (h *InterventionHandler) create(w http.ResponseWriter, r *http.Request) {
