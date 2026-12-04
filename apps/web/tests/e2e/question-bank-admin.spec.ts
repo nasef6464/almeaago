@@ -582,3 +582,42 @@ test('question import factory fails closed when WebP encoding fails without call
   await expect(page.getByRole('alert')).toContainText('WebP');
   expect(presignCalls).toBe(0);
 });
+
+test('admin customizes per-item answer and difficulty and inspects or rolls back an imported batch', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    return json(r,{asset:{id:'asset-webp-2',publicUrl:'https://cdn.example.test/q2.webp',mimeType:'image/webp',sizeBytes:16,sha256:'b'.repeat(64),version:1,status:'active'},uploadRequired:false});
+  });
+  await page.route('**/api/v1/questions/import-batches/BATCH_BANK01_P004',r=>{
+    return json(r,{batch:{batchId:'BATCH_BANK01_P004',status:'imported',requestedCount:1,insertedCount:1,createdAt:'2026-12-04T18:00:00Z',questions:[]}});
+  });
+  await page.route('**/api/v1/questions/import-batches/BATCH_BANK01_P004/rollback',r=>{
+    return json(r,{batch:{batchId:'BATCH_BANK01_P004',status:'rolled_back',requestedCount:1,insertedCount:1,createdAt:'2026-12-04T18:00:00Z',questions:[]}});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.getByLabel('رمز المستند').fill('BANK01');
+  await factory.getByLabel('صفحة PDF').fill('2');
+  await factory.getByLabel('الصفحة المطبوعة').fill('4');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('0');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
+  await factory.locator('input[type="file"]').setInputFiles({
+    name:'q1.webp',
+    mimeType:'image/webp',
+    buffer:Buffer.from('RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00'),
+  });
+  await expect(page.getByTestId('question-import-item-review')).toBeVisible();
+  await page.getByLabel('إجابة السؤال 1').selectOption('3');
+  await page.getByLabel('صعوبة السؤال 1').selectOption('hard');
+  const updated=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(updated[0].version.correctOptionIndex).toBe(3);
+  expect(updated[0].version.difficulty).toBe('hard');
+
+  await page.getByRole('button',{name:'فحص حالة الدفعة'}).click();
+  await expect(page.getByTestId('question-import-batch-status')).toContainText('imported');
+  await page.getByRole('button',{name:'التراجع عن الدفعة'}).click();
+  await expect(page.getByTestId('question-import-batch-status')).toContainText('rolled_back');
+});

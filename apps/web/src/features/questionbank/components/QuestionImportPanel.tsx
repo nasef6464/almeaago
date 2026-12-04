@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { ImagePlus, Loader2, ShieldCheck } from 'lucide-react';
-import { questionBankClient, type ImportResult } from '../api/questionbank-client';
+import { useMemo, useState } from 'react';
+import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { questionBankClient, type ImportBatchDetails, type ImportResult } from '../api/questionbank-client';
 
 const statusLabels: Record<ImportResult['status'], string> = {
   PASS: 'الدفعة جاهزة للاستيراد.',
@@ -72,7 +72,8 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [pending, setPending] = useState<'check' | 'write' | 'upload' | null>(null);
+  const [batchDetails, setBatchDetails] = useState<ImportBatchDetails | null>(null);
+  const [pending, setPending] = useState<'check' | 'write' | 'upload' | 'lookup' | 'rollback' | null>(null);
   const [error, setError] = useState('');
   const [docCode, setDocCode] = useState('DOC01');
   const [pdfPage, setPdfPage] = useState(1);
@@ -83,6 +84,87 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
+
+  type EditableImportItem = {
+    questionCode?: string;
+    version?: {
+      difficulty?: 'easy' | 'medium' | 'hard';
+      correctOptionIndex?: number;
+      skillLinks?: Array<{ skillId?: string; relationType?: string }>;
+      sourceMeta?: { sourceItemId?: string; printedPageNumber?: number; printedQuestionNumber?: number };
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+
+  const parsedItems = useMemo<EditableImportItem[]>(() => {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return Array.isArray(parsed) ? (parsed as EditableImportItem[]) : [];
+    } catch {
+      return [];
+    }
+  }, [text]);
+
+  function updateItem(index: number, updater: (item: EditableImportItem) => EditableImportItem) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!Array.isArray(parsed) || index < 0 || index >= parsed.length) return;
+      const next = [...(parsed as EditableImportItem[])];
+      next[index] = updater(next[index]);
+      setText(JSON.stringify(next, null, 2));
+      clearReport();
+    } catch {
+      setError('تعذر تحديث العنصر لأن صيغة JSON غير صالحة.');
+    }
+  }
+
+  function removeItem(index: number) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!Array.isArray(parsed) || index < 0 || index >= parsed.length) return;
+      const next = (parsed as EditableImportItem[]).filter((_, i) => i !== index);
+      setText(JSON.stringify(next, null, 2));
+      clearReport();
+    } catch {
+      setError('تعذر إزالة العنصر لأن صيغة JSON غير صالحة.');
+    }
+  }
+
+  async function lookupBatch() {
+    if (pending || !batchId.trim()) return;
+    setError('');
+    setPending('lookup');
+    try {
+      const res = await questionBankClient.getImportBatch(batchId.trim());
+      setBatchDetails(res.batch);
+    } catch (failure) {
+      setBatchDetails(null);
+      setError(failure instanceof Error ? failure.message : 'تعذر جلب حالة الدفعة.');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function rollbackBatch() {
+    const targetId = batchDetails?.batchId || batchId.trim();
+    if (pending || !targetId) return;
+    setError('');
+    setPending('rollback');
+    try {
+      const csrf = await getCsrfToken().catch(() => {
+        throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
+      });
+      const res = await questionBankClient.rollbackImportBatch(targetId, csrf);
+      setBatchDetails(res.batch);
+      setResult(null);
+      onImported();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'تعذر التراجع عن الدفعة.');
+    } finally {
+      setPending(null);
+    }
+  }
 
   function clearReport() {
     setResult(null);
@@ -293,7 +375,89 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={pending !== null} onClick={() => void submit(true)} className="min-h-11 rounded-xl bg-sky-700 px-4 py-2 text-sm font-black text-white disabled:opacity-50">فحص الدفعة قبل الاستيراد</button>
         <button type="button" disabled={!canImport || pending !== null} onClick={() => void submit(false)} className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-sm font-black text-white disabled:opacity-40">استيراد الأسئلة كمسودات</button>
+        <button type="button" disabled={pending !== null || !batchId.trim()} onClick={() => void lookupBatch()} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-black text-slate-800 hover:bg-slate-50 disabled:opacity-40">
+          {pending === 'lookup' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
+          <span>فحص حالة الدفعة</span>
+        </button>
+        {batchDetails?.status === 'imported' ? (
+          <button type="button" disabled={pending !== null} onClick={() => void rollbackBatch()} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-sm font-black text-rose-800 hover:bg-rose-100 disabled:opacity-40">
+            {pending === 'rollback' ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />}
+            <span>التراجع عن الدفعة</span>
+          </button>
+        ) : null}
       </div>
+      {parsedItems.length > 0 ? (
+        <div data-testid="question-import-item-review" className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="text-xs font-black text-slate-800">مراجعة وتخصيص كل سؤال قبل الفحص ({parsedItems.length})</div>
+          <div className="space-y-2">
+            {parsedItems.map((item, idx) => {
+              const v = item.version || {};
+              const mainLink = Array.isArray(v.skillLinks) ? v.skillLinks.find(l => l?.relationType === 'main') : undefined;
+              const currentSkillId = mainLink?.skillId || '';
+              return (
+                <div key={`${item.questionCode || 'item'}-${idx}`} data-testid={`import-item-row-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-2.5 text-xs">
+                  <div className="min-w-0 font-mono font-bold text-slate-900">
+                    <span>#{idx + 1} · {item.questionCode || 'بدون رمز'}</span>
+                    {v.sourceMeta?.sourceItemId ? <span className="ms-2 text-[11px] font-normal text-slate-500">({v.sourceMeta.sourceItemId})</span> : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label={`إجابة السؤال ${idx + 1}`}
+                      value={v.correctOptionIndex ?? ''}
+                      disabled={pending !== null}
+                      onChange={e => updateItem(idx, cur => ({ ...cur, version: { ...(cur.version || {}), correctOptionIndex: Number(e.target.value) } }))}
+                      className="rounded-lg border bg-white px-2 py-1 font-bold"
+                    >
+                      <option value="0">أ (0)</option>
+                      <option value="1">ب (1)</option>
+                      <option value="2">ج (2)</option>
+                      <option value="3">د (3)</option>
+                    </select>
+                    <select
+                      aria-label={`صعوبة السؤال ${idx + 1}`}
+                      value={v.difficulty || 'medium'}
+                      disabled={pending !== null}
+                      onChange={e => updateItem(idx, cur => ({ ...cur, version: { ...(cur.version || {}), difficulty: e.target.value as 'easy' | 'medium' | 'hard' } }))}
+                      className="rounded-lg border bg-white px-2 py-1 font-bold"
+                    >
+                      <option value="easy">سهل</option>
+                      <option value="medium">متوسط</option>
+                      <option value="hard">صعب</option>
+                    </select>
+                    {skills.length > 0 ? (
+                      <select
+                        aria-label={`مهارة السؤال ${idx + 1}`}
+                        value={currentSkillId}
+                        disabled={pending !== null}
+                        onChange={e => updateItem(idx, cur => ({ ...cur, version: { ...(cur.version || {}), skillLinks: [{ skillId: e.target.value, relationType: 'main' }] } }))}
+                        className="rounded-lg border bg-white px-2 py-1 font-bold"
+                      >
+                        <option value="">اختر مهارة...</option>
+                        {skills.map(sk => <option key={sk.id} value={sk.id}>{sk.name}</option>)}
+                      </select>
+                    ) : null}
+                    <button
+                      type="button"
+                      aria-label={`إزالة السؤال ${idx + 1}`}
+                      disabled={pending !== null}
+                      onClick={() => removeItem(idx)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 font-bold text-rose-700 hover:bg-rose-50"
+                    >
+                      <Trash2 size={12} />
+                      <span>إزالة</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+      {batchDetails ? (
+        <div data-testid="question-import-batch-status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-bold text-slate-800">
+          الدفعة <bdi dir="ltr">{batchDetails.batchId}</bdi> · الحالة: <span>{batchDetails.status}</span> · المدرجة: {batchDetails.insertedCount} / {batchDetails.requestedCount}
+        </div>
+      ) : null}
       {pending && <p role="status" className="text-sm font-bold text-sky-900">{pending === 'check' ? 'جارٍ فحص الدفعة…' : 'جارٍ حفظ الأسئلة كمسودات…'}</p>}
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{error}</p>}
       {result && <ImportReport result={result} />}

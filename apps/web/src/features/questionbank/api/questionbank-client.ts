@@ -152,6 +152,16 @@ export interface QuestionFilters{
   withVideo?:boolean|'';
   withExplanation?:boolean|'';
 }
+export interface ImportBatchDetails{
+  batchId:string;
+  status:'preflight'|'imported'|'rolled_back';
+  requestedCount:number;
+  insertedCount:number;
+  createdAt:string;
+  committedAt?:string|null;
+  rolledBackAt?:string|null;
+  questions?:Array<{ID:string;QuestionCode:string;WorkflowStatus:string}>;
+}
 export interface ImportResult{
   status:'PASS'|'INVALID'|'CONFLICT'|'IMPORTED';
   mode:'DRY_RUN'|'WRITE';
@@ -162,7 +172,7 @@ export interface ImportResult{
   questionCodes:string[];
   issues:Array<{index:number;questionCode:string;code:string;message:string}>;
   conflicts:Array<{ID:string;QuestionCode:string;ImportBatchID:string;SourceItemID:string}>;
-  batch?:Record<string,unknown>;
+  batch?:ImportBatchDetails;
 }
 export interface MediaAsset{
   id:string;
@@ -363,6 +373,14 @@ export const questionBankClient={
       }
       throw new Error(dryRun ? 'تعذر فحص الدفعة. حاول مرة أخرى.' : 'تعذر تأكيد حفظ الدفعة. أعد فحصها قبل محاولة الاستيراد مجددًا.');
     }
+  },
+  getImportBatch(batchId:string,signal?:AbortSignal){
+    return request<{batch:ImportBatchDetails}>(`/api/v1/questions/import-batches/${encodeURIComponent(batchId)}`,{signal,cache:'no-store'});
+  },
+  rollbackImportBatch(batchId:string,csrf:string){
+    return request<{batch:ImportBatchDetails}>(`/api/v1/questions/import-batches/${encodeURIComponent(batchId)}/rollback`,{
+      method:'POST',headers:csrfHeaders(csrf),
+    });
   },
   async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
     const uploadFile=kind==='explanation_audio'
