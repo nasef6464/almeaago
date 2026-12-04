@@ -393,6 +393,7 @@ test('saved support draft is reopened and assigned only by explicit approval', a
 });
 
 test('staff can revise and discard a saved support draft without assigning it', async ({page}, testInfo) => {
+  test.setTimeout(90_000);
   await staffFoundation(page, schoolAdmin);
   let draft: (typeof baseIntervention & {studentName: string}) | undefined = {
     ...baseIntervention, status: 'draft', studyPlanId: '', studentName: 'طالب المسودة',
@@ -431,6 +432,9 @@ test('staff can revise and discard a saved support draft without assigning it', 
   await card.getByRole('button', {name: 'تعديل المسودة'}).click();
   await expect(form.getByLabel('الحد الأدنى للأدلة')).toHaveValue('5');
   await form.getByRole('button', {name: 'رجوع'}).click();
+  await card.getByRole('button', {name: 'إلغاء المسودة', exact: true}).click();
+  await card.getByRole('button', {name: 'رجوع'}).click();
+  await expect(card.getByRole('button', {name: 'تعديل المسودة'})).toBeVisible();
   await card.getByRole('button', {name: 'إلغاء المسودة', exact: true}).click();
   await card.getByRole('button', {name: 'تأكيد إلغاء المسودة'}).click();
   await expect(page.getByText('لا توجد تدخلات في هذا النطاق.')).toBeVisible();
