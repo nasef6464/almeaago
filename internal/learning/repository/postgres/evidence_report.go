@@ -144,39 +144,7 @@ func (r *Repository) ReadLearningEvidence(
 		// Authorize evidence from its exact assignment and published version.
 		// An in-school transfer does not erase a prior class assignment when
 		// membership dates still prove the student was targeted at attempt start.
-		evSQL += ` AND a.owner_type='school' AND me.evidence_type='assessment'
-			AND EXISTS (
-				SELECT 1
-				FROM assessment_attempts att
-				JOIN assessment_assignments aa
-					ON (aa.id,aa.assessment_id,aa.assessment_version)=(att.assignment_id,att.assessment_id,att.assessment_version)
-					AND aa.school_id=a.owner_school_id AND aa.status IN ('active','closed')
-				JOIN assessment_versions av
-					ON (av.assessment_id,av.version)=(att.assessment_id,att.assessment_version)
-					AND av.version_status IN ('published','superseded') AND av.published_at<=att.started_at
-				JOIN assessment_results result
-					ON (result.attempt_id,result.assessment_id,result.assessment_version,result.student_id)
-						=(att.id,att.assessment_id,att.assessment_version,att.student_id)
-				JOIN schools s ON s.id=aa.school_id AND s.status='active'
-				JOIN school_memberships sm ON sm.school_id=s.id AND sm.user_id=att.student_id
-					AND sm.role='student' AND sm.status='active'
-				WHERE (att.id,att.student_id,att.assessment_id,att.assessment_version)
-					=(me.source_attempt_id,me.student_id,me.assessment_id,me.assessment_version)
-					AND att.status='submitted'
-					AND (aa.targets_entire_school
-						OR EXISTS (
-							SELECT 1 FROM assessment_assignment_users au
-							WHERE au.assignment_id=aa.id AND au.user_id=att.student_id
-						)
-						OR EXISTS (
-							SELECT 1 FROM assessment_assignment_classes ac
-							JOIN classes c ON c.id=ac.class_id AND c.school_id=aa.school_id
-							JOIN class_memberships cm ON cm.class_id=c.id AND cm.user_id=att.student_id
-							WHERE ac.assignment_id=aa.id AND cm.joined_at<=att.started_at
-								AND ((cm.status='active' AND c.status='active' AND cm.left_at IS NULL)
-									OR (cm.status='inactive' AND att.started_at<cm.left_at))
-						))
-			)`
+		evSQL += qualifiedSchoolEvidence
 		if query.SchoolID != "" {
 			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = $%d`, evIdx)
 			evArgs = append(evArgs, query.SchoolID)
@@ -350,3 +318,37 @@ func containsStr(list []string, target string) bool {
 	}
 	return false
 }
+
+const qualifiedSchoolEvidence = ` AND a.owner_type='school' AND me.evidence_type='assessment'
+			AND EXISTS (
+				SELECT 1
+				FROM assessment_attempts att
+				JOIN assessment_assignments aa
+					ON (aa.id,aa.assessment_id,aa.assessment_version)=(att.assignment_id,att.assessment_id,att.assessment_version)
+					AND aa.school_id=a.owner_school_id AND aa.status IN ('active','closed')
+				JOIN assessment_versions av
+					ON (av.assessment_id,av.version)=(att.assessment_id,att.assessment_version)
+					AND av.version_status IN ('published','superseded') AND av.published_at<=att.started_at
+				JOIN assessment_results result
+					ON (result.attempt_id,result.assessment_id,result.assessment_version,result.student_id)
+						=(att.id,att.assessment_id,att.assessment_version,att.student_id)
+				JOIN schools s ON s.id=aa.school_id AND s.status='active'
+				JOIN school_memberships sm ON sm.school_id=s.id AND sm.user_id=att.student_id
+					AND sm.role='student' AND sm.status='active'
+				WHERE (att.id,att.student_id,att.assessment_id,att.assessment_version)
+					=(me.source_attempt_id,me.student_id,me.assessment_id,me.assessment_version)
+					AND att.status='submitted'
+					AND (aa.targets_entire_school
+						OR EXISTS (
+							SELECT 1 FROM assessment_assignment_users au
+							WHERE au.assignment_id=aa.id AND au.user_id=att.student_id
+						)
+						OR EXISTS (
+							SELECT 1 FROM assessment_assignment_classes ac
+							JOIN classes c ON c.id=ac.class_id AND c.school_id=aa.school_id
+							JOIN class_memberships cm ON cm.class_id=c.id AND cm.user_id=att.student_id
+							WHERE ac.assignment_id=aa.id AND cm.joined_at<=att.started_at
+								AND ((cm.status='active' AND c.status='active' AND cm.left_at IS NULL)
+									OR (cm.status='inactive' AND att.started_at<cm.left_at))
+						))
+			)`

@@ -550,16 +550,19 @@ export interface SchoolIntervention{
   minimumEvidence:number;
   baseline:InterventionEvidence;
   outcome?:InterventionEvidence|null;
+  schoolComparison?:InterventionComparison;
   createdAt:string;
   updatedAt:string;
   activatedAt?:string;
 }
 export interface InterventionPage{items:SchoolIntervention[];page:number;limit:number;hasMore:boolean}
-export interface InterventionOutcome{
-  intervention:SchoolIntervention;
+export interface InterventionComparison{
   confidence:'insufficient'|'measured';
   delta?:number;
   thresholdMet?:boolean;
+}
+export interface InterventionOutcome extends InterventionComparison {
+  intervention:SchoolIntervention;
 }
 export interface InterventionCreateInput{
   schoolId:string;

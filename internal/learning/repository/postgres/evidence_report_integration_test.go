@@ -171,6 +171,73 @@ func TestScopedLearningEvidencePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Run("school intervention uses disjoint exam windows", func(t *testing.T) {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		var boundary time.Time
+		if err := tx.QueryRow(ctx, "SELECT now()-interval '40 minutes'").Scan(&boundary); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, `
+			CREATE TEMP TABLE assessment_version_questions AS
+			    SELECT * FROM public.assessment_version_questions WITH NO DATA;
+			UPDATE assessment_versions SET assessment_kind='normal',normal_mode='exam';
+			UPDATE assessment_attempts SET started_at=now()-interval '20 minutes',submitted_at=now()-interval '10 minutes'
+			    WHERE id='10000000-0000-0000-0000-000000000033';
+			UPDATE assessment_results r SET finalized_at=a.submitted_at FROM assessment_attempts a WHERE r.attempt_id=a.id;
+			INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,assignment_id,status,started_at,submitted_at)
+			    SELECT fixture.id,assessment_id,assessment_version,student_id,assignment_id,status,
+			        now()-fixture.age,now()-interval '5 minutes'
+			    FROM assessment_attempts
+			    CROSS JOIN (VALUES ('10000000-0000-0000-0000-000000000048'::uuid,interval '15 minutes'),
+			                       ('10000000-0000-0000-0000-000000000049'::uuid,interval '50 minutes')) fixture(id,age)
+			    WHERE assessment_attempts.id='10000000-0000-0000-0000-000000000033';
+			INSERT INTO assessment_results(attempt_id,assessment_id,assessment_version,student_id,finalized_at)
+			    SELECT id,assessment_id,assessment_version,student_id,submitted_at FROM assessment_attempts
+			    WHERE id IN ('10000000-0000-0000-0000-000000000048','10000000-0000-0000-0000-000000000049');
+			INSERT INTO mastery_evidence(id,student_id,subject_id,assessment_id,assessment_version,source_attempt_id,evidence_type,answered,is_correct,occurred_at)
+			    SELECT uuidv7(),student_id,'10000000-0000-0000-0000-000000000010',assessment_id,assessment_version,id,'assessment',true,true,submitted_at
+			    FROM assessment_attempts WHERE id IN ('10000000-0000-0000-0000-000000000048','10000000-0000-0000-0000-000000000049');
+			INSERT INTO mastery_evidence_skills(evidence_id,skill_id)
+			    SELECT id,'10000000-0000-0000-0000-000000000011' FROM mastery_evidence
+			    WHERE source_attempt_id IN ('10000000-0000-0000-0000-000000000048','10000000-0000-0000-0000-000000000049');
+			UPDATE mastery_evidence SET path_id='10000000-0000-0000-0000-000000000012',
+			    question_id=CASE WHEN source_attempt_id='10000000-0000-0000-0000-000000000048'
+			                     THEN '10000000-0000-0000-0000-000000000031' ELSE COALESCE(source_attempt_id,id) END,
+			    question_version=1;
+			UPDATE mastery_evidence SET is_correct=(source_attempt_id='10000000-0000-0000-0000-000000000031'
+			                                  OR source_attempt_id='10000000-0000-0000-0000-000000000033')
+			    WHERE source_attempt_id IN ('10000000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000032',
+			                                '10000000-0000-0000-0000-000000000033');
+			INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version)
+			    SELECT DISTINCT assessment_id,assessment_version,question_id,question_version
+			    FROM mastery_evidence WHERE assessment_id IS NOT NULL;
+		`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := learning.SchoolIntervention{
+			StudentID: "10000000-0000-0000-0000-000000000001", SchoolID: "10000000-0000-0000-0000-000000000003",
+			PathID: "10000000-0000-0000-0000-000000000012", SubjectID: "10000000-0000-0000-0000-000000000010",
+			SkillID: "10000000-0000-0000-0000-000000000011", ActivatedAt: &boundary,
+		}
+		before, after, err := readSchoolInterventionEvidence(ctx, tx, target)
+		if err != nil || before.EvidenceCount != 2 || before.Correct != 1 || after.EvidenceCount != 1 || after.Correct != 1 {
+			t.Fatalf("school exam windows before=%+v after=%+v error=%v", before, after, err)
+		}
+		if _, err := tx.Exec(ctx, "UPDATE assessment_versions SET normal_mode='practice'"); err != nil {
+			t.Fatal(err)
+		}
+		before, after, err = readSchoolInterventionEvidence(ctx, tx, target)
+		if err != nil || before.EvidenceCount != 0 || after.EvidenceCount != 0 ||
+			before.Accuracy != nil || after.Accuracy != nil {
+			t.Fatalf("assigned practice entered the comparison: before=%+v after=%+v error=%v", before, after, err)
+		}
+	})
+
 	service := learningapp.NewEvidenceService(New(db))
 	teacher := identity.User{ID: "10000000-0000-0000-0000-000000000007", Roles: []identity.Role{identity.RoleTeacher}}
 	supervisor := identity.User{ID: "10000000-0000-0000-0000-000000000008", Roles: []identity.Role{identity.RoleSupervisor}}

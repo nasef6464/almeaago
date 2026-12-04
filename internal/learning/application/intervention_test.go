@@ -45,6 +45,13 @@ func (r *interventionRepoStub) ListStudentInterventions(context.Context, string,
 	return r.page, nil
 }
 
+func (r *interventionRepoStub) MeasureApprovedSchoolIntervention(context.Context, string, string, time.Time) (learning.SchoolIntervention, error) {
+	x := r.current
+	x.Baseline = r.baseline
+	x.Outcome = &r.outcome
+	return x, nil
+}
+
 func (r *interventionRepoStub) SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error) {
 	return learning.SchoolIntervention{Status: learning.InterventionDraft}, nil
 }
@@ -113,6 +120,28 @@ func TestInterventionMeasureNeedsMinimumEvidenceForMeasuredConfidence(t *testing
 	}
 	if out.Confidence != "measured" || out.Delta == nil || *out.Delta != 30 {
 		t.Fatalf("unexpected outcome: %#v", out)
+	}
+}
+
+func TestApprovedSchoolInterventionRequiresEvidenceOnBothSides(t *testing.T) {
+	now := time.Now().UTC()
+	low, high := 25.0, 75.0
+	repo := &interventionRepoStub{
+		current: learning.SchoolIntervention{ID: "approved", ActivatedAt: &now, UpdatedAt: now,
+			Status: learning.InterventionActive, MinimumEvidence: 3, RemediationThreshold: &high},
+		baseline: learning.InterventionEvidence{EvidenceCount: 2, Accuracy: &low},
+		outcome:  learning.InterventionEvidence{EvidenceCount: 4, Accuracy: &high},
+	}
+	svc := NewInterventionService(repo, interventionOrgStub{manage: true, student: true}, nil, nil)
+	result, err := svc.Measure(context.Background(), interventionActor(identity.RoleSupervisor), "approved", now)
+	if err != nil || result.Confidence != "insufficient" || result.Delta != nil || result.ThresholdMet != nil {
+		t.Fatalf("small baseline must not produce a comparison: %+v, %v", result, err)
+	}
+	repo.baseline.EvidenceCount = 4
+	result, err = svc.Measure(context.Background(), interventionActor(identity.RoleSupervisor), "approved", now)
+	if err != nil || result.Confidence != "measured" || result.Delta == nil || *result.Delta != 50 ||
+		result.ThresholdMet == nil || !*result.ThresholdMet {
+		t.Fatalf("sufficient school assessment evidence: %+v, %v", result, err)
 	}
 }
 

@@ -349,6 +349,15 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   await staffFoundation(page, schoolAdmin);
   let draft: (typeof baseIntervention & { studentName: string }) | undefined;
   let activationCount = 0;
+  const approved = { ...baseIntervention, activatedAt: baseIntervention.updatedAt, studentName: 'طالب خطة الدعم' };
+  const comparison = { confidence: 'measured', delta: 50 };
+  const checked = {
+    ...approved,
+    baseline: { evidenceCount: 4, correct: 1, accuracy: 25 },
+    outcome: { evidenceCount: 4, correct: 3, accuracy: 75 },
+    schoolComparison: comparison,
+  };
+  let checkedOnce = false;
   await page.route('**/api/v1/interventions/staff**', route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/drafts')) {
@@ -361,10 +370,16 @@ test('saved support draft is reopened and assigned only by explicit approval', a
       expect(route.request().postDataJSON()).toEqual({ expectedUpdatedAt: baseIntervention.updatedAt });
       activationCount++;
       draft = undefined;
-      return json(route, { intervention: { ...baseIntervention, activatedAt: baseIntervention.updatedAt } });
+      return json(route, { intervention: approved });
+    }
+    if (url.pathname.endsWith('/measure')) {
+      expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');
+      expect(route.request().postDataJSON()).toEqual({ expectedUpdatedAt: approved.updatedAt });
+      checkedOnce = true;
+      return json(route, { outcome: { intervention: checked, ...comparison } });
     }
     return json(route, {
-      items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [{ ...baseIntervention, activatedAt: baseIntervention.updatedAt }] : []),
+      items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [checkedOnce ? checked : approved] : []),
       page: 1, limit: 50, hasMore: false,
     });
   });
@@ -388,8 +403,17 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   await page.getByRole('button', { name: 'اعتماد المسودة وإسنادها' }).click();
   await expect(page.getByText('اعتمدت خطة العلاج وأُسندت إلى الطالب.')).toBeVisible();
   await expect(page.getByText('خطة علاج مرتبطة')).toBeVisible();
-  await expect(page.getByText('إعادة القياس غير متاحة لهذه الخطة حاليًا.')).toBeVisible();
+  await expect(page.getByText('لا توجد مقارنة محفوظة لنتائج اختبار المدرسة.')).toBeVisible();
   expect(activationCount).toBe(1);
+  await draftCard.getByRole('button', {name: 'مقارنة نتائج المدرسة'}).click();
+  await expect(draftCard.getByText('قبل الإسناد 25.0%')).toBeVisible();
+  await expect(draftCard.getByText('بعد الإسناد 75.0%')).toBeVisible();
+  await page.reload();
+  await expect(draftCard.getByText('فرق الدقة 50.0 نقطة مئوية')).toBeVisible();
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await draftCard.screenshot({ path: testInfo.outputPath(`intervention-school-recheck-${width}.png`) });
+  }
 });
 
 test('staff can revise and discard a saved support draft without assigning it', async ({page}, testInfo) => {

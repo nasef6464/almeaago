@@ -21,6 +21,7 @@ type InterventionRepository interface {
 	GetSchoolIntervention(context.Context, string) (learning.SchoolIntervention, error)
 	PatchSchoolIntervention(context.Context, string, string, learning.InterventionPatch) (learning.SchoolIntervention, error)
 	MeasureSchoolIntervention(context.Context, string, string, time.Time, learning.InterventionEvidence) (learning.SchoolIntervention, error)
+	MeasureApprovedSchoolIntervention(context.Context, string, string, time.Time) (learning.SchoolIntervention, error)
 	ListStudentInterventions(context.Context, string, learning.InterventionStatus, int, int) (learning.InterventionPage, error)
 }
 
@@ -257,8 +258,25 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 	if err = s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
 		return learning.InterventionOutcome{}, err
 	}
-	if current.Status == learning.InterventionDraft || current.ActivatedAt != nil {
+	if current.Status == learning.InterventionDraft {
 		return learning.InterventionOutcome{}, ErrConflict
+	}
+	if current.ActivatedAt != nil {
+		if s.org == nil {
+			return learning.InterventionOutcome{}, ErrForbidden
+		}
+		member, err := s.org.ValidateLearningInterventionStudent(ctx, current.SchoolID, current.ClassID, current.StudentID)
+		if err != nil {
+			return learning.InterventionOutcome{}, err
+		}
+		if !member {
+			return learning.InterventionOutcome{}, ErrForbidden
+		}
+		measured, err := s.repo.MeasureApprovedSchoolIntervention(ctx, actor.ID, id, expectedUpdatedAt)
+		if err != nil {
+			return learning.InterventionOutcome{}, err
+		}
+		return learning.InterventionOutcome{Intervention: measured, InterventionComparison: learning.CompareIntervention(measured)}, nil
 	}
 	since := current.CreatedAt
 	snapshot, err := s.repo.InterventionEvidenceSnapshot(ctx, current.StudentID, current.PathID, current.SubjectID, current.SkillID, &since)
@@ -269,17 +287,7 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 	if err != nil {
 		return learning.InterventionOutcome{}, err
 	}
-	out := learning.InterventionOutcome{Intervention: measured, Confidence: "insufficient"}
-	if snapshot.EvidenceCount >= measured.MinimumEvidence && snapshot.Accuracy != nil && measured.Baseline.Accuracy != nil {
-		out.Confidence = "measured"
-		delta := *snapshot.Accuracy - *measured.Baseline.Accuracy
-		out.Delta = &delta
-		if measured.RemediationThreshold != nil {
-			ok := *snapshot.Accuracy >= *measured.RemediationThreshold
-			out.ThresholdMet = &ok
-		}
-	}
-	return out, nil
+	return learning.InterventionOutcome{Intervention: measured, InterventionComparison: learning.CompareIntervention(measured)}, nil
 }
 
 func (s *InterventionService) Mine(ctx context.Context, actor identity.User, status learning.InterventionStatus, page, limit int) (learning.InterventionPage, error) {

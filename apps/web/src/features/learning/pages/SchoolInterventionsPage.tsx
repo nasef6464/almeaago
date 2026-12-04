@@ -289,7 +289,11 @@ export function SchoolInterventionsPage(){
           const outcome = outcomes[row.id];
           const studentName = row.studentName || students.find(student => student.userId === row.studentId)?.name || '';
           const measuredEvidence = outcome?.intervention.outcome ?? row.outcome;
+          const schoolBaseline = outcome?.intervention.baseline ?? row.baseline;
+          const schoolComparison = outcome?.intervention.schoolComparison ?? row.schoolComparison;
           const manageDraftRow = row.status === 'draft' && canManage && row.schoolId === schoolId && row.classId === classId;
+          const canRecheck = row.activatedAt && canManage && (row.status === 'active' || row.status === 'completed') &&
+            row.schoolId === schoolId && row.classId === classId;
           const draftMode = manageDraftRow && draftAction?.row.id === row.id ? draftAction.mode : undefined;
           return <article key={row.id} className="p-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -300,7 +304,7 @@ export function SchoolInterventionsPage(){
                     {interventionStatusLabels[row.status] ?? 'حالة غير معروفة'}
                   </span>
                 </div>
-                {row.status === 'draft' && (
+                {(row.status === 'draft' || row.activatedAt) && (
                   <p className="mt-2 text-sm font-semibold">
                     {studentName ? <>الطالب <bdi>{studentName}</bdi> · مرجع <bdi>{row.studentId.slice(-8)}</bdi></> : 'تعذر تحديد الطالب'}
                   </p>
@@ -308,10 +312,19 @@ export function SchoolInterventionsPage(){
                 <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-500">
                   {row.status !== 'draft' && !row.activatedAt && <span>دقة الإجابات قبل التدخل: {accuracy(row.baseline.accuracy)} ({row.baseline.evidenceCount} أدلة)</span>}
                   {row.studyPlanId && <span>خطة علاج مرتبطة</span>}
-                  {row.activatedAt && <span>إعادة القياس غير متاحة لهذه الخطة حاليًا.</span>}
+                  {row.activatedAt && !schoolComparison && <span>لا توجد مقارنة محفوظة لنتائج اختبار المدرسة.</span>}
                   {row.followUpAt && <span>متابعة: {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
                 </div>
-                {(outcome || measuredEvidence) && (
+                {row.activatedAt && schoolComparison && measuredEvidence && (
+                  <div className="mt-2 rounded-xl bg-slate-50 p-3 text-sm leading-7">
+                    <p>قبل الإسناد {accuracy(schoolBaseline.accuracy)} · {schoolBaseline.evidenceCount} إجابات مؤهلة</p>
+                    <p>بعد الإسناد {accuracy(measuredEvidence.accuracy)} · {measuredEvidence.evidenceCount} إجابات مؤهلة</p>
+                    {schoolComparison.confidence === 'measured' && schoolComparison.delta != null
+                      ? <p>فرق الدقة <bdi>{schoolComparison.delta.toFixed(1)}</bdi> نقطة مئوية</p>
+                      : <p>المقارنة تحتاج إلى {row.minimumEvidence} إجابات مؤهلة على الأقل في كل فترة.</p>}
+                  </div>
+                )}
+                {!row.activatedAt && (outcome || measuredEvidence) && (
                   <div className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
                     النتيجة: {accuracy(measuredEvidence?.accuracy)}{' '}
                     {outcome?.confidence === 'measured' && outcome.delta != null
@@ -328,6 +341,9 @@ export function SchoolInterventionsPage(){
                 </>}
                 {row.status !== 'draft' && !row.activatedAt && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
                   <Target size={15} aria-hidden="true"/>قياس النتيجة
+                </button>}
+                {canRecheck && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
+                  <Target size={15} aria-hidden="true"/>مقارنة نتائج المدرسة
                 </button>}
                 {row.status === 'active' && canManage && (
                   <button type="button" disabled={saving} onClick={() => void complete(row)} className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">

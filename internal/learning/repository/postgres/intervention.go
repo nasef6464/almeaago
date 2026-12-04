@@ -159,6 +159,11 @@ func scanIntervention(row interventionScanner) (learning.SchoolIntervention, err
 		baselineAt := out.CreatedAt
 		out.Baseline.MeasuredAt = &baselineAt
 	}
+	if out.ActivatedAt != nil && out.Outcome != nil {
+		out.Baseline.MeasuredAt = outcomeMeasured
+		comparison := learning.CompareIntervention(out)
+		out.SchoolComparison = &comparison
+	}
 	return out, nil
 }
 
@@ -177,6 +182,7 @@ func (r *Repository) ListSchoolInterventions(ctx context.Context, schoolID, clas
 		SELECT `+interventionColumns+`
 		FROM school_interventions
 		WHERE school_id=$1::uuid AND status=$2`+classFilter+`
+		  AND (activated_at IS NULL OR `+currentInterventionRoster+`)
 		ORDER BY created_at DESC,id DESC
 		LIMIT $3 OFFSET $4
 	`, args...)

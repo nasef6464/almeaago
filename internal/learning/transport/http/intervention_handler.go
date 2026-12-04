@@ -144,6 +144,7 @@ func (h *InterventionHandler) patch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *InterventionHandler) measure(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	a, ok := h.authn(w, r, true)
 	if !ok {
 		return
@@ -151,7 +152,7 @@ func (h *InterventionHandler) measure(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ExpectedUpdatedAt time.Time `json:"expectedUpdatedAt"`
 	}
-	if !decodeIntervention(w, r, &in) {
+	if !decodeLearningWriteJSON(w, r, &in, 64<<10) {
 		return
 	}
 	out, err := h.service.Measure(r.Context(), a.User, chi.URLParam(r, "id"), in.ExpectedUpdatedAt)

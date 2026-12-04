@@ -1134,8 +1134,9 @@ paths:
     post:
       operationId: learningSchoolInterventionMeasure
       description: >
-        Captures a new evidence snapshot after intervention creation. Outcome confidence is
-        measured only when minimumEvidence is satisfied; delta/threshold status are server-derived.
+        For approved drafts, persists school exam evidence before and after assignment using
+        distinct question IDs and the published assignment scope. Reports a descriptive comparison
+        only when both windows satisfy minimumEvidence. Existing direct assignments retain their legacy evidence policy.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
