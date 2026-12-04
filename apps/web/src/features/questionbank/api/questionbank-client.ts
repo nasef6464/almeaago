@@ -198,7 +198,7 @@ async function convertQuestionImageToWebP(file:File):Promise<File>{
     if(!ctx)return file;
     ctx.drawImage(img,0,0);
     const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',1.0));
-    if(!blob||blob.type!=='image/webp')return file;
+    if(!blob||blob.type!=='image/webp')throw new Error('المتصفح لا يدعم الترميز بصيغة WebP. استخدم ملف WebP مباشرًا.');
     const webpName=file.name.replace(/\.[^.]+$/,'')+'.webp';
     return new File([blob],webpName,{type:'image/webp',lastModified:file.lastModified});
   }catch{
