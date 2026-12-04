@@ -1,5 +1,6 @@
 import type {
   AiAdminCopilotResult,
+  AiAdminCopilotToolSpec,
   AiAdminReadiness,
   AiInteractionPage,
   AiProvider,
@@ -99,11 +100,18 @@ export const aiClient = {
     request<AiInteractionPage>(`/api/v1/ai/admin/interactions?page=${page}&limit=${limit}`, {}, signal),
   usage: (signal?: AbortSignal) => request<{ usage: AiUsageSummary }>('/api/v1/ai/admin/usage', {}, signal),
   readiness: (signal?: AbortSignal) => request<{ readiness: AiAdminReadiness }>('/api/v1/ai/admin/readiness', {}, signal),
-  copilot: (message: string, csrf: string) =>
+  copilotTools: (signal?: AbortSignal) =>
+    request<{ tools: AiAdminCopilotToolSpec[] }>('/api/v1/ai/admin/copilot/tools', {}, signal),
+  copilot: (message: string, csrf: string, options?: { tool?: string; dryRun?: boolean; params?: Record<string, unknown> }) =>
     request<{ result: AiAdminCopilotResult }>('/api/v1/ai/admin/copilot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({
+        message,
+        ...(options?.tool ? { tool: options.tool } : {}),
+        ...(options?.dryRun !== undefined ? { dryRun: options.dryRun } : {}),
+        ...(options?.params ? { params: options.params } : {}),
+      }),
     }),
   questionAssistant: (input: { reviewCardId?: string; questionId?: string; attemptId?: string; helpLevel: AiHelpLevel; message: string }, csrf: string) =>
     request<{ result: AiQuestionAssistResult }>('/api/v1/ai/question-assistant', {

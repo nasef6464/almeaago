@@ -1,0 +1,320 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
+)
+
+func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL required; Database CI applies public migrations")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, table := range []string{
+		"schools",
+		"school_memberships",
+		"school_membership_permissions",
+		"school_contracts",
+		"school_contract_modules",
+		"school_supervisor_scopes",
+		"teaching_assignments",
+		"assessments",
+		"assessment_versions",
+		"assessment_sections",
+		"assessment_version_questions",
+		"paths",
+		"subjects",
+		"questions",
+		"question_versions",
+		"classes",
+		"class_memberships",
+		"user_roles",
+		"assessment_assignments",
+		"assessment_assignment_users",
+		"assessment_assignment_classes",
+		"audit_logs",
+	} {
+		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE TEMP TABLE %s (LIKE public.%s INCLUDING ALL)", table, table)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const schoolA = "20000000-0000-4000-8000-000000000001"
+	const schoolB = "20000000-0000-4000-8000-000000000002"
+	const archivedSchool = "20000000-0000-4000-8000-000000000003"
+	const supervisorUser = "20000000-0000-4000-8000-000000000011"
+	const directorUser = "20000000-0000-4000-8000-000000000012"
+	const teacherUser = "20000000-0000-4000-8000-000000000013"
+	const foreignSupervisor = "20000000-0000-4000-8000-000000000014"
+	const directorNoPerm = "20000000-0000-4000-8000-000000000015"
+	const directorNoContract = "20000000-0000-4000-8000-000000000016"
+	const foreignTeacher = "20000000-0000-4000-8000-000000000017"
+	const classA = "20000000-0000-4000-8000-000000000021"
+	const schoolAssessment = "20000000-0000-4000-8000-000000000031"
+	const schoolAssessmentWithTeacher = "20000000-0000-4000-8000-000000000032"
+	const dirMembershipA = "20000000-0000-4000-8000-000000000041"
+	const dirMembershipNoPerm = "20000000-0000-4000-8000-000000000042"
+	const dirMembershipNoContract = "20000000-0000-4000-8000-000000000043"
+	const contractA = "20000000-0000-4000-8000-000000000051"
+
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{
+			`INSERT INTO schools(id, code, name, status) VALUES
+			  ($1::uuid, 'SCH-A', 'مدرسة أ', 'active'),
+			  ($2::uuid, 'SCH-B', 'مدرسة ب', 'active'),
+			  ($3::uuid, 'SCH-ARC', 'مدرسة مؤرشفة', 'archived')`,
+			[]any{schoolA, schoolB, archivedSchool},
+		},
+		{
+			`INSERT INTO classes(id, school_id, code, name, status) VALUES
+			  ($1::uuid, $2::uuid, 'C-A', 'الفصل أ', 'active')`,
+			[]any{classA, schoolA},
+		},
+		{
+			`INSERT INTO school_memberships(id, school_id, user_id, role, status) VALUES
+			  ($1::uuid, $2::uuid, $3::uuid, 'school_admin', 'active'),
+			  ($4::uuid, $2::uuid, $5::uuid, 'school_admin', 'active'),
+			  ($6::uuid, $7::uuid, $8::uuid, 'school_admin', 'active')`,
+			[]any{dirMembershipA, schoolA, directorUser, dirMembershipNoPerm, directorNoPerm, dirMembershipNoContract, schoolB, directorNoContract},
+		},
+		{
+			`INSERT INTO school_membership_permissions(membership_id, permission) VALUES
+			  ($1::uuid, 'SCHOOL_ASSESSMENTS_MANAGE'),
+			  ($2::uuid, 'SCHOOL_ASSESSMENTS_MANAGE')`,
+			[]any{dirMembershipA, dirMembershipNoContract},
+		},
+		{
+			`INSERT INTO school_contracts(id, school_id, status) VALUES
+			  ($1::uuid, $2::uuid, 'active')`,
+			[]any{contractA, schoolA},
+		},
+		{
+			`INSERT INTO school_contract_modules(contract_id, module_code, enabled) VALUES
+			  ($1::uuid, 'SCHOOL_ASSESSMENTS', true)`,
+			[]any{contractA},
+		},
+		{
+			`INSERT INTO school_supervisor_scopes(school_id, supervisor_user_id, scope_type, status) VALUES
+			  ($1::uuid, $2::uuid, 'school', 'active'),
+			  ($3::uuid, $2::uuid, 'school', 'active'),
+			  ($4::uuid, $5::uuid, 'school', 'active')`,
+			[]any{schoolA, supervisorUser, archivedSchool, schoolB, foreignSupervisor},
+		},
+		{
+			`INSERT INTO teaching_assignments(school_id, teacher_id, class_id, status) VALUES
+			  ($1::uuid, $2::uuid, $3::uuid, 'active')`,
+			[]any{schoolA, teacherUser, classA},
+		},
+		{
+			`INSERT INTO assessments(id, assessment_code, owner_type, owner_school_id, created_by, assigned_teacher_id, workflow_status, current_version, published_version, is_published, is_visible) VALUES
+			  ($1::uuid, 'SCH-ASM-1', 'school', $2::uuid, $3::uuid, NULL, 'approved', 1, 1, true, true),
+			  ($4::uuid, 'SCH-ASM-LEAK', 'school', $2::uuid, $3::uuid, $5::uuid, 'approved', 1, 1, true, true)`,
+			[]any{schoolAssessment, schoolA, directorUser, schoolAssessmentWithTeacher, foreignTeacher},
+		},
+	} {
+		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	repo := New(db, operationspg.NewAuditWriter())
+
+	// 1. CanManageSchool must accept school_supervisor_scopes and active school_memberships, and reject cross-school / archived.
+	for _, tc := range []struct {
+		name     string
+		userID   string
+		schoolID string
+		want     bool
+	}{
+		{"supervisor scope active school", supervisorUser, schoolA, true},
+		{"director membership active school", directorUser, schoolA, true},
+		{"director missing SCHOOL_ASSESSMENTS_MANAGE denied", directorNoPerm, schoolA, false},
+		{"director missing SCHOOL_ASSESSMENTS contract denied", directorNoContract, schoolB, false},
+		{"supervisor archived school denied", supervisorUser, archivedSchool, false},
+		{"supervisor cross-school denied", supervisorUser, schoolB, false},
+		{"teacher denied", teacherUser, schoolA, false},
+	} {
+		got, err := repo.CanManageSchool(ctx, tc.userID, tc.schoolID)
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", tc.name, err)
+		}
+		if got != tc.want {
+			t.Fatalf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// 2. Teacher without school_admin/supervisor cannot assign school-owned assessment.
+	_, err = repo.CreateAssignment(ctx, teacherUser, []identity.Role{identity.RoleTeacher}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	})
+	if !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("teacher assigned school-owned assessment: got err=%v want ErrConflict", err)
+	}
+
+	// 3. Cross-school supervisor cannot assign schoolA assessment.
+	_, err = repo.CreateAssignment(ctx, foreignSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	})
+	if !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("foreign supervisor assigned schoolA assessment: got err=%v want ErrConflict", err)
+	}
+
+	// 4. Scoped supervisor can assign school-owned assessment to classA and toggle its status.
+	supCreated, err := repo.CreateAssignment(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	})
+	if err != nil || supCreated.ID == "" || len(supCreated.ClassIDs) != 1 || supCreated.ClassIDs[0] != classA {
+		t.Fatalf("scoped supervisor failed to assign school assessment: %+v err=%v", supCreated, err)
+	}
+	updated, err := repo.SetAssignmentStatus(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, supCreated.ID, assessment.AssignmentClosed)
+	if err != nil || updated.Status != assessment.AssignmentClosed {
+		t.Fatalf("scoped supervisor failed to close school assignment: %+v err=%v", updated, err)
+	}
+
+	// 5. School director can also assign school-owned assessment.
+	dirCreated, err := repo.CreateAssignment(ctx, directorUser, []identity.Role{identity.RoleSchoolAdmin}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	})
+	if err != nil || dirCreated.ID == "" {
+		t.Fatalf("school director failed to assign school assessment: %+v err=%v", dirCreated, err)
+	}
+
+	// 6. Challenge 3: school_admin without SCHOOL_ASSESSMENTS_MANAGE cannot assign school-owned assessment.
+	if _, err := repo.CreateAssignment(ctx, directorNoPerm, []identity.Role{identity.RoleSchoolAdmin}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("director without SCHOOL_ASSESSMENTS_MANAGE assigned schoolA assessment: err=%v want ErrConflict", err)
+	}
+
+	// 7. Challenge 1: foreignTeacher cannot list or assign schoolA's assessment even if assigned_teacher_id is populated.
+	if _, err := repo.CreateAssignment(ctx, foreignTeacher, []identity.Role{identity.RoleTeacher}, schoolAssessmentWithTeacher, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("foreignTeacher assigned schoolA assessment via assigned_teacher_id: err=%v want ErrConflict", err)
+	}
+	listed, err := repo.List(ctx, assessment.ListQuery{TeacherScopeUserID: foreignTeacher, Limit: 20, Page: 1})
+	if err != nil {
+		t.Fatalf("teacher List error: %v", err)
+	}
+	for _, item := range listed.Items {
+		if item.ID == schoolAssessmentWithTeacher {
+			t.Fatalf("teacher List leaked schoolA assessment %s via assigned_teacher_id", schoolAssessmentWithTeacher)
+		}
+	}
+
+	// 8. Challenge 2: validateRefs blocks cross-school / foreign-teacher / unapproved-platform question embedding.
+	const path1 = "20000000-0000-4000-8000-000000000061"
+	const subj1 = "20000000-0000-4000-8000-000000000062"
+	const qPlatformApproved = "20000000-0000-4000-8000-000000000071"
+	const qPlatformDraft = "20000000-0000-4000-8000-000000000072"
+	const qSchoolA = "20000000-0000-4000-8000-000000000073"
+	const qSchoolB = "20000000-0000-4000-8000-000000000074"
+	const qTeacherA = "20000000-0000-4000-8000-000000000075"
+	const qTeacherB = "20000000-0000-4000-8000-000000000076"
+
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO paths(id, code, name, status) VALUES ($1::uuid, 'P1', 'مسار', 'active')`, []any{path1}},
+		{`INSERT INTO subjects(id, path_id, code, name, status) VALUES ($1::uuid, $2::uuid, 'S1', 'مادة', 'active')`, []any{subj1, path1}},
+		{
+			`INSERT INTO questions(id, question_code, current_version, workflow_status, owner_type, owner_id, path_id, subject_id) VALUES
+			  ($1::uuid, 'Q-PLAT-OK', 1, 'approved', 'platform', NULL, $7::uuid, $8::uuid),
+			  ($2::uuid, 'Q-PLAT-DR', 1, 'draft', 'platform', NULL, $7::uuid, $8::uuid),
+			  ($3::uuid, 'Q-SCH-A', 1, 'approved', 'school', $9::uuid, $7::uuid, $8::uuid),
+			  ($4::uuid, 'Q-SCH-B', 1, 'approved', 'school', $10::uuid, $7::uuid, $8::uuid),
+			  ($5::uuid, 'Q-TCH-A', 1, 'draft', 'teacher', $11::uuid, $7::uuid, $8::uuid),
+			  ($6::uuid, 'Q-TCH-B', 1, 'approved', 'teacher', $12::uuid, $7::uuid, $8::uuid)`,
+			[]any{qPlatformApproved, qPlatformDraft, qSchoolA, qSchoolB, qTeacherA, qTeacherB, path1, subj1, schoolA, schoolB, teacherUser, foreignTeacher},
+		},
+		{
+			`INSERT INTO question_versions(question_id, version, question_type, text_content, correct_option_index) VALUES
+			  ($1::uuid, 1, 'mcq', 'plat ok', 0),
+			  ($2::uuid, 1, 'mcq', 'plat draft', 0),
+			  ($3::uuid, 1, 'mcq', 'sch A', 0),
+			  ($4::uuid, 1, 'mcq', 'sch B', 0),
+			  ($5::uuid, 1, 'mcq', 'tch A', 0),
+			  ($6::uuid, 1, 'mcq', 'tch B', 0)`,
+			[]any{qPlatformApproved, qPlatformDraft, qSchoolA, qSchoolB, qTeacherA, qTeacherB},
+		},
+	} {
+		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	makeWrite := func(code string, ownerType assessment.OwnerType, ownerUser, ownerSchool, qID string) assessment.Write {
+		return assessment.Write{
+			Code:          code,
+			OwnerType:     ownerType,
+			OwnerUserID:   ownerUser,
+			OwnerSchoolID: ownerSchool,
+			Version: assessment.Version{
+				Title:        code,
+				PathID:       path1,
+				SubjectID:    subj1,
+				Kind:         assessment.KindNormal,
+				AccessType:   assessment.AccessPrivate,
+				NormalMode:   assessment.ModeExam,
+				MaxAttempts:  1,
+				PassingScore: 50,
+				OptionLayout: "auto",
+				Presentation: []byte(`{}`),
+			},
+			Questions: []assessment.QuestionPlacement{{QuestionID: qID, QuestionVersion: 1, SortOrder: 0, Points: 1}},
+		}
+	}
+
+	if _, err := repo.Create(ctx, directorUser, makeWrite("SCH-OK-PLAT", assessment.OwnerSchool, "", schoolA, qPlatformApproved)); err != nil {
+		t.Fatalf("school should embed approved platform question: %v", err)
+	}
+	if _, err := repo.Create(ctx, directorUser, makeWrite("SCH-OK-OWN", assessment.OwnerSchool, "", schoolA, qSchoolA)); err != nil {
+		t.Fatalf("school should embed own school question: %v", err)
+	}
+	for _, badQ := range []string{qPlatformDraft, qSchoolB, qTeacherA, qTeacherB} {
+		if _, err := repo.Create(ctx, directorUser, makeWrite("SCH-BAD-"+badQ[:8], assessment.OwnerSchool, "", schoolA, badQ)); !errors.Is(err, assessment.ErrConflict) {
+			t.Fatalf("school should NOT embed %s: err=%v want ErrConflict", badQ, err)
+		}
+	}
+	if _, err := repo.Create(ctx, teacherUser, makeWrite("TCH-OK-OWN", assessment.OwnerTeacher, teacherUser, "", qTeacherA)); err != nil {
+		t.Fatalf("teacher should embed own question: %v", err)
+	}
+	for _, badQ := range []string{qPlatformDraft, qSchoolA, qTeacherB} {
+		if _, err := repo.Create(ctx, teacherUser, makeWrite("TCH-BAD-"+badQ[:8], assessment.OwnerTeacher, teacherUser, "", badQ)); !errors.Is(err, assessment.ErrConflict) {
+			t.Fatalf("teacher should NOT embed %s: err=%v want ErrConflict", badQ, err)
+		}
+	}
+}

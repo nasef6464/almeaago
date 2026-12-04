@@ -1,0 +1,43 @@
+name: Engineering & Docs CI
+
+on:
+  pull_request:
+    paths:
+      - "AGENTS.md"
+      - ".agents/**"
+      - "scripts/engineering/**"
+      - "docs/engineering/**"
+      - "docs/migration/owner-handoff/**"
+      - ".github/workflows/docs-engineering-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "AGENTS.md"
+      - ".agents/**"
+      - "scripts/engineering/**"
+      - "docs/engineering/**"
+      - "docs/migration/owner-handoff/**"
+      - ".github/workflows/docs-engineering-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: engineering-docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  engineering-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run lightweight engineering toolchain contracts
+        run: |
+          node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs
+          node scripts/engineering/agent-toolchain.mjs doctor
+          node scripts/engineering/skill-router.mjs --check

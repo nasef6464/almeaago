@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/nasef6464/almeaago/internal/identity/domain"
+	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
 var ErrIdentityConflict = errors.New("identity value already in use or would remove final login identity")
@@ -21,6 +23,16 @@ type AccountRepository interface {
 		userID string,
 		input domain.SelfIdentityUpdate,
 	) (domain.User, error)
+}
+
+type PasswordChangeRepository interface {
+	ChangeOwnPassword(
+		ctx context.Context,
+		userID string,
+		passwordHash string,
+		currentSessionID string,
+		changedAt time.Time,
+	) error
 }
 
 type AccountService struct {
@@ -39,7 +51,7 @@ func (s *AccountService) UpdateProfile(
 	if actor.ID == "" {
 		return domain.User{}, ErrUnauthenticated
 	}
-	if input.Name == nil && input.AvatarURL == nil {
+	if input.Name == nil && input.AvatarURL == nil && input.AcademicStage == nil && input.ClassNumber == nil && input.SchoolName == nil {
 		return domain.User{}, ErrInvalidInput
 	}
 
@@ -57,12 +69,70 @@ func (s *AccountService) UpdateProfile(
 		}
 		input.AvatarURL = &value
 	}
+	if input.AcademicStage != nil {
+		value := strings.TrimSpace(*input.AcademicStage)
+		switch value {
+		case "", "high_school", "middle_school", "university":
+		default:
+			return domain.User{}, ErrInvalidInput
+		}
+		input.AcademicStage = &value
+	}
+	if input.ClassNumber != nil {
+		value := strings.TrimSpace(*input.ClassNumber)
+		switch value {
+		case "", "grade_1", "grade_2", "grade_3":
+		default:
+			return domain.User{}, ErrInvalidInput
+		}
+		input.ClassNumber = &value
+	}
+	if input.SchoolName != nil {
+		value := strings.TrimSpace(*input.SchoolName)
+		if len([]rune(value)) > 200 {
+			return domain.User{}, ErrInvalidInput
+		}
+		input.SchoolName = &value
+	}
 
 	user, err := s.repo.UpdateSelfProfile(ctx, actor.ID, input)
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.User{}, ErrUnauthenticated
 	}
 	return user, err
+}
+
+func (s *AccountService) ChangePassword(
+	ctx context.Context,
+	auth Authenticated,
+	currentPassword string,
+	newPassword string,
+) error {
+	if auth.User.ID == "" {
+		return ErrUnauthenticated
+	}
+	if auth.User.PasswordHash == "" {
+		return ErrPasswordUnavailable
+	}
+	if currentPassword == "" || !security.VerifyPassword(auth.User.PasswordHash, currentPassword) {
+		return ErrInvalidCredentials
+	}
+	if !validPassword(newPassword) {
+		return ErrInvalidInput
+	}
+	pwRepo, ok := s.repo.(PasswordChangeRepository)
+	if !ok {
+		return ErrProviderUnavailable
+	}
+	hash, err := security.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	err = pwRepo.ChangeOwnPassword(ctx, auth.User.ID, hash, auth.Session.ID, time.Now().UTC())
+	if errors.Is(err, domain.ErrNotFound) {
+		return ErrUnauthenticated
+	}
+	return err
 }
 
 func (s *AccountService) UpdateIdentity(

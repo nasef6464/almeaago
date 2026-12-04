@@ -30,8 +30,20 @@ func (s *AssignmentService) Create(ctx context.Context, a identity.User, assessm
 	assessmentID = strings.TrimSpace(assessmentID)
 	w.SchoolID = strings.TrimSpace(w.SchoolID)
 	w.SupervisorMessage = strings.TrimSpace(w.SupervisorMessage)
-	if assessmentID == "" || w.SchoolID == "" || len(w.SupervisorMessage) > 1000 || len(w.UserIDs) > 500 || len(w.ClassIDs) > 100 || len(w.UserIDs)+len(w.ClassIDs) == 0 {
+	if !validUUID(assessmentID) || !validUUID(w.SchoolID) || len(w.SupervisorMessage) > 1000 || len(w.UserIDs) > 500 || len(w.ClassIDs) > 100 || len(w.UserIDs)+len(w.ClassIDs) == 0 {
 		return assessment.Assignment{}, ErrInvalidInput
+	}
+	for i := range w.UserIDs {
+		w.UserIDs[i] = strings.TrimSpace(w.UserIDs[i])
+		if !validUUID(w.UserIDs[i]) {
+			return assessment.Assignment{}, ErrInvalidInput
+		}
+	}
+	for i := range w.ClassIDs {
+		w.ClassIDs[i] = strings.TrimSpace(w.ClassIDs[i])
+		if !validUUID(w.ClassIDs[i]) {
+			return assessment.Assignment{}, ErrInvalidInput
+		}
 	}
 	if w.OpensAt != nil && w.ClosesAt != nil && !w.ClosesAt.After(*w.OpensAt) {
 		return assessment.Assignment{}, ErrInvalidInput
@@ -45,6 +57,10 @@ func (s *AssignmentService) List(ctx context.Context, a identity.User, assessmen
 	if !staff(a) {
 		return assessment.AssignmentPage{}, ErrForbidden
 	}
+	assessmentID = strings.TrimSpace(assessmentID)
+	if !validUUID(assessmentID) {
+		return assessment.AssignmentPage{}, ErrInvalidInput
+	}
 	if page < 1 {
 		page = 1
 	}
@@ -54,16 +70,17 @@ func (s *AssignmentService) List(ctx context.Context, a identity.User, assessmen
 	if limit > 100 {
 		limit = 100
 	}
-	return s.repo.ListAssignments(ctx, a.ID, a.Roles, strings.TrimSpace(assessmentID), page, limit)
+	return s.repo.ListAssignments(ctx, a.ID, a.Roles, assessmentID, page, limit)
 }
 func (s *AssignmentService) Status(ctx context.Context, a identity.User, id string, status assessment.AssignmentStatus) (assessment.Assignment, error) {
 	if !staff(a) {
 		return assessment.Assignment{}, ErrForbidden
 	}
-	if status != assessment.AssignmentActive && status != assessment.AssignmentClosed && status != assessment.AssignmentCancelled {
+	id = strings.TrimSpace(id)
+	if !validUUID(id) || (status != assessment.AssignmentActive && status != assessment.AssignmentClosed && status != assessment.AssignmentCancelled) {
 		return assessment.Assignment{}, ErrInvalidInput
 	}
-	return s.repo.SetAssignmentStatus(ctx, a.ID, a.Roles, strings.TrimSpace(id), status)
+	return s.repo.SetAssignmentStatus(ctx, a.ID, a.Roles, id, status)
 }
 func (s *AssignmentService) Learner(ctx context.Context, a identity.User, page, limit int) ([]assessment.LearnerAssignment, bool, error) {
 	if requireStudent(a) != nil {
@@ -84,8 +101,9 @@ func (s *AssignmentService) Start(ctx context.Context, a identity.User, id, star
 	if requireStudent(a) != nil {
 		return assessment.Attempt{}, ErrForbidden
 	}
+	id = strings.TrimSpace(id)
 	startKey = key(startKey)
-	if strings.TrimSpace(id) == "" || startKey == "" {
+	if !validUUID(id) || startKey == "" {
 		return assessment.Attempt{}, ErrInvalidInput
 	}
 	return s.repo.StartAssigned(ctx, a.ID, id, startKey)

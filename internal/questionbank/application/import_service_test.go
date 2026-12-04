@@ -109,16 +109,16 @@ func validImportItem(hash string) ImportItemInput {
 	return ImportItemInput{
 		QuestionCode: "QDR-QNT-DOC1-P012-Q03",
 		Version: VersionInput{
-			PathID:             "path-1",
-			SubjectID:          "subject-1",
+			PathID:             "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			SubjectID:          "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 			QuestionType:       question.QuestionMCQ,
-			ImageAssetID:       "asset-1",
+			ImageAssetID:       "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 			ImageAlt:           "صورة السؤال",
 			CorrectOptionIndex: &correct,
 			Explanation:        "شرح",
 			SourceMeta:         source,
 			Options:            []OptionInput{{Text: "A"}, {Text: "B"}},
-			SkillLinks:         []SkillLinkInput{{SkillID: "skill-main", RelationType: question.RelationMain}},
+			SkillLinks:         []SkillLinkInput{{SkillID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", RelationType: question.RelationMain}},
 		},
 	}
 }
@@ -126,8 +126,8 @@ func validImportItem(hash string) ImportItemInput {
 func importServiceFixture(hash string) (*ImportService, *importRepoStub) {
 	repo := &importRepoStub{}
 	mediaResolver := importMediaStub{assets: map[string]media.Asset{
-		"asset-1": {
-			ID: "asset-1", Status: media.StatusActive, MimeType: "image/webp",
+		"dddddddd-dddd-4ddd-8ddd-dddddddddddd": {
+			ID: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", Status: media.StatusActive, MimeType: "image/webp",
 			SHA256: hash, ObjectKey: "questions/v2/QDR-QNT-DOC1-P012-Q03/" + hash + ".webp",
 		},
 	}}

@@ -20,6 +20,7 @@ type ListQuery struct {
 	WorkflowStatus           WorkflowStatus
 	WithVideo                *bool
 	WithExplanation          *bool
+	OwnerSchoolID            string
 	TeacherScopeUserID       string
 	TeacherScopePrevalidated bool
 }

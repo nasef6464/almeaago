@@ -28,9 +28,25 @@ func NewManagementWithPresentation(
 	if len(contact) > 0 {
 		contactService = contact[0]
 	}
-	h := &Handler{service: service, auth: auth, fonts: fonts, homepage: homepage, contact: contactService}
+	return NewManagementWithAnnouncements(service, auth, fonts, homepage, contactService, nil)
+}
+
+func NewManagementWithAnnouncements(
+	service *contentapp.Service,
+	auth Authenticator,
+	fonts *contentapp.FontService,
+	homepage *contentapp.HomepageService,
+	contact *contentapp.ContactWidgetService,
+	announcements *contentapp.AnnouncementService,
+) http.Handler {
+	h := &Handler{service: service, auth: auth, fonts: fonts, homepage: homepage, contact: contact, announcements: announcements}
 	r := chi.NewRouter()
 	r.Get("/public-contact-widget", h.getPublicContactWidget)
+	r.Get("/public-announcement-ads", h.getPublicAnnouncementAds)
+	r.Get("/announcement-ads", h.listAnnouncementAds)
+	r.Post("/announcement-ads", h.createAnnouncementAd)
+	r.Patch("/announcement-ads/{id}", h.updateAnnouncementAd)
+	r.Delete("/announcement-ads/{id}", h.deleteAnnouncementAd)
 	if fonts != nil {
 		r.Get("/platform-font-settings", h.getFontSettings)
 		r.Patch("/platform-font-settings", h.patchFontSettings)

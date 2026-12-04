@@ -32,6 +32,7 @@ func New(service *operationsapp.Service, auth Authenticator) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/audit", h.audit)
 	r.Get("/readiness", h.readiness)
+	r.Get("/observability", h.observability)
 	r.Get("/integrations", h.getIntegrations)
 	r.Patch("/integrations", h.updateIntegrations)
 	r.Get("/backups", h.listBackups)
@@ -105,6 +106,20 @@ func (h *Handler) readiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.service.Readiness(r.Context(), authenticated.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) observability(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	authenticated, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	out, err := h.service.Observability(r.Context(), authenticated.User)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -80,7 +80,7 @@ LIMIT $4 OFFSET $5
 		return commerce.ProductPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.ProductPage{Page: page, Limit: limit}
+	out := commerce.ProductPage{Items: []commerce.Product{}, Page: page, Limit: limit}
 	for rows.Next() {
 		p, e := scanProduct(rows)
 		if e != nil {
@@ -277,7 +277,7 @@ ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4
 		return commerce.EntitlementPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.EntitlementPage{Page: page, Limit: limit}
+	out := commerce.EntitlementPage{Items: []commerce.Entitlement{}, Page: page, Limit: limit}
 	for rows.Next() {
 		e, x := scanEntitlement(rows)
 		if x != nil {

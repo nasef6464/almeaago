@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"github.com/nasef6464/almeaago/internal/platform/observability"
+)
 
 type AuditStatus string
 
@@ -92,4 +96,15 @@ type Readiness struct {
 	ReleaseDecision     string             `json:"releaseDecision"`
 	BackupRestoreProof  string             `json:"backupRestoreProof"`
 	BackupRestoreDetail string             `json:"backupRestoreDetail"`
+}
+
+type ObservabilitySnapshot struct {
+	CheckedAt        time.Time                     `json:"checkedAt"`
+	UptimeSeconds    int64                         `json:"uptimeSeconds"`
+	HTTP             observability.HTTPSnapshot    `json:"http"`
+	Runtime          observability.RuntimeSnapshot `json:"runtime"`
+	Dependencies     DependencyHealth              `json:"dependencies"`
+	Counts           OperationalCounts             `json:"counts"`
+	SentryConfigured bool                          `json:"sentryConfigured"`
+	OTelConfigured   bool                          `json:"otelConfigured"`
 }

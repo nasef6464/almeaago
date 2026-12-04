@@ -33,6 +33,7 @@ func New(service *reportingapp.Service, auth Authenticator) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/overview", h.overview)
 	r.Get("/school-measurement", h.schoolMeasurement)
+	r.Get("/trainer-overview", h.trainerOverview)
 	r.Get("/results", h.results)
 	r.Get("/results.csv", h.exportResults)
 	return r
@@ -156,6 +157,20 @@ func (h *Handler) schoolMeasurement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) trainerOverview(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.service.TrainerOverview(r.Context(), authenticated.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, out)
 }
 

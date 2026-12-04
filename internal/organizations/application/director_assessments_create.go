@@ -24,22 +24,62 @@ func (s *Service) DirectorCreateAssessment(
 	input.ClassID = strings.TrimSpace(input.ClassID)
 	input.TargetScope = strings.TrimSpace(input.TargetScope)
 	input.RequestKey = strings.TrimSpace(input.RequestKey)
+	input.AssessmentKind = strings.TrimSpace(input.AssessmentKind)
+	input.MockCategory = strings.TrimSpace(input.MockCategory)
+	input.MockPresentationMode = strings.TrimSpace(input.MockPresentationMode)
 	if input.TargetScope == "" {
 		input.TargetScope = "class" // Older Node callers omit targetScope for a class.
 	}
+	if input.AssessmentKind == "" {
+		input.AssessmentKind = "normal"
+	}
 	if len(input.Title) < 2 || len(input.Title) > 240 ||
 		!directorSchoolUUIDPattern.MatchString(input.PathID) ||
-		!directorSchoolUUIDPattern.MatchString(input.SubjectID) ||
 		!directorSchoolUUIDPattern.MatchString(input.RequestKey) ||
+		(input.AssessmentKind != "normal" && input.AssessmentKind != "mock") ||
 		(input.TargetScope != "school" && input.TargetScope != "class" && input.TargetScope != "classes" && input.TargetScope != "selected") ||
 		(input.TargetScope == "class" && !directorSchoolUUIDPattern.MatchString(input.ClassID)) ||
 		(input.TargetScope != "classes" && input.TargetScope != "selected" && len(input.ClassIDs) != 0) ||
 		(input.TargetScope != "selected" && len(input.StudentIDs) != 0) ||
 		((input.TargetScope == "classes" || input.TargetScope == "selected") && input.ClassID != "") ||
 		(input.TargetScope == "classes" && (len(input.ClassIDs) < 2 || len(input.ClassIDs) > 50)) ||
-		(input.TargetScope == "selected" && (len(input.ClassIDs) > 50 || len(input.StudentIDs) > 200 || (len(input.ClassIDs) == 0 && len(input.StudentIDs) == 0))) ||
-		len(input.QuestionIDs) == 0 || len(input.QuestionIDs) > 500 {
+		(input.TargetScope == "selected" && (len(input.ClassIDs) > 50 || len(input.StudentIDs) > 200 || (len(input.ClassIDs) == 0 && len(input.StudentIDs) == 0))) {
 		return org.DirectorAssessmentCreated{}, ErrInvalidInput
+	}
+	if input.AssessmentKind == "normal" {
+		if !directorSchoolUUIDPattern.MatchString(input.SubjectID) ||
+			input.MockCategory != "" || input.MockTargetScore != nil ||
+			input.MockStrictSectionLock != nil || input.MockPresentationMode != "" ||
+			len(input.Sections) > 0 ||
+			len(input.QuestionIDs) == 0 || len(input.QuestionIDs) > 500 {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
+	} else {
+		if input.SubjectID != "" && !directorSchoolUUIDPattern.MatchString(input.SubjectID) {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
+		if input.MockCategory != "qudrat" && input.MockCategory != "tahsili" && input.MockCategory != "specialized" {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
+		if input.MockPresentationMode == "" {
+			input.MockPresentationMode = "qiyas_strict"
+		}
+		if input.MockPresentationMode != "qiyas_strict" && input.MockPresentationMode != "flexible" {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
+		if input.MockTargetScore == nil {
+			score := 80.0
+			input.MockTargetScore = &score
+		} else if math.IsNaN(*input.MockTargetScore) || math.IsInf(*input.MockTargetScore, 0) || *input.MockTargetScore < 0 || *input.MockTargetScore > 100 {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
+		if input.MockStrictSectionLock == nil {
+			strict := true
+			input.MockStrictSectionLock = &strict
+		}
+		if len(input.Sections) == 0 || len(input.Sections) > 12 {
+			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+		}
 	}
 	if input.TargetScope == "school" {
 		input.ClassID = ""
@@ -88,19 +128,57 @@ func (s *Service) DirectorCreateAssessment(
 			return org.DirectorAssessmentCreated{}, ErrInvalidInput
 		}
 	}
-	seen := make(map[string]bool, len(input.QuestionIDs))
-	questions := make([]string, 0, len(input.QuestionIDs))
-	for _, questionID := range input.QuestionIDs {
-		id := strings.TrimSpace(questionID)
-		if !directorSchoolUUIDPattern.MatchString(id) {
-			return org.DirectorAssessmentCreated{}, ErrInvalidInput
+	if input.AssessmentKind == "normal" {
+		seen := make(map[string]bool, len(input.QuestionIDs))
+		questions := make([]string, 0, len(input.QuestionIDs))
+		for _, questionID := range input.QuestionIDs {
+			id := strings.TrimSpace(questionID)
+			if !directorSchoolUUIDPattern.MatchString(id) {
+				return org.DirectorAssessmentCreated{}, ErrInvalidInput
+			}
+			if !seen[id] {
+				seen[id] = true
+				questions = append(questions, id)
+			}
 		}
-		if !seen[id] {
-			seen[id] = true
-			questions = append(questions, id)
+		input.QuestionIDs = questions
+	} else {
+		seen := make(map[string]bool)
+		questions := make([]string, 0)
+		sections := make([]org.DirectorAssessmentSectionInput, 0, len(input.Sections))
+		for _, sec := range input.Sections {
+			sec.Title = strings.TrimSpace(sec.Title)
+			sec.SubjectID = strings.TrimSpace(sec.SubjectID)
+			sec.Domain = strings.TrimSpace(sec.Domain)
+			if sec.Domain == "" {
+				sec.Domain = "general"
+			}
+			if len(sec.Title) < 2 || len(sec.Title) > 120 ||
+				!directorSchoolUUIDPattern.MatchString(sec.SubjectID) ||
+				len(sec.Domain) > 64 ||
+				(sec.TimeLimitMinutes != nil && (*sec.TimeLimitMinutes < 1 || *sec.TimeLimitMinutes > 600)) ||
+				len(sec.QuestionIDs) == 0 || len(sec.QuestionIDs) > 200 {
+				return org.DirectorAssessmentCreated{}, ErrInvalidInput
+			}
+			secQuestions := make([]string, 0, len(sec.QuestionIDs))
+			for _, rawID := range sec.QuestionIDs {
+				id := strings.TrimSpace(rawID)
+				if !directorSchoolUUIDPattern.MatchString(id) || seen[id] {
+					return org.DirectorAssessmentCreated{}, ErrInvalidInput
+				}
+				seen[id] = true
+				secQuestions = append(secQuestions, id)
+				questions = append(questions, id)
+			}
+			if len(questions) > 500 {
+				return org.DirectorAssessmentCreated{}, ErrInvalidInput
+			}
+			sec.QuestionIDs = secQuestions
+			sections = append(sections, sec)
 		}
+		input.Sections = sections
+		input.QuestionIDs = questions
 	}
-	input.QuestionIDs = questions
 	if err := s.requireDirectorCapability(ctx, actor, schoolID, org.PermissionSchoolAssessmentsManage, org.ModuleSchoolAssessments); err != nil {
 		return org.DirectorAssessmentCreated{}, err
 	}

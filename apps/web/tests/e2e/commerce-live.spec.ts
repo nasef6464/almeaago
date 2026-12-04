@@ -1,0 +1,215 @@
+import { expect, test } from '@playwright/test';
+
+const env = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is required when COMMERCE_LIVE=1`);
+  return value;
+};
+
+test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)', () => {
+  test.skip(process.env.COMMERCE_LIVE !== '1', 'isolated Go and PostgreSQL live fixture required');
+
+  test('pricing membership -> discount -> checkout -> admin review -> course unlock/isolation -> refund revoke -> voucher redeem', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(300_000);
+    page.setDefaultTimeout(20_000);
+    page.setDefaultNavigationTimeout(60_000);
+
+    const adminEmail = env('COMMERCE_ADMIN_EMAIL');
+    const student1Email = env('COMMERCE_STUDENT1_EMAIL');
+    const student2Email = env('COMMERCE_STUDENT2_EMAIL');
+    const password = env('COMMERCE_PASSWORD');
+    const courseId = env('COMMERCE_COURSE_ID');
+    const membershipProductId = env('COMMERCE_MEMBERSHIP_PRODUCT_ID');
+    const paidLessonId = env('COMMERCE_PAID_LESSON_ID');
+    const origin = baseURL || 'http://127.0.0.1:5173';
+
+    // Separate real browser contexts for Admin and Student 2 (zero page.route mocks anywhere)
+    const adminContext = await browser.newContext({ baseURL: origin });
+    const student2Context = await browser.newContext({ baseURL: origin });
+    const adminPage = await adminContext.newPage();
+    const student2Page = await student2Context.newPage();
+    adminPage.setDefaultTimeout(20_000);
+    student2Page.setDefaultTimeout(20_000);
+
+    try {
+      // 1. Authenticate Student 1, Admin, Student 2 via real /api/v1/auth/login
+      const s1Login = await page.request.post('/api/v1/auth/login', {
+        data: { email: student1Email, password },
+      });
+      expect(s1Login.status()).toBe(200);
+
+      const adminLogin = await adminPage.request.post('/api/v1/auth/login', {
+        data: { email: adminEmail, password },
+      });
+      expect(adminLogin.status()).toBe(200);
+
+      const s2Login = await student2Page.request.post('/api/v1/auth/login', {
+        data: { email: student2Email, password },
+      });
+      expect(s2Login.status()).toBe(200);
+
+      // Verify paid lesson is initially locked (403) for both Student 1 and Student 2
+      expect(
+        (await page.request.get(`/api/v1/learning-spaces/courses/${courseId}/lessons/${paidLessonId}`)).status(),
+      ).toBe(403);
+      expect(
+        (await student2Page.request.get(`/api/v1/learning-spaces/courses/${courseId}/lessons/${paidLessonId}`)).status(),
+      ).toBe(403);
+
+      // 2. Student 1 visits /pricing -> clicks annual golden_excellence -> navigates to real /checkout?productId=...
+      const membershipsRes = page.waitForResponse(
+        (r) => r.url().includes('/api/v1/commerce/catalog/memberships') && r.request().method() === 'GET',
+      );
+      await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
+      expect((await membershipsRes).status()).toBe(200);
+      const excellenceHeading = page.getByRole('heading', { name: /باقة التميز والمحاكيات/ });
+      await expect(excellenceHeading).toBeVisible({ timeout: 30_000 });
+      const excellenceCard = page.locator('div.rounded-3xl').filter({ has: excellenceHeading }).first();
+      await expect(excellenceCard).toContainText(/379|٣٧٩/);
+      await excellenceCard.getByRole('button', { name: 'اشترك الآن في الباقة' }).click();
+
+      await expect(page).toHaveURL(new RegExp(`/checkout\\?productId=${membershipProductId}$`));
+      await expect(page.getByRole('heading', { name: /طلب شراء/ })).toBeVisible();
+      expect(page.url()).not.toContain('tier-');
+
+      // 3. Admin creates SAVE20 (20% off) on /admin-dashboard/commerce -> persists across reload
+      await adminPage.goto('/admin-dashboard/commerce', { waitUntil: 'domcontentloaded' });
+      await expect(adminPage.getByRole('heading', { name: 'المنتجات والخصومات وطلبات الدفع' })).toBeVisible();
+      await adminPage.getByLabel('كود الخصم الإداري').fill('SAVE20');
+      await adminPage.getByLabel('نسبة الخصم').fill('20');
+      await adminPage.getByRole('button', { name: 'إنشاء الخصم' }).click();
+      await expect(adminPage.getByText('تم إنشاء كود الخصم من Commerce.')).toBeVisible();
+      await adminPage.reload({ waitUntil: 'domcontentloaded' });
+      await expect(adminPage.getByText('SAVE20', { exact: true }).first()).toBeVisible();
+
+      // 4. Student 1 applies SAVE20, picks transfer, submits -> persists as pending across reload
+      await page.getByLabel('كود الخصم').fill('SAVE20');
+      await page.getByRole('button', { name: 'تطبيق' }).click();
+      await expect(page.getByText('تم تطبيق الكوبون (SAVE20)', { exact: false })).toBeVisible();
+
+      await page.getByLabel('وسيلة الدفع').selectOption('transfer');
+      await page.getByPlaceholder('اسم صاحب الحساب المحول منه (اختياري)').fill('طالب المشتريات');
+      await page.getByLabel('بنك المحوّل').selectOption('مصرف الراجحي');
+      await page.getByPlaceholder('رقم مرجع التحويل أو آخر 4 أرقام من الحساب (اختياري)').fill('LIVE-REF-2026');
+      await page.getByPlaceholder('https://...').fill('https://example.invalid/live-receipt.png');
+
+      const checkoutRes = page.waitForResponse(
+        (r) => r.url().includes('/api/v1/commerce/checkout/requests') && r.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: 'تأكيد إرسال طلب التحويل البنكي' }).click();
+      expect((await checkoutRes).status()).toBe(201);
+
+      const statusCard = page.getByTestId('payment-request-status');
+      await expect(statusCard).toBeVisible();
+      await expect(statusCard).toContainText('طلب الدفع قيد المراجعة والاعتماد');
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId('payment-request-status')).toBeVisible();
+      await expect(page.getByTestId('payment-request-status')).toContainText('LIVE-REF-2026');
+
+      // 5. Admin reloads /admin-dashboard/commerce and approves pending payment with evidence
+      await adminPage.reload({ waitUntil: 'domcontentloaded' });
+      const pendingSection = adminPage
+        .locator('section')
+        .filter({ has: adminPage.getByText('طلبات الدفع المعلقة') });
+      const pendingRow = pendingSection.getByRole('article').filter({ hasText: 'LIVE-REF-2026' }).first();
+      await expect(pendingRow).toBeVisible();
+
+      adminPage.once('dialog', (d) => void d.accept('bank-ref-live-7788'));
+      const approveRes = adminPage.waitForResponse(
+        (r) => r.url().includes('/api/v1/commerce/admin/payment-requests/') && r.url().endsWith('/review'),
+      );
+      await pendingRow.getByRole('button', { name: 'اعتماد', exact: true }).click();
+      expect((await approveRes).status()).toBe(200);
+      await expect(adminPage.getByText('تم اعتماد الطلب وإنشاء صلاحية الوصول من الخادم.')).toBeVisible();
+
+      await adminPage.reload({ waitUntil: 'domcontentloaded' });
+      const settledSection = adminPage
+        .locator('section')
+        .filter({ has: adminPage.getByText('المدفوعات والانعكاسات الموثقة') });
+      const paidRow = settledSection.getByRole('article').filter({ hasText: 'LIVE-REF-2026' }).first();
+      await expect(paidRow).toBeVisible();
+      await expect(paidRow).toContainText('الحالة paid');
+
+      // 6. Student 1 accesses paid course -> unlocked! Student 2 -> still locked (403)!
+      const summaryRes = await page.request.get('/api/v1/commerce/access/summary');
+      expect(summaryRes.status()).toBe(200);
+      expect((await summaryRes.json()).summary.activeTierId).toBe('golden_excellence');
+
+      await page.goto(`/learning/courses/${courseId}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId('course-commerce-lock')).toHaveCount(0);
+      const openLessonsBtn = page.getByRole('button', { name: 'فتح قائمة الدروس' });
+      if (await openLessonsBtn.isVisible().catch(() => false)) {
+        await openLessonsBtn.click();
+      }
+      const paidLessonBtn = page.getByRole('button', { name: /الدرس المدفوع الحي/ });
+      await expect(paidLessonBtn).toBeEnabled();
+      await paidLessonBtn.click();
+      await expect(page.getByText('محتوى الدرس المدفوع الحي')).toBeVisible();
+
+      await student2Page.goto(`/learning/courses/${courseId}`, { waitUntil: 'domcontentloaded' });
+      await expect(student2Page.getByTestId('course-commerce-lock')).toBeVisible();
+      expect(
+        (await student2Page.request.get(`/api/v1/learning-spaces/courses/${courseId}/lessons/${paidLessonId}`)).status(),
+      ).toBe(403);
+
+      // 7. Admin records full refund -> reloads -> refunded; Student 1 reloads course -> locked again!
+      const refundAnswers = ['re_live_7788', 'tap dashboard refund live 7788'];
+      const dialogHandler = (d: any) => void d.accept(refundAnswers.shift() || '');
+      adminPage.on('dialog', dialogHandler);
+      const refundRes = adminPage.waitForResponse(
+        (r) => r.url().includes('/api/v1/commerce/admin/payment-requests/') && r.url().endsWith('/reversal'),
+      );
+      await paidRow.getByRole('button', { name: 'تسجيل استرداد كامل' }).click();
+      expect((await refundRes).status()).toBe(200);
+      adminPage.off('dialog', dialogHandler);
+      await expect(adminPage.getByText('تم تسجيل الاسترداد الكامل وإلغاء الوصول المرتبط بالدفع.')).toBeVisible();
+
+      await adminPage.reload({ waitUntil: 'domcontentloaded' });
+      await expect(settledSection.getByRole('article').filter({ hasText: 'LIVE-REF-2026' }).first()).toContainText(
+        'تم عكس البيع: refunded',
+      );
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId('course-commerce-lock')).toBeVisible();
+      const revokedSummary = await page.request.get('/api/v1/commerce/access/summary');
+      expect((await revokedSummary.json()).summary.activeTierId).toBe('free_starter');
+
+      // 8. Admin creates ACCESS-LIVE-2026 voucher -> Student 1 redeems on /pricing#vouchers -> access restored!
+      await adminPage.getByLabel('كود التفعيل الإداري').fill('ACCESS-LIVE-2026');
+      await adminPage.getByLabel('باقة كود التفعيل').selectOption(membershipProductId);
+      await adminPage.getByLabel('عدد استخدامات كود التفعيل').fill('3');
+      await adminPage.getByLabel('انتهاء كود التفعيل').fill('2027-12-31T18:00');
+      const codeRes = adminPage.waitForResponse(
+        (r) => r.url().endsWith('/api/v1/commerce/admin/access-codes') && r.request().method() === 'POST',
+      );
+      await adminPage.getByRole('button', { name: 'إنشاء كود تفعيل' }).click();
+      expect((await codeRes).status()).toBe(201);
+      await expect(adminPage.getByText('تم إنشاء كود التفعيل.')).toBeVisible();
+
+      await page.goto('/pricing#vouchers', { waitUntil: 'domcontentloaded' });
+      await page.getByPlaceholder('أدخل رمز التفعيل هنا...').fill('ACCESS-LIVE-2026');
+      const redeemRes = page.waitForResponse(
+        (r) => r.url().endsWith('/api/v1/commerce/access-codes/redeem') && r.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: 'تفعيل الكود' }).click();
+      expect((await redeemRes).status()).toBe(200);
+      await expect(page.getByText('تم تفعيل رمز الوصول بنجاح. أصبح المحتوى المصرح به متاحاً لحسابك.')).toBeVisible();
+
+      await page.goto(`/learning/courses/${courseId}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId('course-commerce-lock')).toHaveCount(0);
+      if (await openLessonsBtn.isVisible().catch(() => false)) {
+        await openLessonsBtn.click();
+      }
+      await page.getByRole('button', { name: /الدرس المدفوع الحي/ }).click();
+      await expect(page.getByText('محتوى الدرس المدفوع الحي')).toBeVisible();
+    } finally {
+      await adminContext.close();
+      await student2Context.close();
+    }
+  });
+});

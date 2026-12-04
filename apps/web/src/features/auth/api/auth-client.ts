@@ -118,11 +118,28 @@ export const authClient = {
     return request<{ csrfToken: string }>('/api/v1/auth/csrf');
   },
 
-  updateProfile(patch: { name?: string; avatar?: string }, csrfToken: string) {
+  updateProfile(
+    patch: {
+      name?: string;
+      avatar?: string;
+      academicStage?: string;
+      classNumber?: string;
+      schoolName?: string;
+    },
+    csrfToken: string,
+  ) {
     return request<{ user: AuthUser }>('/api/v1/auth/me/profile', {
       method: 'PATCH',
       headers: { 'X-CSRF-Token': csrfToken },
       body: JSON.stringify(patch),
+    });
+  },
+
+  changePassword(currentPassword: string, newPassword: string, csrfToken: string) {
+    return request<MessageResult>('/api/v1/auth/me/password', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ currentPassword, newPassword }),
     });
   },
 

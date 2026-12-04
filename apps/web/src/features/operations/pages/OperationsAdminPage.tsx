@@ -3,7 +3,7 @@ import{useEffect,useState}from'react';
 
 import{useAuth}from'../../auth/state/AuthProvider';
 import{operationsClient}from'../api/operations-client';
-import type{AuditPage,AuditStatus,OperationsReadiness}from'../api/operations-types';
+import type{AuditPage,AuditStatus,ObservabilitySnapshot,OperationsReadiness}from'../api/operations-types';
 
 const statusText={ready:'جاهزية التطبيق معتمدة',ready_with_notes:'جاهزية مع ملاحظات خارجية',blocked:'جاهزية محجوبة'};
 const auditText:Record<AuditStatus,string>={success:'ناجح',blocked:'محجوب',failed:'فشل'};
@@ -12,6 +12,7 @@ function tone(ok:boolean){return ok?'bg-emerald-50 text-emerald-700':'bg-rose-50
 export function OperationsAdminPage(){
  const{user,loading:authLoading}=useAuth();
  const[readiness,setReadiness]=useState<OperationsReadiness|null>(null);
+ const[observability,setObservability]=useState<ObservabilitySnapshot|null>(null);
  const[audit,setAudit]=useState<AuditPage|null>(null);
  const[busy,setBusy]=useState(true);
  const[error,setError]=useState('');
@@ -26,7 +27,8 @@ export function OperationsAdminPage(){
   Promise.all([
    operationsClient.readiness(controller.signal),
    operationsClient.audit({page:1,limit:50,status,action:action.trim()||undefined,resourceType:resourceType.trim()||undefined},controller.signal),
-  ]).then(([ready,logs])=>{setReadiness(ready);setAudit(logs)})
+   operationsClient.observability(controller.signal).catch(()=>null),
+  ]).then(([ready,logs,obs])=>{setReadiness(ready);setAudit(logs);setObservability(obs)})
    .catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل مركز العمليات')})
    .finally(()=>{if(!controller.signal.aborted)setBusy(false)});
   return()=>controller.abort();
@@ -49,6 +51,21 @@ export function OperationsAdminPage(){
     <Metric icon={ShieldAlert} label="Audit خلال 24 ساعة" value={`${readiness.counts.auditBlocked24h} محجوب · ${readiness.counts.auditFailed24h} فشل`} ok={readiness.counts.auditFailed24h===0}/>
     <Metric icon={Activity} label="الإشعارات" value={`${readiness.counts.notificationPending} انتظار · ${readiness.counts.notificationFailed} فشل`} ok={readiness.counts.notificationFailed===0}/>
    </section>
+
+   {observability?<section data-testid="operations-observability" className="rounded-3xl border bg-white p-5 shadow-sm">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+     <div><div className="text-xs font-black text-indigo-600">RUNTIME OBSERVABILITY</div><h2 className="mt-1 text-lg font-black">قياس الأداء وزمن الاستجابة والأعطال</h2></div>
+     <div className="text-xs font-bold text-slate-500">وقت التشغيل: {observability.uptimeSeconds} ث · Goroutines: {observability.runtime.goroutines} · الذاكرة: {observability.runtime.allocMb} MB</div>
+    </div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+     <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">إجمالي الطلبات<div className="mt-1 text-lg font-black text-slate-900">{observability.http.totalRequests}</div></div>
+     <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">زمن الاستجابة P50 / P95<div className="mt-1 text-lg font-black text-slate-900" dir="ltr">{observability.http.p50Ms} / {observability.http.p95Ms} ms</div></div>
+     <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">زمن الاستجابة P99<div className="mt-1 text-lg font-black text-slate-900" dir="ltr">{observability.http.p99Ms} ms</div></div>
+     <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">نسبة أخطاء 5xx<div className={`mt-1 text-lg font-black ${observability.http.status5xx===0?'text-emerald-700':'text-rose-700'}`}>{observability.http.errorRatePercent}% ({observability.http.status5xx})</div></div>
+     <div className="rounded-2xl bg-slate-50 p-3 text-xs font-bold text-slate-600">التتبع الخارجي<div className="mt-1 text-sm font-black text-slate-900">Sentry: {observability.sentryConfigured?'مهيأ':'لا'} · OTel: {observability.otelConfigured?'مهيأ':'لا'}</div></div>
+    </div>
+    {observability.http.recentErrors?.length?<div className="mt-4 space-y-1.5 rounded-2xl border border-rose-100 bg-rose-50/60 p-3"><div className="text-xs font-black text-rose-800">آخر أخطاء 5xx (مسارات منقّحة)</div>{observability.http.recentErrors.map((err,idx)=><div key={`${err.at}-${idx}`} dir="ltr" className="font-mono text-[11px] font-bold text-rose-900">{err.status} {err.method} {err.path} · {err.latencyMs}ms</div>)}</div>:null}
+   </section>:null}
 
    <section data-testid="release-evidence" className="rounded-3xl border border-indigo-100 bg-indigo-50/60 p-5 shadow-sm">
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

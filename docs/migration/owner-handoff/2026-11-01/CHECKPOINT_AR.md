@@ -1,5 +1,64 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 4 ديسمبر 2026 — مزامنة ذكاء التعلم مع تحديث نظام التشغيل
+- تزامن فرع التكامل المحلي مع main عند 41ad9ddfa471595707a4da2ebeb9bd6598daa2ad. بقيت سياسة الاختبار المحلي أولًا وتعليمات Antigravity ومسارات المهارات الـ28 من #364 و#365 كما هي. نجح فحص doctor دون ملاحظات وفحص توجيه المهارات 28/28.
+- حُفظت قراءة تغطية القياس لمدير المنصة وقراءة نظرة المدرب العامة بمساري API منفصلين. احتُفظ بترحيل main رقم 000079 للملف الشخصي والإعلانات. تحدد المراجعة المستقلة أن وضع ترحيل الأهداف التجريبي 000074 قبل سجلات main الحالية يكسر شرط تطابق مقدمة سجل الترحيلات. أُلحق ترحيل الأهداف برقم 000080 ومسودات التدخل برقم 000081، بمحتوى SQL نفسه. السجلات التي شغلت أرقامًا تجريبية سابقة تحتاج تسوية مستقلة، وسجل الإنتاج يحتاج تحققًا قبل أي إطلاق.
+- نجحت بوابات GitHub الأربع على مرشح القياس المدرسي السابق 0366fb8bf03a78a863131b811904625850ceea6a. المراجع 47335880837 للخادم، 47335880574 لقاعدة البيانات، 47335880561 للواجهة، و47335880501 للمتصفح. سجل GitHub صفر عمليات نشر لذلك المرشح. نتائج المرشح السابق تخص ذلك الإصدار.
+- أدلة المرشح المحلي بعد المصالحة. نجحت اختبارات Go لحزم التقارير والتعلم والمدارس والخادم وأداة الترحيل، وفحص TypeScript وبناء Vite، وفحوص أدوات الوكلاء 13/13. نجح اختبارا Chromium للقياس المدرسي ولوحة المدرب باستخدام بناء محلي مع طلبات API محاكاة. رفض الترتيب القديم قاعدة main عند 000075، بينما طبّق الترتيب المصحح 000080 و000081 فقط بعد baseline من 76 ترحيلًا، وغيّر صفر ترحيلات عند إعادة التشغيل. نجحت ثلاثة اختبارات Go/PostgreSQL للقياس والمدير والتدخل، ونجح التراجع وإعادة التطبيق على القاعدة المؤقتة. الأدلة المحلية في `g4-reconcile-baseline.log` و`g4-reconcile-down.log` و`g4-reconcile-rebuild.log`. بقيت فحوص GitHub على المرشح الموحّد والنشر للإصدار المجمع.
+- الخطوة التالية في G4 هي مخزون عائلات الأسئلة المراجعة لكل مهارة في الإصدار المنشور. تظل تغطية جمهور التعلم المستقل بحاجة إلى ارتباط صريح بين الطالب وإصدار الهدف. التطوير الشامل يتابع إجراء فحص دفعات الاستيراد أو المسار المعتمد التالي في Plan03. العمل هنا محلي ويظل PR #346 في مساره المستقل.
+
+## 4 ديسمبر (تحديث تنفيذي 4) — اعتماد PR #364 وPR #365 (Local First / Cloud Last + ترشيد CI/Vercel + إغلاق ملاحظتي PR #361)
+
+- **المدمج على `main` (`16d6b447`):**
+  - **[PR #364](https://github.com/nasef6464/almeaago/pull/364)** (`cb0bb2d1`): اعتماد سياسة **Local First / Cloud Last** في `AGENTS.md` لجميع الوكلاء.
+  - **[PR #365](https://github.com/nasef6464/almeaago/pull/365)** (`16d6b447`):
+    - **تفعيل القواعد المحلية:** تحديث `.agents/rules/antigravity-execution-standard.md` لربط بيئة Antigravity بسياسة `AGENTS.md` و`AGENT_LOCAL_ACTIVATION.md`، مع نجاح فحوص `doctor` (`28` مهارة، `0` مشاكل)، `skill-router --check` (`28/28`)، و`node --test` (`13/13`).
+    - **ترشيد GitHub CI وVercel:** إزالة مسارات `docs/**` من `backend.yml` و`database.yml` و`frontend.yml` و`frontend-e2e.yml`، وإضافة مسار خفيف `.github/workflows/docs-engineering-ci.yml` (`7s`)، وتفعيل `cache` لـ Go وnpm، وإضافة `ignoreCommand` في `apps/web/vercel.json` (ثبت عمليًا بـ `Canceled by Ignored Build Step` عند تعديل ملفات غير `apps/web/`). كما أُدرجت حزم `questionbank/ai/operations` في `database.yml`.
+    - **إغلاق ملاحظتي المراجعة على PR #361:** جعل `convertQuestionImageToWebP` يفشل بشكل مغلق (`failClosed`) لـ `question_import_image` دون أي رجوع للملف الأصلي في `catch`، وإضافة اختيار المهارة الرئيسية وتوليد `skillLinks: [{ skillId, relationType: 'main' }]` في `QuestionImportPanel.tsx` و`QuestionBankAdminPage.tsx`.
+- **التحقق الفعلي المحلي وCI:**
+  - `TestImportHTTPMediaEndToEndPostgres` (**PASS** `18.59s` محليًا على PostgreSQL 18.6 معزول `127.0.0.1:55497` + مخزن كائنات محلي: `presign -> PUT -> complete -> 403 student -> dryRun PASS -> write IMPORTED -> 409 duplicate`).
+  - `question-bank-admin.spec.ts` (**20/20 PASS** متضمنًا اختبار فشل ترميز WebP بدون استدعاء `presign`) و`tsc -b && vite build` (**PASS**) و`go vet ./internal/questionbank/...` (**PASS**).
+  - بوابات PR #365 على GitHub CI: **10/10 PASS** (`backend`, `database`, `frontend`, `e2e (1..3)`, `engineering-contracts`, `overlap`, `Vercel Preview Comments`, `Vercel`).
+- **الخطوة التالية:** البدء في الشريحة المستقلة التالية من خطة التطوير الشامل (`Plan03`: واجهة فحص/تراجع دفعات استيراد الأسئلة ومراجعة كل عنصر في `QuestionImportPanel` أو شريحة `T0–T7` / `RW0–RW7` الجاهزة) مع الحفاظ على `PR #346` لـ Codex.
+
+## 4 ديسمبر (تحديث تنفيذي 3) — دمج PR #360 و#361 و#362 و#363 والتحقق الفعلي على Go + PostgreSQL المعزول
+
+- **المدمج على `main` (`133618ae`):**
+  - **[PR #360](https://github.com/nasef6464/almeaago/pull/360)** (`cd3f8d5d`): لوحة المراقبة الحية **Observability** (`GET /api/v1/operations/observability`) + عدادات HTTP وأزمنة `p50/p95/p99` والذاكرة والـ Goroutines.
+  - **[PR #362](https://github.com/nasef6464/almeaago/pull/362)** (`fbc0d10c`): نزاهة الإحالات (**RW0** — فصل رابط الإحالة التجريبي/غير المدعوم عن الكوبونات الحقيقية).
+  - **[PR #361](https://github.com/nasef6464/almeaago/pull/361):** مصنع رفع صور الأسئلة الدفعي (**WebP Lossless -> R2** + منشئ `manifest` القياسي `QDR-QNT-{doc}-P{p3}-Q{q2}` و`{doc}-PDF{pdf3}-P{p3}-N{q2}` + التحقق من الحد الأقصى `100` وحفظ العناصر تدريجيًا).
+  - **[PR #363](https://github.com/nasef6464/almeaago/pull/363)** (`133618ae`): إغلاق ملاحظات المراجعة المستقلة على **PR #359** و**PR #360**:
+    - تقييد `params` لكل أداة في `AdminCopilot` (`ops.audit.recent` يقبل `limit` الصحيح `1..20` و`status` فقط)، وفشل مغلق عند فشل كتابة سجل التدقيق (`InsertInteraction`)، وتوضيح أن `dry_run_reset` يعيد تصفير جميع المزودين ولا يملك زر موافقة مباشرًا في المساعد، وعرض ملخص منظم بدل JSON الخام في `AiAdminPage.tsx`.
+    - نقل `metrics.Middleware` قبل `middleware.Recoverer` لعدّ الـ `panic` المسترد كـ `5xx` مع `inFlight = 0`، وتمرير مثيل `HTTPMetrics` مشترك بين `operations` و`httpserver`، واستخلاص نمط المسار من `chi.RouteContext` دون تسريب معرفات خام، وحساب نسبة الخطأ على الطلبات المكتملة، وإضافة `Cache-Control: private, no-store`.
+- **التحقق الفعلي على Go + PostgreSQL 18.6 معزول (`127.0.0.1:55498`، 76 ترحيلًا):**
+  - `TestImportServiceWebPBatchPostgresRoundTrip` (**PASS** `31.11s`): `DryRun -> Write IMPORTED -> DB readback`.
+  - `TestObservabilityHTTPPostgresIntegration` (**PASS** `16.84s`): `panic -> 500 -> /observability` مع `Cache-Control: private, no-store` وتقنيع المسار `/items/{id}/panic`.
+  - `TestAdminCopilotToolsPostgresIntegration` (**PASS** `18.27s`): تنفيذ أدوات `read`/`dry_run` + رفض `limit=1.5` + حفظ 3 سجلات `ai_interactions` في PostgreSQL.
+  - `go vet ./...` (**PASS**)، `question-bank-admin.spec.ts` (`19/19`), `ai-assistant.spec.ts` (`7/7`), وجميع بوابات CI على PR #361 وPR #363 (**PASS**).
+- **الخطوة التالية:** تحديث نشر Render وVercel لـ `133618ae` (عند توفر نافذة النشر)، ومواصلة شرائح التطوير الشامل المعتمدة وفق `Plan03` (`T0–T7` / `RW0–RW7` / `21` و`22`) مع بقاء **PR #346** (`codex/goal-skill-coverage`، `000074`) معزولًا لـ Codex.
+
+## 4 ديسمبر (تحديث تنفيذي 2) — دمج PR #359 ونشر Render وVercel على a0a5359e
+
+- **PR #359 (`a0a5359e`):** دُمج محرك أدوات **`AdminCopilot` المقيدة** (`GET /api/v1/ai/admin/copilot/tools` + 6 أدوات `read`/`dry_run` حتمية بتكلفة AI = صفر في `POST /api/v1/ai/admin/copilot` + فك JSON صارم + تسجيل تدقيق غير مفوتر + واجهة `AiAdminPage.tsx` + `openapi.yaml`) بعد نجاح فحوص CI السبعة و`go test ./internal/ai/...` و`ai-assistant.spec.ts` (`7/7`).
+- **النشر الحي (تم حل عائق Render):**
+  - **Render (`almeaago-api` / `srv-dbiisv942hec73ak4sug`):** اكتمل النشر `dep-dc9db8tg1s2s73b489ig` بحالة **`live`** على `a0a5359e` (`autoDeploy: no`).
+  - **Vercel الإنتاج (`almeaago.vercel.app`):** النشر `dpl_4tdmvYZ1vUfWMGugEqCTQjpcTPj5` بحالة **`READY`**.
+  - **التحقق الحي عبر `almeaago.vercel.app`:** `/health/ready` (`200`)، `/api/v1/content/public-announcement-ads` (`200`)، `/api/v1/ai/admin/copilot/tools` (`401` محمي بالمصادقة)، `/api/v1/questions/collection-catalog` (`400` عند غياب المعاملات).
+- **الخطوة التالية:** جولة تحقق بصرية للمتصفح على الأدوار الحية (**Tier 5**) دون مساس ببيانات الطلاب، وبالتوازي بدء الشريحة التالية من التطوير الشامل (المراقبة وتشخيص الأعطال `Observability` أو مصنع استيراد الأسئلة/الوسائط على `R2 + WebP Lossless`)، مع بقاء **PR #346** (`codex/goal-skill-coverage`، `000074`) معزولًا لـ Codex.
+
+## 4 ديسمبر (تحديث تنفيذي) — إغلاق M4 OpenAPI وR2-B وR1 والتحقق من P7
+
+- **المدمج على `main` (`67e4d7d8`):**
+  - **[PR #354](https://github.com/nasef6464/almeaago/pull/354)** (`be7a2fcf`): اعتماد المركز الموحد للتخطيط (`AGENTS.md` + `Plan03` + `README_AR.md` + `21` + `22` + `CHECKPOINT_AR.md`) وإغلاق `#351` بعد التحقق من احتوائه كاملًا.
+  - **[PR #356](https://github.com/nasef6464/almeaago/pull/356)** (`7918831d`): توثيق عمليات الفصل الذكي **M4** الـ 15 في `api/openapi/openapi.yaml` (`VALID_YAML=True`، `241` مسارًا، `293` عملية، و`go test ./internal/realtime/transport/http/...` **PASS**).
+  - **[PR #357](https://github.com/nasef6464/almeaago/pull/357)** (`ba5f351c`): دفعة **R2-B** (الملف الشخصي + التجارة الحية `COM-01` + الإعلانات + تنظيف الهيدر)، مع إعادة ترقيم ترحيلها إلى **`000079`** (`000079_r2b_profile_and_announcements`) وتطبيقه والتحقق منه على **Neon PostgreSQL** (`content_announcement_ads=true`، `users_cols=true`) مع بقاء `000074` محجوزًا لـ `#346`، واجتياز جميع فحوص CI الثمانية.
+  - **[PR #358](https://github.com/nasef6464/almeaago/pull/358)** (`67e4d7d8`): دفعة **R1** (لوحات الأدوار وصلاحيات المدرسة وتقارير المدرب)، مع الحفاظ على توافق `collectionId` و`schoolId` في `assessmentClient.questions`، واجتياز جميع فحوص CI الثمانية.
+- **النشر الحي وفحص P7:**
+  - **Vercel الإنتاج (`almeaago.vercel.app`):** النشر `dpl_9Z7KGseieNhtN8VLvmcpzmLzqzEC` (`67e4d7d8`) بحالة `READY`؛ فحص P7 الحي أعاد `200` للمسارات العامة مع `rel="canonical"`، و`X-Robots-Tag: noindex, nofollow` لـ `/login`، و`404` عربي للمسار المفقود.
+  - **ملاحظة متبقية على خادم Render (`almeaago-api.onrender.com`):** `/health/ready` يعيد `200`، لكن `/api/v1/content/public-announcement-ads` أعاد `404` وقت الفحص (يلزم تأكيد/إطلاق تحديث Render ليعكس `67e4d7d8`)، كما يلزم استكمال لقطات **Tier 5** الحية بعد تحديث Render.
+- **عزل Codex:** بقي **PR #346** (`codex/goal-skill-coverage`، `000074`) معزولًا دون أي تعديل.
+- **الخطوة التالية:** تأكيد نشر `67e4d7d8` على Render وإغلاق شهادة **Tier 5**، ثم بدء المرحلة الأولى من التطوير الشامل (جرد عقود الأمان والمراقبة/`Observability` و`job/media/AI/operations` وفق [21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md](../../../blueprint/21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md)).
+
 ## 4 ديسمبر 2026 — G4 تغطية القياس المدرسي في تقارير الإدارة
 - أضيف «تغطية القياس المدرسي» داخل تقارير مدير المنصة. مقام واحد هو الطلاب الفريدون ذوو التكليفات المدرسية المفتوحة المؤهلة، ويُحسب الطالب مقاسًا عند وجود نتيجة نهائية تتضمن إجابة واحدة على الأقل على تكليف مطابق. الإجابة الخاطئة تُحسب قياسًا، والتسليم الفارغ يبقى بلا قياس. الطالب الذي أكمل أحد تكليفاته لا يُحتسب كمن أكملها كلها. لا نسب جاهزية ولا دمج مع التعلم الشخصي.
 - React → GET /api/v1/reports/school-measurement دون فلاتر أو تصدير → دور مدير المنصة الفعّال → PostgreSQL بلقطة استعلام واحدة تطابق المدرسة والعضوية والجمهور والتكليف والإصدار والنتيجة. يُحجب الإجمالي والفئتان ووقت الاحتساب معًا إذا نقصت أي فئة عن السياسة. الافتراضي متوقف عبر `SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE=0`؛ رقم التجربة 2 خاص بالبيانات الاصطناعية ولا يعد سياسة إطلاق أو إثبات إخفاء هوية.
@@ -58,6 +117,7 @@
 - G3: أدلة المدرسة مرتبطة بالتكليف والجمهور وإصدار الاختبار والنتيجة المسلّمة. تُقرأ الصلاحية والطلاب والأدلة من لقطة PostgreSQL واحدة. PASS خريطة مهارات المشرف بحساب محدود لفصل، ورفض فصل آخر. فحوص 47132201635 و47132201301 و47132201569 نجاح على 0ad7f3fa. Chromium الأوسع 45/47، ونجح الاختباران اللذان بلغا المهلة عند إعادتهما منفردين.
 - PASS معاينة الدعم بحساب مشرف فعلي، CSRF إلزامي وعزل الفصل مثبت وعدد الخطط والتدخلات ثابت. الإسناد بالزر المنفصل. فحوص 47192506421 و47192506487 و47192506721 نجاح على d170f4e1. إصلاح 4341a99f يحجب الوصول عند إلغاء عضوية المشرف ولو بقي التفويض القديم؛ اختبار PostgreSQL والطلب المصادق عليه نجحا محليًا. بيانات الاختبارات اصطناعية.
 - الباقي في G3: مسودة دعم محفوظة واعتماد الإسناد وقياس أثر مستقل، وضوابط عرض ولي الأمر ومشاركة أدلة التعلم المستقل. يليها G4/G5/G6/G7 حسب الخطة. عينة المعايرة والاعتماد الأكاديمي الفعلي معلقان مع استمرار الأعمال الأخرى. المحاور B/D/E/F/G/H. أول أمر: node scripts/engineering/agent-toolchain.mjs resume 4e67e21368a55ee068d38e6ba28108a813a3286b ثم فحص CI. لا نشر أو دمج إنتاج مضمن.
+
 ## 4 ديسمبر — مركزية الاستئناف: اقرأ المسارين قبل تحديد المتبقي
 
 **مرجع واحد للتنفيذ:** [plan03 — نقطة الدخول المركزية](../../03_EXECUTION_AND_HANDOFF_PLAN_AR.md). اقرأ [ذكاء التعلم وبحوث العمليات G0–G7](../../../learning-intelligence/README_AR.md) و[التطوير الشامل للمنتج](../../../blueprint/21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md) بما فيه [المكافآت RW0–RW7](../../../blueprint/22_REWARDS_EXCELLENCE_REFERRALS_AR.md)، [الأدوات T](../../../blueprint/19_EDUCATIONAL_PROFESSIONAL_TOOLS_AR.md)، [بنوك الأسئلة Q](../../../blueprint/20_DYNAMIC_QUESTION_COLLECTIONS_AR.md). لا خطط متنافسة ولا استئناف من تاريخ قديم. اقرأ فهرس المسارين دائمًا، والتفاصيل حسب المهمة.

@@ -120,6 +120,39 @@ func TestDirectorAssessmentCreateValidatesInputAndAuthorizesSchool(t *testing.T)
 		{name: "wrong school", input: valid, actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: "00000000-0000-0000-0000-000000000102", want: ErrForbidden},
 		{name: "missing contract", input: valid, actor: schoolAdminActor(), context: []org.SchoolContext{{SchoolID: school, Role: identity.RoleSchoolAdmin, Permissions: allowed.Permissions}}, school: school, want: ErrForbidden},
 		{name: "missing school permission", input: valid, actor: schoolAdminActor(), context: []org.SchoolContext{{SchoolID: school, Role: identity.RoleSchoolAdmin, Modules: allowed.Modules}}, school: school, want: ErrForbidden},
+		{name: "mock multi-subject exam valid", input: org.DirectorAssessmentCreate{
+			Title:          "اختبار محاكاة قدرات",
+			TargetScope:    "school",
+			PathID:         path,
+			RequestKey:     requestKey,
+			AssessmentKind: "mock",
+			MockCategory:   "qudrat",
+			Sections: []org.DirectorAssessmentSectionInput{
+				{Title: "القسم الكمي", SubjectID: subject, QuestionIDs: []string{question}},
+				{Title: "القسم اللفظي", SubjectID: "00000000-0000-0000-0000-000000000804", QuestionIDs: []string{other}},
+			},
+		}, actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, called: true},
+		{name: "mock exam rejects duplicate question across sections", input: org.DirectorAssessmentCreate{
+			Title:          "اختبار محاكاة مكرر",
+			TargetScope:    "school",
+			PathID:         path,
+			RequestKey:     requestKey,
+			AssessmentKind: "mock",
+			MockCategory:   "qudrat",
+			Sections: []org.DirectorAssessmentSectionInput{
+				{Title: "قسم 1", SubjectID: subject, QuestionIDs: []string{question}},
+				{Title: "قسم 2", SubjectID: "00000000-0000-0000-0000-000000000804", QuestionIDs: []string{question}},
+			},
+		}, actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
+		{name: "mock exam requires valid mockCategory", input: org.DirectorAssessmentCreate{
+			Title:          "اختبار محاكاة",
+			TargetScope:    "school",
+			PathID:         path,
+			RequestKey:     requestKey,
+			AssessmentKind: "mock",
+			MockCategory:   "invalid",
+			Sections:       []org.DirectorAssessmentSectionInput{{Title: "قسم 1", SubjectID: subject, QuestionIDs: []string{question}}},
+		}, actor: schoolAdminActor(), context: []org.SchoolContext{allowed}, school: school, want: ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,7 +166,7 @@ func TestDirectorAssessmentCreateValidatesInputAndAuthorizesSchool(t *testing.T)
 				t.Fatalf("unexpected database call: %+v", repo.lastDirectorAssessmentCreate)
 			}
 			if tt.called {
-				if got.AssessmentID == "" || repo.lastDirectorAssessmentSchool != school || repo.lastDirectorAssessmentCreate.Title != valid.Title {
+				if got.AssessmentID == "" || repo.lastDirectorAssessmentSchool != school || repo.lastDirectorAssessmentCreate.Title != tt.input.Title {
 					t.Fatalf("unexpected authorized result: %+v and input %+v", got, repo.lastDirectorAssessmentCreate)
 				}
 				if tt.input.TargetScope == "class" && (len(repo.lastDirectorAssessmentCreate.QuestionIDs) != 2 || repo.lastDirectorAssessmentCreate.QuestionIDs[0] != question || repo.lastDirectorAssessmentCreate.QuestionIDs[1] != other) {

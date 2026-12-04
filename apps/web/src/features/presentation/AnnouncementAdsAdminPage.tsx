@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Copy, ExternalLink, Eye, ImagePlus, Megaphone, Plus, Sparkles, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, Eye, ImagePlus, Megaphone, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
 import type {
   AnnouncementAd,
   AnnouncementAudience,
@@ -9,6 +9,7 @@ import type {
 } from './announcement-types';
 import { useAnnouncementAds } from './useAnnouncementAds';
 import { ANNOUNCEMENT_AD_PREVIEW_EVENT } from './AnnouncementAdsOverlay';
+import type { AnnouncementAdCreatePayload } from './api';
 
 const MAX_AD_IMAGE_BYTES = 900 * 1024;
 
@@ -108,8 +109,7 @@ const QUICK_DESTINATIONS = [
   { label: 'الرئيسية', url: '/', cta: 'الرئيسية' },
 ];
 
-const createDefaultAd = (): AnnouncementAd => ({
-  id: `ad_${Date.now()}`,
+const createDefaultPayload = (): AnnouncementAdCreatePayload => ({
   title: 'إعلان جديد',
   body: '',
   imageUrl: '',
@@ -122,15 +122,16 @@ const createDefaultAd = (): AnnouncementAd => ({
   delaySeconds: 0,
   isActive: true,
   priority: 10,
-  createdAt: Date.now(),
-  updatedAt: Date.now(),
 });
 
 export function AnnouncementAdsAdminPage() {
-  const { ads, createAd, updateAd, deleteAd } = useAnnouncementAds();
-  const [selectedId, setSelectedId] = useState(ads[0]?.id || '');
+  const { ads, loading, error: loadError, createAd, updateAd, deleteAd } = useAnnouncementAds({ mode: 'admin' });
+  const [selectedId, setSelectedId] = useState('');
+  const [draft, setDraft] = useState<AnnouncementAd | null>(null);
+  const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [previewTab, setPreviewTab] = useState<'modal' | 'banner'>('modal');
+  const [error, setError] = useState('');
+  const debounceRef = useRef<number | null>(null);
 
   const sortedAds = useMemo(
     () => [...ads].sort((a, b) => a.priority - b.priority || b.createdAt - a.createdAt),
@@ -140,60 +141,170 @@ export function AnnouncementAdsAdminPage() {
   const selectedAd = sortedAds.find((ad) => ad.id === selectedId) || sortedAds[0];
   const activeCount = sortedAds.filter((ad) => ad.isActive).length;
 
-  const handleAddAd = () => {
-    const nextAd = createDefaultAd();
-    createAd(nextAd);
-    setSelectedId(nextAd.id);
-    setFeedback('تم إنشاء إعلان جديد.');
-  };
+  useEffect(() => {
+    if (!selectedAd) {
+      setDraft(null);
+      return;
+    }
+    setDraft(selectedAd);
+  }, [selectedAd?.id]);
 
-  const applyTemplate = (template: typeof AD_TEMPLATES[number]) => {
-    const nextAd: AnnouncementAd = {
-      ...createDefaultAd(),
-      ...template,
-      id: `ad_${Date.now()}`,
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
     };
-    createAd(nextAd);
-    setSelectedId(nextAd.id);
-    setFeedback(`تم إنشاء إعلان جديد من قالب "${template.title}".`);
+  }, []);
+
+  const persistPatch = async (id: string, patch: Partial<AnnouncementAd>, successMsg = 'تم حفظ التعديل.') => {
+    setSaving(true);
+    setError('');
+    try {
+      const updated = await updateAd(id, patch);
+      setDraft((prev) => (prev && prev.id === id ? { ...prev, ...updated } : prev));
+      setFeedback(successMsg);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر حفظ التعديل.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const duplicateSelected = () => {
-    if (!selectedAd) return;
-    const duplicated: AnnouncementAd = {
-      ...selectedAd,
-      id: `ad_${Date.now()}`,
-      title: `[نسخة] ${selectedAd.title}`,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    createAd(duplicated);
-    setSelectedId(duplicated.id);
-    setFeedback('تم تكرار الإعلان بنجاح.');
+  const handleAddAd = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const created = await createAd(createDefaultPayload());
+      setSelectedId(created.id);
+      setDraft(created);
+      setFeedback('تم إنشاء إعلان جديد.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إنشاء الإعلان.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const updateSelected = (data: Partial<AnnouncementAd>) => {
-    if (!selectedAd) return;
-    updateAd(selectedAd.id, data);
-    setFeedback('تم حفظ التعديل.');
+  const applyTemplate = async (template: typeof AD_TEMPLATES[number]) => {
+    setSaving(true);
+    setError('');
+    try {
+      const created = await createAd({
+        ...createDefaultPayload(),
+        ...template,
+      });
+      setSelectedId(created.id);
+      setDraft(created);
+      setFeedback(`تم إنشاء إعلان جديد من قالب "${template.title}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إنشاء الإعلان من القالب.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const duplicateSelected = async () => {
+    if (!draft) return;
+    setSaving(true);
+    setError('');
+    try {
+      const created = await createAd({
+        title: `[نسخة] ${draft.title}`,
+        body: draft.body || '',
+        imageUrl: draft.imageUrl || '',
+        ctaLabel: draft.ctaLabel || '',
+        ctaUrl: draft.ctaUrl || '',
+        audience: draft.audience,
+        displayMode: draft.displayMode || 'modal',
+        frequency: draft.frequency || 'session',
+        imageFit: draft.imageFit || 'cover',
+        delaySeconds: draft.delaySeconds ?? 0,
+        isActive: draft.isActive,
+        priority: draft.priority,
+        startsAt: draft.startsAt,
+        endsAt: draft.endsAt,
+      });
+      setSelectedId(created.id);
+      setDraft(created);
+      setFeedback('تم تكرار الإعلان بنجاح.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تكرار الإعلان.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateDraftField = (data: Partial<AnnouncementAd>, immediate = false) => {
+    if (!draft) return;
+    const nextDraft = { ...draft, ...data };
+    setDraft(nextDraft);
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    if (immediate) {
+      void persistPatch(draft.id, data);
+      return;
+    }
+    const targetId = draft.id;
+    debounceRef.current = window.setTimeout(() => {
+      if (nextDraft.title.trim()) {
+        void persistPatch(targetId, {
+          title: nextDraft.title,
+          body: nextDraft.body || '',
+          ctaLabel: nextDraft.ctaLabel || '',
+          ctaUrl: nextDraft.ctaUrl || '',
+          imageUrl: nextDraft.imageUrl || '',
+          delaySeconds: nextDraft.delaySeconds ?? 0,
+        });
+      }
+    }, 450);
+  };
+
+  const handleExplicitSave = async () => {
+    if (!draft) return;
+    if (!draft.title.trim()) {
+      setError('عنوان الإعلان مطلوب.');
+      return;
+    }
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    await persistPatch(draft.id, {
+      title: draft.title,
+      body: draft.body || '',
+      imageUrl: draft.imageUrl || '',
+      ctaLabel: draft.ctaLabel || '',
+      ctaUrl: draft.ctaUrl || '',
+      audience: draft.audience,
+      displayMode: draft.displayMode || 'modal',
+      frequency: draft.frequency || 'session',
+      imageFit: draft.imageFit || 'cover',
+      delaySeconds: draft.delaySeconds ?? 0,
+      isActive: draft.isActive,
+      priority: draft.priority,
+    });
   };
 
   const previewSelected = () => {
-    if (!selectedAd) return;
-    window.dispatchEvent(new CustomEvent(ANNOUNCEMENT_AD_PREVIEW_EVENT, { detail: { id: selectedAd.id } }));
+    const target = draft || selectedAd;
+    if (!target) return;
+    window.dispatchEvent(new CustomEvent(ANNOUNCEMENT_AD_PREVIEW_EVENT, { detail: { id: target.id, ad: target } }));
     setFeedback('تم فتح معاينة الإعلان على الموقع.');
   };
 
   const handleImageUpload = (file?: File) => {
-    if (!file || !selectedAd) return;
+    if (!file || !draft) return;
     if (file.size > MAX_AD_IMAGE_BYTES) {
-      setFeedback('الصورة كبيرة. يفضل صورة أقل من 900KB.');
+      setError('الصورة كبيرة. يفضل صورة أقل من 900KB.');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      updateSelected({ imageUrl: String(reader.result || '') });
-      setFeedback('تم رفع صورة الإعلان.');
+      const imageUrl = String(reader.result || '');
+      updateDraftField({ imageUrl }, true);
     };
     reader.readAsDataURL(file);
   };
@@ -220,8 +331,9 @@ export function AnnouncementAdsAdminPage() {
           <div className="flex items-center gap-2.5 flex-wrap">
             <button
               type="button"
-              onClick={handleAddAd}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-xs hover:bg-indigo-700 transition cursor-pointer"
+              disabled={saving}
+              onClick={() => void handleAddAd()}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-xs hover:bg-indigo-700 transition cursor-pointer disabled:opacity-50"
             >
               <Plus size={16} />
               <span>إعلان جديد</span>
@@ -240,8 +352,9 @@ export function AnnouncementAdsAdminPage() {
               <button
                 key={tmpl.title}
                 type="button"
-                onClick={() => applyTemplate(tmpl)}
-                className="flex flex-col text-right p-3 rounded-xl border border-slate-200/70 bg-slate-50/70 hover:bg-indigo-50/60 hover:border-indigo-200 transition-all cursor-pointer group"
+                disabled={saving}
+                onClick={() => void applyTemplate(tmpl)}
+                className="flex flex-col text-right p-3 rounded-xl border border-slate-200/70 bg-slate-50/70 hover:bg-indigo-50/60 hover:border-indigo-200 transition-all cursor-pointer group disabled:opacity-50"
               >
                 <span className="text-xs font-black text-slate-900 group-hover:text-indigo-700 line-clamp-1">{tmpl.title}</span>
                 <span className="mt-1 text-[11px] text-slate-500 line-clamp-1">{tmpl.body}</span>
@@ -254,6 +367,13 @@ export function AnnouncementAdsAdminPage() {
         </div>
       </header>
 
+      {(error || loadError) ? (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800 flex items-center justify-between">
+          <span>{error || loadError}</span>
+          {error ? <button type="button" onClick={() => setError('')} className="text-rose-700 hover:text-rose-900">✕</button> : null}
+        </div>
+      ) : null}
+
       {feedback ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 animate-fade-in flex items-center justify-between">
           <span>{feedback}</span>
@@ -265,7 +385,11 @@ export function AnnouncementAdsAdminPage() {
         {/* ── القائمة الجانبية للإعلانات ── */}
         <div className="space-y-2.5">
           <div className="text-xs font-black text-slate-500 px-1">قائمة الإعلانات المسجلة ({sortedAds.length})</div>
-          {sortedAds.length === 0 ? (
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs font-bold text-slate-400">
+              جارٍ تحميل الإعلانات...
+            </div>
+          ) : sortedAds.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center text-xs font-bold text-slate-400">
               لا توجد إعلانات بعد. اضغط "إعلان جديد" للبدء.
             </div>
@@ -284,9 +408,10 @@ export function AnnouncementAdsAdminPage() {
                   <span className="text-xs font-black text-slate-900 leading-snug line-clamp-1">{ad.title}</span>
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={(e) => {
                       e.stopPropagation();
-                      updateAd(ad.id, { isActive: !ad.isActive });
+                      void persistPatch(ad.id, { isActive: !ad.isActive });
                     }}
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black transition-colors ${
                       ad.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
@@ -305,12 +430,21 @@ export function AnnouncementAdsAdminPage() {
         </div>
 
         {/* ── نموذج التعديل والمعاينة ── */}
-        {selectedAd ? (
+        {draft ? (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-5 md:p-6 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b pb-3">
-                <h3 className="text-base font-black text-slate-900">تعديل الإعلان: {selectedAd.title}</h3>
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                <h3 className="text-base font-black text-slate-900">تعديل الإعلان: {draft.title}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleExplicitSave()}
+                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-black text-white shadow-xs hover:bg-indigo-700 transition disabled:opacity-50"
+                  >
+                    <Save size={14} />
+                    <span>{saving ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={previewSelected}
@@ -321,21 +455,31 @@ export function AnnouncementAdsAdminPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={duplicateSelected}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100"
+                    disabled={saving}
+                    onClick={() => void duplicateSelected()}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                   >
                     <Copy size={13} />
                     <span>نسخ</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (confirm(`هل أنت متأكد من حذف الإعلان "${selectedAd.title}"؟`)) {
-                        deleteAd(selectedAd.id);
-                        setFeedback('تم حذف الإعلان.');
+                    disabled={saving}
+                    onClick={async () => {
+                      if (confirm(`هل أنت متأكد من حذف الإعلان "${draft.title}"؟`)) {
+                        setSaving(true);
+                        setError('');
+                        try {
+                          await deleteAd(draft.id);
+                          setFeedback('تم حذف الإعلان.');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'تعذر حذف الإعلان.');
+                        } finally {
+                          setSaving(false);
+                        }
                       }
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100"
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                   >
                     <Trash2 size={13} />
                     <span>حذف</span>
@@ -347,8 +491,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5 md:col-span-2">
                   <span className="text-xs font-bold text-slate-700">عنوان الإعلان</span>
                   <input
-                    value={selectedAd.title}
-                    onChange={(event) => updateSelected({ title: event.target.value })}
+                    value={draft.title}
+                    onChange={(event) => updateDraftField({ title: event.target.value })}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-indigo-400"
                   />
                 </label>
@@ -356,8 +500,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5 md:col-span-2">
                   <span className="text-xs font-bold text-slate-700">النص المختصر</span>
                   <textarea
-                    value={selectedAd.body || ''}
-                    onChange={(event) => updateSelected({ body: event.target.value })}
+                    value={draft.body || ''}
+                    onChange={(event) => updateDraftField({ body: event.target.value })}
                     rows={2}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs outline-none focus:border-indigo-400"
                   />
@@ -366,8 +510,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">الجمهور المستهدف</span>
                   <select
-                    value={selectedAd.audience}
-                    onChange={(event) => updateSelected({ audience: event.target.value as AnnouncementAudience })}
+                    value={draft.audience}
+                    onChange={(event) => updateDraftField({ audience: event.target.value as AnnouncementAudience }, true)}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-indigo-400"
                   >
                     {Object.entries(audienceLabels).map(([key, label]) => (
@@ -379,8 +523,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">شكل الظهور</span>
                   <select
-                    value={selectedAd.displayMode || 'modal'}
-                    onChange={(event) => updateSelected({ displayMode: event.target.value as AnnouncementDisplayMode })}
+                    value={draft.displayMode || 'modal'}
+                    onChange={(event) => updateDraftField({ displayMode: event.target.value as AnnouncementDisplayMode }, true)}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-indigo-400"
                   >
                     {Object.entries(displayModeLabels).map(([key, label]) => (
@@ -392,8 +536,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">تكرار الظهور</span>
                   <select
-                    value={selectedAd.frequency || 'session'}
-                    onChange={(event) => updateSelected({ frequency: event.target.value as AnnouncementFrequency })}
+                    value={draft.frequency || 'session'}
+                    onChange={(event) => updateDraftField({ frequency: event.target.value as AnnouncementFrequency }, true)}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-indigo-400"
                   >
                     {Object.entries(frequencyLabels).map(([key, label]) => (
@@ -408,8 +552,8 @@ export function AnnouncementAdsAdminPage() {
                     type="number"
                     min={0}
                     max={30}
-                    value={selectedAd.delaySeconds ?? 0}
-                    onChange={(event) => updateSelected({ delaySeconds: Number(event.target.value) || 0 })}
+                    value={draft.delaySeconds ?? 0}
+                    onChange={(event) => updateDraftField({ delaySeconds: Number(event.target.value) || 0 })}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-indigo-400"
                   />
                 </label>
@@ -417,8 +561,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">نص زر الإجراء (CTA)</span>
                   <input
-                    value={selectedAd.ctaLabel || ''}
-                    onChange={(event) => updateSelected({ ctaLabel: event.target.value })}
+                    value={draft.ctaLabel || ''}
+                    onChange={(event) => updateDraftField({ ctaLabel: event.target.value })}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-bold outline-none focus:border-indigo-400"
                   />
                 </label>
@@ -426,8 +570,8 @@ export function AnnouncementAdsAdminPage() {
                 <label className="space-y-1.5">
                   <span className="text-xs font-bold text-slate-700">رابط زر الإجراء (URL)</span>
                   <input
-                    value={selectedAd.ctaUrl || ''}
-                    onChange={(event) => updateSelected({ ctaUrl: event.target.value })}
+                    value={draft.ctaUrl || ''}
+                    onChange={(event) => updateDraftField({ ctaUrl: event.target.value })}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-indigo-400"
                   />
                 </label>
@@ -441,7 +585,7 @@ export function AnnouncementAdsAdminPage() {
                     <button
                       key={dest.label}
                       type="button"
-                      onClick={() => updateSelected({ ctaUrl: dest.url, ctaLabel: dest.cta })}
+                      onClick={() => updateDraftField({ ctaUrl: dest.url, ctaLabel: dest.cta }, true)}
                       className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
                     >
                       {dest.label}
@@ -455,9 +599,9 @@ export function AnnouncementAdsAdminPage() {
                 <span className="text-xs font-bold text-slate-700">صورة الإعلان</span>
                 <div className="flex items-center gap-2">
                   <input
-                    value={selectedAd.imageUrl || ''}
+                    value={draft.imageUrl || ''}
                     placeholder="رابط الصورة أو اختر من المعرض أدناه..."
-                    onChange={(event) => updateSelected({ imageUrl: event.target.value })}
+                    onChange={(event) => updateDraftField({ imageUrl: event.target.value })}
                     className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono outline-none focus:border-indigo-400"
                   />
                   <label className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-100 cursor-pointer">
@@ -479,9 +623,9 @@ export function AnnouncementAdsAdminPage() {
                       <button
                         key={img.url}
                         type="button"
-                        onClick={() => updateSelected({ imageUrl: img.url })}
+                        onClick={() => updateDraftField({ imageUrl: img.url }, true)}
                         className={`group relative rounded-lg overflow-hidden border transition ${
-                          selectedAd.imageUrl === img.url ? 'ring-2 ring-indigo-600 border-indigo-600' : 'border-slate-200 hover:border-indigo-300'
+                          draft.imageUrl === img.url ? 'ring-2 ring-indigo-600 border-indigo-600' : 'border-slate-200 hover:border-indigo-300'
                         }`}
                         title={`${img.title} - ${img.subtitle}`}
                       >
@@ -501,46 +645,46 @@ export function AnnouncementAdsAdminPage() {
               <div className="flex items-center justify-between border-b pb-2">
                 <span className="text-xs font-black text-slate-700">المعاينة التقريبية</span>
                 <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-                  {displayModeLabels[selectedAd.displayMode || 'modal']}
+                  {displayModeLabels[draft.displayMode || 'modal']}
                 </span>
               </div>
 
-              {selectedAd.displayMode === 'top-banner' ? (
+              {draft.displayMode === 'top-banner' ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2">
                   <div className="flex items-center gap-2">
-                    {selectedAd.imageUrl ? (
-                      <img src={selectedAd.imageUrl} alt="" className="h-10 w-14 rounded object-cover" />
+                    {draft.imageUrl ? (
+                      <img src={draft.imageUrl} alt="" className="h-10 w-14 rounded object-cover" />
                     ) : (
                       <div className="h-10 w-14 rounded bg-indigo-600 flex items-center justify-center text-white text-[10px] font-bold">
                         إعلان
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-black text-slate-900 truncate">{selectedAd.title}</div>
-                      {selectedAd.body ? <div className="text-[10px] text-slate-500 truncate">{selectedAd.body}</div> : null}
+                      <div className="text-xs font-black text-slate-900 truncate">{draft.title}</div>
+                      {draft.body ? <div className="text-[10px] text-slate-500 truncate">{draft.body}</div> : null}
                     </div>
                   </div>
-                  {selectedAd.ctaLabel ? (
+                  {draft.ctaLabel ? (
                     <div className="text-center rounded-lg bg-amber-500 py-1 text-xs font-black text-slate-950">
-                      {selectedAd.ctaLabel}
+                      {draft.ctaLabel}
                     </div>
                   ) : null}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
-                  {selectedAd.imageUrl ? (
-                    <img src={selectedAd.imageUrl} alt="" className="h-32 w-full object-cover" />
+                  {draft.imageUrl ? (
+                    <img src={draft.imageUrl} alt="" className="h-32 w-full object-cover" />
                   ) : (
                     <div className="h-20 bg-indigo-900 text-white p-3 flex items-center justify-center font-black text-xs">
-                      {selectedAd.title}
+                      {draft.title}
                     </div>
                   )}
                   <div className="p-3 space-y-2">
-                    <div className="text-xs font-black text-slate-900">{selectedAd.title}</div>
-                    {selectedAd.body ? <div className="text-[11px] text-slate-500 leading-snug">{selectedAd.body}</div> : null}
-                    {selectedAd.ctaLabel ? (
+                    <div className="text-xs font-black text-slate-900">{draft.title}</div>
+                    {draft.body ? <div className="text-[11px] text-slate-500 leading-snug">{draft.body}</div> : null}
+                    {draft.ctaLabel ? (
                       <div className="text-center rounded-xl bg-amber-500 py-2 text-xs font-black text-slate-950 shadow-sm">
-                        {selectedAd.ctaLabel}
+                        {draft.ctaLabel}
                       </div>
                     ) : null}
                   </div>

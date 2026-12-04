@@ -82,6 +82,7 @@ func (r *Repository) CreateUser(ctx context.Context, name, email, passwordHash s
 		VALUES ($1, $2, $3, 'active')
 		RETURNING id::text, email, name, password_hash, status, avatar_url,
 		          COALESCE(national_id, ''), COALESCE(phone, ''),
+		          academic_stage, class_number, school_name,
 		          (email_verified_at IS NOT NULL), failed_login_attempts,
 		          COALESCE(login_locked_until, 'epoch'::timestamptz),
 		          created_at, updated_at
@@ -94,6 +95,9 @@ func (r *Repository) CreateUser(ctx context.Context, name, email, passwordHash s
 		&user.AvatarURL,
 		&user.NationalID,
 		&user.Phone,
+		&user.AcademicStage,
+		&user.ClassNumber,
+		&user.SchoolName,
 		&user.EmailVerified,
 		&user.FailedLoginAttempts,
 		&user.LoginLockedUntil,
@@ -138,6 +142,7 @@ func (r *Repository) userBy(ctx context.Context, predicate string, value any) (d
 	query := `
 		SELECT id::text, COALESCE(email, ''), name, COALESCE(password_hash, ''), status, avatar_url,
 		       COALESCE(national_id, ''), COALESCE(phone, ''),
+		       academic_stage, class_number, school_name,
 		       (email_verified_at IS NOT NULL), failed_login_attempts,
 		       COALESCE(login_locked_until, 'epoch'::timestamptz),
 		       created_at, updated_at
@@ -156,6 +161,9 @@ func (r *Repository) userBy(ctx context.Context, predicate string, value any) (d
 		&user.AvatarURL,
 		&user.NationalID,
 		&user.Phone,
+		&user.AcademicStage,
+		&user.ClassNumber,
+		&user.SchoolName,
 		&user.EmailVerified,
 		&user.FailedLoginAttempts,
 		&user.LoginLockedUntil,
@@ -247,6 +255,7 @@ func (r *Repository) SessionByTokenHash(ctx context.Context, tokenHash string) (
 		SELECT s.id::text, s.user_id::text, s.token_hash, s.csrf_token_hash, s.expires_at, s.last_seen_at,
 		       u.id::text, COALESCE(u.email, ''), u.name, COALESCE(u.password_hash, ''), u.status, u.avatar_url,
 		       COALESCE(u.national_id, ''), COALESCE(u.phone, ''),
+		       u.academic_stage, u.class_number, u.school_name,
 		       (u.email_verified_at IS NOT NULL), u.failed_login_attempts,
 		       COALESCE(u.login_locked_until, 'epoch'::timestamptz),
 		       u.created_at, u.updated_at
@@ -271,6 +280,9 @@ func (r *Repository) SessionByTokenHash(ctx context.Context, tokenHash string) (
 		&user.AvatarURL,
 		&user.NationalID,
 		&user.Phone,
+		&user.AcademicStage,
+		&user.ClassNumber,
+		&user.SchoolName,
 		&user.EmailVerified,
 		&user.FailedLoginAttempts,
 		&user.LoginLockedUntil,

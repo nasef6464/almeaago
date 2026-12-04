@@ -11,6 +11,9 @@ import (
 
 	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
+	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 )
 
 // Embed the repository contract to make an unexpected write fail immediately;
@@ -18,6 +21,8 @@ import (
 type publicCatalogRouteRepository struct {
 	commerceapp.Repository
 	product       commerce.Product
+	memberships   []commerce.Product
+	summary       commerce.StudentAccessSummary
 	reads         int
 	page          int
 	limit         int
@@ -25,6 +30,26 @@ type publicCatalogRouteRepository struct {
 	scopedSubject string
 	scopedType    commerce.ContentType
 }
+
+func (r *publicCatalogRouteRepository) ListPublicMemberships(context.Context) ([]commerce.Product, error) {
+	return r.memberships, nil
+}
+
+func (r *publicCatalogRouteRepository) ResolveStudentAccessSummary(context.Context, string, []string) (commerce.StudentAccessSummary, error) {
+	return r.summary, nil
+}
+
+type stubCommerceAuth struct {
+	user identity.User
+}
+
+func (a stubCommerceAuth) Authenticate(_ context.Context, raw string) (identityapp.Authenticated, error) {
+	if raw == "" || a.user.ID == "" {
+		return identityapp.Authenticated{}, identityapp.ErrUnauthenticated
+	}
+	return identityapp.Authenticated{User: a.user}, nil
+}
+func (a stubCommerceAuth) VerifyCSRF(identityapp.Authenticated, string) error { return nil }
 
 func (r *publicCatalogRouteRepository) ListScopedPublicCatalog(_ context.Context, page, limit int, path, subject string, kind commerce.ContentType) (commerce.PublicCatalogPage, error) {
 	r.reads++
@@ -170,5 +195,83 @@ func TestPublicPaymentOptionsNotMountedWithoutCheckout(t *testing.T) {
 	New(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/catalog/payment-options", nil))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unconfigured checkout options must not invoke nil service: %d", response.Code)
+	}
+}
+
+func TestPublicMembershipsRouteMasksCodeAndResolvesTierCycle(t *testing.T) {
+	days := 365
+	repo := &publicCatalogRouteRepository{
+		memberships: []commerce.Product{
+			{
+				ID: "mem-vip-annual", Code: "PKG-DIAMOND_VIP-ANNUAL", ProductType: commerce.ProductMembership,
+				Name: "عضوية VIP الماسية", Description: "وصول شامل", Status: commerce.ProductActive,
+				AccessMode: commerce.AccessPaid, PriceMinor: 39900, Currency: "SAR", IsVisible: true,
+				Package: &commerce.Package{
+					PackageKind:  commerce.PackageMembership,
+					ValidityDays: &days,
+					Items:        []commerce.PackageItem{{ScopeType: commerce.ScopeAll}},
+				},
+			},
+			{
+				ID: "bundle-ignored", Code: "PKG-SMART_FOUNDATION-ANNUAL", ProductType: commerce.ProductPackage,
+				Name: "حزمة عادية", Status: commerce.ProductActive, AccessMode: commerce.AccessPaid,
+				PriceMinor: 10000, Currency: "SAR", IsVisible: true,
+				Package: &commerce.Package{PackageKind: commerce.PackageBundle, Items: []commerce.PackageItem{{ScopeType: commerce.ScopeAll}}},
+			},
+		},
+	}
+	h := New(commerceapp.NewService(repo, nil, nil, nil), nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/catalog/memberships", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("memberships status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "PKG-DIAMOND_VIP-ANNUAL") || strings.Contains(rec.Body.String(), `"code"`) {
+		t.Fatalf("memberships route leaked internal product code: %s", rec.Body.String())
+	}
+	var out commerce.MembershipCatalogResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Items) != 1 || out.Items[0].ID != "mem-vip-annual" || out.Items[0].TierID != "diamond_vip" || out.Items[0].BillingCycle != "annual" {
+		t.Fatalf("unexpected membership catalog projection: %+v", out.Items)
+	}
+}
+
+func TestStudentAccessSummaryRequiresAuthAndReturnsSummary(t *testing.T) {
+	repo := &publicCatalogRouteRepository{
+		summary: commerce.StudentAccessSummary{
+			ActiveTierID:       "golden_excellence",
+			AllowedPaths:       []string{"*"},
+			SchoolAllowedPaths: []string{},
+		},
+	}
+	h := New(commerceapp.NewService(repo, nil, nil, nil), stubCommerceAuth{
+		user: identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}},
+	})
+
+	// Unauthenticated -> 401
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/access/summary", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 unauthenticated, got %d", rec.Code)
+	}
+
+	// Authenticated -> 200
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/access/summary", nil)
+	req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "raw-token"})
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 authenticated, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		Summary commerce.StudentAccessSummary `json:"summary"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Summary.ActiveTierID != "golden_excellence" || len(payload.Summary.AllowedPaths) != 1 || payload.Summary.AllowedPaths[0] != "*" {
+		t.Fatalf("unexpected access summary: %+v", payload.Summary)
 	}
 }

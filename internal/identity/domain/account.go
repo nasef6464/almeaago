@@ -1,8 +1,11 @@
 package domain
 
 type SelfProfileUpdate struct {
-	Name      *string
-	AvatarURL *string
+	Name          *string
+	AvatarURL     *string
+	AcademicStage *string
+	ClassNumber   *string
+	SchoolName    *string
 }
 
 type SelfIdentityUpdate struct {

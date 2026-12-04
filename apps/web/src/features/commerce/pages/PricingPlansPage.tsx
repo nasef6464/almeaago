@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -25,6 +25,7 @@ import {
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { commerceClient } from '../api/commerce-client';
+import { publicCommerceClient, type PublicMembershipOffer } from '../../public/header/commerce/commerce-public-client';
 import {
   BILLING_CYCLES,
   MEMBERSHIP_TIERS,
@@ -40,11 +41,35 @@ export const PricingPlansPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('annual');
+  const [serverOffers, setServerOffers] = useState<PublicMembershipOffer[]>([]);
+  const membershipsPromiseRef = useRef<Promise<PublicMembershipOffer[]> | null>(null);
   const [accessCode, setAccessCode] = useState('');
   const [redeemLoading, setRedeemLoading] = useState(false);
   const [redeemSuccess, setRedeemSuccess] = useState<string | null>(null);
   const [redeemError, setRedeemError] = useState<string | null>(null);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const pending = publicCommerceClient
+      .memberships(controller.signal)
+      .then((res) => {
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (!controller.signal.aborted) {
+          setServerOffers(items);
+        }
+        return items;
+      })
+      .catch(() => [] as PublicMembershipOffer[]);
+    membershipsPromiseRef.current = pending;
+    return () => controller.abort();
+  }, []);
+
+  const findServerOffer = (
+    tierId: MembershipTierId,
+    cycle: BillingCycle,
+    offers: PublicMembershipOffer[] = serverOffers,
+  ) => offers.find((offer) => offer.tierId === tierId && offer.billingCycle === cycle);
 
   const handleRedeemCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,7 +106,7 @@ export const PricingPlansPage: React.FC = () => {
     }
   };
 
-  const handleSelectTier = (tier: MembershipTier) => {
+  const handleSelectTier = async (tier: MembershipTier) => {
     if (tier.id === 'free_starter') {
       if (user) {
         navigate('/dashboard');
@@ -91,7 +116,17 @@ export const PricingPlansPage: React.FC = () => {
       return;
     }
 
-    // Direct to checkout with tier and cycle query params
+    let offers = serverOffers;
+    if (offers.length === 0 && membershipsPromiseRef.current) {
+      offers = await membershipsPromiseRef.current;
+    }
+    const matchedOffer = findServerOffer(tier.id, billingCycle, offers);
+    if (matchedOffer) {
+      navigate(`/checkout?productId=${encodeURIComponent(matchedOffer.id)}`);
+      return;
+    }
+
+    // Fallback when no published DB membership product is configured for this tier/cycle
     navigate(`/checkout?tier=${tier.id}&cycle=${billingCycle}`);
   };
 
@@ -288,7 +323,16 @@ export const PricingPlansPage: React.FC = () => {
       <section className="mx-auto max-w-7xl px-4 pb-20">
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 items-stretch">
           {MEMBERSHIP_TIERS.map((tier) => {
-            const pricing = calculateTierPrice(tier.id, billingCycle);
+            const matchedOffer = tier.id === 'free_starter' ? undefined : findServerOffer(tier.id, billingCycle);
+            const basePricing = calculateTierPrice(tier.id, billingCycle);
+            const displayPrice = matchedOffer ? Math.round(matchedOffer.priceMinor / 100) : basePricing.price;
+            const pricing = {
+              ...basePricing,
+              price: displayPrice,
+              monthlyEquivalent: matchedOffer
+                ? Math.round(displayPrice / BILLING_CYCLES[billingCycle].months)
+                : basePricing.monthlyEquivalent,
+            };
             const isVip = tier.id === 'diamond_vip';
             const isExcellence = tier.id === 'golden_excellence';
 

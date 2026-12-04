@@ -74,7 +74,7 @@ func (r *sessionDefinitionRepo) CanAuthor(context.Context, string, string, strin
 func publishedSessionDefinition(owner string) assessment.Assessment {
 	version := 2
 	return assessment.Assessment{
-		ID:                "assessment-1",
+		ID:                "00000000-0000-4000-8000-000000000001",
 		OwnerType:         assessment.OwnerTeacher,
 		OwnerUserID:       owner,
 		AssignedTeacherID: owner,
@@ -93,14 +93,14 @@ func TestSessionCreateRequiresPublishedDefinitionAndValidDistributionShape(t *te
 	teacher := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
 
 	out, err := s.Create(context.Background(), teacher, assessment.SessionWrite{
-		AssessmentID: "assessment-1",
+		AssessmentID: "00000000-0000-4000-8000-000000000001",
 		Channel:      assessment.SessionBarcode,
 	})
 	if err != nil || out.ID != "session-1" {
 		t.Fatalf("create failed: %#v %v", out, err)
 	}
 	_, err = s.Create(context.Background(), teacher, assessment.SessionWrite{
-		AssessmentID: "assessment-1",
+		AssessmentID: "00000000-0000-4000-8000-000000000001",
 		Channel:      assessment.SessionPublic,
 		SchoolID:     "school-1",
 	})
@@ -119,13 +119,13 @@ func TestSessionCreateRejectsInvalidWindowAndMaxSubmissions(t *testing.T) {
 	tooMany := 100001
 
 	_, err := s.Create(context.Background(), teacher, assessment.SessionWrite{
-		AssessmentID: "assessment-1", Channel: assessment.SessionBarcode, OpensAt: &now, ClosesAt: &before,
+		AssessmentID: "00000000-0000-4000-8000-000000000001", Channel: assessment.SessionBarcode, OpensAt: &now, ClosesAt: &before,
 	})
 	if !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("invalid window should fail, got %v", err)
 	}
 	_, err = s.Create(context.Background(), teacher, assessment.SessionWrite{
-		AssessmentID: "assessment-1", Channel: assessment.SessionBarcode, MaxSubmissions: &tooMany,
+		AssessmentID: "00000000-0000-4000-8000-000000000001", Channel: assessment.SessionBarcode, MaxSubmissions: &tooMany,
 	})
 	if !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("max submissions should fail, got %v", err)
@@ -138,7 +138,7 @@ func TestSessionListIsBounded(t *testing.T) {
 	s := NewSessionService(repo, defs)
 	teacher := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
 
-	if _, err := s.List(context.Background(), teacher, "assessment-1", 0, 500); err != nil {
+	if _, err := s.List(context.Background(), teacher, "00000000-0000-4000-8000-000000000001", 0, 500); err != nil {
 		t.Fatal(err)
 	}
 	if repo.lastPage != 1 || repo.lastLimit != 100 {

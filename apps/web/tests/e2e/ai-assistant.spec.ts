@@ -363,3 +363,48 @@ test('later tutor request does not forward the internal bank command',async({pag
   await input.press('Enter');
   await expect(page.getByText('شرح الكسور',{exact:true})).toBeVisible();
 });
+
+test('AI admin runs deterministic read and dry-run copilot tools with zero AI cost', async ({ page }) => {
+  await auth(page, admin);
+  let lastCopilotBody: Record<string, unknown> | null = null;
+  await page.route('**/api/v1/ai/admin/providers', (route) => json(route, { items: [gemini] }));
+  await page.route('**/api/v1/ai/admin/school-quotas', (route) => json(route, { items: [] }));
+  await page.route('**/api/v1/ai/admin/interactions?**', (route) => json(route, { items: [], total: 0, page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/ai/admin/usage', (route) => json(route, { usage: { today: { requestCount: 0, totalTokens: 0 }, last24h: 0, fallback24h: 0, error24h: 0, cacheHit24h: 0, byProvider: [] } }));
+  await page.route('**/api/v1/ai/admin/readiness', (route) => json(route, { readiness: { status: 'ready', enabledProviders: 1, configuredProviders: 1, openCircuits: [], todayRequests: 0, globalDailyLimit: 200, userDailyLimit: 20, fallback24h: 0, error24h: 0, notes: [] } }));
+  await page.route('**/api/v1/ai/admin/copilot/tools', (route) =>
+    json(route, {
+      tools: [
+        { name: 'ops.readiness', mode: 'read', title: 'جاهزية التشغيل والتكاملات', description: 'فحص سريع', requiresApproval: false, zeroAiCost: true },
+        { name: 'ai.circuit_breakers.dry_run_reset', mode: 'dry_run', title: 'معاينة إعادة ضبط قواطع الدوائر', description: 'معاينة بدون تنفيذ', requiresApproval: true, zeroAiCost: true },
+      ],
+    }),
+  );
+  await page.route('**/api/v1/ai/admin/copilot', (route) => {
+    lastCopilotBody = route.request().postDataJSON() as Record<string, unknown>;
+    return json(route, {
+      result: {
+        text: 'معاينة Dry-Run (دون تعديل): سيتم إعادة ضبط 1 مزودًا عند التأكيد الصريح.',
+        provider: 'none',
+        model: 'deterministic-tool',
+        usedFallback: false,
+        promptVersion: 'admin_copilot.v1',
+        tool: 'ai.circuit_breakers.dry_run_reset',
+        mode: 'dry_run',
+        dryRun: true,
+        toolData: { dryRun: true, mutatesState: false, affectedCount: 1 },
+        readiness: { status: 'ready', enabledProviders: 1, configuredProviders: 1, openCircuits: [], todayRequests: 0, globalDailyLimit: 200, userDailyLimit: 20, fallback24h: 0, error24h: 0, notes: [] },
+      },
+    });
+  });
+
+  await page.goto('/admin-dashboard/ai');
+  await expect(page.getByTestId('ai-copilot-tools')).toBeVisible();
+  await page.getByRole('button', { name: /معاينة إعادة ضبط قواطع الدوائر/ }).click();
+
+  await expect.poll(() => lastCopilotBody?.tool).toBe('ai.circuit_breakers.dry_run_reset');
+  expect(lastCopilotBody?.dryRun).toBe(true);
+  await expect(page.getByText('ai.circuit_breakers.dry_run_reset · Dry-Run (تكلفة AI = 0)')).toBeVisible();
+  await expect(page.getByTestId('ai-copilot-tool-summary')).toContainText('mutatesState');
+  await expect(page.getByTestId('ai-copilot-tool-summary')).toContainText('false');
+});

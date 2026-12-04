@@ -82,7 +82,7 @@ LIMIT $3 OFFSET $4
 		return commerce.DiscountPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.DiscountPage{Page: page, Limit: limit}
+	out := commerce.DiscountPage{Items: []commerce.DiscountCode{}, Page: page, Limit: limit}
 	for rows.Next() {
 		d, scanErr := scanDiscount(rows)
 		if scanErr != nil {
@@ -493,7 +493,7 @@ func listPayments(ctx context.Context, db interface {
 		return commerce.PaymentRequestPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.PaymentRequestPage{Page: page, Limit: limit}
+	out := commerce.PaymentRequestPage{Items: []commerce.PaymentRequest{}, Page: page, Limit: limit}
 	for rows.Next() {
 		p, scanErr := scanPayment(rows)
 		if scanErr != nil {
@@ -521,7 +521,7 @@ LIMIT $2 OFFSET $3
 		return commerce.PaymentRequestPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.PaymentRequestPage{Page: page, Limit: limit}
+	out := commerce.PaymentRequestPage{Items: []commerce.PaymentRequest{}, Page: page, Limit: limit}
 	for rows.Next() {
 		p, scanErr := scanPayment(rows)
 		if scanErr != nil {
@@ -549,7 +549,7 @@ LIMIT $2 OFFSET $3
 		return commerce.PaymentRequestPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.PaymentRequestPage{Page: page, Limit: limit}
+	out := commerce.PaymentRequestPage{Items: []commerce.PaymentRequest{}, Page: page, Limit: limit}
 	for rows.Next() {
 		p, scanErr := scanPayment(rows)
 		if scanErr != nil {

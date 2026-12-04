@@ -148,7 +148,6 @@ export function SchoolsPitchPage() {
     studentCount: number;
     tierName: string;
     totalAnnualEstimate: number;
-    isOfflineBuffer?: boolean;
   }>(null);
 
   // FAQ Accordion state
@@ -241,16 +240,6 @@ export function SchoolsPitchPage() {
       totalAnnualEstimate: pricingSummary.totalContract,
     };
 
-    // 1. Audit / Offline Resilience Buffer in localStorage
-    try {
-      const existing = JSON.parse(localStorage.getItem('almeaa_school_inquiries') || '[]');
-      existing.unshift({ ...inquiryData, createdAt: new Date().toISOString() });
-      localStorage.setItem('almeaa_school_inquiries', JSON.stringify(existing));
-    } catch {
-      // Ignore storage errors
-    }
-
-    // 2. Network execution with graceful fallback
     try {
       const response = await organizationsClient.submitSchoolInquiry(inquiryData);
       setSubmissionSuccess({
@@ -261,16 +250,11 @@ export function SchoolsPitchPage() {
         totalAnnualEstimate: inquiryData.totalAnnualEstimate,
       });
     } catch (networkErr: unknown) {
-      console.warn('Backend inquiry submission fallback to local buffer:', networkErr);
-      // Graceful fallback: lead is safely buffered; present modal with WhatsApp confirmation
-      setSubmissionSuccess({
-        refNumber: ref,
-        schoolName: inquiryData.schoolName,
-        studentCount: inquiryData.studentCount,
-        tierName: inquiryData.tierName,
-        totalAnnualEstimate: inquiryData.totalAnnualEstimate,
-        isOfflineBuffer: true,
-      });
+      setSubmitError(
+        networkErr instanceof Error && networkErr.message.trim()
+          ? networkErr.message
+          : 'تعذر إرسال الطلب للخادم. يرجى المحاولة مرة أخرى.',
+      );
     } finally {
       setFormSubmitting(false);
     }
@@ -1218,7 +1202,7 @@ export function SchoolsPitchPage() {
             </div>
 
             {submitError && (
-              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-4 text-xs font-bold text-rose-300">
+              <div role="alert" className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-4 text-xs font-bold text-rose-300">
                 {submitError}
               </div>
             )}

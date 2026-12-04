@@ -34,7 +34,7 @@ func (f *assignmentFake) StartAssigned(context.Context, string, string, string) 
 }
 func TestAssignmentCreateRejectsEmptyAudience(t *testing.T) {
 	s := NewAssignmentService(&assignmentFake{})
-	_, e := s.Create(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleAdmin}}, "a", assessment.AssignmentWrite{SchoolID: "s"})
+	_, e := s.Create(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleAdmin}}, "00000000-0000-4000-8000-000000000001", assessment.AssignmentWrite{SchoolID: "00000000-0000-4000-8000-000000000002"})
 	if e != ErrInvalidInput {
 		t.Fatalf("got %v", e)
 	}
@@ -43,7 +43,7 @@ func TestAssignmentCreateRejectsInvalidWindow(t *testing.T) {
 	s := NewAssignmentService(&assignmentFake{})
 	now := time.Now()
 	before := now.Add(-time.Minute)
-	_, e := s.Create(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleAdmin}}, "a", assessment.AssignmentWrite{SchoolID: "s", UserIDs: []string{"x"}, OpensAt: &now, ClosesAt: &before})
+	_, e := s.Create(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleAdmin}}, "00000000-0000-4000-8000-000000000001", assessment.AssignmentWrite{SchoolID: "00000000-0000-4000-8000-000000000002", UserIDs: []string{"00000000-0000-4000-8000-000000000003"}, OpensAt: &now, ClosesAt: &before})
 	if e != ErrInvalidInput {
 		t.Fatalf("got %v", e)
 	}
@@ -51,14 +51,14 @@ func TestAssignmentCreateRejectsInvalidWindow(t *testing.T) {
 func TestAssignmentListBounds(t *testing.T) {
 	f := &assignmentFake{}
 	s := NewAssignmentService(f)
-	_, e := s.List(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleTeacher}}, "a", 0, 1000)
+	_, e := s.List(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleTeacher}}, "00000000-0000-4000-8000-000000000001", 0, 1000)
 	if e != nil {
 		t.Fatal(e)
 	}
 }
 func TestAssignmentStudentCannotManage(t *testing.T) {
 	s := NewAssignmentService(&assignmentFake{})
-	_, e := s.Status(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleStudent}}, "x", assessment.AssignmentClosed)
+	_, e := s.Status(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleStudent}}, "00000000-0000-4000-8000-000000000001", assessment.AssignmentClosed)
 	if e != ErrForbidden {
 		t.Fatalf("got %v", e)
 	}

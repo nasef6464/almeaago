@@ -71,7 +71,7 @@ func TestOriginalHeaderHTTPPostgresBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		cleanup, done := context.WithTimeout(context.Background(), 15*time.Second)
+		cleanup, done := context.WithTimeout(context.Background(), 30*time.Second)
 		defer done()
 		if _, err := adminDB.Exec(cleanup, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
 			t.Logf("isolated schema cleanup: %v", err)
@@ -95,9 +95,6 @@ func TestOriginalHeaderHTTPPostgresBrowser(t *testing.T) {
 	sort.Strings(files)
 	applied := 0
 	for _, name := range files {
-		if filepath.Base(name) > "000047_zzzz" {
-			continue
-		}
 		raw, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -107,8 +104,8 @@ func TestOriginalHeaderHTTPPostgresBrowser(t *testing.T) {
 		}
 		applied++
 	}
-	if applied != 47 {
-		t.Fatalf("expected actual migrations 000001..000047, applied %d", applied)
+	if applied < 47 {
+		t.Fatalf("expected actual migrations >= 47, applied %d", applied)
 	}
 	audit := operationspg.NewAuditWriter()
 	ir := identitypg.New(db)

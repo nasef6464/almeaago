@@ -25,6 +25,7 @@ export function CommerceAdminPage(){
  const[busy,setBusy]=useState(true);const[saving,setSaving]=useState('');const[error,setError]=useState('');const[notice,setNotice]=useState('');
  const[prices,setPrices]=useState<Record<string,number>>({});
  const[pkgName,setPkgName]=useState('');const[pkgCode,setPkgCode]=useState('');const[pkgPrice,setPkgPrice]=useState(0);const[pkgContent,setPkgContent]=useState<CommerceContentType>('all');
+ const[pkgKind,setPkgKind]=useState<'bundle'|'membership'|'school'>('bundle');const[pkgValidityDays,setPkgValidityDays]=useState<number|null>(null);
  const[subjectType,setSubjectType]=useState<'user'|'school'>('user');const[subjectId,setSubjectId]=useState('');const[grantProduct,setGrantProduct]=useState('');
  const[activationCode,setActivationCode]=useState('');const[activationProduct,setActivationProduct]=useState('');const[activationSchoolId,setActivationSchoolId]=useState('');const[activationUses,setActivationUses]=useState(1);const[activationExpires,setActivationExpires]=useState('');
  const[schools,setSchools]=useState<SchoolSummary[]>([]);const[seatClasses,setSeatClasses]=useState<SchoolClass[]>([]);const[seatStudents,setSeatStudents]=useState<RosterMember[]>([]);
@@ -51,7 +52,7 @@ export function CommerceAdminPage(){
  }
  async function createPackage(){
   const name=pkgName.trim(),code=pkgCode.trim().toUpperCase();if(!name||!code){setError('اكتب اسم الباقة وكودها.');return}
-  setSaving('package');setError('');try{const csrf=await getCsrfToken();await commerceClient.createProduct({code,productType:'package',name,description:'',status:'active',accessMode:'paid',priceMinor:Math.max(1,Math.trunc(pkgPrice)),currency:'SAR',courseId:'',isVisible:true,package:{packageKind:'bundle',seatCapacity:null,validityDays:null,items:[{scopeType:pkgContent==='all'?'all':'content_type',courseId:'',pathId:'',subjectId:'',contentType:pkgContent==='all'?'':pkgContent}]}},csrf);setPkgName('');setPkgCode('');setPkgPrice(0);setNotice('تم إنشاء الباقة.');setReload(x=>x+1)}catch(e){setError(e instanceof Error?e.message:'تعذر إنشاء الباقة')}finally{setSaving('')}
+  setSaving('package');setError('');try{const csrf=await getCsrfToken();await commerceClient.createProduct({code,productType:pkgKind==='membership'?'membership':'package',name,description:'',status:'active',accessMode:'paid',priceMinor:Math.max(1,Math.trunc(pkgPrice)),currency:'SAR',courseId:'',isVisible:true,package:{packageKind:pkgKind,seatCapacity:null,validityDays:pkgValidityDays,items:[{scopeType:pkgContent==='all'?'all':'content_type',courseId:'',pathId:'',subjectId:'',contentType:pkgContent==='all'?'':pkgContent}]}},csrf);setPkgName('');setPkgCode('');setPkgPrice(0);setPkgKind('bundle');setPkgValidityDays(null);setNotice('تم إنشاء الباقة.');setReload(x=>x+1)}catch(e){setError(e instanceof Error?e.message:'تعذر إنشاء الباقة')}finally{setSaving('')}
  }
  async function grant(){
   if(!subjectId.trim()||!grantProduct){setError('حدد المستفيد والمنتج.');return}
@@ -63,25 +64,33 @@ export function CommerceAdminPage(){
 
  function applyPackagePreset(presetId: 'foundation' | 'excellence' | 'diamond_vip' | 'school') {
    if (presetId === 'foundation') {
-     setPkgCode('TIER-FOUNDATION');
-     setPkgName('باقة التأسيس الذكي للقدرات');
-     setPkgPrice(14900);
+     setPkgCode('PKG-SMART_FOUNDATION-ANNUAL');
+     setPkgName('باقة التأسيس الذكي (سنوي)');
+     setPkgPrice(34900);
      setPkgContent('foundation');
+     setPkgKind('membership');
+     setPkgValidityDays(365);
    } else if (presetId === 'excellence') {
-     setPkgCode('TIER-EXCELLENCE-90');
-     setPkgName('باقة التميز والمحاكيات (+90)');
-     setPkgPrice(24900);
-     setPkgContent('mock_exams');
+     setPkgCode('PKG-GOLDEN_EXCELLENCE-ANNUAL');
+     setPkgName('باقة التميز والمحاكيات (+90) (سنوي)');
+     setPkgPrice(37900);
+     setPkgContent('all');
+     setPkgKind('membership');
+     setPkgValidityDays(365);
    } else if (presetId === 'diamond_vip') {
-     setPkgCode('TIER-DIAMOND-VIP');
-     setPkgName('عضوية VIP الماسية الشاملة');
+     setPkgCode('PKG-DIAMOND_VIP-ANNUAL');
+     setPkgName('عضوية VIP الماسية (سنوي)');
      setPkgPrice(39900);
      setPkgContent('all');
+     setPkgKind('membership');
+     setPkgValidityDays(365);
    } else if (presetId === 'school') {
      setPkgCode('B2B-SCHOOL-CONTRACT');
      setPkgName('باقة العقد المدرسي الشامل');
      setPkgPrice(1500000);
      setPkgContent('all');
+     setPkgKind('school');
+     setPkgValidityDays(365);
    }
    setNotice('تم تطبيق قالب الباقة المعتمدة بنجاح.');
  }
@@ -332,6 +341,18 @@ export function CommerceAdminPage(){
       <input aria-label="كود الباقة" value={pkgCode} onChange={e=>setPkgCode(e.target.value.toUpperCase())} placeholder="QUDRAT-ALL" className="w-full rounded-xl border p-2.5 font-mono text-xs font-bold"/>
       <input aria-label="اسم الباقة" value={pkgName} onChange={e=>setPkgName(e.target.value)} placeholder="باقة القدرات" className="w-full rounded-xl border p-2.5 text-xs font-bold"/>
       <input aria-label="سعر الباقة بالهللة" type="number" min={1} value={pkgPrice} onChange={e=>setPkgPrice(Number(e.target.value)||0)} className="w-full rounded-xl border p-2.5 text-xs font-bold"/>
+      <select aria-label="نوع الباقة" value={pkgKind} onChange={e=>setPkgKind(e.target.value as 'bundle'|'membership'|'school')} className="w-full rounded-xl border p-2.5 text-xs font-bold">
+        <option value="bundle">حزمة محتوى (Bundle)</option>
+        <option value="membership">عضوية أفراد (Membership)</option>
+        <option value="school">عقد مدرسة (School)</option>
+      </select>
+      <select aria-label="مدة الصلاحية" value={pkgValidityDays===null?'':String(pkgValidityDays)} onChange={e=>setPkgValidityDays(e.target.value?Number(e.target.value):null)} className="w-full rounded-xl border p-2.5 text-xs font-bold">
+        <option value="">دون انتهاء تلقائي</option>
+        <option value="30">شهري (30 يوماً)</option>
+        <option value="90">فصلي (90 يوماً)</option>
+        <option value="180">نصف سنوي (180 يوماً)</option>
+        <option value="365">سنوي (365 يوماً)</option>
+      </select>
       <select aria-label="نطاق محتوى الباقة" value={pkgContent} onChange={e=>setPkgContent(e.target.value as CommerceContentType)} className="w-full rounded-xl border p-2.5 text-xs font-bold">
         <option value="all">كل المنصة</option>
         <option value="courses">الدورات</option>

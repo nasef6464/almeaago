@@ -2,7 +2,7 @@ import { Activity, Building2, BrainCircuit, CheckCircle2, FileSpreadsheet, Flask
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { aiClient } from '../api/ai-client';
-import type { AiAdminCopilotResult, AiAdminReadiness, AiInteraction, AiProvider, AiProviderSetting, AiUsageSummary, SchoolAiQuotaRow } from '../api/ai-types';
+import type { AiAdminCopilotResult, AiAdminCopilotToolSpec, AiAdminReadiness, AiInteraction, AiProvider, AiProviderSetting, AiUsageSummary, SchoolAiQuotaRow } from '../api/ai-types';
 
 const labels: Record<AiProvider, string> = {
     gemini: 'Gemini', openrouter: 'OpenRouter', qwen: 'Qwen', deepseek: 'DeepSeek', openai: 'OpenAI', ollama: 'Ollama', lmstudio: 'LM Studio',
@@ -15,6 +15,8 @@ export function AiAdminPage() {
     const [usage, setUsage] = useState<AiUsageSummary | null>(null);
     const [readiness, setReadiness] = useState<AiAdminReadiness | null>(null);
     const [copilotMessage, setCopilotMessage] = useState('ما أهم شيء يحتاج انتباهي الآن؟');
+    const [copilotTools, setCopilotTools] = useState<AiAdminCopilotToolSpec[]>([]);
+    const [copilotToolsError, setCopilotToolsError] = useState('');
     const [copilot, setCopilot] = useState<AiAdminCopilotResult | null>(null);
     const [busy, setBusy] = useState(true);
     const [saving, setSaving] = useState('');
@@ -80,20 +82,26 @@ export function AiAdminPage() {
 
     useEffect(() => {
         if (authLoading || !user || !user.roles.includes('admin')) return;
-        const c = new AbortController(); setBusy(true); setError('');
+        const c = new AbortController(); setBusy(true); setError(''); setCopilotToolsError('');
         Promise.all([
             aiClient.providers(c.signal),
             aiClient.interactions(1, 50, c.signal),
             aiClient.usage(c.signal),
             aiClient.readiness(c.signal),
             aiClient.schoolQuotas(c.signal),
+            aiClient.copilotTools(c.signal).then(
+                (res) => ({ ok: true as const, tools: res.tools || [] }),
+                (err) => ({ ok: false as const, message: err instanceof Error ? err.message : 'تعذر تحميل أدوات المساعد التشخيصي' }),
+            ),
         ])
-            .then(([p, i, u, r, q]) => {
+            .then(([p, i, u, r, q, t]) => {
                 setProviders(p.items || []);
                 setInteractions(i.items || []);
                 setUsage(u.usage);
                 setReadiness(r.readiness);
                 setSchoolQuotas(q.items || []);
+                setCopilotTools(t.ok ? t.tools : []);
+                setCopilotToolsError(t.ok ? '' : t.message);
             })
             .catch(e => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل إدارة الذكاء الاصطناعي') })
             .finally(() => { if (!c.signal.aborted) setBusy(false) });
@@ -168,6 +176,16 @@ export function AiAdminPage() {
         finally { setSaving('') }
     }
 
+    async function runCopilotTool(tool: AiAdminCopilotToolSpec) {
+        setSaving(`tool:${tool.name}`); setError(''); setNotice('');
+        try {
+            const csrf = await getCsrfToken();
+            const res = await aiClient.copilot('', csrf, { tool: tool.name, dryRun: tool.mode === 'dry_run' });
+            setCopilot(res.result); setReadiness(res.result.readiness);
+        } catch (e) { setError(e instanceof Error ? e.message : 'تعذر تنفيذ أداة التشخيص') }
+        finally { setSaving('') }
+    }
+
     if (authLoading || busy) return <main dir="rtl" className="p-10 text-center font-black">جاري تحميل إدارة الذكاء الاصطناعي...</main>;
     if (!user || !user.roles.includes('admin')) return <main dir="rtl" className="p-10 text-center font-black text-rose-700">هذه الشاشة لمدير المنصة فقط.</main>;
 
@@ -193,9 +211,43 @@ export function AiAdminPage() {
             </article>
             <article data-testid="ai-admin-copilot" className="rounded-3xl border bg-white p-5 shadow-sm">
                 <div className="flex items-center gap-2"><MessageCircleQuestion size={18} className="text-indigo-600" /><h2 className="font-black">مساعد المدير التشخيصي</h2></div>
-                <p className="mt-1 text-xs font-bold leading-6 text-gray-500">قراءة فقط فوق مؤشرات AI وOperations الحالية. لا ينفذ أي إجراء إداري أو مدمّر.</p>
-                <div className="mt-4 flex flex-col gap-2 sm:flex-row"><input aria-label="سؤال مساعد المدير" maxLength={800} value={copilotMessage} onChange={e => setCopilotMessage(e.target.value)} className="min-w-0 flex-1 rounded-xl border p-3 text-sm" /><button type="button" onClick={() => void askCopilot()} disabled={saving === 'copilot' || !copilotMessage.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-black text-white disabled:opacity-40">{saving === 'copilot' ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}شخّص</button></div>
-                {copilot ? <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4"><div className="text-xs font-black text-indigo-700">{copilot.usedFallback ? 'Trusted diagnostic fallback' : `AI · ${copilot.provider}`}</div><p className="mt-2 whitespace-pre-wrap text-sm font-bold leading-8 text-gray-800">{copilot.text}</p></div> : null}
+                <p className="mt-1 text-xs font-bold leading-6 text-gray-500">قراءة وأدوات فحص مقيدة (Read / Dry-Run) فوق مؤشرات AI وOperations. لا ينفذ أي إجراء إداري أو مدمّر.</p>
+                {copilotToolsError ? (
+                    <div role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+                        {copilotToolsError}
+                    </div>
+                ) : null}
+                {copilotTools.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-2" data-testid="ai-copilot-tools">
+                        {copilotTools.map(tool => (
+                            <button
+                                key={tool.name}
+                                type="button"
+                                onClick={() => void runCopilotTool(tool)}
+                                disabled={saving === 'copilot' || saving.startsWith('tool:')}
+                                title={tool.description}
+                                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-black transition ${tool.mode === 'dry_run' ? 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100' : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'} disabled:opacity-50`}
+                            >
+                                {saving === `tool:${tool.name}` ? <Loader2 size={12} className="animate-spin" /> : null}
+                                <span>{tool.title}</span>
+                                <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] text-slate-500">{tool.mode === 'dry_run' ? 'Dry-Run' : 'Read'}</span>
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row"><input aria-label="سؤال مساعد المدير" maxLength={800} value={copilotMessage} onChange={e => setCopilotMessage(e.target.value)} className="min-w-0 flex-1 rounded-xl border p-3 text-sm" /><button type="button" onClick={() => void askCopilot()} disabled={saving === 'copilot' || saving.startsWith('tool:') || !copilotMessage.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-black text-white disabled:opacity-40">{saving === 'copilot' ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />}شخّص</button></div>
+                {copilot ? <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4"><div className="text-xs font-black text-indigo-700">{copilot.tool ? `${copilot.tool} · ${copilot.dryRun ? 'Dry-Run (تكلفة AI = 0)' : 'Deterministic Read (تكلفة AI = 0)'}` : copilot.usedFallback ? 'Trusted diagnostic fallback' : `AI · ${copilot.provider}`}</div><p className="mt-2 whitespace-pre-wrap text-sm font-bold leading-8 text-gray-800">{copilot.text}</p>{copilot.toolData && typeof copilot.toolData === 'object' ? (
+                    <dl dir="ltr" data-testid="ai-copilot-tool-summary" className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-indigo-100 bg-white p-3 text-xs sm:grid-cols-3">
+                        {Object.entries(copilot.toolData).slice(0, 9).map(([k, v]) => (
+                            <div key={k} className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                                <dt className="font-mono text-[10px] font-bold text-slate-500">{k}</dt>
+                                <dd className="mt-0.5 truncate font-bold text-slate-900">
+                                    {Array.isArray(v) ? `${v.length} items` : typeof v === 'object' && v !== null ? `${Object.keys(v).length} fields` : String(v)}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                ) : null}</div> : null}
             </article>
         </section>
 

@@ -14,7 +14,7 @@ func TestImageOnlyChoicesKeepSeparateEmptyTextAndPresentation(t *testing.T) {
 	repo := &repoStub{}
 	v := baseVersion()
 	v.TextContent = ""
-	v.ImageAssetID = "image-1"
+	v.ImageAssetID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 	v.OptionsEmbeddedInImage = true
 	v.Explanation = "شرح"
 	v.Options = []OptionInput{{}, {}, {}, {}}
@@ -53,7 +53,7 @@ func TestRejectEmptyTextOutsideEmbeddedImageAndInvisibleChoices(t *testing.T) {
 			v.SourceMeta = json.RawMessage(`{"learnerPresentation":{"showOptionLabels":false,"showOptionText":false}}`)
 		}},
 		{"embedded choices with hidden labels and empty text", func(v *VersionInput) {
-			v.ImageAssetID = "image"
+			v.ImageAssetID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 			v.OptionsEmbeddedInImage = true
 			v.Options = []OptionInput{{}, {}}
 			v.SourceMeta = json.RawMessage(`{"learnerPresentation":{"showOptionLabels":false,"showOptionText":true}}`)

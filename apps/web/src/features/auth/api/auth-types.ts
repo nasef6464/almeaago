@@ -14,6 +14,9 @@ export interface AuthUser {
   avatarUrl: string;
   nationalId?: string;
   phone?: string;
+  academicStage?: string;
+  classNumber?: string;
+  schoolName?: string;
   emailVerified: boolean;
   role: UserRole;
   roles: UserRole[];
@@ -42,6 +45,9 @@ export interface AdminUser {
   avatarUrl: string;
   nationalId?: string;
   phone?: string;
+  academicStage?: string;
+  classNumber?: string;
+  schoolName?: string;
   emailVerified: boolean;
   role: UserRole;
   roles: UserRole[];

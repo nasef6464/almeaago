@@ -30,6 +30,7 @@ type repoStub struct {
 	dailyGlobal    ai.DailyUsage
 	dailyUsers     map[string]ai.DailyUsage
 	usageSummary   ai.UsageSummary
+	insertErr      error
 }
 
 type failureRecord struct {
@@ -82,6 +83,9 @@ func (r *repoStub) PutCacheEntry(_ context.Context, row ai.CacheEntry) error {
 	return nil
 }
 func (r *repoStub) InsertInteraction(_ context.Context, row ai.Interaction) error {
+	if r.insertErr != nil {
+		return r.insertErr
+	}
 	r.interactions = append(r.interactions, row)
 	return nil
 }

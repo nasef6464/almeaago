@@ -46,6 +46,7 @@ func NewWithProviderSecrets(service *commerceapp.Service, checkout *commerceapp.
 	h := &Handler{service: service, checkout: checkout, access: access, auth: auth, webhookSecret: webhookSecret, tapSecretKey: strings.TrimSpace(tapSecretKey)}
 	r := chi.NewRouter()
 	r.Get("/catalog/products", h.publicCatalog)
+	r.Get("/catalog/memberships", h.publicMemberships)
 	r.Get("/products", h.listProducts)
 	r.Post("/products", h.createProduct)
 	r.Get("/products/{id}", h.getProduct)
@@ -54,6 +55,7 @@ func NewWithProviderSecrets(service *commerceapp.Service, checkout *commerceapp.
 	r.Post("/entitlements", h.grantEntitlement)
 	r.Post("/entitlements/{id}/revoke", h.revokeEntitlement)
 	r.Get("/access/courses/{id}", h.courseAccess)
+	r.Get("/access/summary", h.studentAccessSummary)
 	if access != nil {
 		r.Post("/access-codes/redeem", h.redeemAccessCode)
 		r.Get("/admin/access-codes", h.listAccessCodes)

@@ -1,15 +1,35 @@
 import { expect, test } from '@playwright/test';
 
-test('trainer dashboard points to real course management and labels demo data', async ({page}) => {
+test('trainer dashboard renders real server overview without mock banner and navigates to course management', async ({page}) => {
   await page.route(url => url.pathname.startsWith('/api/'), route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/auth/me') return route.fulfill({json:{user:{id:'teacher-1',name:'مدرب تجريبي',email:'teacher@example.invalid',roles:['teacher'],role:'teacher'}}});
     if (path === '/api/v1/taxonomy/bootstrap') return route.fulfill({json:{paths:[],subjects:[],levels:[],skills:[]}});
+    if (path === '/api/v1/reports/trainer-overview') {
+      return route.fulfill({
+        json: {
+          courses: { total: 4, draft: 1, pendingReview: 0, approved: 3, rejected: 0 },
+          enrolledStudents: 19,
+          completionRate: 80,
+          quizAttempts: 40,
+          passedAttempts: 34,
+          averageQuizScore: 86.5,
+          liveSessionsCount: 2,
+          quizzesCount: 3,
+          questionsCount: 15,
+          skills: [],
+          revenue: { available: false, reason: 'مستحقات المدربين غير مفعلة لهذا الحساب.' },
+        },
+      });
+    }
     return route.fulfill({json:{items:[],ads:[],announcements:[],hasMore:false}});
   });
   await page.goto('/trainer-dashboard',{waitUntil:'domcontentloaded'});
   await expect(page.getByRole('heading',{name:/لوحة مدرب المنصة/})).toContainText('مدرب تجريبي');
-  await expect(page.getByRole('status')).toContainText('تجريبية حاليًا');
+  await expect(page.getByText('تجريبية حاليًا')).toHaveCount(0);
+  await expect(page.getByText('19 طالب')).toBeVisible();
+  await expect(page.getByText('4 دورات')).toBeVisible();
+  await expect(page.getByText('86.5%', { exact: true })).toBeVisible();
   await page.getByRole('link',{name:'إدارة الدورات ومناقشات الدروس'}).click();
   await expect(page).toHaveURL(/\/admin-dashboard\/content\?tab=courses/);
   await expect(page.getByRole('heading',{name:'إدارة المحتوى التعليمي'})).toBeVisible();
@@ -53,6 +73,8 @@ test('trainer courses use scoped API, retry, pagination and open the real editor
 test('trainer cannot self-approve assessments or questions and only transitions draft to pending_review', async ({ page }) => {
   const user = { id: 'teacher-1', name: 'مدرب تجريبي', email: 'teacher@example.invalid', roles: ['teacher'], role: 'teacher' };
   const workflowStatuses: string[] = [];
+  let assessmentStatus = 'draft';
+  let questionStatus = 'draft';
 
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const req = route.request();
@@ -64,7 +86,7 @@ test('trainer cannot self-approve assessments or questions and only transitions 
       return route.fulfill({
         json: {
           items: [
-            { id: 'assess-draft-1', code: 'A1', title: 'اختبار مسودة للمدرب', kind: 'normal', workflowStatus: 'draft', totalQuestions: 5 },
+            { id: 'assess-draft-1', code: 'A1', title: 'اختبار مسودة للمدرب', kind: 'normal', workflowStatus: assessmentStatus, totalQuestions: 5 },
             { id: 'assess-app-1', code: 'A2', title: 'اختبار معتمد مسبقاً', kind: 'normal', workflowStatus: 'approved', totalQuestions: 10 },
           ],
           hasMore: false,
@@ -74,13 +96,14 @@ test('trainer cannot self-approve assessments or questions and only transitions 
     if (path === '/api/v1/assessments/assess-draft-1/workflow' && req.method() === 'POST') {
       const body = req.postDataJSON();
       workflowStatuses.push(body?.status);
+      assessmentStatus = body.status;
       return route.fulfill({ json: { assessment: { id: 'assess-draft-1', workflowStatus: body?.status } } });
     }
     if (path === '/api/v1/questions') {
       return route.fulfill({
         json: {
           items: [
-            { id: 'q-draft-1', text: 'سؤال مسودة للمدرب', difficulty: 'medium', revision: 1, workflowStatus: 'draft' },
+            { id: 'q-draft-1', text: 'سؤال مسودة للمدرب', difficulty: 'medium', revision: 1, workflowStatus: questionStatus },
           ],
           hasMore: false,
         },
@@ -89,6 +112,7 @@ test('trainer cannot self-approve assessments or questions and only transitions 
     if (path === '/api/v1/questions/q-draft-1/workflow' && req.method() === 'PATCH') {
       const body = req.postDataJSON();
       workflowStatuses.push(body?.status);
+      questionStatus = body.status;
       return route.fulfill({ json: { question: { id: 'q-draft-1', workflowStatus: body?.status } } });
     }
     return route.fulfill({ json: { items: [], ads: [], announcements: [], hasMore: false } });
@@ -106,4 +130,34 @@ test('trainer cannot self-approve assessments or questions and only transitions 
   await expect(page.getByRole('button', { name: 'قيد المراجعة (سحب)' })).toBeVisible();
 
   expect(workflowStatuses).toEqual(['pending_review', 'pending_review']);
+});
+
+test('trainer dashboard formats allocated revenue from server overview', async ({ page }) => {
+  await page.route(url => url.pathname.startsWith('/api/'), route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/auth/me') return route.fulfill({ json: { user: { id: 'teacher-1', name: 'مدرب مالي', email: 'teacher@example.invalid', roles: ['teacher'], role: 'teacher' } } });
+    if (path === '/api/v1/taxonomy/bootstrap') return route.fulfill({ json: { paths: [], subjects: [], levels: [], skills: [] } });
+    if (path === '/api/v1/reports/trainer-overview') {
+      return route.fulfill({
+        json: {
+          courses: { total: 2, draft: 0, pendingReview: 0, approved: 2, rejected: 0 },
+          enrolledStudents: 12,
+          completionRate: 75,
+          quizAttempts: 10,
+          passedAttempts: 8,
+          averageQuizScore: 82,
+          liveSessionsCount: 1,
+          quizzesCount: 2,
+          questionsCount: 6,
+          skills: [],
+          revenue: { available: true, amountMinor: 125000, currency: 'SAR', reason: 'محتسبة من سجل توزيع العوائد المعتمد.' },
+        },
+      });
+    }
+    return route.fulfill({ json: { items: [], ads: [], announcements: [], hasMore: false } });
+  });
+
+  await page.goto('/trainer-dashboard', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('1250.00 SAR')).toBeVisible();
+  await expect(page.getByText('محتسبة من سجل توزيع العوائد المعتمد.')).toBeVisible();
 });

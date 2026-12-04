@@ -119,6 +119,7 @@ func main() {
 		DeploymentProvider: strings.TrimSpace(os.Getenv("DEPLOYMENT_PROVIDER")),
 		SentryConfigured:   strings.TrimSpace(os.Getenv("SENTRY_DSN")) != "",
 		OTelConfigured:     strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "",
+		Metrics:            observability.DefaultHTTPMetrics,
 	})
 	reportRepository := reportingrepo.NewReportRepository(db)
 	reportService := reportingapp.NewService(reportRepository).WithSchoolMeasurementMinimum(cfg.SchoolMeasurementMinimum)
@@ -268,12 +269,13 @@ func main() {
 	lessonsHandler := contenthttp.NewLessons(contentService, identityService)
 	foundationHandler := contenthttp.NewFoundation(contentService, identityService)
 	libraryHandler := contenthttp.NewLibrary(contentService, identityService)
-	contentManagementHandler := contenthttp.NewManagementWithPresentation(
+	contentManagementHandler := contenthttp.NewManagementWithAnnouncements(
 		contentService,
 		identityService,
 		contentapp.NewFontService(contentRepository),
 		contentapp.NewHomepageService(contentRepository),
 		contentapp.NewContactWidgetService(contentRepository),
+		contentapp.NewAnnouncementService(contentRepository),
 	)
 	learningSpacesHandler := contenthttp.NewLearningSpaces(contentService, identityService)
 	learningReviewHandler := learninghttp.NewReview(learningService, identityService)
@@ -343,6 +345,7 @@ func main() {
 
 	server := httpserver.New(cfg.HTTPAddr, httpserver.Dependencies{
 		Logger:                   logger,
+		Metrics:                  observability.DefaultHTTPMetrics,
 		AllowedOrigins:           cfg.WebOrigin,
 		DB:                       db,
 		Redis:                    redisClient,

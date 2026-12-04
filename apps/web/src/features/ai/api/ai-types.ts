@@ -117,8 +117,13 @@ export interface AiAdminReadiness{
  fallback24h:number;error24h:number;notes:string[];
 }
 
+export interface AiAdminCopilotToolSpec{
+ name:string;mode:'read'|'dry_run'|string;title:string;description:string;requiresApproval:boolean;zeroAiCost:boolean;
+}
+
 export interface AiAdminCopilotResult{
  text:string;provider:AiProvider|'none';model:string;usedFallback:boolean;promptVersion:string;readiness:AiAdminReadiness;
+ tool?:string;mode?:string;dryRun?:boolean;toolData?:unknown;
 }
 
 export interface SchoolAiQuotaRow{

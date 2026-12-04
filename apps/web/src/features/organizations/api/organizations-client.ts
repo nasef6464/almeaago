@@ -119,6 +119,40 @@ export interface DirectorAssessmentSettings {
 export interface DirectorAssessmentCreateInput {
   title: string; targetScope: 'school' | 'class' | 'classes' | 'selected'; classId: string; classIds?: string[]; studentIds?: string[]; pathId: string; subjectId: string; questionIds: string[]; settings?: DirectorAssessmentSettings;
 }
+export interface DirectorAssessmentSectionInput {
+  title: string;
+  subjectId: string;
+  timeLimitMinutes?: number;
+  domain?: string;
+  strictLock?: boolean;
+  questionIds: string[];
+}
+export interface DirectorMockAssessmentCreateInput {
+  title: string;
+  classId?: string;
+  classIds?: string[];
+  studentIds?: string[];
+  targetScope: 'school' | 'class' | 'classes' | 'selected';
+  pathId: string;
+  subjectId?: string;
+  questionIds?: string[];
+  assessmentKind: 'mock';
+  mockCategory: 'qudrat' | 'tahsili' | 'specialized';
+  mockTargetScore: number;
+  mockStrictSectionLock: boolean;
+  mockPresentationMode: 'qiyas_strict' | 'flexible';
+  sections: DirectorAssessmentSectionInput[];
+  settings?: Partial<DirectorAssessmentSettings>;
+}
+export interface DirectorMockAssessmentCreated {
+  assessmentId: string;
+  title: string;
+  classId: string;
+  classIds?: string[];
+  studentIds?: string[];
+  targetScope: string;
+  assessmentKind?: string;
+}
 export interface SchoolInquiryPayload {
   refNumber: string;
   schoolName: string;
@@ -197,6 +231,11 @@ export const organizationsClient = {
     return request<{ assessment: { assessmentId: string; title: string; classId: string; classIds?: string[]; studentIds?: string[]; targetScope: 'school' | 'class' | 'classes' | 'selected' } }>(`/api/school-access/director/schools/${encodeURIComponent(schoolId)}/academic/assessments`, {
       method: 'POST', headers: { ...csrfHeaders(csrf), 'Idempotency-Key': requestKey }, body: JSON.stringify(input),
     });
+  },
+  createDirectorMockAssessment(schoolId: string, input: DirectorMockAssessmentCreateInput, csrf: string, requestKey: string) {
+    return request<{ assessment: DirectorMockAssessmentCreated }>(`/api/school-access/director/schools/${encodeURIComponent(schoolId)}/academic/assessments`, {
+      method: 'POST', headers: { ...csrfHeaders(csrf), 'Idempotency-Key': requestKey }, body: JSON.stringify(input),
+    }).then((res) => res.assessment);
   },
   classes(schoolId: string, signal?: AbortSignal, page = 1) {
     return request<{ classes: SchoolClass[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(

@@ -30,7 +30,7 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 		SELECT EXISTS(SELECT 1 FROM content_trainer_path_scopes ps JOIN paths p ON p.id=ps.path_id WHERE ps.user_id=$1::uuid AND ps.path_id=$2::uuid AND p.status='active')
 		OR EXISTS(SELECT 1 FROM content_trainer_subject_scopes ss JOIN subjects s ON s.id=ss.subject_id WHERE ss.user_id=$1::uuid AND ss.subject_id=NULLIF($3,'')::uuid AND s.path_id=$2::uuid AND s.status='active')
 	`, userID, pathID, subjectID).Scan(&ok)
-	return ok, err
+	return ok, mapError(err)
 }
 
 func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
@@ -38,27 +38,59 @@ func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID strin
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1
-			FROM school_memberships
-			WHERE user_id = $1::uuid
-			  AND school_id = $2::uuid
-			  AND role IN ('school_admin', 'supervisor')
-			  AND status = 'active'
+			FROM schools s
+			WHERE s.id = $2::uuid
+			  AND s.status = 'active'
+			  AND (
+				EXISTS(
+					SELECT 1
+					FROM school_memberships sm
+					JOIN school_membership_permissions smp ON smp.membership_id = sm.id
+					JOIN school_contracts sc ON sc.school_id = s.id
+					JOIN school_contract_modules scm ON scm.contract_id = sc.id
+					WHERE sm.user_id = $1::uuid
+					  AND sm.school_id = s.id
+					  AND sm.role = 'school_admin'
+					  AND sm.status = 'active'
+					  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
+					  AND sc.status = 'active'
+					  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
+					  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
+					  AND scm.module_code = 'SCHOOL_ASSESSMENTS'
+					  AND scm.enabled = true
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM school_memberships sm
+					WHERE sm.user_id = $1::uuid
+					  AND sm.school_id = s.id
+					  AND sm.role = 'supervisor'
+					  AND sm.status = 'active'
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM school_supervisor_scopes ss
+					WHERE ss.supervisor_user_id = $1::uuid
+					  AND ss.school_id = s.id
+					  AND ss.status = 'active'
+				)
+			  )
 		)
 	`, userID, schoolID).Scan(&ok)
-	return ok, err
+	return ok, mapError(err)
 }
 
 func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.Write) error {
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM paths p WHERE p.id=$1::uuid AND p.status='active' AND (($2 = '' AND $3 = 'mock') OR EXISTS (SELECT 1 FROM subjects s WHERE s.path_id=p.id AND s.id=NULLIF($2,'')::uuid AND s.status='active')))`, w.Version.PathID, w.Version.SubjectID, string(w.Version.Kind)).Scan(&ok); err != nil {
-		return err
+		return mapError(err)
 	}
 	if !ok {
 		return assessment.ErrConflict
 	}
 	if w.OwnerType == assessment.OwnerSchool {
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schools WHERE id=$1::uuid AND status='active')`, w.OwnerSchoolID).Scan(&ok); err != nil {
-			return err
+			return mapError(err)
 		}
 		if !ok {
 			return assessment.ErrConflict
@@ -73,15 +105,40 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 			continue
 		}
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subjects WHERE id=$1::uuid AND path_id=$2::uuid AND status='active')`, section.SubjectID, w.Version.PathID).Scan(&ok); err != nil {
-			return err
+			return mapError(err)
 		}
 		if !ok {
 			return assessment.ErrConflict
 		}
 	}
 	for _, q := range w.Questions {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=$2 WHERE q.id=$1::uuid AND q.workflow_status<>'archived' AND (q.subject_id IS NULL OR NULLIF($3,'')::uuid IS NULL OR q.subject_id=NULLIF($3,'')::uuid))`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID]).Scan(&ok); err != nil {
-			return err
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1
+				FROM questions q
+				JOIN question_versions v ON v.question_id=q.id AND v.version=$2
+				WHERE q.id=$1::uuid
+				  AND q.workflow_status<>'archived'
+				  AND (q.subject_id IS NULL OR NULLIF($3,'')::uuid IS NULL OR q.subject_id=NULLIF($3,'')::uuid)
+				  AND (
+					CASE $4
+					  WHEN 'school' THEN (
+						(q.owner_type='platform' AND q.workflow_status='approved')
+						OR (q.owner_type='school' AND q.owner_id=NULLIF($5,'')::uuid)
+					  )
+					  WHEN 'teacher' THEN (
+						(q.owner_type='platform' AND q.workflow_status='approved')
+						OR (q.owner_type='teacher' AND (q.owner_id=NULLIF($6,'')::uuid OR q.assigned_teacher_id=NULLIF($6,'')::uuid))
+					  )
+					  ELSE (
+						q.owner_type='platform'
+						OR (q.owner_type='teacher' AND q.workflow_status='approved')
+					  )
+					END
+				  )
+			)
+		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID).Scan(&ok); err != nil {
+			return mapError(err)
 		}
 		if !ok {
 			return assessment.ErrConflict
@@ -326,7 +383,11 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	if q.TeacherScopeUserID != "" {
 		args = append(args, q.TeacherScopeUserID)
 		i := len(args)
-		parts = append(parts, fmt.Sprintf("(a.owner_user_id=$%d::uuid OR a.assigned_teacher_id=$%d::uuid)", i, i))
+		parts = append(parts, fmt.Sprintf("(a.owner_type <> 'school' AND (a.owner_user_id=$%d::uuid OR a.assigned_teacher_id=$%d::uuid))", i, i))
+	}
+	if q.OwnerSchoolID != "" {
+		parts = append(parts, "a.owner_type='school'")
+		add("a.owner_school_id=$%d::uuid", q.OwnerSchoolID)
 	}
 	subjectPlacement := "NULL::jsonb"
 	if q.NormalMode != "" && q.PathID != "" && q.SubjectID != "" {
@@ -348,7 +409,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
 	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,a.updated_at,`+subjectPlacement+` FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	if err != nil {
-		return assessment.Page{}, err
+		return assessment.Page{}, mapError(err)
 	}
 	defer rows.Close()
 	items := make([]assessment.Summary, 0, q.Limit+1)
@@ -394,7 +455,9 @@ func mapError(err error) error {
 		switch p.Code {
 		case "PZ001":
 			return assessment.ErrPreparedQuizAccessDenied
-		case "23505", "23503", "23514", "22P02":
+		case "22P02":
+			return assessment.ErrInvalidInput
+		case "23505", "23503", "23514":
 			return assessment.ErrConflict
 		}
 	}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ImagePlus, Loader2, ShieldCheck } from 'lucide-react';
 import { questionBankClient, type ImportResult } from '../api/questionbank-client';
 
 const statusLabels: Record<ImportResult['status'], string> = {
@@ -59,21 +59,141 @@ function ImportReport({ result }: { result: ImportResult }) {
   );
 }
 
-export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: {
+export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, defaultPathId = '', defaultSubjectId = '', defaultSkillId = '', skills = [] }: {
   getCsrfToken: () => Promise<string>;
-  collectionId?: string; onImported: () => void;
+  collectionId?: string;
+  defaultPathId?: string;
+  defaultSubjectId?: string;
+  defaultSkillId?: string;
+  skills?: Array<{ id: string; name: string; code?: string }>;
+  onImported: () => void;
 }) {
   const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [pending, setPending] = useState<'check' | 'write' | null>(null);
+  const [pending, setPending] = useState<'check' | 'write' | 'upload' | null>(null);
   const [error, setError] = useState('');
+  const [docCode, setDocCode] = useState('DOC01');
+  const [pdfPage, setPdfPage] = useState(1);
+  const [printedPage, setPrintedPage] = useState(1);
+  const [startQuestionNum, setStartQuestionNum] = useState(1);
+  const [skillId, setSkillId] = useState(defaultSkillId);
+  const [defaultDifficulty, setDefaultDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
+  const [uploadStatus, setUploadStatus] = useState('');
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
   function clearReport() {
     setResult(null);
     setError('');
+  }
+
+  async function handleBatchImageUpload(files: FileList | null) {
+    if (!files || files.length === 0 || pending) return;
+    clearReport();
+    setUploadStatus('');
+    let existing: unknown[];
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!Array.isArray(parsed)) throw new Error();
+      existing = parsed;
+    } catch {
+      setError('حقل JSON الحالي غير صالح. صحّح القائمة الحالية قبل إضافة صور جديدة.');
+      return;
+    }
+    if (existing.length + files.length > 100) {
+      setError('إجمالي عناصر الدفعة بعد الرفع يتجاوز الحد الأقصى (100 سؤال).');
+      return;
+    }
+    if (files.length > 25) {
+      setError('الحد الأقصى للرفع في المرة الواحدة هو 25 صورة.');
+      return;
+    }
+    const frozenDocCode = docCode.trim().toUpperCase();
+    if (!/^[A-Z0-9_]{2,24}$/.test(frozenDocCode)) {
+      setError('أدخل رمز مستند صالحًا (2 إلى 24 حرفًا أو رقمًا بالإنجليزية).');
+      return;
+    }
+    if (pdfPage < 1 || printedPage < 1 || startQuestionNum < 0) {
+      setError('أرقام الصفحة والسؤال يجب أن تكون صحيحة وموجبة.');
+      return;
+    }
+    if (defaultCorrectIndex === '') {
+      setError('حدّد الإجابة الصحيحة الافتراضية أو عدّل كل سؤال قبل الاستيراد.');
+      return;
+    }
+    const frozenSkillId = skillId.trim();
+    if (!frozenSkillId) {
+      setError('اختر مهارة رئيسية صالحة قبل رفع دفعة الأسئلة.');
+      return;
+    }
+    const frozenPdfPage = pdfPage;
+    const frozenPrintedPage = printedPage;
+    const frozenStartNum = startQuestionNum;
+    const frozenPathId = defaultPathId;
+    const frozenSubjectId = defaultSubjectId;
+    const frozenDifficulty = defaultDifficulty;
+    const frozenCorrect = Number(defaultCorrectIndex);
+
+    setPending('upload');
+    const working = [...existing];
+    let uploadedCount = 0;
+    try {
+      const csrf = await getCsrfToken().catch(() => {
+        throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
+      });
+      const pdf3 = String(frozenPdfPage).padStart(3, '0');
+      const p3 = String(frozenPrintedPage).padStart(3, '0');
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const qNum = frozenStartNum + i;
+        const q2 = String(qNum).padStart(2, '0');
+        const questionCode = `QDR-QNT-${frozenDocCode}-P${p3}-Q${q2}`;
+        const sourceItemId = `${frozenDocCode}-PDF${pdf3}-P${p3}-N${q2}`;
+        setUploadStatus(`جارٍ تحويل ورفع صورة ${i + 1} من ${files.length} إلى WebP على R2...`);
+        const asset = await questionBankClient.uploadAsset(file, questionCode, 'question_import_image', csrf);
+        working.push({
+          questionCode,
+          version: {
+            pathId: frozenPathId,
+            subjectId: frozenSubjectId,
+            type: 'mcq',
+            difficulty: frozenDifficulty,
+            text: '',
+            optionsEmbeddedInImage: true,
+            correctOptionIndex: frozenCorrect,
+            options: [
+              { text: 'أ', assetId: '' },
+              { text: 'ب', assetId: '' },
+              { text: 'ج', assetId: '' },
+              { text: 'د', assetId: '' },
+            ],
+            imageAssetId: asset.id,
+            skillLinks: [{ skillId: frozenSkillId, relationType: 'main' }],
+            sourceMeta: {
+              documentCode: frozenDocCode,
+              sourceItemId,
+              imageHash: asset.sha256,
+              pdfPageIndex: frozenPdfPage,
+              printedPageNumber: frozenPrintedPage,
+              printedQuestionNumber: qNum,
+            },
+          },
+        });
+        uploadedCount++;
+        setText(JSON.stringify(working, null, 2));
+      }
+      if (!batchId.trim()) {
+        setBatchId(`BATCH_${frozenDocCode}_P${p3}`);
+      }
+      setUploadStatus(`تم تحويل ورفع ${uploadedCount} صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.`);
+    } catch (failure) {
+      const baseMsg = failure instanceof Error ? failure.message : 'تعذر رفع صور الدفعة إلى R2.';
+      setError(uploadedCount > 0 ? `${baseMsg} (تم حفظ ${uploadedCount} صورة مرفوعة في القائمة دون فقدها).` : baseMsg);
+    } finally {
+      setPending(null);
+    }
   }
 
   async function submit(dryRun: boolean) {
@@ -115,6 +235,45 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: 
         </h2>
         <p className="mt-2 text-sm leading-7 text-gray-600">افحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.</p>
       </header>
+      <div data-testid="question-import-media-factory" className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-black text-indigo-950">مصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input aria-label="رمز المستند" dir="ltr" value={docCode} onChange={e => setDocCode(e.target.value)} disabled={pending !== null} placeholder="DOC01" className="w-20 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            <input aria-label="صفحة PDF" type="number" min={1} value={pdfPage} onChange={e => setPdfPage(Number(e.target.value) || 1)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
+            <input aria-label="الصفحة المطبوعة" type="number" min={1} value={printedPage} onChange={e => setPrintedPage(Number(e.target.value) || 1)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
+            <input aria-label="أول رقم سؤال" type="number" min={0} value={startQuestionNum} onChange={e => setStartQuestionNum(Number(e.target.value) || 0)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
+            <select aria-label="الصعوبة الافتراضية" value={defaultDifficulty} onChange={e => setDefaultDifficulty(e.target.value as 'easy' | 'medium' | 'hard')} disabled={pending !== null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+              <option value="easy">سهل</option>
+              <option value="medium">متوسط</option>
+              <option value="hard">صعب</option>
+            </select>
+            <select aria-label="الإجابة الصحيحة" value={defaultCorrectIndex} onChange={e => setDefaultCorrectIndex(e.target.value)} disabled={pending !== null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+              <option value="">اختر الإجابة...</option>
+              <option value="0">أ (0)</option>
+              <option value="1">ب (1)</option>
+              <option value="2">ج (2)</option>
+              <option value="3">د (3)</option>
+            </select>
+            {skills.length > 0 ? (
+              <select aria-label="المهارة الرئيسية للاستيراد" value={skillId} onChange={e => setSkillId(e.target.value)} disabled={pending !== null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+                <option value="">اختر المهارة الرئيسية...</option>
+                {skills.map(sk => (
+                  <option key={sk.id} value={sk.id}>{sk.name}</option>
+                ))}
+              </select>
+            ) : (
+              <input aria-label="المهارة الرئيسية للاستيراد" dir="ltr" value={skillId} onChange={e => setSkillId(e.target.value)} disabled={pending !== null} placeholder="Skill UUID" className="w-40 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-black text-white hover:bg-indigo-700">
+              {pending === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+              <span>رفع صور الأسئلة (WebP/R2)</span>
+              <input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={pending !== null} className="hidden" onChange={e => void handleBatchImageUpload(e.target.files)} />
+            </label>
+          </div>
+        </div>
+        {uploadStatus && <p role="status" className="text-xs font-bold text-indigo-900">{uploadStatus}</p>}
+      </div>
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <label className="min-w-0 space-y-1 text-sm font-bold">
           <span>معرف دفعة الاستيراد</span>

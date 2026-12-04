@@ -8,6 +8,7 @@ import (
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/observability"
 )
 
 var (
@@ -34,16 +35,22 @@ type Config struct {
 	DeploymentProvider string
 	SentryConfigured   bool
 	OTelConfigured     bool
+	Metrics            *observability.HTTPMetrics
 }
 
 type Service struct {
-	repo Repository
-	cfg  Config
-	now  func() time.Time
+	repo    Repository
+	cfg     Config
+	metrics *observability.HTTPMetrics
+	now     func() time.Time
 }
 
 func NewService(repo Repository, cfg Config) *Service {
-	return &Service{repo: repo, cfg: cfg, now: time.Now}
+	metrics := cfg.Metrics
+	if metrics == nil {
+		metrics = observability.DefaultHTTPMetrics
+	}
+	return &Service{repo: repo, cfg: cfg, metrics: metrics, now: time.Now}
 }
 
 func requireAdmin(actor identity.User) error {
@@ -51,6 +58,30 @@ func requireAdmin(actor identity.User) error {
 		return ErrForbidden
 	}
 	return nil
+}
+
+func (s *Service) Observability(
+	ctx context.Context,
+	actor identity.User,
+) (operations.ObservabilitySnapshot, error) {
+	if err := requireAdmin(actor); err != nil {
+		return operations.ObservabilitySnapshot{}, err
+	}
+	dependencies := s.repo.DependencyHealth(ctx)
+	counts, err := s.repo.ReadinessCounts(ctx)
+	if err != nil {
+		return operations.ObservabilitySnapshot{}, err
+	}
+	return operations.ObservabilitySnapshot{
+		CheckedAt:        s.now().UTC(),
+		UptimeSeconds:    s.metrics.UptimeSeconds(),
+		HTTP:             s.metrics.Snapshot(),
+		Runtime:          observability.CurrentRuntimeSnapshot(),
+		Dependencies:     dependencies,
+		Counts:           counts,
+		SentryConfigured: s.cfg.SentryConfigured,
+		OTelConfigured:   s.cfg.OTelConfigured,
+	}, nil
 }
 
 func (s *Service) Audit(
