@@ -1,5 +1,18 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 4 ديسمبر (تحديث تنفيذي) — إغلاق M4 OpenAPI وR2-B وR1 والتحقق من P7
+
+- **المدمج على `main` (`67e4d7d8`):**
+  - **[PR #354](https://github.com/nasef6464/almeaago/pull/354)** (`be7a2fcf`): اعتماد المركز الموحد للتخطيط (`AGENTS.md` + `Plan03` + `README_AR.md` + `21` + `22` + `CHECKPOINT_AR.md`) وإغلاق `#351` بعد التحقق من احتوائه كاملًا.
+  - **[PR #356](https://github.com/nasef6464/almeaago/pull/356)** (`7918831d`): توثيق عمليات الفصل الذكي **M4** الـ 15 في `api/openapi/openapi.yaml` (`VALID_YAML=True`، `241` مسارًا، `293` عملية، و`go test ./internal/realtime/transport/http/...` **PASS**).
+  - **[PR #357](https://github.com/nasef6464/almeaago/pull/357)** (`ba5f351c`): دفعة **R2-B** (الملف الشخصي + التجارة الحية `COM-01` + الإعلانات + تنظيف الهيدر)، مع إعادة ترقيم ترحيلها إلى **`000079`** (`000079_r2b_profile_and_announcements`) وتطبيقه والتحقق منه على **Neon PostgreSQL** (`content_announcement_ads=true`، `users_cols=true`) مع بقاء `000074` محجوزًا لـ `#346`، واجتياز جميع فحوص CI الثمانية.
+  - **[PR #358](https://github.com/nasef6464/almeaago/pull/358)** (`67e4d7d8`): دفعة **R1** (لوحات الأدوار وصلاحيات المدرسة وتقارير المدرب)، مع الحفاظ على توافق `collectionId` و`schoolId` في `assessmentClient.questions`، واجتياز جميع فحوص CI الثمانية.
+- **النشر الحي وفحص P7:**
+  - **Vercel الإنتاج (`almeaago.vercel.app`):** النشر `dpl_9Z7KGseieNhtN8VLvmcpzmLzqzEC` (`67e4d7d8`) بحالة `READY`؛ فحص P7 الحي أعاد `200` للمسارات العامة مع `rel="canonical"`، و`X-Robots-Tag: noindex, nofollow` لـ `/login`، و`404` عربي للمسار المفقود.
+  - **ملاحظة متبقية على خادم Render (`almeaago-api.onrender.com`):** `/health/ready` يعيد `200`، لكن `/api/v1/content/public-announcement-ads` أعاد `404` وقت الفحص (يلزم تأكيد/إطلاق تحديث Render ليعكس `67e4d7d8`)، كما يلزم استكمال لقطات **Tier 5** الحية بعد تحديث Render.
+- **عزل Codex:** بقي **PR #346** (`codex/goal-skill-coverage`، `000074`) معزولًا دون أي تعديل.
+- **الخطوة التالية:** تأكيد نشر `67e4d7d8` على Render وإغلاق شهادة **Tier 5**، ثم بدء المرحلة الأولى من التطوير الشامل (جرد عقود الأمان والمراقبة/`Observability` و`job/media/AI/operations` وفق [21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md](../../../blueprint/21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md)).
+
 ## 4 ديسمبر — مركزية الاستئناف: اقرأ المسارين قبل تحديد المتبقي
 
 **مرجع واحد للتنفيذ:** [plan03 — نقطة الدخول المركزية](../../03_EXECUTION_AND_HANDOFF_PLAN_AR.md). اقرأ [ذكاء التعلم وبحوث العمليات G0–G7](../../../learning-intelligence/README_AR.md) و[التطوير الشامل للمنتج](../../../blueprint/21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md) بما فيه [المكافآت RW0–RW7](../../../blueprint/22_REWARDS_EXCELLENCE_REFERRALS_AR.md)، [الأدوات T](../../../blueprint/19_EDUCATIONAL_PROFESSIONAL_TOOLS_AR.md)، [بنوك الأسئلة Q](../../../blueprint/20_DYNAMIC_QUESTION_COLLECTIONS_AR.md). لا خطط متنافسة ولا استئناف من تاريخ قديم. اقرأ فهرس المسارين دائمًا، والتفاصيل حسب المهمة.
