@@ -1,5 +1,14 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 4 ديسمبر (تحديث تنفيذي 2) — دمج PR #359 ونشر Render وVercel على a0a5359e
+
+- **PR #359 (`a0a5359e`):** دُمج محرك أدوات **`AdminCopilot` المقيدة** (`GET /api/v1/ai/admin/copilot/tools` + 6 أدوات `read`/`dry_run` حتمية بتكلفة AI = صفر في `POST /api/v1/ai/admin/copilot` + فك JSON صارم + تسجيل تدقيق غير مفوتر + واجهة `AiAdminPage.tsx` + `openapi.yaml`) بعد نجاح فحوص CI السبعة و`go test ./internal/ai/...` و`ai-assistant.spec.ts` (`7/7`).
+- **النشر الحي (تم حل عائق Render):**
+  - **Render (`almeaago-api` / `srv-dbiisv942hec73ak4sug`):** اكتمل النشر `dep-dc9db8tg1s2s73b489ig` بحالة **`live`** على `a0a5359e` (`autoDeploy: no`).
+  - **Vercel الإنتاج (`almeaago.vercel.app`):** النشر `dpl_4tdmvYZ1vUfWMGugEqCTQjpcTPj5` بحالة **`READY`**.
+  - **التحقق الحي عبر `almeaago.vercel.app`:** `/health/ready` (`200`)، `/api/v1/content/public-announcement-ads` (`200`)، `/api/v1/ai/admin/copilot/tools` (`401` محمي بالمصادقة)، `/api/v1/questions/collection-catalog` (`400` عند غياب المعاملات).
+- **الخطوة التالية:** جولة تحقق بصرية للمتصفح على الأدوار الحية (**Tier 5**) دون مساس ببيانات الطلاب، وبالتوازي بدء الشريحة التالية من التطوير الشامل (المراقبة وتشخيص الأعطال `Observability` أو مصنع استيراد الأسئلة/الوسائط على `R2 + WebP Lossless`)، مع بقاء **PR #346** (`codex/goal-skill-coverage`، `000074`) معزولًا لـ Codex.
+
 ## 4 ديسمبر (تحديث تنفيذي) — إغلاق M4 OpenAPI وR2-B وR1 والتحقق من P7
 
 - **المدمج على `main` (`67e4d7d8`):**
