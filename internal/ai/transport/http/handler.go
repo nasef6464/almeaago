@@ -43,6 +43,7 @@ func New(service *aiapp.Service, auth Authenticator) http.Handler {
 	r.Get("/admin/interactions", h.adminInteractions)
 	r.Get("/admin/usage", h.adminUsage)
 	r.Get("/admin/readiness", h.adminReadiness)
+	r.Get("/admin/copilot/tools", h.adminCopilotTools)
 	r.Post("/admin/copilot", h.adminCopilot)
 	r.Post("/question-assistant", h.questionAssistant)
 	r.Post("/chat", h.studentChat)
@@ -327,13 +328,33 @@ func (h *Handler) adminUpdateSchoolQuota(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"quota": item})
 }
 
+func (h *Handler) adminCopilotTools(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	tools, err := h.service.AdminCopilotTools(r.Context(), authenticated.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tools": tools})
+}
+
 func (h *Handler) adminCopilot(w http.ResponseWriter, r *http.Request) {
 	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
 	var payload ai.AdminCopilotInput
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&payload); err != nil {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&payload); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
+		return
+	}
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err != io.EOF {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
 		return
 	}

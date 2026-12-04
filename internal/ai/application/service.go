@@ -515,8 +515,15 @@ func (s *Service) AdminCopilot(
 		return ai.AdminCopilotResult{}, ErrForbidden
 	}
 	input.Message = strings.TrimSpace(input.Message)
-	if input.Message == "" || len([]rune(input.Message)) > 800 {
-		return ai.AdminCopilotResult{}, ErrInvalidInput
+	input.Tool = strings.TrimSpace(input.Tool)
+	if input.Tool == "" {
+		if input.Message == "" || len([]rune(input.Message)) > 800 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
+	} else {
+		if len([]rune(input.Message)) > 800 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
 	}
 	readiness, err := s.AdminReadiness(ctx, actor)
 	if err != nil {
@@ -525,6 +532,13 @@ func (s *Service) AdminCopilot(
 	ops, err := s.operations.Readiness(ctx, actor)
 	if err != nil {
 		return ai.AdminCopilotResult{}, err
+	}
+	if input.Tool != "" {
+		spec, ok := findCopilotTool(input.Tool)
+		if !ok {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
+		return s.executeCopilotTool(ctx, actor, input, spec, readiness, ops)
 	}
 	fallback := adminFallback(readiness, ops)
 	scope, err := s.budgetScope(ctx, actor.ID)

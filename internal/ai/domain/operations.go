@@ -52,8 +52,20 @@ type AdminReadiness struct {
 	Notes               []string   `json:"notes"`
 }
 
+type AdminCopilotToolSpec struct {
+	Name             string `json:"name"`
+	Mode             string `json:"mode"`
+	Title            string `json:"title"`
+	Description      string `json:"description"`
+	RequiresApproval bool   `json:"requiresApproval"`
+	ZeroAICost       bool   `json:"zeroAiCost"`
+}
+
 type AdminCopilotInput struct {
-	Message string `json:"message"`
+	Message string         `json:"message"`
+	Tool    string         `json:"tool,omitempty"`
+	DryRun  bool           `json:"dryRun,omitempty"`
+	Params  map[string]any `json:"params,omitempty"`
 }
 
 type AdminCopilotResult struct {
@@ -63,6 +75,10 @@ type AdminCopilotResult struct {
 	UsedFallback  bool           `json:"usedFallback"`
 	PromptVersion string         `json:"promptVersion"`
 	Readiness     AdminReadiness `json:"readiness"`
+	Tool          string         `json:"tool,omitempty"`
+	Mode          string         `json:"mode,omitempty"`
+	DryRun        bool           `json:"dryRun,omitempty"`
+	ToolData      any            `json:"toolData,omitempty"`
 }
 
 type SchoolQuota struct {

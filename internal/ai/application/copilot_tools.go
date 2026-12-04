@@ -1,0 +1,258 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	ai "github.com/nasef6464/almeaago/internal/ai/domain"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+)
+
+// OperationsAuditReader is an optional read-only extension of OperationsReader
+// allowing AdminCopilot's deterministic audit tool to inspect bounded audit entries.
+type OperationsAuditReader interface {
+	Audit(context.Context, identity.User, operations.AuditQuery) (operations.AuditPage, error)
+}
+
+var adminCopilotToolCatalog = []ai.AdminCopilotToolSpec{
+	{
+		Name:             "ops.readiness",
+		Mode:             "read",
+		Title:            "جاهزية التشغيل والتكاملات",
+		Description:      "فحص حالة Postgres وRedis والتكاملات وعدادات الأعطال دون استهلاك AI.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ops.audit.recent",
+		Mode:             "read",
+		Title:            "سجل التدقيق التشغيلي",
+		Description:      "قراءة آخر أحداث التدقيق (الكل أو الفاشلة/المحجوبة) بحد أقصى 20 سجلًا.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ai.usage.summary",
+		Mode:             "read",
+		Title:            "استهلاك وميزانية الذكاء الاصطناعي",
+		Description:      "ملخص الطلبات والتوكنز والكاش والأخطاء خلال اليوم وآخر 24 ساعة.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ai.providers.health",
+		Mode:             "read",
+		Title:            "صحة مزودي الذكاء الاصطناعي",
+		Description:      "حالة التفعيل والمفاتيح وقواطع الدوائر للمزودين دون كشف أي أسرار.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ai.quotas.summary",
+		Mode:             "read",
+		Title:            "حصص المدارس للذكاء الاصطناعي",
+		Description:      "ملخص استهلاك حصص المدارس والمدارس القريبة من الحد الأقصى.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ai.circuit_breakers.dry_run_reset",
+		Mode:             "dry_run",
+		Title:            "معاينة إعادة ضبط قواطع الدوائر",
+		Description:      "معاينة المزودين المتأثرين بإعادة ضبط قواطع الدوائر دون تنفيذ فعلي.",
+		RequiresApproval: true,
+		ZeroAICost:       true,
+	},
+}
+
+func findCopilotTool(name string) (ai.AdminCopilotToolSpec, bool) {
+	for _, spec := range adminCopilotToolCatalog {
+		if spec.Name == name {
+			return spec, true
+		}
+	}
+	return ai.AdminCopilotToolSpec{}, false
+}
+
+// AdminCopilotTools returns the bounded allowlisted tool catalog for platform admins.
+func (s *Service) AdminCopilotTools(_ context.Context, actor identity.User) ([]ai.AdminCopilotToolSpec, error) {
+	if !actor.HasRole(identity.RoleAdmin) {
+		return nil, ErrForbidden
+	}
+	out := make([]ai.AdminCopilotToolSpec, len(adminCopilotToolCatalog))
+	copy(out, adminCopilotToolCatalog)
+	return out, nil
+}
+
+func (s *Service) executeCopilotTool(
+	ctx context.Context,
+	actor identity.User,
+	input ai.AdminCopilotInput,
+	spec ai.AdminCopilotToolSpec,
+	readiness ai.AdminReadiness,
+	ops operations.Readiness,
+) (ai.AdminCopilotResult, error) {
+	now := s.now().UTC()
+	var (
+		text     string
+		toolData any
+	)
+
+	switch spec.Name {
+	case "ops.readiness":
+		text = fmt.Sprintf(
+			"حالة التشغيل: %s | Postgres=%t | Redis=%t | فشل الإشعارات=%d | تدقيق فاشل(24س)=%d | تدقيق محجوب(24س)=%d | دليل النسخ=%s.",
+			ops.Status, ops.Dependencies.Postgres, ops.Dependencies.Redis,
+			ops.Counts.NotificationFailed, ops.Counts.AuditFailed24h, ops.Counts.AuditBlocked24h, ops.BackupRestoreProof,
+		)
+		toolData = ops
+
+	case "ops.audit.recent":
+		auditReader, ok := s.operations.(OperationsAuditReader)
+		if !ok {
+			return ai.AdminCopilotResult{}, ErrForbidden
+		}
+		limit := 10
+		if rawLimit, ok := input.Params["limit"].(float64); ok && int(rawLimit) >= 1 && int(rawLimit) <= 20 {
+			limit = int(rawLimit)
+		}
+		statusFilter := operations.AuditStatus("")
+		if rawStatus, ok := input.Params["status"].(string); ok {
+			trimmed := operations.AuditStatus(strings.TrimSpace(rawStatus))
+			if trimmed != "" && !operations.ValidAuditStatus(trimmed) {
+				return ai.AdminCopilotResult{}, ErrInvalidInput
+			}
+			statusFilter = trimmed
+		}
+		page, err := auditReader.Audit(ctx, actor, operations.AuditQuery{
+			Status: statusFilter,
+			Page:   1,
+			Limit:  limit,
+		})
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		text = fmt.Sprintf("تم جلب %d من أصل %d سجل تدقيق (التصفية: %s).", len(page.Items), page.Total, defaultIfEmpty(string(statusFilter), "الكل"))
+		toolData = page
+
+	case "ai.usage.summary":
+		summary, err := s.repo.UsageSummary(ctx, now)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		text = fmt.Sprintf(
+			"استهلاك اليوم: %d طلب، %d توكن | آخر 24 ساعة: %d طلب، كاش=%d، بديل=%d، أخطاء=%d.",
+			summary.Today.RequestCount, summary.Today.TotalTokens,
+			summary.Last24h, summary.CacheHit24h, summary.Fallback24h, summary.Error24h,
+		)
+		toolData = summary
+
+	case "ai.providers.health":
+		settings, err := s.repo.ListProviderSettings(ctx)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		rows := make([]map[string]any, 0, len(settings))
+		openCount := 0
+		for _, item := range settings {
+			isOpen := item.Health.OpenUntil != nil && item.Health.OpenUntil.After(now)
+			if isOpen {
+				openCount++
+			}
+			rows = append(rows, map[string]any{
+				"provider":            item.Provider,
+				"enabled":             item.Enabled,
+				"model":               item.Model,
+				"priority":            item.Priority,
+				"secretConfigured":    s.providers != nil && s.providers.SecretConfigured(item.Provider),
+				"consecutiveFailures": item.Health.ConsecutiveFailures,
+				"circuitOpen":         isOpen,
+				"lastError":           item.Health.LastError,
+			})
+		}
+		text = fmt.Sprintf("المزودون المسجلون: %d | قواطع الدوائر المفتوحة حاليًا: %d.", len(rows), openCount)
+		toolData = map[string]any{"providers": rows, "openCircuitCount": openCount}
+
+	case "ai.quotas.summary":
+		quotas, err := s.repo.ListSchoolQuotas(ctx)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		nearLimit := 0
+		for _, q := range quotas {
+			if q.TokenLimit > 0 && q.TokensUsed*100 >= q.TokenLimit*80 {
+				nearLimit++
+			}
+		}
+		text = fmt.Sprintf("إجمالي المدارس بحصص AI: %d | مدارس تجاوزت 80%% من حصة التوكنز: %d.", len(quotas), nearLimit)
+		toolData = map[string]any{"totalSchools": len(quotas), "nearLimitCount": nearLimit, "quotas": quotas}
+
+	case "ai.circuit_breakers.dry_run_reset":
+		settings, err := s.repo.ListProviderSettings(ctx)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		affected := make([]map[string]any, 0)
+		for _, item := range settings {
+			isOpen := item.Health.OpenUntil != nil && item.Health.OpenUntil.After(now)
+			if isOpen || item.Health.ConsecutiveFailures > 0 {
+				affected = append(affected, map[string]any{
+					"provider":            item.Provider,
+					"consecutiveFailures": item.Health.ConsecutiveFailures,
+					"circuitOpen":         isOpen,
+				})
+			}
+		}
+		text = fmt.Sprintf("معاينة Dry-Run (دون تعديل): سيتم إعادة ضبط %d مزودًا عند التأكيد الصريح.", len(affected))
+		toolData = map[string]any{
+			"dryRun":                  true,
+			"mutatesState":            false,
+			"requiresExplicitExecute": true,
+			"affectedCount":           len(affected),
+			"affectedProviders":       affected,
+		}
+	}
+
+	out := ai.AdminCopilotResult{
+		Text:          text,
+		Provider:      ai.ProviderNone,
+		Model:         "deterministic-tool",
+		UsedFallback:  false,
+		PromptVersion: PromptVersionAdminCopilot,
+		Readiness:     readiness,
+		Tool:          spec.Name,
+		Mode:          spec.Mode,
+		DryRun:        spec.Mode == "dry_run" || input.DryRun,
+		ToolData:      toolData,
+	}
+
+	_ = s.repo.InsertInteraction(ctx, ai.Interaction{
+		UserID:         actor.ID,
+		Audience:       "admin",
+		Endpoint:       "/ai/admin/copilot",
+		Capability:     CapabilityAdminCopilot,
+		Provider:       ai.ProviderNone,
+		Model:          "deterministic-tool",
+		Status:         ai.InteractionSuccess,
+		UsedFallback:   false,
+		PromptVersion:  PromptVersionAdminCopilot,
+		ResponseLength: len([]rune(out.Text)),
+		RetentionUntil: timePtr(now.Add(s.cfg.InteractionTTL)),
+		Metadata: map[string]any{
+			"billable": false,
+			"tool":     spec.Name,
+			"mode":     spec.Mode,
+			"dryRun":   out.DryRun,
+		},
+	})
+	return out, nil
+}
+
+func defaultIfEmpty(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}

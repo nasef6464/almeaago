@@ -1958,16 +1958,36 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Platform admin required }
 
+  /api/v1/ai/admin/copilot/tools:
+    get:
+      operationId: aiAdminCopilotTools
+      description: Lists allowlisted read and dry-run diagnostic tools for platform admins (zero AI cost).
+      responses:
+        "200": { description: Allowlisted AdminCopilot tool catalog }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+
   /api/v1/ai/admin/copilot:
     post:
       operationId: aiAdminCopilot
       description: >
-        Platform-admin + CSRF read-only diagnostic assistant over bounded AI usage/readiness and
-        Operations readiness facts. It can explain evidence but cannot execute administrative
-        changes. Daily-budget/provider failure returns a deterministic diagnostic fallback.
+        Platform-admin + CSRF diagnostic assistant and restricted deterministic tool runner (read / dry-run)
+        over bounded AI usage/readiness and Operations audit/readiness facts. Never executes destructive writes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                message: { type: string }
+                tool: { type: string }
+                dryRun: { type: boolean }
+                params: { type: object }
       responses:
-        "200": { description: Read-only diagnostic response plus AI readiness metadata }
-        "400": { description: Empty or oversized diagnostic request }
+        "200": { description: Diagnostic or deterministic tool response plus AI readiness metadata }
+        "400": { description: Invalid JSON, unknown tool/field, or oversized request }
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
 
