@@ -7,6 +7,7 @@
 - فحوص الدفعة السابقة ‏77bd046265e5b7a98857a32037e491d3c386b10e نجحت: Backend ‏47199508488، Database ‏47199508771، Frontend ‏47199508497. فرع التحقق codex/almeaa-queue-release ومعايناته معطلة. لا نشر إنتاج. المحاور B/D/E/F/G/H.
 - PASS تكرار اختبار HTTP وPostgreSQL بعد مصالحة main ‏100b4864 على كود 1cc34986d8bb4f7935aa25de8971d5e793d1e6bc. الأدلة المحلية g3-live-draft-edit.log وg3-draft-edit-postgres.log وg3-draft-edit-browser-final.log. المرشح مخصص لفرع التحقق ولم يُدمج في main.
 - CI ‏84b1ac98: PASS Backend ‏47285538345 وDatabase ‏47285538524، وFAIL Frontend ‏47285538541 بسبب تنبيه DOMPurify ‏GHSA-hrxw-jjj6-2g2j. حُدّثت المكتبة فقط من 3.4.18 إلى 3.5.1، وظهر 0 في `npm audit --audit-level=high` محليًا. فحص أدوات الوكلاء المعتمدة في #353 يثبت 28 مهارة مُوجّهة دون مشاكل؛ استُخدمت مهارات الصلاحيات وAPI والتخزين وRTL وCI والأمان.
+- Frontend ‏47286292167 اجتاز تدقيق الحزم ثم كشف تغيّر عقد DOMPurify ‏3.5.1. مُنسّق الأسئلة يقبل الآن احتمال عدم إرجاع fragment ويعرض نصًا فارغًا في هذه الحالة. يستمر تعقيم HTML قبل تنسيق نص السؤال.
 - التالي في G3: قياس قبل وبعد بخط زمني واضح من تكليف مدرسي ونتيجة صالحة، مع استبعاد دليل التعلم الشخصي وعدم حسم الأثر عند نقص القياس. أول أمر `rg -n 'school_assessment|InterventionEvidenceSnapshot|MeasureSchoolIntervention' internal/learning`.
 
 
