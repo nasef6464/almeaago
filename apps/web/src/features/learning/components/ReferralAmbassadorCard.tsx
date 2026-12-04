@@ -23,7 +23,7 @@ export const ReferralAmbassadorCard: React.FC<ReferralAmbassadorCardProps> = ({
 
   const referralCode = deriveReferralCode(userId);
   const referralUrl = `${window.location.origin}/pricing?ref=${referralCode}`;
-  const shareMessage = `🌟 هدية خاصة لك من ${userName}! اشترك في منصة المئة واحصل على خصم 10% فوري على أي باقة باستخدام كودي: [${referralCode}] 🚀\nرابط الاشتراك: ${referralUrl}`;
+  const shareMessage = `🌟 أدعوك للتجربة والتعلّم معي في منصة المئة للقدرات والتحصيلي! 🚀\nرابط الدعوة: ${referralUrl}`;
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(referralCode);
@@ -54,14 +54,14 @@ export const ReferralAmbassadorCard: React.FC<ReferralAmbassadorCardProps> = ({
                   سفراء المئة 🎁
                 </span>
                 <span className="text-[11px] font-bold text-purple-200">
-                  خصم 10% لزميلك + رصيد لمحفظتك
+                  برنامج دعوات قيد التهيئة المؤسسية
                 </span>
               </div>
               <h3 className="text-base sm:text-lg font-black text-white mt-1 leading-tight">
-                شارك كود الخصم الحصري واكسب مكافآت
+                شارك رابط الدعوة مع زملائك
               </h3>
               <p className="text-xs text-purple-100/90 font-medium mt-0.5 max-w-md">
-                كل طالب يشترك بكودك يحصل على خصم 10% فورياً، ويُضاف لرصيدك في محفظة المنصة مكافأة نقدية وتمديد مجاني.
+                يُحتسب أي خصم أو مكافأة إحالة بعد اعتماد قواعد الحملة والتحقق من الخادم فقط، ولا يُصرف أي رصيد نقدي تلقائيًا.
               </p>
             </div>
           </div>

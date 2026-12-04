@@ -32,7 +32,7 @@ export const ReferralAmbassadorModal: React.FC<ReferralAmbassadorModalProps> = (
   if (!isOpen) return null;
 
   const referralUrl = `${window.location.origin}/pricing?ref=${referralCode}`;
-  const shareMessage = `🌟 هدية خاصة لك! اشترك في منصة المئة للقدرات والتحصيلي واحصل على خصم 10% فوري على أي باقة باستخدام كود الخصم الحصري الخاص بي: [${referralCode}] 🚀\nرابط الاشتراك المباشر: ${referralUrl}`;
+  const shareMessage = `🌟 أدعوك للتعلّم والتدرّب في منصة المئة للقدرات والتحصيلي! 🚀\nرابط الدعوة المباشر: ${referralUrl}`;
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(referralCode);
@@ -67,7 +67,7 @@ export const ReferralAmbassadorModal: React.FC<ReferralAmbassadorModalProps> = (
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
                 برنامج سفراء المئة 🎁
               </h3>
-              <p className="text-xs text-slate-500 font-bold">شارك الخصم مع زملائك واكسب رصيداً</p>
+              <p className="text-xs text-slate-500 font-bold">دعوة الزملاء وفق شروط الحملة المعتمدة من الخادم</p>
             </div>
           </div>
           <button
@@ -83,7 +83,7 @@ export const ReferralAmbassadorModal: React.FC<ReferralAmbassadorModalProps> = (
           {/* Main Hero Capsule */}
           <div className="p-5 rounded-2xl bg-gradient-to-br from-purple-50 via-indigo-50 to-purple-100/50 dark:from-purple-950/30 dark:to-indigo-950/20 border border-purple-200/60 dark:border-purple-800/40 text-center">
             <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-purple-600 text-white inline-block mb-2 shadow-xs">
-              كود الخصم الخاص بك
+              كود الدعوة الخاص بك
             </span>
             <div className="flex items-center justify-center gap-2.5 my-2">
               <span className="font-mono text-2xl sm:text-3xl font-black text-purple-700 dark:text-purple-300 tracking-wider">
@@ -98,7 +98,7 @@ export const ReferralAmbassadorModal: React.FC<ReferralAmbassadorModalProps> = (
               </button>
             </div>
             <p className="text-xs text-purple-900 dark:text-purple-200 font-bold mt-1">
-              يمنح زميلك خصماً فورياً 10% على كل الباقات والعضويات
+              يُطبَّق أي خصم أو استحقاق إحالة فقط بعد التحقق من الخادم واعتماد قواعد الحملة النشطة
             </p>
           </div>
 
@@ -153,16 +153,16 @@ export const ReferralAmbassadorModal: React.FC<ReferralAmbassadorModalProps> = (
                 <div className="w-8 h-8 mx-auto rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center font-black text-xs mb-1.5">
                   2
                 </div>
-                <div className="text-xs font-black text-slate-800 dark:text-slate-200">خصم 10% لزميلك</div>
-                <div className="text-[11px] text-slate-500 font-medium mt-0.5">يطبق فورياً عند إدخال الكود في صفحة الدفع</div>
+                <div className="text-xs font-black text-slate-800 dark:text-slate-200">تحقق الخادم</div>
+                <div className="text-[11px] text-slate-500 font-medium mt-0.5">يُتحقَّق من الأهلية والكوبونات في الخادم عند الدفع</div>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 text-center">
                 <div className="w-8 h-8 mx-auto rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-300 flex items-center justify-center font-black text-xs mb-1.5">
                   3
                 </div>
-                <div className="text-xs font-black text-slate-800 dark:text-slate-200">مكافأة في محفظتك</div>
-                <div className="text-[11px] text-slate-500 font-medium mt-0.5">تكسب رصيداً وتمديداً مجانياً لاشتراكاتك بالمنصة</div>
+                <div className="text-xs font-black text-slate-800 dark:text-slate-200">نقاط تميّز معتمدة</div>
+                <div className="text-[11px] text-slate-500 font-medium mt-0.5">تُمنح وفق سياسة التميز المعتمدة دون رصيد نقدي تلقائي</div>
               </div>
             </div>
           </div>
