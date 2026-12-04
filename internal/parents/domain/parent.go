@@ -22,6 +22,7 @@ type ChildSummary struct {
 	RecentResults         []assessment.ParentResultSummary `json:"recentResults"`
 	WeakSkills            []learning.ParentWeakSkill       `json:"weakSkills"`
 	NextAction            string                           `json:"nextAction"`
+	SchoolSupport         *learning.ParentSchoolSupport    `json:"schoolSupport,omitempty"`
 }
 
 type DashboardSummary struct {

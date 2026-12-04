@@ -47,13 +47,22 @@ func (s *assessmentReaderStub) ParentStudentResults(context.Context, string, int
 }
 
 type learningReaderStub struct {
-	ids       []string
-	snapshots map[string]learning.ParentStudentLearningSnapshot
+	ids        []string
+	snapshots  map[string]learning.ParentStudentLearningSnapshot
+	supportIDs []string
+	parentID   string
+	support    map[string]learning.ParentSchoolSupport
 }
 
 func (s *learningReaderStub) ParentStudentLearningSnapshots(_ context.Context, ids []string, _ int) (map[string]learning.ParentStudentLearningSnapshot, error) {
 	s.ids = append([]string(nil), ids...)
 	return s.snapshots, nil
+}
+
+func (s *learningReaderStub) ParentSchoolSupportSummaries(_ context.Context, parentID string, studentIDs []string) (map[string]learning.ParentSchoolSupport, error) {
+	s.parentID = parentID
+	s.supportIDs = studentIDs
+	return s.support, nil
 }
 
 func parentActor() identity.User {
@@ -72,6 +81,8 @@ func TestDashboardUsesCanonicalAuthorityAndBoundedReaders(t *testing.T) {
 		"student-1": {StudentID: "student-1", WeakSkills: []learning.ParentWeakSkill{{
 			SkillID: "skill-1", SkillName: "النسب", Mastery: 42, RecommendedAction: "خطة علاج عاجلة",
 		}}},
+	}, support: map[string]learning.ParentSchoolSupport{
+		"student-1": {SkillName: "النسب", Status: "active"},
 	}}
 	service := NewService(authorityStub{value: org.ParentAuthority{Relationships: []org.ParentStudentRelationship{
 		{ID: "r1", StudentID: "student-1", SchoolID: "school-a", Status: "active"},
@@ -96,6 +107,10 @@ func TestDashboardUsesCanonicalAuthorityAndBoundedReaders(t *testing.T) {
 	if child.StudentID != "student-1" || child.Name != "سارة" || child.WeeklyStudyMinutes != 10 ||
 		child.NextAction != "خطة علاج عاجلة" || len(child.SchoolIDs) != 2 {
 		t.Fatalf("unexpected child summary: %#v", child)
+	}
+	if learningReader.parentID != "parent-1" || !reflect.DeepEqual(learningReader.supportIDs, []string{"student-1"}) ||
+		child.SchoolSupport == nil || child.SchoolSupport.SkillName != "النسب" {
+		t.Fatalf("school support scope/summary mismatch: reader=%+v child=%+v", learningReader, child)
 	}
 }
 

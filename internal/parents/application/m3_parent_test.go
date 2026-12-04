@@ -40,6 +40,10 @@ func (stubAssess) ParentStudentResults(context.Context, string, int, int) (asses
 
 type stubLearning struct{}
 
+func (stubLearning) ParentSchoolSupportSummaries(context.Context, string, []string) (map[string]learning.ParentSchoolSupport, error) {
+	return nil, nil
+}
+
 func (stubLearning) ParentStudentLearningSnapshots(context.Context, []string, int) (map[string]learning.ParentStudentLearningSnapshot, error) {
 	return map[string]learning.ParentStudentLearningSnapshot{
 		"child-1": {WeakSkills: []learning.ParentWeakSkill{{SkillID: "sk-1", SkillName: "الكسور", Mastery: 55, RecommendedAction: "حل 5 تدريبات"}}},

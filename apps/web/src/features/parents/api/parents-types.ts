@@ -38,6 +38,13 @@ export interface ParentChildSummary{
   recentResults:ParentResultSummary[];
   weakSkills:ParentWeakSkill[];
   nextAction:string;
+  schoolSupport?: {
+    schoolName: string;
+    skillName: string;
+    status: 'active' | 'completed';
+    assignedAt: string;
+    followUpAt?: string;
+  };
 }
 
 export interface ParentDashboard{

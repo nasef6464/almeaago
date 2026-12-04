@@ -29,6 +29,33 @@ async function auth(page: Page, roles = ['parent']) {
   await page.route('**/api/v1/auth/me', route => json(route, { user: { ...parent, role: roles[0], roles } }));
 }
 
+test('parent support summary belongs to one linked child and disappears on revocation', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await auth(page);
+  let schoolLinkActive = true;
+  await page.route('**/api/v1/parents/dashboard?**', route => json(route, {
+    ...dashboard,
+    children: schoolLinkActive ? [{
+      ...children[0], schoolSupport: {
+        schoolName: 'مدرسة التجربة', skillName: 'مساحة المثلث', status: 'active', assignedAt: '2026-12-04T09:00:00Z',
+      },
+    }, children[1]] : children,
+  }));
+  await page.goto('/parent-dashboard');
+  const cards = page.getByTestId('parent-child-card');
+  const summary = cards.filter({hasText: 'سارة'}).getByRole('region', {name: 'خطة الدعم المدرسية'});
+  await expect(summary).toContainText('مساحة المثلث');
+  await expect(cards.filter({hasText: 'أحمد'}).getByRole('region', {name: 'خطة الدعم المدرسية'})).toHaveCount(0);
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({width, height: 900});
+    await summary.screenshot({path: testInfo.outputPath(`parent-school-support-${width}.png`)});
+  }
+  schoolLinkActive = false;
+  await page.getByRole('button', {name: 'تحديث لوحة ولي الأمر'}).click();
+  await expect(cards).toHaveCount(2);
+  await expect(summary).toHaveCount(0);
+});
+
 for (const width of [390, 820, 1440]) {
   test(`parent child results never retain another child's data on error and refresh at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

@@ -89,6 +89,7 @@ func (h *Handler) authority(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	authenticated, ok := h.authn(w, r)
 	if !ok {
 		return

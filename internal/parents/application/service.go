@@ -43,6 +43,7 @@ type AssessmentReader interface {
 
 type LearningReader interface {
 	ParentStudentLearningSnapshots(context.Context, []string, int) (map[string]learning.ParentStudentLearningSnapshot, error)
+	ParentSchoolSupportSummaries(context.Context, string, []string) (map[string]learning.ParentSchoolSupport, error)
 }
 
 type ApprovalStore interface {
@@ -214,6 +215,10 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.User, page, limi
 	if err != nil {
 		return parents.Dashboard{}, err
 	}
+	supportRows, err := s.learning.ParentSchoolSupportSummaries(ctx, actor.ID, ids)
+	if err != nil {
+		return parents.Dashboard{}, err
+	}
 	profilesByID := profileMap(profiles)
 	weightedScore := 0.0
 	for _, scope := range selected {
@@ -235,6 +240,9 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.User, page, limi
 		}
 		if len(l.WeakSkills) > 0 {
 			child.NextAction = l.WeakSkills[0].RecommendedAction
+		}
+		if support, ok := supportRows[scope.studentID]; ok {
+			child.SchoolSupport = &support
 		}
 		out.Children = append(out.Children, child)
 		out.Summary.WeeklyAssessmentCount += a.WeeklyAssessmentCount

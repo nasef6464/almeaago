@@ -6,6 +6,52 @@ import (
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 )
 
+// ParentSchoolSupportSummaries applies school-link and roster scope in the
+// same PostgreSQL snapshot as the plan projection, including after revocation.
+func (r *Repository) ParentSchoolSupportSummaries(ctx context.Context, parentID string, studentIDs []string) (map[string]learning.ParentSchoolSupport, error) {
+	out := make(map[string]learning.ParentSchoolSupport, len(studentIDs))
+	if len(studentIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT DISTINCT ON (school_interventions.student_id)
+		       school_interventions.student_id::text,school.name,skill.name,school_interventions.status,
+		       school_interventions.activated_at,school_interventions.follow_up_at
+		FROM school_interventions
+		JOIN schools school ON school.id=school_interventions.school_id AND school.status='active'
+		JOIN users student ON student.id=school_interventions.student_id AND student.status='active'
+		JOIN user_roles student_role ON student_role.user_id=student.id AND student_role.role='student'
+		JOIN skills skill ON skill.id=school_interventions.skill_id AND skill.subject_id=school_interventions.subject_id
+		JOIN study_plans plan ON plan.id=school_interventions.study_plan_id
+		   AND plan.student_id=student.id AND plan.path_id=school_interventions.path_id
+		WHERE school_interventions.student_id IN (SELECT id::uuid FROM unnest($2::text[]) AS selected(id))
+		  AND school_interventions.status IN ('active','completed')
+		  AND school_interventions.activated_at IS NOT NULL
+		  AND EXISTS (`+interventionRosterQuery+`)
+		  AND EXISTS (
+		      SELECT 1 FROM parent_student_relationships link
+		      JOIN users parent ON parent.id=link.parent_user_id AND parent.status='active'
+		      JOIN user_roles parent_role ON parent_role.user_id=parent.id AND parent_role.role='parent'
+		      WHERE link.parent_user_id=$1 AND link.student_user_id=student.id
+		        AND link.school_id=school.id AND link.status='active'
+		  )
+		ORDER BY school_interventions.student_id,school_interventions.activated_at DESC,school_interventions.id DESC
+	`, parentID, studentIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var row learning.ParentSchoolSupport
+		if err := rows.Scan(&id, &row.SchoolName, &row.SkillName, &row.Status, &row.AssignedAt, &row.FollowUpAt); err != nil {
+			return nil, err
+		}
+		out[id] = row
+	}
+	return out, rows.Err()
+}
+
 func (r *Repository) ParentStudentLearningSnapshots(
 	ctx context.Context,
 	studentIDs []string,

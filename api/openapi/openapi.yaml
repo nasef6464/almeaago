@@ -1573,7 +1573,8 @@ paths:
       description: >
         Parent-only bounded dashboard composed from canonical Organizations parent-to-student
         authority plus privacy-safe Identity, Assessment result summaries and Learning skill
-        progress projections. Only active linked students are queried. No answer keys, student
+        progress projections. Children with a current school-specific link may include their latest approved school support
+        summary. Only active linked students are queried. No answer keys, student
         email/phone/national ID, or unrestricted user directory data are returned.
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }

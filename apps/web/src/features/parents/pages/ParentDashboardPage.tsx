@@ -29,7 +29,7 @@ function date(value: string) { return new Date(value).toLocaleDateString('ar-SA'
 
 export function ParentDashboardPage() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
-  const [data, setData] = useState<ParentDashboard | null>(null);
+  const [loadedDashboard, setLoadedDashboard] = useState<{parentId: string; reload: number; value: ParentDashboard} | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedId, setSelectedId] = useState('');
   const [results, setResults] = useState<ParentResultPage | null>(null);
@@ -41,6 +41,8 @@ export function ParentDashboardPage() {
   const [copied, setCopied] = useState(false);
   const [copiedCoach, setCopiedCoach] = useState(false);
   const [reload, setReload] = useState(0);
+  const data = loadedDashboard && loadedDashboard.parentId === user?.id && loadedDashboard.reload === reload
+    ? loadedDashboard.value : null;
 
   // WhatsApp & Digest Settings (persisted via /api/v1/notifications/me/preferences)
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -63,20 +65,20 @@ export function ParentDashboardPage() {
     const controller = new AbortController();
     setBusy(true);
     setError('');
-    setData(null);
+    setLoadedDashboard(null);
     setResults(null);
     setResultsStudentId('');
     setWeekly(null);
     parentsClient.dashboard(1, 20, controller.signal)
       .then((row) => {
         if (!controller.signal.aborted) {
-          setData(row);
+          setLoadedDashboard({parentId: user.id, reload, value: row});
           setSelectedId((current) => row.children.some((x) => x.studentId === current) ? current : (row.children[0]?.studentId || ''));
         }
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
-          setData(null);
+          setLoadedDashboard(null);
           setError(e instanceof Error ? e.message : 'تعذر تحميل متابعة الأبناء');
         }
       })
@@ -913,6 +915,7 @@ function ChildSelector({ children, selectedId, onSelect }: { children: ParentChi
 
 function ChildCard({ child, onResults, onSkills }: { child: ParentChildSummary; onResults: () => void; onSkills: () => void }) {
   const latest = child.recentResults[0];
+  const support = child.schoolSupport;
   return (
     <article data-testid="parent-child-card" className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col justify-between">
       <div>
@@ -923,7 +926,7 @@ function ChildCard({ child, onResults, onSkills }: { child: ParentChildSummary; 
           <div>
             <h2 className="font-black text-slate-900 text-sm">{child.name}</h2>
             <div className="mt-0.5 text-[11px] font-bold text-slate-400">
-              {child.schoolIds.length ? 'مدارس المئة النموذجية الأهلية' : 'علاقة ولي أمر موثقة'}
+              {support?.schoolName ?? (child.schoolIds.length ? 'مدارس المئة النموذجية الأهلية' : 'علاقة ولي أمر موثقة')}
             </div>
           </div>
         </div>
@@ -944,6 +947,16 @@ function ChildCard({ child, onResults, onSkills }: { child: ParentChildSummary; 
         <div className="mt-3 rounded-2xl bg-indigo-50/70 p-3 text-xs font-bold leading-5 text-indigo-900 border border-indigo-100/50">
           {child.nextAction || 'لا توجد خطوة علاجية مطلوبة حالياً.'}
         </div>
+        {support && (
+          <section aria-label="خطة الدعم المدرسية" className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 text-sm">
+            <h3 className="font-black text-emerald-900">خطة الدعم المدرسية</h3>
+            <p className="mt-1 break-words text-slate-800">{support.skillName}</p>
+            <p className="mt-1 text-xs text-slate-700">
+              {support.status === 'completed' ? 'مكتملة' : 'قيد المتابعة'} · أُسندت {date(support.assignedAt)}
+            </p>
+            {support.followUpAt && <p className="mt-1 text-xs text-slate-700">المتابعة {date(support.followUpAt)}</p>}
+          </section>
+        )}
       </div>
 
       <div className="mt-4 pt-3 border-t border-slate-100 flex gap-2">

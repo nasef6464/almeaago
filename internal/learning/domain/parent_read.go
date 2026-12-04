@@ -19,3 +19,12 @@ type ParentStudentLearningSnapshot struct {
 	StudentID  string
 	WeakSkills []ParentWeakSkill
 }
+
+// ParentSchoolSupport is the family-facing summary of an approved school plan.
+type ParentSchoolSupport struct {
+	SchoolName string             `json:"schoolName"`
+	SkillName  string             `json:"skillName"`
+	Status     InterventionStatus `json:"status"`
+	AssignedAt time.Time          `json:"assignedAt"`
+	FollowUpAt *time.Time         `json:"followUpAt,omitempty"`
+}
