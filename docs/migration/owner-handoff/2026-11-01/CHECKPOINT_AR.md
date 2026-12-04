@@ -1,5 +1,19 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 4 ديسمبر (تحديث تنفيذي 4) — اعتماد PR #364 وPR #365 (Local First / Cloud Last + ترشيد CI/Vercel + إغلاق ملاحظتي PR #361)
+
+- **المدمج على `main` (`16d6b447`):**
+  - **[PR #364](https://github.com/nasef6464/almeaago/pull/364)** (`cb0bb2d1`): اعتماد سياسة **Local First / Cloud Last** في `AGENTS.md` لجميع الوكلاء.
+  - **[PR #365](https://github.com/nasef6464/almeaago/pull/365)** (`16d6b447`):
+    - **تفعيل القواعد المحلية:** تحديث `.agents/rules/antigravity-execution-standard.md` لربط بيئة Antigravity بسياسة `AGENTS.md` و`AGENT_LOCAL_ACTIVATION.md`، مع نجاح فحوص `doctor` (`28` مهارة، `0` مشاكل)، `skill-router --check` (`28/28`)، و`node --test` (`13/13`).
+    - **ترشيد GitHub CI وVercel:** إزالة مسارات `docs/**` من `backend.yml` و`database.yml` و`frontend.yml` و`frontend-e2e.yml`، وإضافة مسار خفيف `.github/workflows/docs-engineering-ci.yml` (`7s`)، وتفعيل `cache` لـ Go وnpm، وإضافة `ignoreCommand` في `apps/web/vercel.json` (ثبت عمليًا بـ `Canceled by Ignored Build Step` عند تعديل ملفات غير `apps/web/`). كما أُدرجت حزم `questionbank/ai/operations` في `database.yml`.
+    - **إغلاق ملاحظتي المراجعة على PR #361:** جعل `convertQuestionImageToWebP` يفشل بشكل مغلق (`failClosed`) لـ `question_import_image` دون أي رجوع للملف الأصلي في `catch`، وإضافة اختيار المهارة الرئيسية وتوليد `skillLinks: [{ skillId, relationType: 'main' }]` في `QuestionImportPanel.tsx` و`QuestionBankAdminPage.tsx`.
+- **التحقق الفعلي المحلي وCI:**
+  - `TestImportHTTPMediaEndToEndPostgres` (**PASS** `18.59s` محليًا على PostgreSQL 18.6 معزول `127.0.0.1:55497` + مخزن كائنات محلي: `presign -> PUT -> complete -> 403 student -> dryRun PASS -> write IMPORTED -> 409 duplicate`).
+  - `question-bank-admin.spec.ts` (**20/20 PASS** متضمنًا اختبار فشل ترميز WebP بدون استدعاء `presign`) و`tsc -b && vite build` (**PASS**) و`go vet ./internal/questionbank/...` (**PASS**).
+  - بوابات PR #365 على GitHub CI: **10/10 PASS** (`backend`, `database`, `frontend`, `e2e (1..3)`, `engineering-contracts`, `overlap`, `Vercel Preview Comments`, `Vercel`).
+- **الخطوة التالية:** البدء في الشريحة المستقلة التالية من خطة التطوير الشامل (`Plan03`: واجهة فحص/تراجع دفعات استيراد الأسئلة ومراجعة كل عنصر في `QuestionImportPanel` أو شريحة `T0–T7` / `RW0–RW7` الجاهزة) مع الحفاظ على `PR #346` لـ Codex.
+
 ## 4 ديسمبر (تحديث تنفيذي 3) — دمج PR #360 و#361 و#362 و#363 والتحقق الفعلي على Go + PostgreSQL المعزول
 
 - **المدمج على `main` (`133618ae`):**
