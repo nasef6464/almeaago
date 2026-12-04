@@ -28,6 +28,14 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 		return learning.SchoolIntervention{}, err
 	}
 	defer tx.Rollback(ctx)
+	var actorActive bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=$1 AND status='active' FOR SHARE)`, actor.ID).Scan(&actorActive)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if !actorActive {
+		return learning.SchoolIntervention{}, learningapp.ErrForbidden
+	}
 
 	current, err := scanIntervention(tx.QueryRow(ctx, `
 		SELECT `+interventionColumns+`
@@ -45,8 +53,7 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 	var allowed bool
 	if actor.HasRole(identity.RoleAdmin) {
 		err = tx.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM user_roles ur JOIN users u ON u.id=ur.user_id
-			WHERE ur.user_id=$1 AND ur.role='admin' AND u.status='active' FOR SHARE OF ur,u
+			SELECT 1 FROM user_roles WHERE user_id=$1 AND role='admin' FOR SHARE
 		)`, actor.ID).Scan(&allowed)
 	} else {
 		allowed, err = organizations.LockLearningInterventionManager(ctx, tx, actor.ID, current.SchoolID, current.ClassID)

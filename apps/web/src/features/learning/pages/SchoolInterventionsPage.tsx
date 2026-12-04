@@ -26,10 +26,14 @@ export function SchoolInterventionsPage(){
   const{user,loading:authLoading,getCsrfToken}=useAuth();
   const[contexts,setContexts]=useState<SchoolContext[]>([]);
   const[schoolId,setSchoolId]=useState('');
-  const[classes,setClasses]=useState<SchoolClass[]>([]);
+  const [classList, setClassList] = useState<{scope: string; items: SchoolClass[]}>();
   const[classId,setClassId]=useState('');
-  const[students,setStudents]=useState<RosterMember[]>([]);
+  const [roster, setRoster] = useState<{scope: string; items: RosterMember[]}>();
   const[studentId,setStudentId]=useState('');
+  const classScope = JSON.stringify([user?.id, schoolId]);
+  const rosterScope = JSON.stringify([user?.id, schoolId, classId]);
+  const classes = classList?.scope === classScope ? classList.items : [];
+  const students = roster?.scope === rosterScope ? roster.items : [];
   const[taxonomy,setTaxonomy]=useState<TaxonomyFull>({paths:[],subjects:[],skills:[]});
   const[pathId,setPathId]=useState('');
   const[subjectId,setSubjectId]=useState('');
@@ -79,22 +83,26 @@ export function SchoolInterventionsPage(){
   },[authLoading,user]);
 
   useEffect(()=>{
-    if(!schoolId){setClasses([]);setClassId('');return}
+    setClassList(undefined);
+    if(!user?.id||!schoolId){setClassId('');return}
     const c=new AbortController();
     organizationsClient.classes(schoolId,c.signal).then(r=>{
-      setClasses(r.classes);setClassId(x=>r.classes.some(v=>v.id===x)?x:(r.classes[0]?.id||''));
+      if(c.signal.aborted)return;
+      setClassList({scope: classScope, items: r.classes});setClassId(x=>r.classes.some(v=>v.id===x)?x:(r.classes[0]?.id||''));
     }).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل الفصول')});
     return()=>c.abort();
-  },[schoolId]);
+  },[classScope,schoolId,user?.id]);
 
   useEffect(()=>{
-    if(!schoolId||!classId){setStudents([]);setStudentId('');return}
+    setRoster(undefined);
+    if(!user?.id||!schoolId||!classId){setStudentId('');return}
     const c=new AbortController();
     organizationsClient.students(schoolId,classId,c.signal).then(r=>{
-      setStudents(r.members);setStudentId(x=>r.members.some(v=>v.userId===x)?x:(r.members[0]?.userId||''));
+      if(c.signal.aborted)return;
+      setRoster({scope: rosterScope, items: r.members});setStudentId(x=>r.members.some(v=>v.userId===x)?x:(r.members[0]?.userId||''));
     }).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل طلاب الفصل')});
     return()=>c.abort();
-  },[classId,schoolId]);
+  },[classId,rosterScope,schoolId,user?.id]);
 
   const skillNames = useMemo(() => new Map(taxonomy.skills.map(skill => [skill.id, skill.name])), [taxonomy.skills]);
   const subjects=useMemo(()=>taxonomy.subjects.filter(x=>x.pathId===pathId),[pathId,taxonomy.subjects]);
@@ -121,7 +129,8 @@ export function SchoolInterventionsPage(){
   }, [listScope]);
 
   async function submitSettings(mode: 'preview' | 'draft' | 'create') {
-    if (!canManage || !schoolId || !classId || !studentId || !pathId || !subjectId || !skillId) {
+    if (!canManage || !classes.some(item => item.id === classId) ||
+      !students.some(item => item.userId === studentId) || !pathId || !subjectId || !skillId) {
       setError('أكمل المدرسة والفصل والطالب والمسار والمادة والمهارة.');
       return;
     }
