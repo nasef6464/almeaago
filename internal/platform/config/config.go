@@ -48,10 +48,11 @@ type Config struct {
 	WhatsAppWebhookURL            string
 	WhatsAppWebhookToken          string
 
-	ClassroomPINSecret        string
-	GoalCoverageShadowEnabled bool
-	GoalParticipationEnabled  bool
-	SchoolMeasurementMinimum  int
+	ClassroomPINSecret               string
+	GoalCoverageShadowEnabled        bool
+	GoalParticipationEnabled         bool
+	SchoolMeasurementMinimum         int
+	IndependentGoalMeasurementShadow IndependentGoalMeasurementShadow
 
 	AIRequestTimeoutMS                 int
 	AIQuestionAssistantCacheMinutes    int
@@ -135,6 +136,11 @@ func Load() (Config, error) {
 	cfg.SchoolMeasurementMinimum, err = intValue("SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE", 0)
 	if err != nil || cfg.SchoolMeasurementMinimum < 0 || cfg.SchoolMeasurementMinimum == 1 {
 		return Config{}, fmt.Errorf("SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE must be zero or at least two")
+	}
+
+	cfg.IndependentGoalMeasurementShadow, err = loadIndependentGoalMeasurementShadow(os.Getenv("INDEPENDENT_GOAL_MEASUREMENT_SHADOW"), cfg.Environment, cfg.DatabaseURL)
+	if err != nil {
+		return Config{}, err
 	}
 
 	if cfg.DatabaseURL == "" {

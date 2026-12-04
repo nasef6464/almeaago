@@ -47,25 +47,9 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 		FROM mastery_evidence me `+familyJoins+`
 		JOIN mastery_evidence_skills link ON link.evidence_id = me.id
 		JOIN unnest($3::text[], $4::text[], $7::text[]) AS target(subject_id, skill_id, parent_skill_id)
-		  ON me.subject_id = target.subject_id::uuid AND link.skill_id = target.skill_id::uuid
-		JOIN assessment_attempts aa
-		  ON aa.id = me.source_attempt_id AND aa.student_id = me.student_id
-		  AND aa.assessment_id = me.assessment_id AND aa.assessment_version = me.assessment_version
-		JOIN assessment_versions av ON av.assessment_id = aa.assessment_id AND av.version = aa.assessment_version
-		JOIN assessments a ON a.id = aa.assessment_id
+		  ON me.subject_id = target.subject_id::uuid AND link.skill_id = target.skill_id::uuid`+goalMeasurementEvidenceJoins+`
 		WHERE me.student_id = $1::uuid AND me.path_id = $2::uuid
-		  AND me.evidence_type = 'assessment' AND me.self_attempt_id IS NULL
-		  AND me.answered AND me.occurred_at <= $5 `+familyFilter+`
-		  AND aa.status = 'submitted' AND aa.submitted_at <= $5
-		  AND aa.assignment_id IS NULL AND aa.session_id IS NULL
-		  AND a.owner_type = 'platform'
-		  AND av.version_status IN ('published', 'superseded') AND av.published_at <= aa.submitted_at
-		  AND (av.assessment_kind = 'mock' OR av.normal_mode = 'exam')
-		  AND NOT EXISTS (
-		      SELECT 1 FROM mastery_evidence_skills other
-		      WHERE other.evidence_id = me.id AND other.skill_id <> link.skill_id
-		        AND other.skill_id IS DISTINCT FROM NULLIF(target.parent_skill_id, '')::uuid
-		  )
+		  AND me.occurred_at <= $5 AND aa.submitted_at <= $5 `+familyFilter+goalMeasurementEvidencePredicate+`
 		GROUP BY target.subject_id, target.skill_id
 		ORDER BY target.subject_id, target.skill_id`,
 		args...)
@@ -84,3 +68,26 @@ func readGoalSkillEvidence(ctx context.Context, q coverageQueryer, input learnin
 	}
 	return evidence, rows.Err()
 }
+
+// These predicates define platform exam evidence for student coverage and aggregate cohorts.
+const goalMeasurementEvidenceJoins = `
+		JOIN assessment_attempts aa
+		  ON aa.id = me.source_attempt_id AND aa.student_id = me.student_id
+		  AND aa.assessment_id = me.assessment_id AND aa.assessment_version = me.assessment_version
+		JOIN assessment_versions av ON av.assessment_id = aa.assessment_id AND av.version = aa.assessment_version
+		JOIN assessments a ON a.id = aa.assessment_id
+`
+const goalMeasurementEvidencePredicate = `
+		  AND me.evidence_type = 'assessment' AND me.self_attempt_id IS NULL
+		  AND me.answered
+		  AND aa.status = 'submitted'
+		  AND aa.assignment_id IS NULL AND aa.session_id IS NULL
+		  AND a.owner_type = 'platform'
+		  AND av.version_status IN ('published', 'superseded') AND av.published_at <= aa.submitted_at
+		  AND (av.assessment_kind = 'mock' OR av.normal_mode = 'exam')
+		  AND NOT EXISTS (
+		      SELECT 1 FROM mastery_evidence_skills other
+		      WHERE other.evidence_id = me.id AND other.skill_id <> link.skill_id
+		        AND other.skill_id IS DISTINCT FROM NULLIF(target.parent_skill_id::text, '')::uuid
+		  )
+`

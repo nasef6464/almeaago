@@ -129,3 +129,8 @@ export interface PublishedGoalSupplyPage {
   items: PublishedGoalSupplyItem[];
   hasMore: boolean;
 }
+
+export type IndependentGoalMeasurement =
+  | {status: 'disabled' | 'withheld'}
+  | {status: 'available'; window: {goalId:string; version:string; pathName:string; from:string; until:string};
+     counts: {participants:number; measured:number; notMeasured:number}};

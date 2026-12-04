@@ -11,6 +11,7 @@ import (
 
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identitydomain "github.com/nasef6464/almeaago/internal/identity/domain"
+	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 	reportingapp "github.com/nasef6464/almeaago/internal/reporting/application"
 	reporting "github.com/nasef6464/almeaago/internal/reporting/domain"
 )
@@ -225,5 +226,54 @@ func TestPublishedGoalSupplyEndpoint(t *testing.T) {
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/published-goal-supply", nil))
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("student received %d", response.Code)
+	}
+}
+
+type independentMeasurementFixture struct {
+	counts learning.IndependentGoalMeasurementCounts
+	calls  int
+}
+
+func (r *independentMeasurementFixture) CountIndependentGoalMeasurement(context.Context, string, learning.IndependentGoalMeasurementWindow) (learning.IndependentGoalMeasurementCounts, error) {
+	r.calls++
+	return r.counts, nil
+}
+
+func TestIndependentGoalMeasurementSuppressesComplementaryCounts(t *testing.T) {
+	reader := &independentMeasurementFixture{counts: learning.IndependentGoalMeasurementCounts{PathName: "Quantitative", Participants: 4, Measured: 2}}
+	service := reportingapp.NewService(&stubReportRepo{})
+	actor := &stubAuthenticator{authenticated: identityapp.Authenticated{User: identitydomain.User{
+		ID: "admin-fixture", Roles: []identitydomain.Role{identitydomain.RoleAdmin},
+	}}}
+	handler := New(service, actor)
+	check := func(query string, status int) map[string]any {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/independent-goal-measurement"+query, nil))
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != status || rec.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("unexpected status or body: %d %v %s", rec.Code, err, rec.Body)
+		}
+		return body
+	}
+	if body := check("", 200); body["status"] != "disabled" || len(body) != 1 || reader.calls != 0 {
+		t.Fatalf("disabled view should not read cohort: %v", body)
+	}
+	from := time.Now().UTC().AddDate(0, 0, -30)
+	service.WithIndependentGoalMeasurement(reader, learning.IndependentGoalMeasurementWindow{
+		GoalID: "77000000-0000-4000-8000-000000000090", Version: "v1", From: from, Until: from.AddDate(0, 0, 28),
+	}, 2)
+	check("?goalId=other", 400)
+	if body := check("", 200); body["status"] != "available" || body["window"] == nil || body["counts"] == nil || reader.calls != 1 {
+		t.Fatalf("bounded view should include released counts and scope: %v", body)
+	}
+	reader.counts.Measured = 3
+	if body := check("", 200); body["status"] != "withheld" || len(body) != 1 {
+		t.Fatalf("small cell must conceal all counts and scope: %v", body)
+	}
+	actor.authenticated.User.Roles = []identitydomain.Role{identitydomain.RoleStudent}
+	check("", 403)
+	if reader.calls != 2 {
+		t.Fatalf("forbidden view should not read cohort: %d", reader.calls)
 	}
 }

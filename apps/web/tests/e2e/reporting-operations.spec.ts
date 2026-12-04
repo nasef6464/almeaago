@@ -182,3 +182,35 @@ test('admin sees reviewed item families per published goal skill and can page or
   await replacement;
   await expect(panel).toHaveCount(0);
 });
+
+test('independent goal preview shows only its fixed window and withholds both cells', async ({page}) => {
+  await auth(page,admin);
+  await page.setViewportSize({width:390,height:844});
+  await page.route('**/api/v1/reports/overview**', route => json(route, {
+    scope:{kind:'platform',studentCount:0,canExport:false},
+    assessment:{resultCount:0,averageScore:0,passRate:0},weakestSkills:[],
+  }));
+  await page.route('**/api/v1/reports/results?**', route => json(route,{items:[],page:1,limit:20,total:0,hasMore:false}));
+  await page.route('**/api/v1/reports/school-measurement',route=>json(route,{status:'disabled'}));
+  await page.route('**/api/v1/reports/published-goal-supply?**',route=>json(route,{},404));
+  let withheld = false;
+  await page.route('**/api/v1/reports/independent-goal-measurement', route => {
+    expect(new URL(route.request().url()).search).toBe('');
+    return json(route, withheld ? {status:'withheld'} : {status:'available',
+      window:{goalId:'77000000-0000-4000-8000-000000000090',version:'v1',pathName:'القدرات',from:'2026-11-01T00:00:00Z',until:'2026-11-29T00:00:00Z'},
+      counts:{participants:7,measured:2,notMeasured:5}});
+  });
+  await page.goto('/admin-dashboard/reports',{waitUntil:'domcontentloaded'});
+  const panel = page.getByRole('region',{name:'تغطية قياس المشاركين في هدف التعلم المستقل'});
+  await expect(panel.getByText('المشاركون',{exact:true})).toBeVisible();
+  await expect(panel.getByText('القدرات',{exact:false})).toBeVisible();
+  await expect(panel.locator('time')).toHaveCount(2);
+  for (const count of [7,2,5]) {
+    await expect(panel.getByText(new Intl.NumberFormat('ar-SA').format(count),{exact:true})).toBeVisible();
+  }
+  withheld = true;
+  await page.getByRole('button',{name:'تحديث',exact:true}).click();
+  await expect(panel.getByRole('status')).toContainText('الأعداد محجوبة');
+  await expect(panel.getByText('المشاركون',{exact:true})).toHaveCount(0);
+  await expect(panel.locator('time')).toHaveCount(0);
+});

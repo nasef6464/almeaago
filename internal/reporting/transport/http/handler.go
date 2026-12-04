@@ -34,6 +34,7 @@ func New(service *reportingapp.Service, auth Authenticator) http.Handler {
 	r.Get("/overview", h.overview)
 	r.Get("/published-goal-supply", h.publishedGoalSupply)
 	r.Get("/school-measurement", h.schoolMeasurement)
+	r.Get("/independent-goal-measurement", h.independentGoalMeasurement)
 	r.Get("/trainer-overview", h.trainerOverview)
 	r.Get("/results", h.results)
 	r.Get("/results.csv", h.exportResults)

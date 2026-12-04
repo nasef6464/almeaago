@@ -1,4 +1,4 @@
-import type{PublishedGoalSupplyPage,ReportingOverview,ReportingQuery,ReportingResultPage,SchoolMeasurementOverview,TrainerOverview}from'./reporting-types';
+import type{IndependentGoalMeasurement,PublishedGoalSupplyPage,ReportingOverview,ReportingQuery,ReportingResultPage,SchoolMeasurementOverview,TrainerOverview}from'./reporting-types';
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 function qs(query:ReportingQuery&{page?:number;limit?:number}={}){
@@ -15,6 +15,8 @@ async function request<T>(path:string,signal?:AbortSignal,missing?:T):Promise<T>
 export const reportingClient={
   publishedGoalSupply: (page: number, signal?: AbortSignal) =>
     request<PublishedGoalSupplyPage | null>('/api/v1/reports/published-goal-supply'+qs({page}), signal, null),
+  independentGoalMeasurement: (signal?: AbortSignal) =>
+    request<IndependentGoalMeasurement>('/api/v1/reports/independent-goal-measurement', signal, {status: 'disabled'}),
   schoolMeasurement: (signal?: AbortSignal) =>
     request<SchoolMeasurementOverview>('/api/v1/reports/school-measurement', signal, {status: 'disabled'}),
   overview:(query:ReportingQuery={},signal?:AbortSignal)=>request<ReportingOverview>('/api/v1/reports/overview'+qs(query),signal),

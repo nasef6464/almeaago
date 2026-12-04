@@ -46,9 +46,10 @@ type Repository interface {
 }
 
 type Service struct {
-	repo                     Repository
-	now                      func() time.Time
-	schoolMeasurementMinimum int
+	repo                       Repository
+	now                        func() time.Time
+	schoolMeasurementMinimum   int
+	independentGoalMeasurement independentGoalMeasurementPolicy
 }
 
 func NewService(repo Repository) *Service {

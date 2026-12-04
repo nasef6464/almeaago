@@ -14,6 +14,7 @@ import{StudentSelectedSkillPanel}from'../student/StudentSelectedSkillPanel';
 import type{StudentAggregatedSkill}from'../student/studentReportTypes';
 import {PublishedGoalSupplyPanel} from '../PublishedGoalSupplyPanel';
 import {SchoolMeasurementPanel} from '../SchoolMeasurementPanel';
+import {IndependentGoalMeasurementPanel} from '../IndependentGoalMeasurementPanel';
 
 function score(value:number){return `${Math.round(value)}%`}
 function download(blob:Blob,name:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url)}
@@ -391,6 +392,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
   {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
 
   {isAdmin && user && <SchoolMeasurementPanel actorId={user.id} reload={reload}/>}
+  {isAdmin && user && <IndependentGoalMeasurementPanel actorId={user.id} reload={reload}/>}
   {isAdmin && user && <PublishedGoalSupplyPanel key={user.id} reload={reload}/>}
 
   <section className="rounded-2xl border bg-white p-4 shadow-sm">

@@ -40,6 +40,7 @@ import (
 	identityrepo "github.com/nasef6464/almeaago/internal/identity/repository/postgres"
 	identityhttp "github.com/nasef6464/almeaago/internal/identity/transport/http"
 	learningapp "github.com/nasef6464/almeaago/internal/learning/application"
+	learningdomain "github.com/nasef6464/almeaago/internal/learning/domain"
 	learningnavigation "github.com/nasef6464/almeaago/internal/learning/navigation"
 	learningrepo "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	learninghttp "github.com/nasef6464/almeaago/internal/learning/transport/http"
@@ -199,6 +200,12 @@ func main() {
 		cfg.ClassroomPINSecret,
 	)
 	learningRepository := learningrepo.New(db, auditWriter)
+	shadow := cfg.IndependentGoalMeasurementShadow
+	if shadow.Minimum > 0 {
+		reportService.WithIndependentGoalMeasurement(learningRepository, learningdomain.IndependentGoalMeasurementWindow{
+			GoalID: shadow.GoalID, Version: shadow.Version, From: shadow.From, Until: shadow.Until,
+		}, shadow.Minimum)
+	}
 	aiRepository := airepo.New(db, auditWriter)
 	aiProvider := aiprovider.New(aiprovider.Config{
 		Timeout:          time.Duration(cfg.AIRequestTimeoutMS) * time.Millisecond,

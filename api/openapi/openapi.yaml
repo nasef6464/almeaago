@@ -2090,6 +2090,54 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Active platform administrator required }
 
+  /api/v1/reports/independent-goal-measurement:
+    get:
+      operationId: reportsIndependentGoalMeasurement
+      description: >-
+        Local development shadow for an active platform administrator. The server fixes one
+        published goal revision and one closed 28-day UTC window. The denominator is the
+        currently active opt-in cohort. Measurement requires an answered, eligible platform
+        exam or mock that both began and submitted within the window and after enrollment.
+        Direct attempts and exact test placements qualify. School assignments, sessions,
+        training and self quizzes are excluded. This measures participation and evidence,
+        without a readiness or mastery classification. Filters and export are unavailable.
+        A withheld response exposes neither counts nor scope.
+      responses:
+        "200":
+          description: The local preview is disabled, withheld, or available
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status]
+                    additionalProperties: false
+                    properties:
+                      status: { type: string, enum: [disabled, withheld] }
+                  - type: object
+                    required: [status, window, counts]
+                    properties:
+                      status: { const: available }
+                      window:
+                        type: object
+                        required: [goalId, version, pathName, from, until]
+                        properties:
+                          goalId: { type: string, format: uuid }
+                          version: { type: string }
+                          pathName: { type: string }
+                          from: { type: string, format: date-time }
+                          until: { type: string, format: date-time, description: Exclusive end of the UTC window }
+                      counts:
+                        type: object
+                        required: [participants, measured, notMeasured]
+                        properties:
+                          participants: { type: integer, minimum: 0 }
+                          measured: { type: integer, minimum: 0 }
+                          notMeasured: { type: integer, minimum: 0 }
+        "400": { description: Filters are unsupported }
+        "401": { description: Authentication required }
+        "403": { description: Active platform administrator required }
+
   /api/v1/reports/school-measurement:
     get:
       operationId: reportsSchoolMeasurement

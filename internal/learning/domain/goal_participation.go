@@ -2,6 +2,8 @@ package domain
 
 import "time"
 
+const IndependentGoalPilotNotice = "independent-goal-pilot-v1"
+
 type GoalParticipation struct {
 	GoalID        string    `json:"goalId"`
 	GoalVersion   string    `json:"goalVersion"`

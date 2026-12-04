@@ -9,7 +9,6 @@ import (
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 )
 
-const goalParticipationNotice = "independent-goal-pilot-v1"
 const goalParticipationPageSize = 20
 
 type GoalParticipationRepository interface {
@@ -44,7 +43,7 @@ func (s *GoalParticipationService) List(ctx context.Context, actor identity.User
 	}
 	out := learning.GoalParticipationPage{Revision: revision, Accepting: s.accepting, Items: items, HasMore: hasMore && page < 10000}
 	if s.accepting {
-		out.NoticeVersion = goalParticipationNotice
+		out.NoticeVersion = learning.IndependentGoalPilotNotice
 	}
 	return out, nil
 }
@@ -56,7 +55,7 @@ func (s *GoalParticipationService) Join(ctx context.Context, actor identity.User
 	if !s.accepting {
 		return learning.ErrNotFound
 	}
-	if !learningScopeUUID.MatchString(pathID) || !validGoalRevision(goalID, version) || notice != goalParticipationNotice || !learningScopeUUID.MatchString(revision) {
+	if !learningScopeUUID.MatchString(pathID) || !validGoalRevision(goalID, version) || notice != learning.IndependentGoalPilotNotice || !learningScopeUUID.MatchString(revision) {
 		return ErrInvalidInput
 	}
 	return s.repo.JoinGoalParticipation(ctx, actor.ID, strings.ToLower(pathID), strings.ToLower(goalID), version, notice, strings.ToLower(revision), time.Now().UTC())
