@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin={
@@ -172,13 +173,16 @@ test('admin desktop creates a canonical question with direct media upload and no
   await auth(page,admin);await mockBase(page);
   let presignCsrf='',completeCsrf='',createCsrf='',uploadPut=false;
   let verified=true;
+  let presignBody: {kind:string; mimeType:string; sizeBytes:number; sha256:string}|null=null;
+  let uploadedBytes:Buffer|null=null;
   let createBody:any=null;
 
   await page.route('**/api/v1/media/uploads/presign',async r=>{
     presignCsrf=r.request().headers()['x-csrf-token']||'';
+    presignBody=r.request().postDataJSON();
     return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'pending_upload',verifiedAt:null},uploadRequired:true,upload:{url:'https://upload.example.test/object',headers:{'Content-Type':'image/webp'},expiresAt:'2026-09-27T11:00:00Z'}});
   });
-  await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';return r.fulfill({status:200,body:''})});
+  await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';uploadedBytes=r.request().postDataBuffer();return r.fulfill({status:200,body:''})});
   await page.route('**/api/v1/media/uploads/asset-new/complete',r=>{
     completeCsrf=r.request().headers()['x-csrf-token']||'';
     return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
@@ -209,9 +213,25 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.getByLabel('الإجابة الصحيحة 2').check();
   await page.getByLabel('شرح السؤال الجديد').fill('الإجابة الصحيحة عشرة');
   await page.getByLabel('وصف صورة السؤال').fill('رسم توضيحي للسؤال');
-  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
+  const pngBase64=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=4;
+    canvas.height=4;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle='#1469ad';
+    ctx.fillRect(0,0,4,4);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.png',mimeType:'image/png',buffer:Buffer.from(pngBase64,'base64')});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+  const webp=Buffer.from(uploadedBytes??[]);
+  expect(webp.subarray(0,4).toString('ascii')).toBe('RIFF');
+  expect(webp.subarray(8,12).toString('ascii')).toBe('WEBP');
+  expect(presignBody).toMatchObject({
+    kind:'question_image',mimeType:'image/webp',sizeBytes:webp.length,
+    sha256:createHash('sha256').update(webp).digest('hex'),
+  });
 
   verified=false;
   const save=page.getByRole('button',{name:'حفظ السؤال كمسودة'});

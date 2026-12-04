@@ -180,6 +180,32 @@ interface PresignResponse{
 }
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
+async function convertQuestionImageToWebP(file:File):Promise<File>{
+  if(file.type==='image/webp'||!file.type.startsWith('image/')||typeof document==='undefined')return file;
+  const objectUrl=URL.createObjectURL(file);
+  try{
+    const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
+      const el=new Image();
+      el.onload=()=>resolve(el);
+      el.onerror=()=>reject(new Error('تعذر قراءة الصورة لتحويلها إلى WebP.'));
+      el.src=objectUrl;
+    });
+    const canvas=document.createElement('canvas');
+    canvas.width=img.naturalWidth||img.width;
+    canvas.height=img.naturalHeight||img.height;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return file;
+    ctx.drawImage(img,0,0);
+    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',1.0));
+    if(!blob||blob.type!=='image/webp')return file;
+    const webpName=file.name.replace(/\.[^.]+$/,'')+'.webp';
+    return new File([blob],webpName,{type:'image/webp',lastModified:file.lastModified});
+  }catch{
+    return file;
+  }finally{
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 class QuestionBankRequestError extends Error {
   constructor(message:string, readonly status:number, readonly body:unknown) {
     super(message);
@@ -328,11 +354,12 @@ export const questionBankClient={
     }
   },
   async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
-    const sha256=await sha256Hex(file);
+    const uploadFile=kind==='explanation_audio'?file:await convertQuestionImageToWebP(file);
+    const sha256=await sha256Hex(uploadFile);
     const presign=await request<PresignResponse>('/api/v1/media/uploads/presign',{
       method:'POST',
       headers:csrfHeaders(csrf),
-      body:JSON.stringify({kind,questionCode,sha256,mimeType:file.type,sizeBytes:file.size}),
+      body:JSON.stringify({kind,questionCode,sha256,mimeType:uploadFile.type,sizeBytes:uploadFile.size}),
     });
     if(presign.uploadRequired){
       if(!presign.upload)throw new Error('لم يرجع مزود الوسائط رابط رفع صالحًا.');
@@ -341,10 +368,10 @@ export const questionBankClient={
         if(!presign.upload.formFields)throw new Error('بيانات توقيع رفع الوسائط غير مكتملة.');
         const form=new FormData();
         for(const [key,value] of Object.entries(presign.upload.formFields))form.append(key,value);
-        form.append('file',file);
+        form.append('file',uploadFile);
         upload=await fetch(presign.upload.url,{method:'POST',body:form});
       }else{
-        upload=await fetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:file});
+        upload=await fetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:uploadFile});
       }
       if(!upload.ok)throw new Error('فشل الرفع المباشر إلى مخزن الوسائط.');
       return request<{asset:MediaAsset}>(`/api/v1/media/uploads/${encodeURIComponent(presign.asset.id)}/complete`,{
