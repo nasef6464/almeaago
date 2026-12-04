@@ -287,6 +287,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         50,
         controller.signal,
         1,
+        undefined,
         roleMode !== 'teacher' ? schoolId : undefined,
       )
       .then((page) => {
