@@ -460,25 +460,66 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
     id: 'trainer-ui-1', email: 'trainer@example.com', name: 'مدرب المنصة', status: 'active', avatarUrl: '', emailVerified: true,
     role: 'teacher', roles: ['teacher'],
   };
+  const courses: any[] = [];
+  const lessons: any[] = [];
   await page.route('**/api/v1/auth/me', route => json(route, { user: trainer }));
   await page.route('**/api/v1/auth/csrf', route => json(route, { csrfToken: 'test-csrf' }));
-  await page.route('**/api/v1/courses?*', route => json(route, { items: [], page: 1, limit: 30, total: 0, hasMore: false }));
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full', route => json(route, {
+    paths: [{ id: 'p1', code: 'QUD', name: 'القدرات', sortOrder: 1, status: 'active' }],
+    levels: [],
+    subjects: [{ id: 's1', pathId: 'p1', code: 'QNT', name: 'كمي', sortOrder: 1, status: 'active' }],
+  }));
+  await page.route('**/api/v1/content/trainer-scopes/me', route => json(route, {
+    scopes: [{ id: 'sc1', userId: 'trainer-ui-1', pathId: 'p1', subjectId: 's1', permissions: { manageCourses: true, manageLessons: true, manageQuestions: true, manageAssessments: true } }],
+    permissions: { manageCourses: true, manageLessons: true, manageQuestions: true, manageAssessments: true, manageSkills: false, manageTaxonomy: false },
+  }));
+  await page.route('**/api/v1/reports/trainer-overview', route => json(route, { overview: { completionRate: 80, attemptCount: 12, avgScore: 85, revenue: { available: false, reason: 'غير مفعلة' } } }));
+  await page.route('**/api/v1/questions?*', route => json(route, { items: [], page: 1, limit: 50, total: 0, hasMore: false }));
+  await page.route('**/api/v1/assessments?*', route => json(route, { items: [], page: 1, limit: 50, total: 0, hasMore: false }));
+  await page.route('**/api/v1/learning-spaces/qa?*', route => json(route, { items: [], hasMore: false }));
+  await page.route('**/api/v1/courses**', async route => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as any;
+      const created = { id: `course-${courses.length + 1}`, title: body.title, pathId: body.pathId, subjectId: body.subjectId, status: 'draft', workflowStatus: 'draft', lessonCount: 0 };
+      courses.unshift(created);
+      return json(route, { course: created }, 201);
+    }
+    return json(route, { items: courses, page: 1, limit: 50, total: courses.length, hasMore: false });
+  });
+  await page.route('**/api/v1/lessons/*', async route => {
+    if (route.request().method() === 'DELETE') {
+      const id = route.request().url().split('/').pop();
+      const idx = lessons.findIndex(l => l.id === id);
+      if (idx >= 0) lessons.splice(idx, 1);
+      return json(route, { deleted: true });
+    }
+    return route.fallback();
+  });
+  await page.route('**/api/v1/lessons**', async route => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as any;
+      const created = { id: `lesson-${lessons.length + 1}`, title: body.title, type: body.type || 'zoom', durationSeconds: body.durationSeconds || 3600, workflowStatus: 'draft' };
+      lessons.unshift(created);
+      return json(route, { lesson: created }, 201);
+    }
+    return json(route, { items: lessons, page: 1, limit: 50, total: lessons.length, hasMore: false });
+  });
   await page.goto('/trainer-dashboard');
 
   await expect(page.getByRole('heading', { name: 'لوحة مدرب المنصة' })).toBeVisible();
 
   // Create a course draft
   await page.getByRole('button', { name: 'دوراتي ومساراتي' }).click();
-  await page.getByRole('button', { name: 'إنشاء مسودة دورة جديدة' }).click();
-  await page.locator('input[placeholder*="المعسكر التدريبي المكثف"]').fill('دورة اختبارات القدرات المكثفة 2026');
-  await page.getByRole('button', { name: 'حفظ وإرسال للمراجعة' }).click();
+  await page.getByRole('button', { name: 'إنشاء دورة جديدة' }).click();
+  await page.locator('form input[type="text"]').first().fill('دورة اختبارات القدرات المكثفة 2026');
+  await page.getByRole('button', { name: 'حفظ في الخادم' }).click();
   await expect(page.getByRole('heading', { name: 'دورة اختبارات القدرات المكثفة 2026' })).toBeVisible();
 
   // Schedule a new live session
   await page.getByRole('button', { name: 'اللقاءات المباشرة' }).click();
-  await page.getByRole('button', { name: 'جدولة لقاء تدريبي حي' }).first().click();
-  await page.locator('input[placeholder*="ورشة حل التجميعات"]').fill('ورشة قياس المتقدمة');
-  await page.getByRole('button', { name: 'تأكيد الجدولة وتوليد الـ PIN' }).click();
+  await page.getByRole('button', { name: 'جدولة لقاء جديد' }).first().click();
+  await page.locator('form input[type="text"]').first().fill('ورشة قياس المتقدمة');
+  await page.getByRole('button', { name: 'تأكيد الجدولة' }).click();
   await expect(page.getByRole('heading', { name: 'ورشة قياس المتقدمة' })).toBeVisible();
 
   // Reload page and confirm persistence
@@ -494,8 +535,8 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
   await expect(page.getByRole('heading', { name: 'ورشة قياس المتقدمة' })).toBeVisible();
 
   // Cancel/delete session
-  await page.getByTitle('إلغاء اللقاء المباشر').first().click();
-  await expect(page.getByText('تم حذف اللقاء المباشر بنجاح.')).toBeVisible();
+  await page.getByTitle('حذف اللقاء').first().click();
+  await expect(page.getByText('تم حذف اللقاء "ورشة قياس المتقدمة".')).toBeVisible();
 });
 
 // Presentation fixture only; not a Go/PostgreSQL integration certificate.

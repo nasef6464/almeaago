@@ -53,7 +53,7 @@ test('teacher roleMode with schoolId omits schoolId filter across reload and par
 
   await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: { id: 'teacher-1', roles: ['teacher'], name: 'معلم' } } }));
   await page.route('**/api/v1/auth/csrf', route => route.fulfill({ json: { csrfToken: 'csrf-teacher' } }));
-  await page.route('**/api/v1/taxonomy/full*', route => route.fulfill({
+  await page.route('**/api/v1/taxonomy/**', route => route.fulfill({
     json: {
       paths: [{ id: 'p1', code: 'QUD', name: 'قدرات' }],
       subjects: [{ id: 's1', pathId: 'p1', code: 'MATH', name: 'رياضيات' }],
@@ -90,7 +90,8 @@ test('teacher roleMode with schoolId omits schoolId filter across reload and par
   expect(assessmentQueries.every(p => !p.has('schoolId'))).toBe(true);
 
   // Open compose modal and confirm questions picker also omits schoolId in teacher mode
-  await page.getByRole('button', { name: 'إنشاء اختبار تشخيصي / محاكاة' }).click();
+  await page.getByRole('button', { name: 'إنشاء اختبار جديد' }).click();
+  await page.getByRole('button', { name: /إنشاء بالمواصفات من بنك الأسئلة المعتمد/ }).click();
   await expect.poll(() => questionQueries.length).toBeGreaterThan(0);
   expect(questionQueries.every(p => !p.has('schoolId'))).toBe(true);
   await page.getByRole('button', { name: 'إلغاء' }).click();
