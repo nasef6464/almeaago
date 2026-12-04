@@ -44,7 +44,6 @@ import (
 	learningrepo "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	learninghttp "github.com/nasef6464/almeaago/internal/learning/transport/http"
 	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
-	cloudinaryprovider "github.com/nasef6464/almeaago/internal/media/provider/cloudinary"
 	r2provider "github.com/nasef6464/almeaago/internal/media/provider/r2"
 	mediarepo "github.com/nasef6464/almeaago/internal/media/repository/postgres"
 	mediahttp "github.com/nasef6464/almeaago/internal/media/transport/http"
@@ -243,14 +242,8 @@ func main() {
 		AccessKeyID:     cfg.R2AccessKeyID,
 		SecretAccessKey: cfg.R2SecretAccessKey,
 	})
+	// Question media uploads are unified exclusively on Cloudflare R2.
 	var mediaProvider mediaapp.Provider = r2Client
-	if cfg.MediaStorageProvider == "cloudinary" {
-		mediaProvider = cloudinaryprovider.New(cloudinaryprovider.Config{
-			CloudName: cfg.CloudinaryCloudName,
-			APIKey:    cfg.CloudinaryAPIKey,
-			APISecret: cfg.CloudinaryAPISecret,
-		})
-	}
 	mediaService := mediaapp.NewService(
 		mediaRepository,
 		mediaProvider,
