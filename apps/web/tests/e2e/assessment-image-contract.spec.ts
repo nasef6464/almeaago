@@ -111,3 +111,38 @@ test('filtered review preserves displayed order after question shuffling',async(
   await page.getByRole('button', { name: 'إنهاء المراجعة', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
 });
+
+for (const width of [390, 820, 1440]) {
+  test(`question bank badges follow the active question at ${width}px RTL`, async ({page}) => {
+    await page.setViewportSize({width,height:900});
+    await auth(page);
+    const attempt = {
+      id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',
+      title:'تدريب القدرات',startedAt:new Date().toISOString(),expiresAt:null,showProgressBar:true,
+      questions:[
+        {...imageQuestion, banks:[
+          {id:'one',name:'البنك الأزرق',color:'blue',subjectId:'quant'},
+          {id:'two',name:'الأكثر تكرارًا',color:'green',subjectId:'quant'},
+        ]},
+        {...imageQuestion,id:'q2',sortOrder:1,text:'سؤال دون وسم',imageUrl:'',passage:''},
+      ],answers:[],
+    };
+    const respond = (r: import('@playwright/test').Route) => r.fulfill({json:{attempt}});
+    await page.route('**/api/v1/assessments/a1/attempts',respond);
+    await page.route('**/api/v1/assessment-attempts/attempt-1',respond);
+    await page.route('**/api/v1/assessment-attempts/attempt-1/questions/*/time',r=>r.fulfill({json:{timeSpentSeconds:1}}));
+    await page.goto('/assessments/a1/start',{waitUntil:'domcontentloaded'});
+    const badges=page.getByRole('group',{name:'بنوك هذا السؤال'});
+    await expect(badges.getByText('البنك الأزرق',{exact:true})).toBeVisible();
+    await expect(badges.getByText('الأكثر تكرارًا',{exact:true})).toBeVisible();
+    await noHiddenText(page);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole('button',{name:'التالي',exact:true}).click();
+    await expect(page.getByText('سؤال دون وسم',{exact:true})).toBeVisible();
+    await expect(badges).toHaveCount(0);
+    await page.getByRole('button',{name:'السابق',exact:true}).click();
+    await expect(badges.getByText('البنك الأزرق',{exact:true})).toBeVisible();
+    await page.reload();
+    await expect(badges.getByText('البنك الأزرق',{exact:true})).toBeVisible();
+  });
+}

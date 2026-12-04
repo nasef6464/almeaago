@@ -1,3 +1,4 @@
+import { BankBadges, BankFilters, useBankCatalog } from '../../questionbank/components/BankFilters';
 import {
   Award,
   BookOpen,
@@ -111,7 +112,13 @@ export function LearningSpacePage() {
   const foundationScope = useRef(scopeKey);
   foundationScope.current = scopeKey;
   useEffect(() => () => { foundationRequest.current?.abort(); foundationRequest.current = null; }, [scopeKey]);
-  const placementScope = `${user?.id || ''}:${effectivePathId}:${effectiveSubjectId}:${tab}`;
+  const [bankSelection,setBankSelection] = useState({key:'',id:''});
+  const bankKey = `${effectivePathId}:${effectiveSubjectId}:${tab}`;
+  const bankID = bankSelection.key===bankKey ? bankSelection.id : '';
+  const bankCatalog = useBankCatalog(tab==='questions'||tab==='exams' ? effectivePathId : '',effectiveSubjectId,tab==='exams'?'tests':'training');
+  const bankBar=<BankFilters banks={bankCatalog} value={bankID} onChange={id=>setBankSelection({key:bankKey,id})}/>;
+  const bankPracticeURL=bankID?`/quiz?${new URLSearchParams({mode:'self',pathId:effectivePathId,subjectId:effectiveSubjectId,collectionId:bankID})}`:'';
+  const placementScope = `${user?.id || ''}:${effectivePathId}:${effectiveSubjectId}:${tab}:${bankID}`;
   const currentPlacementScope = useRef(placementScope);
   currentPlacementScope.current = placementScope;
   const visibleSpace = !authLoading && requestState.key === scopeKey && space?.pathId === effectivePathId && space?.subjectId === effectiveSubjectId ? space : null;
@@ -220,7 +227,7 @@ export function LearningSpacePage() {
     setStartError('');
     const slot = tab === 'questions' ? 'training' : 'tests';
     assessmentPlacementClient
-      .available({ slot, pathId: effectivePathId, subjectId: effectiveSubjectId, limit: 50 }, controller.signal)
+      .available({ slot, pathId: effectivePathId, subjectId: effectiveSubjectId, collectionId:bankID, limit: 50 }, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setPlacementsHasMore(res.hasMore);
@@ -239,7 +246,7 @@ export function LearningSpacePage() {
         }
       });
     return () => controller.abort();
-  }, [effectivePathId, effectiveSubjectId, tab, placementsRetry, authLoading, user?.id, subjectIsInScope]);
+  }, [effectivePathId, effectiveSubjectId, tab, placementsRetry, authLoading, user?.id, subjectIsInScope, bankID, placementScope]);
 
   useEffect(() => {
     if (authLoading || !user || !effectivePathId || !effectiveSubjectId || !subjectIsInScope || tab !== 'questions') return;
@@ -810,6 +817,8 @@ export function LearningSpacePage() {
                   </div>
                 </article>}
 
+                {bankBar}
+                {bankPracticeURL && <Link className="inline-flex rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white" to={bankPracticeURL}>تدرّب من البنك المحدد</Link>}
                 {startError && loadedPlacementScope === placementScope ? (
                   <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">
                     {startError}
@@ -909,7 +918,7 @@ export function LearningSpacePage() {
                                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                                     <h3 className="min-w-0 text-sm sm:text-base font-bold break-words">
                                       <span className="inline-block max-w-full whitespace-normal break-words px-3 py-0.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 text-indigo-950 dark:text-indigo-100 font-extrabold group-hover:bg-indigo-100/90 group-hover:border-indigo-300 group-hover:text-indigo-900 transition-all shadow-2xs">
-                                        {row.title}
+                                        {row.title}<BankBadges banks={row.banks}/>
                                       </span>
                                     </h3>
                                     <span
@@ -1122,6 +1131,7 @@ export function LearningSpacePage() {
                   </div>
                 ) : null}
 
+                {bankBar}
                 {startError && loadedPlacementScope === placementScope ? (
                   <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">
                     {startError}
@@ -1173,7 +1183,7 @@ export function LearningSpacePage() {
                               <div className="flex items-center gap-2 mb-1 flex-wrap">
                                 <h3 className="min-w-0 text-sm sm:text-base font-bold break-words">
                                   <span className="inline-block max-w-full whitespace-normal break-words px-3 py-0.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 text-indigo-950 dark:text-indigo-100 font-extrabold group-hover:bg-indigo-100/90 group-hover:border-indigo-300 group-hover:text-indigo-900 transition-all shadow-2xs">
-                                    {row.title}
+                                    {row.title}<BankBadges banks={row.banks}/>
                                   </span>
                                 </h3>
                                 <span

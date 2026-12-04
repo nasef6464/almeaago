@@ -35,6 +35,7 @@ type LearnerQuestion struct {
 	VideoURL               string                        `json:"videoUrl"`
 	Passage                string                        `json:"passage,omitempty"`
 	Difficulty             string                        `json:"difficulty"`
+	Banks                  []CollectionLabel             `json:"banks,omitempty"`
 	Options                []LearnerOption               `json:"options"`
 }
 type SavedAnswer struct {

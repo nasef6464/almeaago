@@ -114,6 +114,7 @@ type VersionInput struct {
 type CreateInput struct {
 	QuestionCode      string             `json:"questionCode"`
 	SectionID         string             `json:"sectionId,omitempty"`
+	CollectionIDs     []string           `json:"collectionIds,omitempty"`
 	OwnerType         question.OwnerType `json:"ownerType"`
 	OwnerID           string             `json:"ownerId"`
 	AssignedTeacherID string             `json:"assignedTeacherId"`
@@ -129,6 +130,13 @@ type WorkflowInput struct {
 func (s *Service) Create(ctx context.Context, actor identity.User, input CreateInput) (question.Question, error) {
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
 		return question.Question{}, ErrForbidden
+	}
+	if len(input.CollectionIDs) > 0 && !actor.HasRole(identity.RoleAdmin) {
+		return question.Question{}, ErrForbidden
+	}
+	collectionIDs, err := normalizeCollectionIDs(input.CollectionIDs)
+	if err != nil {
+		return question.Question{}, err
 	}
 	sectionID := strings.TrimSpace(input.SectionID)
 	if sectionID != "" && !actor.HasRole(identity.RoleAdmin) {
@@ -184,6 +192,7 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 		PathID:            version.PathID,
 		SubjectID:         version.SubjectID,
 		SectionID:         sectionID,
+		CollectionIDs:     collectionIDs,
 		OwnerType:         ownerType,
 		OwnerID:           ownerID,
 		AssignedTeacherID: assignedTeacherID,
@@ -322,6 +331,10 @@ func (s *Service) prepareTeacherListScope(
 }
 
 func (s *Service) StaffList(ctx context.Context, actor identity.User, query question.ListQuery) (question.QuestionPage, error) {
+	if query.CollectionID != "" && !actor.HasRole(identity.RoleAdmin) {
+		return question.QuestionPage{}, ErrForbidden
+	}
+
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
 		return question.QuestionPage{}, ErrForbidden
 	}
@@ -338,6 +351,9 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 }
 
 func (s *Service) Coverage(ctx context.Context, actor identity.User, query question.CoverageQuery) (question.Coverage, error) {
+	if query.CollectionID != "" && !actor.HasRole(identity.RoleAdmin) {
+		return question.Coverage{}, ErrForbidden
+	}
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
 		return question.Coverage{}, ErrForbidden
 	}
@@ -382,7 +398,7 @@ func normalizeListQuery(query *question.ListQuery) error {
 		len(query.SkillIDs) > 20 {
 		return ErrInvalidInput
 	}
-	for _, value := range []string{query.PathID, query.SubjectID, query.MainSkillID} {
+	for _, value := range []string{query.PathID, query.SubjectID, query.MainSkillID, query.CollectionID} {
 		if value != "" && !validUUID(value) {
 			return ErrInvalidInput
 		}

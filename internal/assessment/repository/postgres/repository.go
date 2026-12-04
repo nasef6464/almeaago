@@ -122,6 +122,9 @@ func (r *Repository) Create(ctx context.Context, actor string, w assessment.Writ
 	return r.Get(ctx, id)
 }
 func insertVersion(ctx context.Context, tx pgx.Tx, id string, version int, actor string, w assessment.Write) error {
+	if err := validateAssessmentCollectionSource(ctx, tx, w); err != nil {
+		return err
+	}
 	v := w.Version
 	_, err := tx.Exec(ctx, `INSERT INTO assessment_versions(assessment_id,version,title,description,path_id,subject_id,assessment_kind,access_type,normal_mode,show_explanations,show_answers,show_results_report,return_to_source_on_finish,max_attempts,passing_score,time_limit_seconds,randomize_questions,randomize_options,show_progress_bar,require_answer_before_next,allow_question_review,option_layout,mock_category,mock_target_score,mock_strict_section_lock,mock_presentation_mode,presentation,created_by,revision_note) VALUES($1::uuid,$2,$3,$4,$5::uuid,NULLIF($6,'')::uuid,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NULLIF($23,''),$24,$25,NULLIF($26,''),$27::jsonb,$28::uuid,$29)`, id, version, v.Title, v.Description, v.PathID, v.SubjectID, string(v.Kind), string(v.AccessType), string(v.NormalMode), v.ShowExplanations, v.ShowAnswers, v.ShowResultsReport, v.ReturnToSourceOnFinish, v.MaxAttempts, v.PassingScore, v.TimeLimitSeconds, v.RandomizeQuestions, v.RandomizeOptions, v.ShowProgressBar, v.RequireAnswerBeforeNext, v.AllowQuestionReview, v.OptionLayout, v.MockCategory, v.MockTargetScore, v.MockStrictSectionLock, v.MockPresentationMode, string(v.Presentation), actor, v.RevisionNote)
 	if err != nil {

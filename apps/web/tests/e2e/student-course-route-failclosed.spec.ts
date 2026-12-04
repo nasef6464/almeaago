@@ -54,7 +54,9 @@ for (const width of [390, 820, 1440]) {
       await heldCourseB;
       await json(route, { message: 'تعذر تحميل الدورة الجديدة' }, 503);
     });
-    await page.goto('/learning/courses/course-a');
+    // Start at the canonical lesson URL. Otherwise the initial replace-state
+    // normalization can race with the synthetic same-document switch below.
+    await page.goto('/learning/courses/course-a?learn=1&lesson=lesson-a');
     await expect(page.getByText('محتوى الدورة الأولى السري')).toBeVisible();
 
     // Same mounted React Router instance, not a hard navigation/remount.

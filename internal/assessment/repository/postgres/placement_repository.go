@@ -164,7 +164,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 			COALESCE(p.subject_id::text,''),COALESCE(p.course_id::text,''),COALESCE(p.lesson_id::text,''),
 			COALESCE(p.topic_id::text,''),p.sort_order,
 			(SELECT count(*)::int FROM assessment_attempts x WHERE x.placement_id=p.id AND x.student_id=NULLIF($1,'')::uuid),
-			v.max_attempts,p.access_type,v.access_type
+			v.max_attempts,p.access_type,v.access_type,assessment_bank_labels(v.presentation,p.path_id,p.slot)
 		FROM assessment_learning_placements p
 		JOIN assessments d ON d.id=p.assessment_id
 		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
@@ -178,9 +178,10 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		  AND ($5='' OR p.course_id=NULLIF($5,'')::uuid)
 		  AND ($4<>'course' OR ($6='' AND p.lesson_id IS NULL) OR p.lesson_id=NULLIF($6,'')::uuid)
 		  AND ($7='' OR p.topic_id=NULLIF($7,'')::uuid)
+          AND ($10='' OR EXISTS (SELECT 1 FROM jsonb_array_elements(assessment_bank_labels(v.presentation,p.path_id,p.slot)) label WHERE label->>'id'=$10))
 		ORDER BY p.sort_order,p.id
 		LIMIT $8 OFFSET $9
-	`, student, q.PathID, q.SubjectID, string(q.Slot), q.CourseID, q.LessonID, q.TopicID, q.Limit+1, (q.Page-1)*q.Limit)
+	`, student, q.PathID, q.SubjectID, string(q.Slot), q.CourseID, q.LessonID, q.TopicID, q.Limit+1, (q.Page-1)*q.Limit, q.CollectionID)
 	if err != nil {
 		return assessment.LearnerPlacementPage{}, err
 	}
@@ -191,7 +192,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		if err = rows.Scan(
 			&p.PlacementID, &p.AssessmentID, &p.AssessmentVersion, &p.AssessmentKind, &p.Title, &p.Slot, &p.PathID,
 			&p.SubjectID, &p.CourseID, &p.LessonID, &p.TopicID, &p.SortOrder, &p.AttemptCount, &p.MaxAttempts,
-			&p.AccessType, &p.BaseAccessType,
+			&p.AccessType, &p.BaseAccessType, &p.Banks,
 		); err != nil {
 			return out, err
 		}

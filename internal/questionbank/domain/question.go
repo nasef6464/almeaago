@@ -120,6 +120,7 @@ type CreateCommand struct {
 	PathID            string
 	SubjectID         string
 	SectionID         string
+	CollectionIDs     []string
 	OwnerType         OwnerType
 	OwnerID           string
 	AssignedTeacherID string

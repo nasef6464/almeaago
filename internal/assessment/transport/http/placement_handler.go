@@ -90,7 +90,7 @@ func (h *PlacementHandler) available(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.service.Learner(r.Context(), actor, assessment.LearnerPlacementQuery{
-		Page: page, Limit: limit,
+		Page: page, Limit: limit, CollectionID: r.URL.Query().Get("collectionId"),
 		Slot:   assessment.PlacementSlot(r.URL.Query().Get("slot")),
 		PathID: r.URL.Query().Get("pathId"), SubjectID: r.URL.Query().Get("subjectId"),
 		CourseID: r.URL.Query().Get("courseId"), LessonID: r.URL.Query().Get("lessonId"), TopicID: r.URL.Query().Get("topicId"),
