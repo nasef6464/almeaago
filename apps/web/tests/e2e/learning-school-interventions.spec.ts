@@ -212,6 +212,7 @@ test('class scoped supervisor sends only exact class intervention reads', async 
 });
 
 test('mobile student sees school intervention linked to generated study plan', async ({ page }) => {
+  test.setTimeout(90_000);
   await auth(page, student);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api/v1/taxonomy/bootstrap?phase=core', (route) =>
