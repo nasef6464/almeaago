@@ -62,7 +62,7 @@ func (s *Service) canDeleteAssessment(ctx context.Context, actor identity.User, 
 
 func (s *Service) DeleteAssessment(ctx context.Context, actor identity.User, id string) error {
 	id = strings.TrimSpace(id)
-	if id == "" {
+	if !validUUID(id) {
 		return ErrInvalidInput
 	}
 	if !actor.HasRole(identity.RoleAdmin) {
@@ -113,6 +113,8 @@ func (s *Service) BulkDeleteAssessments(ctx context.Context, actor identity.User
 		}
 		reason := "تعذر الحذف"
 		switch {
+		case errors.Is(err, ErrInvalidInput):
+			reason = "معرف الاختبار غير صالح"
 		case errors.Is(err, ErrHasDependencies):
 			reason = "الاختبار مرتبط بمحاولات أو تعيينات أو أماكن عرض نشطة"
 		case errors.Is(err, ErrForbidden):

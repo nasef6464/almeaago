@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,9 @@ func (r *Repository) DirectorAssessmentDefinition(ctx context.Context, actorUser
 func readDirectorAssessmentDefinition(ctx context.Context, db schoolAssessmentDefinitionReader, actorUserID, schoolID, assessmentID string) (org.DirectorAssessmentDefinition, error) {
 	const query = `
 WITH permitted AS (
-  SELECT a.id,a.current_version,a.is_published,v.title,v.path_id,v.subject_id,
+  SELECT a.id,a.current_version,a.is_published,v.title,v.path_id,COALESCE(v.subject_id::text,'') AS subject_id,
+         v.assessment_kind,v.mock_category,v.mock_target_score::float8 AS mock_target_score,
+         v.mock_strict_section_lock,v.mock_presentation_mode,
          v.max_attempts,v.passing_score::float8 AS passing_score,
          COALESCE(v.time_limit_seconds,0) AS time_limit_seconds,
          COALESCE(v.option_layout,'auto') AS option_layout,
@@ -59,7 +62,9 @@ WITH permitted AS (
   LIMIT 1
 )
 SELECT permitted.id::text,permitted.current_version,permitted.is_published,
-       permitted.title,permitted.path_id::text,permitted.subject_id::text,
+       permitted.title,permitted.path_id::text,permitted.subject_id,
+       permitted.assessment_kind,permitted.mock_category,permitted.mock_target_score,
+       permitted.mock_strict_section_lock,permitted.mock_presentation_mode,
        permitted.max_attempts,permitted.passing_score,permitted.time_limit_seconds,
        permitted.option_layout,permitted.randomize_questions,permitted.randomize_options,
        permitted.show_progress_bar,permitted.require_answer_before_next,
@@ -75,7 +80,25 @@ SELECT permitted.id::text,permitted.current_version,permitted.is_published,
        COALESCE((SELECT array_agg(c.class_id::text ORDER BY c.class_id)
                  FROM assessment_assignment_classes c WHERE c.assignment_id=permitted.assignment_id),ARRAY[]::text[]),
        COALESCE((SELECT array_agg(u.user_id::text ORDER BY u.user_id)
-                 FROM assessment_assignment_users u WHERE u.assignment_id=permitted.assignment_id),ARRAY[]::text[])
+                 FROM assessment_assignment_users u WHERE u.assignment_id=permitted.assignment_id),ARRAY[]::text[]),
+       COALESCE((
+         SELECT json_agg(json_build_object(
+           'id', sec.id::text,
+           'title', sec.title,
+           'subjectId', COALESCE(sec.subject_id::text, ''),
+           'sortOrder', sec.sort_order,
+           'timeLimitMinutes', CASE WHEN sec.time_limit_seconds IS NULL THEN NULL ELSE sec.time_limit_seconds / 60 END,
+           'domain', sec.domain,
+           'strictLock', sec.strict_lock,
+           'questionIds', COALESCE((
+             SELECT array_agg(avq.question_id::text ORDER BY avq.sort_order, avq.question_id)
+             FROM assessment_version_questions avq
+             WHERE avq.assessment_id=permitted.id AND avq.assessment_version=permitted.current_version AND avq.section_id=sec.id
+           ), ARRAY[]::text[])
+         ) ORDER BY sec.sort_order, sec.id)
+         FROM assessment_sections sec
+         WHERE sec.assessment_id=permitted.id AND sec.assessment_version=permitted.current_version
+       ), '[]'::json)
 FROM permitted`
 	var result org.DirectorAssessmentDefinition
 	var maxAttempts, timeLimitSeconds int
@@ -85,19 +108,32 @@ FROM permitted`
 	var allowQuestionReview, showAnswers, showResultsReport, showExplanations bool
 	var entireSchool bool
 	var questionVersions []int32
+	var sectionsJSON []byte
 	err := db.QueryRow(ctx, query, schoolID, actorUserID, assessmentID).Scan(
 		&result.AssessmentID, &result.Version, &result.IsPublished,
 		&result.Title, &result.PathID, &result.SubjectID,
+		&result.AssessmentKind, &result.MockCategory, &result.MockTargetScore,
+		&result.MockStrictSectionLock, &result.MockPresentationMode,
 		&maxAttempts, &passingScore, &timeLimitSeconds, &optionLayout,
 		&randomizeQuestions, &randomizeOptions, &showProgressBar, &requireAnswerBeforeNext,
 		&allowQuestionReview, &showAnswers, &showResultsReport, &showExplanations,
 		&entireSchool, &result.QuestionIDs, &questionVersions, &result.ClassIDs, &result.StudentIDs,
+		&sectionsJSON,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return org.DirectorAssessmentDefinition{}, org.ErrNotFound
 	}
 	if err != nil {
 		return org.DirectorAssessmentDefinition{}, err
+	}
+	if len(sectionsJSON) > 0 {
+		var sections []org.DirectorAssessmentSectionView
+		if err := json.Unmarshal(sectionsJSON, &sections); err != nil {
+			return org.DirectorAssessmentDefinition{}, err
+		}
+		if len(sections) > 0 {
+			result.Sections = sections
+		}
 	}
 	result.QuestionVersions = make([]int, len(questionVersions))
 	for index, version := range questionVersions {

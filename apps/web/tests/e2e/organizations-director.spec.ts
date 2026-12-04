@@ -48,7 +48,7 @@ async function openDirectorSection(page:Page,label:string){
   const nav=page.getByRole('navigation',{name:'أقسام لوحة مدير المدرسة'});
   const button=nav.getByRole('button',{name:label,exact:true});
   if(!(await button.isVisible())){
-    const group=label==='الملخص العام'?'البداية':['اختبارات المدرسة','الحصص الذكية المدرسية'].includes(label)?'التعلم والمتابعة':label==='رادار مهارات المدرسة'?'الذكاء الأكاديمي والتدخلات':'إدارة المدرسة';
+    const group=label==='الملخص العام'?'البداية':['اختبارات المدرسة','الحصص الذكية المدرسية'].includes(label)?'التعلم والمتابعة':['رادار مهارات المدرسة','مركز التدخلات العلاجية'].includes(label)?'الذكاء الأكاديمي والتدخلات':'إدارة المدرسة';
     await nav.locator('summary').filter({hasText:group}).click();
   }
   await button.click();
@@ -1118,4 +1118,94 @@ test('director section navigation and six metrics stay reachable on eight legacy
   await page.screenshot({path:'test-results/organizations-director-overview-mobile.png',fullPage:true});
   await page.setViewportSize({width:1440,height:900});
   await page.screenshot({path:'test-results/organizations-director-overview-desktop.png',fullPage:true});
+});
+
+test('director overview class benchmark and interventions render live server data without mocks', async ({ page }) => {
+  await mockDirector(page, ['SCHOOL_CORE', 'SMART_CLASSROOM', 'INTERVENTION_CENTER']);
+  await page.route('**/api/v1/schools/context', route => json(route, {
+    contexts: [
+      {
+        schoolId: 'school-1',
+        schoolName: 'مدرسة المئة',
+        role: 'school_admin',
+        permissions: [...permissions, 'SCHOOL_SMART_CLASSROOM_VIEW', 'SCHOOL_REPORTS_AGGREGATE_VIEW', 'SCHOOL_INTERVENTIONS_VIEW'],
+        modules: ['SCHOOL_CORE', 'SMART_CLASSROOM', 'INTERVENTION_CENTER'],
+        source: 'membership',
+      },
+    ],
+  }));
+  await page.route('**/api/v1/classroom/teacher/sessions?*', route => json(route, {
+    sessions: [
+      { id: 'sess-1', schoolId: 'school-1', classId: 'class-1', day: '2026-11-28', period: 1, status: 'ended', publishedMode: 'single', updatedAt: '2026-11-28T10:00:00Z' },
+    ],
+  }));
+  await page.route('**/api/v1/reports/overview?*', route => {
+    const classId = new URL(route.request().url()).searchParams.get('classId');
+    if (classId === 'class-1') {
+      return json(route, {
+        scope: { kind: 'class', schoolId: 'school-1', classId: 'class-1', studentCount: 14, sampledStudentCount: 14, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
+        assessment: { resultCount: 2, sampledResultCount: 2, resultsTruncated: false, attemptCount: 2, sampledAttemptCount: 2, attemptsTruncated: false, averageScore: 91.4, passed: 2, failed: 0, passRate: 100 },
+        weakestSkills: [],
+      });
+    }
+    if (classId === 'class-2') {
+      return json(route, {
+        scope: { kind: 'class', schoolId: 'school-1', classId: 'class-2', studentCount: 9, sampledStudentCount: 9, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
+        assessment: { resultCount: 1, sampledResultCount: 1, resultsTruncated: false, attemptCount: 1, sampledAttemptCount: 1, attemptsTruncated: false, averageScore: 67.2, passed: 1, failed: 0, passRate: 100 },
+        weakestSkills: [],
+      });
+    }
+    return json(route, {
+      scope: { kind: 'school', schoolId: 'school-1', studentCount: 23, sampledStudentCount: 23, isTruncated: false, limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false },
+      assessment: { resultCount: 3, sampledResultCount: 3, resultsTruncated: false, attemptCount: 3, sampledAttemptCount: 3, attemptsTruncated: false, averageScore: 83.3, passed: 3, failed: 0, passRate: 100 },
+      weakestSkills: [],
+    });
+  });
+  await page.route('**/api/v1/interventions/staff?*', route => json(route, {
+    items: [
+      {
+        id: 'int-1',
+        schoolId: 'school-1',
+        classId: 'class-1',
+        studentId: 'student-1',
+        pathId: 'path-1',
+        subjectId: 'subject-1',
+        skillId: 'skill-1',
+        actionType: 'study_plan',
+        studyPlanId: 'plan-1',
+        status: 'active',
+        assignedBy: 'supervisor-1',
+        followUpAt: null,
+        remediationThreshold: 75,
+        minimumEvidence: 3,
+        baseline: { evidenceCount: 4, correct: 2, accuracy: 50 },
+        createdAt: '2026-11-28T09:00:00Z',
+        updatedAt: '2026-11-28T09:00:00Z',
+      },
+    ],
+    page: 1,
+    limit: 50,
+    hasMore: false,
+  }));
+
+  await page.goto('/school-director-dashboard');
+  const overviewRegion = page.getByRole('region', { name: 'مؤشرات المدرسة' });
+  const rowA1 = overviewRegion.getByRole('row', { name: /الأول أ/ });
+  const rowA2 = overviewRegion.getByRole('row', { name: /الأول ب/ });
+  await expect(rowA1).toContainText('A1');
+  await expect(rowA1).toContainText('14 طلاب');
+  await expect(rowA1).toContainText('1 حصة');
+  await expect(rowA1).toContainText('91%');
+  await expect(rowA2).toContainText('A2');
+  await expect(rowA2).toContainText('9 طلاب');
+  await expect(rowA2).toContainText('67%');
+  await expect(rowA2).not.toContainText('91%');
+  await expect(overviewRegion).not.toContainText('المرحلة الثانوية');
+  await expect(overviewRegion).not.toContainText('84%');
+
+  await openDirectorSection(page, 'مركز التدخلات العلاجية');
+  const interventionsRegion = page.getByRole('region', { name: 'مركز التدخلات العلاجية' });
+  await expect(interventionsRegion).toContainText('طالب أول');
+  await expect(interventionsRegion).toContainText('خط الأساس: 50% (4 شاهد)');
+  await expect(interventionsRegion).not.toContainText('يحتاج دعم في الكمي والفيزياء');
 });

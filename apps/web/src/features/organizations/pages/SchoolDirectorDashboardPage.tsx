@@ -27,8 +27,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { classroomClient } from '../../classroom/api/classroom-client';
+import type { ClassroomSession } from '../../classroom/api/classroom-types';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySubject } from '../../content/api/content-types';
+import { interventionClient, type SchoolIntervention } from '../../learning/api/learning-client';
+import { reportingClient } from '../../reporting/api/reporting-client';
+import type { ReportingOverview } from '../../reporting/api/reporting-types';
 import { DirectorSmartClassrooms } from '../components/DirectorSmartClassrooms';
 import { DirectorAssessmentCreator } from '../components/DirectorAssessmentCreator';
 import { DirectorAssessmentReportPanel } from '../components/DirectorAssessmentReportPanel';
@@ -238,12 +243,24 @@ export function SchoolDirectorDashboardPage(){
   };
 
 
+  const [smartSessions, setSmartSessions] = useState<ClassroomSession[]>([]);
+  const [reportingOverview, setReportingOverview] = useState<ReportingOverview | null>(null);
+  const [classOverviews, setClassOverviews] = useState<Record<string, ReportingOverview>>({});
+  const [interventions, setInterventions] = useState<SchoolIntervention[]>([]);
+  const [interventionsLoading, setInterventionsLoading] = useState(false);
+  const [interventionsError, setInterventionsError] = useState('');
+  const [interventionsReload, setInterventionsReload] = useState(0);
+
   const loadEpoch=useRef(0);
   const activeSchoolId=useRef('');
   const teacherReadVersion=useRef(0);
   const schoolVisitEpoch=useRef(0);
   const overviewReadEpoch=useRef(0);
   const assessmentReadEpoch=useRef(0);
+  const smartReadEpoch=useRef(0);
+  const overviewReportReadEpoch=useRef(0);
+  const classOverviewReadEpoch=useRef(0);
+  const interventionsReadEpoch=useRef(0);
 
   const selectedSchool=useMemo(()=>schools.find(x=>x.schoolId===schoolId), [schoolId,schools]);
   const has=(p:string)=>Boolean(selectedSchool?.permissions.includes(p));
@@ -298,6 +315,91 @@ export function SchoolDirectorDashboardPage(){
   },[selectedSchool?.schoolId,overviewReload]);
 
   useEffect(()=>{
+    const controller=new AbortController();
+    const epoch=++smartReadEpoch.current;
+    const visit=schoolVisitEpoch.current;
+    const requestedSchool=selectedSchool?.schoolId;
+    setSmartSessions([]);
+    if(section!=='overview'||!requestedSchool||
+      !selectedSchool?.permissions.includes('SCHOOL_SMART_CLASSROOM_VIEW')||
+      !selectedSchool?.modules.includes('SMART_CLASSROOM'))return ()=>controller.abort();
+    classroomClient.teacherSessions(requestedSchool,controller.signal).then(res=>{
+      if(controller.signal.aborted||epoch!==smartReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      setSmartSessions((res.sessions||[]).filter(s=>s.schoolId===requestedSchool));
+    }).catch(()=>{
+      // Overview benchmark row degrades gracefully to 0/غير متاح if smart sessions read fails.
+    });
+    return ()=>controller.abort();
+  },[selectedSchool?.schoolId,selectedSchool?.modules,selectedSchool?.permissions,section]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    const epoch=++overviewReportReadEpoch.current;
+    const visit=schoolVisitEpoch.current;
+    const requestedSchool=selectedSchool?.schoolId;
+    setReportingOverview(null);
+    if(section!=='overview'||!requestedSchool||!selectedSchool?.permissions.includes('SCHOOL_REPORTS_AGGREGATE_VIEW'))return ()=>controller.abort();
+    reportingClient.overview({schoolId:requestedSchool},controller.signal).then(res=>{
+      if(controller.signal.aborted||epoch!==overviewReportReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      setReportingOverview(res);
+    }).catch(()=>{
+      // Overview benchmark row degrades gracefully to غير مقاس بعد if aggregate overview read fails.
+    });
+    return ()=>controller.abort();
+  },[selectedSchool?.schoolId,selectedSchool?.permissions,section]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    const epoch=++classOverviewReadEpoch.current;
+    const visit=schoolVisitEpoch.current;
+    const requestedSchool=selectedSchool?.schoolId;
+    setClassOverviews({});
+    if(section!=='overview'||!requestedSchool||!selectedSchool?.permissions.includes('SCHOOL_REPORTS_AGGREGATE_VIEW')||classes.length===0){
+      return ()=>controller.abort();
+    }
+    Promise.all(
+      classes.map(async cls=>{
+        try{
+          const res=await reportingClient.overview({schoolId:requestedSchool,classId:cls.id},controller.signal);
+          return [cls.id,res] as const;
+        }catch{
+          return null;
+        }
+      }),
+    ).then(entries=>{
+      if(controller.signal.aborted||epoch!==classOverviewReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      const next:Record<string,ReportingOverview>={};
+      for(const entry of entries){
+        if(entry)next[entry[0]]=entry[1];
+      }
+      setClassOverviews(next);
+    });
+    return ()=>controller.abort();
+  },[selectedSchool?.schoolId,selectedSchool?.permissions,section,classes]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    const epoch=++interventionsReadEpoch.current;
+    const visit=schoolVisitEpoch.current;
+    const requestedSchool=selectedSchool?.schoolId;
+    setInterventions([]);setInterventionsError('');setInterventionsLoading(false);
+    if(section!=='interventions'||!requestedSchool||
+      !selectedSchool?.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')||
+      !selectedSchool?.modules.includes('INTERVENTION_CENTER'))return ()=>controller.abort();
+    setInterventionsLoading(true);
+    interventionClient.staff(requestedSchool,'','active',1,50,controller.signal).then(res=>{
+      if(controller.signal.aborted||epoch!==interventionsReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      setInterventions(res.items||[]);
+    }).catch(e=>{
+      if(controller.signal.aborted||epoch!==interventionsReadEpoch.current||activeSchoolId.current!==requestedSchool||schoolVisitEpoch.current!==visit)return;
+      setInterventionsError(e instanceof Error?e.message:'تعذر تحميل خطط التدخل العلاجي');
+    }).finally(()=>{
+      if(!controller.signal.aborted&&epoch===interventionsReadEpoch.current&&activeSchoolId.current===requestedSchool&&schoolVisitEpoch.current===visit)setInterventionsLoading(false);
+    });
+    return ()=>controller.abort();
+  },[selectedSchool?.schoolId,selectedSchool?.modules,selectedSchool?.permissions,section,interventionsReload]);
+
+  useEffect(()=>{
     if(authLoading)return;
     const c=new AbortController();
     activeSchoolId.current='';
@@ -306,11 +408,15 @@ export function SchoolDirectorDashboardPage(){
     ++teacherReadVersion.current;
     ++overviewReadEpoch.current;
     ++assessmentReadEpoch.current;
+    ++smartReadEpoch.current;
+    ++overviewReportReadEpoch.current;
+    ++interventionsReadEpoch.current;
     clearDirectorImport();
     setShowImportModal(false);
     setSchools([]);setClasses([]);setStudents([]);setStudentTotal(0);
     setTeachers([]);setAssignments([]);setOverview(null);setAssessmentWorkspace(null);
-    setOverviewLoading(false);setAssessmentLoading(false);
+    setSmartSessions([]);setReportingOverview(null);setClassOverviews({});setInterventions([]);
+    setOverviewLoading(false);setAssessmentLoading(false);setInterventionsLoading(false);setInterventionsError('');
     setSelectedAssessment(null);setShowAssessmentCreator(false);
     setShowAdd(false);setEditing({studentId:'',name:'',phone:''});
     setDraft({name:'',email:'',password:'',classId:''});
@@ -334,7 +440,8 @@ export function SchoolDirectorDashboardPage(){
   useEffect(()=>{
     if(authLoading||!user?.roles.includes('school_admin')||!schools.some(s=>
       (s.permissions.includes('SCHOOL_TEACHERS_ASSIGN')&&s.modules.includes(CORE))||
-      (s.permissions.includes('SCHOOL_ASSESSMENTS_MANAGE')&&s.modules.includes('SCHOOL_ASSESSMENTS'))))return;
+      (s.permissions.includes('SCHOOL_ASSESSMENTS_MANAGE')&&s.modules.includes('SCHOOL_ASSESSMENTS'))||
+      (s.permissions.includes('SCHOOL_INTERVENTIONS_VIEW')&&s.modules.includes('INTERVENTION_CENTER'))))return;
     const controller=new AbortController();
     contentClient.taxonomyCore(controller.signal).then(result=>{
       setSubjects(result.subjects);
@@ -497,9 +604,18 @@ export function SchoolDirectorDashboardPage(){
     ++teacherReadVersion.current;
     ++overviewReadEpoch.current;
     ++assessmentReadEpoch.current;
+    ++smartReadEpoch.current;
+    ++overviewReportReadEpoch.current;
+    ++interventionsReadEpoch.current;
     setAssessmentWorkspace(null);
     setAssessmentLoading(false);
     setAssessmentError('');
+    setSmartSessions([]);
+    setReportingOverview(null);
+    setClassOverviews({});
+    setInterventions([]);
+    setInterventionsLoading(false);
+    setInterventionsError('');
     setClasses([]);
     setStudents([]);
     setStudentTotal(0);
@@ -688,21 +804,44 @@ export function SchoolDirectorDashboardPage(){
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {classes.map((cls, idx) => {
-                const mastery = idx === 0 ? 84 : idx === 1 ? 68 : 79;
+              {classes.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-4 text-center text-xs font-bold text-slate-500">
+                    لا توجد فصول مفعلة للعرض حاليًا.
+                  </td>
+                </tr>
+              ) : classes.map((cls) => {
+                const classOverview = classOverviews[cls.id];
+                const canCountStudentsLocally = !search.trim() && studentTotal <= students.length;
+                const classStudentsCount = classOverview
+                  ? classOverview.scope.studentCount
+                  : canCountStudentsLocally
+                    ? students.filter(s => s.classId === cls.id).length
+                    : null;
+                const canSmart = has('SCHOOL_SMART_CLASSROOM_VIEW') && selectedSchool.modules.includes('SMART_CLASSROOM');
+                const completedCount = canSmart
+                  ? smartSessions.filter(s => s.classId === cls.id && s.status === 'ended').length
+                  : null;
+                const hasAggregate = has('SCHOOL_REPORTS_AGGREGATE_VIEW');
+                const hasAttempts = Boolean(classOverview && classOverview.assessment.attemptCount > 0);
+                const mastery = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
                 return (
                   <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="p-3 font-bold text-slate-900">{cls.name}</td>
-                    <td className="p-3 text-slate-600">المرحلة الثانوية</td>
-                    <td className="p-3 font-bold text-indigo-700">{students.filter(s => s.classId === cls.id).length || 1} طلاب</td>
-                    <td className="p-3 text-slate-700">{idx === 0 ? '1 حصة' : '1 حصة'}</td>
+                    <td className="p-3 text-slate-600">{cls.code || '—'}</td>
+                    <td className="p-3 font-bold text-indigo-700">{has('SCHOOL_STUDENTS_VIEW') && classStudentsCount !== null ? `${classStudentsCount} طلاب` : 'غير متاح'}</td>
+                    <td className="p-3 text-slate-700">{completedCount !== null ? `${completedCount} حصة` : 'غير متاح'}</td>
                     <td className="p-3">
-                      <div className="flex items-center gap-2">
-                        <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
-                          <div className={`h-full rounded-full ${mastery >= 75 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${mastery}%` }}></div>
+                      {mastery !== null ? (
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
+                            <div className={`h-full rounded-full ${mastery >= 75 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${mastery}%` }}></div>
+                          </div>
+                          <span className="font-black">{mastery}%</span>
                         </div>
-                        <span className="font-black">{mastery}%</span>
-                      </div>
+                      ) : (
+                        <span className="text-slate-500 font-bold">{hasAggregate ? 'غير مقاس بعد' : 'غير متاح'}</span>
+                      )}
                     </td>
                     <td className="p-3"><span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700">نشط</span></td>
                   </tr>
@@ -828,52 +967,88 @@ export function SchoolDirectorDashboardPage(){
     {section==='school-skills'?<DirectorSkillsRadar key={selectedSchool.schoolId} school={selectedSchool}/>:null}
 
     {/* SECTION: INTERVENTIONS */}
-    {section==='interventions'?<section aria-label="مركز التدخلات العلاجية" className="mt-6 space-y-6">
+    {section==='interventions'&&has('SCHOOL_INTERVENTIONS_VIEW')&&selectedSchool.modules.includes('INTERVENTION_CENTER')?<section aria-label="مركز التدخلات العلاجية" className="mt-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-3xl border shadow-sm">
         <div>
           <span className="text-xs font-black text-amber-600 flex items-center gap-1.5"><AlertTriangle size={14} /> خطط المعالجة الأكاديمية</span>
           <h2 className="text-xl font-black text-slate-900 mt-1">مركز التدخلات العلاجية ونقل الطلاب</h2>
-          <p className="text-xs text-slate-500 mt-0.5">معالجة حالات التعثر ونقل الطلاب بين الفصول مع تحديث العضوية فوراً</p>
+          <p className="text-xs text-slate-500 mt-0.5">متابعة خطط التدخل المعتمدة من الخادم ونقل الطلاب بين الفصول مع تحديث العضوية فورًا</p>
         </div>
-        <button
-          onClick={() => {
-            if (students.length > 0) {
+        {has('SCHOOL_STUDENTS_MOVE_CLASS') && students.length > 0 ? (
+          <button
+            onClick={() => {
               setTransferStudent(students[0]);
               setTransferTargetClassId(classes[1]?.id || classes[0]?.id || '');
               setShowTransferModal(true);
-            }
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
-        >
-          <ArrowRightLeft size={14} /> نقل طالب بين الفصول
-        </button>
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
+          >
+            <ArrowRightLeft size={14} /> نقل طالب بين الفصول
+          </button>
+        ) : null}
       </div>
 
       <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
-        <h3 className="font-black text-slate-900 text-base mb-3">الطلاب الموجه لهم خطط علاجية</h3>
-        <div className="divide-y divide-slate-100">
-          {students.map((st) => (
-            <div key={st.studentId} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
-              <div>
-                <h4 className="font-bold text-slate-900 text-sm">{st.name}</h4>
-                <p className="text-xs text-slate-500">{st.className || 'بدون فصل'} · {st.email}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="bg-rose-50 text-rose-700 px-2.5 py-1 rounded-full text-xs font-bold">يحتاج دعم في الكمي والفيزياء</span>
-                <button
-                  onClick={() => {
-                    setTransferStudent(st);
-                    setTransferTargetClassId(classes.find(c => c.id !== st.classId)?.id || classes[0]?.id || '');
-                    setShowTransferModal(true);
-                  }}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  نقل الفصل
-                </button>
-              </div>
-            </div>
-          ))}
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-black text-slate-900 text-base">خطط التدخل العلاجي المسجلة ({interventions.length})</h3>
+          <button
+            type="button"
+            onClick={() => setInterventionsReload((x) => x + 1)}
+            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            تحديث
+          </button>
         </div>
+        {interventionsLoading ? (
+          <div role="status" className="flex items-center gap-2 py-6 text-xs font-bold text-slate-500">
+            <Loader2 size={16} className="animate-spin text-indigo-600" /> جارٍ تحميل خطط التدخل العلاجي…
+          </div>
+        ) : interventionsError ? (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700 flex items-center justify-between gap-2">
+            <span>{interventionsError}</span>
+            <button type="button" onClick={() => setInterventionsReload((x) => x + 1)} className="underline">إعادة المحاولة</button>
+          </div>
+        ) : interventions.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
+            لا توجد خطط تدخل علاجي مسجلة لهذه المدرسة حاليًا.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {interventions.map((item) => {
+              const st = students.find((s) => s.studentId === item.studentId);
+              const clsName = classes.find((c) => c.id === item.classId)?.name || st?.className || 'الفصل الدراسي';
+              const subName = subjects.find((s) => s.id === item.subjectId)?.name || 'المادة الدراسية';
+              const statusLabel = item.status === 'completed' ? 'مكتمل' : item.status === 'cancelled' ? 'ملغي' : 'نشط';
+              return (
+                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm">{st?.name || item.studentId}</h4>
+                    <p className="text-xs text-slate-500">
+                      {clsName} · {subName} · خط الأساس: {item.baseline.accuracy != null ? `${Math.round(item.baseline.accuracy)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${item.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : item.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-700'}`}>
+                      {statusLabel}
+                    </span>
+                    {st && has('SCHOOL_STUDENTS_MOVE_CLASS') ? (
+                      <button
+                        onClick={() => {
+                          setTransferStudent(st);
+                          setTransferTargetClassId(classes.find(c => c.id !== st.classId)?.id || classes[0]?.id || '');
+                          setShowTransferModal(true);
+                        }}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      >
+                        نقل الفصل
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Transfer Student Modal */}

@@ -129,6 +129,7 @@ func parseListQuery(r *http.Request) (question.ListQuery, bool) {
 		WorkflowStatus:  question.WorkflowStatus(values.Get("workflowStatus")),
 		WithVideo:       withVideo,
 		WithExplanation: withExplanation,
+		OwnerSchoolID:   values.Get("schoolId"),
 	}, true
 }
 

@@ -32,6 +32,11 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 			return question.Question{}, err
 		}
 	}
+	if command.OwnerType == question.OwnerSchool {
+		if err := validateSchoolTx(ctx, tx, command.OwnerID); err != nil {
+			return question.Question{}, err
+		}
+	}
 	if command.AssignedTeacherID != "" {
 		if err := validateTeacherTx(ctx, tx, command.AssignedTeacherID); err != nil {
 			return question.Question{}, err
@@ -317,7 +322,7 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 			WHERE s.id=$1::uuid AND p.id=$2::uuid AND s.status='active' AND p.status='active'
 		)
 	`, subjectID, pathID).Scan(&subjectOK); err != nil {
-		return err
+		return mapError(err)
 	}
 	if !subjectOK {
 		return question.ErrInvalidTaxonomy
@@ -338,7 +343,7 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 	}
 	var mainOK bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id=$1::uuid AND subject_id=$2::uuid AND kind='main' AND status='active')`, mainID, subjectID).Scan(&mainOK); err != nil {
-		return err
+		return mapError(err)
 	}
 	if !mainOK {
 		return question.ErrInvalidTaxonomy
@@ -351,12 +356,12 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 		case question.RelationSub:
 			err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id=$1::uuid AND subject_id=$2::uuid AND parent_skill_id=$3::uuid AND kind='sub' AND status='active')`, link.SkillID, subjectID, mainID).Scan(&ok)
 			if err != nil {
-				return err
+				return mapError(err)
 			}
 		case question.RelationSecondary:
 			err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id=$1::uuid AND subject_id=$2::uuid AND status='active')`, link.SkillID, subjectID).Scan(&ok)
 			if err != nil {
-				return err
+				return mapError(err)
 			}
 		}
 		if !ok {
@@ -365,7 +370,7 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 	}
 	var hasSubskills bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE parent_skill_id=$1::uuid AND kind='sub' AND status='active')`, mainID).Scan(&hasSubskills); err != nil {
-		return err
+		return mapError(err)
 	}
 	if hasSubskills && subCount == 0 {
 		return question.ErrInvalidTaxonomy
@@ -386,13 +391,71 @@ func (r *Repository) validateAssetsTx(ctx context.Context, tx pgx.Tx, command qu
 	for _, id := range ids {
 		var ok bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assets WHERE id=$1::uuid AND status='active')`, id).Scan(&ok); err != nil {
-			return err
+			return mapError(err)
 		}
 		if !ok {
 			return question.ErrConflict
 		}
 	}
 	return nil
+}
+
+func validateSchoolTx(ctx context.Context, tx pgx.Tx, schoolID string) error {
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schools WHERE id=$1::uuid AND status='active')`, schoolID).Scan(&ok); err != nil {
+		return mapError(err)
+	}
+	if !ok {
+		return question.ErrConflict
+	}
+	return nil
+}
+
+func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM schools s
+			WHERE s.id = $2::uuid
+			  AND s.status = 'active'
+			  AND (
+				EXISTS(
+					SELECT 1
+					FROM school_memberships sm
+					JOIN school_membership_permissions smp ON smp.membership_id = sm.id
+					JOIN school_contracts sc ON sc.school_id = s.id
+					JOIN school_contract_modules scm ON scm.contract_id = sc.id
+					WHERE sm.user_id = $1::uuid
+					  AND sm.school_id = s.id
+					  AND sm.role = 'school_admin'
+					  AND sm.status = 'active'
+					  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
+					  AND sc.status = 'active'
+					  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
+					  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
+					  AND scm.module_code = 'SCHOOL_ASSESSMENTS'
+					  AND scm.enabled = true
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM school_memberships sm
+					WHERE sm.user_id = $1::uuid
+					  AND sm.school_id = s.id
+					  AND sm.role = 'supervisor'
+					  AND sm.status = 'active'
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM school_supervisor_scopes ss
+					WHERE ss.supervisor_user_id = $1::uuid
+					  AND ss.school_id = s.id
+					  AND ss.status = 'active'
+				)
+			  )
+		)
+	`, userID, schoolID).Scan(&ok)
+	return ok, mapError(err)
 }
 
 func validateTeacherTx(ctx context.Context, tx pgx.Tx, userID string) error {
@@ -498,7 +561,9 @@ func mapError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
-		case "23505", "23503", "23514", "22P02":
+		case "22P02":
+			return question.ErrInvalidInput
+		case "23505", "23503", "23514":
 			return question.ErrConflict
 		}
 	}

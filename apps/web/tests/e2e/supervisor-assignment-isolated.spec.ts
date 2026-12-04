@@ -44,3 +44,65 @@ test('empty and failed lists never invent exams or student scores', async ({ pag
   await expect(page.getByText('تعذر تحميل قائمة الاختبارات')).toBeVisible();
   await expect(page.getByText('لا توجد اختبارات تطابق هذه التصفية')).toHaveCount(0);
 });
+
+test('teacher roleMode with schoolId omits schoolId filter across reload and parses same-day dueDate as end of day', async ({ page }) => {
+  test.setTimeout(120_000);
+  const assessmentQueries: URLSearchParams[] = [];
+  const questionQueries: URLSearchParams[] = [];
+  let savedAssignmentBody: any = null;
+
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: { id: 'teacher-1', roles: ['teacher'], name: 'معلم' } } }));
+  await page.route('**/api/v1/auth/csrf', route => route.fulfill({ json: { csrfToken: 'csrf-teacher' } }));
+  await page.route('**/api/v1/taxonomy/**', route => route.fulfill({
+    json: {
+      paths: [{ id: 'p1', code: 'QUD', name: 'قدرات' }],
+      subjects: [{ id: 's1', pathId: 'p1', code: 'MATH', name: 'رياضيات' }],
+      skills: [{ id: 'sk1', subjectId: 's1', kind: 'main', name: 'مهارة' }],
+    },
+  }));
+  await page.route('**/api/v1/questions?*', route => {
+    questionQueries.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { items: [{ id: 'q1', text: 'سؤال 1', currentVersion: 1, workflowStatus: 'approved' }], page: 1, limit: 50, hasMore: false } });
+  });
+  await page.route('**/api/v1/assessments?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    assessmentQueries.push(params);
+    return route.fulfill({
+      json: {
+        items: params.has('schoolId')
+          ? []
+          : [{ id: 't-assess-1', code: 'TCH-1', title: 'اختبار معلم صفي', kind: 'normal', workflowStatus: 'approved', isPublished: true }],
+      },
+    });
+  });
+  await page.route('**/api/v1/assessments/t-assess-1/assignments', route => {
+    savedAssignmentBody = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: {} });
+  });
+
+  await page.goto('/tests/e2e/fixtures/supervisor-assignment.html');
+  await expect(page.getByText('اختبار معلم صفي')).toBeVisible();
+  expect(assessmentQueries.length).toBeGreaterThan(0);
+  expect(assessmentQueries.every(p => !p.has('schoolId'))).toBe(true);
+
+  await page.reload();
+  await expect(page.getByText('اختبار معلم صفي')).toBeVisible();
+  expect(assessmentQueries.every(p => !p.has('schoolId'))).toBe(true);
+
+  // Open compose modal and confirm questions picker also omits schoolId in teacher mode
+  await page.getByRole('button', { name: 'إنشاء اختبار جديد' }).click();
+  await page.getByRole('button', { name: /إنشاء بالمواصفات من بنك الأسئلة المعتمد/ }).click();
+  await expect.poll(() => questionQueries.length).toBeGreaterThan(0);
+  expect(questionQueries.every(p => !p.has('schoolId'))).toBe(true);
+  await page.getByRole('button', { name: 'إلغاء' }).click();
+
+  // Assign with today's YYYY-MM-DD dueDate and verify closesAt > opensAt
+  await page.getByText('توجيه / إعدادات').first().click();
+  await page.getByLabel('الفصل الأول').check();
+  const now = new Date();
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  await page.locator('input[type="date"]').fill(todayLocal);
+  await page.getByRole('button', { name: 'حفظ التكليف للطلاب' }).click();
+  await expect(page.getByText('تم حفظ تكليف اختبار', { exact: false })).toBeVisible();
+  expect(new Date(savedAssignmentBody.closesAt).getTime()).toBeGreaterThan(new Date(savedAssignmentBody.opensAt).getTime());
+});

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -138,6 +139,11 @@ func decode(w http.ResponseWriter, r *http.Request, d any) bool {
 		writeJSON(w, 400, map[string]string{"message": "Invalid request"})
 		return false
 	}
+	var trailing json.RawMessage
+	if err := x.Decode(&trailing); err != io.EOF {
+		writeJSON(w, 400, map[string]string{"message": "Invalid request"})
+		return false
+	}
 	return true
 }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +166,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		WorkflowStatus: assessment.WorkflowStatus(query.Get("workflowStatus")), Search: query.Get("search"),
+		OwnerSchoolID: query.Get("schoolId"),
 	})
 	if e != nil {
 		writeError(w, e)
@@ -281,7 +288,7 @@ func writeError(w http.ResponseWriter, e error) {
 	switch {
 	case errors.Is(e, assessment.ErrInvalidCollectionSource):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "تعذّر تثبيت توزيع بنوك الأسئلة. راجع العدد والنسب وتوافر الأسئلة ثم أعد الاختيار."})
-	case errors.Is(e, app.ErrInvalidInput):
+	case errors.Is(e, app.ErrInvalidInput), errors.Is(e, assessment.ErrInvalidInput):
 		writeJSON(w, 400, map[string]string{"message": "Invalid assessment request"})
 	case errors.Is(e, app.ErrForbidden), errors.Is(e, assessment.ErrPreparedQuizAccessDenied):
 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})

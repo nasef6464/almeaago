@@ -71,3 +71,40 @@ export interface ReportingQuery{
   resultLimit?:number;
   attemptLimit?:number;
 }
+
+export interface TrainerCourseCounts{
+  total:number;
+  published:number;
+  draft:number;
+  pendingReview:number;
+}
+
+export interface TrainerSkillMastery{
+  skillId:string;
+  skillName:string;
+  pathId?:string;
+  subjectId?:string;
+  mastery:number;
+  evidenceCount:number;
+  status?:string;
+}
+
+export interface TrainerRevenueSummary{
+  available:boolean;
+  amountMinor?:number|null;
+  currency?:string;
+  reason:string;
+}
+
+export interface TrainerOverview{
+  trainerId:string;
+  courses:TrainerCourseCounts;
+  enrollments:number;
+  completionRate:number|null;
+  completedLessons:number;
+  activeStudents:number;
+  avgScore:number|null;
+  attemptCount:number;
+  skills:TrainerSkillMastery[];
+  revenue:TrainerRevenueSummary;
+}

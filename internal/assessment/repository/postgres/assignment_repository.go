@@ -27,8 +27,60 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 		return true, nil
 	}
 	var ok bool
-	e := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessments a WHERE a.id=$1::uuid AND ((a.owner_type='teacher' AND a.owner_user_id=$2::uuid) OR a.assigned_teacher_id=$2::uuid)) AND EXISTS(SELECT 1 FROM schools s WHERE s.id=$3::uuid AND s.status='active' AND (EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id=s.id AND ta.teacher_id=$2::uuid AND ta.status='active') OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id=s.id AND ss.supervisor_user_id=$2::uuid AND ss.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$2::uuid AND sm.role='school_admin' AND sm.status='active')))`, assessmentID, actor, school).Scan(&ok)
-	return ok, e
+	e := q.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM assessments a
+			JOIN schools s ON s.id = NULLIF($3, '')::uuid AND s.status = 'active'
+			WHERE a.id = $1::uuid
+			  AND (
+				(
+				  (
+					(a.owner_type = 'teacher' AND (a.owner_user_id = $2::uuid OR a.assigned_teacher_id = $2::uuid))
+					OR (a.owner_type = 'school' AND a.owner_school_id = s.id AND a.assigned_teacher_id = $2::uuid)
+				  )
+				  AND (
+					EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id = s.id AND ta.teacher_id = $2::uuid AND ta.status = 'active')
+					OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id = s.id AND ss.supervisor_user_id = $2::uuid AND ss.status = 'active')
+					OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'supervisor' AND sm.status = 'active')
+					OR EXISTS(
+						SELECT 1 FROM school_memberships sm
+						JOIN school_membership_permissions smp ON smp.membership_id = sm.id
+						JOIN school_contracts sc ON sc.school_id = s.id
+						JOIN school_contract_modules scm ON scm.contract_id = sc.id
+						WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'school_admin' AND sm.status = 'active'
+						  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
+						  AND sc.status = 'active'
+						  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
+						  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
+						  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
+					)
+				  )
+				)
+				OR (
+				  a.owner_type = 'school'
+				  AND a.owner_school_id = s.id
+				  AND (
+					EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id = s.id AND ss.supervisor_user_id = $2::uuid AND ss.status = 'active')
+					OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'supervisor' AND sm.status = 'active')
+					OR EXISTS(
+						SELECT 1 FROM school_memberships sm
+						JOIN school_membership_permissions smp ON smp.membership_id = sm.id
+						JOIN school_contracts sc ON sc.school_id = s.id
+						JOIN school_contract_modules scm ON scm.contract_id = sc.id
+						WHERE sm.school_id = s.id AND sm.user_id = $2::uuid AND sm.role = 'school_admin' AND sm.status = 'active'
+						  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
+						  AND sc.status = 'active'
+						  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
+						  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
+						  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
+					)
+				  )
+				)
+			  )
+		)
+	`, assessmentID, actor, school).Scan(&ok)
+	return ok, mapError(e)
 }
 func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles []identity.Role, aid string, w assessment.AssignmentWrite) (assessment.Assignment, error) {
 	tx, e := r.db.Begin(ctx)
@@ -118,11 +170,11 @@ func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []
 	scope := ""
 	if !has(roles, identity.RoleAdmin) {
 		args = append(args, actor)
-		scope = ` AND (a.created_by=$4::uuid OR (a.school_id IS NOT NULL AND (EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id=a.school_id AND ta.teacher_id=$4::uuid AND ta.status='active') OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id=a.school_id AND ss.supervisor_user_id=$4::uuid AND ss.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id=a.school_id AND sm.user_id=$4::uuid AND sm.role='school_admin' AND sm.status='active'))))`
+		scope = ` AND (a.created_by=$4::uuid OR (a.school_id IS NOT NULL AND (EXISTS(SELECT 1 FROM teaching_assignments ta WHERE ta.school_id=a.school_id AND ta.teacher_id=$4::uuid AND ta.status='active') OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.school_id=a.school_id AND ss.supervisor_user_id=$4::uuid AND ss.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.school_id=a.school_id AND sm.user_id=$4::uuid AND sm.role='supervisor' AND sm.status='active') OR EXISTS(SELECT 1 FROM school_memberships sm JOIN school_membership_permissions smp ON smp.membership_id=sm.id JOIN school_contracts sc ON sc.school_id=a.school_id JOIN school_contract_modules scm ON scm.contract_id=sc.id WHERE sm.school_id=a.school_id AND sm.user_id=$4::uuid AND sm.role='school_admin' AND sm.status='active' AND smp.permission='SCHOOL_ASSESSMENTS_MANAGE' AND sc.status='active' AND (sc.valid_from IS NULL OR sc.valid_from<=now()) AND (sc.valid_until IS NULL OR sc.valid_until>=now()) AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled=true))))`
 	}
 	rows, e := r.db.Query(ctx, `SELECT id::text,assessment_id::text,assessment_version,COALESCE(school_id::text,''),status,opens_at,closes_at,max_attempts_override,supervisor_message,created_at,updated_at FROM assessment_assignments a WHERE assessment_id=$1::uuid`+scope+` ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, args...)
 	if e != nil {
-		return assessment.AssignmentPage{}, e
+		return assessment.AssignmentPage{}, mapError(e)
 	}
 	defer rows.Close()
 	out := assessment.AssignmentPage{Page: page, Limit: limit}

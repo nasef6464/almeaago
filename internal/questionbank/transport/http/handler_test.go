@@ -54,18 +54,18 @@ func (r *repoStub) Coverage(_ context.Context, query question.CoverageQuery) (qu
 func approvedQuestion() question.Question {
 	correct := 1
 	return question.Question{
-		ID:             "question-1",
+		ID:             "11111111-1111-4111-8111-111111111111",
 		QuestionCode:   "Q-001",
 		CurrentVersion: 3,
 		WorkflowStatus: question.WorkflowApproved,
-		PathID:         "path-1",
-		SubjectID:      "subject-1",
+		PathID:         "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		SubjectID:      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 		ReviewerNotes:  "private review notes",
 		Version: question.QuestionVersion{
 			Version:                3,
 			QuestionType:           question.QuestionMCQ,
 			TextContent:            "Visible prompt",
-			ImageAssetID:           "asset-1",
+			ImageAssetID:           "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 			ImageAlt:               "Accessible image description",
 			OptionsEmbeddedInImage: true,
 			CorrectOptionIndex:     &correct,
@@ -79,7 +79,7 @@ func approvedQuestion() question.Question {
 			ExamType:               "qudurat",
 		},
 		Options:    []question.Option{{Index: 0, Text: "A"}, {Index: 1, Text: "B"}},
-		SkillLinks: []question.SkillLink{{SkillID: "skill-main", RelationType: question.RelationMain}},
+		SkillLinks: []question.SkillLink{{SkillID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", RelationType: question.RelationMain}},
 	}
 }
 
@@ -89,7 +89,7 @@ func TestLearnerProjectionStripsAnswerAndPrivateAIFields(t *testing.T) {
 	auth := identityapp.Authenticated{User: identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}}
 	handler := New(service, authStub{auth: auth})
 
-	request := httptest.NewRequest(http.MethodGet, "/question-1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/11111111-1111-4111-8111-111111111111", nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
@@ -102,7 +102,7 @@ func TestLearnerProjectionStripsAnswerAndPrivateAIFields(t *testing.T) {
 			t.Fatalf("learner response leaked %q: %s", forbidden, body)
 		}
 	}
-	for _, required := range []string{`"questionCode":"Q-001"`, `"imageAssetId":"asset-1"`, `"imageAlt":"Accessible image description"`, `"embeddedOptionTexts":["A","B","C","D"]`} {
+	for _, required := range []string{`"questionCode":"Q-001"`, `"imageAssetId":"dddddddd-dddd-4ddd-8ddd-dddddddddddd"`, `"imageAlt":"Accessible image description"`, `"embeddedOptionTexts":["A","B","C","D"]`} {
 		if !strings.Contains(body, required) {
 			t.Fatalf("learner response missing %s: %s", required, body)
 		}
@@ -116,7 +116,7 @@ func TestLearnerCannotReadUnapprovedQuestion(t *testing.T) {
 	auth := identityapp.Authenticated{User: identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}}
 	handler := New(service, authStub{auth: auth})
 
-	request := httptest.NewRequest(http.MethodGet, "/question-1", nil)
+	request := httptest.NewRequest(http.MethodGet, "/11111111-1111-4111-8111-111111111111", nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 
@@ -130,7 +130,7 @@ func TestQuestionMutationRequiresCSRF(t *testing.T) {
 	auth := identityapp.Authenticated{User: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}
 	handler := New(service, authStub{auth: auth, csrfErr: errors.New("bad csrf")})
 
-	request := httptest.NewRequest(http.MethodPatch, "/question-1/workflow", strings.NewReader(`{"expectedCurrentVersion":3,"status":"archived"}`))
+	request := httptest.NewRequest(http.MethodPatch, "/11111111-1111-4111-8111-111111111111/workflow", strings.NewReader(`{"expectedCurrentVersion":3,"status":"archived"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -169,5 +169,51 @@ func TestCoverageUsesSeparateSkillPagination(t *testing.T) {
 	body := response.Body.String()
 	if !strings.Contains(body, `"skillPage":2`) || !strings.Contains(body, `"skillLimit":50`) {
 		t.Fatalf("unexpected coverage paging: %s", body)
+	}
+}
+
+func TestQuestionHTTPRejectsMalformedUUIDsAndTrailingJSON(t *testing.T) {
+	service := questionapp.NewService(&repoStub{current: approvedQuestion()})
+	auth := identityapp.Authenticated{User: identity.User{ID: "11111111-1111-4111-8111-111111111199", Roles: []identity.Role{identity.RoleAdmin}}}
+	handler := New(service, authStub{auth: auth})
+
+	// Challenge 5: Malformed UUIDs return HTTP 400
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/not-a-uuid", ""},
+		{http.MethodPatch, "/not-a-uuid/workflow", `{"expectedCurrentVersion":1,"status":"pending_review"}`},
+		{http.MethodDelete, "/not-a-uuid", ""},
+		{http.MethodPost, "/", `{"questionCode":"Q-BAD-UUID","version":{"pathId":"bad-uuid","subjectId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","questionType":"mcq","textContent":"Q","correctOptionIndex":0,"options":[{"text":"A"},{"text":"B"}],"skillLinks":[{"skillId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","relationType":"main"}]}}`},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		if tc.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("%s %s: expected 400, got %d body=%s", tc.method, tc.path, res.Code, res.Body.String())
+		}
+	}
+
+	// Challenge 6: Trailing JSON tokens rejected with 400
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"questionCode":"Q-TRAIL"}{"extra":1}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("trailing json create: expected 400, got %d body=%s", res.Code, res.Body.String())
+	}
+
+	impHandler := New(service, authStub{auth: auth}, Options{Import: questionapp.NewImportService(nil, nil, 0)})
+	impReq := httptest.NewRequest(http.MethodPost, "/import-batches", strings.NewReader(`{"batchId":"B1"} trailing`))
+	impReq.Header.Set("Content-Type", "application/json")
+	impRes := httptest.NewRecorder()
+	impHandler.ServeHTTP(impRes, impReq)
+	if impRes.Code != http.StatusBadRequest {
+		t.Fatalf("trailing json import: expected 400, got %d body=%s", impRes.Code, impRes.Body.String())
 	}
 }

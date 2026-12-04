@@ -30,6 +30,10 @@ type AuthorScope interface {
 	CanAuthor(ctx context.Context, userID, pathID, subjectID string) (bool, error)
 }
 
+type SchoolAuthorizer interface {
+	CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error)
+}
+
 type Service struct {
 	repo  Repository
 	scope AuthorScope
@@ -53,6 +57,31 @@ func (s *Service) requireAuthorScope(ctx context.Context, actor identity.User, p
 		return err
 	}
 	if !ok {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func (s *Service) requireSchoolScope(ctx context.Context, actor identity.User, schoolID string) error {
+	if actor.HasRole(identity.RoleAdmin) {
+		return nil
+	}
+	if !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
+		return ErrForbidden
+	}
+	schoolID = strings.TrimSpace(schoolID)
+	if !validUUID(schoolID) {
+		return ErrForbidden
+	}
+	auth, ok := s.repo.(SchoolAuthorizer)
+	if !ok {
+		return ErrForbidden
+	}
+	allowed, err := auth.CanManageSchool(ctx, actor.ID, schoolID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
 		return ErrForbidden
 	}
 	return nil
@@ -128,7 +157,8 @@ type WorkflowInput struct {
 }
 
 func (s *Service) Create(ctx context.Context, actor identity.User, input CreateInput) (question.Question, error) {
-	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
+	isSchoolStaff := actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !isSchoolStaff {
 		return question.Question{}, ErrForbidden
 	}
 	if len(input.CollectionIDs) > 0 && !actor.HasRole(identity.RoleAdmin) {
@@ -153,28 +183,28 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 	if err != nil {
 		return question.Question{}, err
 	}
+	if err := validateVersionAssetUUIDs(version); err != nil {
+		return question.Question{}, err
+	}
 
 	ownerType := input.OwnerType
 	ownerID := strings.TrimSpace(input.OwnerID)
 	assignedTeacherID := strings.TrimSpace(input.AssignedTeacherID)
-	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
-		if err := s.requireAuthorScope(ctx, actor, version.PathID, version.SubjectID); err != nil {
-			return question.Question{}, err
-		}
-		ownerType = question.OwnerTeacher
-		ownerID = actor.ID
-		assignedTeacherID = actor.ID
-	} else {
+	switch {
+	case actor.HasRole(identity.RoleAdmin):
 		if ownerType == "" {
 			ownerType = question.OwnerPlatform
 		}
-		if ownerType != question.OwnerPlatform && ownerType != question.OwnerTeacher {
+		if ownerType != question.OwnerPlatform && ownerType != question.OwnerTeacher && ownerType != question.OwnerSchool {
 			return question.Question{}, ErrInvalidInput
 		}
 		if ownerType == question.OwnerPlatform {
 			ownerID = ""
 		}
-		if ownerType == question.OwnerTeacher && ownerID == "" {
+		if (ownerType == question.OwnerTeacher || ownerType == question.OwnerSchool) && !validUUID(ownerID) {
+			return question.Question{}, ErrInvalidInput
+		}
+		if assignedTeacherID != "" && !validUUID(assignedTeacherID) {
 			return question.Question{}, ErrInvalidInput
 		}
 		if ownerType == question.OwnerTeacher {
@@ -185,6 +215,26 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 		if err := s.validateAssignedTeacherScope(ctx, assignedTeacherID, version.PathID, version.SubjectID); err != nil {
 			return question.Question{}, err
 		}
+	case isSchoolStaff && (ownerType == question.OwnerSchool || !actor.HasRole(identity.RoleTeacher)):
+		if ownerType != question.OwnerSchool {
+			return question.Question{}, ErrForbidden
+		}
+		if !validUUID(ownerID) {
+			return question.Question{}, ErrInvalidInput
+		}
+		if err := s.requireSchoolScope(ctx, actor, ownerID); err != nil {
+			return question.Question{}, err
+		}
+		assignedTeacherID = ""
+	case actor.HasRole(identity.RoleTeacher):
+		if err := s.requireAuthorScope(ctx, actor, version.PathID, version.SubjectID); err != nil {
+			return question.Question{}, err
+		}
+		ownerType = question.OwnerTeacher
+		ownerID = actor.ID
+		assignedTeacherID = actor.ID
+	default:
+		return question.Question{}, ErrForbidden
 	}
 
 	return s.repo.Create(ctx, actor.ID, question.CreateCommand{
@@ -201,19 +251,37 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 	})
 }
 
+func (s *Service) requireRowAccess(ctx context.Context, actor identity.User, row question.Question) (bool, error) {
+	if actor.HasRole(identity.RoleAdmin) {
+		return true, nil
+	}
+	if row.OwnerType == question.OwnerSchool && (actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)) {
+		if err := s.requireSchoolScope(ctx, actor, row.OwnerID); err == nil {
+			return true, nil
+		} else if !errors.Is(err, ErrForbidden) {
+			return false, err
+		}
+	}
+	if actor.HasRole(identity.RoleTeacher) && canEdit(actor, row) {
+		if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	return false, ErrForbidden
+}
+
 func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questionID string, expected int, input VersionInput) (question.Question, error) {
 	questionID = strings.TrimSpace(questionID)
-	if questionID == "" || expected < 1 {
+	if !validUUID(questionID) || expected < 1 {
 		return question.Question{}, ErrInvalidInput
 	}
 	current, err := s.repo.Get(ctx, questionID)
 	if err != nil {
 		return question.Question{}, err
 	}
-	if !canEdit(actor, current) {
-		return question.Question{}, ErrForbidden
-	}
-	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+	isManager, err := s.requireRowAccess(ctx, actor, current)
+	if err != nil {
 		return question.Question{}, err
 	}
 	if current.WorkflowStatus == question.WorkflowApproved || current.WorkflowStatus == question.WorkflowArchived {
@@ -223,8 +291,13 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 	if err != nil {
 		return question.Question{}, err
 	}
-	if err := s.requireAuthorScope(ctx, actor, version.PathID, version.SubjectID); err != nil {
+	if err := validateVersionAssetUUIDs(version); err != nil {
 		return question.Question{}, err
+	}
+	if !isManager {
+		if err := s.requireAuthorScope(ctx, actor, version.PathID, version.SubjectID); err != nil {
+			return question.Question{}, err
+		}
 	}
 	row, err := s.repo.AppendVersion(ctx, actor.ID, questionID, expected, version)
 	if errors.Is(err, question.ErrVersionConflict) {
@@ -236,7 +309,7 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, questionID string, input WorkflowInput) (question.Question, error) {
 	questionID = strings.TrimSpace(questionID)
 	input.ReviewerNotes = strings.TrimSpace(input.ReviewerNotes)
-	if questionID == "" || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || len(input.ReviewerNotes) > 4000 {
+	if !validUUID(questionID) || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || len(input.ReviewerNotes) > 4000 {
 		return question.Question{}, ErrInvalidInput
 	}
 	current, err := s.repo.Get(ctx, questionID)
@@ -246,7 +319,11 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, question
 	if current.WorkflowStatus == question.WorkflowArchived {
 		return question.Question{}, ErrWorkflow
 	}
-	if actor.HasRole(identity.RoleAdmin) {
+	isManager, err := s.requireRowAccess(ctx, actor, current)
+	if err != nil {
+		return question.Question{}, err
+	}
+	if isManager {
 		if !validAdminTransition(current.WorkflowStatus, input.Status) {
 			return question.Question{}, ErrWorkflow
 		}
@@ -260,12 +337,6 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, question
 			return question.Question{}, ErrVersionConflict
 		}
 		return row, err
-	}
-	if !actor.HasRole(identity.RoleTeacher) || !canEdit(actor, current) {
-		return question.Question{}, ErrForbidden
-	}
-	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
-		return question.Question{}, err
 	}
 	allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
 	allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)
@@ -285,14 +356,15 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, question
 }
 
 func (s *Service) StaffGet(ctx context.Context, actor identity.User, questionID string) (question.Question, error) {
-	row, err := s.repo.Get(ctx, strings.TrimSpace(questionID))
+	questionID = strings.TrimSpace(questionID)
+	if !validUUID(questionID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	row, err := s.repo.Get(ctx, questionID)
 	if err != nil {
 		return question.Question{}, err
 	}
-	if !canEdit(actor, row) {
-		return question.Question{}, ErrForbidden
-	}
-	if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
+	if _, err := s.requireRowAccess(ctx, actor, row); err != nil {
 		return question.Question{}, err
 	}
 	return row, nil
@@ -302,7 +374,11 @@ func (s *Service) LearnerGet(ctx context.Context, actor identity.User, questionI
 	if strings.TrimSpace(actor.ID) == "" {
 		return question.Question{}, ErrForbidden
 	}
-	row, err := s.repo.Get(ctx, strings.TrimSpace(questionID))
+	questionID = strings.TrimSpace(questionID)
+	if !validUUID(questionID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	row, err := s.repo.Get(ctx, questionID)
 	if err != nil {
 		return question.Question{}, err
 	}
@@ -334,18 +410,27 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 	if query.CollectionID != "" && !actor.HasRole(identity.RoleAdmin) {
 		return question.QuestionPage{}, ErrForbidden
 	}
-
-	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
+	isSchoolStaff := actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !isSchoolStaff {
 		return question.QuestionPage{}, ErrForbidden
 	}
 	if err := normalizeListQuery(&query); err != nil {
 		return question.QuestionPage{}, err
 	}
-	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
+	switch {
+	case actor.HasRole(identity.RoleAdmin):
+		// full access with optional filters including OwnerSchoolID
+	case query.OwnerSchoolID != "" && isSchoolStaff:
+		if err := s.requireSchoolScope(ctx, actor, query.OwnerSchoolID); err != nil {
+			return question.QuestionPage{}, err
+		}
+	case actor.HasRole(identity.RoleTeacher):
 		query.TeacherScopeUserID = actor.ID
-	}
-	if err := s.prepareTeacherListScope(ctx, actor, &query); err != nil {
-		return question.QuestionPage{}, err
+		if err := s.prepareTeacherListScope(ctx, actor, &query); err != nil {
+			return question.QuestionPage{}, err
+		}
+	default:
+		return question.QuestionPage{}, ErrForbidden
 	}
 	return s.repo.List(ctx, query)
 }
@@ -392,13 +477,14 @@ func normalizeListQuery(query *question.ListQuery) error {
 	query.Difficulty = strings.TrimSpace(query.Difficulty)
 	query.ExamType = strings.TrimSpace(query.ExamType)
 	query.Source = strings.TrimSpace(query.Source)
+	query.OwnerSchoolID = strings.TrimSpace(query.OwnerSchoolID)
 
 	if query.Page < 1 || query.Limit < 1 || query.Limit > 100 || len(query.Search) > 200 ||
 		len(query.Difficulty) > 64 || len(query.ExamType) > 64 || len(query.Source) > 64 ||
 		len(query.SkillIDs) > 20 {
 		return ErrInvalidInput
 	}
-	for _, value := range []string{query.PathID, query.SubjectID, query.MainSkillID, query.CollectionID} {
+	for _, value := range []string{query.PathID, query.SubjectID, query.MainSkillID, query.OwnerSchoolID, query.CollectionID} {
 		if value != "" && !validUUID(value) {
 			return ErrInvalidInput
 		}
@@ -461,7 +547,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	input.Source = strings.TrimSpace(input.Source)
 	input.RevisionNote = strings.TrimSpace(input.RevisionNote)
 
-	if input.PathID == "" || input.SubjectID == "" || !question.ValidQuestionType(input.QuestionType) || (input.TextContent == "" && input.ImageAssetID == "") {
+	if !validUUID(input.PathID) || !validUUID(input.SubjectID) || !question.ValidQuestionType(input.QuestionType) || (input.TextContent == "" && input.ImageAssetID == "") {
 		return question.VersionCommand{}, ErrInvalidInput
 	}
 	if len(input.TextContent) > 20000 || len(input.Explanation) > 30000 || len(input.Hint) > 10000 || len(input.SolvingStrategy) > 20000 || len(input.ImageAlt) > 1000 || len(input.RevisionNote) > 1000 {
@@ -523,7 +609,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	mainCount := 0
 	for _, link := range input.SkillLinks {
 		id := strings.TrimSpace(link.SkillID)
-		if id == "" || (link.RelationType != question.RelationMain && link.RelationType != question.RelationSub && link.RelationType != question.RelationSecondary) {
+		if !validUUID(id) || (link.RelationType != question.RelationMain && link.RelationType != question.RelationSub && link.RelationType != question.RelationSecondary) {
 			return question.VersionCommand{}, ErrInvalidInput
 		}
 		if _, exists := seen[id]; exists {
@@ -621,6 +707,18 @@ func embeddedOptionTextCount(raw json.RawMessage) int {
 		}
 	}
 	return len(value.OptionTexts)
+}
+
+func validateVersionAssetUUIDs(version question.VersionCommand) error {
+	if version.ImageAssetID != "" && !validUUID(version.ImageAssetID) {
+		return ErrInvalidInput
+	}
+	for _, option := range version.Options {
+		if option.AssetID != "" && !validUUID(option.AssetID) {
+			return ErrInvalidInput
+		}
+	}
+	return nil
 }
 
 func normalizeJSON(raw json.RawMessage) json.RawMessage {

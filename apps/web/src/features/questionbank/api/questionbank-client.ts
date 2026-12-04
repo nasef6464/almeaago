@@ -130,7 +130,7 @@ export interface QuestionCreateWrite{
   collectionIds?: string[];
   questionCode:string;
   sectionId?:string;
-  ownerType:'platform'|'teacher';
+  ownerType:'platform'|'teacher'|'school';
   ownerId:string;
   assignedTeacherId:string;
   version:QuestionVersionWrite;
@@ -142,6 +142,7 @@ export interface QuestionFilters{
   search?:string;
   pathId?:string;
   subjectId?:string;
+  schoolId?:string;
   mainSkillId?:string;
   skillIds?:string[];
   linked?:boolean|'';
@@ -239,6 +240,7 @@ function qs(filters:QuestionFilters){
   if(filters.search)p.set('search',filters.search);
   if(filters.pathId)p.set('pathId',filters.pathId);
   if(filters.subjectId)p.set('subjectId',filters.subjectId);
+  if(filters.schoolId)p.set('schoolId',filters.schoolId);
   if(filters.collectionId)p.set('collectionId',filters.collectionId);
   if(filters.mainSkillId)p.set('mainSkillId',filters.mainSkillId);
   for(const skillId of filters.skillIds || [])if(skillId)p.append('skillId',skillId);

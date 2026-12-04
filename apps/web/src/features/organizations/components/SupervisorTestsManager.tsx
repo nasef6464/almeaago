@@ -1,13 +1,51 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { AiExamGeneratorModal } from '../../assessment/components/AiExamGeneratorModal';
+import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
+import { assessmentClient } from '../../assessment/api/assessment-client';
+import type { AssessmentWorkflowStatus, QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
+import { useAuth } from '../../auth/state/AuthProvider';
+import { contentClient } from '../../content/api/content-client';
+import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
+import { questionBankClient } from '../../questionbank/api/questionbank-client';
 import {
   Activity, AlertTriangle, ArrowRight, Award, BarChart, BarChart3, Bell,
   CheckCircle, CheckCircle2, ClipboardList, Clock, Copy, Download, Dumbbell,
   Edit2, Eye, FileText, HelpCircle, Layers, Loader2, PlayCircle, Plus,
-  Printer, RefreshCw, Search, Sparkles, Target, Trash2, Users, X, XCircle,
+  RefreshCw, Search, Sparkles, Target, Trash2, Users, X, XCircle,
   BookOpen, ChevronRight, Filter, LayoutGrid, ListFilter, RotateCcw,
   GraduationCap, Building2, SlidersHorizontal
 } from 'lucide-react';
+
+const createUuid = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+const parseEndOfDayISO = (dateStr: string): string | null => {
+  const trimmed = dateStr.trim();
+  if (!trimmed) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (match) {
+    const localEnd = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999);
+    if (!Number.isNaN(localEnd.getTime())) {
+      return localEnd.toISOString();
+    }
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
 
 export interface AssessmentItem {
   id: string;
@@ -21,6 +59,7 @@ export interface AssessmentItem {
   className?: string;
   kind: 'normal' | 'mock' | 'drill' | string;
   workflowStatus: string;
+  revision?: number;
   isPublished: boolean;
   durationMinutes?: number;
   totalQuestions?: number;
@@ -61,13 +100,15 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   onAssignToStudent,
   roleMode = 'supervisor',
 }) => {
+  const { user } = useAuth();
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
 
   // Multi-Dimensional Filter States
   const [tabFilter, setTabFilter] = useState<'all' | 'drill' | 'test' | 'mock'>('all');
-  const [pathFilter, setPathFilter] = useState<'all' | 'qudrat' | 'tahsili' | 'nafes'>('all');
+  const [pathFilter, setPathFilter] = useState<string>('all');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [gradeFilter, setGradeFilter] = useState<string>('all');
   const [classFilter, setClassFilter] = useState<string>('all');
@@ -78,7 +119,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   // Modals
   const [assignQuiz, setAssignQuiz] = useState<AssessmentItem | null>(null);
-  const [detailQuiz, setDetailQuiz] = useState<AssessmentItem | null>(null);
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentItem | null>(null);
   const [feedback, setFeedback] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -86,18 +126,26 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const [aiModalOpen, setAiModalOpen] = useState(false);
 
   // Compose State
-  const [composeSubject, setComposeSubject] = useState('القدرات العامة - القسم الكمي');
-  const [composePath, setComposePath] = useState('qudrat');
+  const [taxonomyPaths, setTaxonomyPaths] = useState<TaxonomyPath[]>([]);
+  const [taxonomySubjects, setTaxonomySubjects] = useState<TaxonomySubject[]>([]);
+  const [taxonomySkills, setTaxonomySkills] = useState<TaxonomySkill[]>([]);
+  const [taxonomyLoading, setTaxonomyLoading] = useState(false);
+  const [composePathId, setComposePathId] = useState('');
+  const [composeSubjectId, setComposeSubjectId] = useState('');
   const [composeCount, setComposeCount] = useState(15);
   const [composeDuration, setComposeDuration] = useState(45);
-  const [composeDifficulty, setComposeDifficulty] = useState('متوسط');
+  const [composeDifficulty, setComposeDifficulty] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
   const [composeTitle, setComposeTitle] = useState(
     roleMode === 'teacher' ? 'اختبار صفي مقترح من معلم المادة' : 'اختبار تشخيصي مقترح من المشرف التربوي'
   );
   const [composeKind, setComposeKind] = useState<'normal' | 'mock' | 'drill'>('normal');
   const [composeTargetClass, setComposeTargetClass] = useState<string>('all');
-  const [composeGrade, setComposeGrade] = useState<string>('الصف الثالث الثانوي');
+  const [availableComposeQuestions, setAvailableComposeQuestions] = useState<AssessmentBankQuestion[]>([]);
+  const [selectedComposeQuestionIds, setSelectedComposeQuestionIds] = useState<string[]>([]);
+  const [composeQuestionsLoading, setComposeQuestionsLoading] = useState(false);
+  const [composeError, setComposeError] = useState('');
   const [savingCompose, setSavingCompose] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   // Assignment Modal Form State
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
@@ -107,24 +155,37 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const [message, setMessage] = useState('');
   const [savingAssign, setSavingAssign] = useState(false);
   const assigningRef = useRef(false);
+  const previewControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    previewControllerRef.current?.abort();
+  }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchAssessments = async () => {
       setLoading(true);
       setError('');
       try {
-        const res = await fetch('/api/v1/assessments?limit=100', {
+        const params = new URLSearchParams({ limit: '100' });
+        if (roleMode !== 'teacher' && schoolId) {
+          params.set('schoolId', schoolId);
+        }
+        const res = await fetch(`/api/v1/assessments?${params.toString()}`, {
           credentials: 'include',
           headers: { Accept: 'application/json' },
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error('تعذر تحميل قائمة الاختبارات');
         const data = await res.json();
+        if (controller.signal.aborted) return;
         const items: AssessmentItem[] = (data.items || []).map((it: any) => ({
           id: it.id,
           code: it.code || '',
           title: it.title ?? it.version?.title ?? '',
           kind: it.kind ?? it.version?.kind ?? 'normal',
           workflowStatus: it.workflowStatus || '',
+          revision: Number(it.revision ?? 1),
           isPublished: Boolean(it.isPublished),
           pathId: it.pathId ?? it.version?.pathId,
           subjectId: it.subjectId ?? it.version?.subjectId,
@@ -133,15 +194,124 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         }));
         setAssessments(items);
       } catch (err: any) {
+        if (controller.signal.aborted) return;
         setAssessments([]);
         setError(err instanceof Error ? err.message : 'تعذر تحميل قائمة الاختبارات');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
-    fetchAssessments();
-  }, [students.length, classes]);
+    void fetchAssessments();
+    return () => controller.abort();
+  }, [roleMode, schoolId, reloadTick]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    contentClient
+      .taxonomyCore(controller.signal)
+      .then((core) => {
+        if (controller.signal.aborted) return;
+        setTaxonomyPaths(core.paths || []);
+        setTaxonomySubjects(core.subjects || []);
+        setComposePathId((prev) => prev || core.paths?.[0]?.id || '');
+      })
+      .catch(() => {
+        // filter dropdowns remain usable with empty taxonomy
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!composeModalOpen && !aiModalOpen) return;
+    if (taxonomyPaths.length > 0 && taxonomySubjects.length > 0 && taxonomySkills.length > 0) return;
+    const controller = new AbortController();
+    setTaxonomyLoading(true);
+    contentClient
+      .taxonomyFull(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setTaxonomyPaths(res.paths || []);
+        setTaxonomySubjects(res.subjects || []);
+        setTaxonomySkills(res.skills || []);
+        if (!composePathId && res.paths?.[0]?.id) {
+          setComposePathId(res.paths[0].id);
+        }
+      })
+      .catch(async () => {
+        if (controller.signal.aborted) return;
+        try {
+          const core = await contentClient.taxonomyCore(controller.signal);
+          if (controller.signal.aborted) return;
+          setTaxonomyPaths(core.paths || []);
+          setTaxonomySubjects(core.subjects || []);
+          if (!composePathId && core.paths?.[0]?.id) {
+            setComposePathId(core.paths[0].id);
+          }
+        } catch {
+          // handled gracefully in compose modal
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTaxonomyLoading(false);
+      });
+    return () => controller.abort();
+  }, [composeModalOpen, aiModalOpen, taxonomyPaths.length, taxonomySubjects.length, taxonomySkills.length, composePathId]);
+
+  const composeFilteredSubjects = useMemo(
+    () => taxonomySubjects.filter((s) => !composePathId || s.pathId === composePathId),
+    [taxonomySubjects, composePathId],
+  );
+
+  useEffect(() => {
+    if (composeFilteredSubjects.length > 0 && !composeFilteredSubjects.some((s) => s.id === composeSubjectId)) {
+      setComposeSubjectId(composeFilteredSubjects[0].id);
+    }
+  }, [composeFilteredSubjects, composeSubjectId]);
+
+  useEffect(() => {
+    if (!composeModalOpen || !composePathId || !composeSubjectId) {
+      setAvailableComposeQuestions([]);
+      setSelectedComposeQuestionIds([]);
+      return;
+    }
+    const controller = new AbortController();
+    setComposeQuestionsLoading(true);
+    setComposeError('');
+    assessmentClient
+      .questions(
+        composePathId,
+        composeSubjectId,
+        '',
+        composeDifficulty === 'all' ? undefined : composeDifficulty,
+        50,
+        controller.signal,
+        1,
+        undefined,
+        roleMode !== 'teacher' ? schoolId : undefined,
+      )
+      .then((page) => {
+        if (controller.signal.aborted) return;
+        const items = page.items || [];
+        setAvailableComposeQuestions(items);
+        setSelectedComposeQuestionIds(items.slice(0, composeCount).map((q) => q.id));
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setAvailableComposeQuestions([]);
+        setSelectedComposeQuestionIds([]);
+        setComposeError(err instanceof Error ? err.message : 'تعذر تحميل الأسئلة المعتمدة.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setComposeQuestionsLoading(false);
+      });
+    return () => controller.abort();
+  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId]);
+
+  const gradeOptions = useMemo(
+    () => Array.from(new Set(assessments.map((a) => a.gradeName).filter((g): g is string => Boolean(g)))),
+    [assessments],
+  );
 
   // Comprehensive Multi-Dimensional Filtering Logic
   const filtered = useMemo(() => {
@@ -152,16 +322,23 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       if (tabFilter === 'test' && q.kind !== 'normal' && !q.title.includes('اختبار') && (q.kind === 'mock' || q.kind === 'drill')) return false;
 
       // 2. Path filter
-      if (pathFilter === 'qudrat' && !q.pathName?.includes('القدرات') && !q.title.includes('القدرات')) return false;
-      if (pathFilter === 'tahsili' && !q.pathName?.includes('التحصيلي') && !q.title.includes('التحصيلي')) return false;
-      if (pathFilter === 'nafes' && !q.pathName?.includes('نافس') && !q.title.includes('نافس')) return false;
+      if (pathFilter !== 'all') {
+        const selectedPath = taxonomyPaths.find((p) => p.id === pathFilter);
+        const matchesId = q.pathId === pathFilter;
+        const matchesName = selectedPath
+          ? (q.pathName || '').includes(selectedPath.name) || q.title.includes(selectedPath.name)
+          : (q.pathName || '').includes(pathFilter) || q.title.includes(pathFilter);
+        if (!matchesId && !matchesName) return false;
+      }
 
       // 3. Subject filter
       if (subjectFilter !== 'all') {
+        const selectedSubject = taxonomySubjects.find((s) => s.id === subjectFilter);
+        const matchesId = q.subjectId === subjectFilter;
         const sName = (q.subjectName || '').toLowerCase();
         const sTitle = q.title.toLowerCase();
-        const sf = subjectFilter.toLowerCase();
-        if (!sName.includes(sf) && !sTitle.includes(sf)) return false;
+        const sf = (selectedSubject?.name || subjectFilter).toLowerCase();
+        if (!matchesId && !sName.includes(sf) && !sTitle.includes(sf)) return false;
       }
 
       // 4. Grade filter
@@ -205,7 +382,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
       return true;
     });
-  }, [assessments, tabFilter, pathFilter, subjectFilter, gradeFilter, classFilter, scoreFilter, statusFilter, searchQuery, classes]);
+  }, [assessments, tabFilter, pathFilter, subjectFilter, gradeFilter, classFilter, scoreFilter, statusFilter, searchQuery, classes, taxonomyPaths, taxonomySubjects]);
 
   // Overall Stats
   const stats = useMemo(() => ({ total: assessments.length }), [assessments]);
@@ -243,8 +420,450 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     return '';
   };
 
-  const toggleWorkflowStatus = (_quizId: string) => {
-    setFeedback('تغيير حالة الاعتماد غير متاح من هذه الشاشة حاليًا.');
+  const toggleWorkflowStatus = async (quiz: AssessmentItem) => {
+    setFeedback('');
+    if (roleMode === 'teacher' && quiz.workflowStatus === 'approved') {
+      setFeedback('الاختبار معتمد من الإدارة ولا يمكن للمعلم تعديل اعتماده ذاتيًا.');
+      return;
+    }
+    try {
+      const csrf = await getCsrf();
+      if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
+      let rev = quiz.revision || 1;
+      if (roleMode === 'teacher') {
+        const nextStatus: AssessmentWorkflowStatus =
+          quiz.workflowStatus === 'pending_review' ? 'draft' : 'pending_review';
+        await assessmentClient.workflow(quiz.id, rev, nextStatus, 'تحديث حالة اختبار المعلم', csrf);
+        setFeedback(
+          nextStatus === 'pending_review'
+            ? `✅ تم إرسال اختبار "${quiz.title}" للمراجعة.`
+            : `✅ تم سحب اختبار "${quiz.title}" إلى المسودة.`,
+        );
+      } else if (quiz.workflowStatus === 'approved') {
+        await assessmentClient.workflow(quiz.id, rev, 'draft', 'إعادة للمسودة من لوحة الإدارة', csrf);
+        setFeedback(`✅ تم تحويل "${quiz.title}" إلى مسودة وإيقاف نشره.`);
+      } else {
+        if (quiz.workflowStatus === 'draft' || quiz.workflowStatus === 'rejected') {
+          const pendingRes = await assessmentClient.workflow(quiz.id, rev, 'pending_review', 'رفع للاعتماد المدرسي', csrf);
+          rev = pendingRes.assessment.revision || rev + 1;
+        }
+        const approvedRes = await assessmentClient.workflow(quiz.id, rev, 'approved', 'اعتماد الاختبار بالمدرسة', csrf);
+        rev = approvedRes.assessment.revision || rev + 1;
+        await assessmentClient.publication(quiz.id, rev, true, csrf);
+        setFeedback(`✅ تم اعتماد ونشر "${quiz.title}" بنجاح.`);
+      }
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'تعذر تحديث حالة الاعتماد.');
+    }
+  };
+
+  const handleOpenPreview = async (quiz: AssessmentItem) => {
+    previewControllerRef.current?.abort();
+    const controller = new AbortController();
+    previewControllerRef.current = controller;
+    setPreviewLoading(true);
+    setFeedback('');
+    try {
+      const { assessment } = await assessmentClient.get(quiz.id, controller.signal);
+      if (controller.signal.aborted) return;
+      const qPlacements = assessment.questions.slice(0, 5);
+      const sampleQuestions = await Promise.all(
+        qPlacements.map(async (placement, idx) => {
+          try {
+            const { question } = await questionBankClient.get(placement.questionId, controller.signal);
+            return {
+              id: placement.questionId,
+              number: idx + 1,
+              skill: question.difficulty || 'معتمد',
+              text: question.text || question.version?.text || 'سؤال مصور',
+              options: question.options.map((opt) => opt.text || `خيار ${opt.index + 1}`),
+              correctIndex: question.version?.correctOptionIndex ?? -1,
+              successRate: 0,
+            };
+          } catch {
+            if (controller.signal.aborted) {
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            try {
+              const { question } = await questionBankClient.getApprovedQuestionPreview(placement.questionId, controller.signal);
+              return {
+                id: placement.questionId,
+                number: idx + 1,
+                skill: question.difficulty || 'معتمد',
+                text: question.text || 'سؤال مصور',
+                options: question.options.map((opt, optIdx) => opt.text || question.embeddedOptionTexts?.[optIdx] || `خيار ${opt.index + 1}`),
+                correctIndex: -1,
+                successRate: 0,
+              };
+            } catch {
+              if (controller.signal.aborted) {
+                throw new DOMException('Aborted', 'AbortError');
+              }
+              return {
+                id: placement.questionId,
+                number: idx + 1,
+                skill: 'معتمد',
+                text: `سؤال #${placement.questionId}`,
+                options: [],
+                correctIndex: -1,
+                successRate: 0,
+              };
+            }
+          }
+        }),
+      );
+      if (controller.signal.aborted) return;
+      setPreviewQuiz({
+        ...quiz,
+        durationMinutes:
+          assessment.version?.timeLimitSeconds != null
+            ? Math.ceil(assessment.version.timeLimitSeconds / 60)
+            : quiz.durationMinutes,
+        totalQuestions: assessment.questions.length,
+        sampleQuestions,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setFeedback(err instanceof Error ? err.message : 'تعذر تحميل تفاصيل الاختبار للمعاينة.');
+    } finally {
+      if (previewControllerRef.current === controller) {
+        setPreviewLoading(false);
+      }
+    }
+  };
+
+  const handleComposeSave = async () => {
+    if (savingCompose) return;
+    setComposeError('');
+    if (!composeTitle.trim() || composeTitle.trim().length < 2) {
+      setComposeError('أدخل عنوانًا صالحًا للاختبار.');
+      return;
+    }
+    if (roleMode !== 'teacher' && !schoolId) {
+      setComposeError('يرجى تحديد المدرسة أولاً.');
+      return;
+    }
+    if (!composePathId || !composeSubjectId) {
+      setComposeError('اختر المسار والمادة الدراسية.');
+      return;
+    }
+    if (selectedComposeQuestionIds.length === 0) {
+      setComposeError('اختر سؤالًا معتمدًا واحدًا على الأقل من بنك الأسئلة.');
+      return;
+    }
+    setSavingCompose(true);
+    let createdId = '';
+    let activeCsrf = '';
+    try {
+      const csrf = await getCsrf();
+      if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
+      activeCsrf = csrf;
+      const isMock = composeKind === 'mock' && roleMode !== 'teacher';
+      const selectedQuestions = selectedComposeQuestionIds
+        .map((id) => availableComposeQuestions.find((q) => q.id === id))
+        .filter((q): q is AssessmentBankQuestion => Boolean(q));
+      const sectionId = isMock ? createUuid() : '';
+      const createdRes = await assessmentClient.create(
+        {
+          code: `${roleMode === 'teacher' ? 'TCH' : 'SUP'}-${Date.now().toString(36).toUpperCase()}`,
+          ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
+          ownerUserId: roleMode === 'teacher' ? (user?.id || '') : '',
+          ownerSchoolId: roleMode === 'teacher' ? '' : (schoolId || ''),
+          assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
+          isVisible: roleMode !== 'teacher',
+          version: {
+            version: 1,
+            accessType: 'private',
+            title: composeTitle.trim(),
+            description: '',
+            pathId: composePathId,
+            subjectId: isMock ? '' : composeSubjectId,
+            kind: isMock ? 'mock' : 'normal',
+            normalMode: isMock ? '' : composeKind === 'drill' ? 'practice' : 'exam',
+            showExplanations: true,
+            showAnswers: true,
+            showResultsReport: true,
+            returnToSourceOnFinish: true,
+            maxAttempts: 2,
+            passingScore: 60,
+            timeLimitSeconds: composeDuration > 0 ? composeDuration * 60 : null,
+            randomizeQuestions: true,
+            randomizeOptions: false,
+            showProgressBar: true,
+            requireAnswerBeforeNext: false,
+            allowQuestionReview: true,
+            optionLayout: 'auto',
+            mockCategory: isMock ? 'qudrat' : '',
+            mockTargetScore: isMock ? 80 : null,
+            mockStrictSectionLock: isMock ? false : null,
+            mockPresentationMode: isMock ? 'flexible' : '',
+            presentation: {},
+            revisionNote: 'إنشاء من مدير الاختبارات',
+          },
+          sections: isMock
+            ? [
+                {
+                  id: sectionId,
+                  title: composeTitle.trim(),
+                  subjectId: composeSubjectId,
+                  sortOrder: 0,
+                  timeLimitSeconds: composeDuration > 0 ? composeDuration * 60 : null,
+                  domain: 'general',
+                  strictLock: false,
+                },
+              ]
+            : [],
+          questions: selectedQuestions.map((q, idx) => ({
+            questionId: q.id,
+            questionVersion: q.currentVersion || 1,
+            sectionId: isMock ? sectionId : '',
+            sortOrder: idx,
+            points: 1,
+          })),
+        },
+        csrf,
+      );
+
+      let rev = createdRes.assessment.revision || 1;
+      createdId = createdRes.assessment.id;
+      if (roleMode === 'teacher') {
+        await assessmentClient.workflow(createdId, rev, 'pending_review', 'رفع مسودة المعلم للمراجعة', csrf);
+        setFeedback(`✅ تم حفظ "${composeTitle.trim()}" في الخادم وإرساله للمراجعة.`);
+      } else {
+        const pendingRes = await assessmentClient.workflow(createdId, rev, 'pending_review', 'رفع للاعتماد المدرسي', csrf);
+        rev = pendingRes.assessment.revision || rev + 1;
+        const approvedRes = await assessmentClient.workflow(createdId, rev, 'approved', 'اعتماد المدرسة', csrf);
+        rev = approvedRes.assessment.revision || rev + 1;
+        await assessmentClient.publication(createdId, rev, true, csrf);
+        if (composeTargetClass !== 'all' && schoolId) {
+          const assignRes = await fetch(`/api/v1/assessments/${encodeURIComponent(createdId)}/assignments`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            credentials: 'include',
+            body: JSON.stringify({
+              schoolId,
+              classIds: [composeTargetClass],
+              userIds: [],
+              supervisorMessage: '',
+              opensAt: new Date().toISOString(),
+              closesAt: null,
+              maxAttemptsOverride: 2,
+            }),
+          });
+          if (!assignRes.ok) {
+            const body = await assignRes.json().catch(() => ({}));
+            throw new Error(body?.message || 'تم إنشاء الاختبار لكن تعذر توجيهه للفصل المحدد.');
+          }
+        }
+        setFeedback(`✅ تم إنشاء واعتماد ونشر "${composeTitle.trim()}" في الخادم بنجاح.`);
+      }
+
+      setComposeModalOpen(false);
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      if (createdId) {
+        let rolledBack = false;
+        if (roleMode === 'teacher' && activeCsrf) {
+          try {
+            await assessmentClient.deleteAssessment(createdId, activeCsrf);
+            rolledBack = true;
+          } catch {
+            rolledBack = false;
+          }
+        }
+        if (!rolledBack) {
+          setReloadTick((t) => t + 1);
+        }
+      }
+      setComposeError(err instanceof Error ? err.message : 'تعذر إنشاء الاختبار في الخادم.');
+    } finally {
+      setSavingCompose(false);
+    }
+  };
+
+  const handleAiCreated = async ({ title, targetPath, questions }: AiExamGeneratorResult) => {
+    if (roleMode !== 'teacher' && !schoolId) {
+      throw new Error('يرجى تحديد المدرسة قبل حفظ الاختبار.');
+    }
+    const csrf = await getCsrf();
+    if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
+
+    let full = { paths: taxonomyPaths, subjects: taxonomySubjects, skills: taxonomySkills };
+    if (full.paths.length === 0 || full.subjects.length === 0 || full.skills.length === 0) {
+      full = await contentClient.taxonomyFull();
+      setTaxonomyPaths(full.paths || []);
+      setTaxonomySubjects(full.subjects || []);
+      setTaxonomySkills(full.skills || []);
+    }
+
+    const matchedPath =
+      full.paths.find(
+        (p) =>
+          (targetPath === 'qudrat' && (p.code.toLowerCase().includes('qud') || p.name.includes('القدرات'))) ||
+          (targetPath === 'tahsili' && (p.code.toLowerCase().includes('tah') || p.name.includes('التحصيلي'))) ||
+          (targetPath === 'nafis' && (p.code.toLowerCase().includes('naf') || p.name.includes('نافس'))),
+      ) || full.paths[0];
+    if (!matchedPath) {
+      throw new Error('لا توجد مسارات تعليمية مفعلة في التصنيف لربط الأسئلة بها.');
+    }
+    const matchedSubject = full.subjects.find((s) => s.pathId === matchedPath.id) || full.subjects[0];
+    if (!matchedSubject) {
+      throw new Error('لا توجد مواد مفعلة لربط الأسئلة بها.');
+    }
+    const matchedSkill =
+      full.skills.find((sk) => sk.subjectId === matchedSubject.id && sk.kind === 'main') ||
+      full.skills.find((sk) => sk.kind === 'main') ||
+      full.skills[0];
+    if (!matchedSkill) {
+      throw new Error('لا توجد مهارة رئيسية مفعلة لربط أسئلة الذكاء الاصطناعي بها.');
+    }
+
+    const createdQuestions: Array<{ questionId: string; questionVersion: number }> = [];
+    for (let idx = 0; idx < questions.length; idx++) {
+      const q = questions[idx];
+      const opts = (q.options || []).map((t) => ({ text: (t || '').trim() || 'خيار', assetId: '' }));
+      while (opts.length < 2) opts.push({ text: 'خيار', assetId: '' });
+      const correctIdx = Math.min(Math.max(0, Number(q.correctAnswer ?? 0)), opts.length - 1);
+      const qRes = await questionBankClient.create(
+        {
+          questionCode: `AI-${Date.now().toString(36).toUpperCase()}-${idx + 1}`,
+          ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
+          ownerId: roleMode === 'teacher' ? (user?.id || '') : (schoolId || ''),
+          assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
+          version: {
+            pathId: matchedPath.id,
+            subjectId: matchedSubject.id,
+            type: 'mcq',
+            text: q.text.trim() || `سؤال مستخرج #${idx + 1}`,
+            imageAssetId: '',
+            imageAlt: '',
+            optionsEmbeddedInImage: false,
+            correctOptionIndex: correctIdx,
+            explanation: q.explanation || '',
+            hint: '',
+            solvingStrategy: '',
+            videoUrl: '',
+            sourceMeta: {},
+            aiContext: {},
+            voiceExplanation: {},
+            difficulty: q.difficulty || 'medium',
+            examType: targetPath,
+            source: 'ai_exam_generator',
+            year: null,
+            revisionNote: 'إنشاء عبر مولد الذكاء الاصطناعي',
+            options: opts,
+            skillLinks: [{ skillId: matchedSkill.id, relationType: 'main' }],
+          },
+        },
+        csrf,
+      );
+      if (roleMode !== 'teacher') {
+        await questionBankClient.workflow(qRes.question.id, qRes.question.currentVersion || 1, 'pending_review', 'مراجعة آلية للمدرسة', csrf);
+        await questionBankClient.workflow(qRes.question.id, qRes.question.currentVersion || 1, 'approved', 'اعتماد آلي للمدرسة', csrf);
+      }
+      createdQuestions.push({
+        questionId: qRes.question.id,
+        questionVersion: qRes.question.currentVersion || 1,
+      });
+    }
+
+    const isMock = roleMode !== 'teacher';
+    const sectionId = isMock ? createUuid() : '';
+    let createdAssessmentId = '';
+    try {
+      const createdAssessment = await assessmentClient.create(
+        {
+          code: `AI-${Date.now().toString(36).toUpperCase()}`,
+          ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
+          ownerUserId: roleMode === 'teacher' ? (user?.id || '') : '',
+          ownerSchoolId: roleMode === 'teacher' ? '' : (schoolId || ''),
+          assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
+          isVisible: roleMode !== 'teacher',
+          version: {
+            version: 1,
+            accessType: 'private',
+            title,
+            description: '',
+            pathId: matchedPath.id,
+            subjectId: isMock ? '' : matchedSubject.id,
+            kind: isMock ? 'mock' : 'normal',
+            normalMode: isMock ? '' : 'exam',
+            showExplanations: true,
+            showAnswers: true,
+            showResultsReport: true,
+            returnToSourceOnFinish: true,
+            maxAttempts: 2,
+            passingScore: 60,
+            timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
+            randomizeQuestions: true,
+            randomizeOptions: false,
+            showProgressBar: true,
+            requireAnswerBeforeNext: false,
+            allowQuestionReview: true,
+            optionLayout: 'auto',
+            mockCategory: isMock ? (targetPath === 'tahsili' ? 'tahsili' : targetPath === 'qudrat' ? 'qudrat' : 'specialized') : '',
+            mockTargetScore: isMock ? 80 : null,
+            mockStrictSectionLock: isMock ? false : null,
+            mockPresentationMode: isMock ? 'flexible' : '',
+            presentation: {},
+            revisionNote: 'اختبار ذكاء اصطناعي محفوظ في الخادم',
+          },
+          sections: isMock
+            ? [
+                {
+                  id: sectionId,
+                  title,
+                  subjectId: matchedSubject.id,
+                  sortOrder: 0,
+                  timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
+                  domain: 'general',
+                  strictLock: false,
+                },
+              ]
+            : [],
+          questions: createdQuestions.map((q, idx) => ({
+            questionId: q.questionId,
+            questionVersion: q.questionVersion,
+            sectionId: isMock ? sectionId : '',
+            sortOrder: idx,
+            points: 1,
+          })),
+        },
+        csrf,
+      );
+
+      createdAssessmentId = createdAssessment.assessment.id;
+      let rev = createdAssessment.assessment.revision || 1;
+      if (roleMode === 'teacher') {
+        await assessmentClient.workflow(createdAssessmentId, rev, 'pending_review', 'رفع للمراجعة', csrf);
+        setFeedback(`✅ تم حفظ "${title}" في الخادم وإرساله للمراجعة.`);
+      } else {
+        const pendingRes = await assessmentClient.workflow(createdAssessmentId, rev, 'pending_review', 'رفع للاعتماد', csrf);
+        rev = pendingRes.assessment.revision || rev + 1;
+        const approvedRes = await assessmentClient.workflow(createdAssessmentId, rev, 'approved', 'اعتماد الاختبار', csrf);
+        rev = approvedRes.assessment.revision || rev + 1;
+        await assessmentClient.publication(createdAssessmentId, rev, true, csrf);
+        setFeedback(`✅ تم توليد وحفظ واعتماد "${title}" في الخادم بنجاح.`);
+      }
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      if (createdAssessmentId) {
+        let rolledBack = false;
+        if (roleMode === 'teacher') {
+          try {
+            await assessmentClient.deleteAssessment(createdAssessmentId, csrf);
+            rolledBack = true;
+          } catch {
+            rolledBack = false;
+          }
+        }
+        if (!rolledBack) {
+          setReloadTick((t) => t + 1);
+        }
+      }
+      throw err;
+    }
   };
 
   const handleRemindAbsent = async (_quiz: AssessmentItem) => {
@@ -283,7 +902,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           userIds: selectedStudentIds,
           supervisorMessage: message,
           opensAt: new Date().toISOString(),
-          closesAt: dueDate ? new Date(dueDate).toISOString() : null,
+          closesAt: parseEndOfDayISO(dueDate),
           maxAttemptsOverride: maxAttempts,
         }),
       });
@@ -305,10 +924,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     setFeedback('تصدير النتائج غير متاح حتى تُربط نتائج الطلاب الحقيقية.');
   };
 
-  const handlePrintReport = (quiz: AssessmentItem) => {
-    window.print();
-  };
-
   return (
     <div className="space-y-6 animate-fade-in" data-testid="supervisor-tests-manager">
       {/* Header Banner */}
@@ -325,7 +940,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
               : 'منظومة الفلترة المتقدمة للأداء حسب المسارات والمواد والمراحل والفصول · سهولة وبساطة العرض بدون تكدس.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* View Mode Toggle */}
           <div className="flex items-center rounded-2xl border border-gray-200 bg-white p-1 shadow-2xs">
             <button
@@ -351,14 +966,23 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           </div>
 
           <button
-            onClick={() => setFeedback('إنشاء اختبار بالذكاء الاصطناعي من هذه الشاشة غير متاح حتى يكتمل ربط الحفظ الفعلي.')}
+            type="button"
+            onClick={() => {
+              setFeedback('');
+              setAiModalOpen(true);
+            }}
             className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-xs sm:text-sm font-black text-white hover:from-violet-700 hover:to-indigo-700 shadow-md shadow-indigo-500/20 transition-all hover:scale-102 cursor-pointer"
           >
             <Sparkles size={18} /> توليد من PDF / صورة (AI)
           </button>
 
           <button
-            onClick={() => setFeedback('إنشاء الاختبارات من هذه الشاشة غير متاح حتى يكتمل ربط الحفظ الفعلي.')}
+            type="button"
+            onClick={() => {
+              setFeedback('');
+              setComposeError('');
+              setCreateModalOpen(true);
+            }}
             className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 text-xs sm:text-sm font-black text-white hover:bg-indigo-700 shadow-md transition-all hover:scale-102 cursor-pointer"
           >
             <Plus size={18} /> إنشاء اختبار جديد
@@ -451,13 +1075,16 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             <label className="text-[11px] font-black text-gray-600 mb-1 block">المسار التعليمي</label>
             <select
               value={pathFilter}
-              onChange={(e) => setPathFilter(e.target.value as any)}
+              onChange={(e) => {
+                setPathFilter(e.target.value);
+                setSubjectFilter('all');
+              }}
               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <option value="all">كل المسارات</option>
-              <option value="qudrat">القدرات العامة</option>
-              <option value="tahsili">التحصيلي العلمي</option>
-              <option value="nafes">نافس الوطني</option>
+              {taxonomyPaths.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
             </select>
           </div>
 
@@ -470,12 +1097,11 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <option value="all">كل المواد</option>
-              <option value="القدرات الكمي">القدرات الكمي</option>
-              <option value="القدرات اللفظي">القدرات اللفظي</option>
-              <option value="رياضيات">رياضيات التحصيلي</option>
-              <option value="فيزياء">فيزياء التحصيلي</option>
-              <option value="كيمياء">كيمياء التحصيلي</option>
-              <option value="أحياء">أحياء التحصيلي</option>
+              {taxonomySubjects
+                .filter((s) => pathFilter === 'all' || s.pathId === pathFilter)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
             </select>
           </div>
 
@@ -488,9 +1114,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <option value="all">كل المراحل</option>
-              <option value="الصف الثالث الثانوي">الصف الثالث الثانوي</option>
-              <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
-              <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
+              {gradeOptions.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
             </select>
           </div>
 
@@ -583,13 +1209,13 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             )}
             {pathFilter !== 'all' && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
-                المسار: {pathFilter === 'qudrat' ? 'القدرات العامة' : pathFilter === 'tahsili' ? 'التحصيلي العلمي' : 'نافس الوطني'}
+                المسار: {taxonomyPaths.find((p) => p.id === pathFilter)?.name || pathFilter}
                 <button onClick={() => setPathFilter('all')} className="hover:text-indigo-900"><X size={11} /></button>
               </span>
             )}
             {subjectFilter !== 'all' && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-bold text-blue-700">
-                المادة: {subjectFilter}
+                المادة: {taxonomySubjects.find((s) => s.id === subjectFilter)?.name || subjectFilter}
                 <button onClick={() => setSubjectFilter('all')} className="hover:text-blue-900"><X size={11} /></button>
               </span>
             )}
@@ -690,12 +1316,16 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                         <span className="font-black text-gray-900 line-clamp-1 block" title={quiz.title}>{quiz.title}</span>
                       </td>
                       <td className="p-4 whitespace-nowrap">
-                        <span className="font-bold text-gray-800 block">{quiz.subjectName || 'القدرات'}</span>
-                        <span className="text-[10px] text-gray-400 block">{quiz.pathName || 'عام'}</span>
+                        <span className="font-bold text-gray-800 block">
+                          {quiz.subjectName || taxonomySubjects.find((s) => s.id === quiz.subjectId)?.name || 'عام'}
+                        </span>
+                        <span className="text-[10px] text-gray-400 block">
+                          {quiz.pathName || taxonomyPaths.find((p) => p.id === quiz.pathId)?.name || 'عام'}
+                        </span>
                       </td>
                       <td className="p-4 whitespace-nowrap">
                         <span className="font-bold text-gray-700 block">{quiz.className || 'جميع الفصول'}</span>
-                        <span className="text-[10px] text-gray-400 block">{quiz.gradeName || 'الثانوي'}</span>
+                        <span className="text-[10px] text-gray-400 block">{quiz.gradeName || '—'}</span>
                       </td>
                       <td className="p-4 whitespace-nowrap text-gray-600">
                         <span>{quiz.durationMinutes ?? 'غير محددة'} دقيقة</span> • <span>{quiz.totalQuestions ?? 'غير متاح'} سؤالاً</span>
@@ -711,21 +1341,32 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
                         <button
-                          onClick={() => toggleWorkflowStatus(quiz.id)}
+                          onClick={() => void toggleWorkflowStatus(quiz)}
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
                             quiz.workflowStatus === 'approved'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                              : quiz.workflowStatus === 'pending_review'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                                : quiz.workflowStatus === 'draft'
+                                  ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                           }`}
                         >
-                          {quiz.workflowStatus === 'approved' ? 'معتمد' : 'مرفوض'}
+                          {quiz.workflowStatus === 'approved'
+                            ? 'معتمد'
+                            : quiz.workflowStatus === 'pending_review'
+                              ? 'قيد المراجعة'
+                              : quiz.workflowStatus === 'draft'
+                                ? 'مسودة'
+                                : 'مرفوض'}
                         </button>
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
-                            onClick={() => setFeedback('معاينة الأسئلة غير متاحة من هذه الشاشة حاليًا.')}
-                            className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 cursor-pointer"
+                            onClick={() => void handleOpenPreview(quiz)}
+                            disabled={previewLoading}
+                            className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 cursor-pointer disabled:opacity-50"
                             title="معاينة"
                           >
                             <Eye size={13} />
@@ -768,6 +1409,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             const isDrill = quiz.kind === 'drill' || quiz.title.includes('تدريب');
             const partRate = quiz.stats?.participationRate || 0;
             const avgScore = quiz.stats?.avgScore || 0;
+            const resolvedPathName = quiz.pathName || taxonomyPaths.find((p) => p.id === quiz.pathId)?.name || '';
+            const resolvedSubjectName = quiz.subjectName || taxonomySubjects.find((s) => s.id === quiz.subjectId)?.name || '';
             const scoreColor = !quiz.stats ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
 
             return (
@@ -785,24 +1428,34 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                         {isMock ? <Award size={12} /> : isDrill ? <Dumbbell size={12} /> : <FileText size={12} />}
                         {isMock ? 'محاكي قياس' : isDrill ? 'تدريب علاجي' : 'اختبار تخصصي'}
                       </span>
-                      {quiz.pathName && (
+                      {resolvedPathName && (
                         <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600">
-                          {quiz.pathName}
+                          {resolvedPathName}
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => toggleWorkflowStatus(quiz.id)}
+                        onClick={() => void toggleWorkflowStatus(quiz)}
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
                           quiz.workflowStatus === 'approved'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                            : quiz.workflowStatus === 'pending_review'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                              : quiz.workflowStatus === 'draft'
+                                ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                         }`}
                         title="انقر لتعديل حالة الاعتماد"
                       >
-                        {quiz.workflowStatus === 'approved' ? 'معتمد' : 'مرفوض'}
+                        {quiz.workflowStatus === 'approved'
+                          ? 'معتمد'
+                          : quiz.workflowStatus === 'pending_review'
+                            ? 'قيد المراجعة'
+                            : quiz.workflowStatus === 'draft'
+                              ? 'مسودة'
+                              : 'مرفوض'}
                       </button>
                     </div>
                   </div>
@@ -814,7 +1467,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                     </h3>
                     <p className="mt-1 text-[11px] font-bold text-gray-400">
                       كود الاختبار: <span className="font-mono text-gray-600">{quiz.code}</span>
-                      {quiz.subjectName ? ` · ${quiz.subjectName}` : ''}
+                      {resolvedSubjectName ? ` · ${resolvedSubjectName}` : ''}
                     </p>
                   </div>
 
@@ -868,8 +1521,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 <div className="mt-4 pt-3 border-t border-gray-100 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => setFeedback('معاينة الأسئلة غير متاحة من هذه الشاشة حاليًا.')}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs"
+                      onClick={() => void handleOpenPreview(quiz)}
+                      disabled={previewLoading}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs disabled:opacity-50"
                     >
                       <Eye size={14} className="text-slate-500" /> معاينة
                     </button>
@@ -982,199 +1636,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         </div>
       )}
 
-      {/* 2. DEEP TEST ANALYTICS MODAL */}
-      {detailQuiz && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
-            <div className="bg-gradient-to-r from-[#2e2b70] via-indigo-900 to-indigo-800 px-6 py-5 text-white flex justify-between items-center">
-              <div>
-                <span className="inline-block rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-bold text-indigo-100">
-                  لوحة التحليل الإحصائي ونتائج الطلاب
-                </span>
-                <h3 className="text-lg font-black mt-1 truncate max-w-lg">{detailQuiz.title}</h3>
-                <p className="text-xs text-indigo-200 mt-0.5 font-mono">
-                  {detailQuiz.code} · {detailQuiz.subjectName || 'عام'} · {detailQuiz.className || 'الفصل'} · تم التقييم عبر المنصة
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => exportQuizResultsCSV(detailQuiz)}
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="تصدير النتائج Excel"
-                >
-                  <Download size={13} /> تصدير Excel
-                </button>
-                <button
-                  onClick={() => handlePrintReport(detailQuiz)}
-                  className="rounded-xl bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="طباعة تقرير معتمد"
-                >
-                  <Printer size={13} /> طباعة PDF
-                </button>
-                <button onClick={() => setDetailQuiz(null)} className="rounded-xl p-2 hover:bg-white/20 transition-colors cursor-pointer">
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-              {/* Top 4 KPI Metrics */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
-                <div className="p-3.5 bg-blue-50 border border-blue-100 rounded-2xl">
-                  <span className="text-[11px] text-blue-700 font-bold block">نسبة المشاركة</span>
-                  <span className="text-2xl font-black text-blue-900">{detailQuiz.stats?.participationRate}%</span>
-                  <span className="text-[10px] text-blue-600 block mt-0.5">({detailQuiz.stats?.participantsCount} من {detailQuiz.stats?.totalTargetStudents} طالب)</span>
-                </div>
-                <div className="p-3.5 bg-emerald-50 border border-emerald-100 rounded-2xl">
-                  <span className="text-[11px] text-emerald-700 font-bold block">المتوسط العام</span>
-                  <span className="text-2xl font-black text-emerald-900">{detailQuiz.stats?.avgScore}%</span>
-                  <span className="text-[10px] text-emerald-600 block mt-0.5">درجة تحصيل متقدمة</span>
-                </div>
-                <div className="p-3.5 bg-purple-50 border border-purple-100 rounded-2xl">
-                  <span className="text-[11px] text-purple-700 font-bold block">أعلى درجة مسجلة</span>
-                  <span className="text-2xl font-black text-purple-900">{detailQuiz.stats?.highestScore || 98}%</span>
-                  <span className="text-[10px] text-purple-600 block mt-0.5">طالب متميز</span>
-                </div>
-                <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-2xl">
-                  <span className="text-[11px] text-rose-700 font-bold block">أدنى درجة مسجلة</span>
-                  <span className="text-2xl font-black text-rose-900">{detailQuiz.stats?.lowestScore || 42}%</span>
-                  <span className="text-[10px] text-rose-600 block mt-0.5">يحتاج خطة علاجية</span>
-                </div>
-              </div>
-
-              {/* Grade Distribution Bar Chart */}
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 space-y-3 shadow-xs">
-                <h4 className="text-xs font-black text-gray-900 flex items-center gap-2">
-                  <BarChart3 size={16} className="text-indigo-600" /> مخطط توزيع درجات ومستويات الطلاب (Grade Distribution)
-                </h4>
-                <div className="space-y-2 pt-1">
-                  {[
-                    { label: 'ممتاز (90% - 100%)', count: 7, pct: 32, color: 'bg-emerald-500', text: 'text-emerald-700' },
-                    { label: 'جيد جداً (75% - 89%)', count: 9, pct: 41, color: 'bg-blue-500', text: 'text-blue-700' },
-                    { label: 'جيد (60% - 74%)', count: 4, pct: 18, color: 'bg-amber-400', text: 'text-amber-700' },
-                    { label: 'يحتاج دعم (< 60%)', count: 2, pct: 9, color: 'bg-rose-500', text: 'text-rose-700' },
-                  ].map((band, bIdx) => (
-                    <div key={bIdx} className="space-y-1">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-gray-700">{band.label}</span>
-                        <span className={`font-black ${band.text}`}>{band.count} طلاب ({band.pct}%)</span>
-                      </div>
-                      <div className="h-2.5 w-full bg-gray-100 rounded-full overflow-hidden">
-                        <div className={`h-full ${band.color} rounded-full transition-all duration-700`} style={{ width: `${band.pct}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Item Difficulty Analysis */}
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 space-y-3 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black text-gray-900 flex items-center gap-2">
-                    <Target size={16} className="text-violet-600" /> تحليل صعوبة الأسئلة ونقاط الضعف المهارية (Item Analysis)
-                  </h4>
-                  <span className="text-[11px] text-gray-400 font-bold">الأسئلة الأكثر حساسية</span>
-                </div>
-
-                <div className="space-y-2">
-                  {(detailQuiz.sampleQuestions || []).map((q) => {
-                    const isTricky = q.successRate < 60;
-                    return (
-                      <div
-                        key={q.id}
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border text-xs ${
-                          isTricky ? 'bg-rose-50/50 border-rose-200' : 'bg-gray-50 border-gray-100'
-                        }`}
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-black text-gray-900">س {q.number}:</span>
-                            <span className="font-bold text-gray-700 truncate max-w-sm">{q.text}</span>
-                          </div>
-                          <p className="text-[10px] text-gray-500 font-bold">
-                            المهارة: <span className="text-indigo-600 font-black">{q.skill}</span>
-                            {isTricky && <span className="mr-2 text-rose-600 font-black">⚠️ نسبة الإخفاق مرتفعة ({100 - q.successRate}%)</span>}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className={`font-black text-xs px-2.5 py-1 rounded-lg border ${
-                            q.successRate >= 75 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : isTricky ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-                          }`}>
-                            نسبة الإجابة الصحيحة: {q.successRate}%
-                          </span>
-                          {isTricky && (
-                            <button
-                              onClick={() => {
-                                setDetailQuiz(null);
-                                setComposeTitle(`تدريب علاجي مكثف - مهارة ${q.skill}`);
-                                setComposeKind('drill');
-                                setComposeModalOpen(true);
-                              }}
-                              className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 text-[11px] font-black transition-colors cursor-pointer shrink-0"
-                            >
-                              خطة علاجية ←
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Student Roster List */}
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 space-y-3 shadow-xs">
-                <h4 className="text-xs font-black text-gray-900 flex items-center gap-2">
-                  <Users size={16} className="text-blue-600" /> سجل درجات الطلاب المستهدفين في هذا الاختبار
-                </h4>
-                <div className="border border-gray-100 rounded-xl divide-y divide-gray-100 max-h-48 overflow-y-auto">
-                  {(students.length ? students : [
-                    { id: '1', name: 'فيصل بن سعد - طالب ثانوي', className: 'الصف الثالث الثانوي (أ)' },
-                    { id: '2', name: 'عمر الزهراني', className: 'الصف الثالث الثانوي (أ)' },
-                    { id: '3', name: 'سارة الغامدي', className: 'الصف الثالث الثانوي (أ)' },
-                    { id: '4', name: 'ريان الحربي', className: 'الصف الثالث الثانوي (ب)' },
-                    { id: '5', name: 'محمد الشهري', className: 'الصف الثالث الثانوي (ب)' },
-                  ]).map((st, sIdx) => {
-                    const mockScores = [96, 92, 88, 85, 78, 64, 52];
-                    const score = mockScores[sIdx % mockScores.length];
-                    const isLow = score < 60;
-                    return (
-                      <div key={st.id} className="flex justify-between items-center p-3 text-xs">
-                        <div>
-                          <span className="font-bold text-gray-900 block">{st.name}</span>
-                          <span className="text-[10px] text-gray-400">{st.className} · تم التسليم اليوم</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${
-                            score >= 85 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : isLow ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-blue-50 text-blue-700 border-blue-200'
-                          }`}>
-                            {score}%
-                          </span>
-                          {isLow && (
-                            <span className="text-[10px] font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-100">
-                              يحتاج متابعة
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-between items-center">
-              <span className="text-[11px] font-bold text-gray-500">منصة المئة — نظام التحليل الأكاديمي المتقدم</span>
-              <button onClick={() => setDetailQuiz(null)} className="px-5 py-2 rounded-xl bg-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-300 cursor-pointer">
-                إغلاق
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. ASSIGNMENT & QUICK SETTINGS MODAL */}
+      {/* 2. ASSIGNMENT & QUICK SETTINGS MODAL */}
       {assignQuiz && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
@@ -1330,21 +1792,23 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 </div>
               </button>
 
-              <button
-                onClick={() => {
-                  setCreateModalOpen(false);
-                  setComposeTitle('اختبار محاكي قياس الشامل - مرحلي');
-                  setComposeKind('mock');
-                  setComposeModalOpen(true);
-                }}
-                className="flex w-full items-center gap-4 rounded-2xl border-2 border-violet-200 bg-violet-50/80 p-4 text-right hover:bg-violet-100 transition-all group cursor-pointer"
-              >
-                <Award className="text-violet-600 group-hover:scale-110 transition-transform" />
-                <div>
-                  <p className="font-black text-sm text-violet-950">محاكي قياس وطني (قدرات / تحصيلي / نافس)</p>
-                  <p className="text-xs text-violet-700">أقسام متعددة مع زمن قياسي وقفل صارم للأقسام</p>
-                </div>
-              </button>
+              {roleMode !== 'teacher' ? (
+                <button
+                  onClick={() => {
+                    setCreateModalOpen(false);
+                    setComposeTitle('اختبار محاكي قياس الشامل - مرحلي');
+                    setComposeKind('mock');
+                    setComposeModalOpen(true);
+                  }}
+                  className="flex w-full items-center gap-4 rounded-2xl border-2 border-violet-200 bg-violet-50/80 p-4 text-right hover:bg-violet-100 transition-all group cursor-pointer"
+                >
+                  <Award className="text-violet-600 group-hover:scale-110 transition-transform" />
+                  <div>
+                    <p className="font-black text-sm text-violet-950">محاكي قياس وطني (قدرات / تحصيلي / نافس)</p>
+                    <p className="text-xs text-violet-700">أقسام متعددة مع زمن قياسي وقفل صارم للأقسام</p>
+                  </div>
+                </button>
+              ) : null}
             </div>
 
             <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end">
@@ -1359,7 +1823,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       {/* 5. COMPOSE TEST MODAL */}
       {composeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
+          <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
             <div className="bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-5 text-white flex justify-between items-center">
               <div>
                 <span className="text-[10px] font-bold opacity-80">تجهيز الاختبار المركزي المعتمد</span>
@@ -1371,59 +1835,72 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             </div>
 
             <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {composeError ? (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700">
+                  {composeError}
+                </div>
+              ) : null}
+
               <div>
                 <label className="text-xs font-black text-gray-700 mb-1.5 block">عنوان الاختبار</label>
                 <input
                   type="text"
+                  aria-label="عنوان الاختبار المركب"
                   value={composeTitle}
                   onChange={(e) => setComposeTitle(e.target.value)}
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-black text-gray-700 mb-1.5 block">المسار والتخصص</label>
+                  <label className="text-xs font-black text-gray-700 mb-1.5 block">المسار التعليمي</label>
                   <select
-                    value={composeSubject}
-                    onChange={(e) => setComposeSubject(e.target.value)}
+                    aria-label="المسار التعليمي للاختبار"
+                    value={composePathId}
+                    disabled={taxonomyLoading}
+                    onChange={(e) => {
+                      setComposePathId(e.target.value);
+                      setComposeSubjectId('');
+                    }}
                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="القدرات العامة - القسم الكمي">القدرات العامة - القسم الكمي</option>
-                    <option value="القدرات العامة - القسم اللفظي">القدرات العامة - القسم اللفظي</option>
-                    <option value="التحصيلي - الرياضيات">التحصيلي - الرياضيات</option>
-                    <option value="التحصيلي - الفيزياء">التحصيلي - الفيزياء</option>
-                    <option value="التحصيلي - الكيمياء">التحصيلي - الكيمياء</option>
-                    <option value="التحصيلي - الأحياء">التحصيلي - الأحياء</option>
-                    <option value="نافس الوطني - الصف الثالث الثانوي">نافس الوطني - الصف الثالث الثانوي</option>
+                    <option value="">{taxonomyLoading ? 'جارٍ تحميل المسارات...' : 'اختر المسار'}</option>
+                    {taxonomyPaths.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="text-xs font-black text-gray-700 mb-1.5 block">المرحلة الدراسية المستهدفة</label>
+                  <label className="text-xs font-black text-gray-700 mb-1.5 block">المادة الدراسية</label>
                   <select
-                    value={composeGrade}
-                    onChange={(e) => setComposeGrade(e.target.value)}
+                    aria-label="المادة الدراسية للاختبار"
+                    value={composeSubjectId}
+                    disabled={!composePathId || taxonomyLoading}
+                    onChange={(e) => setComposeSubjectId(e.target.value)}
                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="الصف الثالث الثانوي">الصف الثالث الثانوي</option>
-                    <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
-                    <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
+                    <option value="">اختر المادة</option>
+                    {composeFilteredSubjects.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-black text-gray-700 mb-1.5 block">الفصل المستهدف</label>
                   <select
+                    aria-label="الفصل المستهدف للاختبار"
                     value={composeTargetClass}
                     onChange={(e) => setComposeTargetClass(e.target.value)}
                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="all">كل الفصول المسندة</option>
+                    <option value="all">بدون توجيه فوري لفصل محدد</option>
                     {classes.map((c) => (
-                      <option key={c.id} value={c.name}>{c.name}</option>
+                      <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
                 </div>
@@ -1431,22 +1908,24 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 <div>
                   <label className="text-xs font-black text-gray-700 mb-1.5 block">مستوى الصعوبة</label>
                   <select
+                    aria-label="مستوى صعوبة الاختبار"
                     value={composeDifficulty}
-                    onChange={(e) => setComposeDifficulty(e.target.value)}
+                    onChange={(e) => setComposeDifficulty(e.target.value as 'all' | 'easy' | 'medium' | 'hard')}
                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="متوسط">متوسط (متوازن 50%)</option>
-                    <option value="سهل">سهل (تأسيسي 30%)</option>
-                    <option value="صعب">صعب (متقدم 20%)</option>
+                    <option value="all">كل المستويات</option>
+                    <option value="medium">متوسط</option>
+                    <option value="easy">سهل</option>
+                    <option value="hard">صعب</option>
                   </select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-black text-gray-700 mb-1.5 block">عدد الأسئلة المعتمدة</label>
+                  <label className="text-xs font-black text-gray-700 mb-1.5 block">عدد الأسئلة المستهدفة</label>
                   <div className="flex gap-1.5">
-                    {[10, 15, 20, 25, 40].map((num) => (
+                    {[5, 10, 15, 20, 30].map((num) => (
                       <button
                         key={num}
                         type="button"
@@ -1465,7 +1944,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                   <label className="text-xs font-black text-gray-700 mb-1.5 block">المدة الزمنية (دقيقة)</label>
                   <input
                     type="number"
-                    min="10"
+                    min="1"
                     max="180"
                     value={composeDuration}
                     onChange={(e) => setComposeDuration(Number(e.target.value))}
@@ -1474,11 +1953,43 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 space-y-1">
-                <div className="flex items-center gap-1.5 font-black text-emerald-800">
-                  <CheckCircle2 size={15} /> جاهزية بنك الأسئلة المعتمد
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-2">
+                <div className="flex items-center justify-between font-black text-slate-800">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 size={15} className="text-emerald-600" />
+                    الأسئلة المعتمدة المتاحة ({availableComposeQuestions.length})
+                  </span>
+                  <span className="text-indigo-700">تم اختيار {selectedComposeQuestionIds.length} سؤال</span>
                 </div>
-                <p>متاح أكثر من <strong className="font-black text-emerald-700">1,200 سؤال معتمد</strong> في هذا التخصص مع خيارات مصنفة بالكامل واستراتيجيات حل جاهزة للتقييم الفوري.</p>
+                {composeQuestionsLoading ? (
+                  <p role="status" className="text-slate-500 font-bold">جارٍ تحميل الأسئلة المعتمدة من الخادم…</p>
+                ) : availableComposeQuestions.length === 0 ? (
+                  <p className="text-amber-800 font-bold">لا توجد أسئلة معتمدة متاحة لهذه المادة حاليًا.</p>
+                ) : (
+                  <div className="max-h-40 overflow-y-auto space-y-1.5">
+                    {availableComposeQuestions.map((q) => {
+                      const checked = selectedComposeQuestionIds.includes(q.id);
+                      return (
+                        <label key={q.id} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedComposeQuestionIds((prev) =>
+                                prev.includes(q.id) ? prev.filter((id) => id !== q.id) : [...prev, q.id],
+                              )
+                            }
+                            className="mt-0.5 rounded text-indigo-600"
+                          />
+                          <span className="min-w-0 flex-1 font-bold text-slate-800">
+                            <span className="text-indigo-700 font-mono ml-1">{q.questionCode}</span>
+                            {q.text || 'سؤال مصور'}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1487,46 +1998,13 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 إلغاء
               </button>
               <button
-                onClick={async () => {
-                  setSavingCompose(true);
-                  const isMock = composeKind === 'mock' || composeTitle.includes('محاكي');
-                  const newQuiz: AssessmentItem = {
-                    id: `quiz-sup-${Date.now()}`,
-                    code: `SUP_${Date.now().toString().slice(-4)}`,
-                    title: composeTitle,
-                    kind: composeKind,
-                    pathName: composeSubject.includes('التحصيلي') ? 'التحصيلي العلمي' : composeSubject.includes('نافس') ? 'نافس الوطني' : 'القدرات العامة',
-                    subjectName: composeSubject,
-                    gradeName: composeGrade,
-                    className: composeTargetClass === 'all' ? (classes.length ? classes[0].name : 'الصف الثالث الثانوي (أ)') : composeTargetClass,
-                    durationMinutes: composeDuration,
-                    totalQuestions: composeCount,
-                    workflowStatus: 'approved',
-                    isPublished: true,
-                    stats: {
-                      participantsCount: 0,
-                      totalTargetStudents: Math.max(students.length, 25),
-                      participationRate: 0,
-                      avgScore: 0,
-                      highestScore: 0,
-                      lowestScore: 0,
-                    },
-                    sampleQuestions: [
-                      { id: 'sq1', number: 1, skill: 'المفاهيم الأساسية', text: `سؤال تطبيقي معتمد في ${composeSubject}`, options: ['الخيار أ', 'الخيار ب (الصحيح)', 'الخيار ج', 'الخيار د'], correctIndex: 1, successRate: 75 },
-                    ],
-                  };
-
-                  setAssessments((prev) => [newQuiz, ...prev]);
-                  setComposeModalOpen(false);
-                  setSavingCompose(false);
-                  setFeedback(`✅ تم إنشاء واعتماد ونشر "${newQuiz.title}" بنجاح في المنصة! يمكنك الآن توجيهه للفصول.`);
-                  setTimeout(() => setFeedback(''), 4500);
-                }}
-                disabled={savingCompose}
+                type="button"
+                onClick={() => void handleComposeSave()}
+                disabled={savingCompose || selectedComposeQuestionIds.length === 0}
                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {savingCompose ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                <span>اعتماد ونشر الاختبار بالمدرسة</span>
+                <span>{roleMode === 'teacher' ? 'حفظ وإرسال للمراجعة' : 'اعتماد ونشر الاختبار بالمدرسة'}</span>
               </button>
             </div>
           </div>
@@ -1537,31 +2015,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         isOpen={aiModalOpen}
         onClose={() => setAiModalOpen(false)}
         schoolId={schoolId}
-        onCreated={(qs) => {
-          const newQuizItem: AssessmentItem = {
-            id: 'ai-quiz-' + Date.now(),
-            code: 'AI-' + Math.floor(1000 + Math.random() * 9000),
-            title: `اختبار الذكاء الاصطناعي - ${qs.length} أسئلة مستخرجة`,
-            pathName: 'القدرات والتحصيلي',
-            subjectName: 'قياس الذكي',
-            gradeName: 'الصف الثالث الثانوي',
-            className: 'جميع الفصول',
-            kind: 'mock',
-            workflowStatus: 'approved',
-            isPublished: true,
-            totalQuestions: qs.length,
-            durationMinutes: Math.max(15, qs.length * 2),
-            stats: {
-              participantsCount: 0,
-              totalTargetStudents: students.length || 35,
-              participationRate: 0,
-              avgScore: 0,
-            },
-          };
-          setAssessments((prev) => [newQuizItem, ...prev]);
-          setFeedback(`✅ تم توليد واعتماد ونشر "${newQuizItem.title}" بالذكاء الاصطناعي بنجاح!`);
-          setTimeout(() => setFeedback(''), 4500);
-        }}
+        onCreated={handleAiCreated}
       />
     </div>
   );
