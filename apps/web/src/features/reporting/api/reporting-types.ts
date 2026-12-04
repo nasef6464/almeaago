@@ -122,6 +122,7 @@ export interface PublishedGoalSupplyItem {
   skillName: string;
   reviewedFamilies: number;
   minimumReviewedFamilies: number | null;
+  content?: {status: 'hidden'} | {status: 'visible'; hasFoundation: boolean; hasTraining: boolean};
 }
 
 export interface PublishedGoalSupplyPage {

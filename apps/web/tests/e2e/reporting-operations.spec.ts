@@ -147,7 +147,7 @@ test('admin sees reviewed item families per published goal skill and can page or
   await page.route('**/api/v1/reports/school-measurement', route => json(route, {status:'disabled'}));
   const row = {goalId:'75000000-0000-0000-0000-000000000007',version:'v2',pathName:'القدرات',
     subjectName:'الهندسة الكمية',skillId:'75000000-0000-0000-0000-000000000005',skillName:'مساحة المثلث',
-    reviewedFamilies:1,minimumReviewedFamilies:2};
+    reviewedFamilies:1,minimumReviewedFamilies:2,content:{status:'visible',hasFoundation:false,hasTraining:false}};
   let failSecondPage = true;
   let legacyServer = false;
   await page.route('**/api/v1/reports/published-goal-supply?**', route => {
@@ -156,19 +156,23 @@ test('admin sees reviewed item families per published goal skill and can page or
     if (requestedPage === '1') return json(route, {items:[row],hasMore:true});
     expect(requestedPage).toBe('2');
     if (failSecondPage) return json(route, {message:'Unavailable'}, 503);
-    return json(route, {items:[{...row, skillName:'المثلثات الخاصة',reviewedFamilies:0,minimumReviewedFamilies:null}],hasMore:false});
+    return json(route, {items:[{...row, skillName:'المثلثات الخاصة',reviewedFamilies:0,minimumReviewedFamilies:null,content:{status:'hidden'}}],hasMore:false});
   });
   await page.goto('/admin-dashboard/reports', {waitUntil:'domcontentloaded'});
   const panel = page.getByRole('region', {name:'مخزون القياس للأهداف المنشورة'});
   await expect(panel.getByText('مساحة المثلث')).toBeVisible();
-  await expect(panel.getByRole('listitem')).toContainText('الحد الأدنى في السياسة');
+  await expect(panel.getByRole('listitem').filter({hasText:'مساحة المثلث'})).toContainText('الحد الأدنى في السياسة');
+  await expect(panel.getByRole('link', {name:'ينقصها تأسيس ظاهر'})).toHaveAttribute('href','/admin-dashboard/content?tab=foundation');
+  await expect(panel.getByRole('link', {name:'ينقصها تدريب ظاهر يتضمن المهارة'})).toHaveAttribute('href','/admin-dashboard/assessments');
   await panel.getByRole('button', {name:'التالي'}).click();
   await expect(panel.getByText('تعذر تحميل مخزون القياس.')).toBeVisible();
   await expect(panel.getByRole('button', {name:'السابق'})).toBeEnabled();
   failSecondPage = false;
   await panel.getByRole('button', {name:'إعادة المحاولة'}).click();
-  await expect(panel.getByRole('listitem')).toContainText('المثلثات الخاصة');
-  await expect(panel.getByRole('listitem')).toContainText('لا تشترط سياسة الإصدار العائلات المراجَعة');
+  await expect(panel.getByText('المثلثات الخاصة')).toBeVisible();
+  await expect(panel.getByText('لا تشترط سياسة الإصدار العائلات المراجَعة')).toBeVisible();
+  await expect(panel.getByText('المسار أو المادة مخفيان في ساحة التعلم.')).toBeVisible();
+  await expect(panel.getByRole('link', {name:'ينقصها تأسيس ظاهر'})).toHaveCount(0);
   await expect(panel.getByRole('button', {name:'التالي'})).toBeDisabled();
   await panel.getByRole('button', {name:'السابق'}).click();
   await expect(panel.getByText('مساحة المثلث')).toBeVisible();

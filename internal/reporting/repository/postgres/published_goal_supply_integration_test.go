@@ -31,7 +31,9 @@ func TestPublishedGoalSupplyPostgres(t *testing.T) {
 	defer db.Close()
 	for _, table := range []string{"users", "user_roles", "paths", "subjects", "skills", "readiness_goal_versions",
 		"readiness_goal_skills", "readiness_goal_question_families", "question_version_taxonomy",
-		"question_version_taxonomy_skills", "questions", "question_skill_links"} {
+		"question_version_taxonomy_skills", "questions", "question_skill_links", "levels",
+		"foundation_topics", "topic_skill_links", "topic_lessons", "lessons", "topic_library_items", "library_items",
+		"assessments", "assessment_versions", "assessment_learning_placements", "assessment_version_questions"} {
 		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" AS SELECT * FROM public."+table+" WITH NO DATA"); err != nil {
 			t.Fatal(err)
 		}
@@ -41,8 +43,8 @@ func TestPublishedGoalSupplyPostgres(t *testing.T) {
 		  AS $$ SELECT ('75000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid $$;
 		INSERT INTO users(id,status) VALUES (pg_temp.supply_id(1),'active'),(pg_temp.supply_id(2),'active');
 		INSERT INTO user_roles(user_id,role) VALUES (pg_temp.supply_id(1),'admin'),(pg_temp.supply_id(2),'student');
-		INSERT INTO paths(id,name) VALUES (pg_temp.supply_id(3),'Quantitative');
-		INSERT INTO subjects(id,name) VALUES (pg_temp.supply_id(4),'Geometry');
+		INSERT INTO paths(id,name,status,presentation) VALUES (pg_temp.supply_id(3),'Quantitative','active','{}');
+		INSERT INTO subjects(id,name,path_id,status,presentation) VALUES (pg_temp.supply_id(4),'Geometry',pg_temp.supply_id(3),'active','{}');
 		INSERT INTO skills(id,name) VALUES (pg_temp.supply_id(5),'Triangle area'),(pg_temp.supply_id(6),'Special triangles');
 		INSERT INTO readiness_goal_versions(goal_id,version,path_id,minimum_evidence,require_reviewed_families,published_at)
 		SELECT pg_temp.supply_id(7),version,pg_temp.supply_id(3),2,version<>'v2',published_at
@@ -64,7 +66,28 @@ func TestPublishedGoalSupplyPostgres(t *testing.T) {
 		VALUES (pg_temp.supply_id(10),1,pg_temp.supply_id(3),pg_temp.supply_id(4));
 		INSERT INTO question_version_taxonomy_skills(question_id,question_version,skill_id)
 		VALUES (pg_temp.supply_id(10),1,pg_temp.supply_id(5)),(pg_temp.supply_id(10),1,pg_temp.supply_id(8));
-		-- Recreate the production view over the isolated fixture tables.
+		INSERT INTO foundation_topics(id,path_id,subject_id,parent_topic_id,status,is_visible)
+		SELECT pg_temp.supply_id(n),pg_temp.supply_id(3),pg_temp.supply_id(4),NULLIF(pg_temp.supply_id(parent),pg_temp.supply_id(0)),'active',visible
+		FROM (VALUES (30,0,true),(31,0,false),(32,31,true),(33,0,true)) fixture(n,parent,visible);
+		INSERT INTO topic_skill_links(topic_id,skill_id)
+		VALUES (pg_temp.supply_id(30),pg_temp.supply_id(5)),(pg_temp.supply_id(32),pg_temp.supply_id(6)),
+		       (pg_temp.supply_id(33),pg_temp.supply_id(6));
+		INSERT INTO lessons(id,path_id,subject_id,workflow_status,is_visible)
+		SELECT pg_temp.supply_id(n),pg_temp.supply_id(3),pg_temp.supply_id(4),status,true
+		FROM (VALUES (40,'approved'),(41,'draft')) fixture(n,status);
+		INSERT INTO topic_lessons(topic_id,lesson_id)
+		SELECT pg_temp.supply_id(topic),pg_temp.supply_id(lesson) FROM (VALUES (30,40),(32,40),(33,41)) fixture(topic,lesson);
+		INSERT INTO assessments(id,owner_type,workflow_status,is_published,is_visible,published_version)
+		VALUES (pg_temp.supply_id(50),'platform','approved',true,true,2);
+		INSERT INTO assessment_versions(assessment_id,version,path_id,subject_id,assessment_kind,normal_mode,access_type,version_status,published_at)
+		SELECT pg_temp.supply_id(50),v,pg_temp.supply_id(3),pg_temp.supply_id(4),'normal','practice','private',
+		       CASE v WHEN 1 THEN 'superseded' WHEN 2 THEN 'published' ELSE 'draft' END,'2026-11-01'
+		FROM generate_series(1,3) v;
+		INSERT INTO assessment_learning_placements(assessment_id,assessment_version,slot,path_id,subject_id,is_visible,access_type)
+		SELECT pg_temp.supply_id(50),v,'training',pg_temp.supply_id(3),pg_temp.supply_id(4),true,'free'
+		FROM (VALUES (1),(3)) versions(v);
+		INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version)
+		VALUES (pg_temp.supply_id(50),1,pg_temp.supply_id(10),1),(pg_temp.supply_id(50),3,pg_temp.supply_id(10),2);
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +111,28 @@ func TestPublishedGoalSupplyPostgres(t *testing.T) {
 	if err != nil || len(page) != 1 || page[0].SkillName != "Special triangles" || page[0].ReviewedFamilies != 0 {
 		t.Fatalf("zero-supply skill or pagination lost: %+v, %v", page, err)
 	}
+	if !supplyFlags(page[0].Content, false, false) {
+		t.Fatalf("hidden-parent, draft lesson and draft assessment must not fill the gap: %+v", page[0].Content)
+	}
+	page, err = repo.PublishedGoalSupply(ctx, admin, asOf, 0, 4)
+	if err != nil || len(page) != 4 || !supplyFlags(page[2].Content, true, true) {
+		t.Fatalf("visible topic and previously published practice with a placement override should count: %+v, %v", page, err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE assessment_learning_placements SET access_type='inherit' WHERE assessment_version=1"); err != nil {
+		t.Fatal(err)
+	}
+	page, err = repo.PublishedGoalSupply(ctx, admin, asOf, 2, 1)
+	if err != nil || len(page) != 1 || !supplyFlags(page[0].Content, true, false) {
+		t.Fatalf("an inherited private practice must not fill the visible training gap: %+v, %v", page, err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE paths SET presentation=jsonb_build_object('isVisible',false)"); err != nil {
+		t.Fatal(err)
+	}
+	page, err = repo.PublishedGoalSupply(ctx, admin, asOf, 0, 1)
+	if err != nil || len(page) != 1 || page[0].Content.Status != "hidden" ||
+		page[0].Content.HasFoundation != nil || page[0].Content.HasTraining != nil {
+		t.Fatalf("hidden scope should suppress both flags: %+v, %v", page, err)
+	}
 	if _, err := repo.PublishedGoalSupply(ctx, "75000000-0000-0000-0000-000000000002", asOf, 0, 1); !errors.Is(err, reporting.ErrForbidden) {
 		t.Fatalf("student should be denied: %v", err)
 	}
@@ -97,4 +142,9 @@ func TestPublishedGoalSupplyPostgres(t *testing.T) {
 	if _, err := repo.PublishedGoalSupply(ctx, admin, asOf, 0, 1); !errors.Is(err, reporting.ErrForbidden) {
 		t.Fatalf("revoked admin should be denied: %v", err)
 	}
+}
+
+func supplyFlags(content reporting.PublishedGoalContentSupply, foundation, training bool) bool {
+	return content.Status == "visible" && content.HasFoundation != nil && *content.HasFoundation == foundation &&
+		content.HasTraining != nil && *content.HasTraining == training
 }

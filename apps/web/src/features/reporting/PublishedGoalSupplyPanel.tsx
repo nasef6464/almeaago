@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {Link} from 'react-router-dom';
 import {reportingClient} from './api/reporting-client';
 import type {PublishedGoalSupplyPage} from './api/reporting-types';
 
@@ -30,6 +31,7 @@ export function PublishedGoalSupplyPanel({reload}: {reload: number}) {
       <header>
         <h2 id="published-goal-supply-heading" className="text-lg font-black text-slate-900">مخزون القياس للأهداف المنشورة</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">عدد عائلات الأسئلة المراجَعة لكل مهارة حسب إصدار الهدف. قد تظهر العائلة في أكثر من مهارة، لذلك لا تُجمع الأعداد لتقدير مخزون الاختبار.</p>
+        <p className="mt-1 text-sm leading-6 text-slate-600">يفحص المحتوى الظاهر في ساحة التعلم وموضوعات التأسيس. بعضه قد يحتاج اشتراكًا.</p>
       </header>
       {result === undefined ? (
         <p role="status" className="text-sm text-slate-600">جارٍ تحميل مخزون القياس…</p>
@@ -49,6 +51,18 @@ export function PublishedGoalSupplyPanel({reload}: {reload: number}) {
                     <p className="mt-1 text-sm text-slate-600">
                       {item.pathName} / {item.subjectName} · الإصدار <bdi>{item.version}</bdi> · الهدف <bdi>{item.goalId.slice(-8)}</bdi>
                     </p>
+                    {item.content?.status === 'hidden' ? (
+                      <p className="mt-1 text-sm text-slate-600">المسار أو المادة مخفيان في ساحة التعلم.</p>
+                    ) : item.content?.status === 'visible' && (
+                      <ul aria-label="محتوى المهارة" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                        <li>{item.content.hasFoundation ? 'تأسيس ظاهر' : (
+                          <Link className="font-semibold text-amber-900 underline" to="/admin-dashboard/content?tab=foundation">ينقصها تأسيس ظاهر</Link>
+                        )}</li>
+                        <li>{item.content.hasTraining ? 'تدريب ظاهر يتضمن المهارة' : (
+                          <Link className="font-semibold text-amber-900 underline" to="/admin-dashboard/assessments">ينقصها تدريب ظاهر يتضمن المهارة</Link>
+                        )}</li>
+                      </ul>
+                    )}
                   </div>
                   <div className="text-sm text-slate-700 sm:text-end">
                     <p><strong className="text-indigo-900">{number.format(item.reviewedFamilies)}</strong> عائلات مراجَعة</p>

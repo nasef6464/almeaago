@@ -1966,7 +1966,9 @@ paths:
         versions. Counts distinct reviewed families with an exact question version and canonical
         skill classification. Counts describe structural supply. Families may recur across skills.
         A null minimum means the policy does not require reviewed-family evidence.
-        No question contents, learner records, or delivery eligibility are included.
+        The content snapshot checks visible foundation assets directly linked to the skill and visible
+        platform practice placements containing at least one question version tagged with the skill.
+        It does not evaluate an individual subscription. No learner records or question contents are included.
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
       responses:
@@ -1984,7 +1986,7 @@ paths:
                     maxItems: 25
                     items:
                       type: object
-                      required: [goalId, version, pathName, subjectName, skillId, skillName, reviewedFamilies, minimumReviewedFamilies]
+                      required: [goalId, version, pathName, subjectName, skillId, skillName, reviewedFamilies, minimumReviewedFamilies, content]
                       properties:
                         goalId: { type: string, format: uuid }
                         version: { type: string }
@@ -1994,6 +1996,18 @@ paths:
                         skillName: { type: string }
                         reviewedFamilies: { type: integer, minimum: 0 }
                         minimumReviewedFamilies: { type: [integer, "null"], minimum: 1 }
+                        content:
+                          oneOf:
+                            - type: object
+                              required: [status]
+                              properties:
+                                status: { const: hidden }
+                            - type: object
+                              required: [status, hasFoundation, hasTraining]
+                              properties:
+                                status: { const: visible }
+                                hasFoundation: { type: boolean }
+                                hasTraining: { type: boolean }
         "400": { description: Invalid page or unsupported parameter }
         "401": { description: Authentication required }
         "403": { description: Active platform administrator required }
