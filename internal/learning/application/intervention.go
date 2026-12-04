@@ -22,6 +22,7 @@ type InterventionRepository interface {
 	PatchSchoolIntervention(context.Context, string, string, learning.InterventionPatch) (learning.SchoolIntervention, error)
 	MeasureSchoolIntervention(context.Context, string, string, time.Time, learning.InterventionEvidence) (learning.SchoolIntervention, error)
 	MeasureApprovedSchoolIntervention(context.Context, identity.User, string, time.Time) (learning.SchoolIntervention, error)
+	CloseApprovedSchoolIntervention(context.Context, identity.User, string, time.Time) (learning.SchoolIntervention, error)
 	ListStudentInterventions(context.Context, string, learning.InterventionStatus, int, int) (learning.InterventionPage, error)
 }
 
@@ -243,7 +244,30 @@ func (s *InterventionService) Patch(ctx context.Context, actor identity.User, id
 	if current.Status == learning.InterventionDraft {
 		return learning.SchoolIntervention{}, ErrConflict
 	}
+	if current.ActivatedAt != nil && (current.Status != learning.InterventionActive || patch.Status == learning.InterventionCompleted) {
+		return learning.SchoolIntervention{}, ErrConflict
+	}
 	return s.repo.PatchSchoolIntervention(ctx, actor.ID, id, patch)
+}
+
+func (s *InterventionService) CloseApproved(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
+	if !learningScopeUUID.MatchString(id) || expected.IsZero() {
+		return learning.SchoolIntervention{}, ErrInvalidInput
+	}
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
+		return learning.SchoolIntervention{}, ErrForbidden
+	}
+	current, err := s.repo.GetSchoolIntervention(ctx, id)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if err := s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if !current.UpdatedAt.Equal(expected) || !learning.CanCloseSchoolIntervention(current) {
+		return learning.SchoolIntervention{}, ErrConflict
+	}
+	return s.repo.CloseApprovedSchoolIntervention(ctx, actor, id, expected)
 }
 
 func (s *InterventionService) Measure(ctx context.Context, actor identity.User, id string, expectedUpdatedAt time.Time) (learning.InterventionOutcome, error) {
@@ -262,6 +286,9 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 		return learning.InterventionOutcome{}, ErrConflict
 	}
 	if current.ActivatedAt != nil {
+		if current.Status != learning.InterventionActive {
+			return learning.InterventionOutcome{}, ErrConflict
+		}
 		if s.org == nil {
 			return learning.InterventionOutcome{}, ErrForbidden
 		}

@@ -52,6 +52,12 @@ func (r *interventionRepoStub) MeasureApprovedSchoolIntervention(context.Context
 	return x, nil
 }
 
+func (r *interventionRepoStub) CloseApprovedSchoolIntervention(context.Context, identity.User, string, time.Time) (learning.SchoolIntervention, error) {
+	closed := r.current
+	closed.Status = learning.InterventionCompleted
+	return closed, nil
+}
+
 func (r *interventionRepoStub) SaveSchoolInterventionDraft(context.Context, string, learning.InterventionCreate) (learning.SchoolIntervention, error) {
 	return learning.SchoolIntervention{Status: learning.InterventionDraft}, nil
 }
@@ -142,6 +148,44 @@ func TestApprovedSchoolInterventionRequiresEvidenceOnBothSides(t *testing.T) {
 	if err != nil || result.Confidence != "measured" || result.Delta == nil || *result.Delta != 50 ||
 		result.ThresholdMet == nil || !*result.ThresholdMet {
 		t.Fatalf("sufficient school assessment evidence: %+v, %v", result, err)
+	}
+}
+
+func TestApprovedSchoolInterventionCannotCloseThroughGenericPatch(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &interventionRepoStub{current: learning.SchoolIntervention{
+		ID: "approved", Status: learning.InterventionActive, ActivatedAt: &now, UpdatedAt: now, MinimumEvidence: 3,
+	}}
+	svc := NewInterventionService(repo, interventionOrgStub{manage: true}, nil, nil)
+	_, err := svc.Patch(context.Background(), interventionActor(identity.RoleSupervisor), "approved", learning.InterventionPatch{
+		ExpectedUpdatedAt: now, Status: learning.InterventionCompleted, MinimumEvidence: 1,
+	})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("generic patch bypassed approval: %v", err)
+	}
+}
+
+func TestApprovedInterventionCloseUsesSavedMeasurementAndRevision(t *testing.T) {
+	now := time.Now().UTC()
+	const id = "00000000-0000-4000-8000-000000000001"
+	beforeAccuracy, afterAccuracy := 75.0, 50.0
+	repo := &interventionRepoStub{current: learning.SchoolIntervention{
+		ID: id, Status: learning.InterventionActive, ActivatedAt: &now, UpdatedAt: now, MinimumEvidence: 4,
+		Baseline: learning.InterventionEvidence{EvidenceCount: 3, Accuracy: &beforeAccuracy},
+		Outcome:  &learning.InterventionEvidence{EvidenceCount: 4, Accuracy: &afterAccuracy, MeasuredAt: &now},
+	}}
+	svc := NewInterventionService(repo, interventionOrgStub{manage: true}, nil, nil)
+	actor := interventionActor(identity.RoleSupervisor)
+	if _, err := svc.CloseApproved(context.Background(), actor, id, now); !errors.Is(err, ErrConflict) {
+		t.Fatalf("insufficient baseline was accepted: %v", err)
+	}
+	repo.current.Baseline.EvidenceCount = 4
+	if _, err := svc.CloseApproved(context.Background(), actor, id, now.Add(-time.Second)); !errors.Is(err, ErrConflict) {
+		t.Fatalf("outdated revision was accepted: %v", err)
+	}
+	closed, err := svc.CloseApproved(context.Background(), actor, id, now)
+	if err != nil || closed.Status != learning.InterventionCompleted || closed.Outcome == nil {
+		t.Fatalf("authorized descriptive comparison was not closed: %+v, %v", closed, err)
 	}
 }
 

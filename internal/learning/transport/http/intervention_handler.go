@@ -30,6 +30,7 @@ func NewInterventions(service *learningapp.InterventionService, auth Authenticat
 	r.Post("/staff/{id}/activate", h.activateDraft)
 	r.Patch("/staff/{id}", h.patch)
 	r.Post("/staff/{id}/measure", h.measure)
+	r.Post("/staff/{id}/close", h.closeApproved)
 	r.Get("/mine", h.mine)
 	return r
 }
@@ -161,6 +162,26 @@ func (h *InterventionHandler) measure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"outcome": out})
+}
+
+func (h *InterventionHandler) closeApproved(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	actor, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		ExpectedUpdatedAt time.Time `json:"expectedUpdatedAt"`
+	}
+	if !decodeLearningWriteJSON(w, r, &input, 64<<10) {
+		return
+	}
+	out, err := h.service.CloseApproved(r.Context(), actor.User, chi.URLParam(r, "id"), input.ExpectedUpdatedAt)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"intervention": out})
 }
 
 func (h *InterventionHandler) mine(w http.ResponseWriter, r *http.Request) {

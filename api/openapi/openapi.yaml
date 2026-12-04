@@ -1145,6 +1145,31 @@ paths:
         "403": { description: Manage scope or CSRF denied }
         "409": { description: Concurrent update conflict }
 
+  /api/v1/interventions/staff/{id}/close:
+    post:
+      operationId: learningSchoolInterventionCloseReviewedSupport
+      description: Closes active approved support after explicit staff review of the saved school comparison. The linked study plan stays assigned.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedUpdatedAt]
+              properties:
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        "200": { description: Closed intervention and its saved school comparison }
+        "400": { description: Invalid revision or intervention ID }
+        "401": { description: Authentication required }
+        "403": { description: Manage scope or CSRF denied }
+        "404": { description: Intervention not found }
+        "409": { description: Insufficient evidence, changed revision or inactive support }
+
   /api/v1/interventions/mine:
     get:
       operationId: learningStudentInterventionList

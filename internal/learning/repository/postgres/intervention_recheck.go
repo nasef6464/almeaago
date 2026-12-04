@@ -22,14 +22,9 @@ const interventionRosterQuery = `
 	  AND c.status='active' AND cm.user_id=school_interventions.student_id
 `
 
-func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return learning.SchoolIntervention{}, err
-	}
-	defer tx.Rollback(ctx)
+func lockActiveSchoolIntervention(ctx context.Context, tx pgx.Tx, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
 	var actorActive bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=$1 AND status='active' FOR SHARE)`, actor.ID).Scan(&actorActive)
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=$1 AND status='active' FOR SHARE)`, actor.ID).Scan(&actorActive)
 	if err != nil {
 		return learning.SchoolIntervention{}, err
 	}
@@ -41,7 +36,7 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 		SELECT `+interventionColumns+`
 		FROM school_interventions
 		WHERE id=$1 AND updated_at=$2 AND activated_at IS NOT NULL
-		  AND status IN ('active','completed')
+		  AND status='active'
 		  AND EXISTS (`+interventionRosterQuery+` FOR SHARE OF school,c,sm,cm)
 		FOR UPDATE`, id, expected))
 	if errors.Is(err, learning.ErrNotFound) {
@@ -64,7 +59,50 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 	if !allowed {
 		return learning.SchoolIntervention{}, learningapp.ErrForbidden
 	}
+	return current, nil
+}
 
+func (r *Repository) CloseApprovedSchoolIntervention(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	defer tx.Rollback(ctx)
+	current, err := lockActiveSchoolIntervention(ctx, tx, actor, id, expected)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if !learning.CanCloseSchoolIntervention(current) {
+		return learning.SchoolIntervention{}, learning.ErrConflict
+	}
+	closed, err := scanIntervention(tx.QueryRow(ctx, `
+		UPDATE school_interventions SET status='completed',updated_at=clock_timestamp()
+		WHERE id=$1 RETURNING `+interventionColumns, id))
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if err := r.writeAuditTx(ctx, tx, operations.AuditEvent{
+		ActorUserID: actor.ID, Action: "learning.intervention.review_close", ResourceType: "school_intervention", ResourceID: id,
+		Metadata: map[string]any{"outcomeMeasuredAt": current.Outcome.MeasuredAt},
+	}); err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	return closed, nil
+}
+
+func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	defer tx.Rollback(ctx)
+	current, err := lockActiveSchoolIntervention(ctx, tx, actor, id, expected)
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
 	before, after, err := readSchoolInterventionEvidence(ctx, tx, current)
 	if err != nil {
 		return learning.SchoolIntervention{}, err

@@ -353,12 +353,14 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   const comparison = { confidence: 'measured', delta: 50 };
   const checked = {
     ...approved,
+    updatedAt: '2026-12-04T09:00:00Z',
     baseline: { evidenceCount: 4, correct: 1, accuracy: 25 },
     outcome: { evidenceCount: 4, correct: 3, accuracy: 75 },
     schoolComparison: comparison,
   };
   let checkedOnce = false;
   let denyList = false;
+  let closed = false;
   await page.route('**/api/v1/interventions/staff**', route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/drafts')) {
@@ -379,9 +381,20 @@ test('saved support draft is reopened and assigned only by explicit approval', a
       checkedOnce = true;
       return json(route, { outcome: { intervention: checked, ...comparison } });
     }
+    if (url.pathname.endsWith('/close')) {
+      expect(route.request().method()).toBe('POST');
+      expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');
+      expect(route.request().postDataJSON()).toEqual({expectedUpdatedAt: checked.updatedAt});
+      closed = true;
+      return json(route, {intervention: {...checked, status: 'completed'}});
+    }
     if (denyList) return json(route, {message: 'لا تملك صلاحية العرض'}, 403);
+    const filter = url.searchParams.get('status');
+    const items = filter === 'draft' ? (draft ? [draft] : [])
+      : closed ? (filter === 'completed' ? [{...checked, status: 'completed'}] : [])
+      : activationCount ? [checkedOnce ? checked : approved] : [];
     return json(route, {
-      items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [checkedOnce ? checked : approved] : []),
+      items,
       page: 1, limit: 50, hasMore: false,
     });
   });
@@ -406,6 +419,7 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   await expect(page.getByText('اعتمدت خطة العلاج وأُسندت إلى الطالب.')).toBeVisible();
   await expect(page.getByText('خطة علاج مرتبطة')).toBeVisible();
   await expect(page.getByText('لا توجد مقارنة محفوظة لنتائج اختبار المدرسة.')).toBeVisible();
+  await expect(draftCard.getByRole('button', {name: 'مراجعة إغلاق المتابعة'})).toHaveCount(0);
   expect(activationCount).toBe(1);
   await draftCard.getByRole('button', {name: 'مقارنة نتائج المدرسة'}).click();
   await expect(draftCard.getByText('قبل الإسناد 25.0%')).toBeVisible();
@@ -416,6 +430,21 @@ test('saved support draft is reopened and assigned only by explicit approval', a
     await page.setViewportSize({ width, height });
     await draftCard.screenshot({ path: testInfo.outputPath(`intervention-school-recheck-${width}.png`) });
   }
+  await draftCard.getByRole('button', {name: 'مراجعة إغلاق المتابعة'}).click();
+  const confirmation = draftCard.getByRole('region', {name: 'تأكيد إغلاق المتابعة'});
+  await confirmation.getByRole('button', {name: 'رجوع'}).click();
+  expect(closed).toBe(false);
+  await draftCard.getByRole('button', {name: 'مراجعة إغلاق المتابعة'}).click();
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({width, height});
+    await confirmation.screenshot({path: testInfo.outputPath(`intervention-school-close-${width}.png`)});
+  }
+  await confirmation.getByRole('button', {name: 'اعتماد إغلاق المتابعة'}).click();
+  await expect(draftCard.getByText('أُغلقت المتابعة')).toBeVisible();
+  await expect(draftCard.getByRole('button', {name: 'مقارنة نتائج المدرسة'})).toHaveCount(0);
+  await page.reload();
+  await page.getByLabel('حالة التدخل').selectOption('completed');
+  await expect(draftCard.getByText('فرق الدقة 50.0 نقطة مئوية')).toBeVisible();
   denyList = true;
   await page.getByRole('button', { name: 'تحديث', exact: true }).click();
   await expect(page.getByText('تعذر عرض التدخلات في هذا النطاق.')).toBeVisible();

@@ -248,6 +248,10 @@ func (r *Repository) PatchSchoolIntervention(ctx context.Context, actor, id stri
 		UPDATE school_interventions
 		SET status=$3,follow_up_at=$4,remediation_threshold=$5,minimum_evidence=$6,updated_at=now()
 		WHERE id=$1::uuid AND updated_at=$2 AND study_plan_id IS NOT NULL
+		  AND (activated_at IS NULL OR (
+		       status='active' AND $3 IN ('active','cancelled')
+		       AND remediation_threshold IS NOT DISTINCT FROM $5 AND minimum_evidence=$6
+		  ))
 	`, id, patch.ExpectedUpdatedAt, string(patch.Status), patch.FollowUpAt, patch.RemediationThreshold, patch.MinimumEvidence)
 	if err != nil {
 		return learning.SchoolIntervention{}, err
@@ -283,7 +287,7 @@ func (r *Repository) MeasureSchoolIntervention(ctx context.Context, actor, id st
 		UPDATE school_interventions
 		SET outcome_evidence_count=$3,outcome_correct=$4,outcome_accuracy=$5,
 		    outcome_measured_at=$6,updated_at=now()
-		WHERE id=$1::uuid AND updated_at=$2 AND study_plan_id IS NOT NULL
+		WHERE id=$1::uuid AND updated_at=$2 AND study_plan_id IS NOT NULL AND activated_at IS NULL
 	`, id, expected, snapshot.EvidenceCount, snapshot.Correct, snapshot.Accuracy, snapshot.MeasuredAt)
 	if err != nil {
 		return learning.SchoolIntervention{}, err

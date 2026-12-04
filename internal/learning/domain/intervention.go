@@ -118,3 +118,9 @@ func CompareIntervention(intervention SchoolIntervention) InterventionComparison
 	}
 	return comparison
 }
+
+func CanCloseSchoolIntervention(intervention SchoolIntervention) bool {
+	return intervention.Status == InterventionActive && intervention.ActivatedAt != nil &&
+		intervention.Outcome != nil && intervention.Outcome.MeasuredAt != nil &&
+		CompareIntervention(intervention).Confidence == "measured"
+}

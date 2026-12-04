@@ -644,6 +644,13 @@ export const interventionClient={
       body:JSON.stringify({expectedUpdatedAt:row.updatedAt}),
     });
   },
+  closeApproved(row: SchoolIntervention, csrfToken: string) {
+    return request<{intervention: SchoolIntervention}>(`/api/v1/interventions/staff/${encodeURIComponent(row.id)}/close`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken},
+      body: JSON.stringify({expectedUpdatedAt: row.updatedAt}),
+    });
+  },
   mine(status:InterventionStatus='active',page=1,limit=20,signal?:AbortSignal){
     const p=new URLSearchParams({status,page:String(page),limit:String(limit)});
     return request<InterventionPage>(`/api/v1/interventions/mine?${p.toString()}`,{signal});

@@ -52,6 +52,7 @@ export function SchoolInterventionsPage(){
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<{key: string; settings: InterventionPreview}>();
   const [draftAction, setDraftAction] = useState<{row: SchoolIntervention; mode: 'edit' | 'discard'}>();
+  const [closeReview, setCloseReview] = useState<{id: string; updatedAt: string}>();
   const previewKey = JSON.stringify([user?.id, schoolId, classId, studentId, pathId, subjectId, skillId, followUp, threshold, minimumEvidence]);
   const currentPreview = preview?.key === previewKey ? preview.settings : undefined;
   const[error,setError]=useState('');
@@ -125,6 +126,7 @@ export function SchoolInterventionsPage(){
 
   useEffect(() => {
     setDraftAction(undefined);
+    setCloseReview(undefined);
     setOutcomes({});
   }, [listScope]);
 
@@ -243,6 +245,23 @@ export function SchoolInterventionsPage(){
     finally{setSaving(false)}
   }
 
+  async function closeApproved(row: SchoolIntervention) {
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await interventionClient.closeApproved(row, await getCsrfToken());
+      setCloseReview(undefined);
+      setStatus('completed');
+      setNotice('اعتمد إغلاق المتابعة المدرسية.');
+      setReload(value => value + 1);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'تعذر اعتماد إغلاق المتابعة');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if(authLoading||busy&&contexts.length===0)return <main className="p-10 text-center font-black">جاري تحميل التدخلات...</main>;
   if(!user||(!user.roles.includes('school_admin')&&!user.roles.includes('supervisor')&&!user.roles.includes('admin')))return <main className="p-10 text-center font-black text-rose-700">لا تملك صلاحية تدخلات المدرسة.</main>;
 
@@ -313,8 +332,10 @@ export function SchoolInterventionsPage(){
           const schoolBaseline = outcome?.intervention.baseline ?? row.baseline;
           const schoolComparison = outcome?.intervention.schoolComparison ?? row.schoolComparison;
           const manageDraftRow = row.status === 'draft' && canManage && row.schoolId === schoolId && row.classId === classId;
-          const canRecheck = row.activatedAt && canManage && (row.status === 'active' || row.status === 'completed') &&
+          const canRecheck = row.activatedAt && canManage && row.status === 'active' &&
             row.schoolId === schoolId && row.classId === classId;
+          const canReviewClose = canRecheck && schoolComparison?.confidence === 'measured';
+          const confirmingClose = canReviewClose && closeReview?.id === row.id && closeReview.updatedAt === row.updatedAt;
           const draftMode = manageDraftRow && draftAction?.row.id === row.id ? draftAction.mode : undefined;
           return <article key={row.id} className="p-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -322,7 +343,7 @@ export function SchoolInterventionsPage(){
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="break-words font-black">{skillNames.get(row.skillId) ?? 'مهارة غير متاحة في التصنيف'}</h3>
                   <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-black text-indigo-700">
-                    {interventionStatusLabels[row.status] ?? 'حالة غير معروفة'}
+                    {row.activatedAt && row.status === 'completed' ? 'أُغلقت المتابعة' : interventionStatusLabels[row.status] ?? 'حالة غير معروفة'}
                   </span>
                 </div>
                 {(row.status === 'draft' || row.activatedAt) && (
@@ -366,13 +387,27 @@ export function SchoolInterventionsPage(){
                 {canRecheck && <button type="button" disabled={saving} onClick={() => void measure(row)} className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-sm font-black">
                   <Target size={15} aria-hidden="true"/>مقارنة نتائج المدرسة
                 </button>}
-                {row.status === 'active' && canManage && (
+                {canReviewClose && !confirmingClose && <button type="button" disabled={saving}
+                  onClick={() => setCloseReview({id: row.id, updatedAt: row.updatedAt})}
+                  className="rounded-xl border px-3 py-2 text-sm font-black">مراجعة إغلاق المتابعة</button>}
+                {row.status === 'active' && canManage && !row.activatedAt && (
                   <button type="button" disabled={saving} onClick={() => void complete(row)} className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">
                     <CheckCircle2 size={15} aria-hidden="true"/>إكمال
                   </button>
                 )}
               </div>
             </div>
+            {confirmingClose && (
+              <section aria-label="تأكيد إغلاق المتابعة" className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                <p className="text-sm">تعتمد المدرسة إغلاق هذه المتابعة على المقارنة المحفوظة. تظل خطة المذاكرة مسندة للطالب.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={saving} onClick={() => void closeApproved(row)}
+                    className="rounded-lg bg-emerald-800 px-3 py-2 text-sm font-bold text-white">اعتماد إغلاق المتابعة</button>
+                  <button type="button" disabled={saving} onClick={() => setCloseReview(undefined)}
+                    className="rounded-lg border px-3 py-2 text-sm font-bold">رجوع</button>
+                </div>
+              </section>
+            )}
             {draftMode === 'edit' && (
               <form aria-label="إعدادات المسودة" className="mt-3 space-y-3 rounded-xl border p-3" onSubmit={event => void manageDraft(event)}>
                 <div className="grid gap-3 sm:grid-cols-3">

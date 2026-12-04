@@ -1,6 +1,13 @@
 package postgres
 
-import "testing"
+import (
+	"errors"
+	"testing"
+	"time"
+
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	learning "github.com/nasef6464/almeaago/internal/learning/domain"
+)
 
 func TestParentSchoolSupportPostgres(t *testing.T) {
 	f := newEvidenceFixture(t)
@@ -59,6 +66,36 @@ func TestParentSchoolSupportPostgres(t *testing.T) {
 	}
 	expect("")
 	exec("UPDATE parent_student_relationships SET status='active' WHERE status='pending'")
+	expect("completed")
+	exec(`
+		INSERT INTO user_roles(user_id,role) VALUES ('10000000-0000-0000-0000-000000000001','admin');
+		UPDATE school_interventions SET updated_at=now(),minimum_evidence=4
+		    WHERE status='active' AND activated_at IS NOT NULL;
+	`)
+	var id string
+	var revision time.Time
+	if err := f.db.QueryRow(f.ctx, "SELECT id::text,updated_at FROM school_interventions WHERE status='active' AND activated_at IS NOT NULL").
+		Scan(&id, &revision); err != nil {
+		t.Fatal(err)
+	}
+	manager := identity.User{ID: parent, Roles: []identity.Role{identity.RoleAdmin}}
+	if _, err := f.repo.CloseApprovedSchoolIntervention(f.ctx, manager, id, revision); !errors.Is(err, learning.ErrConflict) {
+		t.Fatalf("empty comparison closed: %v", err)
+	}
+	exec(`
+		UPDATE school_interventions SET study_plan_id='10000000-0000-0000-0000-000000000010',
+			baseline_evidence_count=4,baseline_correct=3,baseline_accuracy=75,
+			outcome_evidence_count=4,outcome_correct=2,outcome_accuracy=50,outcome_measured_at=now()
+		WHERE status='active' AND activated_at IS NOT NULL
+	`)
+	closed, err := f.repo.CloseApprovedSchoolIntervention(f.ctx, manager, id, revision)
+	if err != nil || closed.Status != learning.InterventionCompleted || closed.StudyPlanID == "" ||
+		closed.SchoolComparison == nil || closed.SchoolComparison.Delta == nil || *closed.SchoolComparison.Delta != -25 {
+		t.Fatalf("closed = %+v, error = %v", closed, err)
+	}
+	if _, err := f.repo.MeasureApprovedSchoolIntervention(f.ctx, manager, id, closed.UpdatedAt); !errors.Is(err, learning.ErrConflict) {
+		t.Fatalf("closed comparison was editable: %v", err)
+	}
 	expect("completed")
 	exec("UPDATE parent_student_relationships SET status='revoked' WHERE school_id='10000000-0000-0000-0000-000000000003'")
 	expect("")

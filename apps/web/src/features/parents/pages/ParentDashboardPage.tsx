@@ -957,7 +957,7 @@ function ChildCard({ child, onResults, onSkills }: { child: ParentChildSummary; 
             <h3 className="font-black text-emerald-900">خطة الدعم المدرسية</h3>
             <p className="mt-1 break-words text-slate-800">{support.skillName}</p>
             <p className="mt-1 text-xs text-slate-700">
-              {support.status === 'completed' ? 'مكتملة' : 'قيد المتابعة'} · أُسندت {date(support.assignedAt)}
+              {support.status === 'completed' ? 'أُغلقت المتابعة' : 'قيد المتابعة'} · أُسندت {date(support.assignedAt)}
             </p>
             {support.followUpAt && <p className="mt-1 text-xs text-slate-700">المتابعة {date(support.followUpAt)}</p>}
           </section>
