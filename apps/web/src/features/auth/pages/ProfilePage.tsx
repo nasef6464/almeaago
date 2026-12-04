@@ -23,33 +23,19 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../state/AuthProvider';
+import { lessonProgressSummaryClient, type CourseCertificate } from '../../learning/api/learning-client';
 
 const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=faces';
 
-interface StudentCertificate {
-  code: string;
-  courseName: string;
-  completionPercentage: number;
-  issueDate: string;
-}
-
-const DEFAULT_CERTIFICATES: StudentCertificate[] = [
-  {
-    code: 'ALM-QUD-2026-9941',
-    courseName: 'برنامج التأسيس الشامل للقدرات العامة (كمي ولفظي)',
-    completionPercentage: 100,
-    issueDate: '2026-05-10',
-  },
-  {
-    code: 'ALM-FAST-2026-8812',
-    courseName: 'دورة استراتيجيات الحل السريع والتحدي اليومي',
-    completionPercentage: 100,
-    issueDate: '2026-06-01',
-  },
-];
+const STAGE_LABELS: Record<string, string> = {
+  high_school: 'المرحلة الثانوية',
+  middle_school: 'المرحلة المتوسطة',
+  university: 'المرحلة الجامعية',
+};
 
 export const ProfilePage: React.FC = () => {
-  const { user, updateProfile, updateIdentity, getCsrfToken } = useAuth();
+  const { user, updateProfile, updateIdentity, changePassword } = useAuth();
+  const isStudent = Boolean(user && (user.role === 'student' || user.roles?.includes('student')));
   
   const fullNameParts = (user?.name || '').trim().split(' ').filter(Boolean);
   const initialFirstName = fullNameParts[0] || '';
@@ -64,9 +50,9 @@ export const ProfilePage: React.FC = () => {
     email: user?.email || '',
     phone: user?.phone || '',
     nationalId: user?.nationalId || '',
-    academicStage: 'high_school',
-    classNumber: 'grade_3',
-    schoolName: 'ثانوية رواد المعرفة الأهلية بالرياض',
+    academicStage: user?.academicStage || '',
+    classNumber: user?.classNumber || '',
+    schoolName: user?.schoolName || '',
   });
 
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
@@ -74,7 +60,9 @@ export const ProfilePage: React.FC = () => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -82,33 +70,56 @@ export const ProfilePage: React.FC = () => {
 
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Load from localStorage if present for local mock persistence
-  const [certificates, setCertificates] = useState<StudentCertificate[]>(() => {
-    try {
-      const saved = localStorage.getItem('almeaa_student_certificates');
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return DEFAULT_CERTIFICATES;
-  });
+  const [certificates, setCertificates] = useState<CourseCertificate[]>([]);
+  const [certificatesLoading, setCertificatesLoading] = useState(false);
+  const [certificatesError, setCertificatesError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
       const parts = (user.name || '').trim().split(' ').filter(Boolean);
       setFormData((prev) => ({
         ...prev,
-        firstName: parts[0] || prev.firstName,
-        lastName: parts.slice(1).join(' ') || prev.lastName,
-        email: user.email || prev.email,
-        phone: user.phone || prev.phone,
-        nationalId: user.nationalId || prev.nationalId,
+        firstName: parts[0] || '',
+        lastName: parts.slice(1).join(' ') || '',
+        email: user.email || '',
+        phone: user.phone || '',
+        nationalId: user.nationalId || '',
+        academicStage: user.academicStage || '',
+        classNumber: user.classNumber || '',
+        schoolName: user.schoolName || '',
       }));
-      if (user.avatarUrl) {
-        setAvatar(user.avatarUrl);
-      }
+      setAvatar(user.avatarUrl || DEFAULT_AVATAR);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!user || !isStudent) {
+      setCertificates([]);
+      setCertificatesError(null);
+      setCertificatesLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setCertificatesLoading(true);
+    setCertificatesError(null);
+    lessonProgressSummaryClient
+      .myCertificates(controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setCertificates(Array.isArray(response?.certificates) ? response.certificates : []);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setCertificates([]);
+        setCertificatesError(err instanceof Error ? err.message : 'تعذر تحميل الشهادات الآن.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setCertificatesLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [user, isStudent]);
 
   // Profile completion calculation
   const completionStats = useMemo(() => {
@@ -137,6 +148,11 @@ export const ProfilePage: React.FC = () => {
       reader.onload = () => {
         const result = typeof reader.result === 'string' ? reader.result : '';
         if (result) {
+          if (result.length > 2000) {
+            setSaveError('حجم الصورة المرفوعة يتجاوز الحد المسموح (2000 حرف). استخدم رابط صورة HTTPS أو صورة أصغر.');
+            return;
+          }
+          setSaveError('');
           setAvatar(result);
         }
       };
@@ -157,33 +173,24 @@ export const ProfilePage: React.FC = () => {
 
     try {
       const fullName = [formData.firstName.trim(), formData.lastName.trim()].filter(Boolean).join(' ').trim();
-      
-      // Update basic profile (name, avatar)
+      if (avatar.length > 2000) {
+        throw new Error('رابط الصورة يتجاوز الحد المسموح (2000 حرف).');
+      }
+
       await updateProfile({
         name: fullName || user?.name || '',
-        avatar: avatar.startsWith('data:') ? undefined : avatar, // don't push massive base64 to small API, or send if normal url
+        avatar: avatar !== DEFAULT_AVATAR ? avatar : user?.avatarUrl ? '' : undefined,
+        academicStage: formData.academicStage,
+        classNumber: formData.classNumber,
+        schoolName: formData.schoolName.trim(),
       });
 
       // Update identity (nationalId, phone)
-      if (formData.nationalId !== user?.nationalId || formData.phone !== user?.phone) {
+      if (formData.nationalId !== (user?.nationalId || '') || formData.phone !== (user?.phone || '')) {
         await updateIdentity({
           nationalId: formData.nationalId.trim() || null,
           phone: formData.phone.trim() || null,
         });
-      }
-
-      // Persist additional metadata to localStorage
-      try {
-        localStorage.setItem(
-          'almeaa_student_academic_profile',
-          JSON.stringify({
-            academicStage: formData.academicStage,
-            classNumber: formData.classNumber,
-            schoolName: formData.schoolName,
-          })
-        );
-      } catch {
-        // ignore
       }
 
       setSaveSuccess(true);
@@ -196,24 +203,40 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 8) {
-      setPasswordMessage('يجب أن تحتوي كلمة المرور على 8 خانات على الأقل.');
+    setPasswordMessage('');
+    setPasswordError('');
+
+    if (!currentPassword) {
+      setPasswordError('أدخل كلمة المرور الحالية.');
+      return;
+    }
+    if (!newPassword || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setPasswordError('يجب أن تحتوي كلمة المرور على 8 خانات على الأقل وحرف إنجليزي ورقم.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordMessage('كلمة المرور الجديدة غير متطابقة.');
+      setPasswordError('كلمة المرور الجديدة غير متطابقة.');
       return;
     }
-    setPasswordMessage('✅ تم تحديث كلمة المرور بنجاح.');
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setTimeout(() => {
-      setPasswordMessage('');
-      setIsPasswordOpen(false);
-    }, 2500);
+
+    setIsChangingPassword(true);
+    try {
+      const result = await changePassword(currentPassword, newPassword);
+      setPasswordMessage(result.message || '✅ تم تحديث كلمة المرور بنجاح.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => {
+        setPasswordMessage('');
+        setIsPasswordOpen(false);
+      }, 2500);
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'تعذر تحديث كلمة المرور.');
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   const parentPairingCode = (user?.id || '883921').replace(/-/g, '').slice(-6).toUpperCase();
@@ -321,8 +344,14 @@ export const ProfilePage: React.FC = () => {
               {formData.email}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs font-bold text-slate-600">
-              <span className="bg-slate-100 px-3 py-1 rounded-xl">🏫 {formData.schoolName}</span>
-              <span className="bg-slate-100 px-3 py-1 rounded-xl">🎓 المرحلة الثانوية</span>
+              {formData.schoolName.trim() ? (
+                <span className="bg-slate-100 px-3 py-1 rounded-xl">🏫 {formData.schoolName}</span>
+              ) : null}
+              {formData.academicStage ? (
+                <span className="bg-slate-100 px-3 py-1 rounded-xl">
+                  🎓 {STAGE_LABELS[formData.academicStage] || formData.academicStage}
+                </span>
+              ) : null}
               <span className="bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 rounded-xl">
                 ⭐ مسار القدرات العامة
               </span>
@@ -444,6 +473,7 @@ export const ProfilePage: React.FC = () => {
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-slate-900 text-sm font-bold focus:bg-white focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 outline-none transition appearance-none cursor-pointer"
                   >
+                    <option value="">اختر المرحلة الدراسية</option>
                     <option value="high_school">المرحلة الثانوية</option>
                     <option value="middle_school">المرحلة المتوسطة</option>
                     <option value="university">المرحلة الجامعية</option>
@@ -461,6 +491,7 @@ export const ProfilePage: React.FC = () => {
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-slate-900 text-sm font-bold focus:bg-white focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 outline-none transition appearance-none cursor-pointer"
                   >
+                    <option value="">اختر الصف الدراسي</option>
                     <option value="grade_1">الصف الأول الثانوي</option>
                     <option value="grade_2">الصف الثاني الثانوي</option>
                     <option value="grade_3">الصف الثالث الثانوي</option>
@@ -591,23 +622,31 @@ export const ProfilePage: React.FC = () => {
                 </button>
               </div>
 
+              {passwordError && (
+                <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-black">
+                  {passwordError}
+                </div>
+              )}
+
               {passwordMessage && (
-                <div className="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-black">
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-black">
                   {passwordMessage}
                 </div>
               )}
 
               <button
                 type="submit"
-                className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs transition"
+                disabled={isChangingPassword}
+                className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs transition disabled:opacity-50"
               >
-                تحديث كلمة المرور
+                {isChangingPassword ? 'جاري التحديث...' : 'تحديث كلمة المرور'}
               </button>
             </form>
           )}
         </section>
 
         {/* Certificates & Achievements Section */}
+        {isStudent && (
         <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
             <div className="flex items-center gap-2">
@@ -625,39 +664,54 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            {certificates.map((cert) => (
-              <div
-                key={cert.code}
-                className="p-5 rounded-2xl border border-slate-200/90 hover:border-emerald-300 bg-slate-50/50 hover:bg-emerald-50/20 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-black text-emerald-700 bg-emerald-100/60 px-2.5 py-0.5 rounded-md">
-                      {cert.code}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400">تاريخ الإصدار: {cert.issueDate}</span>
-                  </div>
-                  <h4 className="text-base font-black text-slate-900">{cert.courseName}</h4>
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                    <span>نسبة الإتمام: {cert.completionPercentage}%</span>
-                    <span>•</span>
-                    <span className="text-emerald-600 font-black">موثقة برمز QR رسمي</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Link
-                    to={`/certificate/${encodeURIComponent(cert.code)}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition"
-                  >
-                    <ExternalLink size={14} />
-                    عرض الشهادة والطباعة
-                  </Link>
-                </div>
+            {certificatesLoading ? (
+              <p className="text-sm font-bold text-slate-500">جاري تحميل الشهادات...</p>
+            ) : certificatesError ? (
+              <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">
+                {certificatesError}
               </div>
-            ))}
+            ) : certificates.length === 0 ? (
+              <p className="text-sm font-bold text-slate-500">
+                لا توجد شهادات بعد. أكمل دورة بنسبة 100% لإصدار شهادة.
+              </p>
+            ) : (
+              certificates.map((cert) => (
+                <div
+                  key={cert.verificationCode || cert.id}
+                  className="p-5 rounded-2xl border border-slate-200/90 hover:border-emerald-300 bg-slate-50/50 hover:bg-emerald-50/20 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono font-black text-emerald-700 bg-emerald-100/60 px-2.5 py-0.5 rounded-md">
+                        {cert.verificationCode}
+                      </span>
+                      <span className="text-xs font-bold text-slate-400">
+                        تاريخ الإصدار: {new Date(cert.issuedAt).toLocaleDateString('ar-SA')}
+                      </span>
+                    </div>
+                    <h4 className="text-base font-black text-slate-900">{cert.courseName || 'دورة تدريبية معتمدة'}</h4>
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                      <span>نسبة الإتمام: {cert.completionPercentage || 100}%</span>
+                      <span>•</span>
+                      <span className="text-emerald-600 font-black">موثقة برمز QR رسمي</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/certificate/${encodeURIComponent(cert.verificationCode)}`}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition"
+                    >
+                      <ExternalLink size={14} />
+                      عرض الشهادة والطباعة
+                    </Link>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </section>
+        )}
 
         {/* Parent Pairing Code & Notification Preferences */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

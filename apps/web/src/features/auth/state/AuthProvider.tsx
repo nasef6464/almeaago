@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { authClient } from '../api/auth-client';
-import type { AuthUser } from '../api/auth-types';
+import type { AuthUser, MessageResult } from '../api/auth-types';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -27,7 +27,14 @@ interface AuthContextValue {
   verifyEmail(token: string): ReturnType<typeof authClient.verifyEmail>;
   resendEmailVerification(): ReturnType<typeof authClient.resendEmailVerification>;
   getCsrfToken(): Promise<string>;
-  updateProfile(patch: { name?: string; avatar?: string }): Promise<AuthUser>;
+  updateProfile(patch: {
+    name?: string;
+    avatar?: string;
+    academicStage?: string;
+    classNumber?: string;
+    schoolName?: string;
+  }): Promise<AuthUser>;
+  changePassword(currentPassword: string, newPassword: string): Promise<MessageResult>;
   updateIdentity(patch: { nationalId?: string | null; phone?: string | null }): Promise<AuthUser>;
 }
 
@@ -156,6 +163,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const result = await authClient.updateProfile(patch, token);
         setUser(result.user);
         return result.user;
+      },
+
+      async changePassword(currentPassword, newPassword) {
+        const token = await ensureCsrf();
+        return authClient.changePassword(currentPassword, newPassword, token);
       },
 
       async updateIdentity(patch) {

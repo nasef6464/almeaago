@@ -52,6 +52,7 @@ export const AnnouncementAdsOverlay: React.FC = () => {
   const [dismissedVersion, setDismissedVersion] = useState(0);
   const [canShowDelayed, setCanShowDelayed] = useState(false);
   const [previewAdId, setPreviewAdId] = useState<string | null>(null);
+  const [previewAd, setPreviewAd] = useState<AnnouncementAd | null>(null);
 
   const isExcluded =
     location.pathname.startsWith('/admin-dashboard') ||
@@ -73,14 +74,15 @@ export const AnnouncementAdsOverlay: React.FC = () => {
   };
 
   const visibleAds = useMemo(() => {
-    return ads
+    const pool = previewAd && !ads.some((ad) => ad.id === previewAd.id) ? [previewAd, ...ads] : ads;
+    return pool
       .filter((ad) => {
         if (!ad.id) return false;
         if (previewAdId === ad.id) return true;
         return !isDismissed(ad) && isLiveNow(ad) && matchesAudience(ad);
       })
       .sort((a, b) => a.priority - b.priority || b.createdAt - a.createdAt);
-  }, [ads, dismissedVersion, previewAdId, user]);
+  }, [ads, dismissedVersion, previewAd, previewAdId, user]);
 
   const activeIndex = Math.min(index, Math.max(visibleAds.length - 1, 0));
   const activeAd = visibleAds[activeIndex];
@@ -96,9 +98,11 @@ export const AnnouncementAdsOverlay: React.FC = () => {
 
   useEffect(() => {
     const handlePreview = (event: Event) => {
-      const adId = (event as CustomEvent<{ id?: string }>).detail?.id;
+      const detail = (event as CustomEvent<{ id?: string; ad?: AnnouncementAd }>).detail;
+      const adId = detail?.id;
       if (!adId) return;
       setClosed(false);
+      setPreviewAd(detail?.ad || null);
       setPreviewAdId(adId);
       setIndex(0);
       setDismissedVersion((current) => current + 1);
@@ -117,6 +121,7 @@ export const AnnouncementAdsOverlay: React.FC = () => {
       visibleAds.forEach((ad) => dismissIds([ad.id], ad.frequency));
     }
     setPreviewAdId(null);
+    setPreviewAd(null);
     setClosed(true);
   };
 
@@ -126,6 +131,7 @@ export const AnnouncementAdsOverlay: React.FC = () => {
     }
     if (previewAdId === activeAd.id) {
       setPreviewAdId(null);
+      setPreviewAd(null);
     }
     setIndex((current) => Math.min(current, Math.max(visibleAds.length - 2, 0)));
     setDismissedVersion((current) => current + 1);

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { publicCommerceClient, type StudentAccessSummary } from '../../public/header/commerce/commerce-public-client';
 import {
   resolveEffectiveAccess,
   type EffectiveEntitlement,
@@ -33,7 +34,29 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
 }) => {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
+  const [serverSummary, setServerSummary] = useState<StudentAccessSummary | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (overrideAccess || !user || user.role !== 'student') {
+      setServerSummary(null);
+      return;
+    }
+    const controller = new AbortController();
+    publicCommerceClient
+      .accessSummary(controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && res?.summary) {
+          setServerSummary(res.summary);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setServerSummary(null);
+        }
+      });
+    return () => controller.abort();
+  }, [overrideAccess, user?.id, user?.role]);
 
   // Close popover when clicking outside
   useEffect(() => {
@@ -49,10 +72,15 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
   const effective = useMemo<EffectiveEntitlement>(() => {
     if (overrideAccess) return overrideAccess;
 
-    // Extract school context from user if available
+    // Extract school context from server summary or user fallback
     let schoolContract: SchoolContractContext | null = null;
     const uAny = user as any;
-    if (uAny && (uAny.schoolName || uAny.schoolId)) {
+    if (serverSummary?.schoolName) {
+      schoolContract = {
+        schoolName: serverSummary.schoolName,
+        allowedPaths: serverSummary.schoolAllowedPaths?.length ? serverSummary.schoolAllowedPaths : ['qudurat_general'],
+      };
+    } else if (uAny && (uAny.schoolName || uAny.schoolId)) {
       schoolContract = {
         schoolName: uAny.schoolName || 'المدرسة الشريكة',
         allowedPaths: uAny.schoolAllowedPaths || ['qudurat_general'],
@@ -61,9 +89,16 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
       };
     }
 
-    // Extract individual entitlements from user if available
+    // Extract individual entitlements from server summary or user fallback
     const individualEntitlements: IndividualEntitlement[] = [];
-    if (user && (user as any).membershipTier) {
+    if (serverSummary && serverSummary.activeTierId && serverSummary.activeTierId !== 'free_starter') {
+      individualEntitlements.push({
+        tierId: serverSummary.activeTierId,
+        validUntil: serverSummary.validUntil || undefined,
+        allowedPaths: serverSummary.allowedPaths?.length ? serverSummary.allowedPaths : ['*'],
+        status: 'active',
+      });
+    } else if (user && (user as any).membershipTier) {
       individualEntitlements.push({
         tierId: (user as any).membershipTier,
         validUntil: (user as any).membershipValidUntil,
@@ -76,7 +111,7 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
       schoolContract,
       individualEntitlements,
     });
-  }, [overrideAccess, user]);
+  }, [overrideAccess, serverSummary, user]);
 
   // Visual Styling per Tier
   const tierStyle = useMemo(() => {

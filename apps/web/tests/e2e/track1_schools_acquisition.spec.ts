@@ -22,6 +22,10 @@ async function setupTrack1Mocks(page: Page) {
   await page.route('**/api/v1/taxonomy/bootstrap**', (r) => json(r, { paths: [], levels: [], subjects: [] }));
   await page.route('**/api/v1/taxonomy/paths', (r) => json(r, { paths: [] }));
   await page.route('**/api/v1/courses/public**', (r) => json(r, { items: [], total: 0 }));
+  await page.route('**/api/v1/schools/inquiries', async (r) => {
+    const body = JSON.parse(r.request().postData() || '{}');
+    return json(r, { success: true, refNumber: body.refNumber || 'SCH-2026-10001', id: 'inq-default' }, 201);
+  });
 }
 
 test.describe('Track 1 - Feature 1: ForSchools Pitch Landing', () => {
@@ -408,15 +412,22 @@ test.describe('Track 1 - Feature 5: School Proposal Request Form & API', () => {
     await expect(page.getByText('الاستثمار السنوي التقديري:')).toBeVisible();
   });
 
-  test('T1.F5.5 - [Tier 1] stores submitted inquiry in localStorage for audit', async ({ page }) => {
+  test('T1.F5.5 - [Tier 1] persists inquiry via POST /api/v1/schools/inquiries without localStorage buffer', async ({ page }) => {
+    let submittedPayload: any = null;
+    await page.route('**/api/v1/schools/inquiries', async (r) => {
+      submittedPayload = JSON.parse(r.request().postData() || '{}');
+      return json(r, { success: true, refNumber: submittedPayload.refNumber, id: 'inq-persisted' }, 201);
+    });
+
     await page.getByLabel(/اسم المدرسة/i).fill('مدارس الأندلس الأهلية');
     await page.getByLabel(/اسم المسؤول/i).fill('أ. أحمد الزهراني');
     await page.getByLabel(/رقم الجوال/i).fill('0501122334');
     await page.getByTestId('school-proposal-submit').click();
 
     await expect(page.getByText('تم استلام طلب الشراكة بنجاح!')).toBeVisible();
+    expect(submittedPayload?.schoolName).toBe('مدارس الأندلس الأهلية');
     const stored = await page.evaluate(() => localStorage.getItem('almeaa_school_inquiries'));
-    expect(stored).toContain('مدارس الأندلس الأهلية');
+    expect(stored).toBeNull();
   });
 
   // Tier 2: Boundary & Corner Cases (5 tests)
@@ -450,14 +461,40 @@ test.describe('Track 1 - Feature 5: School Proposal Request Form & API', () => {
   });
 
   test('T1.F5.10 - [Tier 2] multiple submissions in same browser generate distinct reference IDs', async ({ page }) => {
+    const refs: string[] = [];
+    await page.route('**/api/v1/schools/inquiries', async (r) => {
+      const body = JSON.parse(r.request().postData() || '{}');
+      refs.push(body.refNumber);
+      return json(r, { success: true, refNumber: body.refNumber, id: `inq-${refs.length}` }, 201);
+    });
+
     await page.getByLabel(/اسم المدرسة/i).fill('مدرسة أ');
     await page.getByLabel(/اسم المسؤول/i).fill('مدير أ');
     await page.getByLabel(/رقم الجوال/i).fill('0501111111');
     await page.getByTestId('school-proposal-submit').click();
     await expect(page.getByText('تم استلام طلب الشراكة بنجاح!')).toBeVisible();
+    await page.getByRole('button', { name: 'إغلاق النافذة' }).click();
 
-    const stored1 = await page.evaluate(() => JSON.parse(localStorage.getItem('almeaa_school_inquiries') || '[]'));
-    expect(stored1.length).toBeGreaterThan(0);
-    expect(stored1[0].refNumber).toMatch(/^SCH-\d{4}-\d{5}$/);
+    await page.getByLabel(/اسم المدرسة/i).fill('مدرسة ب');
+    await page.getByTestId('school-proposal-submit').click();
+    await expect(page.getByText('تم استلام طلب الشراكة بنجاح!')).toBeVisible();
+
+    expect(refs.length).toBe(2);
+    expect(refs[0]).toMatch(/^SCH-\d{4}-\d{5}$/);
+    expect(refs[1]).toMatch(/^SCH-\d{4}-\d{5}$/);
+  });
+
+  test('T1.F5.11 - [Tier 2] server error 500 surfaces alert and does not show success modal', async ({ page }) => {
+    await page.route('**/api/v1/schools/inquiries', (r) =>
+      json(r, { message: 'تعذر حفظ طلب المدرسة مؤقتاً.' }, 500),
+    );
+
+    await page.getByLabel(/اسم المدرسة/i).fill('مدارس التميز');
+    await page.getByLabel(/اسم المسؤول/i).fill('أ. فهد');
+    await page.getByLabel(/رقم الجوال/i).fill('0502233445');
+    await page.getByTestId('school-proposal-submit').click();
+
+    await expect(page.getByRole('alert')).toContainText('تعذر حفظ طلب المدرسة مؤقتاً.');
+    await expect(page.getByText('تم استلام طلب الشراكة بنجاح!')).toHaveCount(0);
   });
 });

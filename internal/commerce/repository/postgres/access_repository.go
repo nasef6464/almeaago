@@ -42,7 +42,7 @@ func (r *Repository) ListAccessCodes(ctx context.Context, page, limit int, schoo
 		return commerce.AccessCodePage{}, mapError(err)
 	}
 	defer rows.Close()
-	out := commerce.AccessCodePage{Page: page, Limit: limit}
+	out := commerce.AccessCodePage{Items: []commerce.AccessCode{}, Page: page, Limit: limit}
 	for rows.Next() {
 		item, e := scanAccessCode(rows)
 		if e != nil {
@@ -192,7 +192,7 @@ WHERE product_id=$1::uuid AND subject_type='user' AND status='active'
 	var entitlementID string
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_entitlements(subject_type,user_id,product_id,source_type,source_id,status,starts_at,expires_at,idempotency_key,metadata)
-VALUES('user',$1::uuid,$2::uuid,'access_code',$3,'active',now(),$4,$5,jsonb_build_object('accessCodeId',$6,'accessCode',$7))
+VALUES('user',$1::uuid,$2::uuid,'access_code',$3,'active',now(),$4,$5,jsonb_build_object('accessCodeId',$6::text,'accessCode',$7::text))
 RETURNING id::text
 `, userID, c.ProductID, c.ID+":"+userID, expiresAt, idempotencyKey, c.ID, c.Code).Scan(&entitlementID)
 	if err != nil {
@@ -242,7 +242,7 @@ func (r *Repository) ListSchoolSeats(ctx context.Context, schoolEntitlementID st
 		return commerce.SchoolSeatPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.SchoolSeatPage{Page: page, Limit: limit}
+	out := commerce.SchoolSeatPage{Items: []commerce.SchoolSeatAssignment{}, Page: page, Limit: limit}
 	for rows.Next() {
 		item, e := scanSchoolSeat(rows)
 		if e != nil {
@@ -332,7 +332,7 @@ WHERE school_entitlement_id=$1::uuid AND user_id=$2::uuid AND status='active'
 	idempotencyKey := "school_seat:" + seatID
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_entitlements(subject_type,user_id,product_id,source_type,source_id,status,granted_by_user_id,starts_at,expires_at,idempotency_key,metadata)
-VALUES('user',$1::uuid,$2::uuid,'school_contract',$3,'active',$4::uuid,now(),$5,$6,jsonb_build_object('schoolEntitlementId',$7,'schoolId',$8))
+VALUES('user',$1::uuid,$2::uuid,'school_contract',$3,'active',$4::uuid,now(),$5,$6,jsonb_build_object('schoolEntitlementId',$7::text,'schoolId',$8::text))
 RETURNING id::text
 `, userID, productID, seatID, actor, schoolExpires, idempotencyKey, schoolEntitlementID, schoolID).Scan(&userEntitlementID)
 	if err != nil {

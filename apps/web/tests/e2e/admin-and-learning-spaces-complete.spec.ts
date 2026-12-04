@@ -29,6 +29,32 @@ async function setupMocks(page: Page) {
   });
   await page.route('**/api/v1/auth/me', (route) => json(route, { user: admin }));
   await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-admin-complete' }));
+  await page.route('**/api/v1/content/public-announcement-ads', (route) => json(route, { announcementAds: [] }));
+  await page.route('**/api/v1/content/announcement-ads', (route) =>
+    json(route, {
+      announcementAds: [
+        {
+          id: 'ad-mock-1',
+          title: 'عرض الترحيب',
+          subtitle: 'احصل على خصم الاشتراك',
+          badgeText: 'جديد',
+          bodyText: 'إعلان تجريبي لمعاينة لوحة الإعلانات.',
+          imageUrl: '/assets/ads/ad-welcome.png',
+          imageFit: 'cover',
+          ctaLabel: 'اشترك الآن',
+          ctaUrl: '/pricing',
+          surface: 'popup',
+          targetAudience: 'all',
+          theme: 'indigo',
+          showDelaySeconds: 2,
+          autoCloseSeconds: 0,
+          frequency: 'once_per_session',
+          priority: 1,
+          isActive: true,
+        },
+      ],
+    }),
+  );
   await page.route('**/api/v1/schools*', (route) =>
     json(route, {
       schools: [{ id: 'sch-1', code: 'SCH-01', name: 'مدارس المجد النموذجية', status: 'active' }],

@@ -87,7 +87,7 @@ LIMIT $3 OFFSET $4
 		return commerce.RevenueEntryPage{}, err
 	}
 	defer rows.Close()
-	out := commerce.RevenueEntryPage{Page: page, Limit: limit}
+	out := commerce.RevenueEntryPage{Items: []commerce.RevenueEntry{}, Page: page, Limit: limit}
 	for rows.Next() {
 		item, scanErr := scanRevenue(rows)
 		if scanErr != nil {

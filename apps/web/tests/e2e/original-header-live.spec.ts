@@ -2,8 +2,9 @@ import {test,expect,type Page,type TestInfo} from '@playwright/test';
 import {PNG} from 'pngjs';
 
 const live=process.env.HEADER_LIVE==='1';
-// Keep exact RGBA parity strict while avoiding GPU compositor rounding at rounded edges.
-test.use({ launchOptions: { args: ['--disable-gpu'] } });
+const localChromium=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
+// Keep exact RGBA parity strict while matching deterministic text rasterizer flags.
+test.use({ launchOptions: { args: ['--disable-gpu','--force-color-profile=srgb','--disable-lcd-text','--font-render-hinting=none'], ...(localChromium?{executablePath:localChromium}:{}) } });
 const env=(name:string)=>{const value=process.env[name];if(!value)throw Error(`${name} required for native header fixture`);return value};
 const password=process.env.HEADER_PASSWORD||'Header-test-pass-42!';
 const visibleHeader=(page:Page)=>page.locator('[data-header-variant][data-visible="true"] header').first();

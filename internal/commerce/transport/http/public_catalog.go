@@ -25,3 +25,39 @@ func (h *Handler) publicCatalog(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) publicPaymentOptions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, h.checkout.PublicPaymentOptions())
 }
+
+func (h *Handler) publicMemberships(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.service == nil {
+		writeJSON(w, 200, map[string]any{"items": []any{}})
+		return
+	}
+	out, err := h.service.PublicMemberships(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+func (h *Handler) studentAccessSummary(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	if h.service == nil {
+		writeJSON(w, 200, map[string]any{"summary": map[string]any{
+			"activeTierId":       "free_starter",
+			"allowedPaths":       []string{},
+			"schoolAllowedPaths": []string{},
+		}})
+		return
+	}
+	out, err := h.service.StudentAccessSummary(r.Context(), a.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"summary": out})
+}

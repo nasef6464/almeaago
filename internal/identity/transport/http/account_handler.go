@@ -16,8 +16,11 @@ func (h *Handler) updateMyProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var payload struct {
-		Name   *string `json:"name"`
-		Avatar *string `json:"avatar"`
+		Name          *string `json:"name"`
+		Avatar        *string `json:"avatar"`
+		AcademicStage *string `json:"academicStage"`
+		ClassNumber   *string `json:"classNumber"`
+		SchoolName    *string `json:"schoolName"`
 	}
 	if !decodeJSON(w, r, &payload) {
 		return
@@ -27,8 +30,11 @@ func (h *Handler) updateMyProfile(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		auth.User,
 		domain.SelfProfileUpdate{
-			Name:      payload.Name,
-			AvatarURL: payload.Avatar,
+			Name:          payload.Name,
+			AvatarURL:     payload.Avatar,
+			AcademicStage: payload.AcademicStage,
+			ClassNumber:   payload.ClassNumber,
+			SchoolName:    payload.SchoolName,
 		},
 	)
 	if err != nil {
@@ -36,6 +42,34 @@ func (h *Handler) updateMyProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": presentUser(user)})
+}
+
+func (h *Handler) changeMyPassword(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.accountAuthenticate(w, r)
+	if !ok {
+		return
+	}
+
+	var payload struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if !decodeJSON(w, r, &payload) {
+		return
+	}
+
+	if err := h.account.ChangePassword(
+		r.Context(),
+		auth,
+		payload.CurrentPassword,
+		payload.NewPassword,
+	); err != nil {
+		writeApplicationError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"message": "تم تحديث كلمة المرور بنجاح.",
+	})
 }
 
 func (h *Handler) updateMyIdentity(w http.ResponseWriter, r *http.Request) {

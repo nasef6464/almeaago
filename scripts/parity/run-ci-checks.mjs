@@ -5,6 +5,7 @@ const checks = [
   'node scripts/parity/platform-fonts.test.mjs',
   'node scripts/parity/homepage-ui.test.mjs',
   'node --test scripts/parity/header-brand.test.mjs',
+  'node --test scripts/parity/header-rendering.test.mjs',
   'node --test scripts/parity/admin-skills-separation.test.mjs',
   'node --test scripts/parity/header-navigation.test.mjs',
   'node --test apps/web/src/features/learning/navigation/StudentNavigationProvider.test.mjs',
@@ -37,5 +38,5 @@ for (const cmd of checks) {
 if (!allPassed) {
   process.exit(1);
 } else {
-  console.log('\n🎉 ALL 15 FRONTEND CI CHECKS PASSED PERFECTLY!');
+  console.log(`\n🎉 ALL ${checks.length} FRONTEND CI CHECKS PASSED PERFECTLY!`);
 }
