@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	learningapp "github.com/nasef6464/almeaago/internal/learning/application"
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	organizations "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
@@ -54,7 +55,7 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 		return learning.SchoolIntervention{}, err
 	}
 	if !allowed {
-		return learning.SchoolIntervention{}, learning.ErrForbidden
+		return learning.SchoolIntervention{}, learningapp.ErrForbidden
 	}
 
 	before, after, err := readSchoolInterventionEvidence(ctx, tx, current)
