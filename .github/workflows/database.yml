@@ -1,10 +1,10 @@
 name: Database CI
 on:
   pull_request:
-    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","docs/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/taxonomy/**","internal/commerce/repository/postgres/**"]
+    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/ai/repository/postgres/**","internal/operations/**"]
   push:
     branches: [main]
-    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","docs/**","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/taxonomy/**","internal/commerce/repository/postgres/**"]
+    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/ai/repository/postgres/**","internal/operations/**"]
   workflow_dispatch:
 concurrency:
   group: database-ci-${{ github.ref }}

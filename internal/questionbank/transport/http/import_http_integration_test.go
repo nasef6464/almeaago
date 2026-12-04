@@ -1,0 +1,373 @@
+package questionhttp_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
+	mediadomain "github.com/nasef6464/almeaago/internal/media/domain"
+	mediapg "github.com/nasef6464/almeaago/internal/media/repository/postgres"
+	mediahttp "github.com/nasef6464/almeaago/internal/media/transport/http"
+	operationsrepo "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
+	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
+	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
+	questionhttp "github.com/nasef6464/almeaago/internal/questionbank/transport/http"
+)
+
+type roleAuthStub struct{}
+
+func (roleAuthStub) Authenticate(_ context.Context, token string) (identityapp.Authenticated, error) {
+	if token == "student-token" {
+		return identityapp.Authenticated{
+			User: identity.User{
+				ID:    "10000000-0000-4000-8000-000000000002",
+				Email: "student@test.local",
+				Roles: []identity.Role{identity.RoleStudent},
+			},
+		}, nil
+	}
+	return identityapp.Authenticated{
+		User: identity.User{
+			ID:    "10000000-0000-4000-8000-000000000001",
+			Email: "admin@test.local",
+			Roles: []identity.Role{identity.RoleAdmin},
+		},
+	}, nil
+}
+
+func (roleAuthStub) VerifyCSRF(identityapp.Authenticated, string) error { return nil }
+
+type localObjectStoreStub struct {
+	server  *httptest.Server
+	mu      sync.Mutex
+	objects map[string][]byte
+	mimes   map[string]string
+}
+
+func newLocalObjectStoreStub() *localObjectStoreStub {
+	s := &localObjectStoreStub{
+		objects: map[string][]byte{},
+		mimes:   map[string]string{},
+	}
+	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Path[1:]
+		switch r.Method {
+		case http.MethodPut:
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			s.mu.Lock()
+			s.objects[key] = body
+			s.mimes[key] = r.Header.Get("Content-Type")
+			s.mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		case http.MethodHead, http.MethodGet:
+			s.mu.Lock()
+			data, ok := s.objects[key]
+			mime := s.mimes[key]
+			s.mu.Unlock()
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", mime)
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+			w.WriteHeader(http.StatusOK)
+			if r.Method == http.MethodGet {
+				_, _ = w.Write(data)
+			}
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	return s
+}
+
+func (s *localObjectStoreStub) Available() bool { return true }
+
+func (s *localObjectStoreStub) PresignPut(objectKey, mimeType, _ string, _ time.Duration) (mediadomain.UploadTarget, error) {
+	return mediadomain.UploadTarget{
+		URL:     s.server.URL + "/" + objectKey,
+		Method:  http.MethodPut,
+		Headers: map[string]string{"Content-Type": mimeType},
+	}, nil
+}
+
+func (s *localObjectStoreStub) Head(_ context.Context, objectKey string) (mediadomain.ObjectInfo, error) {
+	s.mu.Lock()
+	data, ok := s.objects[objectKey]
+	mime := s.mimes[objectKey]
+	s.mu.Unlock()
+	if !ok {
+		return mediadomain.ObjectInfo{}, mediadomain.ErrNotFound
+	}
+	sum := sha256.Sum256(data)
+	return mediadomain.ObjectInfo{
+		Exists:    true,
+		MimeType:  mime,
+		SizeBytes: int64(len(data)),
+		SHA256:    hex.EncodeToString(sum[:]),
+	}, nil
+}
+
+func (s *localObjectStoreStub) PublicURL(objectKey string) string {
+	return s.server.URL + "/" + objectKey
+}
+
+func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
+	dsn := os.Getenv("ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL")
+	if dsn == "" {
+		dsn = os.Getenv("DATABASE_URL")
+	}
+	if dsn == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	root, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	schema := fmt.Sprintf("import_http_test_%d", time.Now().UnixNano())
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		t.Fatal(err)
+	}
+	defer root.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE")
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	files, err := filepath.Glob("../../../../migrations/*.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		body, e := os.ReadFile(file)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.Exec(ctx, string(body)); e != nil {
+			t.Fatalf("%s: %v", file, e)
+		}
+	}
+
+	const (
+		adminID   = "10000000-0000-4000-8000-000000000001"
+		studentID = "10000000-0000-4000-8000-000000000002"
+		pathID    = "20000000-0000-4000-8000-000000000001"
+		subjectID = "20000000-0000-4000-8000-000000000002"
+		skillID   = "20000000-0000-4000-8000-000000000003"
+	)
+	if _, err = db.Exec(ctx, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1, 'admin@test.local', 'Admin', 'h', 'active')`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO users (id, email, name, password_hash, status) VALUES ($1, 'student@test.local', 'Student', 'h', 'active')`, studentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO paths (id, code, name) VALUES ($1, 'QDR', 'القدرات')`, pathID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO subjects (id, path_id, code, name) VALUES ($1, $2, 'QNT', 'الكمي')`, subjectID, pathID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO skills (id, subject_id, code, name, kind, status) VALUES ($1, $2, 'SKL-1', 'المهارة 1', 'main', 'active')`, skillID, subjectID); err != nil {
+		t.Fatal(err)
+	}
+
+	store := newLocalObjectStoreStub()
+	defer store.server.Close()
+
+	auditWriter := operationsrepo.NewAuditWriter()
+	mRepo := mediapg.New(db, auditWriter)
+	mSvc := mediaapp.NewService(mRepo, store, 5*1024*1024, 15*time.Minute)
+	qRepo := questionpg.New(db, auditWriter)
+	qSvc := questionapp.NewService(qRepo)
+	impSvc := questionapp.NewImportService(qRepo, mSvc, 15*time.Minute)
+
+	router := chi.NewRouter()
+	router.Mount("/api/v1/media", mediahttp.New(mSvc, roleAuthStub{}))
+	router.Mount("/api/v1/questions", questionhttp.New(qSvc, roleAuthStub{}, questionhttp.Options{Import: impSvc}))
+
+	webpBytes := []byte("RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00")
+	sum := sha256.Sum256(webpBytes)
+	imgHash := hex.EncodeToString(sum[:])
+
+	// 1. Presign upload
+	presignPayload, _ := json.Marshal(map[string]any{
+		"kind":         "question_import_image",
+		"questionCode": "QDR-QNT-BANK01-P004-Q07",
+		"sha256":       imgHash,
+		"mimeType":     "image/webp",
+		"sizeBytes":    len(webpBytes),
+	})
+	presignReq := httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/presign", bytes.NewReader(presignPayload))
+	presignReq.Header.Set("Content-Type", "application/json")
+	presignRec := httptest.NewRecorder()
+	router.ServeHTTP(presignRec, presignReq)
+	if presignRec.Code != http.StatusCreated && presignRec.Code != http.StatusOK {
+		t.Fatalf("presign failed: %d %s", presignRec.Code, presignRec.Body.String())
+	}
+	var presignOut struct {
+		Asset struct {
+			ID string `json:"id"`
+		} `json:"asset"`
+		UploadRequired bool `json:"uploadRequired"`
+		Upload         struct {
+			URL string `json:"url"`
+		} `json:"upload"`
+	}
+	if err := json.Unmarshal(presignRec.Body.Bytes(), &presignOut); err != nil {
+		t.Fatal(err)
+	}
+	if !presignOut.UploadRequired || presignOut.Upload.URL == "" {
+		t.Fatalf("expected presigned PUT url, got %s", presignRec.Body.String())
+	}
+
+	// 2. Upload WebP bytes directly to local S3/R2 stub
+	putReq, _ := http.NewRequest(http.MethodPut, presignOut.Upload.URL, bytes.NewReader(webpBytes))
+	putReq.Header.Set("Content-Type", "image/webp")
+	putResp, err := http.DefaultClient.Do(putReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putResp.Body.Close()
+	if putResp.StatusCode != http.StatusOK {
+		t.Fatalf("object PUT failed: %d", putResp.StatusCode)
+	}
+
+	// 3. Complete upload -> verifies HEAD against local S3/R2 stub and activates asset in Postgres
+	completeRec := httptest.NewRecorder()
+	router.ServeHTTP(completeRec, httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/"+presignOut.Asset.ID+"/complete", nil))
+	if completeRec.Code != http.StatusOK {
+		t.Fatalf("complete failed: %d %s", completeRec.Code, completeRec.Body.String())
+	}
+
+	// 4. Exact UI-shaped manifest (with skillLinks, correctOptionIndex, options, sourceMeta)
+	manifestBody := map[string]any{
+		"batchId": "BATCH_BANK01_P004",
+		"dryRun":  true,
+		"items": []map[string]any{
+			{
+				"questionCode": "QDR-QNT-BANK01-P004-Q07",
+				"version": map[string]any{
+					"pathId":                 pathID,
+					"subjectId":              subjectID,
+					"type":                   "mcq",
+					"difficulty":             "medium",
+					"text":                   "",
+					"optionsEmbeddedInImage": true,
+					"correctOptionIndex":     1,
+					"options": []map[string]string{
+						{"text": "أ", "assetId": ""},
+						{"text": "ب", "assetId": ""},
+						{"text": "ج", "assetId": ""},
+						{"text": "د", "assetId": ""},
+					},
+					"imageAssetId": presignOut.Asset.ID,
+					"skillLinks": []map[string]string{
+						{"skillId": skillID, "relationType": "main"},
+					},
+					"sourceMeta": map[string]any{
+						"documentCode":          "BANK01",
+						"sourceItemId":          "BANK01-PDF002-P004-N07",
+						"imageHash":             imgHash,
+						"pdfPageIndex":          2,
+						"printedPageNumber":     4,
+						"printedQuestionNumber": 7,
+					},
+				},
+			},
+		},
+	}
+
+	// Student must be rejected (403)
+	rawDry, _ := json.Marshal(manifestBody)
+	forbiddenReq := httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches", bytes.NewReader(rawDry))
+	forbiddenReq.Header.Set("Authorization", "Bearer student-token")
+	forbiddenRec := httptest.NewRecorder()
+	router.ServeHTTP(forbiddenRec, forbiddenReq)
+	if forbiddenRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for student, got %d", forbiddenRec.Code)
+	}
+
+	// Admin dry-run -> PASS
+	dryReq := httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches", bytes.NewReader(rawDry))
+	dryRec := httptest.NewRecorder()
+	router.ServeHTTP(dryRec, dryReq)
+	if dryRec.Code != http.StatusOK {
+		t.Fatalf("dry-run failed: %d %s", dryRec.Code, dryRec.Body.String())
+	}
+	var dryOut struct {
+		Status   string `json:"status"`
+		Prepared int    `json:"prepared"`
+	}
+	if err := json.Unmarshal(dryRec.Body.Bytes(), &dryOut); err != nil {
+		t.Fatal(err)
+	}
+	if dryOut.Status != "PASS" || dryOut.Prepared != 1 {
+		t.Fatalf("expected PASS with 1 prepared, got %s", dryRec.Body.String())
+	}
+
+	// Admin write -> IMPORTED
+	manifestBody["dryRun"] = false
+	rawWrite, _ := json.Marshal(manifestBody)
+	writeReq := httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches", bytes.NewReader(rawWrite))
+	writeRec := httptest.NewRecorder()
+	router.ServeHTTP(writeRec, writeReq)
+	if writeRec.Code != http.StatusCreated && writeRec.Code != http.StatusOK {
+		t.Fatalf("write failed: %d %s", writeRec.Code, writeRec.Body.String())
+	}
+	var writeOut struct {
+		Status   string `json:"status"`
+		Inserted int    `json:"inserted"`
+	}
+	if err := json.Unmarshal(writeRec.Body.Bytes(), &writeOut); err != nil {
+		t.Fatal(err)
+	}
+	if writeOut.Status != "IMPORTED" || writeOut.Inserted != 1 {
+		t.Fatalf("expected IMPORTED with 1 inserted, got %s", writeRec.Body.String())
+	}
+
+	// Duplicate sourceItemId on a new batch must report CONFLICT
+	manifestBody["batchId"] = "BATCH_BANK01_P004_DUP"
+	manifestBody["dryRun"] = true
+	rawDup, _ := json.Marshal(manifestBody)
+	dupRec := httptest.NewRecorder()
+	router.ServeHTTP(dupRec, httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches", bytes.NewReader(rawDup)))
+	if dupRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 conflict on duplicate source item, got %d %s", dupRec.Code, dupRec.Body.String())
+	}
+}

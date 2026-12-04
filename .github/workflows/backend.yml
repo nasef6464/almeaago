@@ -1,10 +1,10 @@
 name: Backend CI
 on:
   pull_request:
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".github/workflows/backend.yml","docs/**"]
+    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".github/workflows/backend.yml","docs/**"]
+    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".github/workflows/backend.yml"]
   workflow_dispatch:
 concurrency:
   group: backend-ci-${{ github.ref }}
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.27.4", cache: false }
+        with: { go-version: "1.27.4", cache: true }
       - name: Verify module lock
         run: |
           go mod tidy

@@ -2368,7 +2368,7 @@ export function QuestionBankAdminPage() {
         </div>
       ) : null}
 
-      {isAdmin && <QuestionImportPanel key={filters.collectionId||'unscoped'} collectionId={filters.collectionId} defaultPathId={filters.pathId} defaultSubjectId={filters.subjectId} getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
+      {isAdmin && <QuestionImportPanel key={filters.collectionId||'unscoped'} collectionId={filters.collectionId} defaultPathId={filters.pathId} defaultSubjectId={filters.subjectId} defaultSkillId={filters.mainSkillId || selectedSkillId} skills={skills.filter((s) => s.kind === 'main')} getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
 
       <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm leading-7 text-violet-950">
         <b>حدود الملكية:</b> Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ

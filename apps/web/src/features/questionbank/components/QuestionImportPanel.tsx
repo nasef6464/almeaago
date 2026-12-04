@@ -59,11 +59,13 @@ function ImportReport({ result }: { result: ImportResult }) {
   );
 }
 
-export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, defaultPathId = '', defaultSubjectId = '' }: {
+export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, defaultPathId = '', defaultSubjectId = '', defaultSkillId = '', skills = [] }: {
   getCsrfToken: () => Promise<string>;
   collectionId?: string;
   defaultPathId?: string;
   defaultSubjectId?: string;
+  defaultSkillId?: string;
+  skills?: Array<{ id: string; name: string; code?: string }>;
   onImported: () => void;
 }) {
   const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
@@ -76,6 +78,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [pdfPage, setPdfPage] = useState(1);
   const [printedPage, setPrintedPage] = useState(1);
   const [startQuestionNum, setStartQuestionNum] = useState(1);
+  const [skillId, setSkillId] = useState(defaultSkillId);
   const [defaultDifficulty, setDefaultDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
@@ -120,6 +123,11 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       setError('حدّد الإجابة الصحيحة الافتراضية أو عدّل كل سؤال قبل الاستيراد.');
       return;
     }
+    const frozenSkillId = skillId.trim();
+    if (!frozenSkillId) {
+      setError('اختر مهارة رئيسية صالحة قبل رفع دفعة الأسئلة.');
+      return;
+    }
     const frozenPdfPage = pdfPage;
     const frozenPrintedPage = printedPage;
     const frozenStartNum = startQuestionNum;
@@ -162,6 +170,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
               { text: 'د', assetId: '' },
             ],
             imageAssetId: asset.id,
+            skillLinks: [{ skillId: frozenSkillId, relationType: 'main' }],
             sourceMeta: {
               documentCode: frozenDocCode,
               sourceItemId,
@@ -246,6 +255,16 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
               <option value="2">ج (2)</option>
               <option value="3">د (3)</option>
             </select>
+            {skills.length > 0 ? (
+              <select aria-label="المهارة الرئيسية للاستيراد" value={skillId} onChange={e => setSkillId(e.target.value)} disabled={pending !== null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+                <option value="">اختر المهارة الرئيسية...</option>
+                {skills.map(sk => (
+                  <option key={sk.id} value={sk.id}>{sk.name}</option>
+                ))}
+              </select>
+            ) : (
+              <input aria-label="المهارة الرئيسية للاستيراد" dir="ltr" value={skillId} onChange={e => setSkillId(e.target.value)} disabled={pending !== null} placeholder="Skill UUID" className="w-40 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            )}
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-black text-white hover:bg-indigo-700">
               {pending === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
               <span>رفع صور الأسئلة (WebP/R2)</span>
