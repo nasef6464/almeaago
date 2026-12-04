@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HelpCircle, X, Clock, Play, Sparkles } from 'lucide-react';
 import type { PollType, LivePollQuestion } from '../../api/classroom-types';
 
@@ -6,18 +6,29 @@ interface ClassroomLivePollModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLaunchPoll: (poll: LivePollQuestion) => void;
+  busy?: boolean;
 }
 
 export const ClassroomLivePollModal: React.FC<ClassroomLivePollModalProps> = ({
   isOpen,
   onClose,
   onLaunchPoll,
+  busy = false,
 }) => {
   const [pollType, setPollType] = useState<PollType>('options_4');
   const [prompt, setPrompt] = useState('سؤال سريع: ما هو ناتج العملية الآتية؟');
   const [options, setOptions] = useState<string[]>(['أ) 15', 'ب) 20', 'ج) 25', 'د) 30']);
   const [correctOptionIndex, setCorrectOptionIndex] = useState<number | null>(1);
   const [timeLimitSeconds, setTimeLimitSeconds] = useState(45);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setPollType('options_4');
+    setPrompt('سؤال سريع: ما هو ناتج العملية الآتية؟');
+    setOptions(['أ) 15', 'ب) 20', 'ج) 25', 'د) 30']);
+    setCorrectOptionIndex(1);
+    setTimeLimitSeconds(45);
+  }, [isOpen]);
 
   const handleTypeChange = (type: PollType) => {
     setPollType(type);
@@ -62,7 +73,13 @@ export const ClassroomLivePollModal: React.FC<ClassroomLivePollModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs" dir="rtl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="إنشاء سؤال أو تصويت لحظي فوري"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      dir="rtl"
+    >
       <div className="flex w-full max-w-xl flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
@@ -81,6 +98,7 @@ export const ClassroomLivePollModal: React.FC<ClassroomLivePollModalProps> = ({
           </div>
           <button
             type="button"
+            aria-label="إغلاق"
             onClick={onClose}
             className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
@@ -215,7 +233,7 @@ export const ClassroomLivePollModal: React.FC<ClassroomLivePollModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={!prompt.trim()}
+            disabled={!prompt.trim() || options.some((o) => !o.trim()) || busy}
             onClick={handleLaunch}
             className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-5 py-2.5 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-40"
           >

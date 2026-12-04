@@ -28,7 +28,7 @@ func (r *Repository) readLearnerQuestions(ctx context.Context, rows pgx.Rows, at
 	for rows.Next() {
 		var q assessment.LearnerQuestion
 		var presentation []byte
-		if err := rows.Scan(&q.ID, &q.Version, &q.SectionID, &q.SortOrder, &q.Points, &q.Type, &q.Text, &q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &q.VideoURL, &q.Passage, &q.Difficulty, &presentation); err != nil {
+		if err := rows.Scan(&q.ID, &q.Version, &q.SectionID, &q.SortOrder, &q.Points, &q.Type, &q.Text, &q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &q.VideoURL, &q.Passage, &q.Difficulty, &presentation, &q.Banks); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -145,7 +145,9 @@ func (r *Repository) getSelfQuizAttempt(ctx context.Context, id string) (assessm
 	if a.Status == assessment.AttemptInProgress && expires != nil && !serverTime.Before(*expires) {
 		a.Status = assessment.AttemptExpired
 	}
-	rows, err := r.db.Query(ctx, `SELECT aq.question_id::text,aq.question_version,''::text,aq.sort_order,aq.points,qv.question_type,qv.text_content,COALESCE(qv.image_asset_id::text,''),COALESCE(a.public_url,''),qv.image_alt,qv.options_embedded_in_image,''::text,COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.difficulty,''),jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation') FROM self_quiz_questions aq JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version LEFT JOIN assets a ON a.id=qv.image_asset_id WHERE aq.attempt_id=$1::uuid ORDER BY aq.sort_order,aq.question_id`, id)
+	rows, err := r.db.Query(ctx, `SELECT aq.question_id::text,aq.question_version,''::text,aq.sort_order,aq.points,qv.question_type,qv.text_content,COALESCE(qv.image_asset_id::text,''),COALESCE(a.public_url,''),qv.image_alt,qv.options_embedded_in_image,''::text,COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.difficulty,''),jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation'),
+    CASE WHEN settings.collection_surface<>'' THEN attempt_question_bank_labels(aq.question_id,aq.path_id,aq.subject_id,settings.collection_surface) ELSE '[]'::jsonb END
+    FROM self_quiz_questions aq JOIN self_quiz_settings settings ON settings.attempt_id=aq.attempt_id JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version LEFT JOIN assets a ON a.id=qv.image_asset_id WHERE aq.attempt_id=$1::uuid ORDER BY aq.sort_order,aq.question_id`, id)
 	if err != nil {
 		return a, err
 	}

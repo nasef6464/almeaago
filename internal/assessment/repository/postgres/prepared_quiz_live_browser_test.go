@@ -353,7 +353,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	router.Mount("/api/v1/assessment-assignments", assessmenthttp.NewAssignments(assessmentapp.NewAssignmentService(repo), auth))
 	learningService := learningapp.NewService(learningpg.New(db), questionapp.NewService(questionpg.New(db, operationspg.NewAuditWriter())))
 	router.Mount("/api/v1/review", learninghttp.NewReview(learningService, auth))
-	router.Mount("/api/v1/mastery", learninghttp.NewMastery(learningService, auth))
+	router.Mount("/api/v1/mastery", learninghttp.NewMasteryWithGoals(learningService, learningapp.NewMasteryGoalService(learningpg.New(db), taxonomypg.New(db)), auth))
 	router.Mount("/api/v1/reports", reportinghttp.New(reportingapp.NewService(reportingpg.NewReportRepository(db)), auth))
 	aiService := aiapp.NewService(aipg.New(db, operationspg.NewAuditWriter()), learningpg.New(db), questionpg.New(db, operationspg.NewAuditWriter()), nil, aiapp.Config{})
 	aiService.SetResultReviewReader(repo)

@@ -498,16 +498,10 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       >
         <div ref={hostRef} className="h-full w-full" />
 
-        {/* YouTube Top Controls & Header Mask (1:1 with Legacy) */}
-        <div className="pointer-events-none absolute left-0 right-0 top-0 z-[15] h-24 cursor-default bg-gradient-to-b from-black via-black/90 to-transparent" />
-
-        {/* YouTube Bottom-Right Watermark Mask (1:1 with Legacy) */}
-        <div className="pointer-events-none absolute bottom-12 right-0 z-[15] h-16 w-40 cursor-default bg-gradient-to-l from-black via-black/85 to-transparent" />
-
         {/* Canonical Floating Title Pill */}
         {title ? (
           <div
-            className="pointer-events-none absolute left-4 right-4 top-4 z-20 max-w-fit rounded-2xl border border-white/15 bg-slate-950/75 px-4 py-2 text-right text-xs sm:text-sm font-bold text-white shadow-xl backdrop-blur-md"
+            className="pointer-events-none absolute left-4 right-4 top-4 z-20 max-w-fit rounded-2xl border border-white/15 bg-slate-950/75 px-4 py-2 text-right text-xs sm:text-sm font-bold text-white opacity-0 shadow-xl backdrop-blur-md transition-opacity duration-300 group-hover:opacity-100"
             dir="rtl"
           >
             {title}
@@ -550,7 +544,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
                   <img
                     src={activeQuestion.imageUrl}
                     alt="صورة توضيحية للسؤال"
-                    className="max-h-56 w-full object-contain"
+                    className="max-h-[min(220px,32dvh)] w-full object-contain"
                   />
                 </div>
               ) : null}
@@ -668,6 +662,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
         <style>{`
           .almeaa-video-player .plyr,
           .almeaa-video-player .plyr__video-wrapper {
+            width: 100%;
             height: 100%;
             border-radius: 1.5rem;
           }

@@ -21,6 +21,7 @@ type reportQuestion struct {
 	Wrong           int
 	Unanswered      int
 	Distribution    map[string]int
+	SkillIDs        []string
 	BatchID         string
 }
 
@@ -60,6 +61,13 @@ func (r *Repository) FinalizeSession(
 		WHERE session_id=$1::uuid AND started_at IS NOT NULL
 	`, sessionID, now); err != nil {
 		return realtime.ReportSnapshot{}, err
+	}
+	if _, err = tx.Exec(ctx, `
+		UPDATE classroom_polls
+		SET status='closed',closed_at=COALESCE(closed_at,$2)
+		WHERE session_id=$1::uuid AND status='active'
+	`, sessionID, now); err != nil {
+		return realtime.ReportSnapshot{}, mapError(err)
 	}
 	if _, err = tx.Exec(ctx, `
 		UPDATE classroom_sessions
@@ -183,6 +191,31 @@ func buildReportTx(
 	}
 	participantRows.Close()
 
+	studentNames := map[string]string{}
+	if len(rosterIDs) > 0 {
+		nameRows, nameErr := tx.Query(ctx, `
+			SELECT id::text, name
+			FROM users
+			WHERE id::text = ANY($1::text[])
+		`, rosterIDs)
+		if nameErr != nil {
+			return nil, nameErr
+		}
+		for nameRows.Next() {
+			var uid, uname string
+			if scanErr := nameRows.Scan(&uid, &uname); scanErr != nil {
+				nameRows.Close()
+				return nil, scanErr
+			}
+			studentNames[uid] = uname
+		}
+		if nameErr = nameRows.Err(); nameErr != nil {
+			nameRows.Close()
+			return nil, nameErr
+		}
+		nameRows.Close()
+	}
+
 	joined := 0
 	presentCount := 0
 	lateCount := 0
@@ -218,6 +251,7 @@ func buildReportTx(
 		}
 		attendance = append(attendance, map[string]any{
 			"studentId":              studentID,
+			"studentName":            studentNames[studentID],
 			"status":                 status,
 			"joinedAt":               joinedAt,
 			"joinedMethod":           joinedMethod,
@@ -230,7 +264,13 @@ func buildReportTx(
 		SELECT
 			q.ordinal,q.question_id::text,q.question_version,q.batch_id::text,
 			count(r.student_id)::int,
-			count(r.student_id) FILTER (WHERE r.is_correct)::int
+			count(r.student_id) FILTER (WHERE r.is_correct)::int,
+			ARRAY(
+				SELECT qsl.skill_id::text
+				FROM question_skill_links qsl
+				WHERE qsl.question_id=q.question_id
+				ORDER BY CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END,qsl.skill_id
+			)::text[]
 		FROM classroom_questions q
 		LEFT JOIN classroom_responses r
 		  ON r.session_id=q.session_id AND r.question_ordinal=q.ordinal
@@ -248,9 +288,12 @@ func buildReportTx(
 	for rows.Next() {
 		var q reportQuestion
 		if err = rows.Scan(
-			&q.Ordinal, &q.QuestionID, &q.QuestionVersion, &q.BatchID, &q.Answered, &q.Correct,
+			&q.Ordinal, &q.QuestionID, &q.QuestionVersion, &q.BatchID, &q.Answered, &q.Correct, &q.SkillIDs,
 		); err != nil {
 			return nil, err
+		}
+		if q.SkillIDs == nil {
+			q.SkillIDs = []string{}
 		}
 		q.Wrong = q.Answered - q.Correct
 		q.Unanswered = maxInt(0, joined-q.Answered)
@@ -345,6 +388,10 @@ func buildReportTx(
 	for _, q := range questions {
 		totalResponses += q.Answered
 		totalCorrect += q.Correct
+		skills := q.SkillIDs
+		if skills == nil {
+			skills = []string{}
+		}
 		questionPayload = append(questionPayload, map[string]any{
 			"ordinal":         q.Ordinal,
 			"questionId":      q.QuestionID,
@@ -354,6 +401,7 @@ func buildReportTx(
 			"wrong":           q.Wrong,
 			"unanswered":      q.Unanswered,
 			"distribution":    q.Distribution,
+			"skillIds":        skills,
 		})
 	}
 

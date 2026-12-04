@@ -1,0 +1,143 @@
+import { useEffect, useState } from 'react';
+import { questionBankClient, type QuestionCollection } from '../api/questionbank-client';
+
+const inputStyle = 'w-full rounded-xl border bg-white p-2.5 text-sm';
+const buttonStyle = 'rounded-xl bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50';
+const colors: Record<QuestionCollection['color'], string> = {
+  blue: 'أزرق', red: 'أحمر', green: 'أخضر', gray: 'رمادي', violet: 'بنفسجي',
+};
+const visibility = {
+  showPractice: 'التدريبات', showSkills: 'المهارات', showExams: 'الاختبارات', showMocks: 'المحاكيات',
+} as const;
+const emptyRule = { source: '', year: null };
+const empty = (pathId: string, subjectId: string): QuestionCollection => ({
+  id: '', pathId, subjectId, name: '', color: 'blue',
+  showPractice: false, showSkills: false, showExams: false, showMocks: false,
+});
+
+export function useQuestionCollections(pathId: string, subjectId: string, scopeVersion: number) {
+  const key = `${pathId}:${subjectId}:${scopeVersion}`;
+  const [state, setState] = useState({ key: '', items: [] as QuestionCollection[], error: '' });
+  useEffect(() => {
+    if (!pathId || !subjectId) return;
+    const controller = new AbortController();
+    questionBankClient.collections(pathId, subjectId, controller.signal).then(
+      result => { if (!controller.signal.aborted) setState({ key, items: result.items, error: '' }); },
+      () => { if (!controller.signal.aborted) setState({ key, items: [], error: 'تعذر تحميل بنوك المادة.' }); },
+    );
+    return () => controller.abort();
+  }, [pathId, subjectId, key]);
+  return state.key === key ? state : { items: [] as QuestionCollection[], error: '' };
+}
+
+export function CollectionsManager({ pathId, subjectId, collections, getCsrf, onSaved }: {
+  pathId: string; subjectId: string; collections: QuestionCollection[];
+  getCsrf: () => Promise<string>; onSaved: () => void;
+}) {
+  const [form, setForm] = useState(() => empty(pathId, subjectId));
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const rule = form.rule ?? emptyRule;
+  const invalidYear = rule.year !== null && (!Number.isInteger(rule.year) || rule.year < 1900 || rule.year > 2200);
+  if (!pathId || !subjectId) return <p className="text-sm">اختر المسار والمادة من فلاتر مركز الأسئلة أولًا.</p>;
+  async function save() {
+    if (busy || !form.name.trim() || invalidYear) return;
+    setBusy(true); setStatus('');
+    try {
+      const { item } = await questionBankClient.saveCollection({ ...form, rule }, await getCsrf());
+      setForm(item);
+      setStatus('تم حفظ البنك وإعدادات ظهوره.');
+      onSaved();
+    } catch { setStatus('تعذر حفظ البنك. تأكد من أن الاسم غير مستخدم في هذه المادة.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="space-y-3">
+    <label className="block">إدارة بنوك المادة
+      <select className={inputStyle} disabled={busy} value={form.id} onChange={e => {
+        setForm(collections.find(x => x.id === e.target.value) ?? empty(pathId, subjectId)); setStatus('');
+      }}>
+        <option value="">إضافة بنك جديد</option>
+        {collections.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </select>
+    </label>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label>اسم البنك<input className={inputStyle} value={form.name} maxLength={80} disabled={busy}
+        onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+      <label>لون الوسم<select className={inputStyle} value={form.color} disabled={busy}
+        onChange={e => setForm({ ...form, color: e.target.value as QuestionCollection['color'] })}>
+        {Object.entries(colors).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+    </div>
+    <fieldset className="space-y-2 rounded-xl border p-3" disabled={busy}>
+      <legend>إضافة الأسئلة تلقائيًا</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label>مصدر السؤال المطابق<input className={inputStyle} maxLength={160} value={rule.source}
+          onChange={e => setForm({ ...form, rule: { ...rule, source: e.target.value } })} /></label>
+        <label>سنة المصدر المطابقة<input className={inputStyle} type="number" min={1900} max={2200} step={1}
+          value={rule.year ?? ''} onChange={e => setForm({ ...form, rule: { ...rule, year: e.target.value ? Number(e.target.value) : null } })} /></label>
+      </div>
+      <p className="text-xs text-slate-600">لو ملأت الحقلين، لازم السؤال يطابق المصدر والسنة معًا. لو تركتهما فارغين، يبقى البنك يدويًا فقط. للإضافة أو الاستبعاد يدويًا، حدِّد الأسئلة من قائمة المركز.</p>
+      {invalidYear && <p role="alert" className="text-xs text-red-700">أدخل سنة صحيحة من 1900 إلى 2200.</p>}
+    </fieldset>
+    <fieldset className="flex flex-wrap gap-4 rounded-xl border p-3">
+      <legend>أماكن العرض</legend>
+      {Object.entries(visibility).map(([key, label]) => {
+        const field = key as keyof typeof visibility;
+        return <label key={key} className="flex items-center gap-2"><input type="checkbox" disabled={busy}
+          checked={form[field]} onChange={e => setForm({ ...form, [field]: e.target.checked })} />{label}</label>;
+      })}
+    </fieldset>
+    <p className="text-xs text-slate-600">تُحفظ إعدادات الظهور، دون نشر أي سؤال أو اختبار تلقائيًا.</p>
+    <button type="button" className={buttonStyle} disabled={busy || !form.name.trim() || invalidYear} onClick={() => void save()}>حفظ البنك</button>
+    <p role="status" className="text-sm">{status}</p>
+  </div>;
+}
+
+export function QuestionCollectionChecks({ collections, ids, onChange, disabled = false }: {
+  collections: QuestionCollection[]; ids: string[]; onChange: (ids: string[]) => void; disabled?: boolean;
+}) {
+  return <fieldset disabled={disabled} className="rounded-xl border p-3">
+    <legend className="px-1 text-sm font-bold">بنوك السؤال</legend>
+    {collections.some(c => c.rule) && <p className="mb-2 text-xs text-slate-600">هذه خانات الربط اليدوي فقط. العضوية التلقائية تظهر عند فلترة قائمة الأسئلة بالبنك.</p>}
+    {collections.length === 0 ? <p className="text-xs text-slate-600">لا توجد بنوك متاحة في هذا النطاق.</p> :
+      <div className="flex flex-wrap gap-4">{collections.map(c => <label className="flex items-center gap-2 text-sm" key={c.id}>
+        <input type="checkbox" checked={ids.includes(c.id)} onChange={e =>
+          onChange(e.target.checked ? [...ids, c.id] : ids.filter(id => id !== c.id))
+        } />{c.name}
+      </label>)}</div>}
+  </fieldset>;
+}
+
+export function EditQuestionCollections({ questionId, pathId, subjectId, scopeVersion, getCsrf, onSaved }: {
+  questionId: string; pathId: string; subjectId: string; scopeVersion: number;
+  getCsrf: () => Promise<string>; onSaved: () => void;
+}) {
+  const { items, error } = useQuestionCollections(pathId, subjectId, scopeVersion);
+  const [ids, setIDs] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    const ctrl = new AbortController();
+    questionBankClient.questionCollections(questionId, ctrl.signal).then(
+      r => { if (!ctrl.signal.aborted) { setIDs(r.collectionIds); setLoaded(true); } },
+      () => { if (!ctrl.signal.aborted) setStatus('تعذر تحميل تصنيف السؤال.'); },
+    );
+    return () => ctrl.abort();
+  }, [questionId]);
+  async function save() {
+    if (!loaded || error || busy) return;
+    setBusy(true);
+    try {
+      await questionBankClient.setQuestionCollections(questionId, ids, await getCsrf());
+      setStatus('تم تحديث بنوك السؤال.');
+      onSaved();
+    } catch { setStatus('تعذر تحديث بنوك السؤال.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="space-y-2">
+    <QuestionCollectionChecks collections={items} ids={ids} onChange={setIDs} disabled={!!error || !loaded || busy} />
+    <button type="button" className={buttonStyle} disabled={!!error || !loaded || busy} onClick={() => void save()}>حفظ بنوك السؤال</button>
+    <p role="status" className="text-sm">{error || status}</p>
+  </div>;
+}

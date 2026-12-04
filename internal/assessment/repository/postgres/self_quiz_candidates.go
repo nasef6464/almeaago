@@ -71,7 +71,7 @@ func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessmen
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.db.Query(ctx, selfQuizVisibleScope+`
+	query := selfQuizVisibleScope + `
  SELECT q.id::text,q.current_version,vs.path_id::text,vs.id::text,v.question_type,COALESCE(v.difficulty,''),links.active_skills,COALESCE(q.section_id::text,'')
  FROM questions q
  JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version
@@ -90,7 +90,15 @@ func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessmen
  AND ($1='' OR vs.path_id=NULLIF($1,'')::uuid) AND ($2='' OR vs.id=NULLIF($2,'')::uuid)
  AND ($3='all' OR v.question_type=$3)
  AND ($4='' OR q.section_id=NULLIF($4,'')::uuid)
- ORDER BY q.id`, in.PathID, in.SubjectID, in.QuestionType, in.SectionID)
+`
+	args := []any{in.PathID, in.SubjectID, in.QuestionType, in.SectionID}
+	if in.CollectionID != "" {
+		query += ` AND EXISTS (SELECT 1 FROM effective_question_collection_members m JOIN question_collections c ON c.id=m.collection_id
+     WHERE m.question_id=q.id AND c.id=$5::uuid AND c.path_id=vs.path_id AND c.subject_id=vs.id
+       AND CASE $6 WHEN 'skills' THEN c.show_skills ELSE c.show_practice END)`
+		args = append(args, in.CollectionID, in.CollectionSurface)
+	}
+	rows, err := r.db.Query(ctx, query+` ORDER BY q.id`, args...)
 	if err != nil {
 		return nil, mapError(err)
 	}

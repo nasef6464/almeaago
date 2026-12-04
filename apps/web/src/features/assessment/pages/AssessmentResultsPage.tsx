@@ -208,7 +208,7 @@ function ReviewQuestionCard({
               <img
                 src={resolvedImageUrl}
                 alt={question.imageAlt || 'صورة السؤال'}
-                className="mx-auto max-h-[380px] w-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
+                className="mx-auto max-h-[min(320px,36dvh)] w-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
               />
             ) : question.imageAssetId ? (
               <QuestionAssetImage

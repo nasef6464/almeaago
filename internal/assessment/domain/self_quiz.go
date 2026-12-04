@@ -15,16 +15,18 @@ var (
 // any question or create an attempt. Resolved scope and entitlements must be
 // checked by the application before drawing the sample.
 type SelfQuizInput struct {
-	PathID           string   `json:"pathId"`
-	SubjectID        string   `json:"subjectId"`
-	SectionID        string   `json:"sectionId,omitempty"`
-	SkillIDs         []string `json:"skillIds"`
-	Difficulty       string   `json:"difficulty,omitempty"`
-	QuestionType     string   `json:"questionType"`
-	EvidenceType     string   `json:"evidenceType"`
-	QuestionCount    int      `json:"questionCount"`
-	TimeLimitMinutes int      `json:"timeLimitMinutes"`
-	StartKey         string   `json:"startKey"`
+	CollectionID      string   `json:"collectionId,omitempty"`
+	CollectionSurface string   `json:"collectionSurface,omitempty"`
+	PathID            string   `json:"pathId"`
+	SubjectID         string   `json:"subjectId"`
+	SectionID         string   `json:"sectionId,omitempty"`
+	SkillIDs          []string `json:"skillIds"`
+	Difficulty        string   `json:"difficulty,omitempty"`
+	QuestionType      string   `json:"questionType"`
+	EvidenceType      string   `json:"evidenceType"`
+	QuestionCount     int      `json:"questionCount"`
+	TimeLimitMinutes  int      `json:"timeLimitMinutes"`
+	StartKey          string   `json:"startKey"`
 }
 
 // SelfQuizSkillScope must be resolved from authoritative taxonomy data; an
@@ -96,6 +98,17 @@ func NormalizeSelfQuizInput(input SelfQuizInput) (SelfQuizInput, error) {
 		}
 	}
 	if out.EvidenceType != "assessment" && len(out.SkillIDs) == 0 {
+		return SelfQuizInput{}, ErrInvalidSelfQuizInput
+	}
+	if out.CollectionID != "" {
+		id, ok := canonicalSelfQuizUUID(out.CollectionID)
+		if !ok || out.PathID == "" || out.SubjectID == "" || out.EvidenceType != "assessment" ||
+			(out.CollectionSurface != "training" && out.CollectionSurface != "skills") ||
+			(out.CollectionSurface == "skills" && len(out.SkillIDs) == 0) {
+			return SelfQuizInput{}, ErrInvalidSelfQuizInput
+		}
+		out.CollectionID = id
+	} else if out.CollectionSurface != "" {
 		return SelfQuizInput{}, ErrInvalidSelfQuizInput
 	}
 	return out, nil

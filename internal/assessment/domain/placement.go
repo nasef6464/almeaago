@@ -69,17 +69,19 @@ type PlacementPage struct {
 }
 
 type LearnerPlacementQuery struct {
-	Page      int
-	Limit     int
-	Slot      PlacementSlot
-	PathID    string
-	SubjectID string
-	CourseID  string
-	LessonID  string
-	TopicID   string
+	CollectionID string
+	Page         int
+	Limit        int
+	Slot         PlacementSlot
+	PathID       string
+	SubjectID    string
+	CourseID     string
+	LessonID     string
+	TopicID      string
 }
 
 type LearnerPlacement struct {
+	Banks             []CollectionLabel   `json:"banks,omitempty"`
 	PlacementID       string              `json:"placementId"`
 	AssessmentID      string              `json:"assessmentId"`
 	AssessmentVersion int                 `json:"assessmentVersion"`

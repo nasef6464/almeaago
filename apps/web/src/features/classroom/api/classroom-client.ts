@@ -1,7 +1,9 @@
 import type{
  ClassroomAggregate,ClassroomAttendance,ClassroomAttendanceStatus,ClassroomBatch,ClassroomChallenge,
- ClassroomCompetition,ClassroomPresentation,ClassroomPublishedMode,ClassroomQuestionPage,ClassroomReport,
- ClassroomSession,ClassroomStudentState,SchoolContract
+ ClassroomCompetition,ClassroomHandRaiseSummary,ClassroomLivePoll,ClassroomParticipant,ClassroomPresentation,
+ ClassroomPublishedMode,ClassroomQuestionPage,ClassroomRemedialSchedule,ClassroomReport,
+ ClassroomSession,ClassroomStudentState,ClassroomWhiteboardState,PollType,SchoolContract,
+ WhiteboardElement,WhiteboardTheme,XAPIStatement
 }from'./classroom-types';
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
@@ -37,8 +39,8 @@ export const classroomClient={
  publish(id:string,ordinal:number,csrf:string){return request<{session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/publish/${ordinal}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  reveal(id:string,ordinal:number,csrf:string){return request<{question:unknown}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/reveal/${ordinal}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  endBatch(id:string,batchId:string,csrf:string){return request<{batch:ClassroomBatch}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/batches/${encodeURIComponent(batchId)}/end`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
- joinByPin(pin:string,csrf:string,method:'pin'|'qr'='pin'){return request<{participant:unknown;session:ClassroomSession}>(`/api/v1/classroom/join-by-pin`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({pin,method})})},
- join(id:string,csrf:string){return request<{joined:boolean;session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/join`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
+ joinByPin(pin:string,csrf:string,method:'pin'|'qr'='pin'){return request<{participant:ClassroomParticipant;session:ClassroomSession}>(`/api/v1/classroom/join-by-pin`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({pin,method})})},
+ join(id:string,csrf:string){return request<{participant:ClassroomParticipant;session:ClassroomSession}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/join`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  current(id:string,signal?:AbortSignal){return request<{state:ClassroomStudentState}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/current`,{},signal)},
  answer(id:string,ordinal:number,selectedOptionIndex:number,csrf:string){return request<{response:{questionOrdinal:number;selectedOptionIndex:number;submittedAt:string;updatedAt:string}}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/answers/${ordinal}`,{method:'PUT',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({selectedOptionIndex})})},
  aggregate(id:string,signal?:AbortSignal){return request<{aggregate:ClassroomAggregate}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/aggregate`,{},signal)},
@@ -51,6 +53,26 @@ export const classroomClient={
  competition(id:string,signal?:AbortSignal){return request<{competition:ClassroomCompetition}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/competition`,{},signal)},
  end(id:string,csrf:string){return request<{report:ClassroomReport;finalizedAt:string}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/end`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  report(id:string,signal?:AbortSignal){return request<{report:ClassroomReport;finalizedAt:string}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/report`,{},signal)},
+ getWhiteboard(id:string,signal?:AbortSignal){return request<{whiteboard:ClassroomWhiteboardState}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/whiteboard`,{},signal)},
+ saveWhiteboard(id:string,input:{theme:WhiteboardTheme;elements:WhiteboardElement[]},csrf:string){return request<{whiteboard:ClassroomWhiteboardState}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/whiteboard`,{method:'PUT',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)})},
+ activePoll(id:string,signal?:AbortSignal){return request<{poll:ClassroomLivePoll|null}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/polls/active`,{},signal)},
+ createPoll(id:string,input:{type:PollType;prompt:string;options:string[];correctOptionIndex?:number|null;timeLimitSeconds:number},csrf:string){return request<{poll:ClassroomLivePoll}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/polls`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)})},
+ votePoll(id:string,pollId:string,optionIndex:number,csrf:string){return request<{poll:ClassroomLivePoll}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/polls/${encodeURIComponent(pollId)}/vote`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({optionIndex})})},
+ closePoll(id:string,pollId:string,csrf:string){return request<{poll:ClassroomLivePoll}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/polls/${encodeURIComponent(pollId)}/close`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
+ handRaises(id:string,signal?:AbortSignal){return request<ClassroomHandRaiseSummary>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/hand-raise`,{},signal)},
+ raiseHand(id:string,csrf:string){return request<{raised:boolean;studentId:string;raisedAt:string}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/hand-raise`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
+ lowerHand(id:string,csrf:string,studentId?:string){
+  const path=studentId
+   ?`/api/v1/classroom/sessions/${encodeURIComponent(id)}/hand-raise/${encodeURIComponent(studentId)}/lower`
+   :`/api/v1/classroom/sessions/${encodeURIComponent(id)}/hand-raise`;
+  return request<{raised:boolean;studentId:string}>(path,{method:studentId?'POST':'DELETE',headers:{'X-CSRF-Token':csrf}});
+ },
+ scheduleRemedial(id:string,input:{title:string;skillId?:string;skillName?:string;scheduledAt:string;durationMinutes:number;provider:'internal'|'teams'|'zoom'|'google_meet';meetingUrl?:string;targetStudentIds?:string[]},csrf:string){return request<{schedule:ClassroomRemedialSchedule}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/remedial-schedule`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)})},
+ remedialSchedules(filters?:{schoolId?:string;sessionId?:string},signal?:AbortSignal){
+  const q=filters?query(filters):'';
+  return request<{schedules:ClassroomRemedialSchedule[]}>(`/api/v1/classroom/remedial-schedules${q?`?${q}`:''}`,{},signal);
+ },
+ xapiStatements(id:string,signal?:AbortSignal){return request<{statements:XAPIStatement[]}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/xapi`,{},signal)},
  contract(schoolId:string,signal?:AbortSignal){return request<{contract:SchoolContract}>(`/api/v1/school-contracts/${encodeURIComponent(schoolId)}`,{},signal)},
  saveContract(schoolId:string,input:{status:'active'|'inactive'|'expired';modules:string[];validFrom:string|null;validUntil:string|null;expectedRevision:number},csrf:string){return request<{contract:SchoolContract}>(`/api/v1/school-contracts/${encodeURIComponent(schoolId)}`,{method:'PUT',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)})},
  websocket(id:string){

@@ -6,17 +6,19 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
+	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	"net/http"
 )
 
 type MockSummary struct {
-	ID               string `json:"id"`
-	PathID           string `json:"pathId"`
-	SubjectID        string `json:"subjectId,omitempty"`
-	Title            string `json:"title"`
-	QuestionCount    int    `json:"questionCount"`
-	SectionCount     int    `json:"sectionCount"`
-	TimeLimitSeconds int    `json:"timeLimitSeconds"`
+	Banks            []assessment.CollectionLabel `json:"banks,omitempty"`
+	ID               string                       `json:"id"`
+	PathID           string                       `json:"pathId"`
+	SubjectID        string                       `json:"subjectId,omitempty"`
+	Title            string                       `json:"title"`
+	QuestionCount    int                          `json:"questionCount"`
+	SectionCount     int                          `json:"sectionCount"`
+	TimeLimitSeconds int                          `json:"timeLimitSeconds"`
 }
 type Repository interface {
 	ListPublicMocks(context.Context) ([]MockSummary, error)
@@ -63,7 +65,7 @@ func (r *Postgres) ListPublicMocks(ctx context.Context) ([]MockSummary, error) {
 	result := []MockSummary{}
 	for rows.Next() {
 		var row MockSummary
-		if err := rows.Scan(&row.ID, &row.PathID, &row.SubjectID, &row.Title, &row.QuestionCount, &row.SectionCount, &row.TimeLimitSeconds); err != nil {
+		if err := rows.Scan(&row.ID, &row.PathID, &row.SubjectID, &row.Title, &row.QuestionCount, &row.SectionCount, &row.TimeLimitSeconds, &row.Banks); err != nil {
 			return nil, err
 		}
 		result = append(result, row)
@@ -81,7 +83,7 @@ const publicMocksSQL = `
  SELECT a.id::text,v.path_id::text,COALESCE(v.subject_id::text,''),v.title,
  (SELECT count(*) FROM assessment_version_questions q WHERE q.assessment_id=a.id AND q.assessment_version=a.published_version),
  (SELECT count(*) FROM assessment_sections s WHERE s.assessment_id=a.id AND s.assessment_version=a.published_version),
- COALESCE(NULLIF((SELECT sum(s.time_limit_seconds) FROM assessment_sections s WHERE s.assessment_id=a.id AND s.assessment_version=a.published_version),0),v.time_limit_seconds,3600)::integer
+ COALESCE(NULLIF((SELECT sum(s.time_limit_seconds) FROM assessment_sections s WHERE s.assessment_id=a.id AND s.assessment_version=a.published_version),0),v.time_limit_seconds,3600)::integer,assessment_bank_labels(v.presentation,v.path_id,'mocks')
  FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version
  JOIN active_paths p ON p.id=v.path_id
  LEFT JOIN subjects sub ON sub.id=v.subject_id
