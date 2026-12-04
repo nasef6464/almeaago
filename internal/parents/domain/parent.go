@@ -34,11 +34,12 @@ type DashboardSummary struct {
 }
 
 type Dashboard struct {
-	Children []ChildSummary   `json:"children"`
-	Summary  DashboardSummary `json:"summary"`
-	Page     int              `json:"page"`
-	Limit    int              `json:"limit"`
-	HasMore  bool             `json:"hasMore"`
+	SchoolSupportUnavailable bool             `json:"schoolSupportUnavailable,omitempty"`
+	Children                 []ChildSummary   `json:"children"`
+	Summary                  DashboardSummary `json:"summary"`
+	Page                     int              `json:"page"`
+	Limit                    int              `json:"limit"`
+	HasMore                  bool             `json:"hasMore"`
 }
 
 type WeeklyChildReport struct {

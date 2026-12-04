@@ -52,6 +52,7 @@ type learningReaderStub struct {
 	supportIDs []string
 	parentID   string
 	support    map[string]learning.ParentSchoolSupport
+	supportErr error
 }
 
 func (s *learningReaderStub) ParentStudentLearningSnapshots(_ context.Context, ids []string, _ int) (map[string]learning.ParentStudentLearningSnapshot, error) {
@@ -62,7 +63,7 @@ func (s *learningReaderStub) ParentStudentLearningSnapshots(_ context.Context, i
 func (s *learningReaderStub) ParentSchoolSupportSummaries(_ context.Context, parentID string, studentIDs []string) (map[string]learning.ParentSchoolSupport, error) {
 	s.parentID = parentID
 	s.supportIDs = studentIDs
-	return s.support, nil
+	return s.support, s.supportErr
 }
 
 func parentActor() identity.User {
@@ -126,6 +127,21 @@ func TestResultsRejectsUnlinkedStudentBeforeAssessmentRead(t *testing.T) {
 	}
 	if assess.resultCalls != 0 {
 		t.Fatalf("assessment reader was called for unlinked student")
+	}
+}
+
+func TestParentDashboardPreservesOtherDataIfSchoolSupportIsUnavailable(t *testing.T) {
+	students := &studentDirectoryStub{rows: []identity.ParentStudentProfile{{ID: "school-child"}, {ID: "global-child"}}}
+	reader := &learningReaderStub{supportErr: errors.New("school support unavailable")}
+	auth := authorityStub{value: org.ParentAuthority{Relationships: []org.ParentStudentRelationship{
+		{StudentID: "school-child", SchoolID: "school-1", Status: "active"},
+		{StudentID: "global-child", Status: "active"},
+	}}}
+	service := NewService(auth, students, &assessmentReaderStub{}, reader)
+	out, err := service.Dashboard(context.Background(), parentActor(), 1, 20)
+	if err != nil || !out.SchoolSupportUnavailable || len(out.Children) != 2 ||
+		!reflect.DeepEqual(reader.supportIDs, []string{"school-child"}) {
+		t.Fatalf("optional school support read impaired dashboard: %+v reader=%+v error=%v", out, reader, err)
 	}
 }
 

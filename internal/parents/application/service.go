@@ -215,9 +215,19 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.User, page, limi
 	if err != nil {
 		return parents.Dashboard{}, err
 	}
-	supportRows, err := s.learning.ParentSchoolSupportSummaries(ctx, actor.ID, ids)
-	if err != nil {
-		return parents.Dashboard{}, err
+	var schoolLinkedIDs []string
+	for _, scope := range selected {
+		if len(scope.schoolIDs) > 0 {
+			schoolLinkedIDs = append(schoolLinkedIDs, scope.studentID)
+		}
+	}
+	var supportRows map[string]learning.ParentSchoolSupport
+	if len(schoolLinkedIDs) > 0 {
+		supportRows, err = s.learning.ParentSchoolSupportSummaries(ctx, actor.ID, schoolLinkedIDs)
+		if err != nil {
+			supportRows = nil
+			out.SchoolSupportUnavailable = true
+		}
 	}
 	profilesByID := profileMap(profiles)
 	weightedScore := 0.0

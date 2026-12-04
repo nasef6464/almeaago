@@ -406,6 +406,11 @@ export function ParentDashboardPage() {
           </section>
         ) : (
           <>
+            {data.schoolSupportUnavailable && tab === 'overview' && (
+              <p role="status" className="rounded-2xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-900">
+                تعذر تحميل ملخص خطط الدعم المدرسية.
+              </p>
+            )}
             {/* KPI Stat Cards */}
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
@@ -926,7 +931,7 @@ function ChildCard({ child, onResults, onSkills }: { child: ParentChildSummary; 
           <div>
             <h2 className="font-black text-slate-900 text-sm">{child.name}</h2>
             <div className="mt-0.5 text-[11px] font-bold text-slate-400">
-              {support?.schoolName ?? (child.schoolIds.length ? 'مدارس المئة النموذجية الأهلية' : 'علاقة ولي أمر موثقة')}
+              {support?.schoolName ?? (child.schoolIds.length ? 'ارتباط مدرسي موثّق' : 'علاقة ولي أمر موثقة')}
             </div>
           </div>
         </div>

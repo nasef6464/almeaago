@@ -33,8 +33,10 @@ test('parent support summary belongs to one linked child and disappears on revoc
   test.setTimeout(90_000);
   await auth(page);
   let schoolLinkActive = true;
+  let supportUnavailable = false;
   await page.route('**/api/v1/parents/dashboard?**', route => json(route, {
     ...dashboard,
+    schoolSupportUnavailable: supportUnavailable,
     children: schoolLinkActive ? [{
       ...children[0], schoolSupport: {
         schoolName: 'مدرسة التجربة', skillName: 'مساحة المثلث', status: 'active', assignedAt: '2026-12-04T09:00:00Z',
@@ -54,6 +56,10 @@ test('parent support summary belongs to one linked child and disappears on revoc
   await page.getByRole('button', {name: 'تحديث لوحة ولي الأمر'}).click();
   await expect(cards).toHaveCount(2);
   await expect(summary).toHaveCount(0);
+  supportUnavailable = true;
+  await page.getByRole('button', {name: 'تحديث لوحة ولي الأمر'}).click();
+  await expect(page.getByText('تعذر تحميل ملخص خطط الدعم المدرسية.')).toBeVisible();
+  await expect(cards).toHaveCount(2);
 });
 
 for (const width of [390, 820, 1440]) {

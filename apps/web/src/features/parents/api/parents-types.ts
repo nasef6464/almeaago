@@ -48,6 +48,7 @@ export interface ParentChildSummary{
 }
 
 export interface ParentDashboard{
+  schoolSupportUnavailable?: boolean;
   children:ParentChildSummary[];
   summary:{
     totalChildren:number;
