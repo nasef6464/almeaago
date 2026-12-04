@@ -2372,6 +2372,218 @@ paths:
         "101": { description: WebSocket switching protocols }
         "403": { description: Session scope denied }
 
+  /api/v1/classroom/sessions/{sessionId}/whiteboard:
+    get:
+      operationId: classroomGetWhiteboard
+      description: Authorized snapshot of the classroom whiteboard state (theme, elements, revision).
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Whiteboard state }
+        "401": { description: Authentication required }
+        "403": { description: Session scope denied }
+    put:
+      operationId: classroomSaveWhiteboard
+      description: CSRF-protected teacher update of classroom whiteboard theme and elements.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                theme: { type: string }
+                elements: { type: array, items: { type: object } }
+      responses:
+        "200": { description: Saved whiteboard state }
+        "400": { description: Invalid whiteboard payload }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/polls/active:
+    get:
+      operationId: classroomActivePoll
+      description: Returns the active classroom poll (null correctOptionIndex for students).
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Active poll or null }
+        "401": { description: Authentication required }
+        "403": { description: Session scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/polls:
+    post:
+      operationId: classroomCreatePoll
+      description: CSRF-protected teacher creation of a live classroom poll.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type: { type: string }
+                prompt: { type: string }
+                options: { type: array, items: { type: string } }
+                correctOptionIndex: { type: integer, nullable: true }
+                timeLimitSeconds: { type: integer }
+      responses:
+        "201": { description: Created classroom poll }
+        "400": { description: Invalid poll payload }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/polls/{pollId}/vote:
+    post:
+      operationId: classroomVotePoll
+      description: CSRF-protected participant vote on an active classroom poll.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: pollId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                optionIndex: { type: integer }
+      responses:
+        "200": { description: Recorded poll vote }
+        "400": { description: Invalid option index }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+        "409": { description: Poll closed or time limit expired }
+
+  /api/v1/classroom/sessions/{sessionId}/polls/{pollId}/close:
+    post:
+      operationId: classroomClosePoll
+      description: CSRF-protected teacher closure of an active classroom poll.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: pollId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Closed classroom poll }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+        "404": { description: Poll not found }
+
+  /api/v1/classroom/sessions/{sessionId}/hand-raise:
+    get:
+      operationId: classroomRaisedHands
+      description: Lists currently raised hands in a classroom session and caller hand state.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Raised hands snapshot }
+        "401": { description: Authentication required }
+        "403": { description: Session scope denied }
+    post:
+      operationId: classroomRaiseHand
+      description: CSRF-protected student hand raise in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Hand raised }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+    delete:
+      operationId: classroomLowerOwnHand
+      description: CSRF-protected self-lower of caller hand in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/hand-raise/lower:
+    post:
+      operationId: classroomLowerOwnHandPost
+      description: CSRF-protected POST alias for self-lowering caller hand in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/hand-raise/{studentId}/lower:
+    post:
+      operationId: classroomLowerStudentHandPost
+      description: CSRF-protected teacher lowering of a student hand in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Student hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+    delete:
+      operationId: classroomLowerStudentHandDelete
+      description: CSRF-protected DELETE alias for teacher lowering of a student hand.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Student hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/remedial-schedule:
+    post:
+      operationId: classroomScheduleRemedial
+      description: CSRF-protected teacher creation of a remedial schedule targeting roster students.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                skillId: { type: string }
+                skillName: { type: string }
+                scheduledAt: { type: string, format: date-time }
+                durationMinutes: { type: integer }
+                provider: { type: string }
+                meetingUrl: { type: string }
+                targetStudentIds: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "201": { description: Created remedial schedule }
+        "400": { description: Invalid provider, meeting URL, or non-roster student IDs }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/remedial-schedules:
+    get:
+      operationId: classroomRemedialSchedules
+      description: Lists remedial schedules within the authenticated staff scope.
+      parameters:
+        - { in: query, name: schoolId, required: false, schema: { type: string, format: uuid } }
+        - { in: query, name: sessionId, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Remedial schedules list }
+        "401": { description: Authentication required }
+        "403": { description: Staff scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/xapi:
+    get:
+      operationId: classroomXapiStatements
+      description: Staff-only xAPI statement audit log for a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Classroom xAPI statements }
+        "401": { description: Authentication required }
+        "403": { description: Staff scope denied }
+
   /api/v1/schools/teacher-workspace:
     get:
       operationId: organizationsTeacherWorkspace
