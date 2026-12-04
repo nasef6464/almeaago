@@ -1774,6 +1774,17 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Platform admin required }
 
+  /api/v1/operations/observability:
+    get:
+      operationId: operationsObservability
+      description: >
+        Platform-admin-only runtime HTTP telemetry (request counts, 2xx/4xx/5xx, P50/P95/P99 latency,
+        redacted recent 5xx paths) plus Go goroutine/memory stats and dependency health.
+      responses:
+        "200": { description: Runtime observability snapshot }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+
   /api/v1/operations/integrations:
     get:
       operationId: operationsGetIntegrations

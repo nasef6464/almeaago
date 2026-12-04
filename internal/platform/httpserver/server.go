@@ -11,11 +11,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nasef6464/almeaago/internal/platform/observability"
 	"github.com/redis/go-redis/v9"
 )
 
 type Dependencies struct {
 	Logger                   *slog.Logger
+	Metrics                  *observability.HTTPMetrics
 	AllowedOrigins           string
 	DB                       *pgxpool.Pool
 	Redis                    *redis.Client
@@ -60,11 +62,16 @@ type Dependencies struct {
 }
 
 func New(addr string, deps Dependencies) *http.Server {
+	metrics := deps.Metrics
+	if metrics == nil {
+		metrics = observability.DefaultHTTPMetrics
+	}
 	router := chi.NewRouter()
 	router.Use(
 		middleware.RequestID,
 		middleware.RealIP,
 		middleware.Recoverer,
+		metrics.Middleware,
 		middleware.Compress(5),
 		securityHeaders,
 		corsAllowList(deps.AllowedOrigins),
