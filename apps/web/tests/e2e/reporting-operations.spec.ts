@@ -10,8 +10,10 @@ test('admin school measurement distinguishes current counts and withheld groups'
   test.setTimeout(90_000);
   await auth(page, admin);
   let withheld = false;
+  let oldServer = false;
   await page.route('**/api/v1/reports/school-measurement', route => {
     expect(new URL(route.request().url()).search).toBe('');
+    if (oldServer) return json(route, {}, 404);
     return json(route, withheld ? {status: 'withheld'} : {
       status: 'available', asOf: '2026-12-04T09:00:00Z',
       counts: {targeted: 18, measured: 12, notMeasured: 6},
@@ -38,6 +40,11 @@ test('admin school measurement distinguishes current counts and withheld groups'
   await expect(panel.getByRole('status')).toHaveText('حُجبت الأعداد لحماية خصوصية المجموعات الصغيرة.');
   await expect(panel.getByText('الطلاب المستهدفون')).toHaveCount(0);
   await expect(panel.locator('time')).toHaveCount(0);
+  oldServer = true;
+  const request = page.waitForResponse(response => response.url().endsWith('/school-measurement') && response.status() === 404);
+  await page.getByRole('button', {name: 'تحديث', exact: true}).click();
+  await request;
+  await expect(panel).toHaveCount(0);
 });
 
 test('student report is self-scoped, bounded and exposes no answer-level data',async({page})=>{
