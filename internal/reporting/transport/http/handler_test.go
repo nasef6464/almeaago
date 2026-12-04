@@ -81,6 +81,10 @@ func (s *stubReportRepo) ExportResults(context.Context, reporting.ResolvedScope,
 	return s.exportRows, s.exportTot, nil
 }
 
+func (s *stubReportRepo) PublishedGoalSupply(context.Context, string, time.Time, int64, int) ([]reporting.PublishedGoalSupplyItem, error) {
+	return []reporting.PublishedGoalSupplyItem{}, nil
+}
+
 func (s *stubReportRepo) SchoolMeasurementCounts(context.Context, string, time.Time) (reporting.SchoolMeasurementCounts, error) {
 	return s.measurement, nil
 }
@@ -190,5 +194,36 @@ func TestReportingEndpointsCacheControl(t *testing.T) {
 	}
 	if got := w.Header().Get("Cache-Control"); got != "private, no-store" {
 		t.Fatalf("unauthenticated overview Cache-Control = %q, want 'private, no-store'", got)
+	}
+}
+
+func TestPublishedGoalSupplyEndpoint(t *testing.T) {
+	auth := &stubAuthenticator{authenticated: identityapp.Authenticated{User: identitydomain.User{
+		ID: "report-admin", Roles: []identitydomain.Role{identitydomain.RoleAdmin},
+	}}}
+	handler := New(reportingapp.NewService(&stubReportRepo{}), auth)
+	for _, tc := range []struct {
+		query string
+		code  int
+	}{
+		{"", http.StatusOK}, {"?page=2", http.StatusOK}, {"?page=", http.StatusBadRequest},
+		{"?page=0", http.StatusBadRequest}, {"?page=10001", http.StatusBadRequest},
+		{"?page=1&page=2", http.StatusBadRequest}, {"?schoolId=any", http.StatusBadRequest},
+		{"?page=%ZZ", http.StatusBadRequest},
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/published-goal-supply"+tc.query, nil))
+		if response.Code != tc.code || response.Header().Get("Cache-Control") != "private, no-store" {
+			t.Errorf("query %q: got %d, want %d; %s", tc.query, response.Code, tc.code, response.Body)
+		}
+		if tc.code == http.StatusOK && response.Body.String() != "{\"items\":[],\"hasMore\":false}\n" {
+			t.Errorf("unexpected success payload: %s", response.Body)
+		}
+	}
+	auth.authenticated.User.Roles = []identitydomain.Role{identitydomain.RoleStudent}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/published-goal-supply", nil))
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("student received %d", response.Code)
 	}
 }

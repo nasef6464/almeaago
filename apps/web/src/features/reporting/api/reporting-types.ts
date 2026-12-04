@@ -112,3 +112,19 @@ export interface TrainerOverview{
   skills:TrainerSkillMastery[];
   revenue:TrainerRevenueSummary;
 }
+
+export interface PublishedGoalSupplyItem {
+  goalId: string;
+  version: string;
+  pathName: string;
+  subjectName: string;
+  skillId: string;
+  skillName: string;
+  reviewedFamilies: number;
+  minimumReviewedFamilies: number | null;
+}
+
+export interface PublishedGoalSupplyPage {
+  items: PublishedGoalSupplyItem[];
+  hasMore: boolean;
+}

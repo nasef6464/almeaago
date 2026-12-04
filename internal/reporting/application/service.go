@@ -28,6 +28,7 @@ const (
 	MaxStudentLimit     = 1000
 	MaxResultLimit      = 5000
 	MaxAttemptLimit     = 5000
+	MaxPageNumber       = 10000
 	MaxPageLimit        = 100
 	MaxExportRows       = 5000
 )
@@ -40,6 +41,7 @@ type Repository interface {
 	Overview(context.Context, reporting.ResolvedScope, reporting.Query) (reporting.Overview, error)
 	Results(context.Context, reporting.ResolvedScope, reporting.Query, int, int) (reporting.ResultPage, error)
 	ExportResults(context.Context, reporting.ResolvedScope, reporting.Query, int) ([]reporting.ResultItem, int, error)
+	PublishedGoalSupply(context.Context, string, time.Time, int64, int) ([]reporting.PublishedGoalSupplyItem, error)
 	SchoolMeasurementCounts(context.Context, string, time.Time) (reporting.SchoolMeasurementCounts, error)
 }
 
@@ -172,7 +174,7 @@ func (s *Service) Results(
 	if limit < 1 {
 		limit = 20
 	}
-	if page > 10000 || limit > MaxPageLimit {
+	if page > MaxPageNumber || limit > MaxPageLimit {
 		return reporting.ResultPage{}, ErrInvalidInput
 	}
 	scope, err := s.repo.ResolveScope(ctx, actor, input)

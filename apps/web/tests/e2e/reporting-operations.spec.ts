@@ -10,6 +10,7 @@ test('admin school measurement distinguishes current counts and withheld groups'
   test.setTimeout(90_000);
   await auth(page, admin);
   let withheld = false;
+  await page.route('**/api/v1/reports/published-goal-supply?**', route => json(route, {}, 404));
   let oldServer = false;
   await page.route('**/api/v1/reports/school-measurement', route => {
     expect(new URL(route.request().url()).search).toBe('');
@@ -133,4 +134,47 @@ test('admin operations center exposes evidence gaps instead of claiming release 
  await expect(page.getByTestId('release-evidence')).toContainText('internal_ready_external_evidence_pending');
  await expect(page.getByText(/الإجمالي 1/)).toBeVisible();
  await page.screenshot({path:'test-results/operations-admin.png',fullPage:true});
+});
+
+test('admin sees reviewed item families per published goal skill and can page or recover', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await auth(page, admin);
+  await page.route('**/api/v1/reports/overview**', route => json(route, {
+    scope: {kind:'platform',studentCount:0,canExport:false},
+    assessment: {resultCount:0,averageScore:0,passRate:0}, weakestSkills: [],
+  }));
+  await page.route('**/api/v1/reports/results?**', route => json(route, {items:[],page:1,limit:20,total:0,hasMore:false}));
+  await page.route('**/api/v1/reports/school-measurement', route => json(route, {status:'disabled'}));
+  const row = {goalId:'75000000-0000-0000-0000-000000000007',version:'v2',pathName:'القدرات',
+    subjectName:'الهندسة الكمية',skillId:'75000000-0000-0000-0000-000000000005',skillName:'مساحة المثلث',
+    reviewedFamilies:1,minimumReviewedFamilies:2};
+  let failSecondPage = true;
+  let legacyServer = false;
+  await page.route('**/api/v1/reports/published-goal-supply?**', route => {
+    if (legacyServer) return json(route, {}, 404);
+    const requestedPage = new URL(route.request().url()).searchParams.get('page');
+    if (requestedPage === '1') return json(route, {items:[row],hasMore:true});
+    expect(requestedPage).toBe('2');
+    if (failSecondPage) return json(route, {message:'Unavailable'}, 503);
+    return json(route, {items:[{...row, skillName:'المثلثات الخاصة',reviewedFamilies:0,minimumReviewedFamilies:null}],hasMore:false});
+  });
+  await page.goto('/admin-dashboard/reports', {waitUntil:'domcontentloaded'});
+  const panel = page.getByRole('region', {name:'مخزون القياس للأهداف المنشورة'});
+  await expect(panel.getByText('مساحة المثلث')).toBeVisible();
+  await expect(panel.getByRole('listitem')).toContainText('الحد الأدنى في السياسة');
+  await panel.getByRole('button', {name:'التالي'}).click();
+  await expect(panel.getByText('تعذر تحميل مخزون القياس.')).toBeVisible();
+  await expect(panel.getByRole('button', {name:'السابق'})).toBeEnabled();
+  failSecondPage = false;
+  await panel.getByRole('button', {name:'إعادة المحاولة'}).click();
+  await expect(panel.getByRole('listitem')).toContainText('المثلثات الخاصة');
+  await expect(panel.getByRole('listitem')).toContainText('لا تشترط سياسة الإصدار العائلات المراجَعة');
+  await expect(panel.getByRole('button', {name:'التالي'})).toBeDisabled();
+  await panel.getByRole('button', {name:'السابق'}).click();
+  await expect(panel.getByText('مساحة المثلث')).toBeVisible();
+  legacyServer = true;
+  const replacement = page.waitForResponse(response => response.url().includes('/published-goal-supply') && response.status() === 404);
+  await page.getByRole('button', {name:'تحديث',exact:true}).click();
+  await replacement;
+  await expect(panel).toHaveCount(0);
 });

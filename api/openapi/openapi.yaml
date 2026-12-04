@@ -1958,6 +1958,46 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Detailed-report scope denied }
 
+  /api/v1/reports/published-goal-supply:
+    get:
+      operationId: reportsPublishedGoalSupply
+      description: >-
+        Active platform administrator only. Lists up to 25 skills per page across published goal
+        versions. Counts distinct reviewed families with an exact question version and canonical
+        skill classification. Counts describe structural supply. Families may recur across skills.
+        A null minimum means the policy does not require reviewed-family evidence.
+        No question contents, learner records, or delivery eligibility are included.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: Published skill inventory ordered by publication time and stable identifiers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [goalId, version, pathName, subjectName, skillId, skillName, reviewedFamilies, minimumReviewedFamilies]
+                      properties:
+                        goalId: { type: string, format: uuid }
+                        version: { type: string }
+                        pathName: { type: string }
+                        subjectName: { type: string }
+                        skillId: { type: string, format: uuid }
+                        skillName: { type: string }
+                        reviewedFamilies: { type: integer, minimum: 0 }
+                        minimumReviewedFamilies: { type: [integer, "null"], minimum: 1 }
+        "400": { description: Invalid page or unsupported parameter }
+        "401": { description: Authentication required }
+        "403": { description: Active platform administrator required }
+
   /api/v1/reports/school-measurement:
     get:
       operationId: reportsSchoolMeasurement

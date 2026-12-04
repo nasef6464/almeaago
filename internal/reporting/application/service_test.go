@@ -39,6 +39,10 @@ func (s *reportRepoStub) ExportResults(context.Context, reporting.ResolvedScope,
 	return s.exportRows, s.exportTotal, nil
 }
 
+func (s *reportRepoStub) PublishedGoalSupply(context.Context, string, time.Time, int64, int) ([]reporting.PublishedGoalSupplyItem, error) {
+	return []reporting.PublishedGoalSupplyItem{}, nil
+}
+
 func (s *reportRepoStub) SchoolMeasurementCounts(context.Context, string, time.Time) (reporting.SchoolMeasurementCounts, error) {
 	s.schoolMeasurementCalls++
 	return s.schoolMeasurement, nil

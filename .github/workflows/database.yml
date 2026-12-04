@@ -69,7 +69,7 @@ jobs:
       - name: Verify director overview audiences against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/reporting/repository/postgres -run '^Test(DirectorOverviewCountsRealSchoolAudience|SchoolMeasurementCounts)Postgres$' -count=1 -v
+        run: go test ./internal/reporting/repository/postgres -run '^Test(DirectorOverviewCountsRealSchoolAudience|SchoolMeasurementCounts|PublishedGoalSupply)Postgres$' -count=1 -v
 
       - name: Verify school director assessment publication and audiences against PostgreSQL
         env:
