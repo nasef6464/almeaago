@@ -25,6 +25,21 @@ func TestLoadDoesNotInferLocalAIProviderFromDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadRequiresAnExplicitSchoolMeasurementCellSize(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE", "")
+	cfg, err := Load()
+	if err != nil || cfg.SchoolMeasurementMinimum != 0 {
+		t.Fatalf("school measurement must default to disabled: %d %v", cfg.SchoolMeasurementMinimum, err)
+	}
+	for _, invalid := range []string{"1", "-2", "nan"} {
+		t.Setenv("SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE", invalid)
+		if _, err := Load(); err == nil {
+			t.Fatalf("invalid cell size was accepted: %s", invalid)
+		}
+	}
+}
+
 func TestLoadValidatesAIDailyBudgets(t *testing.T) {
 	baseEnv(t)
 	t.Setenv("AI_DAILY_LIMIT", "1200")

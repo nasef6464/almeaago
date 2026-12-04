@@ -13,13 +13,15 @@ import (
 )
 
 type reportRepoStub struct {
-	scope        reporting.ResolvedScope
-	overview     reporting.Overview
-	results      reporting.ResultPage
-	exportRows   []reporting.ResultItem
-	exportTotal  int
-	resolveCalls int
-	lastQuery    reporting.Query
+	scope                  reporting.ResolvedScope
+	overview               reporting.Overview
+	results                reporting.ResultPage
+	exportRows             []reporting.ResultItem
+	exportTotal            int
+	resolveCalls           int
+	lastQuery              reporting.Query
+	schoolMeasurement      reporting.SchoolMeasurementCounts
+	schoolMeasurementCalls int
 }
 
 func (s *reportRepoStub) ResolveScope(_ context.Context, _ identity.User, query reporting.Query) (reporting.ResolvedScope, error) {
@@ -37,8 +39,43 @@ func (s *reportRepoStub) ExportResults(context.Context, reporting.ResolvedScope,
 	return s.exportRows, s.exportTotal, nil
 }
 
+func (s *reportRepoStub) SchoolMeasurementCounts(context.Context, string, time.Time) (reporting.SchoolMeasurementCounts, error) {
+	s.schoolMeasurementCalls++
+	return s.schoolMeasurement, nil
+}
+
 func reportActor(role identity.Role) identity.User {
 	return identity.User{ID: "actor-1", Roles: []identity.Role{role}}
+}
+
+func TestSchoolMeasurementWithholdsComplementarySmallCells(t *testing.T) {
+	repo := &reportRepoStub{schoolMeasurement: reporting.SchoolMeasurementCounts{Targeted: 10, Measured: 9}}
+	service := NewService(repo).WithSchoolMeasurementMinimum(2)
+	out, err := service.SchoolMeasurement(context.Background(), reportActor(identity.RoleAdmin))
+	if err != nil || out.Status != "withheld" || out.Counts != nil {
+		t.Fatalf("complementary small cell was revealed: %+v, %v", out, err)
+	}
+	repo.schoolMeasurement.Measured = 6
+	out, err = service.SchoolMeasurement(context.Background(), reportActor(identity.RoleAdmin))
+	if err != nil || out.Status != "available" || out.Counts == nil || out.Counts.NotMeasured != 4 {
+		t.Fatalf("unexpected published counts: %+v, %v", out, err)
+	}
+}
+
+func TestSchoolMeasurementRequiresAdminAndConfiguredPrivacyPolicy(t *testing.T) {
+	repo := &reportRepoStub{}
+	service := NewService(repo)
+	out, err := service.SchoolMeasurement(context.Background(), reportActor(identity.RoleAdmin))
+	if err != nil || out.Status != "disabled" || out.Counts != nil {
+		t.Fatalf("report must be disabled without an explicit privacy policy: %+v, %v", out, err)
+	}
+	service.WithSchoolMeasurementMinimum(2)
+	if _, err := service.SchoolMeasurement(context.Background(), reportActor(identity.RoleSchoolAdmin)); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("school administrator reached platform counts: %v", err)
+	}
+	if repo.schoolMeasurementCalls != 0 {
+		t.Fatal("restricted requests invoked the school measurement query")
+	}
 }
 
 func TestOverviewRejectsParentBeforeRepository(t *testing.T) {

@@ -1958,6 +1958,36 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Detailed-report scope denied }
 
+  /api/v1/reports/school-measurement:
+    get:
+      operationId: reportsSchoolMeasurement
+      description: >
+        Platform-admin-only aggregate of active learners targeted by open, published school exam assignments.
+        A learner is measured when one exact targeted assignment has a finalized result with an answer.
+        Counts and snapshot time are omitted when disabled or when either complementary cell is withheld.
+        The endpoint takes no filters and offers no details or export.
+      responses:
+        "200":
+          description: Measurement overview or withheld state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [disabled, withheld, available] }
+                  asOf: { type: string, format: date-time }
+                  counts:
+                    type: object
+                    required: [targeted, measured, notMeasured]
+                    properties:
+                      targeted: { type: integer, minimum: 0 }
+                      measured: { type: integer, minimum: 0 }
+                      notMeasured: { type: integer, minimum: 0 }
+        "400": { description: Filtering is unsupported }
+        "401": { description: Authentication required }
+        "403": { description: Active platform administrator required }
+
   /api/v1/reports/results.csv:
     get:
       operationId: reportingResultsCsv

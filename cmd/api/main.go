@@ -121,7 +121,7 @@ func main() {
 		OTelConfigured:     strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "",
 	})
 	reportRepository := reportingrepo.NewReportRepository(db)
-	reportService := reportingapp.NewService(reportRepository)
+	reportService := reportingapp.NewService(reportRepository).WithSchoolMeasurementMinimum(cfg.SchoolMeasurementMinimum)
 	organizationScopes := orgrepo.NewAdminScopeWriter()
 	contentAdminScopes := contentrepo.NewAdminScopeWriter(auditWriter)
 	identityRepository := identityrepo.NewWithContentScopes(db, organizationScopes, contentAdminScopes)

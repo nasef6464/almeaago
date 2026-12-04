@@ -1,5 +1,9 @@
 export type ReportingScopeKind='platform'|'school'|'teacher'|'supervisor'|'student';
 
+export type SchoolMeasurementOverview =
+  | {status: 'disabled' | 'withheld'}
+  | {status: 'available'; asOf: string; counts: {targeted: number; measured: number; notMeasured: number}};
+
 export interface ReportingOverview{
   scope:{
     kind:ReportingScopeKind;

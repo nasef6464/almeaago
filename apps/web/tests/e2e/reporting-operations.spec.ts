@@ -6,6 +6,40 @@ const student={id:'student-1',email:'student@example.com',name:'سارة',status
 function json(route:Route,body:unknown,status=200){return route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)})}
 async function auth(page:Page,user:typeof admin|typeof student){await page.route('**/api/v1/auth/me',route=>json(route,{user}))}
 
+test('admin school measurement distinguishes current counts and withheld groups', async ({page}, testInfo) => {
+  test.setTimeout(90_000);
+  await auth(page, admin);
+  let withheld = false;
+  await page.route('**/api/v1/reports/school-measurement', route => {
+    expect(new URL(route.request().url()).search).toBe('');
+    return json(route, withheld ? {status: 'withheld'} : {
+      status: 'available', asOf: '2026-12-04T09:00:00Z',
+      counts: {targeted: 18, measured: 12, notMeasured: 6},
+    });
+  });
+  await page.route('**/api/v1/reports/overview**', route => json(route, {
+    scope: {kind: 'platform', studentCount: 90, canExport: false},
+    assessment: {resultCount: 30, averageScore: 72, passRate: 81}, weakestSkills: [],
+  }));
+  await page.route('**/api/v1/reports/results?**', route =>
+    json(route, {items: [], page: 1, limit: 20, total: 0, hasMore: false}));
+  await page.goto('/admin-dashboard/reports', {waitUntil: 'domcontentloaded'});
+  const panel = page.getByRole('region', {name: 'تغطية القياس المدرسي'});
+  await expect(panel.getByText('الطلاب المستهدفون')).toBeVisible();
+  for (const value of [18, 12, 6]) {
+    await expect(panel.getByText(new Intl.NumberFormat('ar-SA').format(value), {exact: true})).toBeVisible();
+  }
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({width, height});
+    await panel.screenshot({path: testInfo.outputPath(`school-measurement-${width}.png`)});
+  }
+  withheld = true;
+  await page.getByRole('button', {name: 'تحديث', exact: true}).click();
+  await expect(panel.getByRole('status')).toHaveText('حُجبت الأعداد لحماية خصوصية المجموعات الصغيرة.');
+  await expect(panel.getByText('الطلاب المستهدفون')).toHaveCount(0);
+  await expect(panel.locator('time')).toHaveCount(0);
+});
+
 test('student report is self-scoped, bounded and exposes no answer-level data',async({page})=>{
  await auth(page,student);
  await page.setViewportSize({width:390,height:844});

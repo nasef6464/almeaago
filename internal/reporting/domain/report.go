@@ -116,6 +116,18 @@ type Overview struct {
 	WeakestSkills []SkillAggregate  `json:"weakestSkills"`
 }
 
+type SchoolMeasurementOverview struct {
+	Status string                   `json:"status"`
+	AsOf   *time.Time               `json:"asOf,omitempty"`
+	Counts *SchoolMeasurementCounts `json:"counts,omitempty"`
+}
+
+type SchoolMeasurementCounts struct {
+	Targeted    int `json:"targeted"`
+	Measured    int `json:"measured"`
+	NotMeasured int `json:"notMeasured"`
+}
+
 type ResultItem struct {
 	AttemptID         string    `json:"attemptId"`
 	StudentID         string    `json:"studentId"`

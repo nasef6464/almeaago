@@ -40,15 +40,42 @@ type Repository interface {
 	Overview(context.Context, reporting.ResolvedScope, reporting.Query) (reporting.Overview, error)
 	Results(context.Context, reporting.ResolvedScope, reporting.Query, int, int) (reporting.ResultPage, error)
 	ExportResults(context.Context, reporting.ResolvedScope, reporting.Query, int) ([]reporting.ResultItem, int, error)
+	SchoolMeasurementCounts(context.Context, string, time.Time) (reporting.SchoolMeasurementCounts, error)
 }
 
 type Service struct {
-	repo Repository
-	now  func() time.Time
+	repo                     Repository
+	now                      func() time.Time
+	schoolMeasurementMinimum int
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo, now: time.Now}
+}
+
+func (s *Service) WithSchoolMeasurementMinimum(minimum int) *Service {
+	s.schoolMeasurementMinimum = minimum
+	return s
+}
+
+func (s *Service) SchoolMeasurement(ctx context.Context, actor identity.User) (reporting.SchoolMeasurementOverview, error) {
+	if strings.TrimSpace(actor.ID) == "" || !actor.HasRole(identity.RoleAdmin) {
+		return reporting.SchoolMeasurementOverview{}, ErrForbidden
+	}
+	if s.schoolMeasurementMinimum < 2 {
+		return reporting.SchoolMeasurementOverview{Status: "disabled"}, nil
+	}
+	asOf := s.now().UTC()
+	counts, err := s.repo.SchoolMeasurementCounts(ctx, actor.ID, asOf)
+	if err != nil {
+		return reporting.SchoolMeasurementOverview{}, err
+	}
+	counts.NotMeasured = counts.Targeted - counts.Measured
+	// A total plus either cell would reveal the complementary cell.
+	if counts.Measured < s.schoolMeasurementMinimum || counts.NotMeasured < s.schoolMeasurementMinimum {
+		return reporting.SchoolMeasurementOverview{Status: "withheld"}, nil
+	}
+	return reporting.SchoolMeasurementOverview{Status: "available", AsOf: &asOf, Counts: &counts}, nil
 }
 
 func normalizeQuery(input reporting.Query) (reporting.Query, error) {

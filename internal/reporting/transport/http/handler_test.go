@@ -2,6 +2,7 @@ package reportinghttp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -59,11 +60,12 @@ func (s *stubAuthenticator) Authenticate(context.Context, string) (identityapp.A
 }
 
 type stubReportRepo struct {
-	scope      reporting.ResolvedScope
-	overview   reporting.Overview
-	results    reporting.ResultPage
-	exportRows []reporting.ResultItem
-	exportTot  int
+	scope       reporting.ResolvedScope
+	overview    reporting.Overview
+	results     reporting.ResultPage
+	exportRows  []reporting.ResultItem
+	exportTot   int
+	measurement reporting.SchoolMeasurementCounts
 }
 
 func (s *stubReportRepo) ResolveScope(context.Context, identitydomain.User, reporting.Query) (reporting.ResolvedScope, error) {
@@ -77,6 +79,32 @@ func (s *stubReportRepo) Results(context.Context, reporting.ResolvedScope, repor
 }
 func (s *stubReportRepo) ExportResults(context.Context, reporting.ResolvedScope, reporting.Query, int) ([]reporting.ResultItem, int, error) {
 	return s.exportRows, s.exportTot, nil
+}
+
+func (s *stubReportRepo) SchoolMeasurementCounts(context.Context, string, time.Time) (reporting.SchoolMeasurementCounts, error) {
+	return s.measurement, nil
+}
+
+func TestSchoolMeasurementEndpointDoesNotSerializeSuppressedCells(t *testing.T) {
+	repo := &stubReportRepo{measurement: reporting.SchoolMeasurementCounts{Targeted: 10, Measured: 9}}
+	svc := reportingapp.NewService(repo).WithSchoolMeasurementMinimum(2)
+	auth := &stubAuthenticator{authenticated: identityapp.Authenticated{User: identitydomain.User{
+		ID: "admin-1", Roles: []identitydomain.Role{identitydomain.RoleAdmin},
+	}}}
+	handler := New(svc, auth)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/school-measurement", nil))
+	var body map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
+		response.Code != http.StatusOK || body["status"] != "withheld" || len(body) != 1 ||
+		response.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("withheld response included extra data: %d %v %v", response.Code, body, err)
+	}
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/school-measurement?schoolId=other", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("arbitrary filters were accepted: %d", response.Code)
+	}
 }
 
 func TestReportingEndpointsCacheControl(t *testing.T) {

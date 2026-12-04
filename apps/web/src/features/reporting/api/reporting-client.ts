@@ -1,4 +1,4 @@
-import type{ReportingOverview,ReportingQuery,ReportingResultPage}from'./reporting-types';
+import type{ReportingOverview,ReportingQuery,ReportingResultPage,SchoolMeasurementOverview}from'./reporting-types';
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 function qs(query:ReportingQuery&{page?:number;limit?:number}={}){
@@ -12,6 +12,8 @@ async function request<T>(path:string,signal?:AbortSignal):Promise<T>{
   return response.json() as Promise<T>;
 }
 export const reportingClient={
+  schoolMeasurement: (signal?: AbortSignal) =>
+    request<SchoolMeasurementOverview>('/api/v1/reports/school-measurement', signal),
   overview:(query:ReportingQuery={},signal?:AbortSignal)=>request<ReportingOverview>('/api/v1/reports/overview'+qs(query),signal),
   results:(query:ReportingQuery={},page=1,limit=20,signal?:AbortSignal)=>request<ReportingResultPage>('/api/v1/reports/results'+qs({...query,page,limit}),signal),
   async exportCsv(query:ReportingQuery={}){
