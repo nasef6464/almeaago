@@ -1,5 +1,21 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 4 ديسمبر (تحديث تنفيذي 3) — دمج PR #360 و#361 و#362 و#363 والتحقق الفعلي على Go + PostgreSQL المعزول
+
+- **المدمج على `main` (`133618ae`):**
+  - **[PR #360](https://github.com/nasef6464/almeaago/pull/360)** (`cd3f8d5d`): لوحة المراقبة الحية **Observability** (`GET /api/v1/operations/observability`) + عدادات HTTP وأزمنة `p50/p95/p99` والذاكرة والـ Goroutines.
+  - **[PR #362](https://github.com/nasef6464/almeaago/pull/362)** (`fbc0d10c`): نزاهة الإحالات (**RW0** — فصل رابط الإحالة التجريبي/غير المدعوم عن الكوبونات الحقيقية).
+  - **[PR #361](https://github.com/nasef6464/almeaago/pull/361):** مصنع رفع صور الأسئلة الدفعي (**WebP Lossless -> R2** + منشئ `manifest` القياسي `QDR-QNT-{doc}-P{p3}-Q{q2}` و`{doc}-PDF{pdf3}-P{p3}-N{q2}` + التحقق من الحد الأقصى `100` وحفظ العناصر تدريجيًا).
+  - **[PR #363](https://github.com/nasef6464/almeaago/pull/363)** (`133618ae`): إغلاق ملاحظات المراجعة المستقلة على **PR #359** و**PR #360**:
+    - تقييد `params` لكل أداة في `AdminCopilot` (`ops.audit.recent` يقبل `limit` الصحيح `1..20` و`status` فقط)، وفشل مغلق عند فشل كتابة سجل التدقيق (`InsertInteraction`)، وتوضيح أن `dry_run_reset` يعيد تصفير جميع المزودين ولا يملك زر موافقة مباشرًا في المساعد، وعرض ملخص منظم بدل JSON الخام في `AiAdminPage.tsx`.
+    - نقل `metrics.Middleware` قبل `middleware.Recoverer` لعدّ الـ `panic` المسترد كـ `5xx` مع `inFlight = 0`، وتمرير مثيل `HTTPMetrics` مشترك بين `operations` و`httpserver`، واستخلاص نمط المسار من `chi.RouteContext` دون تسريب معرفات خام، وحساب نسبة الخطأ على الطلبات المكتملة، وإضافة `Cache-Control: private, no-store`.
+- **التحقق الفعلي على Go + PostgreSQL 18.6 معزول (`127.0.0.1:55498`، 76 ترحيلًا):**
+  - `TestImportServiceWebPBatchPostgresRoundTrip` (**PASS** `31.11s`): `DryRun -> Write IMPORTED -> DB readback`.
+  - `TestObservabilityHTTPPostgresIntegration` (**PASS** `16.84s`): `panic -> 500 -> /observability` مع `Cache-Control: private, no-store` وتقنيع المسار `/items/{id}/panic`.
+  - `TestAdminCopilotToolsPostgresIntegration` (**PASS** `18.27s`): تنفيذ أدوات `read`/`dry_run` + رفض `limit=1.5` + حفظ 3 سجلات `ai_interactions` في PostgreSQL.
+  - `go vet ./...` (**PASS**)، `question-bank-admin.spec.ts` (`19/19`), `ai-assistant.spec.ts` (`7/7`), وجميع بوابات CI على PR #361 وPR #363 (**PASS**).
+- **الخطوة التالية:** تحديث نشر Render وVercel لـ `133618ae` (عند توفر نافذة النشر)، ومواصلة شرائح التطوير الشامل المعتمدة وفق `Plan03` (`T0–T7` / `RW0–RW7` / `21` و`22`) مع بقاء **PR #346** (`codex/goal-skill-coverage`، `000074`) معزولًا لـ Codex.
+
 ## 4 ديسمبر (تحديث تنفيذي 2) — دمج PR #359 ونشر Render وVercel على a0a5359e
 
 - **PR #359 (`a0a5359e`):** دُمج محرك أدوات **`AdminCopilot` المقيدة** (`GET /api/v1/ai/admin/copilot/tools` + 6 أدوات `read`/`dry_run` حتمية بتكلفة AI = صفر في `POST /api/v1/ai/admin/copilot` + فك JSON صارم + تسجيل تدقيق غير مفوتر + واجهة `AiAdminPage.tsx` + `openapi.yaml`) بعد نجاح فحوص CI السبعة و`go test ./internal/ai/...` و`ai-assistant.spec.ts` (`7/7`).
