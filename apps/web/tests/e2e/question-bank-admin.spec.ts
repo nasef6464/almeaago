@@ -535,6 +535,7 @@ test('admin uploads batch question images to R2 WebP and builds import manifest'
   await factory.getByLabel('الصفحة المطبوعة').fill('4');
   await factory.getByLabel('أول رقم سؤال').fill('7');
   await factory.getByLabel('الإجابة الصحيحة').selectOption('1');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
   await factory.locator('input[type="file"]').setInputFiles({
     name:'q1.webp',
     mimeType:'image/webp',
@@ -549,5 +550,35 @@ test('admin uploads batch question images to R2 WebP and builds import manifest'
   expect(parsed[0].questionCode).toBe('QDR-QNT-BANK01-P004-Q07');
   expect(parsed[0].version.correctOptionIndex).toBe(1);
   expect(parsed[0].version.options).toHaveLength(4);
+  expect(parsed[0].version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'}]);
   expect(parsed[0].version.sourceMeta.sourceItemId).toBe('BANK01-PDF002-P004-N07');
+});
+
+test('question import factory fails closed when WebP encoding fails without calling presign', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  let presignCalls=0;
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    presignCalls++;
+    return json(r,{},500);
+  });
+  await page.addInitScript(()=>{
+    HTMLCanvasElement.prototype.toBlob=function(cb){ cb(null); };
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.getByLabel('رمز المستند').fill('BANK01');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('0');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
+  // 1x1 valid PNG
+  const validPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  await factory.locator('input[type="file"]').setInputFiles({
+    name:'q1.png',
+    mimeType:'image/png',
+    buffer:validPng,
+  });
+  await expect(page.getByRole('alert')).toContainText('WebP');
+  expect(presignCalls).toBe(0);
 });

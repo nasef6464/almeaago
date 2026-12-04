@@ -1,10 +1,10 @@
 name: Frontend CI
 on:
   pull_request:
-    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**","scripts/engineering/**",".agents/skills/**","AGENTS.md",".github/workflows/frontend.yml","docs/**"]
+    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**",".github/workflows/frontend.yml"]
   push:
     branches: [main]
-    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**","scripts/engineering/**",".agents/skills/**","AGENTS.md",".github/workflows/frontend.yml","docs/**"]
+    paths: ["internal/learning/domain/**","apps/web/**","scripts/parity/**",".github/workflows/frontend.yml"]
   workflow_dispatch:
 concurrency:
   group: frontend-ci-${{ github.ref }}
@@ -18,8 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - run: npm install --no-audit --no-fund
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "apps/web/package-lock.json"
+      - run: npm ci --no-audit --no-fund
       - name: Inspect dependency vulnerabilities
         run: npm audit --audit-level=high
       - run: npm run typecheck

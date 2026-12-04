@@ -181,8 +181,16 @@ interface PresignResponse{
 }
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
-async function convertQuestionImageToWebP(file:File):Promise<File>{
-  if(file.type==='image/webp'||!file.type.startsWith('image/')||typeof document==='undefined')return file;
+async function convertQuestionImageToWebP(file:File,failClosed=false):Promise<File>{
+  if(file.type==='image/webp')return file;
+  if(!file.type.startsWith('image/')){
+    if(failClosed)throw new Error('صيغة الملف غير مدعومة؛ يجب اختيار صورة صالحة للتحويل إلى WebP.');
+    return file;
+  }
+  if(typeof document==='undefined'){
+    if(failClosed)throw new Error('تعذر تحويل الصورة إلى WebP خارج بيئة المتصفح.');
+    return file;
+  }
   const objectUrl=URL.createObjectURL(file);
   try{
     const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
@@ -195,13 +203,14 @@ async function convertQuestionImageToWebP(file:File):Promise<File>{
     canvas.width=img.naturalWidth||img.width;
     canvas.height=img.naturalHeight||img.height;
     const ctx=canvas.getContext('2d');
-    if(!ctx)return file;
+    if(!ctx)throw new Error('تعذر تهيئة أداة تحويل الصورة إلى WebP.');
     ctx.drawImage(img,0,0);
     const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',1.0));
     if(!blob||blob.type!=='image/webp')throw new Error('المتصفح لا يدعم الترميز بصيغة WebP. استخدم ملف WebP مباشرًا.');
     const webpName=file.name.replace(/\.[^.]+$/,'')+'.webp';
     return new File([blob],webpName,{type:'image/webp',lastModified:file.lastModified});
-  }catch{
+  }catch(error){
+    if(failClosed)throw error instanceof Error?error:new Error('تعذر تحويل الصورة إلى WebP.');
     return file;
   }finally{
     URL.revokeObjectURL(objectUrl);
@@ -356,7 +365,9 @@ export const questionBankClient={
     }
   },
   async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
-    const uploadFile=kind==='explanation_audio'?file:await convertQuestionImageToWebP(file);
+    const uploadFile=kind==='explanation_audio'
+      ?file
+      :await convertQuestionImageToWebP(file,kind==='question_import_image');
     const sha256=await sha256Hex(uploadFile);
     const presign=await request<PresignResponse>('/api/v1/media/uploads/presign',{
       method:'POST',
