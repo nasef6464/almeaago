@@ -4,6 +4,10 @@
 **مرجع الفحص:** `main @ 4aec4bc265299ecc1ba7e32738a0fdc60681a878` — 2026-09-24  
 **حالة البيانات:** هذا الفهرس يحافظ على جرد Legacy التاريخي في سبتمبر 2026. حالة المستخدمين والبيانات في إنتاج Go تحتاج تحققًا مستقلًا. طبّق ضوابط بيانات الإنتاج والتفويض الواردة في AGENTS.md على كل بيئة حية.
 
+## نقطة الدخول المشتركة — 4 ديسمبر 2026
+
+[خطة التنفيذ الوحيدة](../migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) تعرض المسارين: [ذكاء التعلم وبحوث العمليات G](../learning-intelligence/README_AR.md) و[التطوير الشامل للمنتج](21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md)، بما فيه [المكافآت RW](22_REWARDS_EXCELLENCE_REFERRALS_AR.md)، T وQ وبقية المصانع والإدارة والوكلاء. حالة العمل الحية في [Checkpoint](../migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md) وGitHub؛ لا تفترض التنفيذ من المواصفة.
+
 ## الهدف
 
 هذه الحزمة ليست خطة برمجة مختصرة، بل **مواصفات المنتج القابلة لإعادة البناء**. الهدف أن يستطيع مطور أو Coding Agent إعادة بناء ALMEAA داخليًا بتقنيات مختلفة مع الحفاظ على ما يهم المستخدم:
@@ -94,6 +98,8 @@ Permission = Role + Scope + Ownership/Assignment + Resource State + Delivery Con
 19. `18_MODULE_API_BOUNDARY_MAP_AR.md` — حدود الـModules والـAPI والاعتماد بينها.
 
 ## توجيه موحد للتطوير الإضافي
+- [مجموعات الأسئلة الديناميكية Q0–Q3](20_DYNAMIC_QUESTION_COLLECTIONS_AR.md) — عقد مشترك لبنك الأسئلة والتقييم والإتاحة، تابع لـG5 وT5/T6؛ لا تصنيفات ثابتة أو بنك موازي.
+- [برنامج الأدوات التعليمية والمهنية T0–T7](19_EDUCATIONAL_PROFESSIONAL_TOOLS_AR.md) — توجيه المالك 3 ديسمبر 2026؛ أدوات وتقارير وشواهد قابلة للتوسع دون إدخال محتوى جديد. تابع لـplan03، مكمل لـG0–G7، لا خطة تنفيذ موازية.
 - [ذكاء التعلم وبحوث العمليات](../learning-intelligence/README_AR.md) للمراحل G0–G7، [ADR-0008](../architecture/ADR-0008-OPERATIONS-RESEARCH-OPTIMIZATION.md) للتحسين الرياضي، [المحاور A–H](../ALMEAA_ENGINEERING_PILLARS_MASTER.md) للقبول، [بروتوكول العمل](../engineering/ANTIGRAVITY_EXECUTION_STANDARD_AR.md) للمهارات والتوكنز.
 - إدارة المنصة والأدوار والصفحات في 01/02/17، مركز المهارات وبنك الأسئلة في 03، رحلة التقييم 04، الطالب 05، المدارس 06، التجارة والمكافآت 07، المعلم الذكي 08؛ لا لوحة أو محرك مواز.
 - [خطة التنفيذ الوحيدة](../migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) و[Checkpoint](../migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md) تحكمان التنفيذ. INTENDED/PROPOSED لا يثبت التنفيذ.
