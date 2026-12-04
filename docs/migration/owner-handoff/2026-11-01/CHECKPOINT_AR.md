@@ -1,5 +1,17 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 4 ديسمبر (تحديث تنفيذي 5) — دمج PR #366 (تشغيل دفعات استيراد الأسئلة ومراجعة كل عنصر والتراجع)
+
+- **المدمج على `main` (`48d8a280`):**
+  - **[PR #366](https://github.com/nasef6464/almeaago/pull/366)** (`48d8a280`):
+    - **إصلاح معالج Go (`import_handler.go`):** فك تمرير `allowRepeatedImages` و`collectionIds` داخل `importBatch` بدل إسقاطهما أو رفضهما بـ `400 DisallowUnknownFields`.
+    - **عمليات الدفعة والتخصيص لكل سؤال (`questionbank-client.ts` + `QuestionImportPanel.tsx`):** ربط `getImportBatch` (`GET /import-batches/{batchId}`) و`rollbackImportBatch` (`POST /import-batches/{batchId}/rollback`)، وإضافة جدول مراجعة وتعديل كل سؤال منفردًا قبل الفحص (`correctOptionIndex`، `difficulty`، `skillId`، وحذف العنصر).
+- **التحقق الفعلي المحلي وCI:**
+  - `TestImportHTTPMediaEndToEndPostgres` (**PASS** `23.65s` على PostgreSQL 18.6 معزول `127.0.0.1:55496`: `presign -> PUT -> complete -> allowRepeatedImages -> dryRun -> write -> get batch -> 403 student rollback -> 200 admin rollback`)، و`go test ./internal/questionbank/application/... ./internal/questionbank/domain/...` (**PASS**)، و`go vet ./internal/questionbank/...` (**PASS**).
+  - `tsc -b && vite build` (**PASS**) + `tests/e2e/question-bank-admin.spec.ts` (**PASS** متضمنًا الاختبار 21 لتخصيص كل سؤال وفحص الدفعة والتراجع + إعادة تشغيل الاختبار 1 `PASS`).
+  - بوابات GitHub CI على PR #366: `backend` (`1m6s`)، `frontend` (`41s`)، `overlap` (`19s`)، `e2e (1..3)` (**PASS**).
+- **الخطوة التالية:** الانتقال إلى الشريحة المستقلة التالية في خطة التطوير الشامل (`Plan03`: أدوات **T0–T7** أو **RW0–RW7** أو تكامل استوديو المحتوى/الإدارة) مع الحفاظ على `PR #346` لـ Codex.
+
 ## 4 ديسمبر (تحديث تنفيذي 4) — اعتماد PR #364 وPR #365 (Local First / Cloud Last + ترشيد CI/Vercel + إغلاق ملاحظتي PR #361)
 
 - **المدمج على `main` (`16d6b447`):**
