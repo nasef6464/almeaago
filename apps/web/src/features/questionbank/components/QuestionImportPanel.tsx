@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ImagePlus, Loader2, ShieldCheck } from 'lucide-react';
 import { questionBankClient, type ImportResult } from '../api/questionbank-client';
 
 const statusLabels: Record<ImportResult['status'], string> = {
@@ -59,21 +59,92 @@ function ImportReport({ result }: { result: ImportResult }) {
   );
 }
 
-export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: {
+export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, defaultPathId = '', defaultSubjectId = '' }: {
   getCsrfToken: () => Promise<string>;
-  collectionId?: string; onImported: () => void;
+  collectionId?: string;
+  defaultPathId?: string;
+  defaultSubjectId?: string;
+  onImported: () => void;
 }) {
   const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [pending, setPending] = useState<'check' | 'write' | null>(null);
+  const [pending, setPending] = useState<'check' | 'write' | 'upload' | null>(null);
   const [error, setError] = useState('');
+  const [docCode, setDocCode] = useState('DOC01');
+  const [codePrefix, setCodePrefix] = useState('IMP');
+  const [uploadStatus, setUploadStatus] = useState('');
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
   function clearReport() {
     setResult(null);
     setError('');
+  }
+
+  async function handleBatchImageUpload(files: FileList | null) {
+    if (!files || files.length === 0 || pending) return;
+    if (files.length > 25) {
+      setError('الحد الأقصى للرفع في المرة الواحدة هو 25 صورة.');
+      return;
+    }
+    clearReport();
+    setUploadStatus('');
+    setPending('upload');
+    try {
+      const csrf = await getCsrfToken().catch(() => {
+        throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
+      });
+      const prefix = codePrefix.trim().toUpperCase() || 'IMP';
+      const documentCode = docCode.trim().toUpperCase() || 'DOC01';
+      let existing: unknown[] = [];
+      try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) existing = parsed;
+      } catch {
+        existing = [];
+      }
+      const generated: unknown[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const qNum = existing.length + i + 1;
+        const qNumStr = String(qNum).padStart(2, '0');
+        const questionCode = `${prefix}-${documentCode}-P001-Q${qNumStr}`;
+        setUploadStatus(`جارٍ تحويل ورفع صورة ${i + 1} من ${files.length} إلى WebP على R2...`);
+        const asset = await questionBankClient.uploadAsset(file, questionCode, 'question_import_image', csrf);
+        generated.push({
+          questionCode,
+          version: {
+            pathId: defaultPathId,
+            subjectId: defaultSubjectId,
+            type: 'mcq',
+            difficulty: 'medium',
+            stem: '',
+            options: ['أ', 'ب', 'ج', 'د'],
+            correctAnswer: 0,
+            imageAssetId: asset.id,
+            sourceMeta: {
+              documentCode,
+              sourceItemId: `${documentCode}-P001-Q${qNumStr}`,
+              imageHash: asset.sha256,
+              pdfPageIndex: 1,
+              printedPageNumber: 1,
+              printedQuestionNumber: qNum,
+            },
+          },
+        });
+      }
+      const combined = [...existing, ...generated];
+      setText(JSON.stringify(combined, null, 2));
+      if (!batchId.trim()) {
+        setBatchId(`BATCH_${documentCode}_${Date.now()}`);
+      }
+      setUploadStatus(`تم تحويل ورفع ${generated.length} صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'تعذر رفع صور الدفعة إلى R2.');
+    } finally {
+      setPending(null);
+    }
   }
 
   async function submit(dryRun: boolean) {
@@ -115,6 +186,21 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId }: 
         </h2>
         <p className="mt-2 text-sm leading-7 text-gray-600">افحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.</p>
       </header>
+      <div data-testid="question-import-media-factory" className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-black text-indigo-950">مصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input aria-label="بادئة رمز السؤال" dir="ltr" value={codePrefix} onChange={e => setCodePrefix(e.target.value)} disabled={pending !== null} placeholder="IMP" className="w-20 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            <input aria-label="رمز المستند" dir="ltr" value={docCode} onChange={e => setDocCode(e.target.value)} disabled={pending !== null} placeholder="DOC01" className="w-24 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-black text-white hover:bg-indigo-700">
+              {pending === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+              <span>رفع صور الأسئلة (WebP/R2)</span>
+              <input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={pending !== null} className="hidden" onChange={e => void handleBatchImageUpload(e.target.files)} />
+            </label>
+          </div>
+        </div>
+        {uploadStatus && <p role="status" className="text-xs font-bold text-indigo-900">{uploadStatus}</p>}
+      </div>
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <label className="min-w-0 space-y-1 text-sm font-bold">
           <span>معرف دفعة الاستيراد</span>

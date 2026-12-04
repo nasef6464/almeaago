@@ -513,3 +513,27 @@ test('admin previews all filter matches before applying bank membership', async 
   await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
   expect(writes).toBe(1);
 });
+
+test('admin uploads batch question images to R2 WebP and builds import manifest', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  let presignKind='';
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    const body=r.request().postDataJSON() as {kind?:string;mimeType?:string};
+    presignKind=body.kind||'';
+    expect(body.mimeType).toBe('image/webp');
+    return json(r,{asset:{id:'asset-webp-1',publicUrl:'https://cdn.example.test/q1.webp',mimeType:'image/webp',sizeBytes:16,sha256:'a'.repeat(64),version:1,status:'active'},uploadRequired:false});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.locator('input[type="file"]').setInputFiles({
+    name:'q1.webp',
+    mimeType:'image/webp',
+    buffer:Buffer.from('RIFF\x00\x00\x00\x00WEBPVP8 '),
+  });
+  await expect(page.getByText('تم تحويل ورفع 1 صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.')).toBeVisible();
+  expect(presignKind).toBe('question_import_image');
+  await expect(page.getByLabel('عناصر الدفعة بصيغة JSON')).toHaveValue(/"imageAssetId": "asset-webp-1"/);
+});
