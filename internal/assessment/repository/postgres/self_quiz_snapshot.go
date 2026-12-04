@@ -62,7 +62,7 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 	if len(selected) == 0 {
 		return "", assessment.ErrNoSelfQuizQuestions
 	}
-	if len(selected) > in.QuestionCount {
+	if len(selected) > in.QuestionCount || (in.CollectionID != "" && len(selected) != in.QuestionCount) {
 		return "", assessment.ErrInvalidSelfQuizInput
 	}
 	if in.SectionID != "" {
@@ -114,6 +114,19 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		qIDs[i] = q.ID
 	}
 
+	bank := ""
+	if in.CollectionID != "" {
+		err = tx.QueryRow(ctx, `SELECT id::text FROM question_collections
+      WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid
+      AND CASE $4 WHEN 'skills' THEN show_skills ELSE show_practice END FOR SHARE`,
+			in.CollectionID, in.PathID, in.SubjectID, in.CollectionSurface).Scan(&bank)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", assessment.ErrNoSelfQuizQuestions
+		}
+		if err != nil {
+			return "", err
+		}
+	}
 	type questionRow struct {
 		currentVersion      int
 		questionPath        *string
@@ -125,7 +138,7 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		sectionID           string
 	}
 	questionMap := make(map[string]questionRow, len(verified))
-	qRows, err := tx.Query(ctx, `SELECT q.id::text,q.current_version,q.path_id::text,q.subject_id::text,v.question_type,COALESCE(v.difficulty,''),v.correct_option_index,EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=v.question_id AND o.version=v.version AND o.option_index=v.correct_option_index),COALESCE(q.section_id::text,'') FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.id=ANY($1::uuid[]) AND q.workflow_status='approved' AND q.owner_type='platform' FOR SHARE OF q,v`, qIDs)
+	qRows, err := tx.Query(ctx, `SELECT q.id::text,q.current_version,q.path_id::text,q.subject_id::text,v.question_type,COALESCE(v.difficulty,''),v.correct_option_index,EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=v.question_id AND o.version=v.version AND o.option_index=v.correct_option_index),COALESCE(q.section_id::text,'') FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.id=ANY($1::uuid[]) AND q.workflow_status='approved' AND q.owner_type='platform' ORDER BY q.id FOR SHARE OF q,v`, qIDs)
 	if err != nil {
 		return "", err
 	}
@@ -143,6 +156,17 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 		return "", err
 	}
 	qRows.Close()
+	if bank != "" {
+		var matched int
+		err = tx.QueryRow(ctx, `SELECT count(*) FROM effective_question_collection_members
+      WHERE collection_id=$1::uuid AND question_id=ANY($2::uuid[])`, bank, qIDs).Scan(&matched)
+		if err != nil {
+			return "", err
+		}
+		if matched != len(qIDs) {
+			return "", assessment.ErrNoSelfQuizQuestions
+		}
+	}
 
 	type skillLink struct {
 		skillID      string
@@ -223,7 +247,7 @@ func (r *Repository) CreateSelfQuizSnapshot(ctx context.Context, studentID strin
 	if err != nil {
 		return "", mapError(err)
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO self_quiz_settings(attempt_id,path_id,subject_id,difficulty,question_type,evidence_type,question_count,time_limit_minutes,request_fingerprint,section_id) VALUES($1::uuid,NULLIF($2,'')::uuid,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,NULLIF($10,'')::uuid)`, id, in.PathID, in.SubjectID, in.Difficulty, in.QuestionType, in.EvidenceType, in.QuestionCount, in.TimeLimitMinutes, fingerprint, in.SectionID)
+	_, err = tx.Exec(ctx, `INSERT INTO self_quiz_settings(attempt_id,path_id,subject_id,difficulty,question_type,evidence_type,question_count,time_limit_minutes,request_fingerprint,section_id,collection_surface) VALUES($1::uuid,NULLIF($2,'')::uuid,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,NULLIF($10,'')::uuid,$11)`, id, in.PathID, in.SubjectID, in.Difficulty, in.QuestionType, in.EvidenceType, in.QuestionCount, in.TimeLimitMinutes, fingerprint, in.SectionID, in.CollectionSurface)
 	if err != nil {
 		return "", mapError(err)
 	}

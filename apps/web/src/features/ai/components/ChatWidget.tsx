@@ -18,6 +18,7 @@ import {
   recognizeArabicOnce,
   speakArabic,
 } from '../services/aiMediaClient';
+import { looksLikeBankDraftCommand, parseBankDraftCommand } from '../../assessment/bankDraftCommand';
 import { normalizeQuestionHtml } from '../../../lib/questionHtml';
 
 interface Message {
@@ -31,6 +32,8 @@ interface Message {
   usedFallback?: boolean;
   recommendedLinks?: Array<{ label: string; href: string; skillId: string }>;
   imagePreview?: string;
+  bankDraftCommand?: string;
+  localDraftTurn?: boolean;
 }
 
 const quickPrompts = [
@@ -51,7 +54,7 @@ const providerLabels: Record<string, string> = {
   none: 'احتياطي ذكي',
 };
 
-export const ChatWidget: React.FC<{ publicHomepage?: boolean }> = ({ publicHomepage = false }) => {
+export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraft?: boolean }> = ({ publicHomepage = false, canPrepareBankDraft = false }) => {
   const tutorSessionIdRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? `student:${crypto.randomUUID()}`
@@ -126,16 +129,27 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean }> = ({ publicHomep
 
     const currentImage = imageFile;
     const currentPreview = imagePreview;
+    const bankDraftIntent = canPrepareBankDraft && !currentImage && looksLikeBankDraftCommand(text);
 
     const userMsg: Message = {
       id: Date.now().toString(),
       text: text || (currentImage ? '[صورة مسألة]' : ''),
       sender: 'user',
       imagePreview: currentPreview || undefined,
+      localDraftTurn: bankDraftIntent,
     };
     setMessages((prev) => [...prev, userMsg]);
     setInputValue('');
     clearImage();
+    if (bankDraftIntent) {
+      const request = parseBankDraftCommand(text);
+      setMessages(prev=>[...prev,{id:(Date.now()+1).toString(),sender:'bot',
+        text:request?'اختَر المسار والمادة، ثم راجع مسودة من الأسئلة الموجودة. لن يُحفَظ أو يُنشَر شيء تلقائيًا.':'حدّد عدد النماذج واسم البنك، مثل: اعمل اختبارين من البنك الأزرق، كل اختبار ١٠ أسئلة.',
+        bankDraftCommand:request ? text : undefined, localDraftTurn:true,
+      }]);
+      sendingRef.current=false;
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -143,7 +157,7 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean }> = ({ publicHomep
         message: userMsg.text,
         image: currentImage || undefined,
         tutorSessionId: tutorSessionIdRef.current,
-        history: messages.slice(-4).map((m) => ({ sender: m.sender, text: m.text })),
+        history: messages.filter(m => !m.localDraftTurn).slice(-4).map((m) => ({ sender: m.sender, text: m.text })),
       });
 
       const replyText = resp.text || resp.reply || 'عذراً، لم أتمكن من استيعاب السؤال.';
@@ -309,6 +323,10 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean }> = ({ publicHomep
                   )}
                 </div>
 
+                {canPrepareBankDraft && m.bankDraftCommand && <Link
+                  to="/admin-dashboard/assessments" state={{ bankDraftCommand:m.bankDraftCommand }}
+                  className="mt-2 rounded-xl bg-indigo-50 px-2.5 py-1 text-[11px] font-black text-indigo-700"
+                  onClick={()=>setIsOpen(false)}>افتح مسودة من بنك الأسئلة</Link>}
                 {m.recommendedLinks && m.recommendedLinks.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.recommendedLinks.map((link) => (

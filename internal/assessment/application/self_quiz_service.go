@@ -98,6 +98,9 @@ func (s *SelfQuizService) Start(ctx context.Context, actor identity.User, input 
 	if err != nil {
 		return assessment.Attempt{}, err
 	}
+	if in.CollectionID != "" && len(selected) < in.QuestionCount {
+		return assessment.Attempt{}, assessment.ErrNoSelfQuizQuestions
+	}
 	id, err = s.repo.CreateSelfQuizSnapshot(ctx, actor.ID, in, selected)
 	if err != nil {
 		return assessment.Attempt{}, err

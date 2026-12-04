@@ -1,3 +1,4 @@
+import { parseBankDraftCommand } from '../../src/features/assessment/bankDraftCommand';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin = {
@@ -254,4 +255,111 @@ test('student question assistant sends only review-card help intent and displays
   await expect(page.getByText('AI · gemini')).toBeVisible();
   await expect(page.getByText('فكر في معنى الجمع قبل اختيار الإجابة.')).toBeVisible();
   await page.screenshot({ path: 'test-results/ai-question-assistant-mobile.png', fullPage: true });
+});
+
+test('admin bank command prepares distinct scoped drafts with no publish and no AI call',async({page})=>{
+  await auth(page,admin);
+  const pathId='test-path',subjectId='test-subject';
+  await page.route('**/api/v1/taxonomy/bootstrap**',r=>json(r,{paths:[{id:pathId,code:'T',name:'قدرات'}],subjects:[{id:subjectId,pathId,code:'Q',name:'كمي'}]}));
+  const bank={id:'blue',name:'البنك الأزرق',color:'blue',pathId,subjectId};
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[bank,{...bank,id:'similar',name:'بنك الازرق',color:'gray'}]}));
+  let inBank=2;
+  await page.route('**/api/v1/questions?**',r=>{
+    const url=new URL(r.request().url());
+    const useBank=url.searchParams.get('collectionId')===bank.id;
+    return json(r,{items:useBank?[
+      ...Array.from({length:inBank},(_,i)=>({id:`q-${i}`,questionCode:`Q-${i}`,currentVersion:1,pathId,subjectId,workflowStatus:'approved',ownerType:'platform',type:'mcq',text:`سؤال ${i}`})),
+      {id:'outside',questionCode:'OUT',currentVersion:1,pathId,subjectId:'other',workflowStatus:'approved',ownerType:'platform',type:'mcq',text:'سؤال خارج النطاق'},
+    ]:[],page:1,limit:100,hasMore:false});
+  });
+  let aiCalls=0, publish=0;
+  const writes:Array<{code:string; ids:string[]}>= [];
+  await page.route('**/api/v1/ai/chat',r=>{aiCalls++;return json(r,{text:'unexpected'});});
+  await page.route('**/api/v1/assessments/*/{workflow,publication}',r=>{publish++;return json(r,{},500);});
+  await page.route('**/api/v1/assessments**',r=>{
+    const req=r.request(), path=new URL(req.url()).pathname;
+    if(req.method()==='GET') return json(r,{items:[]});
+    if(path!=='/api/v1/assessments' || req.method()!=='POST') {publish++;return json(r,{},500);}
+    expect(req.headers()['x-csrf-token']).toBe('csrf-token');
+    const data=req.postDataJSON();
+    expect(data.version.presentation.questionBankCollectionIds).toEqual([bank.id]);
+    writes.push({code:data.code,ids:data.questions.map((q:{questionId:string})=>q.questionId)});
+    return json(r,{assessment:{...data,id:`saved-${writes.length}`,workflowStatus:'draft',currentVersion:1,revision:1,isPublished:false}},201);
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'فتح المساعد الذكي'}).click();
+  const input=page.getByPlaceholder('اكتب سؤالك أو انطق بالميكروفون...');
+  await input.fill('اعمل اختبارين من البنك الأزرق، كل اختبار ٣ أسئلة');
+  await input.press('Enter');
+  await page.getByRole('link',{name:'افتح مسودة من بنك الأسئلة'}).click();
+  await expect(page.getByRole('heading',{name:'مسودة من بنك الأسئلة'})).toBeVisible();
+  await expect(page.getByText('اختباران، 3 أسئلة لكل اختبار.')).toBeVisible();
+  await page.getByLabel('مسار الاختبار').selectOption(pathId);
+  await page.getByLabel('مادة الاختبار').selectOption(subjectId);
+  await expect(page.getByText('يوجد أكثر من بنك بالاسم نفسه؛ اختر البنك المقصود.')).toBeVisible();
+  const prepare=page.getByRole('button',{name:'جهّز المسودات للمراجعة'});
+  await expect(prepare).toBeDisabled();
+  await page.getByLabel('بنك مسودة المساعد').selectOption(bank.id);
+  await prepare.click();
+  await expect(page.getByText('البنك فيه 2 سؤال مؤهل من 6 مطلوب. لم تُجهّز أي مسودة.')).toBeVisible();
+  expect(writes).toHaveLength(0);
+  inBank=6;
+  await prepare.click();
+  await expect(page.getByText(/راجع المسودة 1 من 2/)).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await page.getByRole('button',{name:'حفظ المسودة الحالية',exact:true}).click();
+  await expect(page.getByText(/راجع المسودة 2 من 2/)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  await page.getByRole('button',{name:'حفظ المسودة الحالية',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'مركز الاختبارات'})).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0].code).not.toBe(writes[1].code);
+  expect(new Set(writes.flatMap(w=>w.ids)).size).toBe(6);
+  expect(writes.flatMap(w=>w.ids)).not.toContain('outside');
+  expect(aiCalls).toBe(0);
+  expect(publish).toBe(0);
+});
+
+
+test('bank command accepts named informal groups and rejects a wider or unclear request',()=>{
+  expect(parseBankDraftCommand('جهّز لي اختبارين من «البنك الأزرق»، كل اختبار ١٢ سؤالًا')).toEqual({
+    bankName:'الازرق',forms:2,count:12,usesDefaultCount:false,
+  });
+  expect(parseBankDraftCommand('اعمل لي اختبار من الأكثر تكرارًا')).toMatchObject({
+    bankName:'الاكثر تكرارا',forms:1,count:10,usesDefaultCount:true,
+  });
+  expect(parseBankDraftCommand('اعمل ١٠ اختبارات من البنك الأزرق')).toBeNull();
+  expect(parseBankDraftCommand('انشر اختبار من البنك الأزرق')).toBeNull();
+  expect(parseBankDraftCommand('اعمل اختبارات من البنك الأزرق')).toBeNull();
+});
+
+test('student chat cannot prepare a draft from a bank command',async({page})=>{
+  await auth(page,student);
+  await page.route('**/api/v1/ai/chat',r=>json(r,{text:'رد الطالب العادي'}));
+  await page.goto('/');
+  await page.getByRole('button',{name:'فتح المساعد الذكي'}).click();
+  const input=page.getByPlaceholder('اكتب سؤالك أو انطق بالميكروفون...');
+  await input.fill('اعمل اختبار من البنك الأزرق');
+  await input.press('Enter');
+  await expect(page.getByText('رد الطالب العادي')).toBeVisible();
+  await expect(page.getByRole('link',{name:'افتح مسودة من بنك الأسئلة'})).toHaveCount(0);
+});
+
+test('later tutor request does not forward the internal bank command',async({page})=>{
+  await auth(page,admin);
+  await page.route('**/api/v1/ai/chat',r=>{
+    const data=r.request().postDataJSON();
+    expect(data.message).toBe('اشرح الكسور');
+    expect(JSON.stringify(data.history)).not.toContain('بنك خاص');
+    return json(r,{text:'شرح الكسور'});
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'فتح المساعد الذكي'}).click();
+  const input=page.getByPlaceholder('اكتب سؤالك أو انطق بالميكروفون...');
+  await input.fill('اعمل اختبار من بنك خاص');
+  await input.press('Enter');
+  await expect(page.getByRole('link',{name:'افتح مسودة من بنك الأسئلة'})).toBeVisible();
+  await input.fill('اشرح الكسور');
+  await input.press('Enter');
+  await expect(page.getByText('شرح الكسور',{exact:true})).toBeVisible();
 });

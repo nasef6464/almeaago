@@ -10,6 +10,7 @@ interface ClassroomChallengeControllerProps {
   onDurationChange: (seconds: number) => void;
   onStartChallenge: () => void;
   onStopChallenge: () => void;
+  studentNames?: Record<string, string>;
   busy?: boolean;
 }
 
@@ -21,13 +22,15 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
   onDurationChange,
   onStartChallenge,
   onStopChallenge,
+  studentNames,
   busy = false,
 }) => {
   const isRunning = Boolean(challenge?.competitionEnabled && !challenge?.expired && remainingSeconds > 0);
 
   return (
-    <div
+    <section
       dir="rtl"
+      data-testid="classroom-challenge"
       className="rounded-3xl border border-violet-200 bg-violet-50/70 p-5 shadow-sm dark:border-violet-900/50 dark:bg-violet-950/20"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -87,7 +90,7 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
               className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-violet-800 disabled:opacity-40"
             >
               <Play size={15} />
-              بدء التحدي التنافسي الآن
+              بدء التحدي
             </button>
           </>
         ) : (
@@ -121,7 +124,7 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
                 >
                   <span className="text-2xl">{medals[idx] || `#${idx + 1}`}</span>
                   <div className="mt-1 font-black text-slate-900 dark:text-white text-xs truncate max-w-full">
-                    {item.studentId}
+                    {item.studentName || studentNames?.[item.studentId] || item.studentId}
                   </div>
                   <div className="mt-1 text-xl font-black text-violet-700 dark:text-violet-400">
                     {item.score} نقطة
@@ -135,6 +138,6 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };

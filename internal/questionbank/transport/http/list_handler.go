@@ -117,6 +117,7 @@ func parseListQuery(r *http.Request) (question.ListQuery, bool) {
 		Search:          values.Get("search"),
 		PathID:          values.Get("pathId"),
 		SubjectID:       values.Get("subjectId"),
+		CollectionID:    values.Get("collectionId"),
 		MainSkillID:     values.Get("mainSkillId"),
 		SkillIDs:        skillIDs,
 		Linked:          linked,

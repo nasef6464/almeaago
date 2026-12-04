@@ -381,7 +381,7 @@ export function App() {
 
         {!inAssessmentResult && location.pathname !== '/quiz' ? (
           <>
-            <ChatWidget publicHomepage={location.pathname === '/'} />
+            <ChatWidget publicHomepage={location.pathname === '/'} canPrepareBankDraft={user?.role === 'admin' || user?.roles?.includes('admin')} />
             <FloatingContactWidget />
           </>
         ) : null}

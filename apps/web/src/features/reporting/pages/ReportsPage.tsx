@@ -138,6 +138,52 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
   finally{setExporting(false)}
  }
 
+ const selectedSkillData: StudentAggregatedSkill | null = useMemo(() => {
+  if (!isStudent || !selectedSkillId) return null;
+  const fromProgress = skillProgressRows.find((s) => s.skillId === selectedSkillId);
+  if (fromProgress) {
+   const subjName = taxonomy.subjects.find((sub) => sub.id === fromProgress.subjectId)?.name;
+   const mappedStatus: StudentAggregatedSkill['status'] =
+    fromProgress.status === 'mastered' || fromProgress.status === 'good'
+     ? 'strong'
+     : fromProgress.status === 'average'
+      ? 'average'
+      : 'weak';
+   return {
+    skillId: fromProgress.skillId,
+    skill:
+     fromProgress.skillTitle ||
+     overview?.weakestSkills.find((w) => w.skillId === selectedSkillId)?.skillName ||
+     fromProgress.skillId,
+    parentSkill: subjName || undefined,
+    mastery: Math.round(fromProgress.mastery),
+    attempts: fromProgress.attempts,
+    correctAttempts: Math.round((fromProgress.attempts * fromProgress.mastery) / 100),
+    totalEvidence: fromProgress.evidenceCount,
+    isReliable: fromProgress.evidenceCount >= 5,
+    status: mappedStatus,
+    pathId: fromProgress.pathId,
+    subjectId: fromProgress.subjectId,
+   };
+  }
+  const fromWeak = overview?.weakestSkills.find((w) => w.skillId === selectedSkillId);
+  if (fromWeak) {
+   return {
+    skillId: fromWeak.skillId,
+    skill: fromWeak.skillName,
+    mastery: Math.round(fromWeak.mastery),
+    attempts: fromWeak.evidenceCount,
+    correctAttempts: Math.round((fromWeak.evidenceCount * fromWeak.mastery) / 100),
+    totalEvidence: fromWeak.evidenceCount,
+    isReliable: fromWeak.evidenceCount >= 5,
+    status: fromWeak.mastery >= 80 ? 'strong' : fromWeak.mastery >= 60 ? 'average' : 'weak',
+    pathId: pathId || undefined,
+    subjectId: subjectId || undefined,
+   };
+  }
+  return null;
+ }, [isStudent, overview?.weakestSkills, pathId, selectedSkillId, skillProgressRows, subjectId, taxonomy.subjects]);
+
  if(authLoading)return <main dir="rtl" className="p-10 text-center font-black">جاري التحقق من الحساب...</main>;
  if(!user)return <main dir="rtl" className="p-10 text-center font-black text-rose-700">سجّل الدخول لعرض التقارير.</main>;
  if(!supported)return <main dir="rtl" className="p-10 text-center font-black text-rose-700">لا يوجد نطاق تقارير لهذا الدور.</main>;
@@ -158,52 +204,6 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
    :value<75
     ?{label:'راجعها قريبًا',wrap:'border-amber-100 bg-amber-50',text:'text-amber-700',bar:'bg-amber-500'}
     :{label:'مطمئنة',wrap:'border-emerald-100 bg-emerald-50',text:'text-emerald-700',bar:'bg-emerald-500'};
-
-  const selectedSkillData: StudentAggregatedSkill | null = useMemo(() => {
-   if (!selectedSkillId) return null;
-   const fromProgress = skillProgressRows.find((s) => s.skillId === selectedSkillId);
-   if (fromProgress) {
-    const subjName = taxonomy.subjects.find((sub) => sub.id === fromProgress.subjectId)?.name;
-    const mappedStatus: StudentAggregatedSkill['status'] =
-     fromProgress.status === 'mastered' || fromProgress.status === 'good'
-      ? 'strong'
-      : fromProgress.status === 'average'
-       ? 'average'
-       : 'weak';
-    return {
-     skillId: fromProgress.skillId,
-     skill:
-      fromProgress.skillTitle ||
-      overview?.weakestSkills.find((w) => w.skillId === selectedSkillId)?.skillName ||
-      fromProgress.skillId,
-     parentSkill: subjName || undefined,
-     mastery: Math.round(fromProgress.mastery),
-     attempts: fromProgress.attempts,
-     correctAttempts: Math.round((fromProgress.attempts * fromProgress.mastery) / 100),
-     totalEvidence: fromProgress.evidenceCount,
-     isReliable: fromProgress.evidenceCount >= 5,
-     status: mappedStatus,
-     pathId: fromProgress.pathId,
-     subjectId: fromProgress.subjectId,
-    };
-   }
-   const fromWeak = overview?.weakestSkills.find((w) => w.skillId === selectedSkillId);
-   if (fromWeak) {
-    return {
-     skillId: fromWeak.skillId,
-     skill: fromWeak.skillName,
-     mastery: Math.round(fromWeak.mastery),
-     attempts: fromWeak.evidenceCount,
-     correctAttempts: Math.round((fromWeak.evidenceCount * fromWeak.mastery) / 100),
-     totalEvidence: fromWeak.evidenceCount,
-     isReliable: fromWeak.evidenceCount >= 5,
-     status: fromWeak.mastery >= 80 ? 'strong' : fromWeak.mastery >= 60 ? 'average' : 'weak',
-     pathId: pathId || undefined,
-     subjectId: subjectId || undefined,
-    };
-   }
-   return null;
-  }, [overview?.weakestSkills, pathId, selectedSkillId, skillProgressRows, subjectId, taxonomy.subjects]);
 
   const selectSkill = (nextSkillId: string) => {
    setSelectedSkillId(nextSkillId);

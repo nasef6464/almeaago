@@ -180,6 +180,12 @@ func (r *Repository) ListSchoolAdminSessions(
 			  AND sm.school_id=classroom_sessions.school_id
 			  AND sm.role='school_admin'
 			  AND sm.status='active'
+			  AND EXISTS (
+				SELECT 1
+				FROM school_membership_permissions p
+				WHERE p.membership_id=sm.id
+				  AND p.permission='SCHOOL_SMART_CLASSROOM_VIEW'
+			  )
 		)
 		AND ($2 = '' OR school_id=$2::uuid)
 		ORDER BY created_at DESC,id DESC

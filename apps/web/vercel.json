@@ -4,7 +4,8 @@
   "git": {
     "deploymentEnabled": {
       "codex/almeaa-queue-release": false,
-      "codex/p7-public-indexing": false
+      "codex/p7-public-indexing": false,
+      "dot/question-banks-q1-q3-20261203": false
     }
   },
   "headers": [

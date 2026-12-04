@@ -8,7 +8,7 @@ Rebuild ALMEAA internally while preserving product behavior described in Product
 
 Do NOT start Go implementation.
 
-Read all files in `docs/product-blueprint-v1/`.
+Read AGENTS.md, current plan03 priority, latest relevant checkpoint and docs/blueprint/00_MASTER_INDEX_AR.md; load only applicable blueprint sections.
 
 Then inspect the current code only to:
 - verify blueprint statements.
@@ -214,3 +214,6 @@ Create:
 - FINAL_OPERATIONS_RUNBOOK.md
 
 No cutover until critical parity rows are PARITY_PROVEN.
+
+## Unified operating rule
+[Shared execution standard](../engineering/ANTIGRAVITY_EXECUTION_STANDARD_AR.md) §10 governs selective skills/agents, adaptive reasoning, session/test economy and evidence. This historical blueprint protocol does not require re-running discovery or creating a parallel plan. Retain all acceptance constraints.

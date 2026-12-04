@@ -39,6 +39,15 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r.Get("/", h.staffList)
 	r.Post("/", h.create)
 	r.Get("/coverage", h.coverage)
+	r.Get("/collections", h.listCollections)
+	r.Get("/collection-catalog", h.collectionCatalog)
+	r.Post("/collections", h.saveCollection)
+	r.Put("/collections/{collectionId}", h.saveCollection)
+	r.Post("/collections/{collectionId}/members", h.changeCollectionMembers)
+	r.Get("/collections/{collectionId}/members/filter", h.changeMatchingCollectionMembers)
+	r.Post("/collections/{collectionId}/members/filter", h.changeMatchingCollectionMembers)
+	r.Get("/{id}/collections", h.getCollectionsForQuestion)
+	r.Put("/{id}/collections", h.setCollectionsForQuestion)
 	r.Get("/classroom-templates", h.listClassroomTemplates)
 	r.Post("/classroom-templates", h.createClassroomTemplate)
 	r.Delete("/classroom-templates/{id}", h.deleteClassroomTemplate)
@@ -251,6 +260,8 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "لا يمكن حذف هذا السؤال لارتباطه باختبارات أو محاولات نشطة"})
 	case errors.Is(err, questionapp.ErrVersionConflict), errors.Is(err, questionapp.ErrWorkflow), errors.Is(err, question.ErrConflict), errors.Is(err, question.ErrInvalidTaxonomy):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "Question state conflicts with the requested operation"})
+	case errors.Is(err, question.ErrCollectionPreviewChanged):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "تغيّرت نتيجة الفلتر أو إعدادات البنك. أعد المعاينة قبل التنفيذ."})
 	case errors.Is(err, question.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Question not found"})
 	default:

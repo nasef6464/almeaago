@@ -20,6 +20,7 @@ export const formatQuestionHtmlForDisplay = (value?: string | null): string => {
   // Sanitize before using HTML; build the blank markers from text nodes only,
   // so user-supplied attributes or markup cannot be created by interpolation.
   const fragment = DOMPurify.sanitize(value, { RETURN_DOM_FRAGMENT: true });
+  if (!fragment) return '';
   const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);

@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"math/big"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -19,7 +21,7 @@ import (
 
 var (
 	ErrForbidden    = errors.New("classroom operation forbidden")
-	ErrInvalidInput = errors.New("invalid classroom input")
+	ErrInvalidInput = realtime.ErrInvalidInput
 	ErrUnavailable  = errors.New("classroom service unavailable")
 	ErrNotFound     = realtime.ErrNotFound
 	ErrConflict     = realtime.ErrConflict
@@ -55,6 +57,21 @@ type Repository interface {
 	Competition(context.Context, string) (realtime.Competition, error)
 	FinalizeSession(context.Context, string, string, []string) (realtime.ReportSnapshot, error)
 	GetReport(context.Context, string) (realtime.ReportSnapshot, error)
+	GetWhiteboard(context.Context, string) (realtime.WhiteboardState, error)
+	SaveWhiteboard(context.Context, string, string, realtime.WhiteboardTheme, json.RawMessage) (realtime.WhiteboardState, error)
+	CreatePoll(context.Context, realtime.CreatePollRecord) (realtime.Poll, error)
+	GetActivePoll(context.Context, string, string) (*realtime.Poll, error)
+	VotePoll(context.Context, string, string, string, int) (realtime.Poll, error)
+	ClosePoll(context.Context, string, string, string) (realtime.Poll, error)
+	RaiseHand(context.Context, string, string) (realtime.HandRaise, error)
+	LowerHand(context.Context, string, string, string) error
+	ListRaisedHands(context.Context, string) ([]realtime.HandRaise, error)
+	CreateRemedialSchedule(context.Context, realtime.CreateRemedialScheduleRecord) (realtime.RemedialSchedule, error)
+	ListTeacherRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
+	ListSupervisorRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
+	ListSchoolAdminRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
+	ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error)
+	SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error)
 }
 
 type OrganizationResolver interface {
@@ -1104,6 +1121,527 @@ func (s *Service) StreamSnapshot(
 		return s.StudentState(ctx, actor, sessionID)
 	}
 	return s.Presentation(ctx, actor, sessionID)
+}
+
+type CreatePollInput struct {
+	Type               realtime.PollType
+	Prompt             string
+	Options            []string
+	CorrectOptionIndex *int
+	TimeLimitSeconds   int
+}
+
+type HandRaiseSummary struct {
+	RaisedHands  []realtime.HandRaise
+	MyHandRaised bool
+}
+
+type ScheduleRemedialInput struct {
+	Title            string
+	SkillID          string
+	SkillName        string
+	ScheduledAt      string
+	DurationMinutes  int
+	Provider         realtime.RemedialProvider
+	MeetingURL       string
+	TargetStudentIDs []string
+}
+
+func (s *Service) canStudentAccessSession(
+	ctx context.Context,
+	actor identity.User,
+	session realtime.Session,
+) error {
+	if !actor.HasRole(identity.RoleStudent) {
+		return ErrForbidden
+	}
+	participant, err := s.repo.Participant(ctx, session.ID, actor.ID)
+	if err != nil || participant.JoinedAt == nil {
+		return ErrForbidden
+	}
+	enabled, err := s.moduleEnabled(ctx, session.SchoolID)
+	if err != nil {
+		return err
+	}
+	if !enabled && session.Status == realtime.SessionLive {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func (s *Service) GetWhiteboard(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (realtime.WhiteboardState, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.WhiteboardState{}, err
+	}
+	if actor.HasRole(identity.RoleStudent) {
+		if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+			return realtime.WhiteboardState{}, err
+		}
+	} else if err = s.canView(ctx, actor, session); err != nil {
+		return realtime.WhiteboardState{}, err
+	}
+	return s.repo.GetWhiteboard(ctx, session.ID)
+}
+
+func (s *Service) SaveWhiteboard(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+	theme realtime.WhiteboardTheme,
+	elements json.RawMessage,
+) (realtime.WhiteboardState, error) {
+	if !realtime.ValidWhiteboardTheme(theme) {
+		return realtime.WhiteboardState{}, ErrInvalidInput
+	}
+	var parsed []json.RawMessage
+	if len(elements) == 0 || json.Unmarshal(elements, &parsed) != nil || parsed == nil || len(parsed) > 500 {
+		return realtime.WhiteboardState{}, ErrInvalidInput
+	}
+	for _, rawEl := range parsed {
+		var obj map[string]any
+		if len(rawEl) == 0 || json.Unmarshal(rawEl, &obj) != nil || obj == nil {
+			return realtime.WhiteboardState{}, ErrInvalidInput
+		}
+		tool, _ := obj["tool"].(string)
+		if !realtime.ValidWhiteboardTool(strings.TrimSpace(tool)) {
+			return realtime.WhiteboardState{}, ErrInvalidInput
+		}
+	}
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.WhiteboardState{}, err
+	}
+	if err = s.canControl(ctx, actor, session); err != nil {
+		return realtime.WhiteboardState{}, err
+	}
+	out, err := s.repo.SaveWhiteboard(ctx, session.ID, actor.ID, theme, elements)
+	if err == nil {
+		s.emit(ctx, "whiteboard.updated", session.ID, map[string]any{
+			"theme":    out.Theme,
+			"revision": out.Revision,
+		})
+	}
+	return out, err
+}
+
+func (s *Service) ActivePoll(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (*realtime.Poll, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return nil, err
+	}
+	studentID := ""
+	if actor.HasRole(identity.RoleStudent) {
+		if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+			return nil, err
+		}
+		studentID = actor.ID
+	} else if err = s.canView(ctx, actor, session); err != nil {
+		return nil, err
+	}
+	poll, err := s.repo.GetActivePoll(ctx, session.ID, studentID)
+	if err != nil || poll == nil {
+		return poll, err
+	}
+	if actor.HasRole(identity.RoleStudent) && poll.Status == realtime.PollActive {
+		poll.CorrectOptionIndex = nil
+	}
+	return poll, nil
+}
+
+func (s *Service) CreatePoll(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+	input CreatePollInput,
+) (realtime.Poll, error) {
+	if !realtime.ValidPollType(input.Type) {
+		return realtime.Poll{}, ErrInvalidInput
+	}
+	prompt := strings.TrimSpace(input.Prompt)
+	if prompt == "" || len([]rune(prompt)) > 500 {
+		return realtime.Poll{}, ErrInvalidInput
+	}
+	options := make([]string, 0, len(input.Options))
+	for _, opt := range input.Options {
+		trimmed := strings.TrimSpace(opt)
+		if trimmed == "" || len([]rune(trimmed)) > 200 {
+			return realtime.Poll{}, ErrInvalidInput
+		}
+		options = append(options, trimmed)
+	}
+	if len(options) < 2 || len(options) > 8 {
+		return realtime.Poll{}, ErrInvalidInput
+	}
+	if input.CorrectOptionIndex != nil && (*input.CorrectOptionIndex < 0 || *input.CorrectOptionIndex >= len(options)) {
+		return realtime.Poll{}, ErrInvalidInput
+	}
+	timeLimit := input.TimeLimitSeconds
+	if timeLimit == 0 {
+		timeLimit = 45
+	}
+	if timeLimit < 10 || timeLimit > 600 {
+		return realtime.Poll{}, ErrInvalidInput
+	}
+
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.Poll{}, err
+	}
+	if err = s.canControl(ctx, actor, session); err != nil {
+		return realtime.Poll{}, err
+	}
+	out, err := s.repo.CreatePoll(ctx, realtime.CreatePollRecord{
+		ActorUserID:        actor.ID,
+		SessionID:          session.ID,
+		Type:               input.Type,
+		Prompt:             prompt,
+		Options:            options,
+		CorrectOptionIndex: input.CorrectOptionIndex,
+		TimeLimitSeconds:   timeLimit,
+	})
+	if err == nil {
+		s.emit(ctx, "poll.opened", session.ID, map[string]any{"pollId": out.ID})
+	}
+	return out, err
+}
+
+func (s *Service) VotePoll(
+	ctx context.Context,
+	actor identity.User,
+	sessionID, pollID string,
+	optionIndex int,
+) (realtime.Poll, error) {
+	if optionIndex < 0 {
+		return realtime.Poll{}, ErrInvalidInput
+	}
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.Poll{}, err
+	}
+	if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+		return realtime.Poll{}, err
+	}
+	if session.Status != realtime.SessionLive {
+		return realtime.Poll{}, ErrConflict
+	}
+	out, err := s.repo.VotePoll(ctx, session.ID, strings.TrimSpace(pollID), actor.ID, optionIndex)
+	if err == nil {
+		if out.Status == realtime.PollActive {
+			out.CorrectOptionIndex = nil
+		}
+		s.emit(ctx, "poll.updated", session.ID, map[string]any{
+			"pollId":     out.ID,
+			"totalVotes": out.TotalVotes,
+		})
+	}
+	return out, err
+}
+
+func (s *Service) ClosePoll(
+	ctx context.Context,
+	actor identity.User,
+	sessionID, pollID string,
+) (realtime.Poll, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.Poll{}, err
+	}
+	if err = s.canControl(ctx, actor, session); err != nil {
+		return realtime.Poll{}, err
+	}
+	out, err := s.repo.ClosePoll(ctx, session.ID, strings.TrimSpace(pollID), actor.ID)
+	if err == nil {
+		s.emit(ctx, "poll.closed", session.ID, map[string]any{"pollId": out.ID})
+	}
+	return out, err
+}
+
+func (s *Service) RaisedHands(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (HandRaiseSummary, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return HandRaiseSummary{}, err
+	}
+	isStudent := actor.HasRole(identity.RoleStudent)
+	if isStudent {
+		if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+			return HandRaiseSummary{}, err
+		}
+	} else if err = s.canView(ctx, actor, session); err != nil {
+		return HandRaiseSummary{}, err
+	}
+	rows, err := s.repo.ListRaisedHands(ctx, session.ID)
+	if err != nil {
+		return HandRaiseSummary{}, err
+	}
+	if isStudent {
+		mine := false
+		for _, row := range rows {
+			if row.StudentID == actor.ID {
+				mine = true
+				break
+			}
+		}
+		return HandRaiseSummary{RaisedHands: []realtime.HandRaise{}, MyHandRaised: mine}, nil
+	}
+	return HandRaiseSummary{RaisedHands: rows}, nil
+}
+
+func (s *Service) RaiseHand(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (realtime.HandRaise, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.HandRaise{}, err
+	}
+	if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+		return realtime.HandRaise{}, err
+	}
+	out, err := s.repo.RaiseHand(ctx, session.ID, actor.ID)
+	if err == nil {
+		s.emit(ctx, "hand.raised", session.ID, map[string]any{"studentId": actor.ID})
+	}
+	return out, err
+}
+
+func (s *Service) LowerHand(
+	ctx context.Context,
+	actor identity.User,
+	sessionID, studentID string,
+) error {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return err
+	}
+	targetID := strings.TrimSpace(studentID)
+	if actor.HasRole(identity.RoleStudent) {
+		if targetID != "" && targetID != actor.ID {
+			return ErrForbidden
+		}
+		if err = s.canStudentAccessSession(ctx, actor, session); err != nil {
+			return err
+		}
+		targetID = actor.ID
+	} else {
+		if err = s.canControl(ctx, actor, session); err != nil {
+			return err
+		}
+		if targetID == "" {
+			return ErrInvalidInput
+		}
+	}
+	err = s.repo.LowerHand(ctx, session.ID, targetID, actor.ID)
+	if err == nil {
+		s.emit(ctx, "hand.lowered", session.ID, map[string]any{"studentId": targetID})
+	}
+	return err
+}
+
+func parseScheduledAt(raw string) (time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, ErrInvalidInput
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+		if parsed, err := time.Parse(layout, raw); err == nil {
+			return parsed.UTC(), nil
+		}
+	}
+	return time.Time{}, ErrInvalidInput
+}
+
+func validMeetingURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if strings.HasPrefix(raw, "/") {
+		return !strings.HasPrefix(raw, "//")
+	}
+	parsed, err := url.Parse(raw)
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != ""
+}
+
+func (s *Service) ScheduleRemedial(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+	input ScheduleRemedialInput,
+) (realtime.RemedialSchedule, error) {
+	title := strings.TrimSpace(input.Title)
+	if len([]rune(title)) < 2 || len([]rune(title)) > 240 {
+		return realtime.RemedialSchedule{}, ErrInvalidInput
+	}
+	scheduledAt, err := parseScheduledAt(input.ScheduledAt)
+	if err != nil {
+		return realtime.RemedialSchedule{}, err
+	}
+	duration := input.DurationMinutes
+	if duration == 0 {
+		duration = 45
+	}
+	if duration < 15 || duration > 180 {
+		return realtime.RemedialSchedule{}, ErrInvalidInput
+	}
+	provider := input.Provider
+	if provider == "" {
+		provider = realtime.RemedialInternal
+	}
+	if !realtime.ValidRemedialProvider(provider) {
+		return realtime.RemedialSchedule{}, ErrInvalidInput
+	}
+	meetingURL := strings.TrimSpace(input.MeetingURL)
+	if len(meetingURL) > 500 || !validMeetingURL(meetingURL) {
+		return realtime.RemedialSchedule{}, ErrInvalidInput
+	}
+	skillID := strings.TrimSpace(input.SkillID)
+	if skillID != "" && !sessionSchoolUUIDPattern.MatchString(skillID) {
+		return realtime.RemedialSchedule{}, ErrInvalidInput
+	}
+	skillName := strings.TrimSpace(input.SkillName)
+	if len([]rune(skillName)) > 240 {
+		return realtime.RemedialSchedule{}, ErrInvalidInput
+	}
+	targets := make([]string, 0, len(input.TargetStudentIDs))
+	seenTargets := map[string]struct{}{}
+	for _, id := range input.TargetStudentIDs {
+		trimmed := strings.TrimSpace(id)
+		if !sessionSchoolUUIDPattern.MatchString(trimmed) {
+			return realtime.RemedialSchedule{}, ErrInvalidInput
+		}
+		if _, dup := seenTargets[trimmed]; !dup {
+			seenTargets[trimmed] = struct{}{}
+			targets = append(targets, trimmed)
+		}
+	}
+
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.RemedialSchedule{}, err
+	}
+	if err = s.canControl(ctx, actor, session); err != nil {
+		return realtime.RemedialSchedule{}, err
+	}
+	if len(targets) > 0 {
+		if s.org == nil {
+			return realtime.RemedialSchedule{}, ErrUnavailable
+		}
+		roster, err := s.org.SmartClassroomRoster(ctx, session.SchoolID, session.ClassID)
+		if err != nil {
+			return realtime.RemedialSchedule{}, err
+		}
+		allowed := make(map[string]struct{}, len(roster))
+		for _, studentID := range roster {
+			allowed[studentID] = struct{}{}
+		}
+		for _, studentID := range targets {
+			if _, ok := allowed[studentID]; !ok {
+				return realtime.RemedialSchedule{}, ErrInvalidInput
+			}
+		}
+	}
+
+	return s.repo.CreateRemedialSchedule(ctx, realtime.CreateRemedialScheduleRecord{
+		SourceSessionID:  session.ID,
+		SchoolID:         session.SchoolID,
+		ClassID:          session.ClassID,
+		SubjectID:        session.SubjectID,
+		TeacherID:        actor.ID,
+		SkillID:          skillID,
+		SkillName:        skillName,
+		Title:            title,
+		ScheduledAt:      scheduledAt,
+		DurationMinutes:  duration,
+		Provider:         provider,
+		MeetingURL:       meetingURL,
+		TargetStudentIDs: targets,
+	})
+}
+
+func (s *Service) RemedialSchedules(
+	ctx context.Context,
+	actor identity.User,
+	schoolID, sessionID string,
+) ([]realtime.RemedialSchedule, error) {
+	if !actor.HasRole(identity.RoleTeacher) &&
+		!actor.HasRole(identity.RoleAdmin) &&
+		!actor.HasRole(identity.RoleSupervisor) &&
+		!actor.HasRole(identity.RoleSchoolAdmin) {
+		return nil, ErrForbidden
+	}
+	schoolID = strings.TrimSpace(schoolID)
+	if schoolID != "" && !sessionSchoolUUIDPattern.MatchString(schoolID) {
+		return nil, ErrInvalidInput
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID != "" && !sessionSchoolUUIDPattern.MatchString(sessionID) {
+		return nil, ErrInvalidInput
+	}
+	const limit = 50
+	switch {
+	case actor.HasRole(identity.RoleAdmin):
+		return s.repo.ListAllRemedialSchedules(ctx, schoolID, sessionID, limit)
+	case actor.HasRole(identity.RoleSupervisor):
+		if schoolID != "" {
+			if s.org == nil {
+				return nil, ErrUnavailable
+			}
+			ok, err := s.org.CanStaffViewSmartClassroom(ctx, actor.ID, schoolID, "")
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, ErrForbidden
+			}
+		}
+		return s.repo.ListSupervisorRemedialSchedules(ctx, actor.ID, schoolID, sessionID, limit)
+	case actor.HasRole(identity.RoleSchoolAdmin):
+		if schoolID != "" {
+			if s.org == nil {
+				return nil, ErrUnavailable
+			}
+			ok, err := s.org.CanStaffViewSmartClassroom(ctx, actor.ID, schoolID, "")
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, ErrForbidden
+			}
+		}
+		return s.repo.ListSchoolAdminRemedialSchedules(ctx, actor.ID, schoolID, sessionID, limit)
+	case actor.HasRole(identity.RoleTeacher):
+		return s.repo.ListTeacherRemedialSchedules(ctx, actor.ID, schoolID, sessionID, limit)
+	default:
+		return nil, ErrForbidden
+	}
+}
+
+func (s *Service) XAPIStatements(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) ([]realtime.XAPIStatement, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return nil, err
+	}
+	if err = s.canView(ctx, actor, session); err != nil {
+		return nil, err
+	}
+	return s.repo.SynthesizeXAPIStatements(ctx, session.ID)
 }
 
 func selectPublishedQuestions(

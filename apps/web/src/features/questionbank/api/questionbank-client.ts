@@ -113,7 +113,21 @@ export interface QuestionVersionWrite{
   options:Array<{text:string;assetId:string}>;
   skillLinks:QuestionSkillLink[];
 }
+export interface CollectionLabel { id:string; name:string; color:string; subjectId:string }
+export interface QuestionCollection {
+  rule?: { source: string; year: number | null };
+  id: string;
+  pathId: string;
+  subjectId: string;
+  name: string;
+  color: 'blue' | 'red' | 'green' | 'gray' | 'violet';
+  showPractice: boolean;
+  showSkills: boolean;
+  showExams: boolean;
+  showMocks: boolean;
+}
 export interface QuestionCreateWrite{
+  collectionIds?: string[];
   questionCode:string;
   sectionId?:string;
   ownerType:'platform'|'teacher'|'school';
@@ -122,6 +136,7 @@ export interface QuestionCreateWrite{
   version:QuestionVersionWrite;
 }
 export interface QuestionFilters{
+  collectionId?:string;
   page?:number;
   limit?:number;
   search?:string;
@@ -166,6 +181,32 @@ interface PresignResponse{
 }
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
+async function convertQuestionImageToWebP(file:File):Promise<File>{
+  if(file.type==='image/webp'||!file.type.startsWith('image/')||typeof document==='undefined')return file;
+  const objectUrl=URL.createObjectURL(file);
+  try{
+    const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
+      const el=new Image();
+      el.onload=()=>resolve(el);
+      el.onerror=()=>reject(new Error('تعذر قراءة الصورة لتحويلها إلى WebP.'));
+      el.src=objectUrl;
+    });
+    const canvas=document.createElement('canvas');
+    canvas.width=img.naturalWidth||img.width;
+    canvas.height=img.naturalHeight||img.height;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return file;
+    ctx.drawImage(img,0,0);
+    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',1.0));
+    if(!blob||blob.type!=='image/webp')return file;
+    const webpName=file.name.replace(/\.[^.]+$/,'')+'.webp';
+    return new File([blob],webpName,{type:'image/webp',lastModified:file.lastModified});
+  }catch{
+    return file;
+  }finally{
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 class QuestionBankRequestError extends Error {
   constructor(message:string, readonly status:number, readonly body:unknown) {
     super(message);
@@ -200,6 +241,7 @@ function qs(filters:QuestionFilters){
   if(filters.pathId)p.set('pathId',filters.pathId);
   if(filters.subjectId)p.set('subjectId',filters.subjectId);
   if(filters.schoolId)p.set('schoolId',filters.schoolId);
+  if(filters.collectionId)p.set('collectionId',filters.collectionId);
   if(filters.mainSkillId)p.set('mainSkillId',filters.mainSkillId);
   for(const skillId of filters.skillIds || [])if(skillId)p.append('skillId',skillId);
   if(filters.linked!==''&&filters.linked!==undefined)p.set('linked',String(filters.linked));
@@ -217,8 +259,42 @@ async function sha256Hex(file:File){
 }
 
 export const questionBankClient={
+  changeCollectionMembers(id:string,questionIds:string[],operation:'add'|'remove',csrf:string){
+    return request<{changed:number}>(`/api/v1/questions/collections/${encodeURIComponent(id)}/members`,{
+      method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({questionIds,operation}),
+    });
+  },
+  collectionCatalog(pathId:string,subjectId:string,surface:string,signal?:AbortSignal){
+    const params=new URLSearchParams({pathId,subjectId,surface});
+    return request<{items:CollectionLabel[]}>(`/api/v1/questions/collection-catalog?${params}`,{signal,cache:'no-store'});
+  },
+  collections(pathId:string,subjectId:string,signal?:AbortSignal){
+    const params=new URLSearchParams({pathId,subjectId});
+    return request<{items:QuestionCollection[]}>(`/api/v1/questions/collections?${params}`,{signal,cache:'no-store'});
+  },
+  saveCollection(input:QuestionCollection,csrf:string){
+    const base='/api/v1/questions/collections';
+    return request<{item:QuestionCollection}>(input.id?`${base}/${encodeURIComponent(input.id)}`:base,{
+      method:input.id?'PUT':'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input),
+    });
+  },
+  questionCollections(id:string,signal?:AbortSignal){
+    return request<{collectionIds:string[]}>(`/api/v1/questions/${encodeURIComponent(id)}/collections`,{signal,cache:'no-store'});
+  },
+  setQuestionCollections(id:string,collectionIds:string[],csrf:string){
+    return request<{collectionIds:string[]}>(`/api/v1/questions/${encodeURIComponent(id)}/collections`,{
+      method:'PUT',headers:csrfHeaders(csrf),body:JSON.stringify({collectionIds}),
+    });
+  },
   section:(id:string,signal?:AbortSignal)=>request<{sectionId:string}>(`/api/v1/questions/${encodeURIComponent(id)}/section`,{signal,cache:'no-store'}),
   setSection:(id:string,sectionId:string,csrf:string,signal?:AbortSignal)=>request<{sectionId:string}>(`/api/v1/questions/${encodeURIComponent(id)}/section`,{method:'PUT',signal,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({sectionId})}),
+  matchingCollectionMembers(id:string,filters:QuestionFilters,operation:'add'|'remove',commit?:{token:string;csrf:string},signal?:AbortSignal){
+    const query=qs({...filters,page:1,limit:1});
+    return request<{matched:number;changed:number;limit:number;token?:string}>(
+      `/api/v1/questions/collections/${encodeURIComponent(id)}/members/filter?${query}&operation=${operation}`,
+      {signal,cache:'no-store',...(commit?{method:'POST',headers:csrfHeaders(commit.csrf),body:JSON.stringify({token:commit.token})}:{})},
+    );
+  },
   list(filters:QuestionFilters,signal?:AbortSignal){
     return request<QuestionPage>(`/api/v1/questions?${qs(filters)}`,{signal});
   },
@@ -262,9 +338,9 @@ export const questionBankClient={
   bulkDelete(ids:string[],csrf:string){
     return request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/questions/bulk-delete',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({ids})});
   },
-  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string){
+  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string,settings?:{allowRepeatedImages?:boolean;collectionIds?:string[]}){
     try {
-      return await request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items})});
+      return await request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items,...settings})});
     } catch (error) {
       if (error instanceof QuestionBankRequestError) {
         const report=rejectedImportReport(error);
@@ -280,11 +356,12 @@ export const questionBankClient={
     }
   },
   async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
-    const sha256=await sha256Hex(file);
+    const uploadFile=kind==='explanation_audio'?file:await convertQuestionImageToWebP(file);
+    const sha256=await sha256Hex(uploadFile);
     const presign=await request<PresignResponse>('/api/v1/media/uploads/presign',{
       method:'POST',
       headers:csrfHeaders(csrf),
-      body:JSON.stringify({kind,questionCode,sha256,mimeType:file.type,sizeBytes:file.size}),
+      body:JSON.stringify({kind,questionCode,sha256,mimeType:uploadFile.type,sizeBytes:uploadFile.size}),
     });
     if(presign.uploadRequired){
       if(!presign.upload)throw new Error('لم يرجع مزود الوسائط رابط رفع صالحًا.');
@@ -293,10 +370,10 @@ export const questionBankClient={
         if(!presign.upload.formFields)throw new Error('بيانات توقيع رفع الوسائط غير مكتملة.');
         const form=new FormData();
         for(const [key,value] of Object.entries(presign.upload.formFields))form.append(key,value);
-        form.append('file',file);
+        form.append('file',uploadFile);
         upload=await fetch(presign.upload.url,{method:'POST',body:form});
       }else{
-        upload=await fetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:file});
+        upload=await fetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:uploadFile});
       }
       if(!upload.ok)throw new Error('فشل الرفع المباشر إلى مخزن الوسائط.');
       return request<{asset:MediaAsset}>(`/api/v1/media/uploads/${encodeURIComponent(presign.asset.id)}/complete`,{

@@ -7,8 +7,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("classroom resource not found")
-	ErrConflict = errors.New("classroom state conflict")
+	ErrNotFound     = errors.New("classroom resource not found")
+	ErrConflict     = errors.New("classroom state conflict")
+	ErrInvalidInput = errors.New("invalid classroom input")
 )
 
 type SessionStatus string
@@ -235,6 +236,7 @@ type CompetitionState struct {
 
 type CompetitionStanding struct {
 	StudentID       string
+	StudentName     string
 	Answered        int
 	Correct         int
 	Accuracy        int
@@ -253,4 +255,191 @@ type StreamEvent struct {
 	SessionID string
 	At        time.Time
 	Data      any
+}
+
+type WhiteboardTheme string
+
+const (
+	WhiteboardWhite          WhiteboardTheme = "white"
+	WhiteboardMathGrid       WhiteboardTheme = "math_grid"
+	WhiteboardLined          WhiteboardTheme = "lined"
+	WhiteboardDarkChalkboard WhiteboardTheme = "dark_chalkboard"
+)
+
+func ValidWhiteboardTheme(theme WhiteboardTheme) bool {
+	return theme == WhiteboardWhite ||
+		theme == WhiteboardMathGrid ||
+		theme == WhiteboardLined ||
+		theme == WhiteboardDarkChalkboard
+}
+
+func ValidWhiteboardTool(tool string) bool {
+	switch tool {
+	case "pen", "highlighter", "eraser", "line", "arrow", "rectangle", "circle", "triangle", "coordinate_plane", "text", "formula":
+		return true
+	default:
+		return false
+	}
+}
+
+type WhiteboardState struct {
+	SessionID string
+	Theme     WhiteboardTheme
+	Elements  json.RawMessage
+	Revision  int
+	UpdatedBy string
+	UpdatedAt *time.Time
+}
+
+type PollType string
+
+const (
+	PollOptions4  PollType = "options_4"
+	PollOptions2  PollType = "options_2"
+	PollTrueFalse PollType = "true_false"
+	PollOpenVote  PollType = "open_vote"
+)
+
+func ValidPollType(t PollType) bool {
+	return t == PollOptions4 || t == PollOptions2 || t == PollTrueFalse || t == PollOpenVote
+}
+
+type PollStatus string
+
+const (
+	PollActive PollStatus = "active"
+	PollClosed PollStatus = "closed"
+)
+
+type Poll struct {
+	ID                 string
+	SessionID          string
+	Type               PollType
+	Prompt             string
+	Options            []string
+	CorrectOptionIndex *int
+	TimeLimitSeconds   int
+	Status             PollStatus
+	StartedAt          time.Time
+	ClosedAt           *time.Time
+	Counts             map[string]int
+	TotalVotes         int
+	MyVote             *int
+}
+
+type CreatePollRecord struct {
+	ActorUserID        string
+	SessionID          string
+	Type               PollType
+	Prompt             string
+	Options            []string
+	CorrectOptionIndex *int
+	TimeLimitSeconds   int
+}
+
+type HandRaise struct {
+	SessionID   string
+	StudentID   string
+	StudentName string
+	RaisedAt    time.Time
+}
+
+type RemedialProvider string
+
+const (
+	RemedialInternal   RemedialProvider = "internal"
+	RemedialTeams      RemedialProvider = "teams"
+	RemedialZoom       RemedialProvider = "zoom"
+	RemedialGoogleMeet RemedialProvider = "google_meet"
+)
+
+func ValidRemedialProvider(provider RemedialProvider) bool {
+	return provider == RemedialInternal ||
+		provider == RemedialTeams ||
+		provider == RemedialZoom ||
+		provider == RemedialGoogleMeet
+}
+
+type RemedialSchedule struct {
+	ID               string
+	SourceSessionID  string
+	SchoolID         string
+	ClassID          string
+	SubjectID        string
+	TeacherID        string
+	SkillID          string
+	SkillName        string
+	Title            string
+	ScheduledAt      time.Time
+	DurationMinutes  int
+	Provider         RemedialProvider
+	MeetingURL       string
+	TargetStudentIDs []string
+	Status           string
+	CreatedAt        time.Time
+}
+
+type CreateRemedialScheduleRecord struct {
+	SourceSessionID  string
+	SchoolID         string
+	ClassID          string
+	SubjectID        string
+	TeacherID        string
+	SkillID          string
+	SkillName        string
+	Title            string
+	ScheduledAt      time.Time
+	DurationMinutes  int
+	Provider         RemedialProvider
+	MeetingURL       string
+	TargetStudentIDs []string
+}
+
+type XAPIAccount struct {
+	HomePage string `json:"homePage"`
+	Name     string `json:"name"`
+}
+
+type XAPIActor struct {
+	Name    string      `json:"name"`
+	Account XAPIAccount `json:"account"`
+}
+
+type XAPIVerb struct {
+	ID      string            `json:"id"`
+	Display map[string]string `json:"display"`
+}
+
+type XAPIObjectDefinition struct {
+	Name        map[string]string `json:"name,omitempty"`
+	Description map[string]string `json:"description,omitempty"`
+	Type        string            `json:"type,omitempty"`
+}
+
+type XAPIObject struct {
+	ID         string                `json:"id"`
+	Definition *XAPIObjectDefinition `json:"definition,omitempty"`
+}
+
+type XAPIScore struct {
+	Raw    *float64 `json:"raw,omitempty"`
+	Min    *float64 `json:"min,omitempty"`
+	Max    *float64 `json:"max,omitempty"`
+	Scaled *float64 `json:"scaled,omitempty"`
+}
+
+type XAPIResult struct {
+	Score      *XAPIScore `json:"score,omitempty"`
+	Success    *bool      `json:"success,omitempty"`
+	Completion *bool      `json:"completion,omitempty"`
+	Response   string     `json:"response,omitempty"`
+}
+
+type XAPIStatement struct {
+	ID        string      `json:"id"`
+	Timestamp time.Time   `json:"timestamp"`
+	Actor     XAPIActor   `json:"actor"`
+	Verb      XAPIVerb    `json:"verb"`
+	Object    XAPIObject  `json:"object"`
+	Result    *XAPIResult `json:"result,omitempty"`
 }
