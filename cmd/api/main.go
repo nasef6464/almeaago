@@ -119,6 +119,7 @@ func main() {
 		DeploymentProvider: strings.TrimSpace(os.Getenv("DEPLOYMENT_PROVIDER")),
 		SentryConfigured:   strings.TrimSpace(os.Getenv("SENTRY_DSN")) != "",
 		OTelConfigured:     strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")) != "",
+		Metrics:            observability.DefaultHTTPMetrics,
 	})
 	reportRepository := reportingrepo.NewReportRepository(db)
 	reportService := reportingapp.NewService(reportRepository)
@@ -340,6 +341,7 @@ func main() {
 
 	server := httpserver.New(cfg.HTTPAddr, httpserver.Dependencies{
 		Logger:                   logger,
+		Metrics:                  observability.DefaultHTTPMetrics,
 		AllowedOrigins:           cfg.WebOrigin,
 		DB:                       db,
 		Redis:                    redisClient,

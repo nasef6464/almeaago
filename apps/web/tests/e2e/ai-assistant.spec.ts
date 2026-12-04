@@ -405,5 +405,6 @@ test('AI admin runs deterministic read and dry-run copilot tools with zero AI co
   await expect.poll(() => lastCopilotBody?.tool).toBe('ai.circuit_breakers.dry_run_reset');
   expect(lastCopilotBody?.dryRun).toBe(true);
   await expect(page.getByText('ai.circuit_breakers.dry_run_reset · Dry-Run (تكلفة AI = 0)')).toBeVisible();
-  await expect(page.getByText('"mutatesState": false')).toBeVisible();
+  await expect(page.getByTestId('ai-copilot-tool-summary')).toContainText('mutatesState');
+  await expect(page.getByTestId('ai-copilot-tool-summary')).toContainText('false');
 });

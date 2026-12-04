@@ -35,16 +35,22 @@ type Config struct {
 	DeploymentProvider string
 	SentryConfigured   bool
 	OTelConfigured     bool
+	Metrics            *observability.HTTPMetrics
 }
 
 type Service struct {
-	repo Repository
-	cfg  Config
-	now  func() time.Time
+	repo    Repository
+	cfg     Config
+	metrics *observability.HTTPMetrics
+	now     func() time.Time
 }
 
 func NewService(repo Repository, cfg Config) *Service {
-	return &Service{repo: repo, cfg: cfg, now: time.Now}
+	metrics := cfg.Metrics
+	if metrics == nil {
+		metrics = observability.DefaultHTTPMetrics
+	}
+	return &Service{repo: repo, cfg: cfg, metrics: metrics, now: time.Now}
 }
 
 func requireAdmin(actor identity.User) error {
@@ -68,8 +74,8 @@ func (s *Service) Observability(
 	}
 	return operations.ObservabilitySnapshot{
 		CheckedAt:        s.now().UTC(),
-		UptimeSeconds:    observability.DefaultHTTPMetrics.UptimeSeconds(),
-		HTTP:             observability.DefaultHTTPMetrics.Snapshot(),
+		UptimeSeconds:    s.metrics.UptimeSeconds(),
+		HTTP:             s.metrics.Snapshot(),
 		Runtime:          observability.CurrentRuntimeSnapshot(),
 		Dependencies:     dependencies,
 		Counts:           counts,

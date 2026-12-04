@@ -1,13 +1,16 @@
 package observability
 
 import (
+	"math"
 	"net/http"
 	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
 
@@ -25,17 +28,20 @@ type ErrorSample struct {
 }
 
 type HTTPSnapshot struct {
-	TotalRequests    int64         `json:"totalRequests"`
-	InFlight         int64         `json:"inFlight"`
-	Status2xx        int64         `json:"status2xx"`
-	Status4xx        int64         `json:"status4xx"`
-	Status5xx        int64         `json:"status5xx"`
-	ErrorRatePercent float64       `json:"errorRatePercent"`
-	AvgMS            float64       `json:"avgMs"`
-	P50MS            float64       `json:"p50Ms"`
-	P95MS            float64       `json:"p95Ms"`
-	P99MS            float64       `json:"p99Ms"`
-	RecentErrors     []ErrorSample `json:"recentErrors"`
+	TotalRequests        int64         `json:"totalRequests"`
+	InFlight             int64         `json:"inFlight"`
+	Status2xx            int64         `json:"status2xx"`
+	Status4xx            int64         `json:"status4xx"`
+	Status5xx            int64         `json:"status5xx"`
+	ErrorRatePercent     float64       `json:"errorRatePercent"`
+	AvgMS                float64       `json:"avgMs"`
+	P50MS                float64       `json:"p50Ms"`
+	P95MS                float64       `json:"p95Ms"`
+	P99MS                float64       `json:"p99Ms"`
+	SampleCount          int           `json:"sampleCount"`
+	RollingWindow        bool          `json:"rollingWindow"`
+	EphemeralProcessOnly bool          `json:"ephemeralProcessOnly"`
+	RecentErrors         []ErrorSample `json:"recentErrors"`
 }
 
 type RuntimeSnapshot struct {
@@ -98,13 +104,18 @@ func (m *HTTPMetrics) Middleware(next http.Handler) http.Handler {
 			m.latencyIndex++
 		}
 		if status >= 500 {
-			path := r.URL.Path
-			if len(path) > 120 {
-				path = path[:120]
+			routePath := "(unmatched)"
+			if rctx := chi.RouteContext(r.Context()); rctx != nil {
+				if pattern := strings.TrimSpace(rctx.RoutePattern()); pattern != "" {
+					routePath = pattern
+				}
+			}
+			if len(routePath) > 120 {
+				routePath = routePath[:120]
 			}
 			m.recentErrors = append(m.recentErrors, ErrorSample{
 				Method:    r.Method,
-				Path:      path,
+				Path:      routePath,
 				Status:    status,
 				LatencyMS: int64(latencyMS),
 				At:        time.Now().UTC(),
@@ -123,10 +134,15 @@ func (m *HTTPMetrics) UptimeSeconds() int64 {
 
 func (m *HTTPMetrics) Snapshot() HTTPSnapshot {
 	total := m.total.Load()
+	inFlight := m.inFlight.Load()
 	s5xx := m.s5xx.Load()
+	completed := total - inFlight
+	if completed < 0 {
+		completed = 0
+	}
 	var errRate float64
-	if total > 0 {
-		errRate = float64(int(float64(s5xx)*10000/float64(total))) / 100
+	if completed > 0 {
+		errRate = float64(int(float64(s5xx)*10000/float64(completed))) / 100
 	}
 
 	m.mu.Lock()
@@ -151,17 +167,20 @@ func (m *HTTPMetrics) Snapshot() HTTPSnapshot {
 	}
 
 	return HTTPSnapshot{
-		TotalRequests:    total,
-		InFlight:         m.inFlight.Load(),
-		Status2xx:        m.s2xx.Load(),
-		Status4xx:        m.s4xx.Load(),
-		Status5xx:        s5xx,
-		ErrorRatePercent: errRate,
-		AvgMS:            avg,
-		P50MS:            p50,
-		P95MS:            p95,
-		P99MS:            p99,
-		RecentErrors:     errs,
+		TotalRequests:        total,
+		InFlight:             inFlight,
+		Status2xx:            m.s2xx.Load(),
+		Status4xx:            m.s4xx.Load(),
+		Status5xx:            s5xx,
+		ErrorRatePercent:     errRate,
+		AvgMS:                avg,
+		P50MS:                p50,
+		P95MS:                p95,
+		P99MS:                p99,
+		SampleCount:          len(samples),
+		RollingWindow:        true,
+		EphemeralProcessOnly: true,
+		RecentErrors:         errs,
 	}
 }
 
@@ -178,7 +197,7 @@ func percentile(sorted []float64, p float64) float64 {
 	if len(sorted) == 0 {
 		return 0
 	}
-	idx := int(float64(len(sorted)-1) * p)
+	idx := int(math.Ceil(p*float64(len(sorted)))) - 1
 	if idx < 0 {
 		idx = 0
 	}
