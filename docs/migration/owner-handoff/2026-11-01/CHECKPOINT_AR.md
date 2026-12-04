@@ -6,6 +6,7 @@
 - PASS Go وTypeScript وPostgreSQL محلي بمعاملات حقيقية وبيانات تركيبية على كود 6d3fd5939f7336874aac71ee6119c612d960bc81. PASS إعادة التحميل والحفظ والرجوع من تأكيد الإلغاء والإلغاء في Chromium مع API محاكى ولقطات RTL عند 390/820/1440. أول جولة Chromium تجاوزت وقت الاختبار عند آخر Reload، ونجحت بعد مواءمة المهلة مع اختبارات الصفحة. لقطات النموذج تثبت عرض هذه الشريحة فقط. مرجع Legacy ‏7d5bb114939f83822d161072a32bdaab57e9e124. المراجعة المستقلة لهذه الدفعة تعذّر بدءها.
 - فحوص الدفعة السابقة ‏77bd046265e5b7a98857a32037e491d3c386b10e نجحت: Backend ‏47199508488، Database ‏47199508771، Frontend ‏47199508497. فرع التحقق codex/almeaa-queue-release ومعايناته معطلة. لا نشر إنتاج. المحاور B/D/E/F/G/H.
 - PASS تكرار اختبار HTTP وPostgreSQL بعد مصالحة main ‏100b4864 على كود 1cc34986d8bb4f7935aa25de8971d5e793d1e6bc. الأدلة المحلية g3-live-draft-edit.log وg3-draft-edit-postgres.log وg3-draft-edit-browser-final.log. المرشح مخصص لفرع التحقق ولم يُدمج في main.
+- CI ‏84b1ac98: PASS Backend ‏47285538345 وDatabase ‏47285538524، وFAIL Frontend ‏47285538541 بسبب تنبيه DOMPurify ‏GHSA-hrxw-jjj6-2g2j. حُدّثت المكتبة فقط من 3.4.18 إلى 3.5.1، وظهر 0 في `npm audit --audit-level=high` محليًا. فحص أدوات الوكلاء المعتمدة في #353 يثبت 28 مهارة مُوجّهة دون مشاكل؛ استُخدمت مهارات الصلاحيات وAPI والتخزين وRTL وCI والأمان.
 - التالي في G3: قياس قبل وبعد بخط زمني واضح من تكليف مدرسي ونتيجة صالحة، مع استبعاد دليل التعلم الشخصي وعدم حسم الأثر عند نقص القياس. أول أمر `rg -n 'school_assessment|InterventionEvidenceSnapshot|MeasureSchoolIntervention' internal/learning`.
 
 
