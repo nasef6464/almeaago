@@ -73,7 +73,11 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [pending, setPending] = useState<'check' | 'write' | 'upload' | null>(null);
   const [error, setError] = useState('');
   const [docCode, setDocCode] = useState('DOC01');
-  const [codePrefix, setCodePrefix] = useState('IMP');
+  const [pdfPage, setPdfPage] = useState(1);
+  const [printedPage, setPrintedPage] = useState(1);
+  const [startQuestionNum, setStartQuestionNum] = useState(1);
+  const [defaultDifficulty, setDefaultDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
@@ -84,64 +88,100 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
 
   async function handleBatchImageUpload(files: FileList | null) {
     if (!files || files.length === 0 || pending) return;
+    clearReport();
+    setUploadStatus('');
+    let existing: unknown[];
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!Array.isArray(parsed)) throw new Error();
+      existing = parsed;
+    } catch {
+      setError('حقل JSON الحالي غير صالح. صحّح القائمة الحالية قبل إضافة صور جديدة.');
+      return;
+    }
+    if (existing.length + files.length > 100) {
+      setError('إجمالي عناصر الدفعة بعد الرفع يتجاوز الحد الأقصى (100 سؤال).');
+      return;
+    }
     if (files.length > 25) {
       setError('الحد الأقصى للرفع في المرة الواحدة هو 25 صورة.');
       return;
     }
-    clearReport();
-    setUploadStatus('');
+    const frozenDocCode = docCode.trim().toUpperCase();
+    if (!/^[A-Z0-9_]{2,24}$/.test(frozenDocCode)) {
+      setError('أدخل رمز مستند صالحًا (2 إلى 24 حرفًا أو رقمًا بالإنجليزية).');
+      return;
+    }
+    if (pdfPage < 1 || printedPage < 1 || startQuestionNum < 0) {
+      setError('أرقام الصفحة والسؤال يجب أن تكون صحيحة وموجبة.');
+      return;
+    }
+    if (defaultCorrectIndex === '') {
+      setError('حدّد الإجابة الصحيحة الافتراضية أو عدّل كل سؤال قبل الاستيراد.');
+      return;
+    }
+    const frozenPdfPage = pdfPage;
+    const frozenPrintedPage = printedPage;
+    const frozenStartNum = startQuestionNum;
+    const frozenPathId = defaultPathId;
+    const frozenSubjectId = defaultSubjectId;
+    const frozenDifficulty = defaultDifficulty;
+    const frozenCorrect = Number(defaultCorrectIndex);
+
     setPending('upload');
+    const working = [...existing];
+    let uploadedCount = 0;
     try {
       const csrf = await getCsrfToken().catch(() => {
         throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
       });
-      const prefix = codePrefix.trim().toUpperCase() || 'IMP';
-      const documentCode = docCode.trim().toUpperCase() || 'DOC01';
-      let existing: unknown[] = [];
-      try {
-        const parsed = JSON.parse(text);
-        if (Array.isArray(parsed)) existing = parsed;
-      } catch {
-        existing = [];
-      }
-      const generated: unknown[] = [];
+      const pdf3 = String(frozenPdfPage).padStart(3, '0');
+      const p3 = String(frozenPrintedPage).padStart(3, '0');
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const qNum = existing.length + i + 1;
-        const qNumStr = String(qNum).padStart(2, '0');
-        const questionCode = `${prefix}-${documentCode}-P001-Q${qNumStr}`;
+        const qNum = frozenStartNum + i;
+        const q2 = String(qNum).padStart(2, '0');
+        const questionCode = `QDR-QNT-${frozenDocCode}-P${p3}-Q${q2}`;
+        const sourceItemId = `${frozenDocCode}-PDF${pdf3}-P${p3}-N${q2}`;
         setUploadStatus(`جارٍ تحويل ورفع صورة ${i + 1} من ${files.length} إلى WebP على R2...`);
         const asset = await questionBankClient.uploadAsset(file, questionCode, 'question_import_image', csrf);
-        generated.push({
+        working.push({
           questionCode,
           version: {
-            pathId: defaultPathId,
-            subjectId: defaultSubjectId,
+            pathId: frozenPathId,
+            subjectId: frozenSubjectId,
             type: 'mcq',
-            difficulty: 'medium',
-            stem: '',
-            options: ['أ', 'ب', 'ج', 'د'],
-            correctAnswer: 0,
+            difficulty: frozenDifficulty,
+            text: '',
+            optionsEmbeddedInImage: true,
+            correctOptionIndex: frozenCorrect,
+            options: [
+              { text: 'أ', assetId: '' },
+              { text: 'ب', assetId: '' },
+              { text: 'ج', assetId: '' },
+              { text: 'د', assetId: '' },
+            ],
             imageAssetId: asset.id,
             sourceMeta: {
-              documentCode,
-              sourceItemId: `${documentCode}-P001-Q${qNumStr}`,
+              documentCode: frozenDocCode,
+              sourceItemId,
               imageHash: asset.sha256,
-              pdfPageIndex: 1,
-              printedPageNumber: 1,
+              pdfPageIndex: frozenPdfPage,
+              printedPageNumber: frozenPrintedPage,
               printedQuestionNumber: qNum,
             },
           },
         });
+        uploadedCount++;
+        setText(JSON.stringify(working, null, 2));
       }
-      const combined = [...existing, ...generated];
-      setText(JSON.stringify(combined, null, 2));
       if (!batchId.trim()) {
-        setBatchId(`BATCH_${documentCode}_${Date.now()}`);
+        setBatchId(`BATCH_${frozenDocCode}_P${p3}`);
       }
-      setUploadStatus(`تم تحويل ورفع ${generated.length} صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.`);
+      setUploadStatus(`تم تحويل ورفع ${uploadedCount} صورة بصيغة WebP إلى R2 وبناء الدفعة بنجاح.`);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'تعذر رفع صور الدفعة إلى R2.');
+      const baseMsg = failure instanceof Error ? failure.message : 'تعذر رفع صور الدفعة إلى R2.';
+      setError(uploadedCount > 0 ? `${baseMsg} (تم حفظ ${uploadedCount} صورة مرفوعة في القائمة دون فقدها).` : baseMsg);
     } finally {
       setPending(null);
     }
@@ -190,8 +230,22 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-black text-indigo-950">مصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)</div>
           <div className="flex flex-wrap items-center gap-2">
-            <input aria-label="بادئة رمز السؤال" dir="ltr" value={codePrefix} onChange={e => setCodePrefix(e.target.value)} disabled={pending !== null} placeholder="IMP" className="w-20 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
-            <input aria-label="رمز المستند" dir="ltr" value={docCode} onChange={e => setDocCode(e.target.value)} disabled={pending !== null} placeholder="DOC01" className="w-24 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            <input aria-label="رمز المستند" dir="ltr" value={docCode} onChange={e => setDocCode(e.target.value)} disabled={pending !== null} placeholder="DOC01" className="w-20 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
+            <input aria-label="صفحة PDF" type="number" min={1} value={pdfPage} onChange={e => setPdfPage(Number(e.target.value) || 1)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
+            <input aria-label="الصفحة المطبوعة" type="number" min={1} value={printedPage} onChange={e => setPrintedPage(Number(e.target.value) || 1)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
+            <input aria-label="أول رقم سؤال" type="number" min={0} value={startQuestionNum} onChange={e => setStartQuestionNum(Number(e.target.value) || 0)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
+            <select aria-label="الصعوبة الافتراضية" value={defaultDifficulty} onChange={e => setDefaultDifficulty(e.target.value as 'easy' | 'medium' | 'hard')} disabled={pending !== null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+              <option value="easy">سهل</option>
+              <option value="medium">متوسط</option>
+              <option value="hard">صعب</option>
+            </select>
+            <select aria-label="الإجابة الصحيحة" value={defaultCorrectIndex} onChange={e => setDefaultCorrectIndex(e.target.value)} disabled={pending !== null} className="rounded-lg border bg-white px-2 py-1 text-xs font-bold">
+              <option value="">اختر الإجابة...</option>
+              <option value="0">أ (0)</option>
+              <option value="1">ب (1)</option>
+              <option value="2">ج (2)</option>
+              <option value="3">د (3)</option>
+            </select>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-black text-white hover:bg-indigo-700">
               {pending === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
               <span>رفع صور الأسئلة (WebP/R2)</span>
