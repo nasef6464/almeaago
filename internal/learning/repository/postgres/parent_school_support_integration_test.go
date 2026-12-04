@@ -69,7 +69,9 @@ func TestParentSchoolSupportPostgres(t *testing.T) {
 	expect("completed")
 	exec(`
 		INSERT INTO user_roles(user_id,role) VALUES ('10000000-0000-0000-0000-000000000001','admin');
-		UPDATE school_interventions SET updated_at=now(),minimum_evidence=4
+		UPDATE school_interventions SET updated_at=now(),created_at=activated_at,minimum_evidence=4,
+		    action_type='study_plan',assigned_by='10000000-0000-0000-0000-000000000001',
+		    baseline_evidence_count=0,baseline_correct=0
 		    WHERE status='active' AND activated_at IS NOT NULL;
 	`)
 	var id string

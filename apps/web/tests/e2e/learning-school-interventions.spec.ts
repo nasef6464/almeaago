@@ -217,9 +217,13 @@ test('mobile student sees school intervention linked to generated study plan', a
   await page.route('**/api/v1/taxonomy/bootstrap?phase=core', (route) =>
     json(route, { paths: taxonomy.paths, subjects: taxonomy.subjects }),
   );
-  await page.route('**/api/v1/interventions/mine?**', (route) =>
-    json(route, { items: [{ ...baseIntervention, skillName: 'النسبة' }], page: 1, limit: 20, hasMore: false }),
-  );
+  let schoolReviewClosed = false;
+  await page.route('**/api/v1/interventions/mine?**', (route) => {
+    const status = schoolReviewClosed ? 'completed' : 'active';
+    const requested = new URL(route.request().url()).searchParams.get('status');
+    return json(route, { items: requested === status ? [{...baseIntervention, status, skillName: 'النسبة'}] : [],
+      page: 1, limit: 20, hasMore: false });
+  });
 
   const plan = {
     id: 'plan-school-1',
@@ -287,6 +291,12 @@ test('mobile student sees school intervention linked to generated study plan', a
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await test.info().attach('student-school-plan-' + width, { body: await page.screenshot(), contentType: 'image/png' });
   }
+  schoolReviewClosed = true;
+  await page.goto('/plan');
+  await expect(page.getByText(personalPlan.name, {exact: true}).first()).toBeVisible();
+  await expect(page.getByText('أُغلقت المتابعة', {exact: true})).toBeVisible();
+  await page.getByRole('link', {name: 'فتح خطة العلاج'}).click();
+  await expect(page.getByText(plan.name, {exact: true}).first()).toBeVisible();
 
   await page.route('**/api/v1/study-plans/plan-school-1', (route) =>
     json(route, { plan: { ...plan, studentId: 'another-student' } }),
@@ -361,6 +371,8 @@ test('saved support draft is reopened and assigned only by explicit approval', a
   let checkedOnce = false;
   let denyList = false;
   let closed = false;
+  let closeAttempts = 0;
+  const latestChecked = {...checked, updatedAt: '2026-12-04T09:15:00Z'};
   await page.route('**/api/v1/interventions/staff**', route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/drafts')) {
@@ -384,7 +396,9 @@ test('saved support draft is reopened and assigned only by explicit approval', a
     if (url.pathname.endsWith('/close')) {
       expect(route.request().method()).toBe('POST');
       expect(route.request().headers()['x-csrf-token']).toBe('csrf-intervention');
-      expect(route.request().postDataJSON()).toEqual({expectedUpdatedAt: checked.updatedAt});
+      expect(route.request().postDataJSON()).toEqual({expectedUpdatedAt: closeAttempts ? latestChecked.updatedAt : checked.updatedAt});
+      closeAttempts++;
+      if (closeAttempts === 1) return json(route, {message: 'تغير سجل المتابعة'}, 409);
       closed = true;
       return json(route, {intervention: {...checked, status: 'completed'}});
     }
@@ -392,7 +406,7 @@ test('saved support draft is reopened and assigned only by explicit approval', a
     const filter = url.searchParams.get('status');
     const items = filter === 'draft' ? (draft ? [draft] : [])
       : closed ? (filter === 'completed' ? [{...checked, status: 'completed'}] : [])
-      : activationCount ? [checkedOnce ? checked : approved] : [];
+      : activationCount ? [checkedOnce ? (closeAttempts ? latestChecked : checked) : approved] : [];
     return json(route, {
       items,
       page: 1, limit: 50, hasMore: false,
@@ -439,6 +453,11 @@ test('saved support draft is reopened and assigned only by explicit approval', a
     await page.setViewportSize({width, height});
     await confirmation.screenshot({path: testInfo.outputPath(`intervention-school-close-${width}.png`)});
   }
+  await confirmation.getByRole('button', {name: 'اعتماد إغلاق المتابعة'}).click();
+  await expect(page.getByRole('alert')).toContainText('راجع بيانات المتابعة بعد التحديث');
+  await expect(confirmation).toHaveCount(0);
+  expect(closed).toBe(false);
+  await draftCard.getByRole('button', {name: 'مراجعة إغلاق المتابعة'}).click();
   await confirmation.getByRole('button', {name: 'اعتماد إغلاق المتابعة'}).click();
   await expect(draftCard.getByText('أُغلقت المتابعة')).toBeVisible();
   await expect(draftCard.getByRole('button', {name: 'مقارنة نتائج المدرسة'})).toHaveCount(0);

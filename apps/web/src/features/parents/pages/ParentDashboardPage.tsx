@@ -959,7 +959,7 @@ function ChildCard({ child, onResults, onSkills }: { child: ParentChildSummary; 
             <p className="mt-1 text-xs text-slate-700">
               {support.status === 'completed' ? 'أُغلقت المتابعة' : 'قيد المتابعة'} · أُسندت {date(support.assignedAt)}
             </p>
-            {support.followUpAt && <p className="mt-1 text-xs text-slate-700">المتابعة {date(support.followUpAt)}</p>}
+            {support.status === 'active' && support.followUpAt && <p className="mt-1 text-xs text-slate-700">المتابعة {date(support.followUpAt)}</p>}
           </section>
         )}
       </div>

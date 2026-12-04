@@ -53,6 +53,7 @@ export function SchoolInterventionsPage(){
   const [preview, setPreview] = useState<{key: string; settings: InterventionPreview}>();
   const [draftAction, setDraftAction] = useState<{row: SchoolIntervention; mode: 'edit' | 'discard'}>();
   const [closeReview, setCloseReview] = useState<{id: string; updatedAt: string}>();
+  const [closeError, setCloseError] = useState('');
   const previewKey = JSON.stringify([user?.id, schoolId, classId, studentId, pathId, subjectId, skillId, followUp, threshold, minimumEvidence]);
   const currentPreview = preview?.key === previewKey ? preview.settings : undefined;
   const[error,setError]=useState('');
@@ -127,6 +128,7 @@ export function SchoolInterventionsPage(){
   useEffect(() => {
     setDraftAction(undefined);
     setCloseReview(undefined);
+    setCloseError('');
     setOutcomes({});
   }, [listScope]);
 
@@ -249,14 +251,17 @@ export function SchoolInterventionsPage(){
     setSaving(true);
     setError('');
     setNotice('');
+    setCloseError('');
     try {
       await interventionClient.closeApproved(row, await getCsrfToken());
       setCloseReview(undefined);
       setStatus('completed');
       setNotice('اعتمد إغلاق المتابعة المدرسية.');
       setReload(value => value + 1);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'تعذر اعتماد إغلاق المتابعة');
+    } catch {
+      setCloseReview(undefined);
+      setCloseError('تعذر اعتماد الإغلاق. راجع بيانات المتابعة بعد التحديث ثم أعد المحاولة.');
+      setReload(value => value + 1);
     } finally {
       setSaving(false);
     }
@@ -271,6 +276,7 @@ export function SchoolInterventionsPage(){
       <p className="mt-2 text-sm leading-7 text-slate-300">أسند خطة علاجية لطالب في مهارة محددة، وتابع تقدمه بعد تنفيذها.</p>
     </header>
     {error?<div className="rounded-xl bg-rose-50 p-3 font-bold text-rose-700">{error}</div>:null}{notice?<div className="rounded-xl bg-emerald-50 p-3 font-bold text-emerald-700">{notice}</div>:null}
+    {closeError && <div role="alert" className="rounded-xl bg-rose-50 p-3 font-bold text-rose-700">{closeError}</div>}
 
     <section className="grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-3">
       <label className="space-y-1"><span className="text-xs font-black">المدرسة</span><select aria-label="المدرسة" value={schoolId} onChange={e=>setSchoolId(e.target.value)} className="w-full rounded-xl border p-2.5">{contexts.map(x=><option key={x.schoolId} value={x.schoolId}>{x.schoolName}</option>)}</select></label>
@@ -388,7 +394,7 @@ export function SchoolInterventionsPage(){
                   <Target size={15} aria-hidden="true"/>مقارنة نتائج المدرسة
                 </button>}
                 {canReviewClose && !confirmingClose && <button type="button" disabled={saving}
-                  onClick={() => setCloseReview({id: row.id, updatedAt: row.updatedAt})}
+                  onClick={() => {setCloseError('');setCloseReview({id: row.id, updatedAt: row.updatedAt});}}
                   className="rounded-xl border px-3 py-2 text-sm font-black">مراجعة إغلاق المتابعة</button>}
                 {row.status === 'active' && canManage && !row.activatedAt && (
                   <button type="button" disabled={saving} onClick={() => void complete(row)} className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-800">

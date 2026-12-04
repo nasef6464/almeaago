@@ -180,6 +180,10 @@ func TestApprovedInterventionCloseUsesSavedMeasurementAndRevision(t *testing.T) 
 		t.Fatalf("insufficient baseline was accepted: %v", err)
 	}
 	repo.current.Baseline.EvidenceCount = 4
+	foreign := NewInterventionService(repo, interventionOrgStub{}, nil, nil)
+	if _, err := foreign.CloseApproved(context.Background(), actor, id, now); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("out-of-scope closure exposed the intervention: %v", err)
+	}
 	if _, err := svc.CloseApproved(context.Background(), actor, id, now.Add(-time.Second)); !errors.Is(err, ErrConflict) {
 		t.Fatalf("outdated revision was accepted: %v", err)
 	}

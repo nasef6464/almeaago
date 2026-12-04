@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -262,12 +263,19 @@ func (s *InterventionService) CloseApproved(ctx context.Context, actor identity.
 		return learning.SchoolIntervention{}, err
 	}
 	if err := s.authorize(ctx, actor, current.SchoolID, current.ClassID, true); err != nil {
+		if errors.Is(err, ErrForbidden) {
+			return learning.SchoolIntervention{}, ErrNotFound
+		}
 		return learning.SchoolIntervention{}, err
 	}
 	if !current.UpdatedAt.Equal(expected) || !learning.CanCloseSchoolIntervention(current) {
 		return learning.SchoolIntervention{}, ErrConflict
 	}
-	return s.repo.CloseApprovedSchoolIntervention(ctx, actor, id, expected)
+	closed, err := s.repo.CloseApprovedSchoolIntervention(ctx, actor, id, expected)
+	if errors.Is(err, ErrForbidden) && !actor.HasRole(identity.RoleAdmin) {
+		return learning.SchoolIntervention{}, ErrNotFound
+	}
+	return closed, err
 }
 
 func (s *InterventionService) Measure(ctx context.Context, actor identity.User, id string, expectedUpdatedAt time.Time) (learning.InterventionOutcome, error) {

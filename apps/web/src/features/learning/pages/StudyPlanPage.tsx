@@ -75,7 +75,8 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   const[draft,setDraft]=useState<StudyPlanWrite>(draftFor());
   const[courseSubjectId,setCourseSubjectId]=useState('');
   const[courseOptions,setCourseOptions]=useState<LearnerCourseSummary[]>([]);
-  const[interventions,setInterventions]=useState<SchoolIntervention[]>([]);
+  const [loadedInterventions, setLoadedInterventions] = useState<{studentId: string; items: SchoolIntervention[]}>();
+  const interventions = loadedInterventions?.studentId === user?.id ? loadedInterventions?.items ?? [] : [];
   const [interventionsError, setInterventionsError] = useState(false);
   const [interventionsRetry, setInterventionsRetry] = useState(0);
   const[busy,setBusy]=useState(true);
@@ -123,12 +124,19 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
   },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,user]);
 
   useEffect(()=>{
-    setInterventions([]);setInterventionsError(false);
+    setLoadedInterventions(undefined);setInterventionsError(false);
     if(authLoading||!user||!user.roles.includes('student'))return;
     const c=new AbortController();
-    interventionClient.mine('active',1,20,c.signal)
-      .then(r=>{if(!c.signal.aborted)setInterventions(r.items || [])})
-      .catch(()=>{if(!c.signal.aborted)setInterventionsError(true)});
+    Promise.allSettled([
+      interventionClient.mine('active',1,20,c.signal),
+      interventionClient.mine('completed',1,20,c.signal),
+    ]).then(([active, completed]) => {
+      if (c.signal.aborted) return;
+      const activeItems = active.status === 'fulfilled' ? active.value.items?.filter(row => row.status === 'active') ?? [] : [];
+      const completedItems = completed.status === 'fulfilled' ? completed.value.items?.filter(row => row.status === 'completed') ?? [] : [];
+      setLoadedInterventions({studentId: user.id, items: [...activeItems, ...completedItems]});
+      setInterventionsError(active.status === 'rejected' || completed.status === 'rejected');
+    });
     return()=>c.abort();
   },[authLoading,interventionsRetry,reload,user]);
 
@@ -263,11 +271,13 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
       {interventions.map(row => <article key={row.id} className="rounded-2xl bg-white p-3 text-sm shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="break-words font-black">{row.skillName?.trim() || 'مهارة غير متاحة في التصنيف'}</h3>
-          <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-black text-indigo-700">قيد المتابعة</span>
+          <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-black text-indigo-700">
+            {row.status === 'completed' ? 'أُغلقت المتابعة' : 'قيد المتابعة'}
+          </span>
         </div>
         <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold text-gray-600">
           <span>دقة الإجابات قبل الخطة {row.baseline.accuracy == null ? 'لم تُقَس بعد' : <bdi>{row.baseline.accuracy.toFixed(1)}%</bdi>}</span>
-          {row.followUpAt && <span>موعد المتابعة {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
+          {row.status === 'active' && row.followUpAt && <span>موعد المتابعة {new Date(row.followUpAt).toLocaleString('ar-SA')}</span>}
         </div>
         {row.studyPlanId === requestedPlanId && openedPlan
           ? <span className="mt-3 block text-sm font-bold text-indigo-700">الخطة المعروضة</span>
