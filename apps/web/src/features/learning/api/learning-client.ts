@@ -61,6 +61,23 @@ export interface GoalCoverage {
   missingSkills: Array<{ subjectId: string; skillId: string; reason: GoalCoverageGapReason }>;
 }
 
+export interface GoalParticipation {
+  goalId: string;
+  goalVersion: string;
+  pathId: string;
+  pathName: string;
+  noticeVersion: string;
+  enrolledAt: string;
+}
+
+export interface GoalParticipationPage {
+  revision: string;
+  accepting: boolean;
+  noticeVersion?: string;
+  items: GoalParticipation[];
+  hasMore: boolean;
+}
+
 export interface SkillProgressPage {
   items: SkillProgress[];
   page: number;
@@ -186,10 +203,39 @@ async function request<T>(path: string, init: RequestInit = {}) {
     }
     throw Object.assign(new Error(message), { status: response.status });
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
 export const learningClient = {
+  async goalParticipations(page: number, signal?: AbortSignal, exact?: {goalId: string; version: string}): Promise<GoalParticipationPage | null> {
+    try {
+      const query = new URLSearchParams(exact ?? {page: String(page)});
+      return await request<GoalParticipationPage>('/api/v1/mastery/goal-participation?'+query, {signal});
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 404) return null;
+      throw error;
+    }
+  },
+
+  joinGoalParticipation(input: {pathId: string; goalId: string; goalVersion: string; noticeVersion: string}, revision: string, csrfToken: string, signal: AbortSignal) {
+    return request<void>('/api/v1/mastery/goal-participation', {
+      method: 'PUT',
+      signal,
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, 'If-Match': '"'+revision+'"'},
+      body: JSON.stringify(input),
+    });
+  },
+
+  withdrawGoalParticipation(goalId: string, version: string, revision: string, csrfToken: string, signal: AbortSignal) {
+    const params = new URLSearchParams({goalId, version});
+    return request<void>('/api/v1/mastery/goal-participation?'+params, {
+      method: 'DELETE',
+      signal,
+      headers: {'X-CSRF-Token': csrfToken, 'If-Match': '"'+revision+'"'},
+    });
+  },
+
   async goalCoverage(pathId: string, signal?: AbortSignal): Promise<GoalCoverage | null> {
     const params = new URLSearchParams({ pathId });
     try {

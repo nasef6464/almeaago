@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { learningClient, type GoalCoverage, type GoalCoverageGapReason } from '../api/learning-client';
 
 const pathUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,7 +29,7 @@ function useGoalCoverage(pathId: string, requestNumber: number): CoverageRead {
   return read;
 }
 
-function GoalCoverageForScope({ pathId }: { pathId: string }) {
+function GoalCoverageForScope({ pathId, actions }: { pathId: string; actions?: (coverage: GoalCoverage) => ReactNode }) {
   const [requestNumber, setRequestNumber] = useState(0);
   const read = useGoalCoverage(pathId, requestNumber);
   const headingId = useId();
@@ -67,13 +67,14 @@ function GoalCoverageForScope({ pathId }: { pathId: string }) {
       <p className="mt-1 text-xs leading-6 text-slate-700 dark:text-slate-300">
         {coverageNote}
       </p>
+      {actions?.(read.coverage)}
     </section>
   );
 }
 
-export function GoalCoverageCard({ pathId, learnerId, refresh = 0 }: { pathId?: string; learnerId?: string; refresh?: number }) {
+export function GoalCoverageCard({ pathId, learnerId, refresh = 0, actions }: { pathId?: string; learnerId?: string; refresh?: number; actions?: (coverage: GoalCoverage) => ReactNode }) {
   if (!learnerId || !pathId || !pathUUID.test(pathId)) return null;
   // Scope changes discard the prior render immediately, even if a previous
   // network response completes during the redirect or account switch.
-  return <GoalCoverageForScope key={`${learnerId}:${pathId}:${refresh}`} pathId={pathId} />;
+  return <GoalCoverageForScope key={`${learnerId}:${pathId}:${refresh}`} pathId={pathId} actions={actions} />;
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Brain, CheckCircle2, FileText, Loader2, Target, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { learningClient, type SkillProgress } from '../../api/learning-client';
-import { GoalCoverageCard } from '../../components/GoalCoverageCard';
+import { SmartPathGoalParticipation } from '../../components/SmartPathGoalParticipation';
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyCore } from '../../../content/api/content-types';
@@ -13,7 +13,7 @@ type ScopedProgress =
   | { key: string; status: 'failed' };
 
 export const SmartPathTab: React.FC = () => {
-  const { user } = useAuth();
+  const { user, getCsrfToken } = useAuth();
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
   const [taxonomyStatus, setTaxonomyStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
   const [taxonomyRetry, setTaxonomyRetry] = useState(0);
@@ -120,7 +120,7 @@ export const SmartPathTab: React.FC = () => {
         </div>
       </div>
 
-      <GoalCoverageCard pathId={selectedPathId} learnerId={user?.id} />
+      {user?.id && <SmartPathGoalParticipation key={user.id} pathId={selectedPathId} learnerId={user.id} getCsrfToken={getCsrfToken} />}
 
       {(taxonomyStatus === 'loading' || progressLoading) && (
         <div role="status" className="flex items-center justify-center gap-2 rounded-3xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 font-bold text-gray-600 dark:text-slate-300">

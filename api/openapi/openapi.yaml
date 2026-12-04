@@ -869,6 +869,84 @@ paths:
         "404": { description: Feature disabled, selected published revision unavailable, or path selection ambiguous }
         "500": { description: Coverage unavailable }
 
+  /api/v1/mastery/goal-participation:
+    get:
+      operationId: listGoalParticipations
+      description: Active participation records of the signed-in learner only. Remains available when new opt-ins are disabled or a goal is hidden. Pass page for the list, or goalId and version together for exact membership across all pages.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+        - { in: query, name: goalId, schema: { type: string, format: uuid } }
+        - { in: query, name: version, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        "200":
+          description: Own current participation page and opt-in capability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, accepting, items, hasMore]
+                properties:
+                  revision: { type: string, format: uuid, description: Use this value in a quoted If-Match header for mutations }
+                  accepting: { type: boolean }
+                  noticeVersion: { type: string }
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      required: [goalId, goalVersion, pathId, pathName, noticeVersion, enrolledAt]
+                      properties:
+                        goalId: { type: string, format: uuid }
+                        goalVersion: { type: string }
+                        pathId: { type: string, format: uuid }
+                        pathName: { type: string }
+                        noticeVersion: { type: string }
+                        enrolledAt: { type: string, format: date-time }
+        "400": { description: Invalid page or unsupported parameter }
+        "401": { description: Authentication required }
+        "403": { description: Active learner required }
+    put:
+      operationId: joinGoalParticipation
+      description: Opt in to an exact visible published goal revision using the current notice version. Requires CSRF protection. A repeat leaves the first opt-in time intact.
+      parameters:
+        - { in: header, name: If-Match, required: true, schema: { type: string }, description: Quoted participation revision from GET }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pathId, goalId, goalVersion, noticeVersion]
+              properties:
+                pathId: { type: string, format: uuid }
+                goalId: { type: string, format: uuid }
+                goalVersion: { type: string, minLength: 1, maxLength: 128 }
+                noticeVersion: { type: string }
+      responses:
+        "204": { description: Opt-in recorded or already active }
+        "400": { description: Invalid request or stale notice version }
+        "401": { description: Authentication required }
+        "403": { description: Active learner and valid CSRF token required }
+        "404": { description: Opt-in disabled or published goal unavailable for the requested scope }
+        "412": { description: Participation revision is stale. Reload the current state before retrying. }
+    delete:
+      operationId: withdrawGoalParticipation
+      description: Remove the signed-in learner's active record while a goal is visible or hidden. Works when new opt-ins are disabled and is idempotent. Requires CSRF protection.
+      parameters:
+        - { in: header, name: If-Match, required: true, schema: { type: string }, description: Quoted participation revision from GET }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: query, name: goalId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: version, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        "204": { description: Participation absent }
+        "400": { description: Invalid goal revision }
+        "401": { description: Authentication required }
+        "403": { description: Active learner and valid CSRF token required }
+        "412": { description: Participation revision is stale. Reload the current state before retrying. }
+
   /api/v1/mastery/goals:
     get:
       operationId: learningMasteryGoalList

@@ -85,7 +85,13 @@ func solePublishedGoalRevision(ctx context.Context, tx pgx.Tx, pathID string, at
 // each path ancestor. Hiding one target makes the whole frozen goal unavailable
 // rather than shrinking its denominator.
 func studentGoalTaxonomyVisible(ctx context.Context, tx pgx.Tx, goal learning.GoalSkillSet) (bool, error) {
+	visible, _, err := studentGoalTaxonomyScope(ctx, tx, goal)
+	return visible, err
+}
+
+func studentGoalTaxonomyScope(ctx context.Context, tx pgx.Tx, goal learning.GoalSkillSet) (bool, string, error) {
 	var visible bool
+	var pathName string
 	err := tx.QueryRow(ctx, `
 		WITH RECURSIVE goal_path AS (
 			SELECT id, parent_path_id, status='active' AND COALESCE(presentation->>'isVisible','true') <> 'false' AS visible
@@ -107,6 +113,6 @@ func studentGoalTaxonomyVisible(ctx context.Context, tx pgx.Tx, goal learning.Go
 		              AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true') <> 'false')),
 		              FALSE
 		          )
-		    )`, goal.PathID, goal.ID, goal.Version).Scan(&visible)
-	return visible, err
+		    ), coalesce((SELECT name FROM paths WHERE id=$1::uuid), '')`, goal.PathID, goal.ID, goal.Version).Scan(&visible, &pathName)
+	return visible, pathName, err
 }

@@ -31,6 +31,7 @@ async function setup(page: Page) {
   }));
   await page.route('**/api/v1/mastery/progress*', route => json(route, { items: [] }));
   await page.route('**/api/v1/mastery/readiness*', route => json(route, {}));
+  await page.route('**/api/v1/mastery/goal-participation*', route => json(route, {}, 404));
   await page.route('**/api/v1/mastery/goals*', route => json(route, { items: [] }));
   await page.route('**/api/v1/reports/overview*', route => json(route, {
     scope: { kind: 'student', canDetail: true, canExport: false },
@@ -148,4 +149,54 @@ test('does not request a goal for an unscoped or undisclosed result', async ({ p
   await expect(page.getByRole('heading', { name: 'تقارير الأداء', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: label })).toHaveCount(0);
   expect(calls).toBe(0);
+});
+
+test('Smart Path records explicit participation and allows withdrawal after acceptance closes', async ({page}) => {
+  await setup(page);
+  await page.setViewportSize({width:390,height:844});
+  let accepting = true;
+  let joined = false;
+  let writes = 0;
+  const noticeVersion = 'independent-goal-pilot-v1';
+  const revision = '018f0000-0000-7000-8000-000000000049';
+  await page.route('**/api/v1/mastery/goal-coverage?*', route => accepting ? json(route, goalCoverage) : json(route, {}, 404));
+  await page.route('**/api/v1/mastery/goal-participation*', route => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      return json(route, {
+        revision, accepting, noticeVersion: accepting ? noticeVersion : undefined,
+        items: joined ? [{goalId: goalCoverage.goalId, goalVersion: 'v1', pathId: firstPath,
+          pathName: 'القدرات', noticeVersion, enrolledAt: goalCoverage.evaluatedAt}] : [],
+        hasMore: false,
+      });
+    }
+    writes++;
+    expect(request.headers()['x-csrf-token']).toBe('baseline-csrf-token');
+    expect(request.headers()['if-match']).toBe('"'+revision+'"');
+    if (request.method() === 'PUT') {
+      expect(request.postDataJSON()).toEqual({goalId:goalCoverage.goalId, goalVersion:'v1', pathId:firstPath, noticeVersion});
+      joined = true;
+    } else {
+      expect(request.method()).toBe('DELETE');
+      const params = new URL(request.url()).searchParams;
+      expect(Object.fromEntries(params)).toEqual({goalId:goalCoverage.goalId,version:'v1'});
+      joined = false;
+    }
+    return route.fulfill({status:204});
+  });
+  await page.goto('/dashboard?tab=smart-path', {waitUntil:'domcontentloaded'});
+  const join = page.getByRole('button', {name:'أشارك في قياس هذا الهدف'});
+  await expect(join).toBeVisible();
+  expect(writes).toBe(0);
+  await join.click();
+  const participation = page.getByRole('region', {name:'مشاركاتي في قياس الأهداف'});
+  await expect(participation).toContainText('القدرات');
+  await expect(join).toHaveCount(0);
+  accepting = false;
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(page.getByRole('region',{name:label})).toHaveCount(0);
+  await participation.getByRole('button',{name:'سحب المشاركة في القدرات الإصدار v1'}).click();
+  await expect(page.getByText('تم سحب مشاركتك في قياس الهدف.')).toBeVisible();
+  await expect(participation).toHaveCount(0);
+  expect(writes).toBe(2);
 });

@@ -22,10 +22,11 @@ type Authenticator interface {
 }
 
 type Handler struct {
-	service      *learningapp.Service
-	goals        *learningapp.MasteryGoalService
-	auth         Authenticator
-	goalCoverage *learningapp.GoalCoverageService
+	service       *learningapp.Service
+	goals         *learningapp.MasteryGoalService
+	auth          Authenticator
+	goalCoverage  *learningapp.GoalCoverageService
+	participation *learningapp.GoalParticipationService
 }
 
 func NewReview(service *learningapp.Service, auth Authenticator) http.Handler {
@@ -48,7 +49,11 @@ func NewMasteryWithGoals(service *learningapp.Service, goals *learningapp.Master
 }
 
 func NewMasteryWithGoalCoverage(service *learningapp.Service, goals *learningapp.MasteryGoalService, coverage *learningapp.GoalCoverageService, auth Authenticator) http.Handler {
-	h := &Handler{service: service, goals: goals, goalCoverage: coverage, auth: auth}
+	return NewMasteryWithParticipation(service, goals, coverage, nil, auth)
+}
+
+func NewMasteryWithParticipation(service *learningapp.Service, goals *learningapp.MasteryGoalService, coverage *learningapp.GoalCoverageService, participation *learningapp.GoalParticipationService, auth Authenticator) http.Handler {
+	h := &Handler{service: service, goals: goals, goalCoverage: coverage, participation: participation, auth: auth}
 	r := chi.NewRouter()
 	r.Get("/progress", h.progress)
 	r.Get("/next-action", h.nextAction)
@@ -58,6 +63,11 @@ func NewMasteryWithGoalCoverage(service *learningapp.Service, goals *learningapp
 	r.Patch("/goals/{goalId}", h.goalsUpdate)
 	if coverage != nil {
 		r.Get("/goal-coverage", h.readGoalCoverage)
+	}
+	if participation != nil {
+		r.Get("/goal-participation", h.listGoalParticipations)
+		r.Put("/goal-participation", h.joinGoalParticipation)
+		r.Delete("/goal-participation", h.withdrawGoalParticipation)
 	}
 	return r
 }

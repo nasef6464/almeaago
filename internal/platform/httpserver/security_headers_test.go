@@ -97,9 +97,15 @@ func TestCORSOnlyReflectsConfiguredOrigins(t *testing.T) {
 
 	allowedPreflight := httptest.NewRequest(http.MethodOptions, "/api/v1/courses", nil)
 	allowedPreflight.Header.Set("Origin", "https://staging.almeaa.example")
+	allowedPreflight.Header.Set("Access-Control-Request-Method", "PUT")
+	allowedPreflight.Header.Set("Access-Control-Request-Headers", "if-match, x-csrf-token")
 	allowedPreflightRecorder := httptest.NewRecorder()
 	handler.ServeHTTP(allowedPreflightRecorder, allowedPreflight)
 	if allowedPreflightRecorder.Code != http.StatusNoContent {
 		t.Fatalf("allowed preflight status = %d, want 204", allowedPreflightRecorder.Code)
+	}
+	headers := allowedPreflightRecorder.Header().Get("Access-Control-Allow-Headers")
+	if !strings.Contains(headers, "If-Match") || !strings.Contains(headers, "X-CSRF-Token") {
+		t.Fatalf("preflight must allow the participation precondition and CSRF headers: %q", headers)
 	}
 }

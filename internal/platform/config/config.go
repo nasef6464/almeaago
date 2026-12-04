@@ -50,6 +50,7 @@ type Config struct {
 
 	ClassroomPINSecret        string
 	GoalCoverageShadowEnabled bool
+	GoalParticipationEnabled  bool
 	SchoolMeasurementMinimum  int
 
 	AIRequestTimeoutMS                 int
@@ -127,6 +128,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("GOAL_COVERAGE_SHADOW_ENABLED must be a boolean")
 	}
 	cfg.GoalCoverageShadowEnabled = shadowEnabled
+	cfg.GoalParticipationEnabled, err = strconv.ParseBool(value("GOAL_PARTICIPATION_ENABLED", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("GOAL_PARTICIPATION_ENABLED must be a boolean")
+	}
 	cfg.SchoolMeasurementMinimum, err = intValue("SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE", 0)
 	if err != nil || cfg.SchoolMeasurementMinimum < 0 || cfg.SchoolMeasurementMinimum == 1 {
 		return Config{}, fmt.Errorf("SCHOOL_MEASUREMENT_MINIMUM_CELL_SIZE must be zero or at least two")

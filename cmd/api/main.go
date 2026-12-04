@@ -283,7 +283,8 @@ func main() {
 	if cfg.GoalCoverageShadowEnabled {
 		goalCoverageService = learningapp.NewGoalCoverageService(learningRepository)
 	}
-	masteryHandler := learninghttp.NewMasteryWithGoalCoverage(learningService, masteryGoalService, goalCoverageService, identityService)
+	participation := learningapp.NewGoalParticipationService(learningRepository, cfg.GoalCoverageShadowEnabled && cfg.GoalParticipationEnabled)
+	masteryHandler := learninghttp.NewMasteryWithParticipation(learningService, masteryGoalService, goalCoverageService, participation, identityService)
 	lessonProgressHandler := learninghttp.NewLessonProgress(lessonProgressService, identityService)
 	sessionBookingsHandler := learninghttp.NewSessionBookings(sessionBookingService, identityService)
 	studyPlansHandler := learninghttp.NewStudyPlans(studyPlanService, identityService)
