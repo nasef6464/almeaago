@@ -70,8 +70,8 @@ func New(addr string, deps Dependencies) *http.Server {
 	router.Use(
 		middleware.RequestID,
 		middleware.RealIP,
-		middleware.Recoverer,
 		metrics.Middleware,
+		middleware.Recoverer,
 		middleware.Compress(5),
 		securityHeaders,
 		corsAllowList(deps.AllowedOrigins),

@@ -102,6 +102,9 @@ func (s *Service) executeCopilotTool(
 
 	switch spec.Name {
 	case "ops.readiness":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
 		text = fmt.Sprintf(
 			"حالة التشغيل: %s | Postgres=%t | Redis=%t | فشل الإشعارات=%d | تدقيق فاشل(24س)=%d | تدقيق محجوب(24س)=%d | دليل النسخ=%s.",
 			ops.Status, ops.Dependencies.Postgres, ops.Dependencies.Redis,
@@ -110,16 +113,29 @@ func (s *Service) executeCopilotTool(
 		toolData = ops
 
 	case "ops.audit.recent":
+		for k := range input.Params {
+			if k != "limit" && k != "status" {
+				return ai.AdminCopilotResult{}, ErrInvalidInput
+			}
+		}
 		auditReader, ok := s.operations.(OperationsAuditReader)
 		if !ok {
 			return ai.AdminCopilotResult{}, ErrForbidden
 		}
 		limit := 10
-		if rawLimit, ok := input.Params["limit"].(float64); ok && int(rawLimit) >= 1 && int(rawLimit) <= 20 {
+		if rawLimitAny, exists := input.Params["limit"]; exists {
+			rawLimit, ok := rawLimitAny.(float64)
+			if !ok || rawLimit != float64(int(rawLimit)) || int(rawLimit) < 1 || int(rawLimit) > 20 {
+				return ai.AdminCopilotResult{}, ErrInvalidInput
+			}
 			limit = int(rawLimit)
 		}
 		statusFilter := operations.AuditStatus("")
-		if rawStatus, ok := input.Params["status"].(string); ok {
+		if rawStatusAny, exists := input.Params["status"]; exists {
+			rawStatus, ok := rawStatusAny.(string)
+			if !ok {
+				return ai.AdminCopilotResult{}, ErrInvalidInput
+			}
 			trimmed := operations.AuditStatus(strings.TrimSpace(rawStatus))
 			if trimmed != "" && !operations.ValidAuditStatus(trimmed) {
 				return ai.AdminCopilotResult{}, ErrInvalidInput
@@ -138,6 +154,9 @@ func (s *Service) executeCopilotTool(
 		toolData = page
 
 	case "ai.usage.summary":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
 		summary, err := s.repo.UsageSummary(ctx, now)
 		if err != nil {
 			return ai.AdminCopilotResult{}, err
@@ -150,6 +169,9 @@ func (s *Service) executeCopilotTool(
 		toolData = summary
 
 	case "ai.providers.health":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
 		settings, err := s.repo.ListProviderSettings(ctx)
 		if err != nil {
 			return ai.AdminCopilotResult{}, err
@@ -176,6 +198,9 @@ func (s *Service) executeCopilotTool(
 		toolData = map[string]any{"providers": rows, "openCircuitCount": openCount}
 
 	case "ai.quotas.summary":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
 		quotas, err := s.repo.ListSchoolQuotas(ctx)
 		if err != nil {
 			return ai.AdminCopilotResult{}, err
@@ -190,6 +215,9 @@ func (s *Service) executeCopilotTool(
 		toolData = map[string]any{"totalSchools": len(quotas), "nearLimitCount": nearLimit, "quotas": quotas}
 
 	case "ai.circuit_breakers.dry_run_reset":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
 		settings, err := s.repo.ListProviderSettings(ctx)
 		if err != nil {
 			return ai.AdminCopilotResult{}, err
@@ -205,13 +233,22 @@ func (s *Service) executeCopilotTool(
 				})
 			}
 		}
-		text = fmt.Sprintf("معاينة Dry-Run (دون تعديل): سيتم إعادة ضبط %d مزودًا عند التأكيد الصريح.", len(affected))
+		text = fmt.Sprintf(
+			"معاينة Dry-Run (دون تعديل): تنفيذ إعادة الضبط سيعيد تصفير جميع المزودين المسجلين (%d مزود، منهم %d بحالة فشل أو قاطع مفتوح) عبر مسار التنفيذ المخصص.",
+			len(settings), len(affected),
+		)
 		toolData = map[string]any{
 			"dryRun":                  true,
 			"mutatesState":            false,
 			"requiresExplicitExecute": true,
+			"resetsAllProviders":      true,
+			"allProvidersCount":       len(settings),
 			"affectedCount":           len(affected),
+			"openOrFailingProviders":  affected,
 			"affectedProviders":       affected,
+			"effects":                 "سيتم تصفير consecutive_failures وopen_until وlast_error لجميع المزودين المسجلين",
+			"approvalAvailable":       false,
+			"executeEndpoint":         "/api/v1/ai/admin/circuit-breakers/reset",
 		}
 	}
 
@@ -228,7 +265,7 @@ func (s *Service) executeCopilotTool(
 		ToolData:      toolData,
 	}
 
-	_ = s.repo.InsertInteraction(ctx, ai.Interaction{
+	if err := s.repo.InsertInteraction(ctx, ai.Interaction{
 		UserID:         actor.ID,
 		Audience:       "admin",
 		Endpoint:       "/ai/admin/copilot",
@@ -246,7 +283,9 @@ func (s *Service) executeCopilotTool(
 			"mode":     spec.Mode,
 			"dryRun":   out.DryRun,
 		},
-	})
+	}); err != nil {
+		return ai.AdminCopilotResult{}, err
+	}
 	return out, nil
 }
 

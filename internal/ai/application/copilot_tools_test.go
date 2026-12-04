@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -101,8 +102,25 @@ func TestAdminCopilotToolsCatalogAndDeterministicExecution(t *testing.T) {
 		t.Fatalf("expected dryRun=true mode=dry_run, got %#v", dryRes)
 	}
 	dataMap, ok := dryRes.ToolData.(map[string]any)
-	if !ok || dataMap["mutatesState"] != false || dataMap["affectedCount"] != 1 {
-		t.Fatalf("expected non-mutating preview of 1 affected provider, got %#v", dryRes.ToolData)
+	if !ok || dataMap["mutatesState"] != false || dataMap["affectedCount"] != 1 ||
+		dataMap["allProvidersCount"] != 2 || dataMap["resetsAllProviders"] != true || dataMap["approvalAvailable"] != false {
+		t.Fatalf("expected non-mutating preview of 1 affected / 2 total providers, got %#v", dryRes.ToolData)
+	}
+
+	// Strict param allowlist validation
+	invalidCases := []ai.AdminCopilotInput{
+		{Tool: "ops.audit.recent", Params: map[string]any{"unknown": "x"}},
+		{Tool: "ops.audit.recent", Params: map[string]any{"limit": 5.5}},
+		{Tool: "ops.audit.recent", Params: map[string]any{"limit": float64(25)}},
+		{Tool: "ops.audit.recent", Params: map[string]any{"limit": "5"}},
+		{Tool: "ops.audit.recent", Params: map[string]any{"status": 123}},
+		{Tool: "ops.readiness", Params: map[string]any{"extra": true}},
+		{Tool: "ai.circuit_breakers.dry_run_reset", Params: map[string]any{"provider": "gemini"}},
+	}
+	for _, tc := range invalidCases {
+		if _, err := service.AdminCopilot(context.Background(), admin(), tc); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for %#v, got %v", tc, err)
+		}
 	}
 
 	// Unknown tool rejected with ErrInvalidInput
@@ -115,5 +133,12 @@ func TestAdminCopilotToolsCatalogAndDeterministicExecution(t *testing.T) {
 	}
 	if len(repo.interactions) != 2 || repo.interactions[0].Metadata["billable"] != false {
 		t.Fatalf("expected 2 non-billable audit interactions, got %#v", repo.interactions)
+	}
+
+	// Audit insert failure must fail closed
+	auditErr := errors.New("audit insert failed")
+	repo.insertErr = auditErr
+	if _, err := service.AdminCopilot(context.Background(), admin(), ai.AdminCopilotInput{Tool: "ops.readiness"}); !errors.Is(err, auditErr) {
+		t.Fatalf("expected fail-closed audit error, got %v", err)
 	}
 }

@@ -114,6 +114,7 @@ func (h *Handler) readiness(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) observability(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
