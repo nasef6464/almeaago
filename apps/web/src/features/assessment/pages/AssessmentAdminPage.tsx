@@ -1,17 +1,19 @@
 import {CheckCircle2,ChevronLeft,ChevronRight,ClipboardList,MapPinned,Plus,QrCode,RadioTower,RefreshCcw,Search,Trash2} from 'lucide-react';
 import {useEffect,useMemo,useState} from 'react';
-import {Link,useSearchParams} from 'react-router-dom';
+import {Link,useLocation,useSearchParams} from 'react-router-dom';
 import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {TaxonomyCore} from '../../content/api/content-types';
 import {assessmentClient} from '../api/assessment-client';
 import type {AssessmentSummary,AssessmentWorkflowStatus} from '../api/assessment-types';
+import {parseBankDraftCommand, type BankDraftCommand} from '../bankDraftCommand';
 import {AssessmentEditorPanel} from '../components/AssessmentEditorPanel';
 import {AssessmentPlacementPanel} from '../components/AssessmentPlacementPanel';
 import {AssessmentSessionPanel} from '../components/AssessmentSessionPanel';
 const labels:Record<AssessmentWorkflowStatus,string>={draft:'مسودة',pending_review:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض',archived:'مؤرشف'};
 export function AssessmentAdminPage(){
   const [searchParams] = useSearchParams();
+  const location=useLocation();
   const isBarcodeTab = searchParams.get('tab') === 'barcode';
   const {user,loading:authLoading,getCsrfToken}=useAuth();
   const admin = Boolean(user?.role === 'admin' || user?.roles?.includes('admin'));
@@ -29,6 +31,7 @@ export function AssessmentAdminPage(){
   const[busy,setBusy]=useState(false);
   const[error,setError]=useState('');
   const[editing,setEditing]=useState<string|null>(null);
+  const[draftRequest,setDraftRequest]=useState<BankDraftCommand>();
   const[placing,setPlacing]=useState<AssessmentSummary|null>(null);
   const[sessioning,setSessioning]=useState<AssessmentSummary|null>(null);
   const[reload,setReload]=useState(0);
@@ -67,6 +70,11 @@ export function AssessmentAdminPage(){
       setBulkDeleting(false);
     }
   }
+useEffect(()=>{
+  const raw=location.state?.bankDraftCommand;
+  const command=admin && typeof raw==='string' ? parseBankDraftCommand(raw) : null;
+  if(command){setDraftRequest(command);setPlacing(null);setSessioning(null);setEditing('');}
+},[location.key,location.state,admin]);
 useEffect(()=>{const c=new AbortController();contentClient.taxonomyCore(c.signal).then(setTaxonomy).catch(()=>{});return()=>c.abort()},[]);
 useEffect(()=>{const t=window.setTimeout(()=>{setDebounced(search.trim());setPage(1)},280);return()=>window.clearTimeout(t)},[search]);
 const subjects=useMemo(()=>taxonomy.subjects.filter(s=>!pathId||s.pathId===pathId),[taxonomy,pathId]);useEffect(()=>{if(subjectId&&!subjects.some(s=>s.id===subjectId))setSubjectId('')},[subjects,subjectId]);
@@ -75,7 +83,7 @@ useEffect(()=>{if(authLoading||!user||(!admin&&!teacher)||waiting){setRows([]);r
 if(authLoading)return <main className="p-10 text-center font-black">جاري التحقق من الجلسة...</main>;if(!user||(!admin&&!teacher))return <main className="p-10 text-center font-black text-rose-700">هذه الشاشة متاحة للإدارة والمعلمين المخولين فقط.</main>;
 if(sessioning)return <AssessmentSessionPanel assessment={sessioning} getCsrfToken={getCsrfToken} onBack={()=>setSessioning(null)}/>;
 if(placing)return <AssessmentPlacementPanel assessment={placing} getCsrfToken={getCsrfToken} onBack={()=>setPlacing(null)}/>;
-if(editing!==null)return <AssessmentEditorPanel assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} isAdmin={admin} lockScope={teacher&&!admin} getCsrfToken={getCsrfToken} onCancel={()=>setEditing(null)} onSaved={()=>{setEditing(null);setReload(x=>x+1)}}/>;
+if(editing!==null)return <AssessmentEditorPanel key={draftRequest?location.key:editing} bankDraftCommand={admin&&!editing?draftRequest:undefined} assessmentId={editing||undefined} taxonomy={taxonomy} initialPathId={pathId} initialSubjectId={subjectId} isAdmin={admin} lockScope={teacher&&!admin} getCsrfToken={getCsrfToken} onCancel={()=>{setDraftRequest(undefined);setEditing(null)}} onSaved={()=>{setDraftRequest(undefined);setEditing(null);setReload(x=>x+1)}}/>;
 const safeRows = rows || [];
 return <main dir="rtl" className="mx-auto max-w-7xl space-y-4">
   <section className="rounded-3xl bg-slate-950 p-5 text-white shadow-sm">

@@ -49,9 +49,11 @@ func NewImportService(
 }
 
 type ImportBatchInput struct {
-	BatchID string            `json:"batchId"`
-	DryRun  bool              `json:"dryRun"`
-	Items   []ImportItemInput `json:"items"`
+	AllowRepeatedImages bool              `json:"allowRepeatedImages,omitempty"`
+	CollectionIDs       []string          `json:"collectionIds,omitempty"`
+	BatchID             string            `json:"batchId"`
+	DryRun              bool              `json:"dryRun"`
+	Items               []ImportItemInput `json:"items"`
 }
 
 type ImportItemInput struct {
@@ -80,6 +82,10 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 		return question.ImportResult{}, errors.New("question import dependencies are not configured")
 	}
 
+	collectionIDs, err := normalizeCollectionIDs(input.CollectionIDs)
+	if err != nil {
+		return question.ImportResult{}, err
+	}
 	result := question.ImportResult{
 		BatchID:       batchID,
 		Requested:     len(input.Items),
@@ -102,6 +108,8 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 			result.Issues = append(result.Issues, *issue)
 			continue
 		}
+		command.Create.CollectionIDs = collectionIDs
+		command.AllowRepeatedImage = input.AllowRepeatedImages
 		code := command.Create.QuestionCode
 		sourceID := command.Provenance.SourceItemID
 		imageHash := command.Provenance.ImageHash
@@ -126,7 +134,9 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 		}
 		codes = append(codes, code)
 		sourceIDs = append(sourceIDs, sourceID)
-		hashes = append(hashes, imageHash)
+		if !command.AllowRepeatedImage {
+			hashes = append(hashes, imageHash)
+		}
 		commands = append(commands, command)
 	}
 	result.Prepared = len(commands)

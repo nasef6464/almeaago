@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin={
@@ -172,13 +173,16 @@ test('admin desktop creates a canonical question with direct media upload and no
   await auth(page,admin);await mockBase(page);
   let presignCsrf='',completeCsrf='',createCsrf='',uploadPut=false;
   let verified=true;
+  let presignBody: {kind:string; mimeType:string; sizeBytes:number; sha256:string}|null=null;
+  let uploadedBytes:Buffer|null=null;
   let createBody:any=null;
 
   await page.route('**/api/v1/media/uploads/presign',async r=>{
     presignCsrf=r.request().headers()['x-csrf-token']||'';
+    presignBody=r.request().postDataJSON();
     return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'pending_upload',verifiedAt:null},uploadRequired:true,upload:{url:'https://upload.example.test/object',headers:{'Content-Type':'image/webp'},expiresAt:'2026-09-27T11:00:00Z'}});
   });
-  await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';return r.fulfill({status:200,body:''})});
+  await page.route('https://upload.example.test/object',r=>{uploadPut=r.request().method()==='PUT';uploadedBytes=r.request().postDataBuffer();return r.fulfill({status:200,body:''})});
   await page.route('**/api/v1/media/uploads/asset-new/complete',r=>{
     completeCsrf=r.request().headers()['x-csrf-token']||'';
     return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
@@ -209,9 +213,25 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.getByLabel('الإجابة الصحيحة 2').check();
   await page.getByLabel('شرح السؤال الجديد').fill('الإجابة الصحيحة عشرة');
   await page.getByLabel('وصف صورة السؤال').fill('رسم توضيحي للسؤال');
-  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.webp',mimeType:'image/webp',buffer:Buffer.from([1,2,3,4])});
+  const pngBase64=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=4;
+    canvas.height=4;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle='#1469ad';
+    ctx.fillRect(0,0,4,4);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.png',mimeType:'image/png',buffer:Buffer.from(pngBase64,'base64')});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+  const webp=Buffer.from(uploadedBytes??[]);
+  expect(webp.subarray(0,4).toString('ascii')).toBe('RIFF');
+  expect(webp.subarray(8,12).toString('ascii')).toBe('WEBP');
+  expect(presignBody).toMatchObject({
+    kind:'question_image',mimeType:'image/webp',sizeBytes:webp.length,
+    sha256:createHash('sha256').update(webp).digest('hex'),
+  });
 
   verified=false;
   const save=page.getByRole('button',{name:'حفظ السؤال كمسودة'});
@@ -406,4 +426,90 @@ test('admin tablet keeps dashboard hierarchy readable without horizontal page ov
   await expect(page.getByText('إجمالي مطابق')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/question-bank-admin-tablet.png',fullPage:true});
+});
+
+test('admin adds selected questions to an existing bank without deleting or replacing them', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[
+    {id:'bank-blue',pathId:'path-1',subjectId:'subject-1',name:'البنك الأزرق',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false},
+  ]}));
+  let payload:unknown;
+  await page.route('**/api/v1/questions/collections/bank-blue/members',r=>{
+    payload=r.request().postDataJSON();
+    expect(r.request().headers()['x-csrf-token']).toBe('csrf-question-bank');
+    return json(r,{changed:1});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await page.getByLabel('تحديد جميع الأسئلة المعروضة').check();
+  await page.getByLabel('البنك المستهدف للمحدد').selectOption('bank-blue');
+  await page.getByRole('button',{name:'أضف المحدد للبنك'}).click();
+  await expect(page.getByText('تم تعديل عضوية 1 سؤال في البنك.')).toBeVisible();
+  expect(payload).toEqual({questionIds:['question-1'],operation:'add'});
+});
+
+test('admin can save and reopen a source and year rule for an existing bank', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  let bank:Record<string,unknown>={id:'bank-blue',pathId:'path-1',subjectId:'subject-1',name:'البنك الأزرق',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false};
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[bank]}));
+  await page.route('**/api/v1/questions/collections/bank-blue',r=>{
+    expect(r.request().headers()['x-csrf-token']).toBe('csrf-question-bank');
+    bank=r.request().postDataJSON();
+    expect(bank.rule).toEqual({source:'تجميع القدرات',year:2020});
+    return json(r,{item:bank});
+  });
+  async function openBank() {
+    await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+    await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+    await page.getByRole('button',{name:'إدارة البنوك',exact:true}).click();
+    await page.getByLabel('إدارة بنوك المادة').selectOption('bank-blue');
+  }
+  await page.goto('/admin-dashboard/questions');
+  await openBank();
+  await page.getByLabel('مصدر السؤال المطابق').fill('تجميع القدرات');
+  await page.getByLabel('سنة المصدر المطابقة').fill('2020');
+  await page.getByRole('button',{name:'حفظ البنك',exact:true}).click();
+  await expect(page.getByText('تم حفظ البنك وإعدادات ظهوره.')).toBeVisible();
+  await page.reload();
+  await openBank();
+  await expect(page.getByLabel('مصدر السؤال المطابق')).toHaveValue('تجميع القدرات');
+  await expect(page.getByLabel('سنة المصدر المطابقة')).toHaveValue('2020');
+});
+
+test('admin previews all filter matches before applying bank membership', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[
+    {id:'bank-blue',pathId:'path-1',subjectId:'subject-1',name:'البنك الأزرق',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false},
+  ]}));
+  let writes=0;
+  await page.route('**/api/v1/questions/collections/bank-blue/members/filter?**',r=>{
+    const req=r.request(), url=new URL(req.url());
+    expect(url.searchParams.get('pathId')).toBe('path-1');
+    expect(url.searchParams.get('subjectId')).toBe('subject-1');
+    expect(url.searchParams.get('operation')).toBe('add');
+    if(req.method()==='GET') return json(r,{matched:137,limit:5000,token:'preview'});
+    writes++;
+    expect(req.headers()['x-csrf-token']).toBe('csrf-question-bank');
+    expect(req.postDataJSON()).toEqual({token:'preview'});
+    return json(r,{matched:137,changed:137,limit:5000});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await page.getByLabel('البنك المستهدف لكل النتائج').selectOption('bank-blue');
+  await page.getByRole('button',{name:'عاين كل نتائج الفلتر'}).click();
+  await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();
+  expect(writes).toBe(0);
+  await page.getByLabel('إجراء كل النتائج').selectOption('remove');
+  await expect(page.getByRole('button',{name:'أكّد تعديل كل النتائج'})).toHaveCount(0);
+  await page.getByLabel('إجراء كل النتائج').selectOption('add');
+  await page.getByRole('button',{name:'عاين كل نتائج الفلتر'}).click();
+  await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();
+  await page.getByRole('button',{name:'أكّد تعديل كل النتائج'}).click();
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
+  expect(writes).toBe(1);
 });

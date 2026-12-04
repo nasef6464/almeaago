@@ -1,3 +1,5 @@
+import {BankBadges,BankFilters} from '../../../questionbank/components/BankFilters';
+import type {CollectionLabel} from '../../../questionbank/api/questionbank-client';
 import {Link} from 'react-router-dom';
 import {Award,ChevronRight,ChevronLeft,FileQuestion,Clock,Layers} from 'lucide-react';
 import {Card} from './Card';
@@ -31,8 +33,8 @@ const resolveThemeColor = (value?: string, fallback = '#4f46e5') => {
     return themeColorMap[value.toLowerCase()] || fallback;
 };
 
-export type PathMockViewProps={path:{id:string;name:string;color?:string};subjects:{id:string;name:string}[];catalogView:ReturnType<typeof pathMockCatalog>;guest:boolean;isStudent:boolean;returnTo:string;starting:string;startError:string;onStart:(id:string)=>void;onBack:()=>void};
-export function PathMockExamsView({path,subjects,catalogView,guest,isStudent,returnTo,starting,startError,onStart,onBack}:PathMockViewProps){
+export type PathMockViewProps={banks?:CollectionLabel[];bank?:string;onBank?:(id:string)=>void;path:{id:string;name:string;color?:string};subjects:{id:string;name:string}[];catalogView:ReturnType<typeof pathMockCatalog>;guest:boolean;isStudent:boolean;returnTo:string;starting:string;startError:string;onStart:(id:string)=>void;onBack:()=>void};
+export function PathMockExamsView({path,subjects,catalogView,banks=[],bank="",onBank,guest,isStudent,returnTo,starting,startError,onStart,onBack}:PathMockViewProps){
  const style={color:resolveThemeColor(path.color)};
         return (
             <div className="bg-gray-50 min-h-screen pb-20">
@@ -51,6 +53,7 @@ export function PathMockExamsView({path,subjects,catalogView,guest,isStudent,ret
                     </div>
                 </header>
                 <div className="max-w-5xl mx-auto px-4 py-8">
+                    {onBank && <BankFilters banks={banks} value={bank} onChange={onBank}/>}
                     {startError ? <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 font-bold text-rose-700">{startError}</p> : null}
                     {catalogView.totals.count > 0 ? (
                         <div className="space-y-4">
@@ -75,6 +78,7 @@ export function PathMockExamsView({path,subjects,catalogView,guest,isStudent,ret
                                                             {quiz.title}
                                                         </span>
                                                     </h2>
+                                                    <BankBadges banks={quiz.banks}/>
                                                     <div className="mt-2.5 flex flex-wrap gap-2 text-xs font-bold text-slate-600">
                                                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100/90 border border-slate-200/60 px-2.5 py-1 text-slate-700">
                                                             <FileQuestion size={13} className="text-slate-500" />

@@ -89,6 +89,7 @@ paths:
         - { in: query, name: search, schema: { type: string, maxLength: 200 } }
         - { in: query, name: pathId, schema: { type: string } }
         - { in: query, name: subjectId, schema: { type: string } }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Administrator-only collection filter. }
         - { in: query, name: mainSkillId, schema: { type: string } }
         - { in: query, name: skillId, schema: { type: string }, description: Repeatable skill filter; any matching skill qualifies. }
         - { in: query, name: linked, schema: { type: boolean } }
@@ -114,12 +115,117 @@ paths:
         the target teacher's combined authoring scope.
         A question may be text-only, image-only, or text+image. Image bytes are never sent
         through this endpoint; media is referenced by asset ID. AI-readable metadata stays
-        server-side in the staff version payload.
+        server-side in the staff version payload. Administrators may supply collectionIds; membership and draft creation commit together.
       responses:
         "201": { description: Draft question created }
         "400": { description: Invalid question/version payload }
         "403": { description: Staff role or CSRF denied }
         "409": { description: Question code, taxonomy, asset, or hierarchy conflict }
+
+  /api/v1/questions/collection-catalog:
+    get:
+      operationId: visibleQuestionCollectionLabels
+      description: Lists only names, colors and IDs for banks enabled on a visible public taxonomy surface. Does not grant question or attempt access.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: false, schema: { type: string, format: uuid }, description: Required except for path-wide mocks. }
+        - { in: query, name: surface, required: true, schema: { type: string, enum: [training, skills, tests, mocks] } }
+      responses:
+        "200": { description: Surface-enabled scoped labels }
+        "400": { description: Invalid scope or surface }
+  /api/v1/questions/collections:
+    get:
+      operationId: listQuestionCollections
+      description: List collection metadata for one path and subject. Platform administrator only.
+      parameters:
+        - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Scoped collection metadata }
+        "403": { description: Administrator required }
+    post:
+      operationId: createQuestionCollection
+      description: Add scoped collection metadata. Administrator and CSRF required.
+      responses:
+        "200": { description: Collection created }
+        "409": { description: Invalid scope or collection name conflict }
+  /api/v1/questions/collections/{collectionId}:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateQuestionCollection
+      description: >
+        Update name, color, visibility and the optional rule in the same scope.
+        A rule matches source (case-insensitive exact match) and/or year, requiring
+        both when supplied. Omit rule to preserve it; send source empty and year
+        null to disable it. Existing manual links and exclusions remain.
+      responses:
+        "200": { description: Collection updated }
+        "403": { description: Administrator or CSRF required }
+        "404": { description: Collection not found in the provided scope }
+  /api/v1/questions/collections/{collectionId}/members:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: updateSelectedQuestionCollectionMembership
+      description: >
+        Add or remove up to 100 explicitly selected questions. Removing from a
+        bank with a rule stores an exclusion; adding overrides an exclusion.
+        Administrator and CSRF required. Cross-scope selection fails atomically.
+      responses:
+        "200": { description: Count of changed memberships }
+        "403": { description: Administrator and CSRF required }
+        "409": { description: Scope mismatch }
+  /api/v1/questions/collections/{collectionId}/members/filter:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+      - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
+      - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+      - { in: query, name: operation, required: true, schema: { type: string, enum: [add, remove] } }
+    get:
+      operationId: previewMatchingQuestionCollectionMembership
+      description: >
+        Uses the existing question list filters without pagination. Returns a matched
+        count (capped at 5001), the action limit of 5000 and an opaque confirmation token
+        for a nonempty bounded result. Administrator only. Does not mutate memberships.
+      responses:
+        "200": { description: Matching count and optional confirmation token }
+        "403": { description: Administrator required }
+    post:
+      operationId: applyMatchingQuestionCollectionMembership
+      description: >
+        With the same filters, revalidate the token against the administrator,
+        action, bank revision and exact question IDs and versions in one
+        transaction. Changes membership only, never questions or results.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        "200": { description: Count matched and count changed }
+        "403": { description: Administrator and CSRF required }
+        "409": { description: Preview stale or outside the bounded result; no partial changes }
+  /api/v1/questions/{id}/collections:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listQuestionCollectionMemberships
+      responses:
+        "200": { description: Manually included collection IDs for the question }
+        "403": { description: Administrator required }
+    put:
+      operationId: replaceQuestionCollectionMemberships
+      description: Replace manual include links without erasing other exclusions. IDs outside the question scope are rejected.
+      responses:
+        "200": { description: Memberships replaced }
+        "403": { description: Administrator or CSRF required }
+        "409": { description: Collection is outside the question scope }
 
   /api/v1/questions/classroom-templates:
     get:
@@ -293,6 +399,23 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Student role required }
 
+  /api/v1/assessment-attempts/{id}:
+    get:
+      operationId: assessmentLearnerAttempt
+      description: >
+        Reads the authenticated learner's existing attempt. An eligible question
+        may include banks (id, name, color, subjectId) for the attempt's visible
+        surface. Absent banks means there is no visible badge. Badges do not
+        change access, question versions, strict sections, answers, or scoring.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Learner attempt and its authorized questions }
+        "400": { description: Invalid attempt ID }
+        "401": { description: Authentication required }
+        "403": { description: Attempt access denied }
+        "404": { description: Attempt not found }
+
   /api/v1/assessment-attempts/{id}/review:
     get:
       operationId: assessmentLearnerResultReview
@@ -352,6 +475,20 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Staff role required }
 
+    post:
+      operationId: assessmentCreate
+      description: >
+        Creates a staff assessment draft. For a platform administrator, optional
+        version.presentation.questionBankMix contains count and weights
+        (bankId, percent); its bank IDs must equal questionBankCollectionIds.
+        Integer percentages total 100. The draft must admit an exact allocation
+        of distinct, current approved question versions across the weighted banks
+        of one subject. Rejects shortages and does not publish the draft.
+      responses:
+        "201": { description: Assessment draft saved }
+        "403": { description: Staff scope or CSRF denied }
+        "409": { description: Invalid or infeasible bank mix or other assessment conflict }
+
   /api/v1/assessments/{id}/placements:
     get:
       operationId: assessmentStaffLearningPlacementList
@@ -403,6 +540,7 @@ paths:
         each item returns accessAllowed/accessReason and canStart is false when Commerce denies.
         No broad Assessment or Content inventory is loaded.
       parameters:
+        - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination; only visible bank labels qualify. }
         - { in: query, name: slot, required: true, schema: { type: string, enum: [training, tests, foundation, course] } }
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
@@ -2471,6 +2609,218 @@ paths:
       responses:
         "101": { description: WebSocket switching protocols }
         "403": { description: Session scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/whiteboard:
+    get:
+      operationId: classroomGetWhiteboard
+      description: Authorized snapshot of the classroom whiteboard state (theme, elements, revision).
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Whiteboard state }
+        "401": { description: Authentication required }
+        "403": { description: Session scope denied }
+    put:
+      operationId: classroomSaveWhiteboard
+      description: CSRF-protected teacher update of classroom whiteboard theme and elements.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                theme: { type: string }
+                elements: { type: array, items: { type: object } }
+      responses:
+        "200": { description: Saved whiteboard state }
+        "400": { description: Invalid whiteboard payload }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/polls/active:
+    get:
+      operationId: classroomActivePoll
+      description: Returns the active classroom poll (null correctOptionIndex for students).
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Active poll or null }
+        "401": { description: Authentication required }
+        "403": { description: Session scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/polls:
+    post:
+      operationId: classroomCreatePoll
+      description: CSRF-protected teacher creation of a live classroom poll.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type: { type: string }
+                prompt: { type: string }
+                options: { type: array, items: { type: string } }
+                correctOptionIndex: { type: integer, nullable: true }
+                timeLimitSeconds: { type: integer }
+      responses:
+        "201": { description: Created classroom poll }
+        "400": { description: Invalid poll payload }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/polls/{pollId}/vote:
+    post:
+      operationId: classroomVotePoll
+      description: CSRF-protected participant vote on an active classroom poll.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: pollId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                optionIndex: { type: integer }
+      responses:
+        "200": { description: Recorded poll vote }
+        "400": { description: Invalid option index }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+        "409": { description: Poll closed or time limit expired }
+
+  /api/v1/classroom/sessions/{sessionId}/polls/{pollId}/close:
+    post:
+      operationId: classroomClosePoll
+      description: CSRF-protected teacher closure of an active classroom poll.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: pollId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Closed classroom poll }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+        "404": { description: Poll not found }
+
+  /api/v1/classroom/sessions/{sessionId}/hand-raise:
+    get:
+      operationId: classroomRaisedHands
+      description: Lists currently raised hands in a classroom session and caller hand state.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Raised hands snapshot }
+        "401": { description: Authentication required }
+        "403": { description: Session scope denied }
+    post:
+      operationId: classroomRaiseHand
+      description: CSRF-protected student hand raise in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Hand raised }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+    delete:
+      operationId: classroomLowerOwnHand
+      description: CSRF-protected self-lower of caller hand in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/hand-raise/lower:
+    post:
+      operationId: classroomLowerOwnHandPost
+      description: CSRF-protected POST alias for self-lowering caller hand in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Session scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/hand-raise/{studentId}/lower:
+    post:
+      operationId: classroomLowerStudentHandPost
+      description: CSRF-protected teacher lowering of a student hand in a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Student hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+    delete:
+      operationId: classroomLowerStudentHandDelete
+      description: CSRF-protected DELETE alias for teacher lowering of a student hand.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Student hand lowered }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/sessions/{sessionId}/remedial-schedule:
+    post:
+      operationId: classroomScheduleRemedial
+      description: CSRF-protected teacher creation of a remedial schedule targeting roster students.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                skillId: { type: string }
+                skillName: { type: string }
+                scheduledAt: { type: string, format: date-time }
+                durationMinutes: { type: integer }
+                provider: { type: string }
+                meetingUrl: { type: string }
+                targetStudentIds: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "201": { description: Created remedial schedule }
+        "400": { description: Invalid provider, meeting URL, or non-roster student IDs }
+        "401": { description: Authentication required }
+        "403": { description: Teacher scope or CSRF validation failed }
+
+  /api/v1/classroom/remedial-schedules:
+    get:
+      operationId: classroomRemedialSchedules
+      description: Lists remedial schedules within the authenticated staff scope.
+      parameters:
+        - { in: query, name: schoolId, required: false, schema: { type: string, format: uuid } }
+        - { in: query, name: sessionId, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Remedial schedules list }
+        "401": { description: Authentication required }
+        "403": { description: Staff scope denied }
+
+  /api/v1/classroom/sessions/{sessionId}/xapi:
+    get:
+      operationId: classroomXapiStatements
+      description: Staff-only xAPI statement audit log for a classroom session.
+      parameters:
+        - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Classroom xAPI statements }
+        "401": { description: Authentication required }
+        "403": { description: Staff scope denied }
 
   /api/v1/schools/teacher-workspace:
     get:

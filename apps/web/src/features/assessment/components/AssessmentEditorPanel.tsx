@@ -1,3 +1,5 @@
+import { normalizedBankName, type BankDraftCommand } from '../bankDraftCommand';
+import { useQuestionCollections } from '../../questionbank/components/QuestionCollections';
 import {
   ArrowRight,
   Plus,
@@ -33,10 +35,12 @@ import type {
 } from '../api/assessment-types';
 import type { TaxonomyCore } from '../../content/api/content-types';
 import { QuestionImageZoomModal } from './QuestionImageZoomModal';
+import { allocateBankMix, bankMixQuotas, shuffleBankItems, type BankMix } from '../collectionMix';
 import { PreparedQuizAdminPanel } from './PreparedQuizAdminPanel';
 
 interface Props {
   assessmentId?: string;
+  bankDraftCommand?: BankDraftCommand;
   taxonomy: TaxonomyCore;
   initialPathId: string;
   initialSubjectId: string;
@@ -81,7 +85,15 @@ function editableFingerprint(code: string, isVisible: boolean, version: Assessme
   return JSON.stringify({ code: code.trim(), isVisible, version: { ...version, timeLimitSeconds: version.timeLimitSeconds ? Number(version.timeLimitSeconds) : null }, sections, questions });
 }
 
+function presentationObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+function sourceIDs(value: unknown): string[] {
+  const ids=presentationObject(value).questionBankCollectionIds;
+  return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string'):[];
+}
 export function AssessmentEditorPanel(p: Props) {
+  const command=p.isAdmin && !p.assessmentId?p.bankDraftCommand:undefined;
   const [activeTab, setActiveTab] = useState<'info' | 'sections' | 'questions' | 'settings' | 'access'>('info');
   const [detail, setDetail] = useState<AssessmentDetail | null>(null);
   const [code, setCode] = useState('');
@@ -98,7 +110,30 @@ export function AssessmentEditorPanel(p: Props) {
   const [qSearch, setQSearch] = useState('');
   const [questionSubjectId, setQuestionSubjectId] = useState('');
   const [qDifficulty, setQDifficulty] = useState<string>('all');
-  const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, questionSubjectId, qSearch, qDifficulty]);
+  const sourceSubject = version.kind === 'mock' ? questionSubjectId : version.subjectId;
+  const sourceBanks = useQuestionCollections(p.isAdmin ? version.pathId : '', sourceSubject, 0);
+  const commandBankScope=JSON.stringify([version.pathId,sourceSubject]);
+  const [commandBankChoice,setCommandBankChoice]=useState({scope:'',id:''});
+  const commandBankMatches=command?sourceBanks.items.filter(bank=>normalizedBankName(bank.name)===command.bankName):[];
+  const chosenCommandBank=commandBankChoice.scope===commandBankScope
+    ?sourceBanks.items.find(bank=>bank.id===commandBankChoice.id)
+    :commandBankMatches.length===1?commandBankMatches[0]:undefined;
+  const [preparedDrafts,setPreparedDrafts]=useState<{
+    groups:QuestionSummary[][]; index:number; bankId:string; bankName:string; pathId:string; subjectId:string; prefix:string;
+  }>();
+  const [bankFilter, setBankFilter] = useState({ subject: '', id: '' });
+  const selectedSource = bankFilter.subject === sourceSubject ? bankFilter.id : '';
+  const qScope = JSON.stringify([version.kind, version.pathId, version.subjectId, questionSubjectId, qSearch, qDifficulty, selectedSource]);
+  function rememberSource(id: string) {
+    if (!id) return;
+    setVersion(v => {
+      const earlier = sourceIDs(v.presentation);
+      return { ...v, presentation: { ...presentationObject(v.presentation), questionBankCollectionIds: [...new Set([...earlier, id])] } };
+    });
+  }
+  const sourcePicker = (pathId:string,subjectId:string,search:string,difficulty:string,page:number,bank:string,signal:AbortSignal) =>
+    assessmentClient.questions(pathId,subjectId,search,difficulty,100,signal,page,bank);
+
   const qPage = qPagination.scope === qScope ? qPagination.page : 1;
   const [loading, setLoading] = useState(Boolean(p.assessmentId));
   const [saving, setSaving] = useState(false);
@@ -122,6 +157,15 @@ export function AssessmentEditorPanel(p: Props) {
   const [autoGenCount, setAutoGenCount] = useState<number>(20);
   const [autoGenDifficulty, setAutoGenDifficulty] = useState<string>('all');
   const [autoGenSectionId, setAutoGenSectionId] = useState<string>('');
+  const mixScope=JSON.stringify([version.pathId,sourceSubject]);
+  const [mixInput,setMixInput]=useState({scope:'', values:{} as Record<string,number>});
+  const mixValues=mixInput.scope===mixScope?mixInput.values:{};
+  const mixWeights=sourceBanks.items.flatMap(bank=>mixValues[bank.id] ? [{bankId:bank.id,percent:mixValues[bank.id]}] : []);
+  const savedMix=presentationObject(version.presentation).questionBankMix as BankMix | undefined;
+  const savedMixQuotas=savedMix && Array.isArray(savedMix.weights) ? bankMixQuotas(savedMix) : null;
+  const questionCountRef=useRef(questions.length);
+  questionCountRef.current=questions.length;
+
 
   useEffect(() => {
     if (!p.assessmentId) return;
@@ -187,8 +231,7 @@ export function AssessmentEditorPanel(p: Props) {
     setQLoading(true);
     const t = window.setTimeout(
       () =>
-        assessmentClient
-          .questions(version.pathId, searchSubject, qSearch.trim(), qDifficulty, 100, c.signal, qPage)
+        sourcePicker(version.pathId, searchSubject, qSearch.trim(), qDifficulty, qPage, selectedSource, c.signal)
           .then((r) => { if (!c.signal.aborted) { setQRows(r.items); setQHasMore(r.hasMore); setQKnown((known) => ({ ...known, ...Object.fromEntries(r.items.map((item) => [item.id, item])) })); } })
           .catch(() => { if (!c.signal.aborted) setQError('تعذر تحميل بنك الأسئلة. تحقق من الصلاحية أو الاتصال ثم حاول مجددًا.'); })
           .finally(() => { if (!c.signal.aborted) setQLoading(false); }),
@@ -198,11 +241,14 @@ export function AssessmentEditorPanel(p: Props) {
       window.clearTimeout(t);
       c.abort();
     };
-  }, [qSearch, qDifficulty, qReload, qPage, questionSubjectId, version.kind, version.pathId, version.subjectId]);
+  }, [qSearch, qDifficulty, qReload, qPage, selectedSource, questionSubjectId, version.kind, version.pathId, version.subjectId]);
 
   // Add individual question
   function addQuestion(q: QuestionSummary, targetSectionId = '') {
     if (questions.some((x) => x.questionId === q.id)) return;
+    if (savedMix) { setError('امسح توزيع نسب البنوك أولًا إذا أردت إضافة سؤال يدويًا.'); return; }
+
+    rememberSource(selectedSource);
     setQuestions((x) => [
       ...x,
       {
@@ -220,7 +266,7 @@ export function AssessmentEditorPanel(p: Props) {
     setQuestions((prev) => prev.filter((_, i) => i !== index));
   }
 
-  useEffect(() => () => { autoGenerationRef.current?.abort(); }, [version.pathId, version.subjectId, version.kind, questionSubjectId]);
+  useEffect(() => () => { autoGenerationRef.current?.abort(); }, [version.pathId, version.subjectId, version.kind, questionSubjectId, selectedSource]);
 
   function cancelAutoGeneration() {
     autoGenerationRef.current?.abort();
@@ -253,6 +299,48 @@ export function AssessmentEditorPanel(p: Props) {
       setError('مادة بنك الأسئلة لا تطابق مادة القسم المحدد.');
       return;
     }
+    if (mixWeights.length > 0) {
+      const mix={count:autoGenCount,weights:mixWeights};
+      const quotas=bankMixQuotas(mix);
+      if (!p.isAdmin || !quotas) { setError('اختر من بنكَين إلى ١٠ بنوك بنِسَب صحيحة مجموعها ١٠٠٪، وبعدد يسمح بسؤال واحد على الأقل لكل بنك.'); return; }
+      if (questions.length) { setError('اختيار الاختبار بالنِّسب يبدأ من مسودة بلا أسئلة، حتى يظل التوزيع دقيقًا.'); return; }
+      const controller=new AbortController();
+      autoGenerationRef.current?.abort();
+      autoGenerationRef.current=controller;
+      setAutoGenerating(true);
+      setError('');
+      try {
+        const candidates: QuestionSummary[][]=[];
+        for (const w of mix.weights) {
+          const rows=new Map<string,QuestionSummary>();
+          for (let page=1;;page++) {
+            if (page>100) throw new Error('نتائج البنك كثيرة. ضيّق نطاق الاختيار قبل التوزيع.');
+            const result=await sourcePicker(version.pathId,subjectId,'',autoGenDifficulty,page,w.bankId,controller.signal);
+            if (controller.signal.aborted) return;
+            for(const item of result.items) if (item.ownerType==='platform') rows.set(item.id,item);
+            if(!result.hasMore) break;
+          }
+          candidates.push(shuffleBankItems([...rows.values()]));
+        }
+        if (controller.signal.aborted) return;
+        const chosen=allocateBankMix(quotas,candidates);
+        if (!chosen) { setError('الأسئلة المؤهلة لا تكفي لتوزيع النسب من غير تكرار. لم تُضف أي أسئلة.'); return; }
+        if (questionCountRef.current !== 0) {setError('تغيّرت أسئلة المسودة. لم تُضف أسئلة جديدة.'); return;}
+        const items=shuffleBankItems(chosen);
+        setVersion(v=>({...v,presentation:{...presentationObject(v.presentation),
+          questionBankCollectionIds:mix.weights.map(w=>w.bankId),questionBankMix:mix}}));
+        setQKnown(known=>({...known,...Object.fromEntries(items.map(q=>[q.id,q]))}));
+        setQuestions(items.map((q,i)=>({questionId:q.id,questionVersion:q.currentVersion,sectionId:autoGenSectionId,sortOrder:i+1,points:1})));
+        setShowAutoGenerate(false);
+        setSuccessNotice(`تم اختيار ${items.length} سؤال بنِسَب البنوك المطلوبة.`);
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'تعذر اختيار أسئلة البنوك.');
+      } finally {
+        if (autoGenerationRef.current===controller){ autoGenerationRef.current=null;setAutoGenerating(false); }
+      }
+      return;
+    }
+    if (savedMix) { setError('امسح توزيع نسب البنوك أولًا لاختيار أسئلة إضافية.'); return; }
     const remaining = Math.min(autoGenCount, Math.max(0, 500 - questions.length));
     if (!remaining) { setError('وصل الاختبار للحد الأقصى لعدد الأسئلة.'); return; }
     const controller = new AbortController();
@@ -269,7 +357,7 @@ export function AssessmentEditorPanel(p: Props) {
       let hasMore = true;
       while (hasMore) {
         if (page > 1000) throw new Error('تعذر إكمال قراءة صفحات بنك الأسئلة.');
-        const result = await assessmentClient.questions(version.pathId, subjectId, '', autoGenDifficulty, 100, controller.signal, page);
+        const result = await sourcePicker(version.pathId, subjectId, '', autoGenDifficulty, page, selectedSource, controller.signal);
         for (const question of result.items) {
           if (excluded.has(question.id) || seen.has(question.id)) continue;
           seen.add(question.id);
@@ -286,6 +374,8 @@ export function AssessmentEditorPanel(p: Props) {
       if (controller.signal.aborted) return;
       if (!chosen.length) { setError('لم يتم العثور على أسئلة تطابق معايير التوليد التلقائي.'); return; }
       setQKnown((known) => ({ ...known, ...Object.fromEntries(chosen.map((item) => [item.id, item])) }));
+      if (selectedSource && chosen.length < remaining) { setError(`البنك المختار فيه ${chosen.length} سؤال مؤهل فقط من ${remaining} مطلوب.`); return; }
+      rememberSource(selectedSource);
       const targetSectionId = autoGenSectionId;
       setQuestions((current) => {
         const existing = new Set(current.map((question) => question.questionId));
@@ -298,6 +388,65 @@ export function AssessmentEditorPanel(p: Props) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'تعذر اختيار أسئلة البنك.');
     } finally {
       if (autoGenerationRef.current === controller) { autoGenerationRef.current = null; setAutoGenerating(false); }
+    }
+  }
+
+  function showPreparedDraft(batch:NonNullable<typeof preparedDrafts>) {
+    const items=batch.groups[batch.index];
+    const number=batch.index+1;
+    setPreparedDrafts(batch);
+    setCode(`${batch.prefix}-${number}`);
+    setVersion({...baseVersion(batch.pathId,batch.subjectId),title:`اختبار ${batch.bankName} - ${number}`,
+      presentation:{questionBankCollectionIds:[batch.bankId]}});
+    setSections([]);
+    setQuestions(items.map((q,index)=>({questionId:q.id,questionVersion:q.currentVersion,sectionId:'',sortOrder:index+1,points:1})));
+    setQKnown(Object.fromEntries(items.map(item=>[item.id,item])));
+    setQSearch('');
+    setActiveTab('questions');
+  }
+
+  async function prepareCommandDrafts() {
+    if (!command || !chosenCommandBank || preparedDrafts || effectiveId || autoGenerationRef.current) return;
+    if (version.kind!=='normal' || !version.pathId || !version.subjectId || questions.length) {
+      setError('اختر مسارًا ومادة لاختبار عادي بلا أسئلة قبل تجهيز المسودة.');
+      return;
+    }
+    const bank=chosenCommandBank;
+    const controller=new AbortController();
+    autoGenerationRef.current=controller;
+    setAutoGenerating(true);
+    setError('');
+    const needed=command.forms*command.count;
+    const sample:QuestionSummary[]=[];
+    const seen=new Set<string>();
+    try {
+      for(let page=1;;page++){
+        if(page>100) throw new Error('تعذر استكمال قراءة البنك. لم تُجهّز مسودات.');
+        const result=await sourcePicker(version.pathId,version.subjectId,'','all',page,bank.id,controller.signal);
+        if(controller.signal.aborted)return;
+        for(const item of result.items){
+          if(item.ownerType!=='platform' || item.workflowStatus!=='approved' || item.pathId!==version.pathId || item.subjectId!==version.subjectId || seen.has(item.id))continue;
+          seen.add(item.id);
+          if(sample.length<needed) sample.push(item);
+          else {
+            const position=Math.floor(Math.random()*seen.size);
+            if(position<needed)sample[position]=item;
+          }
+        }
+        if(!result.hasMore)break;
+      }
+      if(controller.signal.aborted)return;
+      if(sample.length<needed){setError(`البنك فيه ${sample.length} سؤال مؤهل من ${needed} مطلوب. لم تُجهّز أي مسودة.`);return;}
+      if(questionCountRef.current){setError('تغيّرت أسئلة الاختبار. لم تُجهّز المسودات.');return;}
+      const shuffled=shuffleBankItems(sample);
+      const groups=Array.from({length:command.forms},(_,i)=>shuffled.slice(i*command.count,(i+1)*command.count));
+      showPreparedDraft({groups,index:0,bankId:bank.id,bankName:bank.name,pathId:version.pathId,subjectId:version.subjectId,
+        prefix:`BANK-${crypto.randomUUID().slice(0,12)}`});
+      setSuccessNotice('راجع الأسئلة قبل حفظ المسودة. لم يُحفَظ أو يُنشَر شيء تلقائيًا.');
+    }catch(cause){
+      if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:'تعذر تجهيز مسودات البنك.');
+    }finally{
+      if(autoGenerationRef.current===controller){autoGenerationRef.current=null;setAutoGenerating(false);}
     }
   }
 
@@ -432,6 +581,16 @@ export function AssessmentEditorPanel(p: Props) {
 
   // Save handler
   async function save(andPublish = false) {
+    if (command) {
+      if (andPublish) return;
+      if (!preparedDrafts) { setError('جهّز المسودة أولًا.'); return; }
+      if (version.kind!=='normal' || version.pathId!==preparedDrafts.pathId || version.subjectId!==preparedDrafts.subjectId
+        || sourceIDs(version.presentation).join(',')!==preparedDrafts.bankId
+        || questions.length!==preparedDrafts.groups[preparedDrafts.index].length) {
+        setError('تغيّر نطاق المسودة أو عدد أسئلتها. ارجع لمركز الاختبارات لتجهيز مسودة جديدة.');
+        return;
+      }
+    }
     if (savingRef.current || visibilitySaving || writeUncertain) return;
     savingRef.current = true;
     setSaving(true);
@@ -514,6 +673,14 @@ export function AssessmentEditorPanel(p: Props) {
         if (p.isAdmin ? !current.isPublished : current.workflowStatus !== 'pending_review') {
           throw new Error('تعذر استكمال حالة الاختبار المطلوبة.');
         }
+      }
+      if(command && preparedDrafts && preparedDrafts.index+1<preparedDrafts.groups.length) {
+        savedWrite.current=null;
+        setDetail(null);
+        setCreatedId('');
+        showPreparedDraft({...preparedDrafts,index:preparedDrafts.index+1});
+        setSuccessNotice('حُفظت المسودة السابقة. راجع هذه المسودة واضغط حفظ لحفظها أيضًا.');
+        return;
       }
       p.onSaved();
     } catch (e) {
@@ -634,14 +801,35 @@ export function AssessmentEditorPanel(p: Props) {
             </button>
           ) : null}
           <button
-            disabled={saving || writeUncertain}
+            disabled={saving || writeUncertain || Boolean(command && !preparedDrafts)}
             onClick={() => void save()}
             className="rounded-xl bg-indigo-600 px-6 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            {saving ? 'جاري الحفظ...' : 'حفظ الاختبار'}
+            {saving ? 'جاري الحفظ...' : command ? 'حفظ المسودة الحالية' : 'حفظ الاختبار'}
           </button>
         </div>
       </div>
+
+      {command && <section className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
+        <h2 className="text-lg font-bold">مسودة من بنك الأسئلة</h2>
+        <p>{command.forms===2?'اختباران':command.forms===1?'اختبار واحد':`${command.forms} اختبارات`}، {command.count} أسئلة لكل اختبار.</p>
+        {command.usesDefaultCount && <p className="text-xs">لم يحدد الأمر عدد الأسئلة؛ استُخدم العدد الافتراضي: ١٠.</p>}
+        {preparedDrafts ? <p role="status">راجع المسودة {preparedDrafts.index+1} من {preparedDrafts.groups.length}، ثم احفظها من أعلى الصفحة. لا نشر تلقائي.</p> :
+          <div className="flex flex-wrap items-end gap-2">
+            <p className="w-full text-xs">البنك المطلوب: {command.bankName}. اختر المسار والمادة من بيانات الاختبار.</p>
+            {commandBankMatches.length>1 && <p className="w-full text-xs">يوجد أكثر من بنك بالاسم نفسه؛ اختر البنك المقصود.</p>}
+            {sourceBanks.error && <p className="w-full text-xs">{sourceBanks.error}</p>}
+            <label className="text-xs font-bold">بنك مسودة المساعد
+              <select className="ms-2 rounded-lg border p-2" disabled={autoGenerating || !sourceBanks.items.length}
+                value={chosenCommandBank?.id ?? ''} onChange={e=>setCommandBankChoice({scope:commandBankScope,id:e.target.value})}>
+                <option value="">اختر البنك المقصود</option>
+                {sourceBanks.items.map(bank=><option key={bank.id} value={bank.id}>{bank.name} ({bank.color})</option>)}
+              </select>
+            </label>
+            <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+              disabled={autoGenerating || !chosenCommandBank} onClick={()=>void prepareCommandDrafts()}>جهّز المسودات للمراجعة</button>
+          </div>}
+      </section>}
 
       {/* Main Title & Kind Badge */}
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -1151,6 +1339,15 @@ export function AssessmentEditorPanel(p: Props) {
             </button>
           </div>
 
+          {savedMixQuotas && savedMix && (
+            <div role="group" aria-label="توزيع البنوك في المسودة" className="flex flex-wrap gap-3 rounded-xl border p-3 text-sm">
+              {savedMix.weights.map((w,i) => <span key={w.bankId}>
+                {sourceBanks.items.find(bank=>bank.id===w.bankId)?.name || `البنك ${i+1}`}: {savedMixQuotas[i]} {savedMixQuotas[i]>=3 && savedMixQuotas[i]<=10?'أسئلة':'سؤال'}
+              </span>)}
+              <p className="text-xs text-slate-600">التوزيع مثبت للمسودة. إذا غيّرت عدد الأسئلة، أعد التوليد أو امسح ربط المصادر.</p>
+            </div>
+          )}
+
           {/* Auto-Generation Drawer/Box */}
           {showAutoGenerate ? (
             <div className="rounded-3xl border border-indigo-200 bg-indigo-50/70 p-5 shadow-xs space-y-3">
@@ -1172,6 +1369,8 @@ export function AssessmentEditorPanel(p: Props) {
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">عدد الأسئلة المطلوب</label>
                   <select
+                    aria-label="عدد الأسئلة المطلوب"
+                    disabled={autoGenerating}
                     value={autoGenCount}
                     onChange={(e) => setAutoGenCount(Number(e.target.value))}
                     className="w-full rounded-xl border bg-white p-2.5 text-xs font-bold"
@@ -1188,6 +1387,7 @@ export function AssessmentEditorPanel(p: Props) {
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">مستوى الصعوبة</label>
                   <select
+                    disabled={autoGenerating}
                     value={autoGenDifficulty}
                     onChange={(e) => setAutoGenDifficulty(e.target.value)}
                     className="w-full rounded-xl border bg-white p-2.5 text-xs font-bold"
@@ -1202,6 +1402,7 @@ export function AssessmentEditorPanel(p: Props) {
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">تعيين للقسم</label>
                   <select
+                    disabled={autoGenerating}
                     value={autoGenSectionId}
                     onChange={(e) => { cancelAutoGeneration(); setAutoGenSectionId(e.target.value); }}
                     className="w-full rounded-xl border bg-white p-2.5 text-xs font-bold"
@@ -1216,6 +1417,19 @@ export function AssessmentEditorPanel(p: Props) {
                 </div>
               </div>
 
+              {p.isAdmin && sourceBanks.items.length >= 2 && (
+                <fieldset disabled={autoGenerating} className="space-y-2 rounded-xl border bg-white p-3">
+                  <legend className="px-1 text-sm font-bold">نِسَب توزيع الأسئلة بين البنوك</legend>
+                  <p className="text-xs text-slate-600">اترك الحقول فارغة للاختيار المعتاد. للتوزيع بين بنوك المادة، ابدأ بمسودة بلا أسئلة واجعل المجموع ١٠٠٪.</p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {sourceBanks.items.map(bank=><label key={bank.id} className="text-xs font-bold">
+                      نسبة بنك {bank.name}
+                      <input type="number" min={1} max={99} step={1} className="ms-2 w-20 rounded-lg border p-1"
+                        value={mixValues[bank.id] || ''} onChange={e=>setMixInput({scope:mixScope,values:{...mixValues,[bank.id]:Number(e.target.value)}})} />
+                    </label>)}
+                  </div>
+                </fieldset>
+              )}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
@@ -1250,6 +1464,18 @@ export function AssessmentEditorPanel(p: Props) {
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="relative">
                   <Search className="absolute right-3 top-2.5 text-gray-400" size={16} />
+                  {p.isAdmin && sourceSubject && <select aria-label="مصدر أسئلة الاختبار" className="rounded-xl border p-2 text-xs" value={selectedSource}
+                    onChange={e=>setBankFilter({subject:sourceSubject,id:e.target.value})}>
+                    <option value="">كل بنوك المادة</option>
+                    {sourceBanks.items.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>}
+                  {p.isAdmin && sourceIDs(version.presentation).length > 0 &&
+                    <button type="button" className="rounded-xl border p-2 text-xs" onClick={()=>setVersion(v=>{
+                      const presentation={...presentationObject(v.presentation)};
+                      delete presentation.questionBankCollectionIds;
+                      delete presentation.questionBankMix;
+                      return {...v,presentation};
+                    })}>مسح ربط مصادر النموذج</button>}
                   <input
                     aria-label="بحث بنك الأسئلة"
                     value={qSearch}
@@ -1596,10 +1822,10 @@ export function AssessmentEditorPanel(p: Props) {
               <button
                 type="button"
                 disabled={saving || writeUncertain}
-                onClick={() => void save(true)}
+                onClick={() => void save(!command)}
                 className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-black text-slate-950 shadow-xs hover:bg-amber-400 disabled:opacity-50"
               >
-                {saving ? 'جاري الحفظ...' : p.isAdmin ? 'حفظ ونشر الاختبار الآن' : 'حفظ وإرسال للمراجعة'}
+                {saving ? 'جاري الحفظ...' : command ? 'احفظ هذه المسودة' : p.isAdmin ? 'حفظ ونشر الاختبار الآن' : 'حفظ وإرسال للمراجعة'}
               </button>
             </div>
           </div>

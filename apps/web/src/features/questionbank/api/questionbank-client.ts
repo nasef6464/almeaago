@@ -113,7 +113,21 @@ export interface QuestionVersionWrite{
   options:Array<{text:string;assetId:string}>;
   skillLinks:QuestionSkillLink[];
 }
+export interface CollectionLabel { id:string; name:string; color:string; subjectId:string }
+export interface QuestionCollection {
+  rule?: { source: string; year: number | null };
+  id: string;
+  pathId: string;
+  subjectId: string;
+  name: string;
+  color: 'blue' | 'red' | 'green' | 'gray' | 'violet';
+  showPractice: boolean;
+  showSkills: boolean;
+  showExams: boolean;
+  showMocks: boolean;
+}
 export interface QuestionCreateWrite{
+  collectionIds?: string[];
   questionCode:string;
   sectionId?:string;
   ownerType:'platform'|'teacher';
@@ -122,6 +136,7 @@ export interface QuestionCreateWrite{
   version:QuestionVersionWrite;
 }
 export interface QuestionFilters{
+  collectionId?:string;
   page?:number;
   limit?:number;
   search?:string;
@@ -224,6 +239,7 @@ function qs(filters:QuestionFilters){
   if(filters.search)p.set('search',filters.search);
   if(filters.pathId)p.set('pathId',filters.pathId);
   if(filters.subjectId)p.set('subjectId',filters.subjectId);
+  if(filters.collectionId)p.set('collectionId',filters.collectionId);
   if(filters.mainSkillId)p.set('mainSkillId',filters.mainSkillId);
   for(const skillId of filters.skillIds || [])if(skillId)p.append('skillId',skillId);
   if(filters.linked!==''&&filters.linked!==undefined)p.set('linked',String(filters.linked));
@@ -241,8 +257,42 @@ async function sha256Hex(file:File){
 }
 
 export const questionBankClient={
+  changeCollectionMembers(id:string,questionIds:string[],operation:'add'|'remove',csrf:string){
+    return request<{changed:number}>(`/api/v1/questions/collections/${encodeURIComponent(id)}/members`,{
+      method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({questionIds,operation}),
+    });
+  },
+  collectionCatalog(pathId:string,subjectId:string,surface:string,signal?:AbortSignal){
+    const params=new URLSearchParams({pathId,subjectId,surface});
+    return request<{items:CollectionLabel[]}>(`/api/v1/questions/collection-catalog?${params}`,{signal,cache:'no-store'});
+  },
+  collections(pathId:string,subjectId:string,signal?:AbortSignal){
+    const params=new URLSearchParams({pathId,subjectId});
+    return request<{items:QuestionCollection[]}>(`/api/v1/questions/collections?${params}`,{signal,cache:'no-store'});
+  },
+  saveCollection(input:QuestionCollection,csrf:string){
+    const base='/api/v1/questions/collections';
+    return request<{item:QuestionCollection}>(input.id?`${base}/${encodeURIComponent(input.id)}`:base,{
+      method:input.id?'PUT':'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input),
+    });
+  },
+  questionCollections(id:string,signal?:AbortSignal){
+    return request<{collectionIds:string[]}>(`/api/v1/questions/${encodeURIComponent(id)}/collections`,{signal,cache:'no-store'});
+  },
+  setQuestionCollections(id:string,collectionIds:string[],csrf:string){
+    return request<{collectionIds:string[]}>(`/api/v1/questions/${encodeURIComponent(id)}/collections`,{
+      method:'PUT',headers:csrfHeaders(csrf),body:JSON.stringify({collectionIds}),
+    });
+  },
   section:(id:string,signal?:AbortSignal)=>request<{sectionId:string}>(`/api/v1/questions/${encodeURIComponent(id)}/section`,{signal,cache:'no-store'}),
   setSection:(id:string,sectionId:string,csrf:string,signal?:AbortSignal)=>request<{sectionId:string}>(`/api/v1/questions/${encodeURIComponent(id)}/section`,{method:'PUT',signal,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({sectionId})}),
+  matchingCollectionMembers(id:string,filters:QuestionFilters,operation:'add'|'remove',commit?:{token:string;csrf:string},signal?:AbortSignal){
+    const query=qs({...filters,page:1,limit:1});
+    return request<{matched:number;changed:number;limit:number;token?:string}>(
+      `/api/v1/questions/collections/${encodeURIComponent(id)}/members/filter?${query}&operation=${operation}`,
+      {signal,cache:'no-store',...(commit?{method:'POST',headers:csrfHeaders(commit.csrf),body:JSON.stringify({token:commit.token})}:{})},
+    );
+  },
   list(filters:QuestionFilters,signal?:AbortSignal){
     return request<QuestionPage>(`/api/v1/questions?${qs(filters)}`,{signal});
   },
@@ -286,9 +336,9 @@ export const questionBankClient={
   bulkDelete(ids:string[],csrf:string){
     return request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/questions/bulk-delete',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({ids})});
   },
-  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string){
+  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string,settings?:{allowRepeatedImages?:boolean;collectionIds?:string[]}){
     try {
-      return await request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items})});
+      return await request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items,...settings})});
     } catch (error) {
       if (error instanceof QuestionBankRequestError) {
         const report=rejectedImportReport(error);
