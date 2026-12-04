@@ -8,6 +8,7 @@ import (
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	"github.com/nasef6464/almeaago/internal/platform/observability"
 )
 
 var (
@@ -51,6 +52,30 @@ func requireAdmin(actor identity.User) error {
 		return ErrForbidden
 	}
 	return nil
+}
+
+func (s *Service) Observability(
+	ctx context.Context,
+	actor identity.User,
+) (operations.ObservabilitySnapshot, error) {
+	if err := requireAdmin(actor); err != nil {
+		return operations.ObservabilitySnapshot{}, err
+	}
+	dependencies := s.repo.DependencyHealth(ctx)
+	counts, err := s.repo.ReadinessCounts(ctx)
+	if err != nil {
+		return operations.ObservabilitySnapshot{}, err
+	}
+	return operations.ObservabilitySnapshot{
+		CheckedAt:        s.now().UTC(),
+		UptimeSeconds:    observability.DefaultHTTPMetrics.UptimeSeconds(),
+		HTTP:             observability.DefaultHTTPMetrics.Snapshot(),
+		Runtime:          observability.CurrentRuntimeSnapshot(),
+		Dependencies:     dependencies,
+		Counts:           counts,
+		SentryConfigured: s.cfg.SentryConfigured,
+		OTelConfigured:   s.cfg.OTelConfigured,
+	}, nil
 }
 
 func (s *Service) Audit(

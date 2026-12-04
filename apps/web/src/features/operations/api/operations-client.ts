@@ -4,6 +4,7 @@ import type{
  BackupExportRecord,
  BackupExportResult,
  BackupValidateResult,
+ ObservabilitySnapshot,
  OperationsReadiness,
  PlatformIntegrationPatch,
  PlatformIntegrationState,
@@ -27,6 +28,7 @@ async function request<T>(path:string,initOrSignal?:RequestInit|AbortSignal):Pro
 }
 export const operationsClient={
  readiness:(signal?:AbortSignal)=>request<OperationsReadiness>('/api/v1/operations/readiness',signal),
+ observability:(signal?:AbortSignal)=>request<ObservabilitySnapshot>('/api/v1/operations/observability',signal),
  audit:(query:AuditQuery={},signal?:AbortSignal)=>request<AuditPage>('/api/v1/operations/audit'+qs(query),signal),
  getIntegrations:(signal?:AbortSignal)=>request<PlatformIntegrationState>('/api/v1/operations/integrations',signal),
  updateIntegrations:(patch:PlatformIntegrationPatch,csrf:string)=>request<PlatformIntegrationState>('/api/v1/operations/integrations',{

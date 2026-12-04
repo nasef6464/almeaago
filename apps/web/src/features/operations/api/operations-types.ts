@@ -116,3 +116,36 @@ export interface BackupValidateResult {
  totalRecords: number;
  summary: Record<string, number>;
 }
+
+export interface ObservabilityErrorSample {
+ method: string;
+ path: string;
+ status: number;
+ latencyMs: number;
+ at: string;
+}
+
+export interface ObservabilitySnapshot {
+ checkedAt: string;
+ uptimeSeconds: number;
+ http: {
+  totalRequests: number;
+  inFlight: number;
+  status2xx: number;
+  status4xx: number;
+  status5xx: number;
+  errorRatePercent: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  recentErrors: ObservabilityErrorSample[];
+ };
+ runtime: {
+  goroutines: number;
+  allocMb: number;
+ };
+ dependencies: { postgres: boolean; redis: boolean };
+ sentryConfigured: boolean;
+ otelConfigured: boolean;
+}
