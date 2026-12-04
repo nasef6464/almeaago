@@ -275,10 +275,11 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 		t.Fatalf("complete failed: %d %s", completeRec.Code, completeRec.Body.String())
 	}
 
-	// 4. Exact UI-shaped manifest (with skillLinks, correctOptionIndex, options, sourceMeta)
+	// 4. Exact UI-shaped manifest (with allowRepeatedImages, skillLinks, correctOptionIndex, options, sourceMeta)
 	manifestBody := map[string]any{
-		"batchId": "BATCH_BANK01_P004",
-		"dryRun":  true,
+		"allowRepeatedImages": true,
+		"batchId":             "BATCH_BANK01_P004",
+		"dryRun":              true,
 		"items": []map[string]any{
 			{
 				"questionCode": "QDR-QNT-BANK01-P004-Q07",
@@ -369,5 +370,50 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	router.ServeHTTP(dupRec, httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches", bytes.NewReader(rawDup)))
 	if dupRec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 conflict on duplicate source item, got %d %s", dupRec.Code, dupRec.Body.String())
+	}
+
+	// Lookup imported batch
+	getRec := httptest.NewRecorder()
+	router.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/api/v1/questions/import-batches/BATCH_BANK01_P004", nil))
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("get batch failed: %d %s", getRec.Code, getRec.Body.String())
+	}
+	var getOut struct {
+		Batch struct {
+			BatchID string `json:"batchId"`
+			Status  string `json:"status"`
+		} `json:"batch"`
+	}
+	if err := json.Unmarshal(getRec.Body.Bytes(), &getOut); err != nil {
+		t.Fatal(err)
+	}
+	if getOut.Batch.BatchID != "BATCH_BANK01_P004" || getOut.Batch.Status != "imported" {
+		t.Fatalf("expected imported batch lookup, got %s", getRec.Body.String())
+	}
+
+	// Rollback: student forbidden (403), admin succeeds (rolled_back)
+	rbForbidReq := httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches/BATCH_BANK01_P004/rollback", nil)
+	rbForbidReq.Header.Set("Authorization", "Bearer student-token")
+	rbForbidRec := httptest.NewRecorder()
+	router.ServeHTTP(rbForbidRec, rbForbidReq)
+	if rbForbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for student rollback, got %d", rbForbidRec.Code)
+	}
+
+	rbRec := httptest.NewRecorder()
+	router.ServeHTTP(rbRec, httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches/BATCH_BANK01_P004/rollback", nil))
+	if rbRec.Code != http.StatusOK {
+		t.Fatalf("admin rollback failed: %d %s", rbRec.Code, rbRec.Body.String())
+	}
+	var rbOut struct {
+		Batch struct {
+			Status string `json:"status"`
+		} `json:"batch"`
+	}
+	if err := json.Unmarshal(rbRec.Body.Bytes(), &rbOut); err != nil {
+		t.Fatal(err)
+	}
+	if rbOut.Batch.Status != "rolled_back" {
+		t.Fatalf("expected rolled_back status, got %s", rbRec.Body.String())
 	}
 }

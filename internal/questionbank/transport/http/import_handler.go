@@ -17,9 +17,11 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		BatchID string                        `json:"batchId"`
-		DryRun  *bool                         `json:"dryRun"`
-		Items   []questionapp.ImportItemInput `json:"items"`
+		AllowRepeatedImages bool                          `json:"allowRepeatedImages,omitempty"`
+		CollectionIDs       []string                      `json:"collectionIds,omitempty"`
+		BatchID             string                        `json:"batchId"`
+		DryRun              *bool                         `json:"dryRun"`
+		Items               []questionapp.ImportItemInput `json:"items"`
 	}
 	if !decodeImportJSON(w, r, &payload) {
 		return
@@ -29,9 +31,11 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 		dryRun = *payload.DryRun
 	}
 	result, err := h.importService.Import(r.Context(), auth.User, questionapp.ImportBatchInput{
-		BatchID: payload.BatchID,
-		DryRun:  dryRun,
-		Items:   payload.Items,
+		AllowRepeatedImages: payload.AllowRepeatedImages,
+		CollectionIDs:       payload.CollectionIDs,
+		BatchID:             payload.BatchID,
+		DryRun:              dryRun,
+		Items:               payload.Items,
 	})
 	if err != nil {
 		writeError(w, err)
