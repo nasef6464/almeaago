@@ -358,6 +358,7 @@ test('saved support draft is reopened and assigned only by explicit approval', a
     schoolComparison: comparison,
   };
   let checkedOnce = false;
+  let denyList = false;
   await page.route('**/api/v1/interventions/staff**', route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/drafts')) {
@@ -378,6 +379,7 @@ test('saved support draft is reopened and assigned only by explicit approval', a
       checkedOnce = true;
       return json(route, { outcome: { intervention: checked, ...comparison } });
     }
+    if (denyList) return json(route, {message: 'لا تملك صلاحية العرض'}, 403);
     return json(route, {
       items: url.searchParams.get('status') === 'draft' ? (draft ? [draft] : []) : (activationCount ? [checkedOnce ? checked : approved] : []),
       page: 1, limit: 50, hasMore: false,
@@ -414,6 +416,10 @@ test('saved support draft is reopened and assigned only by explicit approval', a
     await page.setViewportSize({ width, height });
     await draftCard.screenshot({ path: testInfo.outputPath(`intervention-school-recheck-${width}.png`) });
   }
+  denyList = true;
+  await page.getByRole('button', { name: 'تحديث', exact: true }).click();
+  await expect(page.getByText('تعذر عرض التدخلات في هذا النطاق.')).toBeVisible();
+  await expect(draftCard).toHaveCount(0);
 });
 
 test('staff can revise and discard a saved support draft without assigning it', async ({page}, testInfo) => {

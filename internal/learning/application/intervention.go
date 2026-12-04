@@ -21,7 +21,7 @@ type InterventionRepository interface {
 	GetSchoolIntervention(context.Context, string) (learning.SchoolIntervention, error)
 	PatchSchoolIntervention(context.Context, string, string, learning.InterventionPatch) (learning.SchoolIntervention, error)
 	MeasureSchoolIntervention(context.Context, string, string, time.Time, learning.InterventionEvidence) (learning.SchoolIntervention, error)
-	MeasureApprovedSchoolIntervention(context.Context, string, string, time.Time) (learning.SchoolIntervention, error)
+	MeasureApprovedSchoolIntervention(context.Context, identity.User, string, time.Time) (learning.SchoolIntervention, error)
 	ListStudentInterventions(context.Context, string, learning.InterventionStatus, int, int) (learning.InterventionPage, error)
 }
 
@@ -272,7 +272,7 @@ func (s *InterventionService) Measure(ctx context.Context, actor identity.User, 
 		if !member {
 			return learning.InterventionOutcome{}, ErrForbidden
 		}
-		measured, err := s.repo.MeasureApprovedSchoolIntervention(ctx, actor.ID, id, expectedUpdatedAt)
+		measured, err := s.repo.MeasureApprovedSchoolIntervention(ctx, actor, id, expectedUpdatedAt)
 		if err != nil {
 			return learning.InterventionOutcome{}, err
 		}

@@ -1,10 +1,28 @@
 package postgres
 
-import "context"
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+)
 
 func (r *Repository) CanManageLearningIntervention(ctx context.Context, actorID, schoolID, classID string) (bool, error) {
+	return canManageLearningIntervention(ctx, r.db, actorID, schoolID, classID, "", "")
+}
+
+// LockLearningInterventionManager revalidates the organization grant and holds
+// its rows for a learning write that must serialize with revocation.
+func LockLearningInterventionManager(ctx context.Context, tx pgx.Tx, actorID, schoolID, classID string) (bool, error) {
+	return canManageLearningIntervention(ctx, tx, actorID, schoolID, classID, " FOR SHARE OF sm,p", " FOR SHARE OF ss,sm")
+}
+
+type interventionScopeQueryer interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func canManageLearningIntervention(ctx context.Context, query interventionScopeQueryer, actorID, schoolID, classID, adminLock, supervisorLock string) (bool, error) {
 	var allowed bool
-	err := r.db.QueryRow(ctx, `
+	err := query.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1
 			FROM schools s
@@ -19,7 +37,7 @@ func (r *Repository) CanManageLearningIntervention(ctx context.Context, actorID,
 					  AND sm.user_id=$1::uuid
 					  AND sm.role='school_admin'
 					  AND sm.status='active'
-					  AND p.permission='SCHOOL_INTERVENTIONS_MANAGE'
+					  AND p.permission='SCHOOL_INTERVENTIONS_MANAGE'`+adminLock+`
 				)
 				OR EXISTS(
 					SELECT 1
@@ -32,7 +50,7 @@ func (r *Repository) CanManageLearningIntervention(ctx context.Context, actorID,
 					  AND (
 						ss.scope_type='school'
 						OR (ss.scope_type='class' AND ss.class_id=NULLIF($3,'')::uuid)
-					  )
+					  )`+supervisorLock+`
 				)
 			  )
 		)

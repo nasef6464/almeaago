@@ -182,7 +182,7 @@ func (r *Repository) ListSchoolInterventions(ctx context.Context, schoolID, clas
 		SELECT `+interventionColumns+`
 		FROM school_interventions
 		WHERE school_id=$1::uuid AND status=$2`+classFilter+`
-		  AND (activated_at IS NULL OR `+currentInterventionRoster+`)
+		  AND (activated_at IS NULL OR EXISTS (`+interventionRosterQuery+`))
 		ORDER BY created_at DESC,id DESC
 		LIMIT $3 OFFSET $4
 	`, args...)

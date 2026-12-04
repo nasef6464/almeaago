@@ -39,6 +39,8 @@ export function SchoolInterventionsPage(){
   const[followUp,setFollowUp]=useState('');
   const[status,setStatus]=useState<StaffInterventionStatus>('active');
   const[rows,setRows]=useState<SchoolIntervention[]>([]);
+  const [loadedListScope, setLoadedListScope] = useState('');
+  const listScope = JSON.stringify([user?.id, schoolId, classId, status]);
   const[hasMore,setHasMore]=useState(false);
   const[outcomes,setOutcomes]=useState<Record<string,InterventionOutcome>>({});
   const[busy,setBusy]=useState(true);
@@ -101,15 +103,22 @@ export function SchoolInterventionsPage(){
   useEffect(()=>{if(skillId&&!skills.some(x=>x.id===skillId))setSkillId('')},[skillId,skills]);
 
   useEffect(()=>{
-    if(!schoolId||!classId){setRows([]);setHasMore(false);return}
+    setLoadedListScope('');
+    if(!user?.id||!schoolId||!classId){setRows([]);setHasMore(false);return}
     const c=new AbortController();setBusy(true);setError('');
-    interventionClient.staff(schoolId,classId,status,1,50,c.signal).then(r=>{setRows(r.items);setHasMore(r.hasMore)})
+    interventionClient.staff(schoolId,classId,status,1,50,c.signal).then(r=>{
+      if(c.signal.aborted)return;
+      setRows(r.items);setHasMore(r.hasMore);setLoadedListScope(listScope);
+    })
       .catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل التدخلات')})
       .finally(()=>{if(!c.signal.aborted)setBusy(false)});
     return()=>c.abort();
-  },[classId,isSupervisor,reload,schoolId,status]);
+  },[classId,isSupervisor,listScope,reload,schoolId,status,user?.id]);
 
-  useEffect(() => setDraftAction(undefined), [user?.id, schoolId, classId, status]);
+  useEffect(() => {
+    setDraftAction(undefined);
+    setOutcomes({});
+  }, [listScope]);
 
   async function submitSettings(mode: 'preview' | 'draft' | 'create') {
     if (!canManage || !schoolId || !classId || !studentId || !pathId || !subjectId || !skillId) {
@@ -209,7 +218,8 @@ export function SchoolInterventionsPage(){
     try{
       const csrf=await getCsrfToken();
       const r=await interventionClient.measure(row,csrf);
-      setOutcomes(x=>({...x,[row.id]:r.outcome}));setReload(x=>x+1);
+      if (!row.activatedAt) setOutcomes(x=>({...x,[row.id]:r.outcome}));
+      setReload(x=>x+1);
     }catch(e){setError(e instanceof Error?e.message:'تعذر قياس نتيجة التدخل')}
     finally{setSaving(false)}
   }
@@ -279,10 +289,12 @@ export function SchoolInterventionsPage(){
           <RefreshCcw size={16} aria-hidden="true"/>
         </button>
       </div>
-      {hasMore && <p className="bg-amber-50 p-3 text-xs font-bold text-amber-800">تُعرض أول 50 نتيجة. اختر فصلًا أو حالة لعرض النتائج المطابقة.</p>}
+      {loadedListScope === listScope && hasMore && <p className="bg-amber-50 p-3 text-xs font-bold text-amber-800">تُعرض أول 50 نتيجة. اختر فصلًا أو حالة لعرض النتائج المطابقة.</p>}
       {busy ? (
         <p role="status" className="p-8 text-center font-bold text-gray-500">جارٍ التحميل…</p>
-      ) : rows.length === 0 ? (
+      ) : loadedListScope !== listScope && error ? (
+        <p className="p-8 text-center font-bold text-gray-500">تعذر عرض التدخلات في هذا النطاق.</p>
+      ) : loadedListScope !== listScope || rows.length === 0 ? (
         <p className="p-8 text-center font-bold text-gray-500">لا توجد تدخلات في هذا النطاق.</p>
       ) : <div className="divide-y">
         {rows.map(row => {

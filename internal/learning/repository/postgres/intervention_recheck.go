@@ -6,19 +6,22 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	organizations "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
 )
 
-const currentInterventionRoster = `EXISTS (
+const interventionRosterQuery = `
 	SELECT 1 FROM classes c
+	JOIN schools school ON school.id=c.school_id AND school.status='active'
 	JOIN school_memberships sm ON sm.school_id=c.school_id AND sm.role='student' AND sm.status='active'
 	JOIN class_memberships cm ON cm.class_id=c.id AND cm.user_id=sm.user_id AND cm.status='active'
 	WHERE c.id=school_interventions.class_id AND c.school_id=school_interventions.school_id
 	  AND c.status='active' AND cm.user_id=school_interventions.student_id
-)`
+`
 
-func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, actor, id string, expected time.Time) (learning.SchoolIntervention, error) {
+func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, actor identity.User, id string, expected time.Time) (learning.SchoolIntervention, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return learning.SchoolIntervention{}, err
@@ -30,13 +33,28 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 		FROM school_interventions
 		WHERE id=$1 AND updated_at=$2 AND activated_at IS NOT NULL
 		  AND status IN ('active','completed')
-		  AND `+currentInterventionRoster+`
+		  AND EXISTS (`+interventionRosterQuery+` FOR SHARE OF school,c,sm,cm)
 		FOR UPDATE`, id, expected))
 	if errors.Is(err, learning.ErrNotFound) {
 		return learning.SchoolIntervention{}, learning.ErrConflict
 	}
 	if err != nil {
 		return learning.SchoolIntervention{}, err
+	}
+	var allowed bool
+	if actor.HasRole(identity.RoleAdmin) {
+		err = tx.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM user_roles ur JOIN users u ON u.id=ur.user_id
+			WHERE ur.user_id=$1 AND ur.role='admin' AND u.status='active' FOR SHARE OF ur,u
+		)`, actor.ID).Scan(&allowed)
+	} else {
+		allowed, err = organizations.LockLearningInterventionManager(ctx, tx, actor.ID, current.SchoolID, current.ClassID)
+	}
+	if err != nil {
+		return learning.SchoolIntervention{}, err
+	}
+	if !allowed {
+		return learning.SchoolIntervention{}, learning.ErrForbidden
 	}
 
 	before, after, err := readSchoolInterventionEvidence(ctx, tx, current)
@@ -54,7 +72,7 @@ func (r *Repository) MeasureApprovedSchoolIntervention(ctx context.Context, acto
 		return learning.SchoolIntervention{}, err
 	}
 	if err := r.writeAuditTx(ctx, tx, operations.AuditEvent{
-		ActorUserID: actor, Action: "learning.intervention.measure", ResourceType: "school_intervention", ResourceID: id,
+		ActorUserID: actor.ID, Action: "learning.intervention.measure", ResourceType: "school_intervention", ResourceID: id,
 		Metadata: map[string]any{"source": "school_assessment", "baselineCount": before.EvidenceCount, "outcomeCount": after.EvidenceCount},
 	}); err != nil {
 		return learning.SchoolIntervention{}, err

@@ -45,7 +45,7 @@ func (r *interventionRepoStub) ListStudentInterventions(context.Context, string,
 	return r.page, nil
 }
 
-func (r *interventionRepoStub) MeasureApprovedSchoolIntervention(context.Context, string, string, time.Time) (learning.SchoolIntervention, error) {
+func (r *interventionRepoStub) MeasureApprovedSchoolIntervention(context.Context, identity.User, string, time.Time) (learning.SchoolIntervention, error) {
 	x := r.current
 	x.Baseline = r.baseline
 	x.Outcome = &r.outcome
