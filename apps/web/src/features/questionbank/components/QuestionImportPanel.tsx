@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { questionBankClient, type ImportBatchDetails, type ImportResult } from '../api/questionbank-client';
-import { QuestionPageCropper } from './QuestionPageCropper';
+import { QuestionPageCropper, type CroppedQuestionPayload } from './QuestionPageCropper';
 
 const statusLabels: Record<ImportResult['status'], string> = {
   PASS: 'الدفعة جاهزة للاستيراد.',
@@ -84,6 +84,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [defaultDifficulty, setDefaultDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
+  const uploadLockRef = useRef(false);
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
   type EditableImportItem = {
@@ -172,8 +173,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     setError('');
   }
 
-  async function uploadFilesToBatch(files: File[], questionNumStart: number): Promise<void> {
-    if (files.length === 0 || pending) return;
+  async function uploadFilesToBatch(
+    files: File[],
+    questionNumStart: number,
+    extraSourceMeta?: CroppedQuestionPayload['extraSourceMeta'],
+  ): Promise<void> {
+    if (files.length === 0) return;
+    if (pending || uploadLockRef.current) {
+      throw new Error('عملية رفع أخرى قيد التنفيذ حاليًا.');
+    }
     clearReport();
     setUploadStatus('');
     let existing: unknown[];
@@ -202,8 +210,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       setError(msg);
       throw new Error(msg);
     }
-    if (pdfPage < 1 || printedPage < 1 || questionNumStart < 0) {
-      const msg = 'أرقام الصفحة والسؤال يجب أن تكون صحيحة وموجبة.';
+    if (
+      !Number.isSafeInteger(pdfPage) ||
+      pdfPage < 1 ||
+      !Number.isSafeInteger(printedPage) ||
+      printedPage < 1 ||
+      !Number.isSafeInteger(questionNumStart) ||
+      questionNumStart < 0
+    ) {
+      const msg = 'أرقام الصفحة والسؤال يجب أن تكون أعدادًا صحيحة وموجبة.';
       setError(msg);
       throw new Error(msg);
     }
@@ -226,6 +241,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     const frozenDifficulty = defaultDifficulty;
     const frozenCorrect = Number(defaultCorrectIndex);
 
+    uploadLockRef.current = true;
     setPending('upload');
     const working = [...existing];
     let uploadedCount = 0;
@@ -268,6 +284,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
               pdfPageIndex: frozenPdfPage,
               printedPageNumber: frozenPrintedPage,
               printedQuestionNumber: qNum,
+              ...(extraSourceMeta ? extraSourceMeta : {}),
             },
           },
         });
@@ -283,6 +300,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       setError(uploadedCount > 0 ? `${baseMsg} (تم حفظ ${uploadedCount} صورة مرفوعة في القائمة دون فقدها).` : baseMsg);
       throw failure instanceof Error ? failure : new Error(baseMsg);
     } finally {
+      uploadLockRef.current = false;
       setPending(null);
     }
   }
@@ -373,7 +391,9 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       <QuestionPageCropper
         disabled={pending !== null}
         initialQuestionNumber={startQuestionNum}
-        onCropReady={(croppedFile, qNum) => uploadFilesToBatch([croppedFile], qNum)}
+        onCropReady={({ file, questionNumber, extraSourceMeta }) =>
+          uploadFilesToBatch([file], questionNumber, extraSourceMeta)
+        }
       />
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <label className="min-w-0 space-y-1 text-sm font-bold">
