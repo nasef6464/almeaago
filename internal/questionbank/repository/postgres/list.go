@@ -8,6 +8,11 @@ import (
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
+// Questions may use an asset or one of the legacy image encodings shown by the admin page.
+const listHasQuestionImage = `(qv.image_asset_id IS NOT NULL OR
+  regexp_replace(COALESCE(qv.text_content, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g') ~*
+  $image$(^image:[[:space:]]*[^[:space:]]|^https?://.+[.](png|jpg|jpeg|gif|webp|svg)([?].*)?$|<img[[:space:]]+[^>]*src=["'][^"']+["']|!\[.*?\]\(https?://[^[:space:])]+\))$image$)`
+
 func (r *Repository) List(ctx context.Context, query question.ListQuery) (question.QuestionPage, error) {
 	clauses, args := buildListFilters(query)
 	limitPlaceholder := len(args) + 1
@@ -30,7 +35,7 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			COALESCE(qv.exam_type,''),
 			COALESCE(qv.source,''),
 			qv.source_year,
-			qv.image_asset_id IS NOT NULL,
+			` + listHasQuestionImage + `,
 			NULLIF(btrim(COALESCE(qv.video_url,'')),'') IS NOT NULL,
 			btrim(qv.explanation) <> '',
 			COALESCE((
@@ -319,6 +324,13 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 	}
 	if query.WorkflowStatus != "" {
 		add("q.workflow_status=$%d", string(query.WorkflowStatus))
+	}
+	if query.WithImage != nil {
+		if *query.WithImage {
+			clauses = append(clauses, listHasQuestionImage)
+		} else {
+			clauses = append(clauses, "NOT "+listHasQuestionImage)
+		}
 	}
 	if query.WithVideo != nil {
 		if *query.WithVideo {
