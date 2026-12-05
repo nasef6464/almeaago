@@ -216,6 +216,7 @@ type LibraryItem struct {
 	Revision               int
 	SkillIDs               []string
 	CollectionIDs          []string
+	CollectionIDsSet       bool
 	PrimaryAssetID         string
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
@@ -349,6 +350,7 @@ type LibraryWrite struct {
 	IsLocked               bool
 	SkillIDs               []string
 	CollectionIDs          []string
+	CollectionIDsSet       bool
 	PrimaryAssetID         string
 }
 

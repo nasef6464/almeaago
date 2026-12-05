@@ -28,6 +28,7 @@ type Config struct {
 	AccountID       string
 	Bucket          string
 	PublicBaseURL   string
+	Endpoint        string
 	AccessKeyID     string
 	SecretAccessKey string
 	HTTPClient      *http.Client
@@ -38,6 +39,7 @@ type Client struct {
 	accountID       string
 	bucket          string
 	publicBaseURL   string
+	endpointURL     string
 	accessKeyID     string
 	secretAccessKey string
 	httpClient      *http.Client
@@ -57,6 +59,7 @@ func New(cfg Config) *Client {
 		accountID:       strings.TrimSpace(cfg.AccountID),
 		bucket:          strings.TrimSpace(cfg.Bucket),
 		publicBaseURL:   strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/"),
+		endpointURL:     strings.TrimRight(strings.TrimSpace(cfg.Endpoint), "/"),
 		accessKeyID:     strings.TrimSpace(cfg.AccessKeyID),
 		secretAccessKey: cfg.SecretAccessKey,
 		httpClient:      client,
@@ -196,10 +199,18 @@ func (c *Client) PublicURL(objectKey string) string {
 }
 
 func (c *Client) endpoint() string {
+	if c.endpointURL != "" {
+		return c.endpointURL
+	}
 	return "https://" + c.host()
 }
 
 func (c *Client) host() string {
+	if c.endpointURL != "" {
+		if u, err := url.Parse(c.endpointURL); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
 	return c.accountID + ".r2.cloudflarestorage.com"
 }
 

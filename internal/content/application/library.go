@@ -104,14 +104,37 @@ func (s *Service) ListLibraryItems(ctx context.Context, actor identity.User, que
 	return s.repo.ListLibraryItems(ctx, query)
 }
 
+func (s *Service) SetLibraryCollectionItems(ctx context.Context, actor identity.User, collectionID string, itemIDs []string) error {
+	if !actor.HasRole(identity.RoleAdmin) || strings.TrimSpace(actor.ID) == "" {
+		return ErrForbidden
+	}
+	collectionID = strings.TrimSpace(collectionID)
+	if collectionID == "" || len(itemIDs) > 200 {
+		return ErrInvalidInput
+	}
+	normalized := normalizeIDs(itemIDs)
+	repo, ok := s.repo.(interface {
+		SetLibraryCollectionItems(context.Context, string, string, []string) error
+	})
+	if !ok {
+		return ErrInvalidInput
+	}
+	return repo.SetLibraryCollectionItems(ctx, actor.ID, collectionID, normalized)
+}
+
 func normalizeLibrary(actor identity.User, input LibraryInput) (content.LibraryWrite, error) {
+	var collectionIDs []string
+	collectionIDsSet := input.CollectionIDs != nil
+	if input.CollectionIDs != nil {
+		collectionIDs = normalizeIDs(*input.CollectionIDs)
+	}
 	write := content.LibraryWrite{
 		PathID: strings.TrimSpace(input.PathID), SubjectID: strings.TrimSpace(input.SubjectID),
 		Title: strings.TrimSpace(input.Title), Description: strings.TrimSpace(input.Description), ItemType: input.ItemType,
 		ExternalURL: strings.TrimSpace(input.ExternalURL), OwnerType: input.OwnerType, OwnerUserID: strings.TrimSpace(input.OwnerUserID),
 		OwnerSchoolID: strings.TrimSpace(input.OwnerSchoolID), AssignedTeacherID: strings.TrimSpace(input.AssignedTeacherID),
 		RevenueSharePercentage: input.RevenueSharePercentage, IsVisible: boolDefault(input.IsVisible, true), IsLocked: input.IsLocked,
-		SkillIDs: normalizeIDs(input.SkillIDs), CollectionIDs: normalizeIDs(input.CollectionIDs), PrimaryAssetID: strings.TrimSpace(input.PrimaryAssetID),
+		SkillIDs: normalizeIDs(input.SkillIDs), CollectionIDs: collectionIDs, CollectionIDsSet: collectionIDsSet, PrimaryAssetID: strings.TrimSpace(input.PrimaryAssetID),
 	}
 	if write.PathID == "" || write.SubjectID == "" || write.Title == "" || len(write.Title) > 240 || len(write.Description) > 12000 || len(write.ExternalURL) > 2048 || !content.ValidLibraryType(write.ItemType) || len(write.SkillIDs) == 0 || len(write.SkillIDs) > 50 || len(write.CollectionIDs) > 30 || (write.ExternalURL == "" && write.PrimaryAssetID == "") {
 		return content.LibraryWrite{}, ErrInvalidInput

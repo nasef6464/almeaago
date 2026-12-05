@@ -1334,15 +1334,24 @@ export function LearningSpacePage() {
               </>
             )}
 
-            {(tab === 'courses' || tab === 'library') && (tab === 'courses' ? coursePages : libraryPages).hasMore ? (() => {
+            {(tab === 'courses' || tab === 'library') && ((tab === 'courses' ? coursePages : libraryPages).error || (tab === 'courses' ? coursePages : libraryPages).hasMore || (tab === 'library' && libraryPages.loading)) ? (() => {
               const pages = tab === 'courses' ? coursePages : libraryPages;
-              return <div className="col-span-full text-center">{pages.error && <p role="alert" className="mb-2 text-sm font-bold text-rose-700">{pages.error}</p>}<button type="button" disabled={pages.loading} onClick={() => void pages.loadMore()} className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-bold text-indigo-700 disabled:opacity-50">{pages.loading ? 'جاري تحميل المزيد...' : pages.error ? 'إعادة المحاولة' : 'عرض المزيد'}</button></div>;
+              return <div className="col-span-full text-center">
+                {pages.error ? <p role="alert" className="mb-2 text-sm font-bold text-rose-700">{pages.error}</p> : null}
+                {pages.hasMore || pages.error ? (
+                  <button type="button" disabled={pages.loading} onClick={() => void pages.retry()} className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-bold text-indigo-700 disabled:opacity-50">
+                    {pages.loading ? 'جاري التحميل...' : pages.error ? 'إعادة المحاولة' : 'عرض المزيد'}
+                  </button>
+                ) : pages.loading ? (
+                  <p role="status" className="text-sm font-bold text-indigo-700">جاري تحميل ملفات القسم...</p>
+                ) : null}
+              </div>;
             })() : null}
 
             {(
-              (tab === 'courses' && !coursePages.items.length && !coursePages.hasMore) ||
+              (tab === 'courses' && !coursePages.items.length && !coursePages.hasMore && !coursePages.loading && !coursePages.error) ||
               (tab === 'foundation' && !mainTopics.length && !foundationHasMore) ||
-              (tab === 'library' && !libraryPages.items.length && !libraryPages.hasMore)
+              (tab === 'library' && !libraryPages.items.length && !libraryPages.hasMore && !libraryPages.loading && !libraryPages.error)
             ) ? (
               <div className="col-span-full rounded-2xl border bg-white p-10 text-center font-bold text-gray-500">
                 لا يوجد محتوى متاح حاليًا.

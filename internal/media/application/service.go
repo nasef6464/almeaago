@@ -224,6 +224,13 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
+	case media.UploadLibraryDocument:
+		switch input.MimeType {
+		case "application/pdf":
+			ext = "pdf"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
 	default:
 		return PresignInput{}, "", ErrInvalidInput
 	}
@@ -234,6 +241,8 @@ func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
 	prefix := "questions/v2"
 	if kind == media.UploadExplanationAudio {
 		prefix = "questions/audio/v1"
+	} else if kind == media.UploadLibraryDocument {
+		prefix = "library/documents/v1"
 	}
 	return prefix + "/" + questionCode + "/" + sha256 + "." + ext
 }

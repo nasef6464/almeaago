@@ -1,5 +1,16 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 5 ديسمبر (تحديث تنفيذي 5) — إغلاق المواصفة 35 بالكامل وملاحظات PR #373 (VERIFIED محليًا)
+
+- **إغلاق فجوات المواصفة 35 وملاحظات المراجعة المستقلة على PR #373:**
+  - **رفع PDF حقيقي وربطه بالوسائط:** دعم `UploadLibraryDocument` (`library_document`، `application/pdf`) في `internal/media` مع `R2_ENDPOINT` للبيئة المحلية المعزولة، وإضافة رفع PDF الفعلي من [`LibraryEditorPanel.tsx`](apps/web/src/features/content/components/LibraryEditorPanel.tsx)، واسترجاع رابط الأصل `primary_asset` عبر `COALESCE(NULLIF(li.external_url, ''), a.public_url, '')` مع حجبه في `applyLibraryAccess` لغير المستحقين والزوار.
+  - **ترتيب الملفات وتوافق العملاء وOpenAPI:** إضافة `PUT /api/v1/library/collections/{collectionId}/items` لترتيب الملفات داخل القسم (`sort_order`) مع واجهة `↑/↓` وحفظ الترتيب في [`ContentAdminPage.tsx`](apps/web/src/features/content/pages/ContentAdminPage.tsx)، وحفظ قيمتي `showLibrary` و`collectionIds` عند إغفالهما من عملاء أقدم، وإعادة ضبط `libraryCollectionId` عند تغيير النطاق، وإظهار خطأ التحميل وزر `إعادة المحاولة` خارج شرط `hasMore` في [`LearningSpacePage.tsx`](apps/web/src/features/learning/pages/LearningSpacePage.tsx)، وتوثيق العقود في [`openapi.yaml`](api/openapi/openapi.yaml).
+  - **تحصين الاختبار الحقيقي الدائم (`real-stack-walkthrough.mjs`):** تقييد التنفيذ على loopback فقط، وقراءة بيانات الاعتماد من البيئة، والتحقق من العناوين والأدوار الفعلية ورفض الأخطاء غير المتوقعة.
+- **التحقق الفعلي المحلي:**
+  - اختبار التكامل الحقيقي على PostgreSQL 18.6 (`TestSharedLibraryCollectionsPostgresIntegration` في `internal/content/transport/http`): **PASS (`1.52s`)** شاملًا رفع PDF عبر presign/PUT/complete، والأقسام الزرقاء والحمراء، و3 ملفات PDF بترتيب صريح، والرفض cross-scope (`409`)، وحجب URL المقفل لغير المستحق، وإتاحة المستحق، وتبديل `showLibrary` دون تعطيل التدريبات.
+  - رحلة Chromium الكاملة (`npm run e2e:real-stack`): **PASS (exit 0)** شاملًا رفع PDF من `LibraryEditorPanel`، وترتيب 3 ملفات من الواجهة، والتحقق عبر التدريبات والاختبارات والمحاكيات والمكتبة وتحميل بايتات `%PDF-1.4` وحجب الرابط المقفل، وإعادة التسمية، وفحص مسارات الإدارة الـ 16 عند `390/820/1440px`، ودور المدرب `coach@almeaa.com` (`403` على كتابة البنوك)، مع `0` أخطاء `pageerror` أو `console` أو `500` أو `404`.
+- **الخطوة التالية:** استكمال المتبقي من مصنع الأسئلة (`#368`: حفظ الأصل طويل المدى، وجودة القص دون فقد، والرحلة المتكاملة للوسائط)، ثم متابعة `Plan03` حسب الاعتماديات، مع بقاء `PR #346` معزولًا لـ Codex.
+
 ## 5 ديسمبر (تحديث تنفيذي 4) — اعتماد المواصفات 23–35 + تثبيت الاختبار الحقيقي الدائم + المواصفة 35 (التصنيفات المشتركة والمكتبة)
 
 - **المرجعية والخطوات المعتمدة:**

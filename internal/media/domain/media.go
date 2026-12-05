@@ -17,6 +17,7 @@ const (
 	UploadQuestionImage       UploadKind = "question_image"
 	UploadQuestionImportImage UploadKind = "question_import_image"
 	UploadExplanationAudio    UploadKind = "explanation_audio"
+	UploadLibraryDocument     UploadKind = "library_document"
 )
 
 type Asset struct {

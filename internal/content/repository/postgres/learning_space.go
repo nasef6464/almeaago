@@ -116,11 +116,13 @@ func (r *Repository) GetLearningSpace(ctx context.Context, pathID, subjectID str
 	}
 
 	libraryRows, err := r.db.Query(ctx, `
-		SELECT id::text,title,description,item_type,is_locked,COALESCE(external_url, '')
-		FROM library_items
-		WHERE path_id=$1::uuid AND subject_id=$2::uuid
-		  AND workflow_status='approved' AND is_visible=true
-		ORDER BY updated_at DESC,id DESC
+		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), a.public_url, '')
+		FROM library_items li
+		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
+		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
+		WHERE li.path_id=$1::uuid AND li.subject_id=$2::uuid
+		  AND li.workflow_status='approved' AND li.is_visible=true
+		ORDER BY li.updated_at DESC,li.id DESC
 		LIMIT $3
 	`, pathID, subjectID, limit+1)
 	if err != nil {
