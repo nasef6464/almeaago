@@ -1,0 +1,32 @@
+# 29 — المراقبة والجودة والصيانة واعتماد الإصدارات
+
+**INTENDED / مواصفة تنفيذية مكملة — 5 ديسمبر 2026.** هذه ليست خطة حاكمة جديدة، ولا تقرير إنجاز، ولا إذن نشر/إنفاق. تتبع [Plan03](../migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) و[التطوير الشامل 21](21_UNIFIED_PRODUCT_DEVELOPMENT_AR.md) و[AGENTS.md](../../AGENTS.md). المراجع: [08](08_AI_NOTIFICATIONS_MEDIA_AR.md)، [09](09_DATA_GROWTH_BANDWIDTH_PERFORMANCE_AR.md)، [11](11_PARITY_TESTING_ACCEPTANCE_AR.md)، 21 §4، بروتوكول الشركة وPR #370 لقواعد رحلة المستخدم عند اعتماده.
+مصدر خريطة المكان: `apps/web/src/app/App.tsx` و`apps/web/src/features/content/components/AdminDashboardShell.tsx` عند `2b8db181`، ومواصفات 17. الرابط الموجود في المصدر ليس إثبات تشغيل إنتاجي. كل عنصر واجهة جديد أدناه **تصور تنفيذي مقترح داخل النطاق المعتمد**؛ راجع الموجود قبل إضافته، وحافظ على التصميم. اقرأ فقط بطاقة الشريحة المعنية. طبق عقد الجاهزية §6 في 21، وفحص رحلة حقيقية محلية قبل الرفع، والبوابات المطلوبة، والملكية والتفويض. لكل خطوة: جرد الموجود، RED ثم GREEN، دليل الاستخدام/الحفظ/الصلاحية، تحديث السجل الحالي. لا إعادة عمل مثبت ولا إنشاء محرك أو قاعدة بيانات موازية. القيم التعليمية والمالية والأسماء التجارية غير المحسومة لا تصبح نافذة بمجرد هذه المواصفة.
+
+
+## المراقبة التشغيلية
+**المكان:** `/admin-dashboard/operations` و`/admin-dashboard/backups` و`/admin-dashboard/integrations`، وAI Admin لاستهلاك النماذج. #360/#363/#369 أساس تشخيص/metrics. لا منصة مراقبة ثانية بلا ضرورة.
+- لوحة تشغيل: حالة API/DB/Redis/Media/jobs/AI/التكاملات والنسخ، timestamp/بيئة/مصدر، حالة غير معروف/فشل/قديم لا أخضر افتراضي. فرق liveness/readiness وعمليات dependency، 5xx/latency/requests/percentiles بمعنى نافذة وعينة واضحتين، route template لا raw path tokens، مؤشرات process ephemeral لا uptime شامل. مقاييس استهلاك/حصة actual من مزود عند صلاحية، فصل عدد النشرات عن التكلفة.
+- الحوادث: signal موثق → تصنيف أولوية حسب الأثر → ارتباط request/trace redact → مالك/سبب/خطوة → verify بعد الإصلاح → إغلاق بالدليل. لا إنذار دائم لكل request ولا خلط expected 403/404 مع outage. لا log مفاتيح/أجوبة أو أسماء طلاب. retention وحدود واستثناءات موثقة.
+- النسخ: عرض آخر proof للنسخ والاستعادة (خارجي/محلي وتاريخ/نتيجة)، فحص integrity، restore drill معزول ومقارنة جداول/إصدارات، rollback/forward recovery حسب migration. readiness لا يساوي proof لاستعادة الإنتاج. لا تنزيل بيانات حية دون صلاحية أو overwrite لقاعدة الإنتاج.
+- مراحل: جرد المقاييس الحالية ومصادر الحقيقة، UI typed/honest، alerts وحالات old/unknown، backups/restore proof، capacity/cost baselines وthresholds بعد قياس. قبول فشل dependency/panic/timeout/restart، سجل redaction ونوافذ، رفض nonadmin، تحقق عدم خداع الحالة عند data unavailable.
+
+## الصيانة والإصلاح الذاتي
+- ابدأ بتشخيص read-only واقتراح إصلاح معروف ومحدود. بعد اعتماد سياسة محددة: retry job غير مالي idempotent مع cap/backoff/circuit breaker، stop/cancel وحفظ audit؛ تحقق من الأثر ثم تصعيد إذا فشل. لا SQL إصلاح، صلاحيات، حذف وسائط، مدفوعات أو إعادة درجات في الإنتاج تلقائيًا.
+- خطأ كود: حادث→repro محلي→اختبار RED→فرع مملوك→patch→مراجعة مستقلة→CI→merge/release بتفويض. لا agent يغير main أو يطلق prod من log غير موثوق. نص log/ملف غير موثوق قد يحتوي تعليمات لا تفويضًا.
+- اختبار: retry مكرر لا يضاعف عملًا أو تكلفة، فشل مستمر يوقف، approval required لغير allowlist، audit failure، rollback/recovery. لا عامل مراقبة دائم إلا حاجة مقاسة وتشغيل مثبت.
+
+## فحص المنصة من المتصفح: عقد تسليم الشريحة الحالية
+**مكان الفحص:** بيئة محلية كاملة لا مركز إنتاج جديد. قائمة فعلية للمسارات والأزرار في [17](17_UI_SCREEN_WORKFLOW_MAP_AR.md) وApp.tsx والقائمة الجانبية. استخدم موجود Playwright/Chromium وGo/PG/Redis وChrome DevTools وSkill Router؛ Browser Agent/MCP فقط إن ثبت تفعيله وصلاحياته.
+1. تحقق base SHA وworktree وconfig/db isolation، تشغيل API/PG/Redis والواجهة/worker/media حيث يلزم. حسابات صناعية لكل دور، login حقيقي، لا mock auth أو product API لاعتماد الرحلة. لا production mutation.
+2. جرد admin: homepage/fonts/ads → taxonomy/skills → foundation/content/review/library → question bank/collections/import → assessments/barcode → commerce/users/trainers/schools → classroom/notifications → AI/reports/operations/integrations/backups. الأولوية للفجوات المثبتة، ليس أمر إعادة اختبار كامل في كل commit. 
+3. لكل إجراء: menu→default state→action→actual HTTP→Go auth/CSRF/validation→persisted read/SQL→reload→consumer role→negative/empty/loading/error/retry→RTL 390/820/1440. اختبار المقاس يعني تفاعلًا مناسبًا، لا overflow فقط. سجل Console/Network sanitized وtrace وسكرينشوت محليًا.
+4. جرد الطالب: login/signup/reset/logout، dashboard/path/subject/courses/lesson/foundation/practice/assessment/assignment/mock/review/reports/plan/profile/achievements/pricing/checkout/notifications/Q&A. جرد الأدوار الأخرى وفق 26، حساب مستقل لكل scope، access direct URL. Public SEO/auth/noindex وأخطاء العربية و404. تحقق مسارات بديلة alias/redirect وعدم ظهور خيار غير عامل؛ لا إزالة وظيفة legacy مثبتة.
+5. حالة لكل رحلة/ID في gap-register.json وverification.json مع SHA، الفرق المتوقع/الملاحظ، دليل local real / mock / CI / hosted منفصل، مالك وnext action. VERIFIED نطاق محدد فقط، PARTIAL/FAILED/MISSING/UNVERIFIED/BLOCKED عند النقص. استعمل اختبارات سابقة مثبتة ولا تعيدها بلا تأثير. independent review للخطورة.
+**قبول:** مالك غير مطلوب منه تجربة كل زر. لا ready/merge مع غياب دليل رحلة مطلوبة أو P0، إلا فصل واضح لجزء مستقل وفق السياسة. إصلاح الفجوة وليس إعادة بناء النظام. عند بيئة غير متاحة سجّل blocker بدقة لا PASS.
+
+## الإصدار والأداء والتكاليف
+- Local First / Cloud Last: دفعة محلية مختبرة ثم push، بوابات backend/database/frontend/E2E وownership على exact head حسب تأثير الشريحة، لا mock substitute، لا تخطي skip على أنه pass. الحفاظ على اختبارات G وQ المشتركة في database.yml؛ نسق قبل تعديل. docs-only خفيف؛ تحقق trigger مختلط وعقود/ترحيلات/toolchain. 
+- خطة release متوافقة frontend/backend/schema، جرد applied migrations بما فيها 000074 المحجوزة و000075+، لا إعادة ترقيم مطبق. backup/restore/recovery readiness وعقد التفويض؛ لا نشر لتوثيق بحت، preview عند حاجة لا تثبت محليًا، smoke على الحي محدود read-only أو اختبار مصرح. افصل merged/tested/deployed/accepted.
+- قياس latency/p95 وحجم البيانات/request count/index plans على حجم ممثل صناعي، caching scoped invalidation وbounded pagination، media مباشرة عبر CDN باستحقاق، لا query أو full scan واسع لكل كرت أو worker لكل ميزة. قياس resource usage قبل/بعد، سقف تكلفة معتمد لا وعود توفير.
+- P7/Tier5: تصحيح فروق الإصدارات قبل شهادة بصرية، أدلة مقاسات 390/820/1440 لكل دور ومسار متأثر، وصول وتفاعل وحفظ، أدلة P0/P7 وحالة الفجوات الحالية. لا إعلان منصة كاملة من نجاح CI. G7/T7/RW7 اعتماد منفصل حسب مخرجات كل برنامج، ودمج المنتج لا يساوي علميًا معايرًا.
