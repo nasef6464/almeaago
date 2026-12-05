@@ -22,6 +22,22 @@ func (o *opsAuditStub) Audit(_ context.Context, _ identity.User, query operation
 	return o.auditPage, nil
 }
 
+func (o *opsAuditStub) Observability(_ context.Context, _ identity.User) (operations.ObservabilitySnapshot, error) {
+	return operations.ObservabilitySnapshot{
+		UptimeSeconds: 120,
+		Dependencies:  o.readiness.Dependencies,
+	}, nil
+}
+
+func (o *opsAuditStub) GetIntegrations(_ context.Context, _ identity.User) (operations.PlatformIntegrationState, error) {
+	return operations.PlatformIntegrationState{
+		Revision: 3,
+		RuntimeStatus: map[string]operations.IntegrationRuntimeStatus{
+			"r2": {Configured: true, Detail: "Cloudflare R2"},
+		},
+	}, nil
+}
+
 func TestAdminCopilotToolsCatalogAndDeterministicExecution(t *testing.T) {
 	future := time.Now().Add(10 * time.Minute)
 	repo := &repoStub{
@@ -72,8 +88,8 @@ func TestAdminCopilotToolsCatalogAndDeterministicExecution(t *testing.T) {
 	}
 
 	tools, err := service.AdminCopilotTools(context.Background(), admin())
-	if err != nil || len(tools) != 6 {
-		t.Fatalf("expected 6 copilot tools, got len=%d err=%v", len(tools), err)
+	if err != nil || len(tools) != 9 {
+		t.Fatalf("expected 9 copilot tools, got len=%d err=%v", len(tools), err)
 	}
 
 	// Deterministic read tool: ops.audit.recent with zero LLM calls
@@ -115,11 +131,24 @@ func TestAdminCopilotToolsCatalogAndDeterministicExecution(t *testing.T) {
 		{Tool: "ops.audit.recent", Params: map[string]any{"limit": "5"}},
 		{Tool: "ops.audit.recent", Params: map[string]any{"status": 123}},
 		{Tool: "ops.readiness", Params: map[string]any{"extra": true}},
+		{Tool: "ops.observability.snapshot", Params: map[string]any{"extra": true}},
+		{Tool: "ops.integrations.status", Params: map[string]any{"extra": true}},
+		{Tool: "ai.interactions.recent_errors", Params: map[string]any{"extra": true}},
 		{Tool: "ai.circuit_breakers.dry_run_reset", Params: map[string]any{"provider": "gemini"}},
 	}
 	for _, tc := range invalidCases {
 		if _, err := service.AdminCopilot(context.Background(), admin(), tc); !errors.Is(err, ErrInvalidInput) {
 			t.Fatalf("expected ErrInvalidInput for %#v, got %v", tc, err)
+		}
+	}
+
+	for _, toolName := range []string{"ops.observability.snapshot", "ops.integrations.status", "ai.interactions.recent_errors"} {
+		res, err := service.AdminCopilot(context.Background(), admin(), ai.AdminCopilotInput{Tool: toolName})
+		if err != nil {
+			t.Fatalf("expected %s to succeed, got %v", toolName, err)
+		}
+		if res.Provider != ai.ProviderNone || res.Model != "deterministic-tool" {
+			t.Fatalf("unexpected deterministic result for %s: %#v", toolName, res)
 		}
 	}
 
@@ -131,8 +160,8 @@ func TestAdminCopilotToolsCatalogAndDeterministicExecution(t *testing.T) {
 	if len(providers.prompts) != 0 {
 		t.Fatalf("expected 0 LLM calls for deterministic tools, got %d", len(providers.prompts))
 	}
-	if len(repo.interactions) != 2 || repo.interactions[0].Metadata["billable"] != false {
-		t.Fatalf("expected 2 non-billable audit interactions, got %#v", repo.interactions)
+	if len(repo.interactions) != 5 || repo.interactions[0].Metadata["billable"] != false {
+		t.Fatalf("expected 5 non-billable audit interactions, got %#v", repo.interactions)
 	}
 
 	// Audit insert failure must fail closed

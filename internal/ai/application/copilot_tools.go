@@ -16,6 +16,18 @@ type OperationsAuditReader interface {
 	Audit(context.Context, identity.User, operations.AuditQuery) (operations.AuditPage, error)
 }
 
+// OperationsObservabilityReader is an optional read-only extension of OperationsReader
+// allowing AdminCopilot to read the redacted HTTP/runtime observability snapshot.
+type OperationsObservabilityReader interface {
+	Observability(context.Context, identity.User) (operations.ObservabilitySnapshot, error)
+}
+
+// OperationsIntegrationsReader is an optional read-only extension of OperationsReader
+// allowing AdminCopilot to read non-secret platform integration statuses.
+type OperationsIntegrationsReader interface {
+	GetIntegrations(context.Context, identity.User) (operations.PlatformIntegrationState, error)
+}
+
 var adminCopilotToolCatalog = []ai.AdminCopilotToolSpec{
 	{
 		Name:             "ops.readiness",
@@ -54,6 +66,30 @@ var adminCopilotToolCatalog = []ai.AdminCopilotToolSpec{
 		Mode:             "read",
 		Title:            "حصص المدارس للذكاء الاصطناعي",
 		Description:      "ملخص استهلاك حصص المدارس والمدارس القريبة من الحد الأقصى.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ops.observability.snapshot",
+		Mode:             "read",
+		Title:            "لقطة الأداء والأعطال الحية",
+		Description:      "قراءة مؤشرات HTTP وP95/P99 وأخطاء 5xx المنقحة والذاكرة بتكلفة AI = صفر.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ops.integrations.status",
+		Mode:             "read",
+		Title:            "حالة التكاملات الخارجية",
+		Description:      "عرض حالة التهيئة والتفعيل للتكاملات (R2/Tap/Email/AI/OAuth) دون كشف أي أسرار.",
+		RequiresApproval: false,
+		ZeroAICost:       true,
+	},
+	{
+		Name:             "ai.interactions.recent_errors",
+		Mode:             "read",
+		Title:            "أخطاء وتعثرات الذكاء الاصطناعي الأخيرة",
+		Description:      "قراءة آخر حالات الخطأ أو التراجع (Fallback) في سجل تفاعلات AI دون نصوص الطلاب.",
 		RequiresApproval: false,
 		ZeroAICost:       true,
 	},
@@ -249,6 +285,101 @@ func (s *Service) executeCopilotTool(
 			"effects":                 "سيتم تصفير consecutive_failures وopen_until وlast_error لجميع المزودين المسجلين",
 			"approvalAvailable":       false,
 			"executeEndpoint":         "/api/v1/ai/admin/circuit-breakers/reset",
+		}
+
+	case "ops.observability.snapshot":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
+		obsReader, ok := s.operations.(OperationsObservabilityReader)
+		if !ok {
+			return ai.AdminCopilotResult{}, ErrForbidden
+		}
+		snap, err := obsReader.Observability(ctx, actor)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		text = fmt.Sprintf(
+			"وقت التشغيل: %dث | الطلبات=%d | 5xx=%d (%.2f%%) | P95=%.2fms | P99=%.2fms | Goroutines=%d | الذاكرة=%.2fMB.",
+			snap.UptimeSeconds, snap.HTTP.TotalRequests, snap.HTTP.Status5xx, snap.HTTP.ErrorRatePercent,
+			snap.HTTP.P95MS, snap.HTTP.P99MS, snap.Runtime.Goroutines, snap.Runtime.AllocMB,
+		)
+		toolData = map[string]any{
+			"uptimeSeconds":     snap.UptimeSeconds,
+			"totalRequests":     snap.HTTP.TotalRequests,
+			"inFlight":          snap.HTTP.InFlight,
+			"status5xx":         snap.HTTP.Status5xx,
+			"errorRatePercent":  snap.HTTP.ErrorRatePercent,
+			"p95Ms":             snap.HTTP.P95MS,
+			"p99Ms":             snap.HTTP.P99MS,
+			"goroutines":        snap.Runtime.Goroutines,
+			"allocMb":           snap.Runtime.AllocMB,
+			"recentErrorsCount": len(snap.HTTP.RecentErrors),
+			"postgres":          snap.Dependencies.Postgres,
+			"redis":             snap.Dependencies.Redis,
+		}
+
+	case "ops.integrations.status":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
+		intReader, ok := s.operations.(OperationsIntegrationsReader)
+		if !ok {
+			return ai.AdminCopilotResult{}, ErrForbidden
+		}
+		state, err := intReader.GetIntegrations(ctx, actor)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		configuredCount := 0
+		for _, rt := range state.RuntimeStatus {
+			if rt.Configured {
+				configuredCount++
+			}
+		}
+		text = fmt.Sprintf(
+			"مراجعة التكاملات #%d: المهيأة برمجيًا=%d من أصل %d تكاملًا.",
+			state.Revision, configuredCount, len(state.RuntimeStatus),
+		)
+		toolData = map[string]any{
+			"revision":        state.Revision,
+			"runtimeCount":    len(state.RuntimeStatus),
+			"configuredCount": configuredCount,
+			"runtimeStatus":   state.RuntimeStatus,
+		}
+
+	case "ai.interactions.recent_errors":
+		if len(input.Params) > 0 {
+			return ai.AdminCopilotResult{}, ErrInvalidInput
+		}
+		page, err := s.repo.ListInteractions(ctx, 1, 50)
+		if err != nil {
+			return ai.AdminCopilotResult{}, err
+		}
+		issues := make([]map[string]any, 0, 20)
+		for _, item := range page.Items {
+			if item.Status != ai.InteractionError && item.Status != ai.InteractionFallback {
+				continue
+			}
+			issues = append(issues, map[string]any{
+				"id":            item.ID,
+				"capability":    item.Capability,
+				"provider":      item.Provider,
+				"model":         item.Model,
+				"status":        item.Status,
+				"errorCategory": item.ErrorCategory,
+				"latencyMs":     item.LatencyMS,
+				"createdAt":     item.CreatedAt,
+			})
+			if len(issues) >= 20 {
+				break
+			}
+		}
+		text = fmt.Sprintf("فحص آخر %d تفاعلًا: تم رصد %d حالة خطأ أو Fallback.", len(page.Items), len(issues))
+		toolData = map[string]any{
+			"totalChecked": len(page.Items),
+			"issueCount":   len(issues),
+			"items":        issues,
 		}
 	}
 
