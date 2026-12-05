@@ -85,7 +85,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
   const uploadLockRef = useRef(false);
-  const sourceArchiveCacheRef = useRef<Map<string, { id: string; sha256: string; publicUrl: string }>>(new Map());
+  const sourceArchiveCacheRef = useRef<Map<string, { id: string; sha256: string }>>(new Map());
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
   type EditableImportItem = {
@@ -257,16 +257,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       if (sourceFile && extraSourceMeta?.sourcePageSha256) {
         let cached = sourceArchiveCacheRef.current.get(extraSourceMeta.sourcePageSha256);
         if (!cached) {
-          setUploadStatus('جارٍ أرشفة صفحة المصدر الأصلية على R2...');
+          setUploadStatus('جارٍ أرشفة صفحة المصدر الأصلية في المخزن الخاص...');
           const srcCode = `SRC-PAGE-${frozenDocCode}-P${p3}`;
-          const srcAsset = await questionBankClient.uploadAsset(sourceFile, srcCode, 'question_import_image', csrf);
-          cached = { id: srcAsset.id, sha256: srcAsset.sha256, publicUrl: srcAsset.publicUrl };
+          const srcAsset = await questionBankClient.uploadAsset(sourceFile, srcCode, 'question_source_page', csrf);
+          cached = { id: srcAsset.id, sha256: srcAsset.sha256 };
           sourceArchiveCacheRef.current.set(extraSourceMeta.sourcePageSha256, cached);
         }
         archivedSourceMeta = {
           sourcePageAssetId: cached.id,
           sourcePageArchiveSha256: cached.sha256,
-          sourcePagePublicUrl: cached.publicUrl,
         };
       }
       for (let i = 0; i < files.length; i++) {

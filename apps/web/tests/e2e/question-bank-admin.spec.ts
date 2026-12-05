@@ -650,19 +650,20 @@ test('admin crops a question from a multi-region page image via pointer drag and
   let writeCalled=false;
 
   await page.route('**/api/v1/media/uploads/presign',r=>{
-    const body=r.request().postDataJSON() as {mimeType?:string;questionCode?:string;sha256?:string;sizeBytes?:number};
-    expect(body.mimeType).toBe('image/webp');
+    const body=r.request().postDataJSON() as {kind?:string;mimeType?:string;questionCode?:string;sha256?:string;sizeBytes?:number};
     expect(body.sha256).toMatch(/^[a-f0-9]{64}$/);
-    const isSource = (body.questionCode || '').startsWith('SRC-PAGE-');
+    const isSource = body.kind === 'question_source_page';
+    expect(body.mimeType).toBe(isSource ? 'image/png' : 'image/webp');
     const id = isSource ? 'asset-source-page-1' : 'asset-crop-real-1';
-    const file = isSource ? 'source1.webp' : 'crop1.webp';
+    const file = isSource ? 'source1.png' : 'crop1.webp';
+    const publicUrl = isSource ? '' : `https://cdn.example.test/${file}`;
     return json(r,{
-      asset:{id,publicUrl:`https://cdn.example.test/${file}`,mimeType:'image/webp',sizeBytes:body.sizeBytes,sha256:body.sha256,version:1,status:'pending_upload'},
+      asset:{id,publicUrl,mimeType:body.mimeType,sizeBytes:body.sizeBytes,sha256:body.sha256,version:1,status:'pending_upload'},
       uploadRequired:true,
-      upload:{url:`http://127.0.0.1:4173/__mock-r2/${file}`,method:'PUT',headers:{'Content-Type':'image/webp'}},
+      upload:{url:`http://127.0.0.1:4173/__mock-r2/${file}`,method:'PUT',headers:{'Content-Type':body.mimeType!}},
     });
   });
-  await page.route('**/__mock-r2/source1.webp',r=>{
+  await page.route('**/__mock-r2/source1.png',r=>{
     sourcePutBytes=r.request().postDataBuffer();
     return r.fulfill({status:200,body:''});
   });
@@ -673,7 +674,7 @@ test('admin crops a question from a multi-region page image via pointer drag and
   await page.route('**/api/v1/media/uploads/asset-source-page-1/complete',r=>{
     sourceCompletedId='asset-source-page-1';
     const actualSha=sourcePutBytes?createHash('sha256').update(sourcePutBytes).digest('hex'):'';
-    return json(r,{asset:{id:'asset-source-page-1',publicUrl:'https://cdn.example.test/source1.webp',mimeType:'image/webp',sizeBytes:sourcePutBytes?.length||0,sha256:actualSha,version:1,status:'active'}});
+    return json(r,{asset:{id:'asset-source-page-1',publicUrl:'',mimeType:'image/png',sizeBytes:sourcePutBytes?.length||0,sha256:actualSha,version:1,status:'active'}});
   });
   await page.route('**/api/v1/media/uploads/asset-crop-real-1/complete',r=>{
     completedId='asset-crop-real-1';
@@ -757,13 +758,14 @@ test('admin crops a question from a multi-region page image via pointer drag and
     sourceItemId:'BANK01-PDF002-P004-N12',
     sourcePageSha256:expectedPageSha,
     sourcePageAssetId:'asset-source-page-1',
-    sourcePagePublicUrl:'https://cdn.example.test/source1.webp',
+    sourcePageArchiveSha256:expectedPageSha,
     sourcePageWidth:120,
     sourcePageHeight:80,
     cropWidth:draggedW,
     cropHeight:draggedH,
     cropRect:{w:draggedW,h:draggedH},
   });
+  expect(manifest[0].version.sourceMeta.sourcePagePublicUrl).toBeUndefined();
   expect(manifest[0].version.sourceMeta.cropSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(manifest[0].version.sourceMeta.cropSha256).not.toBe(expectedPageSha);
   expect(['webp_lossless','webp_q100_verified']).toContain(manifest[0].version.sourceMeta.cropEncoding);

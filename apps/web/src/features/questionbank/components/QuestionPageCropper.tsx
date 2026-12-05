@@ -22,6 +22,7 @@ export interface CroppedQuestionPayload {
     cropWidth: number;
     cropHeight: number;
     maxPixelDelta: number;
+    meanPixelDelta: number;
   };
 }
 
@@ -67,7 +68,12 @@ async function verifyCroppedWebPFidelity(
   blob: Blob,
   expectedW: number,
   expectedH: number,
-): Promise<{ cropEncoding: 'webp_lossless' | 'webp_q100_verified'; cropSha256: string; maxPixelDelta: number }> {
+): Promise<{
+  cropEncoding: 'webp_lossless' | 'webp_q100_verified';
+  cropSha256: string;
+  maxPixelDelta: number;
+  meanPixelDelta: number;
+}> {
   const buf = await blob.arrayBuffer();
   const { hasVP8L } = parseWebPChunks(new Uint8Array(buf));
   const cropSha256 = await computeSha256Hex(buf);
@@ -88,14 +94,23 @@ async function verifyCroppedWebPFidelity(
     const decoded = vCtx.getImageData(0, 0, expectedW, expectedH).data;
     const src = sourcePixels.data;
     let maxPixelDelta = 0;
+    let sumDelta = 0;
     for (let i = 0; i < src.length; i++) {
       const diff = Math.abs(src[i] - decoded[i]);
       if (diff > maxPixelDelta) maxPixelDelta = diff;
+      sumDelta += diff;
+    }
+    const meanPixelDelta = src.length > 0 ? Number((sumDelta / src.length).toFixed(4)) : 0;
+    if (!hasVP8L && (maxPixelDelta > 24 || meanPixelDelta > 2.0)) {
+      throw new Error(
+        `فشل التحقق من جودة القص (انحراف البكسلات max=${maxPixelDelta}, mean=${meanPixelDelta}).`,
+      );
     }
     return {
       cropEncoding: hasVP8L && maxPixelDelta === 0 ? 'webp_lossless' : 'webp_q100_verified',
       cropSha256,
       maxPixelDelta,
+      meanPixelDelta,
     };
   } finally {
     bitmap.close();
@@ -262,7 +277,7 @@ export function QuestionPageCropper({
       if (!blob || blob.type !== 'image/webp') {
         throw new Error('المتصفح لا يدعم ترميز WebP للقص. استخدم متصفحًا داعمًا أو ملف WebP مباشرًا.');
       }
-      const { cropEncoding, cropSha256, maxPixelDelta } = await verifyCroppedWebPFidelity(
+      const { cropEncoding, cropSha256, maxPixelDelta, meanPixelDelta } = await verifyCroppedWebPFidelity(
         sourcePixels,
         blob,
         crop.w,
@@ -285,6 +300,7 @@ export function QuestionPageCropper({
           cropWidth: crop.w,
           cropHeight: crop.h,
           maxPixelDelta,
+          meanPixelDelta,
         },
       });
       setQuestionNum((prev) => prev + 1);
