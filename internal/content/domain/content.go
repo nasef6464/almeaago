@@ -460,6 +460,20 @@ type LearnerLibrarySummary struct {
 	ExternalURL string
 }
 
+type LearnerLibraryDownload struct {
+	ID             string
+	PathID         string
+	SubjectID      string
+	IsLocked       bool
+	ExternalURL    string
+	PrimaryAssetID string
+}
+
+type CollectionItemOrder struct {
+	ItemID    string `json:"itemId"`
+	SortOrder int    `json:"sortOrder"`
+}
+
 type LearnerLessonSummary struct {
 	ID              string
 	Title           string

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -109,9 +110,13 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 }
 
 func presentAsset(asset media.Asset) map[string]any {
+	publicURL := asset.PublicURL
+	if strings.HasPrefix(asset.ObjectKey, "library/documents/") {
+		publicURL = ""
+	}
 	return map[string]any{
 		"id":         asset.ID,
-		"publicUrl":  asset.PublicURL,
+		"publicUrl":  publicURL,
 		"mimeType":   asset.MimeType,
 		"sizeBytes":  asset.SizeBytes,
 		"sha256":     asset.SHA256,

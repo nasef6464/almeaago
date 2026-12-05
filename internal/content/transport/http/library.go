@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
+	content "github.com/nasef6464/almeaago/internal/content/domain"
 )
 
 func NewLibrary(service *contentapp.Service, auth Authenticator) http.Handler {
@@ -18,7 +19,8 @@ func NewLibrary(service *contentapp.Service, auth Authenticator) http.Handler {
 	r.Delete("/{id}", h.deleteKind("library_item", "id"))
 	r.Post("/bulk-delete", h.bulkDeleteKind("library_item"))
 	r.Patch("/{id}/workflow", h.libraryWorkflow)
-	r.Put("/collections/{collectionId}/items", h.setLibraryCollectionItems)
+	r.Put("/collections/{collectionId}/items", h.reorderLibraryCollectionItems)
+	r.Post("/collections/{collectionId}/members", h.changeLibraryCollectionMembers)
 	return r
 }
 
@@ -107,24 +109,66 @@ func (h *Handler) libraryWorkflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"item": presentLibrary(row)})
 }
 
-func (h *Handler) setLibraryCollectionItems(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) reorderLibraryCollectionItems(w http.ResponseWriter, r *http.Request) {
 	auth, ok := h.authenticate(w, r, true)
 	if !ok {
 		return
 	}
 	var input struct {
+		Orders  *[]content.CollectionItemOrder `json:"orders"`
+		ItemIDs *[]string                      `json:"itemIds"`
+		Offset  int                            `json:"offset"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	var orders []content.CollectionItemOrder
+	switch {
+	case input.Orders != nil:
+		orders = *input.Orders
+	case input.ItemIDs != nil:
+		if input.Offset < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "offset must be non-negative"})
+			return
+		}
+		orders = make([]content.CollectionItemOrder, 0, len(*input.ItemIDs))
+		for idx, itemID := range *input.ItemIDs {
+			orders = append(orders, content.CollectionItemOrder{
+				ItemID:    itemID,
+				SortOrder: input.Offset + idx,
+			})
+		}
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "orders or itemIds is required"})
+		return
+	}
+	if err := h.service.ReorderLibraryCollectionItems(r.Context(), auth.User, chi.URLParam(r, "collectionId"), orders); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"orders": orders})
+}
+
+func (h *Handler) changeLibraryCollectionMembers(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		Action  string    `json:"action"`
 		ItemIDs *[]string `json:"itemIds"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	if input.ItemIDs == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "itemIds is required"})
+	if input.ItemIDs == nil || (input.Action != "add" && input.Action != "remove") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "action (add|remove) and itemIds are required"})
 		return
 	}
-	if err := h.service.SetLibraryCollectionItems(r.Context(), auth.User, chi.URLParam(r, "collectionId"), *input.ItemIDs); err != nil {
+	updated, err := h.service.ChangeLibraryCollectionMembers(r.Context(), auth.User, chi.URLParam(r, "collectionId"), *input.ItemIDs, input.Action == "add")
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"itemIds": *input.ItemIDs})
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated})
 }

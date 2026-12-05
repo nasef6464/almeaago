@@ -104,22 +104,49 @@ func (s *Service) ListLibraryItems(ctx context.Context, actor identity.User, que
 	return s.repo.ListLibraryItems(ctx, query)
 }
 
-func (s *Service) SetLibraryCollectionItems(ctx context.Context, actor identity.User, collectionID string, itemIDs []string) error {
+func (s *Service) ReorderLibraryCollectionItems(ctx context.Context, actor identity.User, collectionID string, orders []content.CollectionItemOrder) error {
 	if !actor.HasRole(identity.RoleAdmin) || strings.TrimSpace(actor.ID) == "" {
 		return ErrForbidden
 	}
 	collectionID = strings.TrimSpace(collectionID)
-	if collectionID == "" || len(itemIDs) > 200 {
+	if collectionID == "" || len(orders) == 0 || len(orders) > 200 {
 		return ErrInvalidInput
 	}
-	normalized := normalizeIDs(itemIDs)
+	seen := make(map[string]bool, len(orders))
+	cleaned := make([]content.CollectionItemOrder, 0, len(orders))
+	for _, o := range orders {
+		id := strings.TrimSpace(o.ItemID)
+		if id == "" || o.SortOrder < 0 || seen[id] {
+			return ErrInvalidInput
+		}
+		seen[id] = true
+		cleaned = append(cleaned, content.CollectionItemOrder{ItemID: id, SortOrder: o.SortOrder})
+	}
 	repo, ok := s.repo.(interface {
-		SetLibraryCollectionItems(context.Context, string, string, []string) error
+		ReorderLibraryCollectionItems(context.Context, string, string, []content.CollectionItemOrder) error
 	})
 	if !ok {
 		return ErrInvalidInput
 	}
-	return repo.SetLibraryCollectionItems(ctx, actor.ID, collectionID, normalized)
+	return repo.ReorderLibraryCollectionItems(ctx, actor.ID, collectionID, cleaned)
+}
+
+func (s *Service) ChangeLibraryCollectionMembers(ctx context.Context, actor identity.User, collectionID string, itemIDs []string, add bool) (int, error) {
+	if !actor.HasRole(identity.RoleAdmin) || strings.TrimSpace(actor.ID) == "" {
+		return 0, ErrForbidden
+	}
+	collectionID = strings.TrimSpace(collectionID)
+	normalized := normalizeIDs(itemIDs)
+	if collectionID == "" || len(normalized) == 0 || len(normalized) > 200 {
+		return 0, ErrInvalidInput
+	}
+	repo, ok := s.repo.(interface {
+		ChangeLibraryCollectionMembers(context.Context, string, string, []string, bool) (int, error)
+	})
+	if !ok {
+		return 0, ErrInvalidInput
+	}
+	return repo.ChangeLibraryCollectionMembers(ctx, actor.ID, collectionID, normalized, add)
 }
 
 func normalizeLibrary(actor identity.User, input LibraryInput) (content.LibraryWrite, error) {

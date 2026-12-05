@@ -3876,11 +3876,24 @@ paths:
     parameters:
       - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
     put:
-      operationId: contentSetLibraryCollectionItems
-      description: Platform-admin CSRF-protected replacement and explicit sort_order assignment for library items within one shared collection.
+      operationId: contentReorderLibraryCollectionItems
+      description: Platform-admin CSRF-protected non-destructive sort_order update for library items within one shared collection. Never deletes unsubmitted memberships.
       responses:
-        "200": { description: Collection library items ordered and saved }
-        "400": { description: Invalid itemIds payload }
+        "200": { description: Collection library item sort_order updated }
+        "400": { description: Invalid orders payload }
+        "403": { description: Platform admin or CSRF denied }
+        "404": { description: Collection not found }
+        "409": { description: Cross-scope or missing membership conflict }
+
+  /api/v1/library/collections/{collectionId}/members:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: contentChangeLibraryCollectionMembers
+      description: Platform-admin CSRF-protected explicit bulk add or remove of library item memberships within one shared collection.
+      responses:
+        "200": { description: Collection library memberships updated }
+        "400": { description: Invalid action or itemIds payload }
         "403": { description: Platform admin or CSRF denied }
         "404": { description: Collection not found }
         "409": { description: Cross-scope item conflict }
@@ -4079,6 +4092,18 @@ paths:
         "200": { description: Paginated courses or library items }
         "400": { description: Invalid scope, kind, or pagination }
         "404": { description: Active path/subject scope not found }
+
+  /api/v1/learning-spaces/library/{id}/download:
+    get:
+      operationId: contentLearnerLibraryDownload
+      description: Authenticated learner download endpoint for approved, visible library items. Enforces Commerce entitlement for locked items and issues an expiring presigned redirect.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "302": { description: Redirect to expiring presigned media URL or external URL }
+        "401": { description: Authentication required }
+        "403": { description: Entitlement required for locked library item }
+        "404": { description: Library item not found }
 
   /api/v1/learning-spaces/courses/{id}:
     get:

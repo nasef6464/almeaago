@@ -18,7 +18,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
+	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
+	commercepg "github.com/nasef6464/almeaago/internal/commerce/repository/postgres"
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	contentpg "github.com/nasef6464/almeaago/internal/content/repository/postgres"
 	contenthttp "github.com/nasef6464/almeaago/internal/content/transport/http"
@@ -32,6 +33,7 @@ import (
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
 	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
 	questionhttp "github.com/nasef6464/almeaago/internal/questionbank/transport/http"
+	taxonomypg "github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres"
 )
 
 type spec35AuthStub struct{}
@@ -72,16 +74,6 @@ func (spec35AuthStub) VerifyCSRF(_ identityapp.Authenticated, token string) erro
 		return identityapp.ErrForbidden
 	}
 	return nil
-}
-
-type spec35AccessStub struct{}
-
-func (spec35AccessStub) CheckCourseAccess(context.Context, string, string) (bool, bool, string, error) {
-	return false, false, "", nil
-}
-
-func (spec35AccessStub) CheckLibraryAccess(_ context.Context, userID, _, _ string) (commerce.AccessDecision, error) {
-	return commerce.AccessDecision{Allowed: userID == "35000000-0000-4000-8000-000000000003"}, nil
 }
 
 func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
@@ -178,6 +170,10 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 			w.Header().Set("X-Amz-Meta-Sha256", hex.EncodeToString(sum[:]))
 			w.WriteHeader(http.StatusOK)
 		case http.MethodGet:
+			if strings.TrimSpace(r.URL.Query().Get("X-Amz-Signature")) == "" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			mu.Lock()
 			data, ok := objects[key]
 			mu.Unlock()
@@ -190,6 +186,44 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 		}
 	}))
 	defer r2Srv.Close()
+
+	// Seed real Commerce product + package + entitlement for stud2ID (stud1ID has NO entitlement)
+	const (
+		prodID = "35400000-0000-4000-8000-000000000001"
+		pkgID  = "35400000-0000-4000-8000-000000000002"
+		entID  = "35400000-0000-4000-8000-000000000003"
+	)
+	_, _ = db.Exec(ctx, `DELETE FROM commerce_entitlements WHERE id=$1::uuid`, entID)
+	_, _ = db.Exec(ctx, `DELETE FROM commerce_package_items WHERE package_id=$1::uuid`, pkgID)
+	_, _ = db.Exec(ctx, `DELETE FROM commerce_packages WHERE id=$1::uuid`, pkgID)
+	_, _ = db.Exec(ctx, `DELETE FROM commerce_products WHERE id=$1::uuid`, prodID)
+	if _, err := db.Exec(ctx, `
+		INSERT INTO commerce_products (id, code, name, product_type, access_mode, price_minor, currency, status, is_visible)
+		VALUES ($1::uuid, 'SPEC35-PKG', 'باقة مكتبة 35', 'package', 'paid', 10000, 'SAR', 'active', true)
+	`, prodID); err != nil {
+		t.Fatalf("seed commerce product: %v", err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO commerce_packages (id, product_id, package_kind) VALUES ($1::uuid, $2::uuid, 'bundle')`, pkgID, prodID); err != nil {
+		t.Fatalf("seed commerce package: %v", err)
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO commerce_package_items (package_id, scope_type, subject_id, content_type)
+		VALUES ($1::uuid, 'subject', $2::uuid, 'library')
+	`, pkgID, subjA); err != nil {
+		t.Fatalf("seed commerce package item: %v", err)
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO commerce_entitlements (id, subject_type, user_id, product_id, source_type, source_id, idempotency_key, status, starts_at)
+		VALUES ($1::uuid, 'user', $2::uuid, $3::uuid, 'admin_manual', 'spec35-grant', 'spec35-grant-1', 'active', now() - interval '1 minute')
+	`, entID, stud2ID, prodID); err != nil {
+		t.Fatalf("seed commerce entitlement: %v", err)
+	}
+	defer func() {
+		_, _ = db.Exec(context.Background(), `DELETE FROM commerce_entitlements WHERE id=$1::uuid`, entID)
+		_, _ = db.Exec(context.Background(), `DELETE FROM commerce_package_items WHERE package_id=$1::uuid`, pkgID)
+		_, _ = db.Exec(context.Background(), `DELETE FROM commerce_packages WHERE id=$1::uuid`, pkgID)
+		_, _ = db.Exec(context.Background(), `DELETE FROM commerce_products WHERE id=$1::uuid`, prodID)
+	}()
 
 	audit := operationsrepo.NewAuditWriter()
 	mediaRepo := mediapg.New(db, audit)
@@ -205,7 +239,10 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	qRepo := questionpg.New(db, audit)
 	qSvc := questionapp.NewService(qRepo)
 	cRepo := contentpg.New(db, audit)
-	cSvc := contentapp.NewServiceWithAuthorScope(cRepo, cRepo, spec35AccessStub{})
+	tRepo := taxonomypg.New(db, nil)
+	commerceRepo := commercepg.New(db, audit)
+	commerceSvc := commerceapp.NewService(commerceRepo, cRepo, tRepo, nil)
+	cSvc := contentapp.NewServiceWithAuthorScope(cRepo, cRepo, commerceSvc).WithMediaPresigner(mediaSvc)
 
 	router := chi.NewRouter()
 	router.Mount("/api/v1/media", mediahttp.New(mediaSvc, spec35AuthStub{}))
@@ -371,13 +408,17 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 
 	// 4. Reorder [الملف الثالث المقفل, الملف الأول, الملف الثاني] inside Blue collection
 	st, _ = call(http.MethodPut, "/api/v1/library/collections/"+blueID+"/items", "admin-token", map[string]any{
-		"itemIds": []string{pdf3ID, pdf1ID, pdf2ID},
+		"orders": []map[string]any{
+			{"itemId": pdf3ID, "sortOrder": 0},
+			{"itemId": pdf1ID, "sortOrder": 1},
+			{"itemId": pdf2ID, "sortOrder": 2},
+		},
 	})
 	if st != http.StatusOK {
 		t.Fatalf("reorder collection items failed: %d", st)
 	}
 
-	// Unentitled student reads Blue collection -> exact order [pdf3, pdf1, pdf2], pdf3 URL stripped, pdf1 has R2 publicUrl
+	// Unentitled student reads Blue collection -> exact order [pdf3, pdf1, pdf2], pdf3 URL stripped, pdf1 uses protected download endpoint (never publicUrl)
 	st, unentitledRes := call(http.MethodGet, "/api/v1/learning-spaces/"+pathA+"/subjects/"+subjA+"/resources/library?collectionId="+blueID, "student-unentitled", nil)
 	if st != http.StatusOK {
 		t.Fatalf("unentitled learner fetch: %d", st)
@@ -389,14 +430,64 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	if items[0].(map[string]any)["id"] != pdf3ID || items[0].(map[string]any)["externalUrl"] != "" || items[0].(map[string]any)["isLocked"] != true {
 		t.Fatalf("locked item 0 leaked or wrong order: %v", items[0])
 	}
-	if items[1].(map[string]any)["id"] != pdf1ID || !strings.Contains(items[1].(map[string]any)["externalUrl"].(string), "/test-bucket/") {
-		t.Fatalf("uploaded asset item 1 missing publicUrl or wrong order: %v", items[1])
+	expectedDownloadPath := "/api/v1/learning-spaces/library/" + pdf1ID + "/download"
+	if items[1].(map[string]any)["id"] != pdf1ID || items[1].(map[string]any)["externalUrl"] != expectedDownloadPath {
+		t.Fatalf("uploaded asset item 1 should return %s, got: %v", expectedDownloadPath, items[1])
 	}
 	if items[2].(map[string]any)["id"] != pdf2ID {
 		t.Fatalf("expected item 2 to be pdf2ID, got %v", items[2])
 	}
 
-	// Entitled student reads Blue collection -> locked item 3 unlocks and exposes URL
+	// Protected PDF storage & download endpoint checks
+	noRedirectClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Anonymous cannot download locked item -> 401
+	anonReq, _ := http.NewRequest(http.MethodGet, apiSrv.URL+"/api/v1/learning-spaces/library/"+pdf3ID+"/download", nil)
+	if res, err := noRedirectClient.Do(anonReq); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for anonymous download, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
+	}
+	// Unentitled student cannot download locked item -> 403
+	unentReq, _ := http.NewRequest(http.MethodGet, apiSrv.URL+"/api/v1/learning-spaces/library/"+pdf3ID+"/download", nil)
+	unentReq.Header.Set("Authorization", "Bearer student-unentitled")
+	if res, err := noRedirectClient.Do(unentReq); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for unentitled locked download, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
+	}
+	// Direct unsigned R2 GET -> 403
+	var objKey string
+	if err := db.QueryRow(ctx, `SELECT a.object_key FROM library_item_assets lia JOIN assets a ON a.id=lia.asset_id WHERE lia.library_item_id=$1::uuid`, pdf1ID).Scan(&objKey); err != nil {
+		t.Fatalf("lookup object_key: %v", err)
+	}
+	if res, err := http.Get(r2Srv.URL + "/test-bucket/" + objKey); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for direct unsigned R2 GET, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
+	}
+	// Authenticated learner downloads uploaded PDF -> 302 to presigned URL -> 200 PDF bytes
+	dlReq, _ := http.NewRequest(http.MethodGet, apiSrv.URL+expectedDownloadPath, nil)
+	dlReq.Header.Set("Authorization", "Bearer student-unentitled")
+	res, err := noRedirectClient.Do(dlReq)
+	if err != nil || res.StatusCode != http.StatusFound {
+		t.Fatalf("expected 302 from download endpoint, got err=%v status=%v", err, res)
+	}
+	presignedLoc := res.Header.Get("Location")
+	_ = res.Body.Close()
+	if !strings.Contains(presignedLoc, "X-Amz-Signature=") {
+		t.Fatalf("expected presigned redirect location, got %q", presignedLoc)
+	}
+	signedRes, err := http.Get(presignedLoc)
+	if err != nil || signedRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 from presigned R2 URL, got err=%v status=%v", err, signedRes)
+	}
+	signedBytes, _ := io.ReadAll(signedRes.Body)
+	_ = signedRes.Body.Close()
+	if !bytes.HasPrefix(signedBytes, []byte("%PDF-1.4")) {
+		t.Fatalf("expected PDF bytes from presigned URL, got %q", string(signedBytes))
+	}
+
+	// Entitled student reads Blue collection -> locked item 3 unlocks and exposes download/external URL
 	st, entitledRes := call(http.MethodGet, "/api/v1/learning-spaces/"+pathA+"/subjects/"+subjA+"/resources/library?collectionId="+blueID, "student-entitled", nil)
 	if st != http.StatusOK {
 		t.Fatalf("entitled learner fetch: %d", st)
@@ -404,6 +495,56 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	entitledItems := entitledRes["items"].([]any)
 	if entitledItems[0].(map[string]any)["isLocked"] != false || entitledItems[0].(map[string]any)["externalUrl"] != "https://secret.example.com/locked3.pdf" {
 		t.Fatalf("entitled student should unlock item 0: %v", entitledItems[0])
+	}
+
+	// 4b. Non-destructive >50 items reorder + explicit member add/remove
+	var extraIDs []string
+	for i := 4; i <= 60; i++ {
+		st, extraRes := call(http.MethodPost, "/api/v1/library", "admin-token", map[string]any{
+			"pathId": pathA, "subjectId": subjA, "title": "ملف إضافي " + itoa(i), "description": "", "type": "pdf",
+			"externalUrl": "https://example.com/extra-" + itoa(i) + ".pdf", "isVisible": true, "isLocked": false,
+			"skillIds": []string{skillA}, "collectionIds": []string{blueID}, "primaryAssetId": "",
+		})
+		if st != http.StatusCreated {
+			t.Fatalf("seed extra item %d: %d", i, st)
+		}
+		extraIDs = append(extraIDs, extraRes["item"].(map[string]any)["id"].(string))
+	}
+	// Reorder ONLY page 1 (50 items) via PUT -> total 60 memberships must stay intact!
+	page1Orders := make([]map[string]any, 0, 50)
+	page1Orders = append(page1Orders,
+		map[string]any{"itemId": pdf1ID, "sortOrder": 0},
+		map[string]any{"itemId": pdf3ID, "sortOrder": 1},
+		map[string]any{"itemId": pdf2ID, "sortOrder": 2},
+	)
+	for i := 0; i < 47; i++ {
+		page1Orders = append(page1Orders, map[string]any{"itemId": extraIDs[i], "sortOrder": 3 + i})
+	}
+	st, _ = call(http.MethodPut, "/api/v1/library/collections/"+blueID+"/items", "admin-token", map[string]any{
+		"orders": page1Orders,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("page 1 reorder failed: %d", st)
+	}
+	var memberCount int
+	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM library_collection_members WHERE collection_id=$1::uuid`, blueID).Scan(&memberCount); err != nil {
+		t.Fatalf("count members: %v", err)
+	}
+	if memberCount != 60 {
+		t.Fatalf("expected all 60 memberships preserved after page 1 reorder, got %d", memberCount)
+	}
+	// Explicit bulk remove & re-add
+	st, remRes := call(http.MethodPost, "/api/v1/library/collections/"+blueID+"/members", "admin-token", map[string]any{
+		"action": "remove", "itemIds": []string{extraIDs[len(extraIDs)-1]},
+	})
+	if st != http.StatusOK || int(remRes["updated"].(float64)) != 1 {
+		t.Fatalf("explicit member remove failed: %d %v", st, remRes)
+	}
+	st, addRes := call(http.MethodPost, "/api/v1/library/collections/"+blueID+"/members", "admin-token", map[string]any{
+		"action": "add", "itemIds": []string{extraIDs[len(extraIDs)-1]},
+	})
+	if st != http.StatusOK || int(addRes["updated"].(float64)) != 1 {
+		t.Fatalf("explicit member add failed: %d %v", st, addRes)
 	}
 
 	// 5. Toggle ONLY showLibrary=false on Blue collection -> library catalog hides it, training catalog keeps it!

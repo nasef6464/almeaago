@@ -143,13 +143,20 @@ func (r *Repository) GetLibraryItem(ctx context.Context, itemID string) (content
 
 func (r *Repository) ListLibraryItems(ctx context.Context, query content.ListQuery) (content.LibraryPage, error) {
 	where, args := buildListWhere(query, "li")
+	joinClause := ""
+	orderBy := "ORDER BY li.updated_at DESC,li.id DESC"
+	if query.CollectionID != "" {
+		args = append(args, query.CollectionID)
+		joinClause = fmt.Sprintf("JOIN library_collection_members lcm_sort ON lcm_sort.library_item_id=li.id AND lcm_sort.collection_id=$%d::uuid", len(args))
+		orderBy = "ORDER BY lcm_sort.sort_order ASC, li.updated_at DESC, li.id DESC"
+	}
 	args = append(args, query.Limit+1, (query.Page-1)*query.Limit)
 	rows, err := r.db.Query(ctx, `
 		SELECT li.id::text,li.path_id::text,li.subject_id::text,li.title,li.item_type,
 			li.owner_type,COALESCE(li.owner_user_id::text,''),COALESCE(li.owner_school_id::text,''),
 			COALESCE(li.assigned_teacher_id::text,''),li.workflow_status,li.is_visible,li.is_locked,li.revision,li.updated_at
-		FROM library_items li WHERE `+where+`
-		ORDER BY li.updated_at DESC,li.id DESC
+		FROM library_items li `+joinClause+` WHERE `+where+`
+		`+orderBy+`
 		LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	if err != nil {
 		return content.LibraryPage{}, err
@@ -175,29 +182,59 @@ func (r *Repository) ListLibraryItems(ctx context.Context, query content.ListQue
 	return content.LibraryPage{Items: items, Page: query.Page, Limit: query.Limit, HasMore: hasMore}, nil
 }
 
+func uniqueNonEmptyStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
+}
+
 func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, pathID, subjectID string, collectionIDs []string) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM library_collection_members WHERE library_item_id=$1::uuid`, libraryItemID); err != nil {
+	uniqueIDs := uniqueNonEmptyStrings(collectionIDs)
+	if len(uniqueIDs) == 0 {
+		_, err := tx.Exec(ctx, `DELETE FROM library_collection_members WHERE library_item_id=$1::uuid`, libraryItemID)
 		return err
 	}
-	if len(collectionIDs) == 0 {
-		return nil
-	}
-	res, err := tx.Exec(ctx, `
-		INSERT INTO library_collection_members (collection_id, library_item_id, path_id, subject_id, sort_order)
-		SELECT c.id, $1::uuid, c.path_id, c.subject_id, (u.ord - 1)::integer
-		FROM unnest($4::text[]) WITH ORDINALITY AS u(cid, ord)
+	var matched int
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(DISTINCT c.id)
+		FROM unnest($1::text[]) AS u(cid)
 		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid
-	`, libraryItemID, pathID, subjectID, collectionIDs)
-	if err != nil {
+	`, uniqueIDs, pathID, subjectID).Scan(&matched); err != nil {
 		return mapError(err)
 	}
-	if res.RowsAffected() != int64(len(collectionIDs)) {
+	if matched != len(uniqueIDs) {
 		return content.ErrConflict
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM library_collection_members
+		WHERE library_item_id=$1::uuid AND NOT (collection_id::text = ANY($2::text[]))
+	`, libraryItemID, uniqueIDs); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO library_collection_members (collection_id, library_item_id, path_id, subject_id, sort_order)
+		SELECT c.id, $1::uuid, c.path_id, c.subject_id,
+		       COALESCE((SELECT MAX(m.sort_order) + 1 FROM library_collection_members m WHERE m.collection_id = c.id), 0)
+		FROM unnest($4::text[]) AS u(cid)
+		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid
+		ON CONFLICT (collection_id, library_item_id) DO NOTHING
+	`, libraryItemID, pathID, subjectID, uniqueIDs); err != nil {
+		return mapError(err)
 	}
 	return nil
 }
 
-func (r *Repository) SetLibraryCollectionItems(ctx context.Context, actorUserID, collectionID string, itemIDs []string) error {
+func (r *Repository) ReorderLibraryCollectionItems(ctx context.Context, actorUserID, collectionID string, orders []content.CollectionItemOrder) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -207,31 +244,109 @@ func (r *Repository) SetLibraryCollectionItems(ctx context.Context, actorUserID,
 	if err := tx.QueryRow(ctx, `SELECT path_id::text,subject_id::text FROM question_collections WHERE id=$1::uuid FOR SHARE`, collectionID).Scan(&pathID, &subjectID); err != nil {
 		return mapError(err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM library_collection_members WHERE collection_id=$1::uuid`, collectionID); err != nil {
-		return err
-	}
-	if len(itemIDs) > 0 {
+	if len(orders) > 0 {
+		itemIDs := make([]string, 0, len(orders))
+		sortOrders := make([]int32, 0, len(orders))
+		seen := make(map[string]struct{}, len(orders))
+		for _, entry := range orders {
+			if entry.ItemID == "" || entry.SortOrder < 0 {
+				return content.ErrConflict
+			}
+			if _, dup := seen[entry.ItemID]; dup {
+				return content.ErrConflict
+			}
+			seen[entry.ItemID] = struct{}{}
+			itemIDs = append(itemIDs, entry.ItemID)
+			sortOrders = append(sortOrders, int32(entry.SortOrder))
+		}
 		res, err := tx.Exec(ctx, `
-			INSERT INTO library_collection_members (collection_id, library_item_id, path_id, subject_id, sort_order)
-			SELECT $1::uuid, li.id, li.path_id, li.subject_id, (u.ord - 1)::integer
-			FROM unnest($4::text[]) WITH ORDINALITY AS u(iid, ord)
-			JOIN library_items li ON li.id::text = u.iid AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
-		`, collectionID, pathID, subjectID, itemIDs)
+			UPDATE library_collection_members lcm
+			SET sort_order = u.sort_order
+			FROM unnest($2::text[], $3::int4[]) AS u(item_id, sort_order)
+			WHERE lcm.collection_id = $1::uuid AND lcm.library_item_id::text = u.item_id
+		`, collectionID, itemIDs, sortOrders)
 		if err != nil {
 			return mapError(err)
 		}
-		if res.RowsAffected() != int64(len(itemIDs)) {
+		if res.RowsAffected() != int64(len(orders)) {
 			return content.ErrConflict
 		}
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorUserID,
-		Action:       "content.library.collection.items",
+		Action:       "content.library.collection.reorder",
 		ResourceType: "question_collection",
 		ResourceID:   collectionID,
-		Metadata:     map[string]any{"count": len(itemIDs)},
+		Metadata:     map[string]any{"count": len(orders)},
 	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *Repository) ChangeLibraryCollectionMembers(ctx context.Context, actorUserID, collectionID string, itemIDs []string, add bool) (int, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var pathID, subjectID string
+	if err := tx.QueryRow(ctx, `SELECT path_id::text,subject_id::text FROM question_collections WHERE id=$1::uuid FOR SHARE`, collectionID).Scan(&pathID, &subjectID); err != nil {
+		return 0, mapError(err)
+	}
+	uniqueIDs := uniqueNonEmptyStrings(itemIDs)
+	var updated int64
+	if len(uniqueIDs) > 0 {
+		if add {
+			var matched int
+			if err := tx.QueryRow(ctx, `
+				SELECT COUNT(DISTINCT li.id)
+				FROM unnest($1::text[]) AS u(iid)
+				JOIN library_items li ON li.id::text = u.iid AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
+			`, uniqueIDs, pathID, subjectID).Scan(&matched); err != nil {
+				return 0, mapError(err)
+			}
+			if matched != len(uniqueIDs) {
+				return 0, content.ErrConflict
+			}
+			res, err := tx.Exec(ctx, `
+				INSERT INTO library_collection_members (collection_id, library_item_id, path_id, subject_id, sort_order)
+				SELECT $1::uuid, li.id, $2::uuid, $3::uuid,
+				       COALESCE((SELECT MAX(m.sort_order) + 1 FROM library_collection_members m WHERE m.collection_id = $1::uuid), 0) + (u.ord - 1)::integer
+				FROM unnest($4::text[]) WITH ORDINALITY AS u(iid, ord)
+				JOIN library_items li ON li.id::text = u.iid AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
+				ON CONFLICT (collection_id, library_item_id) DO NOTHING
+			`, collectionID, pathID, subjectID, uniqueIDs)
+			if err != nil {
+				return 0, mapError(err)
+			}
+			updated = res.RowsAffected()
+		} else {
+			res, err := tx.Exec(ctx, `
+				DELETE FROM library_collection_members
+				WHERE collection_id=$1::uuid AND library_item_id::text = ANY($2::text[])
+			`, collectionID, uniqueIDs)
+			if err != nil {
+				return 0, mapError(err)
+			}
+			updated = res.RowsAffected()
+		}
+	}
+	action := "content.library.collection.members_remove"
+	if add {
+		action = "content.library.collection.members_add"
+	}
+	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
+		ActorUserID:  actorUserID,
+		Action:       action,
+		ResourceType: "question_collection",
+		ResourceID:   collectionID,
+		Metadata:     map[string]any{"count": updated},
+	}); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return int(updated), nil
 }

@@ -36,6 +36,7 @@ func NewLearningSpaces(service *contentapp.Service, auth Authenticator) http.Han
 	r.Get("/foundation/{topicId}/lessons/{lessonId}", h.getLearnerFoundationLesson)
 	r.Get("/{pathId}/subjects/{subjectId}/foundation", h.getLearnerFoundationPage)
 	r.Get("/{pathId}/subjects/{subjectId}/resources/{kind}", h.getLearnerResourcePage)
+	r.Get("/library/{id}/download", h.downloadLearnerLibraryItem)
 	r.Get("/{pathId}/subjects/{subjectId}", h.getLearningSpace)
 	return r
 }
@@ -337,4 +338,17 @@ func presentLearnerLessonDetail(row content.LearnerLessonDetail) map[string]any 
 	result["videoUrl"] = row.VideoURL
 	result["videoSource"] = row.VideoSource
 	return result
+}
+
+func (h *Handler) downloadLearnerLibraryItem(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	url, err := h.service.LearnerLibraryDownloadURL(r.Context(), auth.User, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	http.Redirect(w, r, url, http.StatusFound)
 }

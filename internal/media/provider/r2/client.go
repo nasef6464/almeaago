@@ -126,6 +126,48 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 	}, nil
 }
 
+// PresignGet issues a short-lived AWS SigV4 presigned GET URL for private object delivery.
+func (c *Client) PresignGet(objectKey string, expires time.Duration) (string, error) {
+	if !c.Available() {
+		return "", media.ErrUnavailable
+	}
+	if expires < time.Minute || expires > time.Hour {
+		return "", fmt.Errorf("invalid presign expiry")
+	}
+
+	now := c.clock().UTC()
+	amzDate := now.Format("20060102T150405Z")
+	dateStamp := now.Format("20060102")
+	scope := credentialScope(dateStamp)
+	signedHeaders := "host"
+	canonicalHeaders := "host:" + c.host() + "\n"
+
+	query := url.Values{}
+	query.Set("X-Amz-Algorithm", algorithm)
+	query.Set("X-Amz-Credential", c.accessKeyID+"/"+scope)
+	query.Set("X-Amz-Date", amzDate)
+	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
+	query.Set("X-Amz-SignedHeaders", signedHeaders)
+
+	uri := c.canonicalURI(objectKey)
+	canonicalRequest := strings.Join([]string{
+		http.MethodGet,
+		uri,
+		query.Encode(),
+		canonicalHeaders,
+		signedHeaders,
+		unsignedPayload,
+	}, "\n")
+	stringToSign := strings.Join([]string{
+		algorithm,
+		amzDate,
+		scope,
+		sha256Hex(canonicalRequest),
+	}, "\n")
+	query.Set("X-Amz-Signature", c.signature(dateStamp, stringToSign))
+	return c.endpoint() + uri + "?" + query.Encode(), nil
+}
+
 func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, error) {
 	if !c.Available() {
 		return media.ObjectInfo{}, media.ErrUnavailable

@@ -217,8 +217,12 @@ export const contentClient = {
     );
   },
 
-  setLibraryCollectionItems(collectionId: string, itemIds: string[], csrfToken: string) {
-    return request<{ itemIds: string[] }>(
+  setLibraryCollectionItems(
+    collectionId: string,
+    orders: Array<{ itemId: string; sortOrder: number }>,
+    csrfToken: string,
+  ) {
+    return request<{ orders: Array<{ itemId: string; sortOrder: number }> }>(
       `/api/v1/library/collections/${encodeURIComponent(collectionId)}/items`,
       {
         method: 'PUT',
@@ -226,7 +230,26 @@ export const contentClient = {
           'Content-Type': 'application/json',
           'X-CSRF-Token': csrfToken,
         },
-        body: JSON.stringify({ itemIds }),
+        body: JSON.stringify({ orders }),
+      },
+    );
+  },
+
+  changeLibraryCollectionMembers(
+    collectionId: string,
+    action: 'add' | 'remove',
+    itemIds: string[],
+    csrfToken: string,
+  ) {
+    return request<{ updated: number }>(
+      `/api/v1/library/collections/${encodeURIComponent(collectionId)}/members`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({ action, itemIds }),
       },
     );
   },
