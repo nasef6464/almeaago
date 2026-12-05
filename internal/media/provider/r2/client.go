@@ -103,7 +103,10 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
 	query.Set("X-Amz-SignedHeaders", signedHeaders)
 
-	uri := c.canonicalURI(objectKey)
+	uri, err := c.canonicalURI(objectKey)
+	if err != nil {
+		return media.UploadTarget{}, err
+	}
 	canonicalRequest := strings.Join([]string{
 		http.MethodPut,
 		uri,
@@ -154,7 +157,10 @@ func (c *Client) PresignGet(objectKey string, expires time.Duration) (string, er
 	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
 	query.Set("X-Amz-SignedHeaders", signedHeaders)
 
-	uri := c.canonicalURI(objectKey)
+	uri, err := c.canonicalURI(objectKey)
+	if err != nil {
+		return "", err
+	}
 	canonicalRequest := strings.Join([]string{
 		http.MethodGet,
 		uri,
@@ -187,7 +193,10 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 		"x-amz-content-sha256:" + emptyPayloadSHA,
 		"x-amz-date:" + amzDate,
 	}, "\n")
-	uri := c.canonicalURI(objectKey)
+	uri, err := c.canonicalURI(objectKey)
+	if err != nil {
+		return media.ObjectInfo{}, err
+	}
 	canonicalRequest := strings.Join([]string{
 		http.MethodHead,
 		uri,
@@ -239,7 +248,8 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 }
 
 func isPrivateDocumentKey(objectKey string) bool {
-	return strings.HasPrefix(strings.TrimLeft(objectKey, "/"), "library/documents/")
+	trimmed := strings.TrimLeft(objectKey, "/")
+	return strings.HasPrefix(trimmed, "library/documents/") || strings.HasPrefix(trimmed, "question-sources/")
 }
 
 func cacheControlForKey(objectKey string) string {
@@ -249,11 +259,14 @@ func cacheControlForKey(objectKey string) string {
 	return cacheControl
 }
 
-func (c *Client) bucketForKey(objectKey string) string {
-	if isPrivateDocumentKey(objectKey) && c.privateBucket != "" {
-		return c.privateBucket
+func (c *Client) bucketForKey(objectKey string) (string, error) {
+	if isPrivateDocumentKey(objectKey) {
+		if c.privateBucket == "" || strings.EqualFold(c.privateBucket, c.bucket) {
+			return "", media.ErrUnavailable
+		}
+		return c.privateBucket, nil
 	}
-	return c.bucket
+	return c.bucket, nil
 }
 
 func (c *Client) PublicURL(objectKey string) string {
@@ -279,8 +292,12 @@ func (c *Client) host() string {
 	return c.accountID + ".r2.cloudflarestorage.com"
 }
 
-func (c *Client) canonicalURI(objectKey string) string {
-	return "/" + url.PathEscape(c.bucketForKey(objectKey)) + "/" + escapeKey(objectKey)
+func (c *Client) canonicalURI(objectKey string) (string, error) {
+	bucket, err := c.bucketForKey(objectKey)
+	if err != nil {
+		return "", err
+	}
+	return "/" + url.PathEscape(bucket) + "/" + escapeKey(objectKey), nil
 }
 
 func escapeKey(objectKey string) string {

@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -132,6 +131,9 @@ func (s *localObjectStoreStub) Head(_ context.Context, objectKey string) (mediad
 }
 
 func (s *localObjectStoreStub) PublicURL(objectKey string) string {
+	if len(objectKey) >= 17 && objectKey[:17] == "question-sources/" || len(objectKey) >= 18 && objectKey[:18] == "library/documents/" {
+		return ""
+	}
 	return s.server.URL + "/" + objectKey
 }
 
@@ -222,6 +224,52 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	router.Mount("/api/v1/media", mediahttp.New(mSvc, roleAuthStub{}))
 	router.Mount("/api/v1/questions", questionhttp.New(qSvc, roleAuthStub{}, questionhttp.Options{Import: impSvc}))
 
+	// 0. Archive original source page via question_source_page (private asset, publicUrl="")
+	srcPageBytes := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00x\x00\x00\x00P\x08\x02\x00\x00\x00spec35-t5-src")
+	srcSum := sha256.Sum256(srcPageBytes)
+	srcHash := hex.EncodeToString(srcSum[:])
+	srcPresignPayload, _ := json.Marshal(map[string]any{
+		"kind":         "question_source_page",
+		"questionCode": "SRC-PAGE-BANK01-P004",
+		"sha256":       srcHash,
+		"mimeType":     "image/png",
+		"sizeBytes":    len(srcPageBytes),
+	})
+	srcPresignReq := httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/presign", bytes.NewReader(srcPresignPayload))
+	srcPresignReq.Header.Set("Content-Type", "application/json")
+	srcPresignRec := httptest.NewRecorder()
+	router.ServeHTTP(srcPresignRec, srcPresignReq)
+	if srcPresignRec.Code != http.StatusCreated && srcPresignRec.Code != http.StatusOK {
+		t.Fatalf("source presign failed: %d %s", srcPresignRec.Code, srcPresignRec.Body.String())
+	}
+	var srcPresignOut struct {
+		Asset struct {
+			ID        string `json:"id"`
+			PublicURL string `json:"publicUrl"`
+		} `json:"asset"`
+		Upload struct {
+			URL string `json:"url"`
+		} `json:"upload"`
+	}
+	if err := json.Unmarshal(srcPresignRec.Body.Bytes(), &srcPresignOut); err != nil {
+		t.Fatal(err)
+	}
+	if srcPresignOut.Asset.PublicURL != "" {
+		t.Fatalf("expected empty publicUrl for private question_source_page, got %q", srcPresignOut.Asset.PublicURL)
+	}
+	srcPutReq, _ := http.NewRequest(http.MethodPut, srcPresignOut.Upload.URL, bytes.NewReader(srcPageBytes))
+	srcPutReq.Header.Set("Content-Type", "image/png")
+	srcPutResp, err := http.DefaultClient.Do(srcPutReq)
+	if err != nil || srcPutResp.StatusCode != http.StatusOK {
+		t.Fatalf("source PUT failed: err=%v resp=%v", err, srcPutResp)
+	}
+	srcPutResp.Body.Close()
+	srcCompRec := httptest.NewRecorder()
+	router.ServeHTTP(srcCompRec, httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/"+srcPresignOut.Asset.ID+"/complete", nil))
+	if srcCompRec.Code != http.StatusOK {
+		t.Fatalf("source complete failed: %d %s", srcCompRec.Code, srcCompRec.Body.String())
+	}
+
 	webpBytes := []byte("RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00")
 	sum := sha256.Sum256(webpBytes)
 	imgHash := hex.EncodeToString(sum[:])
@@ -309,8 +357,8 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 						"pdfPageIndex":          2,
 						"printedPageNumber":     4,
 						"printedQuestionNumber": 7,
-						"sourcePageSha256":      strings.Repeat("9", 64),
-						"sourcePageAssetId":     presignOut.Asset.ID,
+						"sourcePageSha256":      srcHash,
+						"sourcePageAssetId":     srcPresignOut.Asset.ID,
 						"sourcePageWidth":       120,
 						"sourcePageHeight":      80,
 						"cropWidth":             60,
@@ -385,8 +433,12 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	if err := json.Unmarshal(persistedSourceMeta, &parsedMeta); err != nil {
 		t.Fatal(err)
 	}
-	if parsedMeta["sourcePageSha256"] != strings.Repeat("9", 64) || parsedMeta["sourcePageSha256"] == imgHash || parsedMeta["sourcePageAssetId"] != presignOut.Asset.ID || parsedMeta["cropEncoding"] != "webp_lossless" || parsedMeta["cropRect"] == nil {
-		t.Fatalf("expected persisted crop provenance metadata in Postgres, got %s", string(persistedSourceMeta))
+	if parsedMeta["sourcePageSha256"] != srcHash || parsedMeta["sourcePageSha256"] == imgHash || parsedMeta["sourcePageAssetId"] != srcPresignOut.Asset.ID || srcPresignOut.Asset.ID == presignOut.Asset.ID || parsedMeta["cropEncoding"] != "webp_lossless" || parsedMeta["cropRect"] == nil {
+		t.Fatalf("expected persisted crop provenance metadata with distinct source/crop assets in Postgres, got %s", string(persistedSourceMeta))
+	}
+	var distinctActive int
+	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM assets WHERE id IN ($1::uuid, $2::uuid) AND status = 'active'`, srcPresignOut.Asset.ID, presignOut.Asset.ID).Scan(&distinctActive); err != nil || distinctActive != 2 {
+		t.Fatalf("expected 2 distinct active assets (source + crop) in Postgres, got count=%d err=%v", distinctActive, err)
 	}
 
 	// Duplicate sourceItemId on a new batch must report CONFLICT
