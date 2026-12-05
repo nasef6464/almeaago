@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { questionBankClient, type ImportBatchDetails, type ImportResult } from '../api/questionbank-client';
+import { QuestionPageCropper } from './QuestionPageCropper';
 
 const statusLabels: Record<ImportResult['status'], string> = {
   PASS: 'الدفعة جاهزة للاستيراد.',
@@ -171,8 +172,8 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     setError('');
   }
 
-  async function handleBatchImageUpload(files: FileList | null) {
-    if (!files || files.length === 0 || pending) return;
+  async function uploadFilesToBatch(files: File[], questionNumStart: number): Promise<void> {
+    if (files.length === 0 || pending) return;
     clearReport();
     setUploadStatus('');
     let existing: unknown[];
@@ -181,38 +182,45 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       if (!Array.isArray(parsed)) throw new Error();
       existing = parsed;
     } catch {
-      setError('حقل JSON الحالي غير صالح. صحّح القائمة الحالية قبل إضافة صور جديدة.');
-      return;
+      const msg = 'حقل JSON الحالي غير صالح. صحّح القائمة الحالية قبل إضافة صور جديدة.';
+      setError(msg);
+      throw new Error(msg);
     }
     if (existing.length + files.length > 100) {
-      setError('إجمالي عناصر الدفعة بعد الرفع يتجاوز الحد الأقصى (100 سؤال).');
-      return;
+      const msg = 'إجمالي عناصر الدفعة بعد الرفع يتجاوز الحد الأقصى (100 سؤال).';
+      setError(msg);
+      throw new Error(msg);
     }
     if (files.length > 25) {
-      setError('الحد الأقصى للرفع في المرة الواحدة هو 25 صورة.');
-      return;
+      const msg = 'الحد الأقصى للرفع في المرة الواحدة هو 25 صورة.';
+      setError(msg);
+      throw new Error(msg);
     }
     const frozenDocCode = docCode.trim().toUpperCase();
     if (!/^[A-Z0-9_]{2,24}$/.test(frozenDocCode)) {
-      setError('أدخل رمز مستند صالحًا (2 إلى 24 حرفًا أو رقمًا بالإنجليزية).');
-      return;
+      const msg = 'أدخل رمز مستند صالحًا (2 إلى 24 حرفًا أو رقمًا بالإنجليزية).';
+      setError(msg);
+      throw new Error(msg);
     }
-    if (pdfPage < 1 || printedPage < 1 || startQuestionNum < 0) {
-      setError('أرقام الصفحة والسؤال يجب أن تكون صحيحة وموجبة.');
-      return;
+    if (pdfPage < 1 || printedPage < 1 || questionNumStart < 0) {
+      const msg = 'أرقام الصفحة والسؤال يجب أن تكون صحيحة وموجبة.';
+      setError(msg);
+      throw new Error(msg);
     }
     if (defaultCorrectIndex === '') {
-      setError('حدّد الإجابة الصحيحة الافتراضية أو عدّل كل سؤال قبل الاستيراد.');
-      return;
+      const msg = 'حدّد الإجابة الصحيحة الافتراضية أو عدّل كل سؤال قبل الاستيراد.';
+      setError(msg);
+      throw new Error(msg);
     }
     const frozenSkillId = skillId.trim();
     if (!frozenSkillId) {
-      setError('اختر مهارة رئيسية صالحة قبل رفع دفعة الأسئلة.');
-      return;
+      const msg = 'اختر مهارة رئيسية صالحة قبل رفع دفعة الأسئلة.';
+      setError(msg);
+      throw new Error(msg);
     }
     const frozenPdfPage = pdfPage;
     const frozenPrintedPage = printedPage;
-    const frozenStartNum = startQuestionNum;
+    const frozenStartNum = questionNumStart;
     const frozenPathId = defaultPathId;
     const frozenSubjectId = defaultSubjectId;
     const frozenDifficulty = defaultDifficulty;
@@ -273,9 +281,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     } catch (failure) {
       const baseMsg = failure instanceof Error ? failure.message : 'تعذر رفع صور الدفعة إلى R2.';
       setError(uploadedCount > 0 ? `${baseMsg} (تم حفظ ${uploadedCount} صورة مرفوعة في القائمة دون فقدها).` : baseMsg);
+      throw failure instanceof Error ? failure : new Error(baseMsg);
     } finally {
       setPending(null);
     }
+  }
+
+  async function handleBatchImageUpload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    await uploadFilesToBatch(Array.from(files), startQuestionNum).catch(() => undefined);
   }
 
   async function submit(dryRun: boolean) {
@@ -356,6 +370,11 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         </div>
         {uploadStatus && <p role="status" className="text-xs font-bold text-indigo-900">{uploadStatus}</p>}
       </div>
+      <QuestionPageCropper
+        disabled={pending !== null}
+        initialQuestionNumber={startQuestionNum}
+        onCropReady={(croppedFile, qNum) => uploadFilesToBatch([croppedFile], qNum)}
+      />
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <label className="min-w-0 space-y-1 text-sm font-bold">
           <span>معرف دفعة الاستيراد</span>

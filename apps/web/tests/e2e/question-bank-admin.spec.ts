@@ -621,3 +621,65 @@ test('admin customizes per-item answer and difficulty and inspects or rolls back
   await page.getByRole('button',{name:'التراجع عن الدفعة'}).click();
   await expect(page.getByTestId('question-import-batch-status')).toContainText('rolled_back');
 });
+
+test('admin crops a question from a page image into WebP, verifies RTL layout, and rejects invalid crop', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+  let presignCalls=0;
+  let lastCode='';
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    presignCalls++;
+    const body=r.request().postDataJSON() as {mimeType?:string;questionCode?:string};
+    expect(body.mimeType).toBe('image/webp');
+    lastCode=body.questionCode||'';
+    return json(r,{asset:{id:'asset-crop-1',publicUrl:'https://cdn.example.test/crop1.webp',mimeType:'image/webp',sizeBytes:24,sha256:'c'.repeat(64),version:1,status:'active'},uploadRequired:false});
+  });
+
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.getByLabel('رمز المستند').fill('BANK01');
+  await factory.getByLabel('صفحة PDF').fill('2');
+  await factory.getByLabel('الصفحة المطبوعة').fill('4');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('2');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
+
+  const cropper=page.getByTestId('question-page-cropper');
+  const validPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  await cropper.locator('input[type="file"]').setInputFiles({
+    name:'page-004.png',
+    mimeType:'image/png',
+    buffer:validPng,
+  });
+
+  await cropper.getByLabel('رقم السؤال المقصوص').fill('12');
+  // Negative check: zero width fails validation before presign
+  await cropper.getByLabel('عرض القص').fill('0');
+  await cropper.getByRole('button',{name:/قص وإضافة إلى الدفعة/}).click();
+  await expect(cropper.getByRole('alert')).toContainText('منطقة قص صالحة');
+  expect(presignCalls).toBe(0);
+
+  // Valid 1x1 crop -> WebP -> R2 presign -> canonical manifest + auto-increment to 13
+  await cropper.getByLabel('إحداثي X للقص').fill('0');
+  await cropper.getByLabel('إحداثي Y للقص').fill('0');
+  await cropper.getByLabel('عرض القص').fill('1');
+  await cropper.getByLabel('ارتفاع القص').fill('1');
+  await cropper.getByRole('button',{name:/قص وإضافة إلى الدفعة/}).click();
+
+  await expect.poll(()=>presignCalls).toBe(1);
+  expect(lastCode).toBe('QDR-QNT-BANK01-P004-Q12');
+  await expect(cropper.getByLabel('رقم السؤال المقصوص')).toHaveValue('13');
+
+  const manifest=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(manifest).toHaveLength(1);
+  expect(manifest[0].version.sourceMeta.sourceItemId).toBe('BANK01-PDF002-P004-N12');
+  expect(manifest[0].version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'}]);
+
+  // RTL overflow check across 390 / 820 / 1440
+  for (const vp of [{width:390,height:844},{width:820,height:1180},{width:1440,height:900}]) {
+    await page.setViewportSize(vp);
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2);
+    expect(overflow).toBe(false);
+  }
+});
