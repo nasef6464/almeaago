@@ -1,5 +1,18 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 5 ديسمبر (تحديث تنفيذي 2) — دمج PR #368 (إغلاق ملاحظات PR #367 + تشغيل اختبارات PostgreSQL في Database CI)
+
+- **المدمج على `main` (`4d33c905`):**
+  - **[PR #368](https://github.com/nasef6464/almeaago/pull/368)** (`4d33c905`):
+    - **حفظ بصمة الأصل وإحداثيات القص والتحقق من WebP (`QuestionPageCropper.tsx`):** حساب `sourcePageSha256` وأبعاد الأصل (`sourcePageWidth`, `sourcePageHeight`) وإحداثيات `cropRect` وفحص ترويسة `RIFF....WEBP` الفعلية (`VP8L` -> `webp_lossless` أو `webp_q100_verified`) وإرسالها في `sourceMeta` دون ادعاء lossless بلا إثبات.
+    - **الموثوقية والتزامن والمدخلات (`QuestionPageCropper.tsx` + `QuestionImportPanel.tsx`):** التحقق من الأعداد الصحيحة (`Number.isSafeInteger`)، معالجة خطأ فك تشفير الصورة، إضافة `setPointerCapture` / `onPointerCancel` وإبقاء حاوية الجوال قابلة للتمرير، ومنع الرفع المتزامن عبر `uploadLockRef` + إلقاء خطأ عند الانشغال حتى لا يزداد رقم السؤال دون رفع فعلي.
+    - **تفعيل اختبارات PostgreSQL في `Database CI` (`.github/workflows/database.yml`):** إدراج مسار `internal/questionbank/transport/http/**` وخطوات `go test` الصريحة لاختبارات `TestImportServiceWebPBatchPostgresRoundTrip` و`TestImportHTTPMediaEndToEndPostgres` و`TestAdminCopilotToolsPostgresIntegration` و`TestObservabilityHTTPPostgresIntegration`.
+- **التحقق الفعلي المحلي وCI:**
+  - محليًا على PostgreSQL 18.6 معزول (`127.0.0.1:55495`): نجاح الاختبارات الأربعة كلها (`20.92s`, `15.90s`, `17.01s`, `21.58s`) مع إثبات حفظ واسترجاع `sourcePageSha256` و`cropRect` و`cropEncoding` من `question_versions.source_meta`، ونجاح `go vet ./...`.
+  - `question-bank-admin.spec.ts` (الاختبار 22 المحدث بصورة PNG `120×80` متعددة المناطق، وسحب المؤشر الفعلي، ومسار `uploadRequired: true -> PUT -> complete -> dryRun -> write`، وخطأ فك التشفير، وفحص RTL التفاعلي عند `390/820/1440`): **PASS (`14.1s`)**.
+  - بوابات GitHub CI على PR #368: `backend` (`1m1s`), `database` (`4m13s` فعليًا على PostgreSQL 18), `frontend` (`1m3s`), `e2e (1..3)` (`9m25s`, `9m11s`, `5m33s`), `overlap` (`21s`), `Vercel Preview Comments` (**PASS**).
+- **الخطوة التالية:** الانتقال إلى الشريحة المستقلة التالية في خطة التطوير الشامل (`Plan03`: توسيع **AdminCopilot** بأدوات تشخيصية/مسودات مقيدة إضافية أو شرائح **T0–T7 / RW0–RW7** الجاهزة)، مع بقاء `PR #346` معزولًا لـ Codex.
+
 ## 5 ديسمبر (تحديث تنفيذي 1) — دمج PR #367 (استوديو معاينة الصفحات وقص الأسئلة WebP)
 
 - **المدمج على `main` (`3955ace1`):**
