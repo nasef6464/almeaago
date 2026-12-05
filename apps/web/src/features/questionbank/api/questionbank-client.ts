@@ -150,6 +150,7 @@ export interface QuestionFilters{
   difficulty?:string;
   type?:QuestionType|'';
   workflowStatus?:QuestionWorkflowStatus|'';
+  withImage?:boolean|'';
   withVideo?:boolean|'';
   withExplanation?:boolean|'';
 }
@@ -268,6 +269,7 @@ function qs(filters:QuestionFilters){
   if(filters.difficulty)p.set('difficulty',filters.difficulty);
   if(filters.type)p.set('type',filters.type);
   if(filters.workflowStatus)p.set('workflowStatus',filters.workflowStatus);
+  if(filters.withImage!==''&&filters.withImage!==undefined)p.set('withImage',String(filters.withImage));
   if(filters.withVideo!==''&&filters.withVideo!==undefined)p.set('withVideo',String(filters.withVideo));
   if(filters.withExplanation!==''&&filters.withExplanation!==undefined)p.set('withExplanation',String(filters.withExplanation));
   return p.toString();
