@@ -10,6 +10,7 @@ interface CropRect {
 
 export interface CroppedQuestionPayload {
   file: File;
+  sourceFile: File;
   questionNumber: number;
   extraSourceMeta: {
     sourcePageSha256: string;
@@ -17,6 +18,10 @@ export interface CroppedQuestionPayload {
     sourcePageHeight: number;
     cropRect: CropRect;
     cropEncoding: 'webp_lossless' | 'webp_q100_verified';
+    cropSha256: string;
+    cropWidth: number;
+    cropHeight: number;
+    maxPixelDelta: number;
   };
 }
 
@@ -27,12 +32,74 @@ async function computeSha256Hex(buffer: ArrayBuffer): Promise<string> {
     .join('');
 }
 
-async function detectWebPEncoding(blob: Blob): Promise<'webp_lossless' | 'webp_q100_verified'> {
-  const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
-  if (head.length >= 16 && head[12] === 0x56 && head[13] === 0x50 && head[14] === 0x38 && head[15] === 0x4c) {
-    return 'webp_lossless';
+function parseWebPChunks(bytes: Uint8Array): { hasVP8L: boolean; hasVP8: boolean } {
+  if (bytes.length < 20) {
+    throw new Error('ملف WebP الناتج غير مكتمل.');
   }
-  return 'webp_q100_verified';
+  const tag = (offset: number) =>
+    String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WEBP') {
+    throw new Error('ترويسة RIFF/WEBP غير صالحة في الملف المقصوص.');
+  }
+  let offset = 12;
+  let hasVP8L = false;
+  let hasVP8 = false;
+  while (offset + 8 <= bytes.length) {
+    const fourCC = tag(offset);
+    const size =
+      bytes[offset + 4] |
+      (bytes[offset + 5] << 8) |
+      (bytes[offset + 6] << 16) |
+      (bytes[offset + 7] << 24);
+    if (fourCC === 'VP8L') hasVP8L = true;
+    if (fourCC === 'VP8 ') hasVP8 = true;
+    if (size < 0) break;
+    offset += 8 + size + (size % 2);
+  }
+  if (!hasVP8L && !hasVP8) {
+    throw new Error('لم يتم العثور على مقطع ترميز WebP صالح (VP8L/VP8).');
+  }
+  return { hasVP8L, hasVP8 };
+}
+
+async function verifyCroppedWebPFidelity(
+  sourcePixels: ImageData,
+  blob: Blob,
+  expectedW: number,
+  expectedH: number,
+): Promise<{ cropEncoding: 'webp_lossless' | 'webp_q100_verified'; cropSha256: string; maxPixelDelta: number }> {
+  const buf = await blob.arrayBuffer();
+  const { hasVP8L } = parseWebPChunks(new Uint8Array(buf));
+  const cropSha256 = await computeSha256Hex(buf);
+
+  const bitmap = await createImageBitmap(blob);
+  try {
+    if (bitmap.width !== expectedW || bitmap.height !== expectedH) {
+      throw new Error(`تعارض أبعاد الصورة المقصوصة (${bitmap.width}x${bitmap.height} != ${expectedW}x${expectedH}).`);
+    }
+    const verifyCanvas = document.createElement('canvas');
+    verifyCanvas.width = expectedW;
+    verifyCanvas.height = expectedH;
+    const vCtx = verifyCanvas.getContext('2d');
+    if (!vCtx) {
+      throw new Error('تعذر تهيئة سياق التحقق من جودة القص.');
+    }
+    vCtx.drawImage(bitmap, 0, 0);
+    const decoded = vCtx.getImageData(0, 0, expectedW, expectedH).data;
+    const src = sourcePixels.data;
+    let maxPixelDelta = 0;
+    for (let i = 0; i < src.length; i++) {
+      const diff = Math.abs(src[i] - decoded[i]);
+      if (diff > maxPixelDelta) maxPixelDelta = diff;
+    }
+    return {
+      cropEncoding: hasVP8L && maxPixelDelta === 0 ? 'webp_lossless' : 'webp_q100_verified',
+      cropSha256,
+      maxPixelDelta,
+    };
+  } finally {
+    bitmap.close();
+  }
 }
 
 export function QuestionPageCropper({
@@ -44,6 +111,7 @@ export function QuestionPageCropper({
   initialQuestionNumber: number;
   onCropReady: (payload: CroppedQuestionPayload) => Promise<void>;
 }) {
+  const [pageFile, setPageFile] = useState<File | null>(null);
   const [pageUrl, setPageUrl] = useState('');
   const [pageSha256, setPageSha256] = useState('');
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
@@ -74,6 +142,7 @@ export function QuestionPageCropper({
       const hash = await computeSha256Hex(await file.arrayBuffer());
       if (pageUrl) URL.revokeObjectURL(pageUrl);
       const nextUrl = URL.createObjectURL(file);
+      setPageFile(file);
       setPageSha256(hash);
       setPageUrl(nextUrl);
       setNaturalSize(null);
@@ -85,6 +154,7 @@ export function QuestionPageCropper({
 
   function closePage() {
     if (pageUrl) URL.revokeObjectURL(pageUrl);
+    setPageFile(null);
     setPageUrl('');
     setPageSha256('');
     setNaturalSize(null);
@@ -158,7 +228,7 @@ export function QuestionPageCropper({
   }
 
   async function cropAndUpload() {
-    if (disabled || cropping || cropLockRef.current || !imgRef.current || !naturalSize) return;
+    if (disabled || cropping || cropLockRef.current || !imgRef.current || !naturalSize || !pageFile) return;
     setCropError('');
     if (
       !Number.isSafeInteger(questionNum) ||
@@ -187,16 +257,23 @@ export function QuestionPageCropper({
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('تعذر تهيئة أداة القص.');
       ctx.drawImage(imgRef.current, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+      const sourcePixels = ctx.getImageData(0, 0, crop.w, crop.h);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 1.0));
       if (!blob || blob.type !== 'image/webp') {
         throw new Error('المتصفح لا يدعم ترميز WebP للقص. استخدم متصفحًا داعمًا أو ملف WebP مباشرًا.');
       }
-      const cropEncoding = await detectWebPEncoding(blob);
+      const { cropEncoding, cropSha256, maxPixelDelta } = await verifyCroppedWebPFidelity(
+        sourcePixels,
+        blob,
+        crop.w,
+        crop.h,
+      );
       const croppedFile = new File([blob], `crop-q${String(questionNum).padStart(2, '0')}.webp`, {
         type: 'image/webp',
       });
       await onCropReady({
         file: croppedFile,
+        sourceFile: pageFile,
         questionNumber: questionNum,
         extraSourceMeta: {
           sourcePageSha256: pageSha256,
@@ -204,6 +281,10 @@ export function QuestionPageCropper({
           sourcePageHeight: naturalSize.h,
           cropRect: { x: crop.x, y: crop.y, w: crop.w, h: crop.h },
           cropEncoding,
+          cropSha256,
+          cropWidth: crop.w,
+          cropHeight: crop.h,
+          maxPixelDelta,
         },
       });
       setQuestionNum((prev) => prev + 1);

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -308,11 +309,14 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 						"pdfPageIndex":          2,
 						"printedPageNumber":     4,
 						"printedQuestionNumber": 7,
-						"sourcePageSha256":      imgHash,
+						"sourcePageSha256":      strings.Repeat("9", 64),
+						"sourcePageAssetId":     presignOut.Asset.ID,
 						"sourcePageWidth":       120,
 						"sourcePageHeight":      80,
+						"cropWidth":             60,
+						"cropHeight":            40,
 						"cropRect":              map[string]int{"x": 10, "y": 10, "w": 60, "h": 40},
-						"cropEncoding":          "webp_q100_verified",
+						"cropEncoding":          "webp_lossless",
 					},
 				},
 			},
@@ -381,8 +385,8 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	if err := json.Unmarshal(persistedSourceMeta, &parsedMeta); err != nil {
 		t.Fatal(err)
 	}
-	if parsedMeta["sourcePageSha256"] != imgHash || parsedMeta["cropEncoding"] != "webp_q100_verified" || parsedMeta["cropRect"] == nil {
-		t.Fatalf("expected persisted crop metadata in Postgres, got %s", string(persistedSourceMeta))
+	if parsedMeta["sourcePageSha256"] != strings.Repeat("9", 64) || parsedMeta["sourcePageSha256"] == imgHash || parsedMeta["sourcePageAssetId"] != presignOut.Asset.ID || parsedMeta["cropEncoding"] != "webp_lossless" || parsedMeta["cropRect"] == nil {
+		t.Fatalf("expected persisted crop provenance metadata in Postgres, got %s", string(persistedSourceMeta))
 	}
 
 	// Duplicate sourceItemId on a new batch must report CONFLICT
