@@ -263,12 +263,11 @@ func main() {
 			Role:  "parent",
 		},
 		{
-			ID:         "018f0000-0000-7000-8000-000000000007",
-			Email:      "coach@almeaa.com",
-			Name:       "أ. طارق المحمدي - مدرب المنصة",
-			Phone:      "966500000007",
-			Role:       "platform_trainer",
-			ExtraRoles: []string{"trainer", "teacher"},
+			ID:    "018f0000-0000-7000-8000-000000000007",
+			Email: "coach@almeaa.com",
+			Name:  "أ. طارق المحمدي - مدرب المنصة",
+			Phone: "966500000007",
+			Role:  "teacher",
 		},
 	}
 

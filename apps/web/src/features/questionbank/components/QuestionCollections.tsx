@@ -30,16 +30,42 @@ export function useQuestionCollections(pathId: string, subjectId: string, scopeV
   return state.key === key ? state : { items: [] as QuestionCollection[], error: '' };
 }
 
-export function CollectionsManager({ pathId, subjectId, collections, getCsrf, onSaved }: {
+export function CollectionsManager({ pathId, subjectId, collections, getCsrf, onSaved, paths = [], subjects = [], onSelectScope }: {
   pathId: string; subjectId: string; collections: QuestionCollection[];
   getCsrf: () => Promise<string>; onSaved: () => void;
+  paths?: Array<{ id: string; name: string }>;
+  subjects?: Array<{ id: string; pathId: string; name: string }>;
+  onSelectScope?: (pathId: string, subjectId: string) => void;
 }) {
   const [form, setForm] = useState(() => empty(pathId, subjectId));
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const rule = form.rule ?? emptyRule;
   const invalidYear = rule.year !== null && (!Number.isInteger(rule.year) || rule.year < 1900 || rule.year > 2200);
-  if (!pathId || !subjectId) return <p className="text-sm">اختر المسار والمادة من فلاتر مركز الأسئلة أولًا.</p>;
+  const availableSubjects = pathId ? subjects.filter(s => s.pathId === pathId) : subjects;
+  if (!pathId || !subjectId) {
+    return (
+      <div className="space-y-3" data-testid="collections-scope-prompt">
+        <p className="text-sm font-bold text-slate-700">اختر المسار والمادة لفتح إدارة البنوك والتجميعات:</p>
+        {onSelectScope && paths.length > 0 ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-xs font-bold text-slate-600">المسار
+              <select aria-label="اختر المسار لإدارة البنوك" className={inputStyle} value={pathId} onChange={e => onSelectScope(e.target.value, '')}>
+                <option value="">اختر المسار...</option>
+                {paths.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-bold text-slate-600">المادة
+              <select aria-label="اختر المادة لإدارة البنوك" className={inputStyle} value={subjectId} disabled={!pathId} onChange={e => onSelectScope(pathId, e.target.value)}>
+                <option value="">اختر المادة...</option>
+                {availableSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   async function save() {
     if (busy || !form.name.trim() || invalidYear) return;
     setBusy(true); setStatus('');
