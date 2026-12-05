@@ -85,6 +85,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
   const uploadLockRef = useRef(false);
+  const sourceArchiveCacheRef = useRef<Map<string, { id: string; sha256: string; publicUrl: string }>>(new Map());
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
   type EditableImportItem = {
@@ -177,6 +178,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     files: File[],
     questionNumStart: number,
     extraSourceMeta?: CroppedQuestionPayload['extraSourceMeta'],
+    sourceFile?: File,
   ): Promise<void> {
     if (files.length === 0) return;
     if (pending || uploadLockRef.current) {
@@ -251,6 +253,22 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       });
       const pdf3 = String(frozenPdfPage).padStart(3, '0');
       const p3 = String(frozenPrintedPage).padStart(3, '0');
+      let archivedSourceMeta: Record<string, unknown> = {};
+      if (sourceFile && extraSourceMeta?.sourcePageSha256) {
+        let cached = sourceArchiveCacheRef.current.get(extraSourceMeta.sourcePageSha256);
+        if (!cached) {
+          setUploadStatus('جارٍ أرشفة صفحة المصدر الأصلية على R2...');
+          const srcCode = `SRC-PAGE-${frozenDocCode}-P${p3}`;
+          const srcAsset = await questionBankClient.uploadAsset(sourceFile, srcCode, 'question_import_image', csrf);
+          cached = { id: srcAsset.id, sha256: srcAsset.sha256, publicUrl: srcAsset.publicUrl };
+          sourceArchiveCacheRef.current.set(extraSourceMeta.sourcePageSha256, cached);
+        }
+        archivedSourceMeta = {
+          sourcePageAssetId: cached.id,
+          sourcePageArchiveSha256: cached.sha256,
+          sourcePagePublicUrl: cached.publicUrl,
+        };
+      }
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         const qNum = frozenStartNum + i;
@@ -285,6 +303,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
               printedPageNumber: frozenPrintedPage,
               printedQuestionNumber: qNum,
               ...(extraSourceMeta ? extraSourceMeta : {}),
+              ...archivedSourceMeta,
             },
           },
         });
@@ -391,8 +410,8 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       <QuestionPageCropper
         disabled={pending !== null}
         initialQuestionNumber={startQuestionNum}
-        onCropReady={({ file, questionNumber, extraSourceMeta }) =>
-          uploadFilesToBatch([file], questionNumber, extraSourceMeta)
+        onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
+          uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
         }
       />
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
