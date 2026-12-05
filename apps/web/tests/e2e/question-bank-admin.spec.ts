@@ -791,3 +791,39 @@ test('clicking إدارة البنوك without subject lets admin select path an
   expect(createdBody.pathId).toBe('path-1');
   expect(createdBody.subjectId).toBe('subject-1');
 });
+
+test('CollectionsManager shows error retry, resets page to 1 on scope change, and fits 390/820/1440 RTL', async ({page})=>{
+  await auth(page,admin); await mockBase(page);
+  let collectionsCalls=0;
+  let lastQuestionPage='';
+  await page.route('**/api/v1/questions?**',r=>{
+    lastQuestionPage=new URL(r.request().url()).searchParams.get('page')||'1';
+    return json(r,{items:[summary()],page:Number(lastQuestionPage),limit:50,hasMore:true});
+  });
+  await page.route('**/api/v1/questions/collections**',r=>{
+    collectionsCalls++;
+    if(collectionsCalls===1)return json(r,{message:'db timeout'},500);
+    return json(r,{items:[{id:'col-1',pathId:'path-1',subjectId:'subject-1',slug:'blue',name:'الأقسام الزرقاء',kind:'collection',color:'blue',sortOrder:0,isActive:true,showPractice:true,showSkills:false,showExams:false,showMocks:false}]});
+  });
+
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('button',{name:'التالي'}).click();
+  await expect.poll(()=>lastQuestionPage).toBe('2');
+
+  await page.getByRole('button',{name:'إدارة البنوك'}).click();
+  const prompt=page.getByTestId('collections-scope-prompt');
+  await prompt.getByLabel('اختر المسار لإدارة البنوك').selectOption('path-1');
+  await prompt.getByLabel('اختر المادة لإدارة البنوك').selectOption('subject-1');
+
+  await expect.poll(()=>lastQuestionPage).toBe('1');
+  await expect(page.getByRole('alert').getByText('تعذر تحميل بنوك المادة.')).toBeVisible();
+  await page.getByRole('button',{name:'إعادة المحاولة'}).click();
+  await expect(page.getByLabel('إدارة بنوك المادة').locator('option',{hasText:'الأقسام الزرقاء'})).toBeAttached();
+
+  for(const vp of [{width:390,height:844},{width:820,height:1180},{width:1440,height:900}]){
+    await page.setViewportSize(vp);
+    await expect(page.getByLabel('اسم البنك')).toBeVisible();
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2);
+    expect(overflow).toBe(false);
+  }
+});

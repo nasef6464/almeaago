@@ -11,6 +11,7 @@ export interface ContentListFilters {
   pathId?: string;
   subjectId?: string;
   skillId?: string;
+  collectionId?: string;
   search?: string;
   workflowStatus?: ContentWorkflowStatus | '';
 }
@@ -296,6 +297,7 @@ export interface LibraryDetail extends LibrarySummary {
   reviewerNotes: string;
   revenueSharePercentage: number | null;
   skillIds: string[];
+  collectionIds?: string[];
   primaryAssetId: string;
   createdAt: string;
 }
@@ -310,6 +312,7 @@ export interface CreateLibraryInput {
   isVisible: boolean;
   isLocked: boolean;
   skillIds: string[];
+  collectionIds?: string[];
   primaryAssetId: string;
 }
 

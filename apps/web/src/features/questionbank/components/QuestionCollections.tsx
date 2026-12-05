@@ -7,12 +7,12 @@ const colors: Record<QuestionCollection['color'], string> = {
   blue: 'أزرق', red: 'أحمر', green: 'أخضر', gray: 'رمادي', violet: 'بنفسجي',
 };
 const visibility = {
-  showPractice: 'التدريبات', showSkills: 'المهارات', showExams: 'الاختبارات', showMocks: 'المحاكيات',
+  showPractice: 'التدريبات', showSkills: 'المهارات', showExams: 'الاختبارات', showMocks: 'المحاكيات', showLibrary: 'المكتبة',
 } as const;
 const emptyRule = { source: '', year: null };
 const empty = (pathId: string, subjectId: string): QuestionCollection => ({
   id: '', pathId, subjectId, name: '', color: 'blue',
-  showPractice: false, showSkills: false, showExams: false, showMocks: false,
+  showPractice: false, showSkills: false, showExams: false, showMocks: false, showLibrary: false,
 });
 
 export function useQuestionCollections(pathId: string, subjectId: string, scopeVersion: number) {
@@ -27,11 +27,14 @@ export function useQuestionCollections(pathId: string, subjectId: string, scopeV
     );
     return () => controller.abort();
   }, [pathId, subjectId, key]);
-  return state.key === key ? state : { items: [] as QuestionCollection[], error: '' };
+  return state.key === key
+    ? { ...state, loading: false }
+    : { items: [] as QuestionCollection[], error: '', loading: Boolean(pathId && subjectId) };
 }
 
-export function CollectionsManager({ pathId, subjectId, collections, getCsrf, onSaved, paths = [], subjects = [], onSelectScope }: {
+export function CollectionsManager({ pathId, subjectId, collections, loading = false, loadError = '', onRetry, getCsrf, onSaved, paths = [], subjects = [], onSelectScope }: {
   pathId: string; subjectId: string; collections: QuestionCollection[];
+  loading?: boolean; loadError?: string; onRetry?: () => void;
   getCsrf: () => Promise<string>; onSaved: () => void;
   paths?: Array<{ id: string; name: string }>;
   subjects?: Array<{ id: string; pathId: string; name: string }>;
@@ -78,6 +81,21 @@ export function CollectionsManager({ pathId, subjectId, collections, getCsrf, on
     finally { setBusy(false); }
   }
   return <div className="space-y-3">
+    {loading ? (
+      <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600">
+        جاري تحميل بنوك المادة...
+      </p>
+    ) : null}
+    {loadError ? (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
+        <span>{loadError}</span>
+        {onRetry ? (
+          <button type="button" onClick={onRetry} className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100">
+            إعادة المحاولة
+          </button>
+        ) : null}
+      </div>
+    ) : null}
     <label className="block">إدارة بنوك المادة
       <select className={inputStyle} disabled={busy} value={form.id} onChange={e => {
         setForm(collections.find(x => x.id === e.target.value) ?? empty(pathId, subjectId)); setStatus('');

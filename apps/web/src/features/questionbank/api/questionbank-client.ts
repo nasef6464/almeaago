@@ -125,6 +125,7 @@ export interface QuestionCollection {
   showSkills: boolean;
   showExams: boolean;
   showMocks: boolean;
+  showLibrary?: boolean;
 }
 export interface QuestionCreateWrite{
   collectionIds?: string[];

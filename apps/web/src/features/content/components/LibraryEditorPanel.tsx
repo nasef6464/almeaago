@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, Loader2, Save } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { contentClient } from '../api/content-client';
+import { useQuestionCollections } from '../../questionbank/components/QuestionCollections';
 import type {
   CreateLibraryInput,
   LibraryDetail,
@@ -56,6 +57,8 @@ export function LibraryEditorPanel({
   const [isVisible, setIsVisible] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [skillIds, setSkillIds] = useState<string[]>([]);
+  const [collectionIds, setCollectionIds] = useState<string[]>([]);
+  const subjectCollections = useQuestionCollections(pathId, subjectId, 0);
 
   function applyItem(row: LibraryDetail) {
     setExisting(row);
@@ -68,6 +71,7 @@ export function LibraryEditorPanel({
     setIsVisible(row.isVisible);
     setIsLocked(row.isLocked);
     setSkillIds(row.skillIds || []);
+    setCollectionIds(row.collectionIds || []);
   }
 
   useEffect(() => {
@@ -144,6 +148,7 @@ export function LibraryEditorPanel({
       isVisible,
       isLocked,
       skillIds,
+      collectionIds,
       primaryAssetId: existing?.primaryAssetId || '',
     };
 
@@ -203,6 +208,35 @@ export function LibraryEditorPanel({
           <h2 className="font-black text-gray-900">المهارات *</h2>
           {taxonomyLoading ? <p className="mt-2 text-xs font-bold text-gray-500">جاري تحميل المهارات...</p> : null}
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{skills.map((skill) => { const checked = skillIds.includes(skill.id); return <label key={skill.id} className={`flex items-start gap-3 rounded-xl border p-3 text-sm ${checked ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'}`}><input disabled={!canMutate} type="checkbox" checked={checked} onChange={() => setSkillIds((current) => checked ? current.filter((id) => id !== skill.id) : [...current, skill.id])} className="mt-1" /><span className="font-bold text-gray-800">{skill.name}</span></label>; })}</div>
+        </section>
+
+        <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+          <h2 className="text-base font-black text-gray-900">أقسام المكتبة والتصنيفات المشتركة</h2>
+          {!pathId || !subjectId ? (
+            <p className="mt-2 text-xs font-bold text-gray-500">اختر المسار والمادة أولًا لعرض الأقسام المشتركة.</p>
+          ) : subjectCollections.loading ? (
+            <p className="mt-2 text-xs font-bold text-gray-500">جاري تحميل الأقسام...</p>
+          ) : subjectCollections.items.length === 0 ? (
+            <p className="mt-2 text-xs font-bold text-gray-500">لا توجد أقسام مضافة لهذه المادة بعد.</p>
+          ) : (
+            <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {subjectCollections.items.map((col) => {
+                const checked = collectionIds.includes(col.id);
+                return (
+                  <label key={col.id} className={`flex items-start gap-3 rounded-xl border p-3 text-sm ${checked ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'}`}>
+                    <input
+                      disabled={!canMutate}
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setCollectionIds((current) => checked ? current.filter((id) => id !== col.id) : [...current, col.id])}
+                      className="mt-1"
+                    />
+                    <span className="font-bold text-gray-800">{col.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <section className="grid gap-3 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6">

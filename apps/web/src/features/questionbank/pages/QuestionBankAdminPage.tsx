@@ -883,9 +883,12 @@ export function QuestionBankAdminPage() {
 
       {isAdmin && showCollectionManager && <section className="rounded-2xl border bg-white p-4">
         <CollectionsManager key={`${filters.pathId}:${filters.subjectId}`} pathId={filters.pathId || ''}
-          subjectId={filters.subjectId || ''} collections={filterCollections.items} getCsrf={getCsrfToken}
+          subjectId={filters.subjectId || ''} collections={filterCollections.items}
+          loading={filterCollections.loading} loadError={filterCollections.error}
+          onRetry={() => setCollectionsVersion(x => x + 1)}
+          getCsrf={getCsrfToken}
           paths={taxonomy.paths} subjects={taxonomy.subjects}
-          onSelectScope={(p, s) => setFilters(prev => ({ ...prev, pathId: p, subjectId: s, collectionId: '', mainSkillId: '', skillIds: [] }))}
+          onSelectScope={(p, s) => setFilters(prev => ({ ...prev, page: 1, pathId: p, subjectId: s, collectionId: '', mainSkillId: '', skillIds: [] }))}
           onSaved={() => setCollectionsVersion(x => x + 1)} />
       </section>}
 

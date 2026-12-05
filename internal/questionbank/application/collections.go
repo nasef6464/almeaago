@@ -115,7 +115,7 @@ func (s *Service) CollectionCatalog(ctx context.Context, path, subject, surface 
 	}
 	switch surface {
 	case "mocks":
-	case "training", "skills", "tests":
+	case "training", "skills", "tests", "library":
 		if subject == "" {
 			return nil, ErrInvalidInput
 		}

@@ -378,7 +378,100 @@ func main() {
 		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active'
 	`, tahsiliPathID)
 	if err != nil {
-		log.Printf("[seed] seed tahsili path: %v", err)
+		log.Fatalf("[seed] seed tahsili path: %v", err)
+	}
+
+	// Seed core subjects
+	quantSubjectID := "018f0000-0000-7000-b000-000000000001"
+	verbalSubjectID := "018f0000-0000-7000-b000-000000000002"
+	mathSubjectID := "018f0000-0000-7000-b000-000000000003"
+	subjects := []struct {
+		ID, PathID, Code, Name string
+		Order                  int
+	}{
+		{quantSubjectID, qudratPathID, "QNT", "الكمي", 1},
+		{verbalSubjectID, qudratPathID, "VRB", "اللفظي", 2},
+		{mathSubjectID, tahsiliPathID, "MTH", "الرياضيات", 1},
+	}
+	for _, s := range subjects {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO subjects (id, path_id, code, name, status, sort_order, created_at, updated_at)
+			VALUES ($1::uuid, $2::uuid, $3, $4, 'active', $5, now(), now())
+			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, path_id = EXCLUDED.path_id, status = 'active'
+		`, s.ID, s.PathID, s.Code, s.Name, s.Order)
+		if err != nil {
+			log.Fatalf("[seed] seed subject %s: %v", s.Code, err)
+		}
+	}
+
+	// Seed core main skills
+	skills := []struct {
+		ID, SubjectID, Code, Name string
+		Order                     int
+	}{
+		{"018f0000-0000-7000-c000-000000000001", quantSubjectID, "NUM", "الأعداد والعمليات", 1},
+		{"018f0000-0000-7000-c000-000000000002", quantSubjectID, "GEO", "الهندسة", 2},
+		{"018f0000-0000-7000-c000-000000000003", verbalSubjectID, "RC", "استيعاب المقروء", 1},
+		{"018f0000-0000-7000-c000-000000000004", mathSubjectID, "ALG", "الجبر والدوال", 1},
+	}
+	for _, sk := range skills {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO skills (id, subject_id, code, name, description, kind, status, sort_order, created_at, updated_at)
+			VALUES ($1::uuid, $2::uuid, $3, $4, $4, 'main', 'active', $5, now(), now())
+			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, status = 'active'
+		`, sk.ID, sk.SubjectID, sk.Code, sk.Name, sk.Order)
+		if err != nil {
+			log.Fatalf("[seed] seed skill %s: %v", sk.Code, err)
+		}
+	}
+
+	// Seed school contract & modules for SCH-ALMEAA-01
+	contractID := "018f0000-0000-7000-9100-000000000001"
+	_, err = tx.Exec(ctx, `
+		INSERT INTO school_contracts (id, school_id, status, valid_from, valid_until, revision, created_by, updated_by, created_at, updated_at)
+		VALUES ($1::uuid, $2::uuid, 'active', now() - interval '1 day', now() + interval '365 days', 1, '018f0000-0000-7000-8000-000000000001'::uuid, '018f0000-0000-7000-8000-000000000001'::uuid, now(), now())
+		ON CONFLICT (school_id) DO UPDATE SET status = 'active', valid_until = now() + interval '365 days'
+	`, contractID, schoolID)
+	if err != nil {
+		log.Fatalf("[seed] seed school_contract: %v", err)
+	}
+	for _, mod := range []string{"SCHOOL_CORE", "QUESTION_BANK", "SCHOOL_ASSESSMENTS", "PATHS_AND_COURSES", "SMART_CLASSROOM"} {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO school_contract_modules (contract_id, module_code, enabled)
+			SELECT id, $2, true FROM school_contracts WHERE school_id = $1::uuid
+			ON CONFLICT (contract_id, module_code) DO UPDATE SET enabled = true
+		`, schoolID, mod)
+		if err != nil {
+			log.Fatalf("[seed] seed school_contract_module %s: %v", mod, err)
+		}
+	}
+
+	// Seed platform trainer scopes & permissions for coach@almeaa.com
+	coachID := "018f0000-0000-7000-8000-000000000007"
+	adminID := "018f0000-0000-7000-8000-000000000001"
+	_, err = tx.Exec(ctx, `
+		INSERT INTO content_trainer_path_scopes (user_id, path_id, created_by)
+		VALUES ($1::uuid, $2::uuid, $3::uuid)
+		ON CONFLICT (user_id, path_id) DO NOTHING
+	`, coachID, qudratPathID, adminID)
+	if err != nil {
+		log.Fatalf("[seed] seed trainer path scope: %v", err)
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO content_trainer_subject_scopes (user_id, subject_id, created_by)
+		VALUES ($1::uuid, $2::uuid, $3::uuid)
+		ON CONFLICT (user_id, subject_id) DO NOTHING
+	`, coachID, quantSubjectID, adminID)
+	if err != nil {
+		log.Fatalf("[seed] seed trainer subject scope: %v", err)
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO content_trainer_permissions (user_id, permissions, updated_by)
+		VALUES ($1::uuid, '{"canAuthorQuestions": true, "canAuthorLessons": true, "canAuthorCourses": true}'::jsonb, $2::uuid)
+		ON CONFLICT (user_id) DO UPDATE SET permissions = EXCLUDED.permissions
+	`, coachID, adminID)
+	if err != nil {
+		log.Fatalf("[seed] seed trainer permissions: %v", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

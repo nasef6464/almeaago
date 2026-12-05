@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
@@ -35,6 +36,9 @@ func (r *Repository) CreateLibraryItem(ctx context.Context, actorUserID string, 
 		return content.LibraryItem{}, mapError(err)
 	}
 	if err := replaceLibraryLinksTx(ctx, tx, id, write.SkillIDs, write.PrimaryAssetID); err != nil {
+		return content.LibraryItem{}, err
+	}
+	if err := replaceLibraryCollectionsTx(ctx, tx, id, write.PathID, write.SubjectID, write.CollectionIDs); err != nil {
 		return content.LibraryItem{}, err
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actorUserID, Action: "content.library.create", ResourceType: "library_item", ResourceID: id}); err != nil {
@@ -74,6 +78,9 @@ func (r *Repository) UpdateLibraryItem(ctx context.Context, actorUserID, itemID 
 	if err := replaceLibraryLinksTx(ctx, tx, id, write.SkillIDs, write.PrimaryAssetID); err != nil {
 		return content.LibraryItem{}, err
 	}
+	if err := replaceLibraryCollectionsTx(ctx, tx, id, write.PathID, write.SubjectID, write.CollectionIDs); err != nil {
+		return content.LibraryItem{}, err
+	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actorUserID, Action: "content.library.update", ResourceType: "library_item", ResourceID: id}); err != nil {
 		return content.LibraryItem{}, err
 	}
@@ -109,6 +116,10 @@ func (r *Repository) GetLibraryItem(ctx context.Context, itemID string) (content
 	row.ExternalURL, row.OwnerUserID, row.OwnerSchoolID = externalURL, ownerUserID, ownerSchoolID
 	row.CreatedBy, row.AssignedTeacherID, row.ApprovedBy = createdBy, assignedTeacherID, approvedBy
 	row.SkillIDs, err = r.loadIDs(ctx, `SELECT skill_id::text FROM library_skill_links WHERE library_item_id=$1::uuid ORDER BY skill_id`, itemID)
+	if err != nil {
+		return content.LibraryItem{}, err
+	}
+	row.CollectionIDs, err = r.loadIDs(ctx, `SELECT collection_id::text FROM library_collection_members WHERE library_item_id=$1::uuid ORDER BY sort_order,collection_id`, itemID)
 	if err != nil {
 		return content.LibraryItem{}, err
 	}
@@ -158,4 +169,26 @@ func (r *Repository) ListLibraryItems(ctx context.Context, query content.ListQue
 		items = items[:query.Limit]
 	}
 	return content.LibraryPage{Items: items, Page: query.Page, Limit: query.Limit, HasMore: hasMore}, nil
+}
+
+func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, pathID, subjectID string, collectionIDs []string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM library_collection_members WHERE library_item_id=$1::uuid`, libraryItemID); err != nil {
+		return err
+	}
+	if len(collectionIDs) == 0 {
+		return nil
+	}
+	res, err := tx.Exec(ctx, `
+		INSERT INTO library_collection_members (collection_id, library_item_id, path_id, subject_id, sort_order)
+		SELECT c.id, $1::uuid, c.path_id, c.subject_id, (u.ord - 1)::integer
+		FROM unnest($4::text[]) WITH ORDINALITY AS u(cid, ord)
+		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid
+	`, libraryItemID, pathID, subjectID, collectionIDs)
+	if err != nil {
+		return mapError(err)
+	}
+	if res.RowsAffected() != int64(len(collectionIDs)) {
+		return content.ErrConflict
+	}
+	return nil
 }

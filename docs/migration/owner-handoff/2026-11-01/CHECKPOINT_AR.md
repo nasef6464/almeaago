@@ -1,5 +1,21 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 5 ديسمبر (تحديث تنفيذي 4) — اعتماد المواصفات 23–35 + تثبيت الاختبار الحقيقي الدائم + المواصفة 35 (التصنيفات المشتركة والمكتبة)
+
+- **المرجعية والخطوات المعتمدة:**
+  - دمج **PR #370** (بوابة قبول الرحلات الحقيقية في `AGENTS.md`) و**PR #371** (الوثائق `23–35` شاملةً مخططات الشاشات والأزرار والربط والمكتبة المشتركة) و**PR #372** (الاختيار المباشر للنطاق داخل `إدارة البنوك` وإصلاح `cmd/seed`).
+  - تشغيل فحوص `agent-toolchain.mjs doctor` / `resume` و`skill-router.mjs --check` (`28/28` مهارة، `13/13` اختبار أداة).
+- **تثبيت الاختبار المحلي الحقيقي وملاحظات PR #372:**
+  - إضافة [`real-stack-walkthrough.mjs`](apps/web/tests/e2e/real-stack-walkthrough.mjs) مع أمر `npm run e2e:real-stack` لاختبار البيئة المحلية الحقيقية المتكاملة (PostgreSQL 18.6 معزول + Redis + Go `cmd/api` + Vite + Chromium).
+  - توسيع [`cmd/seed/main.go`](cmd/seed/main.go) ليشمل المواد والمهارات وعقد المدرسة (`school_contracts` + `school_contract_modules`) ونطاق المدرب وصلاحياته (`content_trainer_path_scopes` / `content_trainer_subject_scopes` / `content_trainer_permissions`).
+  - إغلاق ملاحظات PR #372 في `QuestionCollections.tsx` و`QuestionBankAdminPage.tsx`: إعادة ضبط `page: 1` عند تغيير النطاق، وإظهار حالات التحميل والخطأ وزر `إعادة المحاولة`، وفحص التجاوب `390 / 820 / 1440px`.
+- **تنفيذ المواصفة 35 (التصنيفات المشتركة والمكتبة الرقمية):**
+  - إضافة الترحيل [`000080_shared_collections_library.up.sql`](migrations/000080_shared_collections_library.up.sql): حقل `show_library` على `question_collections`، وقيد النطاق `(id, path_id, subject_id)` على `library_items`، وجدول العضوية المستقلة `library_collection_members` مع `sort_order`.
+  - دعم `showLibrary` في `internal/questionbank` (بما فيها `CollectionCatalog` لـ `surface=library`)، ودعم `collectionIds` والفلترة بـ `collectionId` والوصول المستقل في `internal/content` و`LibraryEditorPanel` و`ContentAdminPage` و`LearningSpacePage`.
+- **التحقق الفعلي المحلي:**
+  - تشغيل `npm run e2e:real-stack` بنجاح كامل على البيئة المحلية الحقيقية: إنشاء وتعديل وإعادة تسمية وحفظ البنك، وربط ملف PDF معتمد بقسم `الأقسام الزرقاء` وإتاحة `المكتبة` ثم ظهوره وفلترته في حساب الطالب `student@almeaa.com`، وفحص مسارات الإدارة الـ 16 عند `390/820/1440px`، والتحقق من حساب المدرب `coach@almeaa.com` وحجب `POST /api/v1/questions/collections` عنه (`403`)، مع `0` أخطاء `pageerror` أو `500` أو `404`.
+- **الخطوة التالية:** استكمال متبقي `T5` (إدخال PDF متعدد الصفحات وقابلية الاستئناف وحفظ الأصل طويل المدى) ثم متابعة `Plan03` حسب الاعتماديات، مع بقاء `PR #346` معزولًا لـ Codex.
+
 ## 5 ديسمبر (تحديث تنفيذي 3) — دمج PR #369 (توسيع أدوات AdminCopilot التشخيصية)
 
 - **المدمج على `main` (`39b7c3f2`):**

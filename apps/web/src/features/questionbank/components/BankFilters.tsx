@@ -12,7 +12,7 @@ export function BankFilters({banks,value,onChange,label='فلترة حسب بن�
     className={`rounded-full border px-3 py-2 text-sm font-bold ${value===b.id?'bg-indigo-700 text-white':'bg-white text-slate-800'}`}>{b.name}</button>)}
  </div>;
 }
-export function useBankCatalog(path:string,subject:string,surface:'training'|'tests'|'skills'|'mocks'){
+export function useBankCatalog(path:string,subject:string,surface:'training'|'tests'|'skills'|'mocks'|'library'){
  const key=JSON.stringify([path,subject,surface]);
  const [data,set]=useState<{key:string;items:CollectionLabel[]}>({key:'',items:[]});
  useEffect(()=>{

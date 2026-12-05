@@ -325,6 +325,9 @@ func buildListWhere(query content.ListQuery, alias string) (string, []any) {
 	if query.SubjectID != "" {
 		add(alias+".subject_id=$%d::uuid", query.SubjectID)
 	}
+	if query.CollectionID != "" && alias == "li" {
+		add("EXISTS (SELECT 1 FROM library_collection_members lcm WHERE lcm.library_item_id=li.id AND lcm.collection_id=$%d::uuid)", query.CollectionID)
+	}
 	if query.Search != "" {
 		add(alias+".title ILIKE '%%' || $%d || '%%'", query.Search)
 	}

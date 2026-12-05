@@ -69,6 +69,7 @@ type LibraryInput struct {
 	IsVisible              *bool               `json:"isVisible"`
 	IsLocked               bool                `json:"isLocked"`
 	SkillIDs               []string            `json:"skillIds"`
+	CollectionIDs          []string            `json:"collectionIds"`
 	PrimaryAssetID         string              `json:"primaryAssetId"`
 }
 
