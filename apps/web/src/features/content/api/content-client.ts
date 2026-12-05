@@ -217,6 +217,20 @@ export const contentClient = {
     );
   },
 
+  setLibraryCollectionItems(collectionId: string, itemIds: string[], csrfToken: string) {
+    return request<{ itemIds: string[] }>(
+      `/api/v1/library/collections/${encodeURIComponent(collectionId)}/items`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({ itemIds }),
+      },
+    );
+  },
+
   libraryItem(itemId: string, signal?: AbortSignal) {
     return request<{ item: LibraryDetail }>(
       `/api/v1/library/${encodeURIComponent(itemId)}`,

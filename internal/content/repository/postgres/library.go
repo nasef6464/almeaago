@@ -38,8 +38,10 @@ func (r *Repository) CreateLibraryItem(ctx context.Context, actorUserID string, 
 	if err := replaceLibraryLinksTx(ctx, tx, id, write.SkillIDs, write.PrimaryAssetID); err != nil {
 		return content.LibraryItem{}, err
 	}
-	if err := replaceLibraryCollectionsTx(ctx, tx, id, write.PathID, write.SubjectID, write.CollectionIDs); err != nil {
-		return content.LibraryItem{}, err
+	if write.CollectionIDsSet {
+		if err := replaceLibraryCollectionsTx(ctx, tx, id, write.PathID, write.SubjectID, write.CollectionIDs); err != nil {
+			return content.LibraryItem{}, err
+		}
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actorUserID, Action: "content.library.create", ResourceType: "library_item", ResourceID: id}); err != nil {
 		return content.LibraryItem{}, err
@@ -78,8 +80,10 @@ func (r *Repository) UpdateLibraryItem(ctx context.Context, actorUserID, itemID 
 	if err := replaceLibraryLinksTx(ctx, tx, id, write.SkillIDs, write.PrimaryAssetID); err != nil {
 		return content.LibraryItem{}, err
 	}
-	if err := replaceLibraryCollectionsTx(ctx, tx, id, write.PathID, write.SubjectID, write.CollectionIDs); err != nil {
-		return content.LibraryItem{}, err
+	if write.CollectionIDsSet {
+		if err := replaceLibraryCollectionsTx(ctx, tx, id, write.PathID, write.SubjectID, write.CollectionIDs); err != nil {
+			return content.LibraryItem{}, err
+		}
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{ActorUserID: actorUserID, Action: "content.library.update", ResourceType: "library_item", ResourceID: id}); err != nil {
 		return content.LibraryItem{}, err
@@ -191,4 +195,43 @@ func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, 
 		return content.ErrConflict
 	}
 	return nil
+}
+
+func (r *Repository) SetLibraryCollectionItems(ctx context.Context, actorUserID, collectionID string, itemIDs []string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var pathID, subjectID string
+	if err := tx.QueryRow(ctx, `SELECT path_id::text,subject_id::text FROM question_collections WHERE id=$1::uuid FOR SHARE`, collectionID).Scan(&pathID, &subjectID); err != nil {
+		return mapError(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM library_collection_members WHERE collection_id=$1::uuid`, collectionID); err != nil {
+		return err
+	}
+	if len(itemIDs) > 0 {
+		res, err := tx.Exec(ctx, `
+			INSERT INTO library_collection_members (collection_id, library_item_id, path_id, subject_id, sort_order)
+			SELECT $1::uuid, li.id, li.path_id, li.subject_id, (u.ord - 1)::integer
+			FROM unnest($4::text[]) WITH ORDINALITY AS u(iid, ord)
+			JOIN library_items li ON li.id::text = u.iid AND li.path_id = $2::uuid AND li.subject_id = $3::uuid
+		`, collectionID, pathID, subjectID, itemIDs)
+		if err != nil {
+			return mapError(err)
+		}
+		if res.RowsAffected() != int64(len(itemIDs)) {
+			return content.ErrConflict
+		}
+	}
+	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
+		ActorUserID:  actorUserID,
+		Action:       "content.library.collection.items",
+		ResourceType: "question_collection",
+		ResourceID:   collectionID,
+		Metadata:     map[string]any{"count": len(itemIDs)},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

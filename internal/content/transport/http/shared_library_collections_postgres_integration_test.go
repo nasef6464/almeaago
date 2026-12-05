@@ -1,0 +1,448 @@
+package contenthttp_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
+	contentapp "github.com/nasef6464/almeaago/internal/content/application"
+	contentpg "github.com/nasef6464/almeaago/internal/content/repository/postgres"
+	contenthttp "github.com/nasef6464/almeaago/internal/content/transport/http"
+	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
+	r2provider "github.com/nasef6464/almeaago/internal/media/provider/r2"
+	mediapg "github.com/nasef6464/almeaago/internal/media/repository/postgres"
+	mediahttp "github.com/nasef6464/almeaago/internal/media/transport/http"
+	operationsrepo "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
+	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
+	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
+	questionhttp "github.com/nasef6464/almeaago/internal/questionbank/transport/http"
+)
+
+type spec35AuthStub struct{}
+
+func (spec35AuthStub) Authenticate(_ context.Context, token string) (identityapp.Authenticated, error) {
+	switch token {
+	case "student-unentitled":
+		return identityapp.Authenticated{
+			User: identity.User{
+				ID:    "35000000-0000-4000-8000-000000000002",
+				Email: "student-locked@test.local",
+				Roles: []identity.Role{identity.RoleStudent},
+			},
+		}, nil
+	case "student-entitled":
+		return identityapp.Authenticated{
+			User: identity.User{
+				ID:    "35000000-0000-4000-8000-000000000003",
+				Email: "student-open@test.local",
+				Roles: []identity.Role{identity.RoleStudent},
+			},
+		}, nil
+	case "admin-token":
+		return identityapp.Authenticated{
+			User: identity.User{
+				ID:    "35000000-0000-4000-8000-000000000001",
+				Email: "admin@test.local",
+				Roles: []identity.Role{identity.RoleAdmin},
+			},
+		}, nil
+	default:
+		return identityapp.Authenticated{}, identityapp.ErrInvalidCredentials
+	}
+}
+
+func (spec35AuthStub) VerifyCSRF(_ identityapp.Authenticated, token string) error {
+	if strings.TrimSpace(token) == "" {
+		return identityapp.ErrForbidden
+	}
+	return nil
+}
+
+type spec35AccessStub struct{}
+
+func (spec35AccessStub) CheckCourseAccess(context.Context, string, string) (bool, bool, string, error) {
+	return false, false, "", nil
+}
+
+func (spec35AccessStub) CheckLibraryAccess(_ context.Context, userID, _, _ string) (commerce.AccessDecision, error) {
+	return commerce.AccessDecision{Allowed: userID == "35000000-0000-4000-8000-000000000003"}, nil
+}
+
+func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
+	dsn := strings.TrimSpace(os.Getenv("ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL"))
+	if dsn == "" {
+		t.Skip("set ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL to run Spec 35 PostgreSQL integration test")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect db: %v", err)
+	}
+	defer db.Close()
+
+	var (
+		pathA   = "35100000-0000-4000-8000-000000000001"
+		subjA   = "35200000-0000-4000-8000-000000000001"
+		subjB   = "35200000-0000-4000-8000-000000000002"
+		skillA  = "35300000-0000-4000-8000-000000000001"
+		adminID = "35000000-0000-4000-8000-000000000001"
+		stud1ID = "35000000-0000-4000-8000-000000000002"
+		stud2ID = "35000000-0000-4000-8000-000000000003"
+	)
+
+	// Cleanup any prior run & seed minimal isolated fixture
+	_, _ = db.Exec(ctx, `DELETE FROM library_items WHERE path_id=$1::uuid`, pathA)
+	_, _ = db.Exec(ctx, `DELETE FROM question_collections WHERE path_id=$1::uuid`, pathA)
+	_, _ = db.Exec(ctx, `DELETE FROM skills WHERE id=$1::uuid`, skillA)
+	_, _ = db.Exec(ctx, `DELETE FROM subjects WHERE id IN ($1::uuid,$2::uuid)`, subjA, subjB)
+	_, _ = db.Exec(ctx, `DELETE FROM paths WHERE id=$1::uuid`, pathA)
+
+	for _, u := range []struct{ id, email, role string }{
+		{adminID, "spec35-admin@test.local", "admin"},
+		{stud1ID, "spec35-stud1@test.local", "student"},
+		{stud2ID, "spec35-stud2@test.local", "student"},
+	} {
+		if _, err := db.Exec(ctx, `
+			INSERT INTO users (id, email, name, status, email_verified_at)
+			VALUES ($1::uuid, $2, $2, 'active', now())
+			ON CONFLICT (id) DO NOTHING
+		`, u.id, u.email); err != nil {
+			t.Fatalf("seed user %s: %v", u.email, err)
+		}
+		if _, err := db.Exec(ctx, `
+			INSERT INTO user_roles (user_id, role) VALUES ($1::uuid, $2)
+			ON CONFLICT (user_id, role) DO NOTHING
+		`, u.id, u.role); err != nil {
+			t.Fatalf("seed role %s: %v", u.role, err)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO paths (id, code, name, status, sort_order) VALUES ($1::uuid, 'SPEC35', 'مسار 35', 'active', 1)`, pathA); err != nil {
+		t.Fatalf("seed path: %v", err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO subjects (id, path_id, code, name, status, sort_order) VALUES ($1::uuid, $3::uuid, 'S35A', 'كمي 35', 'active', 1), ($2::uuid, $3::uuid, 'S35B', 'لفظي 35', 'active', 2)`, subjA, subjB, pathA); err != nil {
+		t.Fatalf("seed subjects: %v", err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO skills (id, subject_id, code, name, kind, status, sort_order) VALUES ($1::uuid, $2::uuid, 'SK35', 'مهارة 35', 'main', 'active', 1)`, skillA, subjA); err != nil {
+		t.Fatalf("seed skill: %v", err)
+	}
+	defer func() {
+		_, _ = db.Exec(context.Background(), `DELETE FROM library_items WHERE path_id=$1::uuid`, pathA)
+		_, _ = db.Exec(context.Background(), `DELETE FROM question_collections WHERE path_id=$1::uuid`, pathA)
+		_, _ = db.Exec(context.Background(), `DELETE FROM skills WHERE id=$1::uuid`, skillA)
+		_, _ = db.Exec(context.Background(), `DELETE FROM subjects WHERE id IN ($1::uuid,$2::uuid)`, subjA, subjB)
+		_, _ = db.Exec(context.Background(), `DELETE FROM paths WHERE id=$1::uuid`, pathA)
+	}()
+
+	// Local isolated R2-compatible test server for PDF upload & verification
+	var mu sync.Mutex
+	objects := map[string][]byte{}
+	r2Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.URL.Path, "/test-bucket/")
+		switch r.Method {
+		case http.MethodPut:
+			body, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			objects[key] = body
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		case http.MethodHead:
+			mu.Lock()
+			data, ok := objects[key]
+			mu.Unlock()
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			sum := sha256.Sum256(data)
+			w.Header().Set("Content-Length", itoa(len(data)))
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Header().Set("X-Amz-Meta-Sha256", hex.EncodeToString(sum[:]))
+			w.WriteHeader(http.StatusOK)
+		case http.MethodGet:
+			mu.Lock()
+			data, ok := objects[key]
+			mu.Unlock()
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/pdf")
+			_, _ = w.Write(data)
+		}
+	}))
+	defer r2Srv.Close()
+
+	audit := operationsrepo.NewAuditWriter()
+	mediaRepo := mediapg.New(db, audit)
+	r2Client := r2provider.New(r2provider.Config{
+		AccountID:       "local",
+		Bucket:          "test-bucket",
+		PublicBaseURL:   r2Srv.URL + "/test-bucket",
+		Endpoint:        r2Srv.URL,
+		AccessKeyID:     "test-key",
+		SecretAccessKey: "test-secret",
+	})
+	mediaSvc := mediaapp.NewService(mediaRepo, r2Client, 10<<20, 15*time.Minute)
+	qRepo := questionpg.New(db, audit)
+	qSvc := questionapp.NewService(qRepo)
+	cRepo := contentpg.New(db, audit)
+	cSvc := contentapp.NewServiceWithAuthorScope(cRepo, cRepo, spec35AccessStub{})
+
+	router := chi.NewRouter()
+	router.Mount("/api/v1/media", mediahttp.New(mediaSvc, spec35AuthStub{}))
+	router.Mount("/api/v1/questions", questionhttp.New(qSvc, spec35AuthStub{}))
+	router.Mount("/api/v1/library", contenthttp.NewLibrary(cSvc, spec35AuthStub{}))
+	router.Mount("/api/v1/learning-spaces", contenthttp.NewLearningSpaces(cSvc, spec35AuthStub{}))
+	apiSrv := httptest.NewServer(router)
+	defer apiSrv.Close()
+
+	call := func(method, url, token string, body any) (int, map[string]any) {
+		var rdr io.Reader
+		if body != nil {
+			b, _ := json.Marshal(body)
+			rdr = bytes.NewReader(b)
+		}
+		req, _ := http.NewRequest(method, apiSrv.URL+url, rdr)
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("X-CSRF-Token", "csrf-ok")
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, url, err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+
+	// 1. Create Blue & Red shared collections (Blue enabled on training, exams, library; NOT mocks)
+	st, blueRes := call(http.MethodPost, "/api/v1/questions/collections", "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "name": "الأقسام الزرقاء", "color": "blue",
+		"showPractice": true, "showSkills": false, "showExams": true, "showMocks": false, "showLibrary": true,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("create blue collection: status=%d body=%v", st, blueRes)
+	}
+	blueID := blueRes["item"].(map[string]any)["id"].(string)
+
+	st, redRes := call(http.MethodPost, "/api/v1/questions/collections", "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "name": "الأقسام الحمراء", "color": "red",
+		"showPractice": false, "showSkills": false, "showExams": false, "showMocks": false, "showLibrary": true,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("create red collection: status=%d body=%v", st, redRes)
+	}
+	redID := redRes["item"].(map[string]any)["id"].(string)
+
+	// Backward compatibility: PUT omitting showLibrary must preserve showLibrary=true
+	st, updCol := call(http.MethodPut, "/api/v1/questions/collections/"+blueID, "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "name": "الأقسام الزرقاء المحدثة", "color": "blue",
+		"showPractice": true, "showSkills": false, "showExams": true, "showMocks": false,
+	})
+	if st != http.StatusOK || updCol["item"].(map[string]any)["showLibrary"] != true {
+		t.Fatalf("omitted showLibrary should preserve true: status=%d body=%v", st, updCol)
+	}
+
+	// Cross-subject collection test (subject B collection)
+	st, subjBColRes := call(http.MethodPost, "/api/v1/questions/collections", "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjB, "name": "قسم لفظي", "color": "green", "showLibrary": true,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("create subjB collection: %d", st)
+	}
+	subjBColID := subjBColRes["item"].(map[string]any)["id"].(string)
+
+	// 2. Upload real PDF bytes via presign -> PUT -> complete
+	pdfBytes := []byte("%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n")
+	pdfSum := sha256.Sum256(pdfBytes)
+	st, preRes := call(http.MethodPost, "/api/v1/media/uploads/presign", "admin-token", map[string]any{
+		"kind": "library_document", "questionCode": "LIB-SPEC35-1",
+		"mimeType": "application/pdf", "sizeBytes": len(pdfBytes), "sha256": hex.EncodeToString(pdfSum[:]),
+	})
+	if st != http.StatusOK || preRes["uploadRequired"] != true {
+		t.Fatalf("presign pdf failed: status=%d body=%v", st, preRes)
+	}
+	assetID := preRes["asset"].(map[string]any)["id"].(string)
+	uploadInfo := preRes["upload"].(map[string]any)
+	putReq, _ := http.NewRequest(http.MethodPut, uploadInfo["url"].(string), bytes.NewReader(pdfBytes))
+	for k, v := range uploadInfo["headers"].(map[string]any) {
+		putReq.Header.Set(k, v.(string))
+	}
+	putResp, err := http.DefaultClient.Do(putReq)
+	if err != nil || putResp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT pdf failed: err=%v resp=%v", err, putResp)
+	}
+	_ = putResp.Body.Close()
+
+	st, compRes := call(http.MethodPost, "/api/v1/media/uploads/"+assetID+"/complete", "admin-token", map[string]any{})
+	if st != http.StatusOK || compRes["asset"].(map[string]any)["status"] != "active" {
+		t.Fatalf("complete pdf failed: status=%d body=%v", st, compRes)
+	}
+
+	// 3. Create 3 PDF library items (item 1 uses uploaded PDF asset, item 2 unlocked URL, item 3 LOCKED URL)
+	createApprove := func(title, url, pAsset string, locked bool, cols []string) string {
+		st, res := call(http.MethodPost, "/api/v1/library", "admin-token", map[string]any{
+			"pathId": pathA, "subjectId": subjA, "title": title, "description": title,
+			"type": "pdf", "externalUrl": url, "isVisible": true, "isLocked": locked,
+			"skillIds": []string{skillA}, "collectionIds": cols, "primaryAssetId": pAsset,
+		})
+		if st != http.StatusCreated {
+			t.Fatalf("create %s: status=%d body=%v", title, st, res)
+		}
+		item := res["item"].(map[string]any)
+		id := item["id"].(string)
+		rev := int(item["revision"].(float64))
+		st, res = call(http.MethodPatch, "/api/v1/library/"+id+"/workflow", "admin-token", map[string]any{
+			"expectedRevision": rev, "status": "pending_review", "reviewerNotes": "",
+		})
+		if st != http.StatusOK {
+			t.Fatalf("submit %s: %d", title, st)
+		}
+		rev = int(res["item"].(map[string]any)["revision"].(float64))
+		st, res = call(http.MethodPatch, "/api/v1/library/"+id+"/workflow", "admin-token", map[string]any{
+			"expectedRevision": rev, "status": "approved", "reviewerNotes": "ok",
+		})
+		if st != http.StatusOK {
+			t.Fatalf("approve %s: %d", title, st)
+		}
+		return id
+	}
+
+	pdf1ID := createApprove("الملف الأول", "", assetID, false, []string{blueID, redID})
+	pdf2ID := createApprove("الملف الثاني", "https://example.com/file2.pdf", "", false, []string{blueID})
+	pdf3ID := createApprove("الملف الثالث المقفل", "https://secret.example.com/locked3.pdf", "", true, []string{blueID})
+
+	// Negative cross-scope test: linking subject A library item to subject B collection must fail 409
+	st, _ = call(http.MethodPost, "/api/v1/library", "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "title": "cross-scope", "type": "pdf",
+		"externalUrl": "https://example.com/x.pdf", "isVisible": true, "isLocked": false,
+		"skillIds": []string{skillA}, "collectionIds": []string{subjBColID}, "primaryAssetId": "",
+	})
+	if st != http.StatusConflict {
+		t.Fatalf("expected 409 for cross-scope collection, got %d", st)
+	}
+
+	// Backward compatibility: PUT library item omitting collectionIds must preserve memberships!
+	st, draftRes := call(http.MethodPost, "/api/v1/library", "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "title": "مسودة مؤقتة", "type": "pdf",
+		"externalUrl": "https://example.com/draft.pdf", "isVisible": true, "isLocked": false,
+		"skillIds": []string{skillA}, "collectionIds": []string{redID}, "primaryAssetId": "",
+	})
+	if st != http.StatusCreated {
+		t.Fatalf("create draft: %d", st)
+	}
+	draftID := draftRes["item"].(map[string]any)["id"].(string)
+	draftRev := int(draftRes["item"].(map[string]any)["revision"].(float64))
+	st, updDraft := call(http.MethodPut, "/api/v1/library/"+draftID, "admin-token", map[string]any{
+		"expectedRevision": draftRev, "pathId": pathA, "subjectId": subjA, "title": "مسودة محدثة",
+		"description": "", "type": "pdf", "externalUrl": "https://example.com/draft.pdf",
+		"isVisible": true, "isLocked": false, "skillIds": []string{skillA}, "primaryAssetId": "",
+		"ownerType": "platform", "ownerUserId": "", "ownerSchoolId": "", "assignedTeacherId": "", "revenueSharePercentage": nil,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("update draft omitting collectionIds: status=%d body=%v", st, updDraft)
+	}
+	colsAfterOmit := updDraft["item"].(map[string]any)["collectionIds"].([]any)
+	if len(colsAfterOmit) != 1 || colsAfterOmit[0].(string) != redID {
+		t.Fatalf("expected omitted collectionIds to preserve [%s], got %v", redID, colsAfterOmit)
+	}
+
+	// 4. Reorder [الملف الثالث المقفل, الملف الأول, الملف الثاني] inside Blue collection
+	st, _ = call(http.MethodPut, "/api/v1/library/collections/"+blueID+"/items", "admin-token", map[string]any{
+		"itemIds": []string{pdf3ID, pdf1ID, pdf2ID},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("reorder collection items failed: %d", st)
+	}
+
+	// Unentitled student reads Blue collection -> exact order [pdf3, pdf1, pdf2], pdf3 URL stripped, pdf1 has R2 publicUrl
+	st, unentitledRes := call(http.MethodGet, "/api/v1/learning-spaces/"+pathA+"/subjects/"+subjA+"/resources/library?collectionId="+blueID, "student-unentitled", nil)
+	if st != http.StatusOK {
+		t.Fatalf("unentitled learner fetch: %d", st)
+	}
+	items := unentitledRes["items"].([]any)
+	if len(items) != 3 {
+		t.Fatalf("expected 3 ordered items, got %d", len(items))
+	}
+	if items[0].(map[string]any)["id"] != pdf3ID || items[0].(map[string]any)["externalUrl"] != "" || items[0].(map[string]any)["isLocked"] != true {
+		t.Fatalf("locked item 0 leaked or wrong order: %v", items[0])
+	}
+	if items[1].(map[string]any)["id"] != pdf1ID || !strings.Contains(items[1].(map[string]any)["externalUrl"].(string), "/test-bucket/") {
+		t.Fatalf("uploaded asset item 1 missing publicUrl or wrong order: %v", items[1])
+	}
+	if items[2].(map[string]any)["id"] != pdf2ID {
+		t.Fatalf("expected item 2 to be pdf2ID, got %v", items[2])
+	}
+
+	// Entitled student reads Blue collection -> locked item 3 unlocks and exposes URL
+	st, entitledRes := call(http.MethodGet, "/api/v1/learning-spaces/"+pathA+"/subjects/"+subjA+"/resources/library?collectionId="+blueID, "student-entitled", nil)
+	if st != http.StatusOK {
+		t.Fatalf("entitled learner fetch: %d", st)
+	}
+	entitledItems := entitledRes["items"].([]any)
+	if entitledItems[0].(map[string]any)["isLocked"] != false || entitledItems[0].(map[string]any)["externalUrl"] != "https://secret.example.com/locked3.pdf" {
+		t.Fatalf("entitled student should unlock item 0: %v", entitledItems[0])
+	}
+
+	// 5. Toggle ONLY showLibrary=false on Blue collection -> library catalog hides it, training catalog keeps it!
+	st, _ = call(http.MethodPut, "/api/v1/questions/collections/"+blueID, "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "name": "الأقسام الزرقاء المحدثة", "color": "blue",
+		"showPractice": true, "showSkills": false, "showExams": true, "showMocks": false, "showLibrary": false,
+	})
+	if st != http.StatusOK {
+		t.Fatalf("disable showLibrary failed: %d", st)
+	}
+	st, libCat := call(http.MethodGet, "/api/v1/questions/collection-catalog?pathId="+pathA+"&subjectId="+subjA+"&surface=library", "", nil)
+	if st != http.StatusOK {
+		t.Fatalf("library catalog failed: %d", st)
+	}
+	for _, c := range libCat["items"].([]any) {
+		if c.(map[string]any)["id"] == blueID {
+			t.Fatalf("blueID should be hidden from library catalog when showLibrary=false")
+		}
+	}
+	st, trainCat := call(http.MethodGet, "/api/v1/questions/collection-catalog?pathId="+pathA+"&subjectId="+subjA+"&surface=training", "", nil)
+	if st != http.StatusOK || len(trainCat["items"].([]any)) == 0 {
+		t.Fatalf("training catalog should still include blueID: %d %v", st, trainCat)
+	}
+	st, hiddenRes := call(http.MethodGet, "/api/v1/learning-spaces/"+pathA+"/subjects/"+subjA+"/resources/library?collectionId="+blueID, "student-entitled", nil)
+	if st != http.StatusOK || len(hiddenRes["items"].([]any)) != 0 {
+		t.Fatalf("expected 0 items when showLibrary=false, got %v", hiddenRes)
+	}
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	buf := [20]byte{}
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}

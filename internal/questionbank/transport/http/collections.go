@@ -25,12 +25,19 @@ func (h *Handler) saveCollection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in question.Collection
+	var in struct {
+		question.Collection
+		ShowLibrary *bool `json:"showLibrary"`
+	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	in.ID = chi.URLParam(r, "collectionId")
-	out, err := h.service.SaveCollection(r.Context(), auth.User, in)
+	in.Collection.ID = chi.URLParam(r, "collectionId")
+	if in.ShowLibrary != nil {
+		in.Collection.ShowLibrary = *in.ShowLibrary
+		in.Collection.ShowLibrarySet = true
+	}
+	out, err := h.service.SaveCollection(r.Context(), auth.User, in.Collection)
 	if err != nil {
 		writeError(w, err)
 		return

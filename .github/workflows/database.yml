@@ -394,3 +394,8 @@ jobs:
         run: |
           go test ./internal/ai/repository/postgres -run '^TestAdminCopilotToolsPostgresIntegration$' -count=1 -v
           go test ./internal/operations/transport/http -run '^TestObservabilityHTTPPostgresIntegration$' -count=1 -v
+
+      - name: Verify Spec 35 shared collections, PDF media upload, ordering, and library entitlement against PostgreSQL
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: go test ./internal/content/transport/http -run '^TestSharedLibraryCollectionsPostgresIntegration$' -count=1 -v

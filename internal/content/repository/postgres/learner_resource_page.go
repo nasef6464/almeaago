@@ -48,9 +48,12 @@ func (r *Repository) ListLearnerResourcePage(ctx context.Context, pathID, subjec
 	if kind != "library" {
 		return content.LearnerResourcePage{}, content.ErrNotFound
 	}
-	rows, err := r.db.Query(ctx, `SELECT id::text,title,description,item_type,is_locked,COALESCE(external_url, '')
-		FROM library_items WHERE path_id=$1::uuid AND subject_id=$2::uuid AND workflow_status='approved' AND is_visible=true
-		ORDER BY updated_at DESC,id DESC LIMIT $3 OFFSET $4`, pathID, subjectID, limit+1, (page-1)*limit)
+	rows, err := r.db.Query(ctx, `SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), a.public_url, '')
+		FROM library_items li
+		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
+		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
+		WHERE li.path_id=$1::uuid AND li.subject_id=$2::uuid AND li.workflow_status='approved' AND li.is_visible=true
+		ORDER BY li.updated_at DESC,li.id DESC LIMIT $3 OFFSET $4`, pathID, subjectID, limit+1, (page-1)*limit)
 	if err != nil {
 		return content.LearnerResourcePage{}, mapError(err)
 	}
@@ -82,8 +85,10 @@ func (r *Repository) ListLearnerLibraryByCollection(ctx context.Context, pathID,
 	}
 	out := content.LearnerResourcePage{PathID: pathID, SubjectID: subjectID, Page: page, Courses: []content.LearnerCourseSummary{}, Library: []content.LearnerLibrarySummary{}}
 	rows, err := r.db.Query(ctx, `
-		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(li.external_url, '')
+		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), a.public_url, '')
 		FROM library_items li
+		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
+		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
 		JOIN library_collection_members lcm ON lcm.library_item_id=li.id AND lcm.path_id=li.path_id AND lcm.subject_id=li.subject_id
 		JOIN question_collections qc ON qc.id=lcm.collection_id AND qc.path_id=li.path_id AND qc.subject_id=li.subject_id AND qc.show_library=true
 		WHERE li.path_id=$1::uuid AND li.subject_id=$2::uuid AND lcm.collection_id=$3::uuid

@@ -18,6 +18,7 @@ func NewLibrary(service *contentapp.Service, auth Authenticator) http.Handler {
 	r.Delete("/{id}", h.deleteKind("library_item", "id"))
 	r.Post("/bulk-delete", h.bulkDeleteKind("library_item"))
 	r.Patch("/{id}/workflow", h.libraryWorkflow)
+	r.Put("/collections/{collectionId}/items", h.setLibraryCollectionItems)
 	return r
 }
 
@@ -104,4 +105,26 @@ func (h *Handler) libraryWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"item": presentLibrary(row)})
+}
+
+func (h *Handler) setLibraryCollectionItems(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var input struct {
+		ItemIDs *[]string `json:"itemIds"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if input.ItemIDs == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "itemIds is required"})
+		return
+	}
+	if err := h.service.SetLibraryCollectionItems(r.Context(), auth.User, chi.URLParam(r, "collectionId"), *input.ItemIDs); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"itemIds": *input.ItemIDs})
 }

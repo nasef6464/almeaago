@@ -129,7 +129,7 @@ paths:
       parameters:
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: false, schema: { type: string, format: uuid }, description: Required except for path-wide mocks. }
-        - { in: query, name: surface, required: true, schema: { type: string, enum: [training, skills, tests, mocks] } }
+        - { in: query, name: surface, required: true, schema: { type: string, enum: [training, skills, tests, mocks, library] } }
       responses:
         "200": { description: Surface-enabled scoped labels }
         "400": { description: Invalid scope or surface }
@@ -155,8 +155,9 @@ paths:
     put:
       operationId: updateQuestionCollection
       description: >
-        Update name, color, visibility and the optional rule in the same scope.
-        A rule matches source (case-insensitive exact match) and/or year, requiring
+        Update name, color, visibility (showPractice, showSkills, showExams, showMocks, showLibrary)
+        and the optional rule in the same scope. Omit showLibrary to preserve existing library
+        visibility. A rule matches source (case-insensitive exact match) and/or year, requiring
         both when supplied. Omit rule to preserve it; send source empty and year
         null to disable it. Existing manual links and exclusions remain.
       responses:
@@ -3704,6 +3705,7 @@ paths:
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { in: query, name: pathId, schema: { type: string } }
         - { in: query, name: subjectId, schema: { type: string } }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
       responses:
@@ -3841,6 +3843,7 @@ paths:
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { in: query, name: pathId, schema: { type: string } }
         - { in: query, name: subjectId, schema: { type: string } }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
       responses:
@@ -3863,11 +3866,24 @@ paths:
         "404": { description: Library item not found }
     put:
       operationId: contentUpdateLibraryItem
-      description: CSRF-protected optimistic update using expectedRevision.
+      description: CSRF-protected optimistic update using expectedRevision. Omitting collectionIds preserves existing shared collection memberships.
       responses:
         "200": { description: Library item updated }
         "403": { description: Edit scope or CSRF denied }
         "409": { description: Revision, workflow, taxonomy, owner, or asset conflict }
+
+  /api/v1/library/collections/{collectionId}/items:
+    parameters:
+      - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: contentSetLibraryCollectionItems
+      description: Platform-admin CSRF-protected replacement and explicit sort_order assignment for library items within one shared collection.
+      responses:
+        "200": { description: Collection library items ordered and saved }
+        "400": { description: Invalid itemIds payload }
+        "403": { description: Platform admin or CSRF denied }
+        "404": { description: Collection not found }
+        "409": { description: Cross-scope item conflict }
 
   /api/v1/library/{id}/workflow:
     patch:
@@ -4046,6 +4062,22 @@ paths:
         "200": { description: Bounded learning-space summary with per-section hasMore flags }
         "400": { description: Invalid scope or limit }
         "401": { description: Authentication required }
+        "404": { description: Active path/subject scope not found }
+
+  /api/v1/learning-spaces/{pathId}/subjects/{subjectId}/resources/{kind}:
+    get:
+      operationId: contentLearnerResourcePage
+      description: Paginated learner-safe courses or library items for an active path/subject. Library items support optional collectionId filter when showLibrary is enabled. Locked items omit protected URLs for unentitled learners.
+      parameters:
+        - { in: path, name: pathId, required: true, schema: { type: string } }
+        - { in: path, name: subjectId, required: true, schema: { type: string } }
+        - { in: path, name: kind, required: true, schema: { type: string, enum: [courses, library] } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+        - { in: query, name: collectionId, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Paginated courses or library items }
+        "400": { description: Invalid scope, kind, or pagination }
         "404": { description: Active path/subject scope not found }
 
   /api/v1/learning-spaces/courses/{id}:

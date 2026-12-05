@@ -26,6 +26,7 @@ type Config struct {
 	R2AccountID            string
 	R2Bucket               string
 	R2PublicBaseURL        string
+	R2Endpoint             string
 	R2AccessKeyID          string
 	R2SecretAccessKey      string
 	MediaStorageProvider   string
@@ -89,6 +90,7 @@ func Load() (Config, error) {
 		R2AccountID:          os.Getenv("R2_ACCOUNT_ID"),
 		R2Bucket:             os.Getenv("R2_BUCKET"),
 		R2PublicBaseURL:      os.Getenv("R2_PUBLIC_BASE_URL"),
+		R2Endpoint:           os.Getenv("R2_ENDPOINT"),
 		R2AccessKeyID:        os.Getenv("R2_ACCESS_KEY_ID"),
 		R2SecretAccessKey:    os.Getenv("R2_SECRET_ACCESS_KEY"),
 		MediaStorageProvider: strings.ToLower(value("MEDIA_STORAGE_PROVIDER", "r2")),

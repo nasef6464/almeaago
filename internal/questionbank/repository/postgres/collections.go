@@ -51,7 +51,7 @@ func (r *Repository) SaveCollection(ctx context.Context, actor string, input que
 	if input.ID == "" {
 		row = tx.QueryRow(ctx, `INSERT INTO question_collections(path_id,subject_id,name,color,show_practice,show_skills,show_exams,show_mocks,show_library,rule_source,rule_year) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING `+collectionFields, args...)
 	} else {
-		row = tx.QueryRow(ctx, `UPDATE question_collections SET name=$3,color=$4,show_practice=$5,show_skills=$6,show_exams=$7,show_mocks=$8,show_library=$9,rule_source=CASE WHEN $12::boolean THEN $10 ELSE rule_source END,rule_year=CASE WHEN $12::boolean THEN $11::integer ELSE rule_year END,updated_at=now() WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id=$13::uuid RETURNING `+collectionFields, append(args, input.Rule != nil, input.ID)...)
+		row = tx.QueryRow(ctx, `UPDATE question_collections SET name=$3,color=$4,show_practice=$5,show_skills=$6,show_exams=$7,show_mocks=$8,show_library=CASE WHEN $14::boolean THEN $9 ELSE show_library END,rule_source=CASE WHEN $12::boolean THEN $10 ELSE rule_source END,rule_year=CASE WHEN $12::boolean THEN $11::integer ELSE rule_year END,updated_at=now() WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id=$13::uuid RETURNING `+collectionFields, append(args, input.Rule != nil, input.ID, input.ShowLibrarySet)...)
 	}
 	c, err := readCollection(row)
 	if err != nil {

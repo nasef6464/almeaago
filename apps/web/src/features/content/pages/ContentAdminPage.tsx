@@ -122,6 +122,8 @@ export function ContentAdminPage() {
   const [libraryCollectionId, setLibraryCollectionId] = useState('');
   const [showLibraryCollections, setShowLibraryCollections] = useState(false);
   const [libraryCollectionsVersion, setLibraryCollectionsVersion] = useState(0);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderStatus, setOrderStatus] = useState('');
   const libraryCollections = useQuestionCollections(
     isAdmin && tab === 'library' ? pathId : '',
     isAdmin && tab === 'library' ? subjectId : '',
@@ -674,6 +676,7 @@ export function ContentAdminPage() {
             onChange={(event) => {
               setPathId(event.target.value);
               setSubjectId('');
+              setLibraryCollectionId('');
               setPage(1);
             }}
             className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold text-gray-700 outline-none"
@@ -687,6 +690,7 @@ export function ContentAdminPage() {
             disabled={!pathId}
             onChange={(event) => {
               setSubjectId(event.target.value);
+              setLibraryCollectionId('');
               setPage(1);
             }}
             className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold text-gray-700 outline-none disabled:opacity-50"
@@ -763,6 +767,72 @@ export function ContentAdminPage() {
                 }}
                 onSaved={() => setLibraryCollectionsVersion((x) => x + 1)}
               />
+            ) : null}
+            {libraryCollectionId && scopedRows.length > 1 ? (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3" data-testid="library-collection-order">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-slate-700">ترتيب ملفات القسم المحدد</span>
+                  <button
+                    type="button"
+                    disabled={savingOrder}
+                    onClick={async () => {
+                      setSavingOrder(true);
+                      setOrderStatus('');
+                      try {
+                        await contentClient.setLibraryCollectionItems(
+                          libraryCollectionId,
+                          scopedRows.map((r) => r.id),
+                          await getCsrfToken(),
+                        );
+                        setOrderStatus('تم حفظ ترتيب الملفات في القسم.');
+                      } catch {
+                        setOrderStatus('تعذر حفظ ترتيب الملفات.');
+                      } finally {
+                        setSavingOrder(false);
+                      }
+                    }}
+                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50"
+                  >
+                    {savingOrder ? 'جارٍ الحفظ...' : 'حفظ ترتيب الملفات'}
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {scopedRows.map((row, idx) => (
+                    <div key={row.id} className="flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-xs font-bold">
+                      <span>{idx + 1}. {row.title}</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`رفع ${row.title}`}
+                          disabled={idx === 0 || savingOrder}
+                          onClick={() => {
+                            setRows((prev) => {
+                              const next = [...prev];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              return next;
+                            });
+                          }}
+                          className="rounded border px-2 py-0.5 disabled:opacity-40"
+                        >↑</button>
+                        <button
+                          type="button"
+                          aria-label={`خفض ${row.title}`}
+                          disabled={idx === scopedRows.length - 1 || savingOrder}
+                          onClick={() => {
+                            setRows((prev) => {
+                              const next = [...prev];
+                              [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                              return next;
+                            });
+                          }}
+                          className="rounded border px-2 py-0.5 disabled:opacity-40"
+                        >↓</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {orderStatus ? <p role="status" className="text-xs font-bold text-indigo-700">{orderStatus}</p> : null}
+              </div>
             ) : null}
           </section>
         ) : null}

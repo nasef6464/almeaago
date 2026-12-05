@@ -13,6 +13,7 @@ export function useLearnerResourcePages<T extends Item>(
   initial?: { items: T[]; hasMore: boolean },
   collectionId = '',
 ) {
+  const [retryNonce, setRetryNonce] = useState(0);
   const effectiveScope = `${scope}:${collectionId}`;
   const [state, setState] = useState<Extra<T> | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -38,7 +39,7 @@ export function useLearnerResourcePages<T extends Item>(
       },
     ).finally(() => { if (request.current === controller) request.current = null; });
     return () => { controller.abort(); };
-  }, [effectiveScope, path, subject, kind, collectionId, initial]);
+  }, [effectiveScope, path, subject, kind, collectionId, initial, retryNonce]);
   const extra = state?.scope === effectiveScope ? state : null;
   const usingCollection = kind === 'library' && Boolean(collectionId);
   const hasMore = usingCollection ? Boolean(extra?.hasMore) : initial ? (extra?.hasMore ?? initial.hasMore) : false;
@@ -61,5 +62,9 @@ export function useLearnerResourcePages<T extends Item>(
       if (!controller.signal.aborted && current.current === effectiveScope) setState({ scope: effectiveScope, page: extra?.page || 1, items: extra?.items || [], hasMore: true, loading: false, error: error instanceof Error ? error.message : 'تعذر تحميل المزيد.' });
     } finally { if (request.current === controller) request.current = null; }
   }
-  return { items, hasMore, loading: extra?.loading || false, error: extra?.error || '', loadMore };
+  function retry() {
+    if (usingCollection && !extra?.items.length) setRetryNonce(n => n + 1);
+    else void loadMore();
+  }
+  return { items, hasMore, loading: extra?.loading || false, error: extra?.error || '', loadMore, retry };
 }

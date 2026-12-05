@@ -240,6 +240,7 @@ func main() {
 		AccountID:       cfg.R2AccountID,
 		Bucket:          cfg.R2Bucket,
 		PublicBaseURL:   cfg.R2PublicBaseURL,
+		Endpoint:        cfg.R2Endpoint,
 		AccessKeyID:     cfg.R2AccessKeyID,
 		SecretAccessKey: cfg.R2SecretAccessKey,
 	})
