@@ -75,7 +75,7 @@ func parseListQuery(w http.ResponseWriter, r *http.Request) (content.ListQuery, 
 	return content.ListQuery{
 		Page: page, Limit: limit, PathID: r.URL.Query().Get("pathId"), SubjectID: r.URL.Query().Get("subjectId"),
 		CollectionID: r.URL.Query().Get("collectionId"),
-		Search: r.URL.Query().Get("search"), WorkflowStatus: content.WorkflowStatus(r.URL.Query().Get("workflowStatus")),
+		Search:       r.URL.Query().Get("search"), WorkflowStatus: content.WorkflowStatus(r.URL.Query().Get("workflowStatus")),
 	}, true
 }
 
