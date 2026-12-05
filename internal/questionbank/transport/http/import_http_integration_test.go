@@ -308,6 +308,11 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 						"pdfPageIndex":          2,
 						"printedPageNumber":     4,
 						"printedQuestionNumber": 7,
+						"sourcePageSha256":      imgHash,
+						"sourcePageWidth":       120,
+						"sourcePageHeight":      80,
+						"cropRect":              map[string]int{"x": 10, "y": 10, "w": 60, "h": 40},
+						"cropEncoding":          "webp_q100_verified",
 					},
 				},
 			},
@@ -360,6 +365,24 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	}
 	if writeOut.Status != "IMPORTED" || writeOut.Inserted != 1 {
 		t.Fatalf("expected IMPORTED with 1 inserted, got %s", writeRec.Body.String())
+	}
+
+	// Verify persisted sourceMeta (cropRect + sourcePageSha256) directly in PostgreSQL
+	var persistedSourceMeta []byte
+	if err := db.QueryRow(ctx, `
+		SELECT v.source_meta
+		FROM questions q
+		JOIN question_versions v ON v.question_id = q.id AND v.version = q.current_version
+		WHERE q.question_code = 'QDR-QNT-BANK01-P004-Q07'
+	`).Scan(&persistedSourceMeta); err != nil {
+		t.Fatal(err)
+	}
+	var parsedMeta map[string]any
+	if err := json.Unmarshal(persistedSourceMeta, &parsedMeta); err != nil {
+		t.Fatal(err)
+	}
+	if parsedMeta["sourcePageSha256"] != imgHash || parsedMeta["cropEncoding"] != "webp_q100_verified" || parsedMeta["cropRect"] == nil {
+		t.Fatalf("expected persisted crop metadata in Postgres, got %s", string(persistedSourceMeta))
 	}
 
 	// Duplicate sourceItemId on a new batch must report CONFLICT

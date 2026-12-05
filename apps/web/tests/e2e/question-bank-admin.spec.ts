@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PNG } from 'pngjs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin={
@@ -622,17 +623,57 @@ test('admin customizes per-item answer and difficulty and inspects or rolls back
   await expect(page.getByTestId('question-import-batch-status')).toContainText('rolled_back');
 });
 
-test('admin crops a question from a page image into WebP, verifies RTL layout, and rejects invalid crop', async ({page})=>{
+test('admin crops a question from a multi-region page image via pointer drag and PUT/complete/import flow across 390/820/1440 RTL', async ({page})=>{
   await auth(page,admin);
   await mockBase(page);
-  let presignCalls=0;
-  let lastCode='';
+
+  // Build real 120x80 multi-region PNG fixture (top region indigo, bottom region emerald)
+  const png=new PNG({width:120,height:80});
+  for(let y=0;y<80;y++){
+    for(let x=0;x<120;x++){
+      const idx=(png.width*y+x)<<2;
+      const top=y<40;
+      png.data[idx]=top?40:16;
+      png.data[idx+1]=top?60:140;
+      png.data[idx+2]=top?200:80;
+      png.data[idx+3]=255;
+    }
+  }
+  const pagePngBuffer=PNG.sync.write(png);
+  const expectedPageSha=createHash('sha256').update(pagePngBuffer).digest('hex');
+
+  let putBytes:Buffer|null=null;
+  let completedId='';
+  let dryRunCalled=false;
+  let writeCalled=false;
+
   await page.route('**/api/v1/media/uploads/presign',r=>{
-    presignCalls++;
-    const body=r.request().postDataJSON() as {mimeType?:string;questionCode?:string};
+    const body=r.request().postDataJSON() as {mimeType?:string;questionCode?:string;sha256?:string;sizeBytes?:number};
     expect(body.mimeType).toBe('image/webp');
-    lastCode=body.questionCode||'';
-    return json(r,{asset:{id:'asset-crop-1',publicUrl:'https://cdn.example.test/crop1.webp',mimeType:'image/webp',sizeBytes:24,sha256:'c'.repeat(64),version:1,status:'active'},uploadRequired:false});
+    expect(body.sha256).toMatch(/^[a-f0-9]{64}$/);
+    return json(r,{
+      asset:{id:'asset-crop-real-1',publicUrl:'https://cdn.example.test/crop1.webp',mimeType:'image/webp',sizeBytes:body.sizeBytes,sha256:body.sha256,version:1,status:'pending_upload'},
+      uploadRequired:true,
+      upload:{url:'http://127.0.0.1:4173/__mock-r2/crop1.webp',method:'PUT',headers:{'Content-Type':'image/webp'}},
+    });
+  });
+  await page.route('**/__mock-r2/crop1.webp',r=>{
+    putBytes=r.request().postDataBuffer();
+    return r.fulfill({status:200,body:''});
+  });
+  await page.route('**/api/v1/media/uploads/asset-crop-real-1/complete',r=>{
+    completedId='asset-crop-real-1';
+    const actualSha=putBytes?createHash('sha256').update(putBytes).digest('hex'):'';
+    return json(r,{asset:{id:'asset-crop-real-1',publicUrl:'https://cdn.example.test/crop1.webp',mimeType:'image/webp',sizeBytes:putBytes?.length||0,sha256:actualSha,version:1,status:'active'}});
+  });
+  await page.route('**/api/v1/questions/import-batches',r=>{
+    const body=r.request().postDataJSON() as {dryRun?:boolean;items?:Array<{questionCode?:string}>};
+    if(body.dryRun){
+      dryRunCalled=true;
+      return json(r,{status:'PASS',mode:'DRY_RUN',batchId:'BATCH_BANK01_P004',requested:1,prepared:1,inserted:0,questionCodes:['QDR-QNT-BANK01-P004-Q12'],issues:[],conflicts:[]});
+    }
+    writeCalled=true;
+    return json(r,{status:'IMPORTED',mode:'WRITE',batchId:'BATCH_BANK01_P004',requested:1,prepared:1,inserted:1,questionCodes:['QDR-QNT-BANK01-P004-Q12'],issues:[],conflicts:[]},201);
   });
 
   await page.goto('/admin-dashboard/questions');
@@ -646,39 +687,77 @@ test('admin crops a question from a page image into WebP, verifies RTL layout, a
   await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
 
   const cropper=page.getByTestId('question-page-cropper');
-  const validPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  // Decode error check on invalid image bytes
+  await cropper.locator('input[type="file"]').setInputFiles({
+    name:'broken.png',
+    mimeType:'image/png',
+    buffer:Buffer.from('not-a-valid-png'),
+  });
+  await expect(cropper.getByRole('alert')).toContainText('تعذر فك تشفير صورة الصفحة');
+
+  // Open valid 120x80 page PNG
   await cropper.locator('input[type="file"]').setInputFiles({
     name:'page-004.png',
     mimeType:'image/png',
-    buffer:validPng,
+    buffer:pagePngBuffer,
   });
+  await expect(cropper.getByText('120×80px')).toBeVisible();
 
-  await cropper.getByLabel('رقم السؤال المقصوص').fill('12');
   // Negative check: zero width fails validation before presign
+  await cropper.getByLabel('رقم السؤال المقصوص').fill('12');
   await cropper.getByLabel('عرض القص').fill('0');
   await cropper.getByRole('button',{name:/قص وإضافة إلى الدفعة/}).click();
-  await expect(cropper.getByRole('alert')).toContainText('منطقة قص صالحة');
-  expect(presignCalls).toBe(0);
+  await expect(cropper.getByRole('alert')).toContainText('منطقة قص صحيحة');
+  expect(putBytes).toBeNull();
 
-  // Valid 1x1 crop -> WebP -> R2 presign -> canonical manifest + auto-increment to 13
-  await cropper.getByLabel('إحداثي X للقص').fill('0');
-  await cropper.getByLabel('إحداثي Y للقص').fill('0');
-  await cropper.getByLabel('عرض القص').fill('1');
-  await cropper.getByLabel('ارتفاع القص').fill('1');
+  // Actual pointer drag selection across surface
+  const surface=cropper.getByTestId('question-crop-surface');
+  await surface.scrollIntoViewIfNeeded();
+  const box=await surface.boundingBox();
+  expect(box).not.toBeNull();
+  if(box){
+    await page.mouse.move(box.x+box.width*0.1,box.y+box.height*0.1);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*0.6,box.y+box.height*0.6);
+    await page.mouse.up();
+  }
+  const draggedW=Number(await cropper.getByLabel('عرض القص').inputValue());
+  const draggedH=Number(await cropper.getByLabel('ارتفاع القص').inputValue());
+  expect(draggedW).toBeGreaterThan(10);
+  expect(draggedH).toBeGreaterThan(10);
+
+  // Crop -> WebP -> PUT -> complete -> manifest + auto-increment 12 -> 13
   await cropper.getByRole('button',{name:/قص وإضافة إلى الدفعة/}).click();
-
-  await expect.poll(()=>presignCalls).toBe(1);
-  expect(lastCode).toBe('QDR-QNT-BANK01-P004-Q12');
+  await expect.poll(()=>completedId).toBe('asset-crop-real-1');
+  expect(putBytes).not.toBeNull();
+  expect(putBytes!.subarray(0,4).toString('ascii')).toBe('RIFF');
+  expect(putBytes!.subarray(8,12).toString('ascii')).toBe('WEBP');
   await expect(cropper.getByLabel('رقم السؤال المقصوص')).toHaveValue('13');
 
   const manifest=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
   expect(manifest).toHaveLength(1);
-  expect(manifest[0].version.sourceMeta.sourceItemId).toBe('BANK01-PDF002-P004-N12');
+  expect(manifest[0].questionCode).toBe('QDR-QNT-BANK01-P004-Q12');
+  expect(manifest[0].version.sourceMeta).toMatchObject({
+    sourceItemId:'BANK01-PDF002-P004-N12',
+    sourcePageSha256:expectedPageSha,
+    sourcePageWidth:120,
+    sourcePageHeight:80,
+    cropRect:{w:draggedW,h:draggedH},
+  });
+  expect(['webp_lossless','webp_q100_verified']).toContain(manifest[0].version.sourceMeta.cropEncoding);
   expect(manifest[0].version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'}]);
 
-  // RTL overflow check across 390 / 820 / 1440
+  // Execute Dry-Run -> Write
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect.poll(()=>dryRunCalled).toBe(true);
+  await page.getByRole('button',{name:'استيراد الأسئلة كمسودات'}).click();
+  await expect.poll(()=>writeCalled).toBe(true);
+
+  // Interactive & RTL layout verification at 390 / 820 / 1440
   for (const vp of [{width:390,height:844},{width:820,height:1180},{width:1440,height:900}]) {
     await page.setViewportSize(vp);
+    await expect(cropper.getByRole('button',{name:/قص وإضافة إلى الدفعة/})).toBeVisible();
+    await expect(page.getByTestId('question-import-item-review')).toBeVisible();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2);
     expect(overflow).toBe(false);
   }
