@@ -9,8 +9,9 @@ import (
 )
 
 // Questions may use an asset or one of the legacy image encodings shown by the admin page.
-const listHasQuestionImage = `(qv.image_asset_id IS NOT NULL OR btrim(COALESCE(qv.text_content, '')) ~*
-  $image$(^image:[[:space:]]*[^[:space:]]|^https?://.+[.](png|jpg|jpeg|gif|webp|svg)([?].*)?$|<img[[:space:]]+[^>]*src=["'][^"']+["']|!\[[^]]*\]\(https?://[^[:space:])]+\))$image$)`
+const listHasQuestionImage = `(qv.image_asset_id IS NOT NULL OR
+  regexp_replace(COALESCE(qv.text_content, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g') ~*
+  $image$(^image:[[:space:]]*[^[:space:]]|^https?://.+[.](png|jpg|jpeg|gif|webp|svg)([?].*)?$|<img[[:space:]]+[^>]*src=["'][^"']+["']|!\[.*?\]\(https?://[^[:space:])]+\))$image$)`
 
 func (r *Repository) List(ctx context.Context, query question.ListQuery) (question.QuestionPage, error) {
 	clauses, args := buildListFilters(query)
