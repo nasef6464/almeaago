@@ -787,7 +787,7 @@ test('clicking إدارة البنوك without subject lets admin select path an
   await page.getByRole('button',{name:'حفظ البنك'}).click();
 
   await expect.poll(()=>createdBody?.name).toBe('الأكثر تكرارًا');
-  await expect(page.getByRole('status')).toContainText('تم حفظ البنك وإعدادات ظهوره.');
+  await expect(page.getByText('تم حفظ البنك وإعدادات ظهوره.')).toBeVisible();
   expect(createdBody.pathId).toBe('path-1');
   expect(createdBody.subjectId).toBe('subject-1');
 });
