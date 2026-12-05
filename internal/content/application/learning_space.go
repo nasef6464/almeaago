@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
 	content "github.com/nasef6464/almeaago/internal/content/domain"
@@ -19,6 +20,51 @@ type foundationAccessResolver interface {
 
 type libraryAccessResolver interface {
 	CheckLibraryAccess(context.Context, string, string, string) (commerce.AccessDecision, error)
+}
+
+type learnerLibraryDownloadRepository interface {
+	GetLearnerLibraryDownload(context.Context, string) (content.LearnerLibraryDownload, error)
+}
+
+func (s *Service) LearnerLibraryDownloadURL(ctx context.Context, actor identity.User, itemID string) (string, error) {
+	if strings.TrimSpace(actor.ID) == "" {
+		return "", ErrForbidden
+	}
+	itemID = strings.TrimSpace(itemID)
+	if itemID == "" {
+		return "", ErrInvalidInput
+	}
+	repo, ok := s.repo.(learnerLibraryDownloadRepository)
+	if !ok {
+		return "", content.ErrNotFound
+	}
+	row, err := repo.GetLearnerLibraryDownload(ctx, itemID)
+	if err != nil {
+		return "", err
+	}
+	if row.IsLocked && !actor.HasRole(identity.RoleAdmin) {
+		access, ok := s.courseAccess.(libraryAccessResolver)
+		if !ok {
+			return "", ErrForbidden
+		}
+		decision, err := access.CheckLibraryAccess(ctx, actor.ID, row.PathID, row.SubjectID)
+		if err != nil {
+			return "", err
+		}
+		if !decision.Allowed {
+			return "", ErrForbidden
+		}
+	}
+	if row.PrimaryAssetID != "" {
+		if s.mediaPresigner == nil {
+			return "", content.ErrConflict
+		}
+		return s.mediaPresigner.PresignGet(ctx, row.PrimaryAssetID, 5*time.Minute)
+	}
+	if row.ExternalURL != "" {
+		return row.ExternalURL, nil
+	}
+	return "", content.ErrNotFound
 }
 
 func (s *Service) applyLibraryAccess(ctx context.Context, actor identity.User, pathID, subjectID string, rows []content.LearnerLibrarySummary) error {

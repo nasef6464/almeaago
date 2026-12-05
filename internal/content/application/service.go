@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -64,10 +65,15 @@ type Repository interface {
 	GetLearnerTopic(ctx context.Context, topicID string) (content.LearnerTopic, error)
 }
 
+type MediaPresigner interface {
+	PresignGet(ctx context.Context, assetID string, expires time.Duration) (string, error)
+}
+
 type Service struct {
-	repo         Repository
-	authorScope  AuthorScope
-	courseAccess CourseAccessResolver
+	repo           Repository
+	authorScope    AuthorScope
+	courseAccess   CourseAccessResolver
+	mediaPresigner MediaPresigner
 }
 
 func NewService(repo Repository) *Service {
@@ -80,6 +86,11 @@ func NewServiceWithAuthorScope(repo Repository, scope AuthorScope, access ...Cou
 		service.courseAccess = access[0]
 	}
 	return service
+}
+
+func (s *Service) WithMediaPresigner(presigner MediaPresigner) *Service {
+	s.mediaPresigner = presigner
+	return s
 }
 
 func normalizeOwner(actor identity.User, ownerType *content.OwnerType, ownerUserID, ownerSchoolID, assignedTeacherID *string) error {

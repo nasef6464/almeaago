@@ -30,6 +30,10 @@ type Provider interface {
 	PublicURL(objectKey string) string
 }
 
+type getPresigner interface {
+	PresignGet(objectKey string, expires time.Duration) (string, error)
+}
+
 type Service struct {
 	repo       Repository
 	provider   Provider
@@ -188,6 +192,25 @@ func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) 
 		return asset, nil
 	}
 	return media.Asset{}, media.ErrNotFound
+}
+
+func (s *Service) PresignGet(ctx context.Context, assetID string, expires time.Duration) (string, error) {
+	assetID = strings.TrimSpace(assetID)
+	if assetID == "" {
+		return "", ErrInvalidInput
+	}
+	asset, err := s.repo.Get(ctx, assetID)
+	if err != nil {
+		return "", err
+	}
+	if asset.Status != media.StatusActive {
+		return "", media.ErrNotFound
+	}
+	presigner, ok := s.provider.(getPresigner)
+	if !ok {
+		return "", media.ErrUnavailable
+	}
+	return presigner.PresignGet(asset.ObjectKey, expires)
 }
 
 func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, error) {

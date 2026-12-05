@@ -48,7 +48,7 @@ func (r *Repository) ListLearnerResourcePage(ctx context.Context, pathID, subjec
 	if kind != "library" {
 		return content.LearnerResourcePage{}, content.ErrNotFound
 	}
-	rows, err := r.db.Query(ctx, `SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), a.public_url, '')
+	rows, err := r.db.Query(ctx, `SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), CASE WHEN a.id IS NOT NULL THEN '/api/v1/learning-spaces/library/' || li.id::text || '/download' ELSE '' END, '')
 		FROM library_items li
 		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
 		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
@@ -85,7 +85,7 @@ func (r *Repository) ListLearnerLibraryByCollection(ctx context.Context, pathID,
 	}
 	out := content.LearnerResourcePage{PathID: pathID, SubjectID: subjectID, Page: page, Courses: []content.LearnerCourseSummary{}, Library: []content.LearnerLibrarySummary{}}
 	rows, err := r.db.Query(ctx, `
-		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), a.public_url, '')
+		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), CASE WHEN a.id IS NOT NULL THEN '/api/v1/learning-spaces/library/' || li.id::text || '/download' ELSE '' END, '')
 		FROM library_items li
 		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
 		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'

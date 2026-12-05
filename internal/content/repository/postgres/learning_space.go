@@ -116,7 +116,7 @@ func (r *Repository) GetLearningSpace(ctx context.Context, pathID, subjectID str
 	}
 
 	libraryRows, err := r.db.Query(ctx, `
-		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), a.public_url, '')
+		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(NULLIF(li.external_url, ''), CASE WHEN a.id IS NOT NULL THEN '/api/v1/learning-spaces/library/' || li.id::text || '/download' ELSE '' END, '')
 		FROM library_items li
 		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
 		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
@@ -617,4 +617,21 @@ func (r *Repository) ListStudyPlanResources(
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+func (r *Repository) GetLearnerLibraryDownload(ctx context.Context, itemID string) (content.LearnerLibraryDownload, error) {
+	var out content.LearnerLibraryDownload
+	err := r.db.QueryRow(ctx, `
+		SELECT li.id::text, li.path_id::text, li.subject_id::text, li.is_locked,
+		       COALESCE(NULLIF(li.external_url, ''), ''),
+		       COALESCE(a.id::text, '')
+		FROM library_items li
+		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
+		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
+		WHERE li.id=$1::uuid AND li.workflow_status='approved' AND li.is_visible=true
+	`, itemID).Scan(&out.ID, &out.PathID, &out.SubjectID, &out.IsLocked, &out.ExternalURL, &out.PrimaryAssetID)
+	if err != nil {
+		return content.LearnerLibraryDownload{}, mapError(err)
+	}
+	return out, nil
 }

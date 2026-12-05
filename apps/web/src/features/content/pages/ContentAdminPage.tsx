@@ -774,14 +774,14 @@ export function ContentAdminPage() {
                   <span className="text-xs font-black text-slate-700">ترتيب ملفات القسم المحدد</span>
                   <button
                     type="button"
-                    disabled={savingOrder}
+                    disabled={savingOrder || Boolean(search.trim()) || Boolean(workflowStatus)}
                     onClick={async () => {
                       setSavingOrder(true);
                       setOrderStatus('');
                       try {
                         await contentClient.setLibraryCollectionItems(
                           libraryCollectionId,
-                          scopedRows.map((r) => r.id),
+                          scopedRows.map((r, idx) => ({ itemId: r.id, sortOrder: (page - 1) * 50 + idx })),
                           await getCsrfToken(),
                         );
                         setOrderStatus('تم حفظ ترتيب الملفات في القسم.');
@@ -796,10 +796,13 @@ export function ContentAdminPage() {
                     {savingOrder ? 'جارٍ الحفظ...' : 'حفظ ترتيب الملفات'}
                   </button>
                 </div>
+                {(search.trim() || workflowStatus) ? (
+                  <p className="text-[11px] font-bold text-amber-700">امسح البحث وفلتر الحالة لحفظ ترتيب القسم دون فجوات.</p>
+                ) : null}
                 <div className="space-y-1.5">
                   {scopedRows.map((row, idx) => (
                     <div key={row.id} className="flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-xs font-bold">
-                      <span>{idx + 1}. {row.title}</span>
+                      <span>{(page - 1) * 50 + idx + 1}. {row.title}</span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"

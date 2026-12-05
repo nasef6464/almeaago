@@ -16,6 +16,31 @@ const STUDENT_PASS = process.env.E2E_STUDENT_PASSWORD || 'Almeaa@2026';
 const QUDRAT_PATH_ID = '018f0000-0000-7000-a000-000000000001';
 const QUANT_SUBJECT_ID = '018f0000-0000-7000-b000-000000000001';
 
+function buildValidPdfBuffer(label) {
+  const safe = String(label).replace(/[()\\]/g, '_');
+  const stream = `BT /F1 14 Tf 72 720 Td (${safe}) Tj ET\n`;
+  const objs = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}endstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objs) {
+    offsets.push(Buffer.byteLength(body, 'utf8'));
+    body += obj;
+  }
+  const xrefPos = Buffer.byteLength(body, 'utf8');
+  let xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(body + xref + trailer, 'utf8');
+}
+
 const ADMIN_ROUTES = [
   '/admin-dashboard',
   '/admin-dashboard/questions',
@@ -158,7 +183,7 @@ try {
   await adminPage.getByLabel('العنوان *').fill(pdf1Title);
   await adminPage.getByLabel('المسار *').selectOption(QUDRAT_PATH_ID);
   await adminPage.getByLabel('المادة *').selectOption(QUANT_SUBJECT_ID);
-  const pdfBuffer = Buffer.from(`%PDF-1.4\n% Spec 35 local test ${suffix}\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n`);
+  const pdfBuffer = buildValidPdfBuffer(`Spec 35 local test ${suffix}`);
   await adminPage.getByLabel('رفع ملف PDF').setInputFiles({
     name: `spec35-${suffix}.pdf`,
     mimeType: 'application/pdf',
@@ -290,18 +315,65 @@ try {
   const pdf1Link = studentPage.locator('article', { hasText: pdf1Title }).locator('a[href]');
   const pdf1Href = await pdf1Link.getAttribute('href');
   if (!pdf1Href) throw new Error('Missing download href on pdf1');
-  const dlRes = await studentPage.request.get(pdf1Href);
+  const dlRes = await studentPage.request.get(pdf1Href.startsWith('http') ? pdf1Href : `${BASE}${pdf1Href}`);
   const dlText = await dlRes.text();
-  report.student.pdfDownloadedOk = dlRes.ok() && dlText.includes('%PDF-1.4');
+  report.student.pdfDownloadedOk = dlRes.ok() && dlText.includes('%PDF-1.4') && dlText.includes('/Type /Pages') && dlText.includes('%%EOF');
   if (!report.student.pdfDownloadedOk) throw new Error(`PDF download check failed: ${dlRes.status()}`);
 
   const lockedCardHtml = await studentPage.locator('article', { hasText: pdf3Title }).innerHTML();
   report.student.lockedUrlHidden = !lockedCardHtml.includes('secret.example.com') && lockedCardHtml.includes('فتح عبر الباقة');
   if (!report.student.lockedUrlHidden) throw new Error('Locked PDF exposed secret URL or missing lock CTA');
 
+  const pdf3Row = libList.items.find(i => i.title === pdf3Title);
+  const lockedDlRes = await studentPage.request.get(`${BASE}/api/v1/learning-spaces/library/${pdf3Row.id}/download`, { maxRedirects: 0 });
+  if (lockedDlRes.status() !== 403) throw new Error(`Expected 403 for locked PDF download by unentitled student, got ${lockedDlRes.status()}`);
+
+  // Verify real question + published assessment + surface isolation (mocks excludes Blue collection)
+  const freshCsrf = (await (await adminPage.request.get(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken;
+  const qRes = await adminPage.request.post(`${BASE}/api/v1/questions`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: {
+      questionCode: `SPEC35-Q-${suffix}`,
+      ownerType: 'platform',
+      collectionIds: [blueCol.id],
+      version: {
+        pathId: QUDRAT_PATH_ID,
+        subjectId: QUANT_SUBJECT_ID,
+        type: 'mcq',
+        text: `سؤال مواصفة 35 (${suffix})`,
+        correctOptionIndex: 0,
+        difficulty: 'medium',
+        options: [
+          { text: '10' },
+          { text: '20' },
+          { text: '30' },
+          { text: '40' },
+        ],
+        skillLinks: [{ skillId: '018f0000-0000-7000-c000-000000000001', relationType: 'main' }],
+      },
+    },
+  });
+  if (!qRes.ok()) throw new Error(`Create question in blue collection failed: ${qRes.status()} ${await qRes.text()}`);
+  const mocksCat = await (await studentPage.request.get(`${BASE}/api/v1/questions/collection-catalog?pathId=${QUDRAT_PATH_ID}&subjectId=${QUANT_SUBJECT_ID}&surface=mocks`)).json();
+  if ((mocksCat.items || []).some(c => c.id === blueCol.id)) {
+    throw new Error('Blue collection with showMocks=false appeared in mocks surface!');
+  }
+
+  // Verify explicit bulk remove & restore of PDF 2
+  const pdf2Row = libList.items.find(i => i.title === pdf2Title);
+  const remMember = await adminPage.request.post(`${BASE}/api/v1/library/collections/${blueCol.id}/members`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: { action: 'remove', itemIds: [pdf2Row.id] },
+  });
+  if (!remMember.ok()) throw new Error(`Explicit member remove failed: ${remMember.status()}`);
+  const addMember = await adminPage.request.post(`${BASE}/api/v1/library/collections/${blueCol.id}/members`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: { action: 'add', itemIds: [pdf2Row.id] },
+  });
+  if (!addMember.ok()) throw new Error(`Explicit member add failed: ${addMember.status()}`);
+
   // Admin renames Blue collection & toggles showLibrary=false -> Student sees rename then library-only hide!
   const renamedBlue = `${blueName} - محدث`;
-  const freshCsrf = (await (await adminPage.request.get(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken;
   const renameRes = await adminPage.request.put(`${BASE}/api/v1/questions/collections/${blueCol.id}`, {
     headers: { 'X-CSRF-Token': freshCsrf },
     data: {
@@ -345,9 +417,10 @@ try {
   await trainerPage.goto(`${BASE}/trainer-dashboard`, { waitUntil: 'domcontentloaded' });
   await trainerPage.waitForTimeout(700);
   report.trainer.loggedInUrl = trainerPage.url();
-  const trainerText = await trainerPage.evaluate(() => document.body.innerText);
-  report.trainer.hasScopedPath = trainerText.includes('القدرات');
-  report.trainer.hasScopedSubject = trainerText.includes('الكمي');
+  const scopeRes = await (await trainerPage.request.get(`${BASE}/api/v1/content/trainer-scopes/me`)).json();
+  const trainerText = await trainerPage.evaluate(() => document.body.textContent || '');
+  report.trainer.hasScopedPath = Boolean(scopeRes?.scope?.pathIds?.includes(QUDRAT_PATH_ID)) && trainerText.includes('القدرات');
+  report.trainer.hasScopedSubject = Boolean(scopeRes?.scope?.subjectIds?.includes(QUANT_SUBJECT_ID)) && trainerText.includes('المواد المسندة: 1');
   const tCsrf = (await (await trainerPage.request.get(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken;
   const forbidden = await trainerPage.request.post(`${BASE}/api/v1/questions/collections`, {
     headers: { 'X-CSRF-Token': tCsrf },
@@ -366,7 +439,10 @@ try {
     report.api404s.length > 0 ||
     anyOverflow ||
     !report.trainer.hasTeacherRole ||
+    !report.trainer.hasScopedPath ||
+    !report.trainer.hasScopedSubject ||
     !report.trainer.adminActionBlocked ||
+    !report.student.pdfDownloadedOk ||
     !report.student.hiddenAfterLibraryToggle
   ) {
     process.exitCode = 1;
