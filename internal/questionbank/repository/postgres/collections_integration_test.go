@@ -234,3 +234,94 @@ COMMIT;
 	}
 
 }
+
+func TestQuestionMediaFilterComposesWithBankAndPagination(t *testing.T) {
+	dsn := os.Getenv("ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ConnConfig.Host != "127.0.0.1" && cfg.ConnConfig.Host != "localhost" && cfg.ConnConfig.Host != "::1" {
+		t.Fatal("requires a loopback PostgreSQL target")
+	}
+	root, err := pgxpool.NewWithConfig(ctx, cfg.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	schema := fmt.Sprintf("media_filter_%d", time.Now().UnixNano())
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		t.Fatal(err)
+	}
+	defer root.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE")
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	files, err := filepath.Glob("../../../../migrations/*.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		body, e := os.ReadFile(file)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = db.Exec(ctx, string(body)); e != nil {
+			t.Fatalf("%s: %v", file, e)
+		}
+	}
+	const (
+		pathID    = "00000000-0000-0000-0000-000000000001"
+		subjectID = "00000000-0000-0000-0000-000000000002"
+		bankID    = "00000000-0000-0000-0000-000000000004"
+	)
+	_, err = db.Exec(ctx, `
+INSERT INTO paths(id,code,name) VALUES ('00000000-0000-0000-0000-000000000001','P','Path');
+INSERT INTO subjects(id,path_id,code,name) VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','S','Subject');
+INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes,sha256,status)
+VALUES ('00000000-0000-0000-0000-000000000003','test.webp','https://example.test/test.webp','image/webp',42,repeat('a',64),'active');
+INSERT INTO question_collections(id,path_id,subject_id,name,color)
+VALUES ('00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','Blue','blue');
+INSERT INTO questions(path_id,subject_id,question_code,updated_at,workflow_status)
+SELECT '00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',code,now()-idx*interval '1 day',status
+FROM (VALUES ('TEXT',0,'approved'),('OUTSIDE',1,'approved'),('ASSET',2,'approved'),('LEGACY',3,'approved'),('DRAFT',4,'draft')) x(code,idx,status);
+INSERT INTO question_versions(question_id,version,question_type,text_content,image_asset_id,difficulty)
+SELECT id,1,'mcq',CASE question_code WHEN 'LEGACY' THEN '![test](https://example.test/legacy.png)' ELSE 'سؤال' END,
+ CASE WHEN question_code IN ('ASSET','OUTSIDE','DRAFT') THEN '00000000-0000-0000-0000-000000000003'::uuid END,'medium'
+FROM questions;
+INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+SELECT '00000000-0000-0000-0000-000000000004',id,path_id,subject_id FROM questions WHERE question_code<>'OUTSIDE';
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := New(db, sectionAudit{})
+	media := true
+	query := question.ListQuery{Page: 1, Limit: 1, PathID: pathID, SubjectID: subjectID, CollectionID: bankID, WithImage: &media, WorkflowStatus: question.WorkflowApproved, Difficulty: "Medium"}
+	wantPage := func(code string, hasImage, hasMore bool) {
+		t.Helper()
+		got, e := repo.List(ctx, query)
+		if e != nil || len(got.Items) != 1 || got.Items[0].QuestionCode != code || got.Items[0].HasImage != hasImage || got.HasMore != hasMore {
+			t.Fatalf("wanted %s image=%t more=%t, got %+v err=%v", code, hasImage, hasMore, got, e)
+		}
+	}
+	wantPage("ASSET", true, true)
+	query.Page = 2
+	wantPage("LEGACY", true, false)
+	coverage, err := repo.Coverage(ctx, question.CoverageQuery{ListQuery: query, SkillPage: 1, SkillLimit: 20})
+	if err != nil || coverage.QuestionsTotal != 2 {
+		t.Fatalf("filtered coverage: %+v %v", coverage, err)
+	}
+	media = false
+	query.Page = 1
+	wantPage("TEXT", false, false)
+}
