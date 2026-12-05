@@ -1,5 +1,18 @@
 # نقطة استئناف — 1 نوفمبر 2026
 
+## 5 ديسمبر (تحديث تنفيذي 3) — دمج PR #369 (توسيع أدوات AdminCopilot التشخيصية)
+
+- **المدمج على `main` (`39b7c3f2`):**
+  - **[PR #369](https://github.com/nasef6464/almeaago/pull/369)** (`39b7c3f2`):
+    - **توسيع أدوات `AdminCopilot` المقيدة (`copilot_tools.go`):** رفع الكتالوج من `6` إلى `9` أدوات حتمية بتكلفة AI = صفر بإضافة:
+      - `ops.observability.snapshot` (`read`): قراءة لقطة الأداء وأخطاء `5xx` المنقحة والذاكرة من خدمة `Operations`.
+      - `ops.integrations.status` (`read`): قراءة حالة التهيئة والتفعيل للتكاملات الخارجية دون كشف أي أسرار.
+      - `ai.interactions.recent_errors` (`read`): استخلاص آخر أخطاء وتعثرات (`error`/`fallback`) من سجل `ai_interactions` بحد أقصى `20` ودون نصوص أو بيانات شخصية.
+- **التحقق الفعلي المحلي وCI:**
+  - محليًا على PostgreSQL 18.6 معزول (`127.0.0.1:55494`): `TestAdminCopilotToolsPostgresIntegration` (**PASS `12.83s`** لـ `6` أدوات تشمل الأدوات الثلاث الجديدة وحفظ سجلات `ai_interactions`)، و`go test ./internal/ai/application/... ./internal/ai/provider/... ./internal/ai/transport/http/...` (**PASS**)، و`go vet ./internal/ai/...` (**PASS**).
+  - بوابات GitHub CI على PR #369: `backend` (`1m8s`), `database` (`4m8s`), `overlap` (`18s`), `Vercel Preview Comments` (**PASS**)، و`Vercel` (`Canceled by Ignored Build Step` لعدم تأثر `apps/web/`).
+- **الخطوة التالية:** الانتقال إلى الشريحة المستقلة التالية في خطة التطوير الشامل (`Plan03`: شرائح **Content/Video Studio** أو **T0–T7 / RW0–RW7** الجاهزة)، مع بقاء `PR #346` معزولًا لـ Codex.
+
 ## 5 ديسمبر (تحديث تنفيذي 2) — دمج PR #368 (إغلاق ملاحظات PR #367 + تشغيل اختبارات PostgreSQL في Database CI)
 
 - **المدمج على `main` (`4d33c905`):**
