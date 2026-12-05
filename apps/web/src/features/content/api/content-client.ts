@@ -77,6 +77,7 @@ function listQuery(filters: ContentListFilters) {
   params.set('limit', String(filters.limit || 50));
   if (filters.pathId) params.set('pathId', filters.pathId);
   if (filters.subjectId) params.set('subjectId', filters.subjectId);
+  if (filters.collectionId) params.set('collectionId', filters.collectionId);
   if (filters.search) params.set('search', filters.search);
   if (filters.workflowStatus) params.set('workflowStatus', filters.workflowStatus);
   return params.toString();
@@ -106,8 +107,9 @@ export const contentClient = {
     );
   },
 
-  learnerResourcePage<T extends LearnerCourseSummary | LearnerLibrarySummary>(pathId: string, subjectId: string, kind: 'courses' | 'library', page: number, signal?: AbortSignal) {
+  learnerResourcePage<T extends LearnerCourseSummary | LearnerLibrarySummary>(pathId: string, subjectId: string, kind: 'courses' | 'library', page: number, signal?: AbortSignal, collectionId?: string) {
     const query = new URLSearchParams({ page: String(page), limit: '50' });
+    if (collectionId) query.set('collectionId', collectionId);
     return request<{ pathId: string; subjectId: string; page: number; items: T[]; hasMore: boolean }>(
       `/api/v1/learning-spaces/${encodeURIComponent(pathId)}/subjects/${encodeURIComponent(subjectId)}/resources/${kind}?${query}`,
       { signal, cache: 'no-store' },

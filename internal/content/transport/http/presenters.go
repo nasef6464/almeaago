@@ -83,6 +83,11 @@ func presentLibrary(row content.LibraryItem) map[string]any {
 	body["reviewerNotes"] = row.ReviewerNotes
 	body["revenueSharePercentage"] = row.RevenueSharePercentage
 	body["skillIds"] = row.SkillIDs
+	if row.CollectionIDs == nil {
+		body["collectionIds"] = []string{}
+	} else {
+		body["collectionIds"] = row.CollectionIDs
+	}
 	body["primaryAssetId"] = row.PrimaryAssetID
 	body["createdAt"] = row.CreatedAt
 	return body

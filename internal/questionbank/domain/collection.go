@@ -13,6 +13,7 @@ type Collection struct {
 	ShowSkills   bool            `json:"showSkills"`
 	ShowExams    bool            `json:"showExams"`
 	ShowMocks    bool            `json:"showMocks"`
+	ShowLibrary  bool            `json:"showLibrary"`
 }
 
 // CollectionRule matches metadata on the current question version.

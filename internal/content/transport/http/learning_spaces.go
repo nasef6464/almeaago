@@ -51,7 +51,16 @@ func (h *Handler) getLearnerResourcePage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	kind := chi.URLParam(r, "kind")
-	result, err := h.service.LearnerResourcePage(r.Context(), auth.User, chi.URLParam(r, "pathId"), chi.URLParam(r, "subjectId"), kind, page, limit)
+	collectionID := r.URL.Query().Get("collectionId")
+	var (
+		result content.LearnerResourcePage
+		err    error
+	)
+	if kind == "library" && collectionID != "" {
+		result, err = h.service.LearnerLibraryByCollection(r.Context(), auth.User, chi.URLParam(r, "pathId"), chi.URLParam(r, "subjectId"), collectionID, page, limit)
+	} else {
+		result, err = h.service.LearnerResourcePage(r.Context(), auth.User, chi.URLParam(r, "pathId"), chi.URLParam(r, "subjectId"), kind, page, limit)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

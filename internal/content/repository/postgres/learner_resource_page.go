@@ -71,3 +71,43 @@ func (r *Repository) ListLearnerResourcePage(ctx context.Context, pathID, subjec
 	}
 	return out, nil
 }
+
+func (r *Repository) ListLearnerLibraryByCollection(ctx context.Context, pathID, subjectID, collectionID string, page, limit int) (content.LearnerResourcePage, error) {
+	visible, err := r.learningTaxonomyExists(ctx, pathID, subjectID)
+	if err != nil {
+		return content.LearnerResourcePage{}, err
+	}
+	if !visible {
+		return content.LearnerResourcePage{}, content.ErrNotFound
+	}
+	out := content.LearnerResourcePage{PathID: pathID, SubjectID: subjectID, Page: page, Courses: []content.LearnerCourseSummary{}, Library: []content.LearnerLibrarySummary{}}
+	rows, err := r.db.Query(ctx, `
+		SELECT li.id::text,li.title,li.description,li.item_type,li.is_locked,COALESCE(li.external_url, '')
+		FROM library_items li
+		JOIN library_collection_members lcm ON lcm.library_item_id=li.id AND lcm.path_id=li.path_id AND lcm.subject_id=li.subject_id
+		JOIN question_collections qc ON qc.id=lcm.collection_id AND qc.path_id=li.path_id AND qc.subject_id=li.subject_id AND qc.show_library=true
+		WHERE li.path_id=$1::uuid AND li.subject_id=$2::uuid AND lcm.collection_id=$3::uuid
+		  AND li.workflow_status='approved' AND li.is_visible=true
+		ORDER BY lcm.sort_order ASC, li.updated_at DESC, li.id DESC
+		LIMIT $4 OFFSET $5
+	`, pathID, subjectID, collectionID, limit+1, (page-1)*limit)
+	if err != nil {
+		return content.LearnerResourcePage{}, mapError(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row content.LearnerLibrarySummary
+		if err := rows.Scan(&row.ID, &row.Title, &row.Description, &row.ItemType, &row.IsLocked, &row.ExternalURL); err != nil {
+			return content.LearnerResourcePage{}, err
+		}
+		out.Library = append(out.Library, row)
+	}
+	if err := rows.Err(); err != nil {
+		return content.LearnerResourcePage{}, err
+	}
+	if len(out.Library) > limit {
+		out.HasMore = true
+		out.Library = out.Library[:limit]
+	}
+	return out, nil
+}

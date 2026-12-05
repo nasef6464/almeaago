@@ -115,7 +115,11 @@ export function LearningSpacePage() {
   const [bankSelection,setBankSelection] = useState({key:'',id:''});
   const bankKey = `${effectivePathId}:${effectiveSubjectId}:${tab}`;
   const bankID = bankSelection.key===bankKey ? bankSelection.id : '';
-  const bankCatalog = useBankCatalog(tab==='questions'||tab==='exams' ? effectivePathId : '',effectiveSubjectId,tab==='exams'?'tests':'training');
+  const bankCatalog = useBankCatalog(
+    tab === 'questions' || tab === 'exams' || tab === 'library' ? effectivePathId : '',
+    effectiveSubjectId,
+    tab === 'library' ? 'library' : tab === 'exams' ? 'tests' : 'training',
+  );
   const bankBar=<BankFilters banks={bankCatalog} value={bankID} onChange={id=>setBankSelection({key:bankKey,id})}/>;
   const bankPracticeURL=bankID?`/quiz?${new URLSearchParams({mode:'self',pathId:effectivePathId,subjectId:effectiveSubjectId,collectionId:bankID})}`:'';
   const placementScope = `${user?.id || ''}:${effectivePathId}:${effectiveSubjectId}:${tab}:${bankID}`;
@@ -123,7 +127,7 @@ export function LearningSpacePage() {
   currentPlacementScope.current = placementScope;
   const visibleSpace = !authLoading && requestState.key === scopeKey && space?.pathId === effectivePathId && space?.subjectId === effectiveSubjectId ? space : null;
   const coursePages = useLearnerResourcePages(scopeKey, effectivePathId, effectiveSubjectId, 'courses', visibleSpace?.courses);
-  const libraryPages = useLearnerResourcePages(scopeKey, effectivePathId, effectiveSubjectId, 'library', visibleSpace?.library);
+  const libraryPages = useLearnerResourcePages(scopeKey, effectivePathId, effectiveSubjectId, 'library', visibleSpace?.library, tab === 'library' ? bankID : '');
   const busy = requestState.key === scopeKey && requestState.busy;
   const error = requestState.key === scopeKey ? requestState.error : '';
 
@@ -1278,7 +1282,9 @@ export function LearningSpacePage() {
                 ) : null}
               </div>
             ) : (
-              libraryPages.items.map((item) => (
+              <>
+              {tab === 'library' && bankCatalog.length > 0 ? <div className="col-span-full">{bankBar}</div> : null}
+              {libraryPages.items.map((item) => (
                 <article key={item.id} className="flex h-full flex-col justify-between rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
                   <div>
                     <div className="mb-4 flex items-start justify-between">
@@ -1324,7 +1330,8 @@ export function LearningSpacePage() {
                     )}
                   </div>
                 </article>
-              ))
+              ))}
+              </>
             )}
 
             {(tab === 'courses' || tab === 'library') && (tab === 'courses' ? coursePages : libraryPages).hasMore ? (() => {

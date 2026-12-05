@@ -25,6 +25,7 @@ import { CourseEditorPanel } from '../components/CourseEditorPanel';
 import { LessonEditorPanel } from '../components/LessonEditorPanel';
 import { LibraryEditorPanel } from '../components/LibraryEditorPanel';
 import { FoundationEditorPanel } from '../components/FoundationEditorPanel';
+import { CollectionsManager, useQuestionCollections } from '../../questionbank/components/QuestionCollections';
 import type {
   ContentListFilters,
   ContentWorkflowStatus,
@@ -118,6 +119,14 @@ export function ContentAdminPage() {
   const [pathId, setPathId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [workflowStatus, setWorkflowStatus] = useState<ContentWorkflowStatus | ''>('');
+  const [libraryCollectionId, setLibraryCollectionId] = useState('');
+  const [showLibraryCollections, setShowLibraryCollections] = useState(false);
+  const [libraryCollectionsVersion, setLibraryCollectionsVersion] = useState(0);
+  const libraryCollections = useQuestionCollections(
+    isAdmin && tab === 'library' ? pathId : '',
+    isAdmin && tab === 'library' ? subjectId : '',
+    libraryCollectionsVersion,
+  );
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -189,7 +198,7 @@ export function ContentAdminPage() {
   }
 
   const listScope = JSON.stringify([
-    tab, page, pathId, subjectId, debouncedSearch,
+    tab, page, pathId, subjectId, tab === 'library' ? libraryCollectionId : '', debouncedSearch,
     tab === 'foundation' ? '' : workflowStatus, reloadKey,
   ]);
   // Hide stale actions as soon as the search input changes, before its debounce fires.
@@ -257,6 +266,7 @@ export function ContentAdminPage() {
       limit: 50,
       pathId,
       subjectId,
+      collectionId: tab === 'library' ? libraryCollectionId : '',
       search: debouncedSearch,
       workflowStatus: tab === 'foundation' ? '' : workflowStatus,
     };
@@ -303,6 +313,7 @@ export function ContentAdminPage() {
     isAdmin,
     isTeacher,
     listScope,
+    libraryCollectionId,
     page,
     pathId,
     reloadKey,
@@ -703,6 +714,58 @@ export function ContentAdminPage() {
             </button>
           )}
         </section>
+
+        {tab === 'library' && isAdmin ? (
+          <section className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLibraryCollections((v) => !v)}
+                  className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100"
+                >
+                  {showLibraryCollections ? 'إخفاء إدارة أقسام المكتبة' : 'إدارة أقسام المكتبة'}
+                </button>
+                <select
+                  aria-label="فلتر قسم المكتبة"
+                  value={libraryCollectionId}
+                  disabled={!pathId || !subjectId}
+                  onChange={(event) => {
+                    setLibraryCollectionId(event.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-700 disabled:opacity-50"
+                >
+                  <option value="">كل الأقسام</option>
+                  {libraryCollections.items.map((col) => (
+                    <option key={col.id} value={col.id}>{col.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {showLibraryCollections ? (
+              <CollectionsManager
+                key={`lib:${pathId}:${subjectId}`}
+                pathId={pathId}
+                subjectId={subjectId}
+                collections={libraryCollections.items}
+                loading={libraryCollections.loading}
+                loadError={libraryCollections.error}
+                onRetry={() => setLibraryCollectionsVersion((x) => x + 1)}
+                getCsrf={getCsrfToken}
+                paths={taxonomy.paths}
+                subjects={taxonomy.subjects}
+                onSelectScope={(p, s) => {
+                  setPathId(p);
+                  setSubjectId(s);
+                  setLibraryCollectionId('');
+                  setPage(1);
+                }}
+                onSaved={() => setLibraryCollectionsVersion((x) => x + 1)}
+              />
+            ) : null}
+          </section>
+        ) : null}
 
         {taxonomyError ? <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">{taxonomyError}</div> : null}
         {waitingForTeacherScope ? (

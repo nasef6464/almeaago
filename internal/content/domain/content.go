@@ -215,6 +215,7 @@ type LibraryItem struct {
 	IsLocked               bool
 	Revision               int
 	SkillIDs               []string
+	CollectionIDs          []string
 	PrimaryAssetID         string
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
@@ -226,6 +227,7 @@ type ListQuery struct {
 	PathID                   string
 	SubjectID                string
 	SkillID                  string
+	CollectionID             string
 	Search                   string
 	WorkflowStatus           WorkflowStatus
 	TeacherScopeUserID       string
@@ -346,6 +348,7 @@ type LibraryWrite struct {
 	IsVisible              bool
 	IsLocked               bool
 	SkillIDs               []string
+	CollectionIDs          []string
 	PrimaryAssetID         string
 }
 

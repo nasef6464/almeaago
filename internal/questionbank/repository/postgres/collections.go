@@ -8,12 +8,12 @@ import (
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
-const collectionFields = `id::text,path_id::text,subject_id::text,name,color,show_practice,show_skills,show_exams,show_mocks,rule_source,rule_year`
+const collectionFields = `id::text,path_id::text,subject_id::text,name,color,show_practice,show_skills,show_exams,show_mocks,show_library,rule_source,rule_year`
 
 func readCollection(row pgx.Row) (question.Collection, error) {
 	var c question.Collection
 	var rule question.CollectionRule
-	err := row.Scan(&c.ID, &c.PathID, &c.SubjectID, &c.Name, &c.Color, &c.ShowPractice, &c.ShowSkills, &c.ShowExams, &c.ShowMocks, &rule.Source, &rule.Year)
+	err := row.Scan(&c.ID, &c.PathID, &c.SubjectID, &c.Name, &c.Color, &c.ShowPractice, &c.ShowSkills, &c.ShowExams, &c.ShowMocks, &c.ShowLibrary, &rule.Source, &rule.Year)
 	if rule.Source != "" || rule.Year != nil {
 		c.Rule = &rule
 	}
@@ -41,7 +41,7 @@ func (r *Repository) SaveCollection(ctx context.Context, actor string, input que
 		return question.Collection{}, err
 	}
 	defer tx.Rollback(ctx)
-	args := []any{input.PathID, input.SubjectID, input.Name, input.Color, input.ShowPractice, input.ShowSkills, input.ShowExams, input.ShowMocks}
+	args := []any{input.PathID, input.SubjectID, input.Name, input.Color, input.ShowPractice, input.ShowSkills, input.ShowExams, input.ShowMocks, input.ShowLibrary}
 	var rule question.CollectionRule
 	if input.Rule != nil {
 		rule = *input.Rule
@@ -49,9 +49,9 @@ func (r *Repository) SaveCollection(ctx context.Context, actor string, input que
 	args = append(args, rule.Source, rule.Year)
 	var row pgx.Row
 	if input.ID == "" {
-		row = tx.QueryRow(ctx, `INSERT INTO question_collections(path_id,subject_id,name,color,show_practice,show_skills,show_exams,show_mocks,rule_source,rule_year) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING `+collectionFields, args...)
+		row = tx.QueryRow(ctx, `INSERT INTO question_collections(path_id,subject_id,name,color,show_practice,show_skills,show_exams,show_mocks,show_library,rule_source,rule_year) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING `+collectionFields, args...)
 	} else {
-		row = tx.QueryRow(ctx, `UPDATE question_collections SET name=$3,color=$4,show_practice=$5,show_skills=$6,show_exams=$7,show_mocks=$8,rule_source=CASE WHEN $11::boolean THEN $9 ELSE rule_source END,rule_year=CASE WHEN $11::boolean THEN $10::integer ELSE rule_year END,updated_at=now() WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id=$12::uuid RETURNING `+collectionFields, append(args, input.Rule != nil, input.ID)...)
+		row = tx.QueryRow(ctx, `UPDATE question_collections SET name=$3,color=$4,show_practice=$5,show_skills=$6,show_exams=$7,show_mocks=$8,show_library=$9,rule_source=CASE WHEN $12::boolean THEN $10 ELSE rule_source END,rule_year=CASE WHEN $12::boolean THEN $11::integer ELSE rule_year END,updated_at=now() WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id=$13::uuid RETURNING `+collectionFields, append(args, input.Rule != nil, input.ID)...)
 	}
 	c, err := readCollection(row)
 	if err != nil {
@@ -113,13 +113,13 @@ func (r *Repository) CollectionCatalog(ctx context.Context, path, subject, surfa
  SELECT id FROM paths WHERE parent_path_id IS NULL AND status='active' AND COALESCE(presentation->>'isVisible','true')<>'false'
  UNION ALL SELECT p.id FROM paths p JOIN active_paths a ON a.id=p.parent_path_id WHERE p.status='active' AND COALESCE(p.presentation->>'isVisible','true')<>'false'
  )
- SELECT c.id::text,c.path_id::text,c.subject_id::text,c.name,c.color,c.show_practice,c.show_skills,c.show_exams,c.show_mocks,''::text,NULL::integer
+ SELECT c.id::text,c.path_id::text,c.subject_id::text,c.name,c.color,c.show_practice,c.show_skills,c.show_exams,c.show_mocks,c.show_library,''::text,NULL::integer
  FROM question_collections c JOIN active_paths p ON p.id=c.path_id JOIN subjects s ON s.id=c.subject_id AND s.path_id=c.path_id
  LEFT JOIN levels l ON l.id=s.level_id
  WHERE c.path_id=$1::uuid AND ($2='' OR c.subject_id=NULLIF($2,'')::uuid)
  AND s.status='active' AND COALESCE(s.presentation->>'isVisible','true')<>'false'
  AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true')<>'false'))
- AND CASE $3 WHEN 'training' THEN c.show_practice WHEN 'skills' THEN c.show_skills WHEN 'tests' THEN c.show_exams WHEN 'mocks' THEN c.show_mocks ELSE false END
+ AND CASE $3 WHEN 'training' THEN c.show_practice WHEN 'skills' THEN c.show_skills WHEN 'tests' THEN c.show_exams WHEN 'mocks' THEN c.show_mocks WHEN 'library' THEN c.show_library ELSE false END
  ORDER BY lower(c.name),c.id LIMIT 200`, path, subject, surface)
 	if err != nil {
 		return nil, err
