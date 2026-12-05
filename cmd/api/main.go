@@ -239,6 +239,7 @@ func main() {
 	r2Client := r2provider.New(r2provider.Config{
 		AccountID:       cfg.R2AccountID,
 		Bucket:          cfg.R2Bucket,
+		PrivateBucket:   cfg.R2PrivateBucket,
 		PublicBaseURL:   cfg.R2PublicBaseURL,
 		Endpoint:        cfg.R2Endpoint,
 		AccessKeyID:     cfg.R2AccessKeyID,

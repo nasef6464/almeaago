@@ -1,17 +1,40 @@
 import { chromium } from '@playwright/test';
 
-const BASE = process.env.REAL_STACK_URL || 'http://127.0.0.1:5173';
-const parsedBase = new URL(BASE);
-if (!['127.0.0.1', 'localhost', '::1'].includes(parsedBase.hostname)) {
-  throw new Error(`BLOCKED: REAL_STACK_URL must target loopback only, got ${parsedBase.hostname}`);
+if (process.env.E2E_ISOLATED_STACK !== '1') {
+  throw new Error('BLOCKED: Set E2E_ISOLATED_STACK=1 after verifying isolated local stack before running real-stack-walkthrough');
 }
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'admin@almeaa.com';
-const ADMIN_PASS = process.env.E2E_ADMIN_PASSWORD || 'Almeaa@2026';
-const TRAINER_EMAIL = process.env.E2E_TRAINER_EMAIL || 'coach@almeaa.com';
-const TRAINER_PASS = process.env.E2E_TRAINER_PASSWORD || 'Almeaa@2026';
-const STUDENT_EMAIL = process.env.E2E_STUDENT_EMAIL || 'student@almeaa.com';
-const STUDENT_PASS = process.env.E2E_STUDENT_PASSWORD || 'Almeaa@2026';
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+function assertLoopbackUrl(name, raw) {
+  if (!raw) throw new Error(`BLOCKED: ${name} is required`);
+  const parsed = new URL(raw);
+  if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
+    throw new Error(`BLOCKED: ${name} must target loopback only, got ${parsed.hostname}`);
+  }
+  return parsed;
+}
+
+const BASE = process.env.REAL_STACK_URL || '';
+assertLoopbackUrl('REAL_STACK_URL', BASE);
+assertLoopbackUrl('REAL_STACK_API_URL', process.env.REAL_STACK_API_URL || '');
+const parsedDb = assertLoopbackUrl('REAL_STACK_DB_URL', process.env.REAL_STACK_DB_URL || '');
+const dbName = parsedDb.pathname.replace(/^\//, '').toLowerCase();
+if (!dbName || dbName.includes('neon') || dbName.includes('prod')) {
+  throw new Error(`BLOCKED: REAL_STACK_DB_URL must point to a disposable local DB, got "${dbName}"`);
+}
+
+function requireEnv(name) {
+  const v = process.env[name];
+  if (!v) throw new Error(`BLOCKED: ${name} env var is required (no default credentials allowed)`);
+  return v;
+}
+
+const ADMIN_EMAIL = requireEnv('E2E_ADMIN_EMAIL');
+const ADMIN_PASS = requireEnv('E2E_ADMIN_PASSWORD');
+const TRAINER_EMAIL = requireEnv('E2E_TRAINER_EMAIL');
+const TRAINER_PASS = requireEnv('E2E_TRAINER_PASSWORD');
+const STUDENT_EMAIL = requireEnv('E2E_STUDENT_EMAIL');
+const STUDENT_PASS = requireEnv('E2E_STUDENT_PASSWORD');
 
 const QUDRAT_PATH_ID = '018f0000-0000-7000-a000-000000000001';
 const QUANT_SUBJECT_ID = '018f0000-0000-7000-b000-000000000001';
@@ -166,6 +189,7 @@ try {
   const prompt2 = adminPage.getByTestId('collections-scope-prompt');
   await prompt2.getByLabel('اختر المسار لإدارة البنوك').selectOption({ label: 'مسار القدرات العامة' });
   await prompt2.getByLabel('اختر المادة لإدارة البنوك').selectOption({ label: 'الكمي' });
+  await adminPage.getByLabel('إدارة بنوك المادة').locator('option', { hasText: blueName }).waitFor({ state: 'attached', timeout: 10000 });
   const opts = await adminPage.getByLabel('إدارة بنوك المادة').locator('option').allTextContents();
   report.admin.collectionPersisted = opts.some(t => t.includes(blueName)) && opts.some(t => t.includes(redName));
   if (!report.admin.collectionPersisted) throw new Error('Collections did not persist after reload');
@@ -178,47 +202,41 @@ try {
   const pdf2Title = `الملف الثاني (${suffix})`;
   const pdf3Title = `الملف الثالث المقفل (${suffix})`;
 
-  // Create PDF 1 via actual LibraryEditorPanel UI + real file upload!
-  await adminPage.getByRole('button', { name: 'إضافة للمكتبة' }).click();
-  await adminPage.getByLabel('العنوان *').fill(pdf1Title);
-  await adminPage.getByLabel('المسار *').selectOption(QUDRAT_PATH_ID);
-  await adminPage.getByLabel('المادة *').selectOption(QUANT_SUBJECT_ID);
-  const pdfBuffer = buildValidPdfBuffer(`Spec 35 local test ${suffix}`);
-  await adminPage.getByLabel('رفع ملف PDF').setInputFiles({
-    name: `spec35-${suffix}.pdf`,
-    mimeType: 'application/pdf',
-    buffer: pdfBuffer,
-  });
-  await adminPage.getByText(/تم رفع الملف بنجاح/).waitFor({ timeout: 15000 });
-  report.admin.pdfUploadedInEditor = true;
-  await adminPage.getByRole('checkbox', { name: 'الأعداد والعمليات' }).check();
-  await adminPage.getByRole('checkbox', { name: blueName }).check();
-  await adminPage.getByRole('checkbox', { name: redName }).check();
-  await adminPage.getByRole('checkbox', { name: 'ظاهر على المنصة' }).check();
-  await adminPage.getByRole('button', { name: 'حفظ' }).click();
-  await adminPage.getByText('إدارة أقسام المكتبة').waitFor({ timeout: 15000 });
+  // Create ALL 3 PDFs via actual LibraryEditorPanel UI + real file upload!
+  const uploadLibraryPdfViaUi = async ({ title, cols, locked }) => {
+    await adminPage.getByRole('button', { name: 'إضافة للمكتبة' }).click();
+    await adminPage.getByLabel('العنوان *').fill(title);
+    await adminPage.getByLabel('المسار *').selectOption(QUDRAT_PATH_ID);
+    await adminPage.getByLabel('المادة *').selectOption(QUANT_SUBJECT_ID);
+    const pdfBuffer = buildValidPdfBuffer(`Spec 35 ${title}`);
+    await adminPage.getByLabel('رفع ملف PDF').setInputFiles({
+      name: `spec35-${Date.now()}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: pdfBuffer,
+    });
+    await adminPage.getByText(/تم رفع الملف بنجاح/).waitFor({ timeout: 15000 });
+    await adminPage.getByRole('checkbox', { name: 'الأعداد والعمليات' }).check();
+    for (const colName of cols) {
+      await adminPage.getByRole('checkbox', { name: colName }).check();
+    }
+    await adminPage.getByRole('checkbox', { name: 'ظاهر على المنصة' }).check();
+    if (locked) {
+      await adminPage.getByRole('checkbox', { name: 'مغلق حسب الوصول' }).check();
+    }
+    await adminPage.getByRole('button', { name: 'حفظ' }).click();
+    await adminPage.getByText('إدارة أقسام المكتبة').waitFor({ timeout: 15000 });
+  };
 
-  // Create PDF 2 and PDF 3 (locked) via API and approve all 3
+  await uploadLibraryPdfViaUi({ title: pdf1Title, cols: [blueName, redName], locked: false });
+  await uploadLibraryPdfViaUi({ title: pdf2Title, cols: [blueName], locked: false });
+  await uploadLibraryPdfViaUi({ title: pdf3Title, cols: [blueName], locked: true });
+  report.admin.pdfUploadedInEditor = true;
+
   const adminCsrf = (await (await adminPage.request.get(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken;
   const colsRes = await (await adminPage.request.get(`${BASE}/api/v1/questions/collections?pathId=${QUDRAT_PATH_ID}&subjectId=${QUANT_SUBJECT_ID}`)).json();
   const blueCol = colsRes.items.find(c => c.name === blueName);
   const redCol = colsRes.items.find(c => c.name === redName);
   if (!blueCol || !redCol) throw new Error('Blue or Red collection missing');
-
-  for (const spec of [
-    { title: pdf2Title, url: 'https://example.com/spec35-file2.pdf', locked: false, cols: [blueCol.id] },
-    { title: pdf3Title, url: 'https://secret.example.com/spec35-locked3.pdf', locked: true, cols: [blueCol.id] },
-  ]) {
-    const cr = await adminPage.request.post(`${BASE}/api/v1/library`, {
-      headers: { 'X-CSRF-Token': adminCsrf },
-      data: {
-        pathId: QUDRAT_PATH_ID, subjectId: QUANT_SUBJECT_ID, title: spec.title, description: spec.title,
-        type: 'pdf', externalUrl: spec.url, isVisible: true, isLocked: spec.locked,
-        skillIds: ['018f0000-0000-7000-c000-000000000001'], collectionIds: spec.cols, primaryAssetId: '',
-      },
-    });
-    if (!cr.ok()) throw new Error(`Create ${spec.title} failed: ${cr.status()}`);
-  }
 
   // Approve all 3 items
   const libList = await (await adminPage.request.get(`${BASE}/api/v1/library?pathId=${QUDRAT_PATH_ID}&subjectId=${QUANT_SUBJECT_ID}&limit=50`)).json();
@@ -312,13 +330,18 @@ try {
   report.student.orderedCorrectly = cardTitles[0]?.includes(pdf1Title) && cardTitles.length === 3;
   if (!report.student.orderedCorrectly) throw new Error(`Unexpected card order: ${JSON.stringify(cardTitles)}`);
 
-  const pdf1Link = studentPage.locator('article', { hasText: pdf1Title }).locator('a[href]');
-  const pdf1Href = await pdf1Link.getAttribute('href');
-  if (!pdf1Href) throw new Error('Missing download href on pdf1');
-  const dlRes = await studentPage.request.get(pdf1Href.startsWith('http') ? pdf1Href : `${BASE}${pdf1Href}`);
-  const dlText = await dlRes.text();
-  report.student.pdfDownloadedOk = dlRes.ok() && dlText.includes('%PDF-1.4') && dlText.includes('/Type /Pages') && dlText.includes('%%EOF');
-  if (!report.student.pdfDownloadedOk) throw new Error(`PDF download check failed: ${dlRes.status()}`);
+  const verifyPdfDownload = async (title) => {
+    const link = studentPage.locator('article', { hasText: title }).locator('a[href]');
+    const href = await link.getAttribute('href');
+    if (!href) throw new Error(`Missing download href on ${title}`);
+    const dlRes = await studentPage.request.get(href.startsWith('http') ? href : `${BASE}${href}`);
+    const dlText = await dlRes.text();
+    const ok = dlRes.ok() && dlText.includes('%PDF-1.4') && dlText.includes('/Type /Pages') && dlText.includes('%%EOF');
+    if (!ok) throw new Error(`PDF download check failed for ${title}: ${dlRes.status()}`);
+  };
+  await verifyPdfDownload(pdf1Title);
+  await verifyPdfDownload(pdf2Title);
+  report.student.pdfDownloadedOk = true;
 
   const lockedCardHtml = await studentPage.locator('article', { hasText: pdf3Title }).innerHTML();
   report.student.lockedUrlHidden = !lockedCardHtml.includes('secret.example.com') && lockedCardHtml.includes('فتح عبر الباقة');
@@ -328,36 +351,123 @@ try {
   const lockedDlRes = await studentPage.request.get(`${BASE}/api/v1/learning-spaces/library/${pdf3Row.id}/download`, { maxRedirects: 0 });
   if (lockedDlRes.status() !== 403) throw new Error(`Expected 403 for locked PDF download by unentitled student, got ${lockedDlRes.status()}`);
 
-  // Verify real question + published assessment + surface isolation (mocks excludes Blue collection)
+  // Verify 2 approved eligible questions + published Assessment + student placement consumption
   const freshCsrf = (await (await adminPage.request.get(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken;
-  const qRes = await adminPage.request.post(`${BASE}/api/v1/questions`, {
-    headers: { 'X-CSRF-Token': freshCsrf },
-    data: {
-      questionCode: `SPEC35-Q-${suffix}`,
-      ownerType: 'platform',
-      collectionIds: [blueCol.id],
-      version: {
-        pathId: QUDRAT_PATH_ID,
-        subjectId: QUANT_SUBJECT_ID,
-        type: 'mcq',
-        text: `سؤال مواصفة 35 (${suffix})`,
-        correctOptionIndex: 0,
-        difficulty: 'medium',
-        options: [
-          { text: '10' },
-          { text: '20' },
-          { text: '30' },
-          { text: '40' },
-        ],
-        skillLinks: [{ skillId: '018f0000-0000-7000-c000-000000000001', relationType: 'main' }],
+  const approvedQuestionIds = [];
+  for (let qi = 1; qi <= 2; qi++) {
+    const qRes = await adminPage.request.post(`${BASE}/api/v1/questions`, {
+      headers: { 'X-CSRF-Token': freshCsrf },
+      data: {
+        questionCode: `SPEC35-Q${qi}-${suffix}`,
+        ownerType: 'platform',
+        collectionIds: [blueCol.id],
+        version: {
+          pathId: QUDRAT_PATH_ID,
+          subjectId: QUANT_SUBJECT_ID,
+          type: 'mcq',
+          text: `سؤال مواصفة 35 رقم ${qi} (${suffix})`,
+          correctOptionIndex: 0,
+          difficulty: 'medium',
+          options: [{ text: '10' }, { text: '20' }, { text: '30' }, { text: '40' }],
+          skillLinks: [{ skillId: '018f0000-0000-7000-c000-000000000001', relationType: 'main' }],
+        },
       },
-    },
-  });
-  if (!qRes.ok()) throw new Error(`Create question in blue collection failed: ${qRes.status()} ${await qRes.text()}`);
+    });
+    if (!qRes.ok()) throw new Error(`Create question ${qi} in blue collection failed: ${qRes.status()} ${await qRes.text()}`);
+    const qObj = (await qRes.json()).question;
+    const subQ = await adminPage.request.patch(`${BASE}/api/v1/questions/${qObj.id}/workflow`, {
+      headers: { 'X-CSRF-Token': freshCsrf },
+      data: { expectedCurrentVersion: qObj.currentVersion || 1, status: 'pending_review', reviewerNotes: '' },
+    });
+    if (!subQ.ok()) throw new Error(`Submit question ${qi} failed: ${subQ.status()} ${await subQ.text()}`);
+    const appQ = await adminPage.request.patch(`${BASE}/api/v1/questions/${qObj.id}/workflow`, {
+      headers: { 'X-CSRF-Token': freshCsrf },
+      data: { expectedCurrentVersion: qObj.currentVersion || 1, status: 'approved', reviewerNotes: 'spec35' },
+    });
+    if (!appQ.ok()) throw new Error(`Approve question ${qi} failed: ${appQ.status()} ${await appQ.text()}`);
+    approvedQuestionIds.push(qObj.id);
+  }
   const mocksCat = await (await studentPage.request.get(`${BASE}/api/v1/questions/collection-catalog?pathId=${QUDRAT_PATH_ID}&subjectId=${QUANT_SUBJECT_ID}&surface=mocks`)).json();
   if ((mocksCat.items || []).some(c => c.id === blueCol.id)) {
     throw new Error('Blue collection with showMocks=false appeared in mocks surface!');
   }
+  // Create, approve & publish an Assessment + place it on 'tests' slot
+  const secId = crypto.randomUUID();
+  const assRes = await adminPage.request.post(`${BASE}/api/v1/assessments`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: {
+      code: `SPEC35-EXAM-${suffix}`,
+      ownerType: 'platform',
+      isVisible: true,
+      version: {
+        accessType: 'free',
+        pathId: QUDRAT_PATH_ID,
+        subjectId: QUANT_SUBJECT_ID,
+        title: `اختبار مواصفة 35 (${suffix})`,
+        description: 'اختبار التحقق من القسم الأزرق',
+        kind: 'normal',
+        normalMode: 'exam',
+        passingScore: 50,
+        maxAttempts: 5,
+        showExplanations: true,
+        showAnswers: true,
+        showResultsReport: true,
+        allowQuestionReview: true,
+        optionLayout: 'auto',
+        presentation: {},
+      },
+      sections: [{ id: secId, title: 'القسم الأول', subjectId: QUANT_SUBJECT_ID, domain: 'general', sortOrder: 1 }],
+      questions: approvedQuestionIds.map((qid, idx) => ({ questionId: qid, questionVersion: 1, sectionId: secId, sortOrder: idx + 1, points: 1 })),
+    },
+  });
+  if (!assRes.ok()) throw new Error(`Create assessment failed: ${assRes.status()} ${await assRes.text()}`);
+  const assObj = (await assRes.json()).assessment;
+  const rev1 = assObj.revision || 1;
+  const w1 = await adminPage.request.post(`${BASE}/api/v1/assessments/${assObj.id}/workflow`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: { expectedRevision: rev1, status: 'pending_review', reviewerNotes: '' },
+  });
+  if (!w1.ok()) throw new Error(`Submit assessment workflow failed: ${w1.status()} ${await w1.text()}`);
+  const rev2 = (await w1.json()).assessment?.revision || rev1 + 1;
+  const w2 = await adminPage.request.post(`${BASE}/api/v1/assessments/${assObj.id}/workflow`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: { expectedRevision: rev2, status: 'approved', reviewerNotes: 'spec35' },
+  });
+  if (!w2.ok()) throw new Error(`Approve assessment workflow failed: ${w2.status()} ${await w2.text()}`);
+  const rev3 = (await w2.json()).assessment?.revision || rev2 + 1;
+  const pubRes = await adminPage.request.post(`${BASE}/api/v1/assessments/${assObj.id}/publication`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: { expectedRevision: rev3, published: true },
+  });
+  if (!pubRes.ok()) throw new Error(`Publish assessment failed: ${pubRes.status()} ${await pubRes.text()}`);
+  const placeRes = await adminPage.request.post(`${BASE}/api/v1/assessments/${assObj.id}/placements`, {
+    headers: { 'X-CSRF-Token': freshCsrf },
+    data: { pathId: QUDRAT_PATH_ID, subjectId: QUANT_SUBJECT_ID, slot: 'tests', accessType: 'free', sortOrder: 1, isVisible: true },
+  });
+  if (!placeRes.ok()) throw new Error(`Create placement failed: ${placeRes.status()} ${await placeRes.text()}`);
+  const placementObj = (await placeRes.json()).placement;
+  const studentCsrf = (await (await studentPage.request.get(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken;
+  const startAss = await studentPage.request.post(`${BASE}/api/v1/assessments/${assObj.id}/attempts`, {
+    headers: { 'X-CSRF-Token': studentCsrf },
+    data: { startKey: `spec35-ass-${suffix}` },
+  });
+  if (!startAss.ok()) throw new Error(`Start published assessment failed: ${startAss.status()} ${await startAss.text()}`);
+  const selfQuiz = await studentPage.request.post(`${BASE}/api/v1/assessment-attempts/self`, {
+    headers: { 'X-CSRF-Token': studentCsrf },
+    data: {
+      pathId: QUDRAT_PATH_ID,
+      subjectId: QUANT_SUBJECT_ID,
+      collectionId: blueCol.id,
+      collectionSurface: 'training',
+      skillIds: ['018f0000-0000-7000-c000-000000000001'],
+      questionType: 'all',
+      evidenceType: 'assessment',
+      questionCount: 2,
+      timeLimitMinutes: 10,
+      startKey: `spec35-self-${suffix}`,
+    },
+  });
+  if (!selfQuiz.ok()) throw new Error(`Start Blue collection self-quiz failed: ${selfQuiz.status()} ${await selfQuiz.text()}`);
 
   // Verify explicit bulk remove & restore of PDF 2
   const pdf2Row = libList.items.find(i => i.title === pdf2Title);

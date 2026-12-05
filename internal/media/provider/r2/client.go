@@ -16,17 +16,19 @@ import (
 )
 
 const (
-	region          = "auto"
-	service         = "s3"
-	algorithm       = "AWS4-HMAC-SHA256"
-	unsignedPayload = "UNSIGNED-PAYLOAD"
-	emptyPayloadSHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	cacheControl    = "public, max-age=31536000, immutable"
+	region              = "auto"
+	service             = "s3"
+	algorithm           = "AWS4-HMAC-SHA256"
+	unsignedPayload     = "UNSIGNED-PAYLOAD"
+	emptyPayloadSHA     = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	cacheControl        = "public, max-age=31536000, immutable"
+	privateCacheControl = "private, no-store"
 )
 
 type Config struct {
 	AccountID       string
 	Bucket          string
+	PrivateBucket   string
 	PublicBaseURL   string
 	Endpoint        string
 	AccessKeyID     string
@@ -38,6 +40,7 @@ type Config struct {
 type Client struct {
 	accountID       string
 	bucket          string
+	privateBucket   string
 	publicBaseURL   string
 	endpointURL     string
 	accessKeyID     string
@@ -58,6 +61,7 @@ func New(cfg Config) *Client {
 	return &Client{
 		accountID:       strings.TrimSpace(cfg.AccountID),
 		bucket:          strings.TrimSpace(cfg.Bucket),
+		privateBucket:   strings.TrimSpace(cfg.PrivateBucket),
 		publicBaseURL:   strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/"),
 		endpointURL:     strings.TrimRight(strings.TrimSpace(cfg.Endpoint), "/"),
 		accessKeyID:     strings.TrimSpace(cfg.AccessKeyID),
@@ -83,9 +87,10 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 	amzDate := now.Format("20060102T150405Z")
 	dateStamp := now.Format("20060102")
 	scope := credentialScope(dateStamp)
+	cc := cacheControlForKey(objectKey)
 	signedHeaders := "cache-control;content-type;host;x-amz-meta-sha256"
 	canonicalHeaders := strings.Join([]string{
-		"cache-control:" + canonicalHeaderValue(cacheControl),
+		"cache-control:" + canonicalHeaderValue(cc),
 		"content-type:" + canonicalHeaderValue(mimeType),
 		"host:" + c.host(),
 		"x-amz-meta-sha256:" + canonicalHeaderValue(sha256sum),
@@ -119,7 +124,7 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 		URL: c.endpoint() + uri + "?" + query.Encode(),
 		Headers: map[string]string{
 			"Content-Type":      mimeType,
-			"Cache-Control":     cacheControl,
+			"Cache-Control":     cc,
 			"x-amz-meta-sha256": sha256sum,
 		},
 		ExpiresAt: now.Add(expires),
@@ -233,8 +238,26 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 	}, nil
 }
 
+func isPrivateDocumentKey(objectKey string) bool {
+	return strings.HasPrefix(strings.TrimLeft(objectKey, "/"), "library/documents/")
+}
+
+func cacheControlForKey(objectKey string) string {
+	if isPrivateDocumentKey(objectKey) {
+		return privateCacheControl
+	}
+	return cacheControl
+}
+
+func (c *Client) bucketForKey(objectKey string) string {
+	if isPrivateDocumentKey(objectKey) && c.privateBucket != "" {
+		return c.privateBucket
+	}
+	return c.bucket
+}
+
 func (c *Client) PublicURL(objectKey string) string {
-	if c == nil || c.publicBaseURL == "" {
+	if c == nil || c.publicBaseURL == "" || isPrivateDocumentKey(objectKey) {
 		return ""
 	}
 	return c.publicBaseURL + "/" + escapeKey(objectKey)
@@ -257,7 +280,7 @@ func (c *Client) host() string {
 }
 
 func (c *Client) canonicalURI(objectKey string) string {
-	return "/" + url.PathEscape(c.bucket) + "/" + escapeKey(objectKey)
+	return "/" + url.PathEscape(c.bucketForKey(objectKey)) + "/" + escapeKey(objectKey)
 }
 
 func escapeKey(objectKey string) string {

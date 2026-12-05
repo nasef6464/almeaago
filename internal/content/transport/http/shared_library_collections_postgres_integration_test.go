@@ -3,13 +3,16 @@ package contenthttp_test
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -102,7 +105,13 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	)
 
 	// Cleanup any prior run & seed minimal isolated fixture
+	_, _ = db.Exec(ctx, `DELETE FROM commerce_entitlements WHERE user_id IN ($1::uuid,$2::uuid)`, stud1ID, stud2ID)
+	_, _ = db.Exec(ctx, `DELETE FROM commerce_package_items WHERE subject_id IN ($1::uuid,$2::uuid)`, subjA, subjB)
+	_, _ = db.Exec(ctx, `DELETE FROM library_collection_members WHERE path_id=$1::uuid`, pathA)
+	_, _ = db.Exec(ctx, `DELETE FROM library_item_assets WHERE library_item_id IN (SELECT id FROM library_items WHERE path_id=$1::uuid)`, pathA)
+	_, _ = db.Exec(ctx, `DELETE FROM library_skill_links WHERE library_item_id IN (SELECT id FROM library_items WHERE path_id=$1::uuid)`, pathA)
 	_, _ = db.Exec(ctx, `DELETE FROM library_items WHERE path_id=$1::uuid`, pathA)
+	_, _ = db.Exec(ctx, `DELETE FROM assets WHERE created_by=$1::uuid`, adminID)
 	_, _ = db.Exec(ctx, `DELETE FROM question_collections WHERE path_id=$1::uuid`, pathA)
 	_, _ = db.Exec(ctx, `DELETE FROM skills WHERE id=$1::uuid`, skillA)
 	_, _ = db.Exec(ctx, `DELETE FROM subjects WHERE id IN ($1::uuid,$2::uuid)`, subjA, subjB)
@@ -137,7 +146,11 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 		t.Fatalf("seed skill: %v", err)
 	}
 	defer func() {
+		_, _ = db.Exec(context.Background(), `DELETE FROM library_collection_members WHERE path_id=$1::uuid`, pathA)
+		_, _ = db.Exec(context.Background(), `DELETE FROM library_item_assets WHERE library_item_id IN (SELECT id FROM library_items WHERE path_id=$1::uuid)`, pathA)
+		_, _ = db.Exec(context.Background(), `DELETE FROM library_skill_links WHERE library_item_id IN (SELECT id FROM library_items WHERE path_id=$1::uuid)`, pathA)
 		_, _ = db.Exec(context.Background(), `DELETE FROM library_items WHERE path_id=$1::uuid`, pathA)
+		_, _ = db.Exec(context.Background(), `DELETE FROM assets WHERE created_by=$1::uuid`, adminID)
 		_, _ = db.Exec(context.Background(), `DELETE FROM question_collections WHERE path_id=$1::uuid`, pathA)
 		_, _ = db.Exec(context.Background(), `DELETE FROM skills WHERE id=$1::uuid`, skillA)
 		_, _ = db.Exec(context.Background(), `DELETE FROM subjects WHERE id IN ($1::uuid,$2::uuid)`, subjA, subjB)
@@ -148,7 +161,7 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	var mu sync.Mutex
 	objects := map[string][]byte{}
 	r2Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := strings.TrimPrefix(r.URL.Path, "/test-bucket/")
+		key := strings.TrimLeft(r.URL.Path, "/")
 		switch r.Method {
 		case http.MethodPut:
 			body, _ := io.ReadAll(r.Body)
@@ -170,7 +183,7 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 			w.Header().Set("X-Amz-Meta-Sha256", hex.EncodeToString(sum[:]))
 			w.WriteHeader(http.StatusOK)
 		case http.MethodGet:
-			if strings.TrimSpace(r.URL.Query().Get("X-Amz-Signature")) == "" {
+			if !verifySigV4Get(r, "test-key", "test-secret", time.Now().UTC()) {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
@@ -229,8 +242,9 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	mediaRepo := mediapg.New(db, audit)
 	r2Client := r2provider.New(r2provider.Config{
 		AccountID:       "local",
-		Bucket:          "test-bucket",
-		PublicBaseURL:   r2Srv.URL + "/test-bucket",
+		Bucket:          "public-media",
+		PrivateBucket:   "private-docs",
+		PublicBaseURL:   r2Srv.URL + "/public-media",
 		Endpoint:        r2Srv.URL,
 		AccessKeyID:     "test-key",
 		SecretAccessKey: "test-secret",
@@ -311,32 +325,53 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	}
 	subjBColID := subjBColRes["item"].(map[string]any)["id"].(string)
 
-	// 2. Upload real PDF bytes via presign -> PUT -> complete
-	pdfBytes := []byte("%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n")
-	pdfSum := sha256.Sum256(pdfBytes)
-	st, preRes := call(http.MethodPost, "/api/v1/media/uploads/presign", "admin-token", map[string]any{
-		"kind": "library_document", "questionCode": "LIB-SPEC35-1",
-		"mimeType": "application/pdf", "sizeBytes": len(pdfBytes), "sha256": hex.EncodeToString(pdfSum[:]),
-	})
-	if st != http.StatusOK || preRes["uploadRequired"] != true {
-		t.Fatalf("presign pdf failed: status=%d body=%v", st, preRes)
-	}
-	assetID := preRes["asset"].(map[string]any)["id"].(string)
-	uploadInfo := preRes["upload"].(map[string]any)
-	putReq, _ := http.NewRequest(http.MethodPut, uploadInfo["url"].(string), bytes.NewReader(pdfBytes))
-	for k, v := range uploadInfo["headers"].(map[string]any) {
-		putReq.Header.Set(k, v.(string))
-	}
-	putResp, err := http.DefaultClient.Do(putReq)
-	if err != nil || putResp.StatusCode != http.StatusOK {
-		t.Fatalf("PUT pdf failed: err=%v resp=%v", err, putResp)
-	}
-	_ = putResp.Body.Close()
+	// 2. Upload TWO real PDF bytes via presign -> PUT -> complete (PDF1 unlocked, PDF3 LOCKED)
+	uploadPDF := func(code string, payload []byte) string {
+		sum := sha256.Sum256(payload)
+		st, preRes := call(http.MethodPost, "/api/v1/media/uploads/presign", "admin-token", map[string]any{
+			"kind": "library_document", "questionCode": code,
+			"mimeType": "application/pdf", "sizeBytes": len(payload), "sha256": hex.EncodeToString(sum[:]),
+		})
+		if st != http.StatusOK || preRes["uploadRequired"] != true {
+			t.Fatalf("presign pdf %s failed: status=%d body=%v", code, st, preRes)
+		}
+		a := preRes["asset"].(map[string]any)
+		if a["publicUrl"] != "" {
+			t.Fatalf("expected empty publicUrl for private library_document, got %v", a["publicUrl"])
+		}
+		aID := a["id"].(string)
+		uploadInfo := preRes["upload"].(map[string]any)
+		if !strings.Contains(uploadInfo["url"].(string), "/private-docs/") {
+			t.Fatalf("expected presign PUT URL to route to private-docs bucket, got %v", uploadInfo["url"])
+		}
+		hdrs := uploadInfo["headers"].(map[string]any)
+		if hdrs["Cache-Control"] != "private, no-store" {
+			t.Fatalf("expected private, no-store Cache-Control for library_document, got %v", hdrs["Cache-Control"])
+		}
+		putReq, _ := http.NewRequest(http.MethodPut, uploadInfo["url"].(string), bytes.NewReader(payload))
+		for k, v := range hdrs {
+			putReq.Header.Set(k, v.(string))
+		}
+		putResp, err := http.DefaultClient.Do(putReq)
+		if err != nil || putResp.StatusCode != http.StatusOK {
+			t.Fatalf("PUT pdf %s failed: err=%v resp=%v", code, err, putResp)
+		}
+		_ = putResp.Body.Close()
 
-	st, compRes := call(http.MethodPost, "/api/v1/media/uploads/"+assetID+"/complete", "admin-token", map[string]any{})
-	if st != http.StatusOK || compRes["asset"].(map[string]any)["status"] != "active" {
-		t.Fatalf("complete pdf failed: status=%d body=%v", st, compRes)
+		st, compRes := call(http.MethodPost, "/api/v1/media/uploads/"+aID+"/complete", "admin-token", map[string]any{})
+		if st != http.StatusOK || compRes["asset"].(map[string]any)["status"] != "active" {
+			t.Fatalf("complete pdf %s failed: status=%d body=%v", code, st, compRes)
+		}
+		if compRes["asset"].(map[string]any)["publicUrl"] != "" {
+			t.Fatalf("expected empty publicUrl after complete, got %v", compRes["asset"].(map[string]any)["publicUrl"])
+		}
+		return aID
 	}
+
+	pdf1Bytes := []byte("%PDF-1.4\n% Spec35 Unlocked 1\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n")
+	pdf3Bytes := []byte("%PDF-1.4\n% Spec35 Locked 3\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n")
+	assetID := uploadPDF("LIB-SPEC35-1", pdf1Bytes)
+	lockedAssetID := uploadPDF("LIB-SPEC35-3", pdf3Bytes)
 
 	// 3. Create 3 PDF library items (item 1 uses uploaded PDF asset, item 2 unlocked URL, item 3 LOCKED URL)
 	createApprove := func(title, url, pAsset string, locked bool, cols []string) string {
@@ -369,7 +404,7 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 
 	pdf1ID := createApprove("الملف الأول", "", assetID, false, []string{blueID, redID})
 	pdf2ID := createApprove("الملف الثاني", "https://example.com/file2.pdf", "", false, []string{blueID})
-	pdf3ID := createApprove("الملف الثالث المقفل", "https://secret.example.com/locked3.pdf", "", true, []string{blueID})
+	pdf3ID := createApprove("الملف الثالث المقفل", "", lockedAssetID, true, []string{blueID})
 
 	// Negative cross-scope test: linking subject A library item to subject B collection must fail 409
 	st, _ = call(http.MethodPost, "/api/v1/library", "admin-token", map[string]any{
@@ -457,25 +492,43 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	}
 	// Direct unsigned R2 GET -> 403
 	var objKey string
-	if err := db.QueryRow(ctx, `SELECT a.object_key FROM library_item_assets lia JOIN assets a ON a.id=lia.asset_id WHERE lia.library_item_id=$1::uuid`, pdf1ID).Scan(&objKey); err != nil {
+	if err := db.QueryRow(ctx, `SELECT a.object_key FROM library_item_assets lia JOIN assets a ON a.id=lia.asset_id WHERE lia.library_item_id=$1::uuid`, pdf3ID).Scan(&objKey); err != nil {
 		t.Fatalf("lookup object_key: %v", err)
 	}
-	if res, err := http.Get(r2Srv.URL + "/test-bucket/" + objKey); err != nil || res.StatusCode != http.StatusForbidden {
+	if res, err := http.Get(r2Srv.URL + "/private-docs/" + objKey); err != nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 for direct unsigned R2 GET, got err=%v status=%v", err, res)
 	} else {
 		_ = res.Body.Close()
 	}
-	// Authenticated learner downloads uploaded PDF -> 302 to presigned URL -> 200 PDF bytes
-	dlReq, _ := http.NewRequest(http.MethodGet, apiSrv.URL+expectedDownloadPath, nil)
-	dlReq.Header.Set("Authorization", "Bearer student-unentitled")
-	res, err := noRedirectClient.Do(dlReq)
+	if res, err := http.Get(r2Srv.URL + "/public-media/" + objKey); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for direct public-media GET of library doc, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
+	}
+	// Entitled student downloads LOCKED uploaded PDF -> 302 to presigned private-docs URL -> 200 PDF bytes
+	dlLockedReq, _ := http.NewRequest(http.MethodGet, apiSrv.URL+"/api/v1/learning-spaces/library/"+pdf3ID+"/download", nil)
+	dlLockedReq.Header.Set("Authorization", "Bearer student-entitled")
+	res, err := noRedirectClient.Do(dlLockedReq)
 	if err != nil || res.StatusCode != http.StatusFound {
-		t.Fatalf("expected 302 from download endpoint, got err=%v status=%v", err, res)
+		t.Fatalf("expected 302 from locked download endpoint for entitled student, got err=%v status=%v", err, res)
 	}
 	presignedLoc := res.Header.Get("Location")
 	_ = res.Body.Close()
-	if !strings.Contains(presignedLoc, "X-Amz-Signature=") {
-		t.Fatalf("expected presigned redirect location, got %q", presignedLoc)
+	if !strings.Contains(presignedLoc, "/private-docs/") || !strings.Contains(presignedLoc, "X-Amz-Signature=") {
+		t.Fatalf("expected presigned private-docs redirect location, got %q", presignedLoc)
+	}
+	// Negative SigV4 tamper & expiry checks
+	tamperedSig := strings.Replace(presignedLoc, "X-Amz-Signature=", "X-Amz-Signature=deadbeef", 1)
+	if res, err := http.Get(tamperedSig); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for tampered SigV4 signature, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
+	}
+	expiredURL := strings.Replace(presignedLoc, "X-Amz-Expires=300", "X-Amz-Expires=0", 1)
+	if res, err := http.Get(expiredURL); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for expired/modified SigV4 expiry, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
 	}
 	signedRes, err := http.Get(presignedLoc)
 	if err != nil || signedRes.StatusCode != http.StatusOK {
@@ -483,18 +536,34 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 	}
 	signedBytes, _ := io.ReadAll(signedRes.Body)
 	_ = signedRes.Body.Close()
-	if !bytes.HasPrefix(signedBytes, []byte("%PDF-1.4")) {
-		t.Fatalf("expected PDF bytes from presigned URL, got %q", string(signedBytes))
+	if !bytes.Contains(signedBytes, []byte("Spec35 Locked 3")) {
+		t.Fatalf("expected locked PDF bytes from presigned URL, got %q", string(signedBytes))
 	}
 
-	// Entitled student reads Blue collection -> locked item 3 unlocks and exposes download/external URL
+	// Entitled student reads Blue collection -> locked item 3 unlocks and exposes protected download path
 	st, entitledRes := call(http.MethodGet, "/api/v1/learning-spaces/"+pathA+"/subjects/"+subjA+"/resources/library?collectionId="+blueID, "student-entitled", nil)
 	if st != http.StatusOK {
 		t.Fatalf("entitled learner fetch: %d", st)
 	}
 	entitledItems := entitledRes["items"].([]any)
-	if entitledItems[0].(map[string]any)["isLocked"] != false || entitledItems[0].(map[string]any)["externalUrl"] != "https://secret.example.com/locked3.pdf" {
-		t.Fatalf("entitled student should unlock item 0: %v", entitledItems[0])
+	expectedLockedDownloadPath := "/api/v1/learning-spaces/library/" + pdf3ID + "/download"
+	if entitledItems[0].(map[string]any)["isLocked"] != false || entitledItems[0].(map[string]any)["externalUrl"] != expectedLockedDownloadPath {
+		t.Fatalf("entitled student should unlock item 0 with %s: %v", expectedLockedDownloadPath, entitledItems[0])
+	}
+
+	// Revocation check: revoking entitlement must immediately deny locked PDF download with 403
+	if _, err := db.Exec(ctx, `UPDATE commerce_entitlements SET status='revoked', revoked_at=now() WHERE id=$1::uuid`, entID); err != nil {
+		t.Fatalf("revoke entitlement: %v", err)
+	}
+	revReq, _ := http.NewRequest(http.MethodGet, apiSrv.URL+expectedLockedDownloadPath, nil)
+	revReq.Header.Set("Authorization", "Bearer student-entitled")
+	if res, err := noRedirectClient.Do(revReq); err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 after entitlement revocation, got err=%v status=%v", err, res)
+	} else {
+		_ = res.Body.Close()
+	}
+	if _, err := db.Exec(ctx, `UPDATE commerce_entitlements SET status='active', revoked_at=NULL WHERE id=$1::uuid`, entID); err != nil {
+		t.Fatalf("restore entitlement: %v", err)
 	}
 
 	// 4b. Non-destructive >50 items reorder + explicit member add/remove
@@ -586,4 +655,69 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(buf[i:])
+}
+
+func verifySigV4Get(r *http.Request, accessKey, secretKey string, now time.Time) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	q := r.URL.Query()
+	if q.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" || q.Get("X-Amz-SignedHeaders") != "host" {
+		return false
+	}
+	cred := q.Get("X-Amz-Credential")
+	amzDate := q.Get("X-Amz-Date")
+	expiresStr := q.Get("X-Amz-Expires")
+	gotSig := q.Get("X-Amz-Signature")
+	if cred == "" || amzDate == "" || expiresStr == "" || gotSig == "" {
+		return false
+	}
+	signedAt, err := time.Parse("20060102T150405Z", amzDate)
+	if err != nil {
+		return false
+	}
+	expSec, err := strconv.ParseInt(expiresStr, 10, 64)
+	if err != nil || expSec <= 0 || now.After(signedAt.Add(time.Duration(expSec)*time.Second)) {
+		return false
+	}
+	dateStamp := signedAt.Format("20060102")
+	scope := dateStamp + "/auto/s3/aws4_request"
+	if cred != accessKey+"/"+scope {
+		return false
+	}
+	unsignedQ := url.Values{}
+	for k, vals := range q {
+		if k == "X-Amz-Signature" {
+			continue
+		}
+		for _, v := range vals {
+			unsignedQ.Add(k, v)
+		}
+	}
+	canonicalReq := strings.Join([]string{
+		http.MethodGet,
+		r.URL.EscapedPath(),
+		unsignedQ.Encode(),
+		"host:" + r.Host + "\n",
+		"host",
+		"UNSIGNED-PAYLOAD",
+	}, "\n")
+	sum := sha256.Sum256([]byte(canonicalReq))
+	stringToSign := strings.Join([]string{
+		"AWS4-HMAC-SHA256",
+		amzDate,
+		scope,
+		hex.EncodeToString(sum[:]),
+	}, "\n")
+	hmacStep := func(key []byte, data string) []byte {
+		m := hmac.New(sha256.New, key)
+		_, _ = m.Write([]byte(data))
+		return m.Sum(nil)
+	}
+	kDate := hmacStep([]byte("AWS4"+secretKey), dateStamp)
+	kRegion := hmacStep(kDate, "auto")
+	kService := hmacStep(kRegion, "s3")
+	kSigning := hmacStep(kService, "aws4_request")
+	expectedSig := hex.EncodeToString(hmacStep(kSigning, stringToSign))
+	return hmac.Equal([]byte(gotSig), []byte(expectedSig))
 }

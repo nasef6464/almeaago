@@ -81,9 +81,13 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 
 	objectKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
 	expiresAt := time.Now().UTC().Add(s.presignTTL)
+	publicURL := ""
+	if normalized.Kind != media.UploadLibraryDocument {
+		publicURL = s.provider.PublicURL(objectKey)
+	}
 	asset, err := s.repo.Reserve(ctx, actor.ID, media.ReserveRequest{
 		ObjectKey:       objectKey,
-		PublicURL:       s.provider.PublicURL(objectKey),
+		PublicURL:       publicURL,
 		MimeType:        normalized.MimeType,
 		SizeBytes:       normalized.SizeBytes,
 		SHA256:          normalized.SHA256,
@@ -116,7 +120,7 @@ func (s *Service) presignExisting(ctx context.Context, actor identity.User, asse
 	if asset.Status != media.StatusPendingUpload {
 		return PresignResult{}, media.ErrConflict
 	}
-	if asset.PublicURL == "" || asset.PublicURL != s.provider.PublicURL(asset.ObjectKey) {
+	if !hasExpectedPublicURL(asset, s.provider) {
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.CreatedBy != actor.ID && !actor.HasRole(identity.RoleAdmin) {
@@ -163,7 +167,7 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	}
 	// A pending reservation binds its public URL to the provider that created it.
 	// Never activate a Cloudinary object while leaving an old R2 URL on the row.
-	if asset.PublicURL == "" || asset.PublicURL != s.provider.PublicURL(asset.ObjectKey) {
+	if !hasExpectedPublicURL(asset, s.provider) {
 		return media.Asset{}, media.ErrConflict
 	}
 	info, err := s.provider.Head(ctx, asset.ObjectKey)
@@ -175,6 +179,14 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 		return media.Asset{}, media.ErrConflict
 	}
 	return s.repo.Activate(ctx, actor.ID, asset.ID, info)
+}
+
+func hasExpectedPublicURL(asset media.Asset, provider Provider) bool {
+	expected := provider.PublicURL(asset.ObjectKey)
+	if strings.HasPrefix(asset.ObjectKey, "library/documents/") {
+		return asset.PublicURL == "" && expected == ""
+	}
+	return asset.PublicURL != "" && asset.PublicURL == expected
 }
 
 func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) (media.Asset, error) {
