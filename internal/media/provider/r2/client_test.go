@@ -108,4 +108,37 @@ func TestPublicURLUsesEscapedImmutableKey(t *testing.T) {
 	if got != "https://cdn.example/questions/v2/Q%201/a.webp" {
 		t.Fatalf("unexpected public URL %q", got)
 	}
+	if docURL := client.PublicURL("library/documents/DOC-1/a.pdf"); docURL != "" {
+		t.Fatalf("expected empty public URL for private library document, got %q", docURL)
+	}
+}
+
+func TestPrivateDocumentUsesPrivateBucketAndNoStoreCacheControl(t *testing.T) {
+	hash := strings.Repeat("c", 64)
+	client := New(Config{
+		AccountID:       "account123",
+		Bucket:          "almeaa-public",
+		PrivateBucket:   "almeaa-private-docs",
+		PublicBaseURL:   "https://cdn.example",
+		AccessKeyID:     "k",
+		SecretAccessKey: "s",
+		Clock:           fixedClock,
+	})
+	target, err := client.PresignPut("library/documents/DOC-1/"+hash+".pdf", "application/pdf", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("presign put: %v", err)
+	}
+	if !strings.Contains(target.URL, "/almeaa-private-docs/library/documents/") {
+		t.Fatalf("expected private bucket route, got %q", target.URL)
+	}
+	if target.Headers["Cache-Control"] != "private, no-store" {
+		t.Fatalf("expected private, no-store cache-control, got %q", target.Headers["Cache-Control"])
+	}
+	getURL, err := client.PresignGet("library/documents/DOC-1/"+hash+".pdf", 5*time.Minute)
+	if err != nil {
+		t.Fatalf("presign get: %v", err)
+	}
+	if !strings.Contains(getURL, "/almeaa-private-docs/library/documents/") || !strings.Contains(getURL, "X-Amz-Signature=") {
+		t.Fatalf("expected signed private bucket get URL, got %q", getURL)
+	}
 }
