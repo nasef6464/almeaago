@@ -126,7 +126,14 @@ func TestAdminCopilotToolsPostgresIntegration(t *testing.T) {
 
 	admin := identity.User{ID: adminID, Email: "copilot-admin@test.local", Roles: []identity.Role{identity.RoleAdmin}}
 
-	for _, toolName := range []string{"ops.readiness", "ops.audit.recent", "ai.circuit_breakers.dry_run_reset"} {
+	for _, toolName := range []string{
+		"ops.readiness",
+		"ops.audit.recent",
+		"ops.observability.snapshot",
+		"ops.integrations.status",
+		"ai.interactions.recent_errors",
+		"ai.circuit_breakers.dry_run_reset",
+	} {
 		res, err := aiSvc.AdminCopilot(ctx, admin, ai.AdminCopilotInput{Tool: toolName})
 		if err != nil {
 			t.Fatalf("tool %s failed: %v", toolName, err)
@@ -152,7 +159,7 @@ func TestAdminCopilotToolsPostgresIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if interactionCount != 3 {
-		t.Fatalf("expected 3 persisted admin_copilot interactions in Postgres, got %d", interactionCount)
+	if interactionCount != 6 {
+		t.Fatalf("expected 6 persisted admin_copilot interactions in Postgres, got %d", interactionCount)
 	}
 }

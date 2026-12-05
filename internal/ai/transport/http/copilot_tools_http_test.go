@@ -71,8 +71,8 @@ func TestAdminCopilotToolsHTTPEndpoints(t *testing.T) {
 	var toolsBody struct {
 		Tools []map[string]any `json:"tools"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &toolsBody); err != nil || len(toolsBody.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got err=%v body=%s", err, rec.Body.String())
+	if err := json.Unmarshal(rec.Body.Bytes(), &toolsBody); err != nil || len(toolsBody.Tools) != 9 {
+		t.Fatalf("expected 9 tools, got err=%v body=%s", err, rec.Body.String())
 	}
 
 	// 3. Unknown field rejected 400 by strict JSON decoder
