@@ -762,3 +762,32 @@ test('admin crops a question from a multi-region page image via pointer drag and
     expect(overflow).toBe(false);
   }
 });
+
+test('clicking إدارة البنوك without subject lets admin select path and subject inline and create collection', async ({page})=>{
+  await auth(page,admin); await mockBase(page);
+  let createdBody:any=null;
+  await page.route('**/api/v1/questions/collections**', async r=>{
+    if(r.request().method()==='POST'){
+      createdBody=r.request().postDataJSON();
+      return json(r,{item:{id:'col-1',pathId:'path-1',subjectId:'subject-1',slug:'most-repeated',name:createdBody.name,kind:'collection',color:'blue',sortOrder:0,isActive:true,showPractice:true,showSkills:true,showExams:true,showMocks:true}},201);
+    }
+    return json(r,{items:createdBody?[{id:'col-1',pathId:'path-1',subjectId:'subject-1',slug:'most-repeated',name:createdBody.name,kind:'collection',color:'blue',sortOrder:0,isActive:true,showPractice:true,showSkills:true,showExams:true,showMocks:true}]:[]});
+  });
+
+  await page.goto('/admin-dashboard/questions');
+  await page.getByRole('button',{name:'إدارة البنوك'}).click();
+
+  const prompt=page.getByTestId('collections-scope-prompt');
+  await expect(prompt).toBeVisible();
+  await prompt.getByLabel('اختر المسار لإدارة البنوك').selectOption('path-1');
+  await prompt.getByLabel('اختر المادة لإدارة البنوك').selectOption('subject-1');
+
+  await expect(page.getByLabel('إدارة بنوك المادة')).toBeVisible();
+  await page.getByLabel('اسم البنك').fill('الأكثر تكرارًا');
+  await page.getByRole('button',{name:'حفظ البنك'}).click();
+
+  await expect.poll(()=>createdBody?.name).toBe('الأكثر تكرارًا');
+  await expect(page.getByRole('status')).toContainText('تم حفظ البنك وإعدادات ظهوره.');
+  expect(createdBody.pathId).toBe('path-1');
+  expect(createdBody.subjectId).toBe('subject-1');
+});
