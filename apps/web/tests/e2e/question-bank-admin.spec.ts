@@ -911,3 +911,40 @@ test('staff filters form one server query across all pages, including the select
   await page.getByRole('button',{name:'إعادة ضبط الفلاتر'}).click();
   await expect.poll(last).toEqual({page:'1',limit:'50'});
 });
+
+test('stale questions cannot be selected while changed image filters load or fail', async ({page}) => {
+  await auth(page,admin);
+  await mockBase(page);
+  let allowRetry=false;
+  let finishFailure!:()=>void;
+  const waitForFailure=new Promise<void>(resolve=>{finishFailure=resolve;});
+  await page.route('**/api/v1/questions?**',async r=>{
+    const image=new URL(r.request().url()).searchParams.get('withImage')==='true';
+    if (image && !allowRetry) {
+      await waitForFailure;
+      return json(r,{message:'تعذر تحميل الفهرس'},500);
+    }
+    return json(r,{items:[{...summary(),questionCode:image?'IMAGE-NEW':'TEXT-PREVIOUS',
+      text:'سؤال اختبار',options:[],hasImage:image}],page:1,limit:50,hasMore:!image});
+  });
+  await page.goto('/admin-dashboard/questions');
+  const selectAll=page.getByRole('checkbox',{name:'تحديد جميع الأسئلة المعروضة'});
+  await expect(page.getByText('TEXT-PREVIOUS',{exact:true})).toBeVisible();
+  await expect(selectAll).toBeEnabled();
+  await selectAll.check();
+  await expect(page.getByText('أسئلة تم تحديدها')).toBeVisible();
+  await page.getByRole('button',{name:'مصور فقط',exact:true}).click();
+  await expect(selectAll).toBeDisabled();
+  await expect(page.getByText('أسئلة تم تحديدها')).toHaveCount(0);
+  await expect(page.getByText('TEXT-PREVIOUS',{exact:true})).toHaveCount(0);
+  finishFailure();
+  await expect(page.getByText('تعذر تحميل نتائج هذه الفلاتر.')).toBeVisible();
+  await expect(selectAll).toBeDisabled();
+  await expect(page.getByRole('button',{name:'الصفحة التالية'})).toBeDisabled();
+  await expect(page.getByText('TEXT-PREVIOUS',{exact:true})).toHaveCount(0);
+  allowRetry=true;
+  await page.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();
+  await expect(page.getByText('IMAGE-NEW',{exact:true})).toBeVisible();
+  await expect(selectAll).toBeEnabled();
+  await expect(selectAll).not.toBeChecked();
+});

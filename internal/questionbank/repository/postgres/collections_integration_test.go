@@ -293,9 +293,9 @@ INSERT INTO question_collections(id,path_id,subject_id,name,color)
 VALUES ('00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','Blue','blue');
 INSERT INTO questions(path_id,subject_id,question_code,updated_at,workflow_status)
 SELECT '00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',code,now()-idx*interval '1 day',status
-FROM (VALUES ('TEXT',0,'approved'),('OUTSIDE',1,'approved'),('ASSET',2,'approved'),('LEGACY',3,'approved'),('DRAFT',4,'draft')) x(code,idx,status);
+FROM (VALUES ('TEXT',0,'approved'),('OUTSIDE',1,'approved'),('ASSET',2,'approved'),('LEGACY',3,'approved'),('TRIMMED',4,'approved'),('DRAFT',5,'draft')) x(code,idx,status);
 INSERT INTO question_versions(question_id,version,question_type,text_content,image_asset_id,difficulty)
-SELECT id,1,'mcq',CASE question_code WHEN 'LEGACY' THEN '![test](https://example.test/legacy.png)' ELSE 'سؤال' END,
+SELECT id,1,'mcq',CASE question_code WHEN 'LEGACY' THEN '![شرح [1]](https://example.test/legacy.png)' WHEN 'TRIMMED' THEN E'\nhttps://example.test/legacy.webp\t' ELSE 'سؤال' END,
  CASE WHEN question_code IN ('ASSET','OUTSIDE','DRAFT') THEN '00000000-0000-0000-0000-000000000003'::uuid END,'medium'
 FROM questions;
 INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
@@ -316,9 +316,11 @@ SELECT '00000000-0000-0000-0000-000000000004',id,path_id,subject_id FROM questio
 	}
 	wantPage("ASSET", true, true)
 	query.Page = 2
-	wantPage("LEGACY", true, false)
+	wantPage("LEGACY", true, true)
+	query.Page = 3
+	wantPage("TRIMMED", true, false)
 	coverage, err := repo.Coverage(ctx, question.CoverageQuery{ListQuery: query, SkillPage: 1, SkillLimit: 20})
-	if err != nil || coverage.QuestionsTotal != 2 {
+	if err != nil || coverage.QuestionsTotal != 3 {
 		t.Fatalf("filtered coverage: %+v %v", coverage, err)
 	}
 	media = false

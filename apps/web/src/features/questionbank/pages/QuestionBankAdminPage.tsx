@@ -136,10 +136,16 @@ export function QuestionBankAdminPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reload, setReload] = useState(0);
+  const requestKey = JSON.stringify([effectiveFilters, reload, user?.id, isAdmin]);
+  const [confirmedRequest, setConfirmedRequest] = useState('');
+  const [failedRequest, setFailedRequest] = useState('');
+  const hasCurrentResults = !busy && confirmedRequest === requestKey;
+  const currentRequestFailed = !busy && failedRequest === requestKey;
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [bulkBankId,setBulkBankId]=useState('');
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
+  const allVisibleSelected = hasCurrentResults && rows.length > 0 && rows.every(row => selectedQuestionIds.has(row.id));
 
   useEffect(() => {
     setSelectedQuestionIds(new Set());
@@ -246,6 +252,7 @@ export function QuestionBankAdminPage() {
     if (authLoading || (!isAdmin && !isTeacher)) return;
     const c = new AbortController();
     setBusy(true);
+    setFailedRequest('');
     setError('');
     Promise.all([
       questionBankClient.list(effectiveFilters, c.signal),
@@ -296,15 +303,20 @@ export function QuestionBankAdminPage() {
             }
           }
         }
+        if (!c.signal.aborted) setConfirmedRequest(requestKey);
       })
       .catch((e) => {
-        if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل بنك الأسئلة');
+        if (c.signal.aborted) return;
+        setConfirmedRequest('');
+        setFailedRequest(requestKey);
+        setSelectedQuestionIds(new Set());
+        setError(e instanceof Error ? e.message : 'تعذر تحميل بنك الأسئلة');
       })
       .finally(() => {
         if (!c.signal.aborted) setBusy(false);
       });
     return () => c.abort();
-  }, [authLoading, effectiveFilters, isAdmin, isTeacher, reload]);
+  }, [authLoading, effectiveFilters, isAdmin, isTeacher, requestKey]);
 
   async function run<T>(tag: string, action: (csrf: string) => Promise<T>, success?: string): Promise<T | null> {
     setPending(tag);
@@ -787,7 +799,8 @@ export function QuestionBankAdminPage() {
   }
 
   function toggleSelectAll() {
-    if (selectedQuestionIds.size === rows.length) {
+    if (!hasCurrentResults || !rows.length) return;
+    if (allVisibleSelected) {
       setSelectedQuestionIds(new Set());
     } else {
       setSelectedQuestionIds(new Set(rows.map((r) => r.id)));
@@ -907,12 +920,12 @@ export function QuestionBankAdminPage() {
 
       {/* Metric Cards */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat icon={<BarChart3 size={18} />} label="إجمالي مطابق" value={coverage.questionsTotal} />
-        <Stat icon={<CheckCircle2 size={18} />} label="معتمد" value={coverage.approved} />
-        <Stat icon={<Send size={18} />} label="بانتظار المراجعة" value={coverage.pendingReview} />
-        <Stat icon={<Target size={18} />} label="غير مرتبط مهارياً" value={coverage.unlinked} />
-        <Stat icon={<Target size={18} />} label="تغطية رئيسية" value={coverage.mainSkillCoverage} />
-        <Stat icon={<Target size={18} />} label="تغطية فرعية" value={coverage.subSkillCoverage} />
+        <Stat icon={<BarChart3 size={18} />} label="إجمالي مطابق" value={hasCurrentResults ? coverage.questionsTotal : null} />
+        <Stat icon={<CheckCircle2 size={18} />} label="معتمد" value={hasCurrentResults ? coverage.approved : null} />
+        <Stat icon={<Send size={18} />} label="بانتظار المراجعة" value={hasCurrentResults ? coverage.pendingReview : null} />
+        <Stat icon={<Target size={18} />} label="غير مرتبط مهارياً" value={hasCurrentResults ? coverage.unlinked : null} />
+        <Stat icon={<Target size={18} />} label="تغطية رئيسية" value={hasCurrentResults ? coverage.mainSkillCoverage : null} />
+        <Stat icon={<Target size={18} />} label="تغطية فرعية" value={hasCurrentResults ? coverage.subSkillCoverage : null} />
       </section>
 
       {/* Two-Level Filter Bar (Matching Legacy 1:1) */}
@@ -1664,7 +1677,7 @@ export function QuestionBankAdminPage() {
         </section>
       ) : null}
 
-      {isAdmin && filterCollections.items.length > 0 && (
+      {hasCurrentResults && isAdmin && filterCollections.items.length > 0 && (
         <MatchingCollectionMembers
           key={filterScopeKey}
           filters={effectiveFilters} banks={filterCollections.items}
@@ -1673,7 +1686,7 @@ export function QuestionBankAdminPage() {
       )}
 
       {/* Bulk Action Bar */}
-      {isAdmin && selectedQuestionIds.size > 0 && filterCollections.items.length > 0 && (
+      {hasCurrentResults && isAdmin && selectedQuestionIds.size > 0 && filterCollections.items.length > 0 && (
         <section aria-label="إدارة بنوك الأسئلة المحددة" className="flex flex-wrap items-end gap-2 rounded-xl border bg-white p-3">
           <label className="text-xs font-bold">البنك المستهدف للمحدد
             <select className="ms-2 rounded-lg border p-2" value={filterCollections.items.some(b=>b.id===bulkBankId)?bulkBankId:''}
@@ -1694,7 +1707,7 @@ export function QuestionBankAdminPage() {
           <p className="text-xs text-slate-600">تعديل العضوية فقط، من غير حذف السؤال أو تغيير الاختبارات القديمة.</p>
         </section>
       )}
-      {selectedQuestionIds.size > 0 && (
+      {hasCurrentResults && selectedQuestionIds.size > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 shadow-xs">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-black shadow-xs">
@@ -1803,12 +1816,13 @@ export function QuestionBankAdminPage() {
                 <th className="px-4 py-4 text-center w-12">
                   <input
                     type="checkbox"
-                    checked={rows.length > 0 && selectedQuestionIds.size === rows.length}
+                    checked={allVisibleSelected}
+                    disabled={!hasCurrentResults || rows.length === 0}
                     onChange={toggleSelectAll}
                     aria-label="تحديد جميع الأسئلة المعروضة"
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                     title={
-                      selectedQuestionIds.size === rows.length ? 'إلغاء تحديد كل الأسئلة' : 'تحديد جميع الأسئلة المعروضة'
+                      allVisibleSelected ? 'إلغاء تحديد كل الأسئلة' : 'تحديد جميع الأسئلة المعروضة'
                     }
                   />
                 </th>
@@ -1821,7 +1835,12 @@ export function QuestionBankAdminPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {busy ? (
+              {currentRequestFailed ? (
+                <tr><td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-500">
+                  تعذر تحميل نتائج هذه الفلاتر.
+                  <button type="button" className="ms-2 underline" onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button>
+                </td></tr>
+              ) : !hasCurrentResults ? (
                 <tr>
                   <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-400">
                     <Loader2 className="animate-spin text-violet-700 inline ml-2" size={20} />
@@ -2134,7 +2153,7 @@ export function QuestionBankAdminPage() {
         <div className="flex items-center justify-between p-4 border-t border-gray-100 bg-slate-50/50">
           <button
             type="button"
-            disabled={busy || (filters.page || 1) <= 1}
+            disabled={!hasCurrentResults || (filters.page || 1) <= 1}
             onClick={() => setFilters((x) => ({ ...x, page: (x.page || 1) - 1 }))}
             className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-black text-gray-700 disabled:opacity-40 hover:bg-gray-50 shadow-xs cursor-pointer"
           >
@@ -2143,7 +2162,7 @@ export function QuestionBankAdminPage() {
           <span className="text-xs font-bold text-gray-500">صفحة {filters.page || 1}</span>
           <button
             type="button"
-            disabled={busy || !hasMore}
+            disabled={!hasCurrentResults || !hasMore}
             onClick={() => setFilters((x) => ({ ...x, page: (x.page || 1) + 1 }))}
             className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-black text-gray-700 disabled:opacity-40 hover:bg-gray-50 shadow-xs cursor-pointer"
           >
@@ -2372,12 +2391,12 @@ export function QuestionBankAdminPage() {
   );
 }
 
-function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
+function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number | null }) {
   return (
     <article className="rounded-2xl border bg-white p-4 shadow-sm">
       <div className="text-violet-700">{icon}</div>
       <p className="mt-2 text-xs font-bold text-gray-500">{label}</p>
-      <p className="text-2xl font-black">{value}</p>
+      <p className="text-2xl font-black">{value ?? "—"}</p>
     </article>
   );
 }
