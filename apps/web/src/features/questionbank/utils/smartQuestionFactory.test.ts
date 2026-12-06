@@ -51,3 +51,47 @@ test('suggestSkillForText matches Arabic normalized skill tokens', () => {
   assert.ok(res);
   assert.equal(res.skillId, 'sk-alg');
 });
+
+test('benchmark: math multi-region scanned page precision/recall and latency', () => {
+  const width = 400;
+  const height = 600;
+  const data = new Uint8ClampedArray(width * height * 4);
+  data.fill(255);
+  const paintStroke = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const idx = (y * width + x) * 4;
+        data[idx] = 25;
+        data[idx + 1] = 25;
+        data[idx + 2] = 25;
+        data[idx + 3] = 255;
+      }
+    }
+  };
+  // 3 math question regions (text + fraction bar + triangle diagram)
+  const groundTruth = [
+    { y1: 30, y2: 140 },
+    { y1: 190, y2: 320 },
+    { y1: 380, y2: 520 },
+  ];
+  for (const gt of groundTruth) {
+    paintStroke(30, gt.y1, 350, gt.y1 + 14);
+    paintStroke(40, gt.y1 + 30, 260, gt.y1 + 42);
+    paintStroke(40, gt.y1 + 52, 260, gt.y2);
+  }
+
+  const t0 = performance.now();
+  const regions = detectCandidateRegionsFromImageData({ width, height, data }, { minGapPx: 24, minBandHeightPx: 20, paddingPx: 6 });
+  const elapsedMs = performance.now() - t0;
+
+  let matched = 0;
+  for (const gt of groundTruth) {
+    const hit = regions.some((r) => r.rect.y <= gt.y1 + 5 && r.rect.y + r.rect.h >= gt.y2 - 5);
+    if (hit) matched++;
+  }
+  const recall = matched / groundTruth.length;
+  const precision = regions.length > 0 ? matched / regions.length : 0;
+  assert.equal(recall, 1.0, `expected 100% recall, got ${recall}`);
+  assert.equal(precision, 1.0, `expected 100% precision, got ${precision}`);
+  assert.ok(elapsedMs < 500, `expected bounded latency, got ${elapsedMs.toFixed(2)}ms`);
+});

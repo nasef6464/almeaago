@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -129,4 +130,20 @@ func decodeImportJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+func (h *Handler) listImportSimilarityCandidates(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	pathID := r.URL.Query().Get("pathId")
+	subjectID := r.URL.Query().Get("subjectId")
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	items, err := h.importService.ListSimilarityCandidates(r.Context(), auth.User, pathID, subjectID, limit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

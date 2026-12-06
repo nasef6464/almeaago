@@ -474,6 +474,20 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 		t.Fatalf("expected imported batch lookup, got %s", getRec.Body.String())
 	}
 
+	// Similarity candidates endpoint: student forbidden (403), admin sees imported candidate
+	simForbidReq := httptest.NewRequest(http.MethodGet, "/api/v1/questions/import-similarity-candidates?pathId="+pathID+"&subjectId="+subjectID, nil)
+	simForbidReq.Header.Set("Authorization", "Bearer student-token")
+	simForbidRec := httptest.NewRecorder()
+	router.ServeHTTP(simForbidRec, simForbidReq)
+	if simForbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for student similarity candidates, got %d", simForbidRec.Code)
+	}
+	simRec := httptest.NewRecorder()
+	router.ServeHTTP(simRec, httptest.NewRequest(http.MethodGet, "/api/v1/questions/import-similarity-candidates?pathId="+pathID+"&subjectId="+subjectID, nil))
+	if simRec.Code != http.StatusOK || !bytes.Contains(simRec.Body.Bytes(), []byte("QDR-QNT-BANK01-P004-Q07")) {
+		t.Fatalf("expected similarity candidate for imported question, got %d %s", simRec.Code, simRec.Body.String())
+	}
+
 	// Rollback: student forbidden (403), admin succeeds (rolled_back)
 	rbForbidReq := httptest.NewRequest(http.MethodPost, "/api/v1/questions/import-batches/BATCH_BANK01_P004/rollback", nil)
 	rbForbidReq.Header.Set("Authorization", "Bearer student-token")

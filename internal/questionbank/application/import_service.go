@@ -83,7 +83,38 @@ type importSourceMeta struct {
 	PDFPageCount            int             `json:"pdfPageCount,omitempty"`
 	SourcePageWidth         int             `json:"sourcePageWidth,omitempty"`
 	SourcePageHeight        int             `json:"sourcePageHeight,omitempty"`
+	CropWidth               int             `json:"cropWidth,omitempty"`
+	CropHeight              int             `json:"cropHeight,omitempty"`
 	CropRect                *importCropRect `json:"cropRect,omitempty"`
+}
+
+type SimilarityCandidate struct {
+	QuestionID   string `json:"questionId"`
+	QuestionCode string `json:"questionCode"`
+	DHash        string `json:"dhash,omitempty"`
+	ImageHash    string `json:"imageHash,omitempty"`
+	SourceItemID string `json:"sourceItemId,omitempty"`
+}
+
+type SimilarityCandidateRepository interface {
+	ListImportSimilarityCandidates(ctx context.Context, pathID, subjectID string, limit int) ([]SimilarityCandidate, error)
+}
+
+func (s *ImportService) ListSimilarityCandidates(ctx context.Context, actor identity.User, pathID, subjectID string, limit int) ([]SimilarityCandidate, error) {
+	if !actor.HasRole(identity.RoleAdmin) {
+		return nil, ErrForbidden
+	}
+	if !validUUID(strings.TrimSpace(pathID)) || !validUUID(strings.TrimSpace(subjectID)) {
+		return nil, ErrInvalidInput
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	repo, ok := s.repo.(SimilarityCandidateRepository)
+	if !ok {
+		return []SimilarityCandidate{}, nil
+	}
+	return repo.ListImportSimilarityCandidates(ctx, strings.TrimSpace(pathID), strings.TrimSpace(subjectID), limit)
 }
 
 func (s *ImportService) Import(ctx context.Context, actor identity.User, input ImportBatchInput) (question.ImportResult, error) {
@@ -284,6 +315,11 @@ func (s *ImportService) normalizeImportItem(
 			issue := importIssue(index, code, "CROP_RECT_OUT_OF_BOUNDS", "cropRect exceeds sourcePageWidth/sourcePageHeight")
 			return question.ImportCommand{}, &issue
 		}
+		if (source.CropWidth > 0 && source.CropWidth != source.CropRect.W) ||
+			(source.CropHeight > 0 && source.CropHeight != source.CropRect.H) {
+			issue := importIssue(index, code, "CROP_DIMENSIONS_MISMATCH", "cropWidth/cropHeight must match cropRect dimensions")
+			return question.ImportCommand{}, &issue
+		}
 	}
 
 	expectedCode := fmt.Sprintf(
@@ -343,8 +379,13 @@ func (s *ImportService) normalizeImportItem(
 			return question.ImportCommand{}, &issue
 		}
 		expectedArchiveSHA := strings.ToLower(strings.TrimSpace(source.SourcePageArchiveSHA256))
+		pdfSHA := strings.ToLower(strings.TrimSpace(source.SourcePDFSHA256))
+		if srcAsset.MimeType == "application/pdf" && pdfSHA != "" && expectedArchiveSHA != "" && pdfSHA != expectedArchiveSHA {
+			issue := importIssue(index, code, "SOURCE_ARCHIVE_HASH_CONFLICT", "sourcePdfSha256 and sourcePageArchiveSha256 must match")
+			return question.ImportCommand{}, &issue
+		}
 		if expectedArchiveSHA == "" && srcAsset.MimeType == "application/pdf" {
-			expectedArchiveSHA = strings.ToLower(strings.TrimSpace(source.SourcePDFSHA256))
+			expectedArchiveSHA = pdfSHA
 		}
 		if expectedArchiveSHA != "" && !strings.EqualFold(srcAsset.SHA256, expectedArchiveSHA) {
 			issue := importIssue(index, code, "SOURCE_PAGE_HASH_MISMATCH", "source page asset sha256 does not match provenance")

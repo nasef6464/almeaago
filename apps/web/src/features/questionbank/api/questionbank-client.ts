@@ -383,6 +383,12 @@ export const questionBankClient={
       method:'POST',headers:csrfHeaders(csrf),
     });
   },
+  getImportSimilarityCandidates(pathId:string,subjectId:string,limit=100,signal?:AbortSignal){
+    return request<{items:Array<{questionId:string;questionCode:string;dhash?:string;imageHash?:string;sourceItemId?:string}>}>(
+      `/api/v1/questions/import-similarity-candidates?pathId=${encodeURIComponent(pathId)}&subjectId=${encodeURIComponent(subjectId)}&limit=${limit}`,
+      {signal,cache:'no-store'},
+    );
+  },
   async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'question_source_page'|'explanation_audio',csrf:string){
     const uploadFile=kind==='explanation_audio'||kind==='question_source_page'
       ?file

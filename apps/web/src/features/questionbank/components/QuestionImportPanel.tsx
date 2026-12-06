@@ -33,6 +33,8 @@ const issueLabels: Readonly<Record<string, string>> = {
   SOURCE_PAGE_MEDIA_NOT_VERIFIED: 'أصل صفحة المصدر غير موثق أو غير متاح.',
   SOURCE_PAGE_MEDIA_INVALID: 'أصل صفحة المصدر يجب أن يكون ملفًا خاصًا نشطًا.',
   SOURCE_PAGE_HASH_MISMATCH: 'بصمة أصل صفحة المصدر لا تطابق البيانات المرسلة.',
+  SOURCE_ARCHIVE_HASH_CONFLICT: 'بصمة PDF المصدر تتعارض مع بصمة الملف المؤرشف.',
+  CROP_DIMENSIONS_MISMATCH: 'أبعاد القص المرسلة لا تطابق إحداثيات منطقة القص.',
 };
 
 function ImportReport({ result }: { result: ImportResult }) {
@@ -70,7 +72,7 @@ function ImportReport({ result }: { result: ImportResult }) {
   );
 }
 
-export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, defaultPathId = '', defaultSubjectId = '', defaultSkillId = '', skills = [] }: {
+export interface QuestionImportPanelProps {
   getCsrfToken: () => Promise<string>;
   collectionId?: string;
   defaultPathId?: string;
@@ -78,9 +80,25 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   defaultSkillId?: string;
   skills?: Array<{ id: string; name: string; code?: string }>;
   onImported: () => void;
-}) {
+}
+
+export function QuestionImportPanel(props: QuestionImportPanelProps) {
   const { user } = useAuth();
   const actorKey = user?.id || user?.email || 'anon';
+  const draftStorageKey = `qbank_import_draft_v1:${actorKey}:${props.defaultPathId || ''}:${props.defaultSubjectId || ''}:${props.collectionId || 'all'}`;
+  return <QuestionImportPanelInner key={draftStorageKey} draftStorageKey={draftStorageKey} {...props} />;
+}
+
+function QuestionImportPanelInner({
+  draftStorageKey,
+  getCsrfToken,
+  onImported,
+  collectionId,
+  defaultPathId = '',
+  defaultSubjectId = '',
+  defaultSkillId = '',
+  skills = [],
+}: QuestionImportPanelProps & { draftStorageKey: string }) {
   const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
@@ -96,13 +114,17 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [defaultDifficulty, setDefaultDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
-  const [reviewedIndices, setReviewedIndices] = useState<Record<number, boolean>>({});
+  const [reviewedKeys, setReviewedKeys] = useState<Record<string, boolean>>({});
+  const [expandedEditorIdx, setExpandedEditorIdx] = useState<number | null>(null);
+  const [bulkDifficulty, setBulkDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [bulkMainSkillId, setBulkMainSkillId] = useState('');
+  const [bankCandidates, setBankCandidates] = useState<Array<{ questionId: string; questionCode: string; dhash?: string }>>([]);
+  const [bankSimilarityChecked, setBankSimilarityChecked] = useState(false);
   const [activePdfMeta, setActivePdfMeta] = useState<{ sha256: string; name: string; pageCount: number } | null>(null);
   const [pendingResumePdf, setPendingResumePdf] = useState<{ sha256: string; name: string; pageCount?: number } | null>(null);
   const uploadLockRef = useRef(false);
+  const mountedRef = useRef(true);
   const sourceArchiveCacheRef = useRef<Map<string, { id: string; sha256: string }>>(new Map());
-  const hydratedKeyRef = useRef<string>('');
-  const draftStorageKey = `qbank_import_draft_v1:${actorKey}:${defaultPathId}:${defaultSubjectId}:${collectionId || 'all'}`;
   interface SavedImportDraft {
     docCode: string;
     batchId: string;
@@ -118,45 +140,28 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     sourcePdfName?: string;
     pdfPageCount?: number;
   }
-  const [savedDraft, setSavedDraft] = useState<SavedImportDraft | null>(null);
-
-  useEffect(() => {
-    // Reset transient scope/actor state before hydrating the new namespace
-    hydratedKeyRef.current = '';
-    sourceArchiveCacheRef.current.clear();
-    setBatchId('');
-    setText('[]');
-    setResult(null);
-    setBatchDetails(null);
-    setError('');
-    setUploadStatus('');
-    setPdfPage(1);
-    setPrintedPage(1);
-    setStartQuestionNum(1);
-    setReviewedIndices({});
-    setActivePdfMeta(null);
-    setPendingResumePdf(null);
+  const [savedDraft, setSavedDraft] = useState<SavedImportDraft | null>(() => {
     try {
       const raw = window.localStorage.getItem(draftStorageKey);
-      if (!raw) {
-        setSavedDraft(null);
-      } else {
-        const parsed = JSON.parse(raw) as SavedImportDraft;
-        if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId)) {
-          setSavedDraft(parsed);
-        } else {
-          setSavedDraft(null);
-        }
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as SavedImportDraft;
+      if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId)) {
+        return parsed;
       }
+      return null;
     } catch {
-      setSavedDraft(null);
-    } finally {
-      hydratedKeyRef.current = draftStorageKey;
+      return null;
     }
-  }, [draftStorageKey]);
+  });
 
   useEffect(() => {
-    if (hydratedKeyRef.current !== draftStorageKey) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (text.trim() === '[]' && !batchId.trim() && sourceArchiveCacheRef.current.size === 0 && !activePdfMeta) {
       return;
     }
@@ -236,6 +241,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     version?: {
       difficulty?: 'easy' | 'medium' | 'hard';
       correctOptionIndex?: number;
+      imageAssetId?: string;
+      explanation?: string;
+      hint?: string;
+      solvingStrategy?: string;
+      aiContext?: {
+        questionText?: string;
+        optionTexts?: string[];
+        diagramDescription?: string;
+      };
       skillLinks?: Array<{ skillId?: string; relationType?: string }>;
       sourceMeta?: {
         sourceItemId?: string;
@@ -243,11 +257,85 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         printedQuestionNumber?: number;
         dhash?: string;
         detectedText?: string;
+        sourcePageAssetId?: string;
+        cropRect?: { x: number; y: number; w: number; h: number };
       };
       [key: string]: unknown;
     };
     [key: string]: unknown;
   };
+
+  function itemReviewKey(item: EditableImportItem): string {
+    const v = item.version || {};
+    const skillsKey = Array.isArray(v.skillLinks)
+      ? v.skillLinks.map((l) => `${l?.relationType || ''}:${l?.skillId || ''}`).join(',')
+      : '';
+    return [
+      item.questionCode || '',
+      v.imageAssetId || '',
+      String(v.correctOptionIndex ?? ''),
+      v.difficulty || '',
+      skillsKey,
+      v.explanation || '',
+      v.hint || '',
+      v.solvingStrategy || '',
+      JSON.stringify(v.aiContext || {}),
+    ].join('|');
+  }
+
+  async function checkBankSimilarity() {
+    if (!defaultPathId || !defaultSubjectId) return;
+    try {
+      const res = await questionBankClient.getImportSimilarityCandidates(defaultPathId, defaultSubjectId, 100);
+      if (mountedRef.current) {
+        setBankCandidates(res.items || []);
+        setBankSimilarityChecked(true);
+      }
+    } catch {
+      if (mountedRef.current) {
+        setBankSimilarityChecked(true);
+      }
+    }
+  }
+
+  function applyBulkDifficulty() {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!Array.isArray(parsed) || parsed.length === 0) return;
+      const next = (parsed as EditableImportItem[]).map((cur) => ({
+        ...cur,
+        version: { ...(cur.version || {}), difficulty: bulkDifficulty },
+      }));
+      setText(JSON.stringify(next, null, 2));
+      clearReport();
+    } catch {
+      setError('تعذر تطبيق التعديل الجماعي لأن صيغة JSON غير صالحة.');
+    }
+  }
+
+  function applyBulkMainSkill() {
+    if (!bulkMainSkillId) return;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!Array.isArray(parsed) || parsed.length === 0) return;
+      const next = (parsed as EditableImportItem[]).map((cur) => {
+        const otherLinks = (Array.isArray(cur.version?.skillLinks) ? cur.version!.skillLinks : []).filter(
+          (l) => l?.relationType !== 'main',
+        );
+        return {
+          ...cur,
+          version: {
+            ...(cur.version || {}),
+            skillLinks: [{ skillId: bulkMainSkillId, relationType: 'main' }, ...otherLinks],
+          },
+        };
+      });
+      setText(JSON.stringify(next, null, 2));
+      clearReport();
+    } catch {
+      setError('تعذر تطبيق المهارة الرئيسية جماعيًا لأن صيغة JSON غير صالحة.');
+    }
+  }
 
   const parsedItems = useMemo<EditableImportItem[]>(() => {
     try {
@@ -578,6 +666,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         </div>
       ) : null}
       <QuestionPageCropper
+        key={draftStorageKey}
         disabled={pending !== null}
         initialQuestionNumber={startQuestionNum}
         initialPdfPage={pdfPage}
@@ -624,20 +713,69 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         ) : null}
       </div>
       {parsedItems.length > 0 ? (
-        <div data-testid="question-import-item-review" className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+        <div data-testid="question-import-item-review" className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-slate-800">
             <span>مراجعة وتخصيص كل سؤال قبل الفحص ({parsedItems.length})</span>
-            <span className="text-emerald-800">
-              تمت مراجعة {Object.values(reviewedIndices).filter(Boolean).length} من {parsedItems.length}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {defaultPathId && defaultSubjectId ? (
+                <button
+                  type="button"
+                  data-testid="check-bank-similarity-btn"
+                  onClick={() => void checkBankSimilarity()}
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-950 hover:bg-amber-100"
+                >
+                  {bankSimilarityChecked ? `تم فحص بنك المادة (${bankCandidates.length})` : 'فحص التشابه مع بنك المادة'}
+                </button>
+              ) : null}
+              <span className="text-emerald-800">
+                جاهز للمسودة {parsedItems.filter((it) => Boolean(reviewedKeys[itemReviewKey(it)])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
+              </span>
+            </div>
+          </div>
+          <div data-testid="question-import-bulk-bar" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-xs">
+            <span className="font-bold text-slate-700">تعديل جماعي (لا يغيّر مفتاح الإجابة):</span>
+            <select
+              aria-label="تطبيق الصعوبة جماعيًا"
+              value={bulkDifficulty}
+              onChange={(e) => setBulkDifficulty(e.target.value as 'easy' | 'medium' | 'hard')}
+              className="rounded-lg border bg-white px-2 py-1 font-bold"
+            >
+              <option value="easy">سهل</option>
+              <option value="medium">متوسط</option>
+              <option value="hard">صعب</option>
+            </select>
+            <button type="button" onClick={applyBulkDifficulty} className="rounded-lg border bg-slate-100 px-2 py-1 font-bold hover:bg-slate-200">
+              تطبيق الصعوبة
+            </button>
+            {skills.length > 0 ? (
+              <>
+                <select
+                  aria-label="تطبيق المهارة الرئيسية جماعيًا"
+                  value={bulkMainSkillId}
+                  onChange={(e) => setBulkMainSkillId(e.target.value)}
+                  className="rounded-lg border bg-white px-2 py-1 font-bold"
+                >
+                  <option value="">اختر مهارة للتطبيق...</option>
+                  {skills.map((sk) => (
+                    <option key={sk.id} value={sk.id}>{sk.name}</option>
+                  ))}
+                </select>
+                <button type="button" onClick={applyBulkMainSkill} disabled={!bulkMainSkillId} className="rounded-lg border bg-slate-100 px-2 py-1 font-bold hover:bg-slate-200 disabled:opacity-40">
+                  تطبيق المهارة
+                </button>
+              </>
+            ) : null}
           </div>
           <div className="space-y-2">
             {parsedItems.map((item, idx) => {
               const v = item.version || {};
+              const reviewKey = itemReviewKey(item);
               const mainLink = Array.isArray(v.skillLinks) ? v.skillLinks.find(l => l?.relationType === 'main') : undefined;
+              const secondaryLink = Array.isArray(v.skillLinks) ? v.skillLinks.find(l => l?.relationType === 'secondary') : undefined;
               const currentSkillId = mainLink?.skillId || '';
               const itemDHash = typeof v.sourceMeta?.dhash === 'string' ? v.sourceMeta.dhash : '';
-              let closestMatch: { idx: number; dist: number; tier: string } | null = null;
+              let batchMatch: { idx: number; dist: number; tier: string } | null = null;
+              let bankMatch: { questionCode: string; dist: number; tier: string } | null = null;
               if (itemDHash) {
                 for (let j = 0; j < parsedItems.length; j++) {
                   if (j === idx) continue;
@@ -645,8 +783,16 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
                   if (!otherDHash) continue;
                   const dist = hammingDistance(itemDHash, otherDHash);
                   const tier = classifyVisualSimilarity(dist);
-                  if (tier !== 'distinct' && (!closestMatch || dist < closestMatch.dist)) {
-                    closestMatch = { idx: j, dist, tier };
+                  if (tier !== 'distinct' && (!batchMatch || dist < batchMatch.dist)) {
+                    batchMatch = { idx: j, dist, tier };
+                  }
+                }
+                for (const bc of bankCandidates) {
+                  if (!bc.dhash || bc.questionCode === item.questionCode) continue;
+                  const dist = hammingDistance(itemDHash, bc.dhash);
+                  const tier = classifyVisualSimilarity(dist);
+                  if (tier !== 'distinct' && (!bankMatch || dist < bankMatch.dist)) {
+                    bankMatch = { questionCode: bc.questionCode, dist, tier };
                   }
                 }
               }
@@ -654,44 +800,68 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
                 typeof v.sourceMeta?.detectedText === 'string' && v.sourceMeta.detectedText
                   ? suggestSkillForText(v.sourceMeta.detectedText, skills)
                   : null;
+              const aiCtx = v.aiContext || {};
+              const optionTexts = Array.isArray(aiCtx.optionTexts) ? aiCtx.optionTexts : ['', '', '', ''];
               return (
-                <div key={`${item.questionCode || 'item'}-${idx}`} data-testid={`import-item-row-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-2.5 text-xs">
-                  <div className="min-w-0 space-y-1">
-                    <div className="font-mono font-bold text-slate-900">
-                      <span>#{idx + 1} · {item.questionCode || 'بدون رمز'}</span>
-                      {v.sourceMeta?.sourceItemId ? <span className="ms-2 text-[11px] font-normal text-slate-500">({v.sourceMeta.sourceItemId})</span> : null}
+                <div key={`${item.questionCode || 'item'}-${idx}`} data-testid={`import-item-row-${idx}`} className="space-y-2 rounded-xl border bg-white p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="font-mono font-bold text-slate-900">
+                        <span>#{idx + 1} · {item.questionCode || 'بدون رمز'}</span>
+                        {v.sourceMeta?.sourceItemId ? <span className="ms-2 text-[11px] font-normal text-slate-500">({v.sourceMeta.sourceItemId})</span> : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {batchMatch ? (
+                          <span data-testid={`similarity-badge-${idx}`} className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                            تشابه بصري داخل الدفعة مع #{batchMatch.idx + 1} (مسافة {batchMatch.dist})
+                          </span>
+                        ) : null}
+                        {bankMatch ? (
+                          <span data-testid={`bank-similarity-badge-${idx}`} className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-900">
+                            مرشح تشابه مع سؤال حالي <bdi dir="ltr">{bankMatch.questionCode}</bdi> (مسافة {bankMatch.dist}) — للمراجعة فقط
+                          </span>
+                        ) : null}
+                        {suggestedSkill && suggestedSkill.skillId !== currentSkillId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItem(idx, cur => {
+                                const otherLinks = (Array.isArray(cur.version?.skillLinks) ? cur.version!.skillLinks : []).filter(
+                                  l => l?.relationType !== 'main',
+                                );
+                                return {
+                                  ...cur,
+                                  version: {
+                                    ...(cur.version || {}),
+                                    skillLinks: [{ skillId: suggestedSkill.skillId, relationType: 'main' }, ...otherLinks],
+                                  },
+                                };
+                              })
+                            }
+                            className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                          >
+                            اقتراح مهارة: {suggestedSkill.skillName} — تطبيق
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {closestMatch ? (
-                        <span data-testid={`similarity-badge-${idx}`} className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                          تشابه بصري محتمل مع #{closestMatch.idx + 1} (مسافة {closestMatch.dist})
-                        </span>
-                      ) : null}
-                      {suggestedSkill && suggestedSkill.skillId !== currentSkillId ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateItem(idx, cur => ({
-                              ...cur,
-                              version: { ...(cur.version || {}), skillLinks: [{ skillId: suggestedSkill.skillId, relationType: 'main' }] },
-                            }))
-                          }
-                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
-                        >
-                          اقتراح مهارة: {suggestedSkill.skillName} — تطبيق
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex items-center gap-1 font-bold text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(reviewedIndices[idx])}
-                        onChange={(e) => setReviewedIndices((prev) => ({ ...prev, [idx]: e.target.checked }))}
-                      />
-                      <span>تمت المراجعة</span>
-                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1 font-bold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(reviewedKeys[reviewKey])}
+                          onChange={(e) => setReviewedKeys((prev) => ({ ...prev, [reviewKey]: e.target.checked }))}
+                        />
+                        <span>جاهز للمسودة</span>
+                      </label>
+                      <button
+                        type="button"
+                        data-testid={`toggle-ai-context-${idx}`}
+                        onClick={() => setExpandedEditorIdx(expandedEditorIdx === idx ? null : idx)}
+                        className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 font-bold text-sky-900 hover:bg-sky-100"
+                      >
+                        {expandedEditorIdx === idx ? 'إغلاق AI Context' : 'تحرير AI Context والشرح'}
+                      </button>
                     <select
                       aria-label={`إجابة السؤال ${idx + 1}`}
                       value={v.correctOptionIndex ?? ''}
@@ -720,7 +890,20 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
                         aria-label={`مهارة السؤال ${idx + 1}`}
                         value={currentSkillId}
                         disabled={pending !== null}
-                        onChange={e => updateItem(idx, cur => ({ ...cur, version: { ...(cur.version || {}), skillLinks: [{ skillId: e.target.value, relationType: 'main' }] } }))}
+                        onChange={e =>
+                          updateItem(idx, cur => {
+                            const otherLinks = (Array.isArray(cur.version?.skillLinks) ? cur.version!.skillLinks : []).filter(
+                              l => l?.relationType !== 'main',
+                            );
+                            return {
+                              ...cur,
+                              version: {
+                                ...(cur.version || {}),
+                                skillLinks: [{ skillId: e.target.value, relationType: 'main' }, ...otherLinks],
+                              },
+                            };
+                          })
+                        }
                         className="rounded-lg border bg-white px-2 py-1 font-bold"
                       >
                         <option value="">اختر مهارة...</option>
@@ -738,6 +921,138 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
                       <span>إزالة</span>
                     </button>
                   </div>
+                  </div>
+                  {expandedEditorIdx === idx ? (
+                    <div data-testid={`ai-context-editor-${idx}`} className="mt-2 grid gap-2 rounded-xl border border-sky-200 bg-sky-50/40 p-3 text-xs sm:grid-cols-2">
+                      <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                        <span>
+                          الأصل محفوظ دون تعديل: صورة السؤال <bdi dir="ltr" className="font-mono">{v.imageAssetId || '—'}</bdi>
+                          {v.sourceMeta?.sourcePageAssetId ? <> · أصل المصدر <bdi dir="ltr" className="font-mono">{v.sourceMeta.sourcePageAssetId}</bdi></> : null}
+                        </span>
+                        {v.sourceMeta?.cropRect ? (
+                          <bdi dir="ltr" className="font-mono">
+                            crop({v.sourceMeta.cropRect.x},{v.sourceMeta.cropRect.y},{v.sourceMeta.cropRect.w}×{v.sourceMeta.cropRect.h})
+                          </bdi>
+                        ) : null}
+                      </div>
+                      <label className="space-y-1 font-bold sm:col-span-2">
+                        <span>نص السؤال المقروء (AI Context)</span>
+                        <textarea
+                          rows={2}
+                          value={aiCtx.questionText || ''}
+                          onChange={e =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), questionText: e.target.value } },
+                            }))
+                          }
+                          className="block w-full rounded-lg border bg-white p-2 font-normal"
+                        />
+                      </label>
+                      {(['أ', 'ب', 'ج', 'د'] as const).map((lbl, optIdx) => (
+                        <label key={lbl} className="space-y-1 font-bold">
+                          <span>نص الخيار ({lbl}) في AI Context</span>
+                          <input
+                            value={optionTexts[optIdx] || ''}
+                            onChange={e =>
+                              updateItem(idx, cur => {
+                                const prevOpts = Array.isArray(cur.version?.aiContext?.optionTexts)
+                                  ? [...cur.version!.aiContext!.optionTexts!]
+                                  : ['', '', '', ''];
+                                while (prevOpts.length < 4) prevOpts.push('');
+                                prevOpts[optIdx] = e.target.value;
+                                return {
+                                  ...cur,
+                                  version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), optionTexts: prevOpts } },
+                                };
+                              })
+                            }
+                            className="block w-full rounded-lg border bg-white px-2 py-1 font-normal"
+                          />
+                        </label>
+                      ))}
+                      <label className="space-y-1 font-bold">
+                        <span>وصف الرسم / الشكل (AI Context)</span>
+                        <input
+                          value={aiCtx.diagramDescription || ''}
+                          onChange={e =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), diagramDescription: e.target.value } },
+                            }))
+                          }
+                          className="block w-full rounded-lg border bg-white px-2 py-1 font-normal"
+                        />
+                      </label>
+                      {skills.length > 0 ? (
+                        <label className="space-y-1 font-bold">
+                          <span>مهارة ثانوية (اختياري)</span>
+                          <select
+                            aria-label={`مهارة ثانوية للسؤال ${idx + 1}`}
+                            value={secondaryLink?.skillId || ''}
+                            onChange={e =>
+                              updateItem(idx, cur => {
+                                const otherLinks = (Array.isArray(cur.version?.skillLinks) ? cur.version!.skillLinks : []).filter(
+                                  l => l?.relationType !== 'secondary',
+                                );
+                                const nextSec = e.target.value ? [{ skillId: e.target.value, relationType: 'secondary' }] : [];
+                                return {
+                                  ...cur,
+                                  version: { ...(cur.version || {}), skillLinks: [...otherLinks, ...nextSec] },
+                                };
+                              })
+                            }
+                            className="block w-full rounded-lg border bg-white px-2 py-1 font-bold"
+                          >
+                            <option value="">بدون مهارة ثانوية</option>
+                            {skills.map(sk => (
+                              <option key={sk.id} value={sk.id}>{sk.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
+                      <label className="space-y-1 font-bold sm:col-span-2">
+                        <span>الشرح المعتمد</span>
+                        <textarea
+                          rows={2}
+                          value={v.explanation || ''}
+                          onChange={e =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), explanation: e.target.value },
+                            }))
+                          }
+                          className="block w-full rounded-lg border bg-white p-2 font-normal"
+                        />
+                      </label>
+                      <label className="space-y-1 font-bold">
+                        <span>التلميح</span>
+                        <input
+                          value={v.hint || ''}
+                          onChange={e =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), hint: e.target.value },
+                            }))
+                          }
+                          className="block w-full rounded-lg border bg-white px-2 py-1 font-normal"
+                        />
+                      </label>
+                      <label className="space-y-1 font-bold">
+                        <span>استراتيجية الحل</span>
+                        <input
+                          value={v.solvingStrategy || ''}
+                          onChange={e =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), solvingStrategy: e.target.value },
+                            }))
+                          }
+                          className="block w-full rounded-lg border bg-white px-2 py-1 font-normal"
+                        />
+                      </label>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}

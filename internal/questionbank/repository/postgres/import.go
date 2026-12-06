@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
@@ -492,4 +493,45 @@ func importIdentityLists(commands []question.ImportCommand) ([]string, []string,
 		}
 	}
 	return codes, sourceIDs, hashes
+}
+
+func (r *Repository) ListImportSimilarityCandidates(
+	ctx context.Context,
+	pathID, subjectID string,
+	limit int,
+) ([]questionapp.SimilarityCandidate, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT
+			q.id::text,
+			q.question_code,
+			COALESCE(qv.source_meta->>'dhash', ''),
+			COALESCE(qv.source_meta->>'imageHash', ''),
+			COALESCE(qv.source_meta->>'sourceItemId', '')
+		FROM questions q
+		JOIN question_versions qv
+			ON qv.question_id = q.id AND qv.version = q.current_version
+		WHERE q.path_id = $1::uuid
+			AND q.subject_id = $2::uuid
+			AND q.workflow_status <> 'archived'
+			AND (qv.source_meta ? 'dhash' OR qv.source_meta ? 'imageHash')
+		ORDER BY q.updated_at DESC
+		LIMIT $3
+	`, pathID, subjectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []questionapp.SimilarityCandidate{}
+	for rows.Next() {
+		var item questionapp.SimilarityCandidate
+		if err := rows.Scan(&item.QuestionID, &item.QuestionCode, &item.DHash, &item.ImageHash, &item.SourceItemID); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }

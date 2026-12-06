@@ -121,7 +121,7 @@ export function detectCandidateRegionsFromImageData(
 ): CandidateQuestionRegion[] {
   const { width, height, data } = imageData;
   if (width < 20 || height < 20) return [];
-  const minGap = options?.minGapPx ?? Math.max(8, Math.round(height * 0.015));
+  const minGap = options?.minGapPx ?? Math.max(18, Math.round(height * 0.03));
   const minBandH = options?.minBandHeightPx ?? Math.max(16, Math.round(height * 0.03));
   const pad = options?.paddingPx ?? 6;
 
