@@ -653,6 +653,7 @@ function QuestionImportPanelInner({
         uploadedCount++;
         setText(JSON.stringify(working, null, 2));
       }
+      setStartQuestionNum(frozenStartNum + uploadedCount);
       if (!batchId.trim()) {
         setBatchId(`BATCH_${frozenDocCode}_P${p3}`);
       }
