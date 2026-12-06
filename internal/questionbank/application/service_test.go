@@ -349,10 +349,10 @@ func (s reviewerScopeStub) CanReviewQuestions(_ context.Context, userID, _, _ st
 
 func TestAcademicAuthorReviewerAssignmentAndWorkflow(t *testing.T) {
 	const (
-		qID       = "44444444-4444-4444-8444-444444444444"
-		authorID  = "55555555-5555-4555-8555-555555555551"
-		reviewID  = "55555555-5555-4555-8555-555555555552"
-		otherID   = "55555555-5555-4555-8555-555555555553"
+		qID      = "44444444-4444-4444-8444-444444444444"
+		authorID = "55555555-5555-4555-8555-555555555551"
+		reviewID = "55555555-5555-4555-8555-555555555552"
+		otherID  = "55555555-5555-4555-8555-555555555553"
 	)
 	repo := &assignmentRepoStub{}
 	repo.current = question.Question{

@@ -117,17 +117,17 @@ type SkillLink struct {
 }
 
 type CreateCommand struct {
-	QuestionCode      string
-	PathID            string
-	SubjectID         string
-	SectionID         string
-	CollectionIDs     []string
-	OwnerType         OwnerType
+	QuestionCode       string
+	PathID             string
+	SubjectID          string
+	SectionID          string
+	CollectionIDs      []string
+	OwnerType          OwnerType
 	OwnerID            string
 	AssignedTeacherID  string
 	AssignedReviewerID string
 	Version            VersionCommand
-	SkillLinks        []SkillLink
+	SkillLinks         []SkillLink
 }
 
 type VersionCommand struct {
