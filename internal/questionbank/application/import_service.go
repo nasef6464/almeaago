@@ -61,13 +61,29 @@ type ImportItemInput struct {
 	Version      VersionInput `json:"version"`
 }
 
+type importCropRect struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
 type importSourceMeta struct {
-	DocumentCode          string `json:"documentCode"`
-	SourceItemID          string `json:"sourceItemId"`
-	ImageHash             string `json:"imageHash"`
-	PDFPageIndex          int    `json:"pdfPageIndex"`
-	PrintedPageNumber     int    `json:"printedPageNumber"`
-	PrintedQuestionNumber int    `json:"printedQuestionNumber"`
+	DocumentCode            string          `json:"documentCode"`
+	SourceItemID            string          `json:"sourceItemId"`
+	ImageHash               string          `json:"imageHash"`
+	PDFPageIndex            int             `json:"pdfPageIndex"`
+	PrintedPageNumber       int             `json:"printedPageNumber"`
+	PrintedQuestionNumber   int             `json:"printedQuestionNumber"`
+	SourcePageAssetID       string          `json:"sourcePageAssetId,omitempty"`
+	SourcePageArchiveSHA256 string          `json:"sourcePageArchiveSha256,omitempty"`
+	SourcePDFSHA256         string          `json:"sourcePdfSha256,omitempty"`
+	SourcePageSHA256        string          `json:"sourcePageSha256,omitempty"`
+	PDFPageNumber           int             `json:"pdfPageNumber,omitempty"`
+	PDFPageCount            int             `json:"pdfPageCount,omitempty"`
+	SourcePageWidth         int             `json:"sourcePageWidth,omitempty"`
+	SourcePageHeight        int             `json:"sourcePageHeight,omitempty"`
+	CropRect                *importCropRect `json:"cropRect,omitempty"`
 }
 
 func (s *ImportService) Import(ctx context.Context, actor identity.User, input ImportBatchInput) (question.ImportResult, error) {
@@ -246,6 +262,29 @@ func (s *ImportService) normalizeImportItem(
 		issue := importIssue(index, code, "INVALID_SOURCE_IDENTITY", "source coordinates or imageHash are invalid")
 		return question.ImportCommand{}, &issue
 	}
+	if source.SourcePDFSHA256 != "" && !validSHA256Hex(strings.ToLower(strings.TrimSpace(source.SourcePDFSHA256))) {
+		issue := importIssue(index, code, "INVALID_SOURCE_PDF_HASH", "sourcePdfSha256 must be a valid 64-char sha256 hex")
+		return question.ImportCommand{}, &issue
+	}
+	if source.SourcePageSHA256 != "" && !validSHA256Hex(strings.ToLower(strings.TrimSpace(source.SourcePageSHA256))) {
+		issue := importIssue(index, code, "INVALID_SOURCE_PAGE_HASH", "sourcePageSha256 must be a valid 64-char sha256 hex")
+		return question.ImportCommand{}, &issue
+	}
+	if source.PDFPageCount > 0 && (source.PDFPageNumber < 1 || source.PDFPageNumber > source.PDFPageCount) {
+		issue := importIssue(index, code, "INVALID_PDF_PAGE_RANGE", "pdfPageNumber must be within 1..pdfPageCount")
+		return question.ImportCommand{}, &issue
+	}
+	if source.CropRect != nil {
+		if source.CropRect.X < 0 || source.CropRect.Y < 0 || source.CropRect.W <= 0 || source.CropRect.H <= 0 {
+			issue := importIssue(index, code, "INVALID_CROP_RECT", "cropRect coordinates and dimensions must be valid")
+			return question.ImportCommand{}, &issue
+		}
+		if source.SourcePageWidth > 0 && source.SourcePageHeight > 0 &&
+			(source.CropRect.X+source.CropRect.W > source.SourcePageWidth || source.CropRect.Y+source.CropRect.H > source.SourcePageHeight) {
+			issue := importIssue(index, code, "CROP_RECT_OUT_OF_BOUNDS", "cropRect exceeds sourcePageWidth/sourcePageHeight")
+			return question.ImportCommand{}, &issue
+		}
+	}
 
 	expectedCode := fmt.Sprintf(
 		"QDR-QNT-%s-P%03d-Q%02d",
@@ -292,6 +331,25 @@ func (s *ImportService) normalizeImportItem(
 		!strings.EqualFold(asset.SHA256, source.ImageHash) || asset.ObjectKey != expectedKey {
 		issue := importIssue(index, code, "MEDIA_IDENTITY_MISMATCH", "verified image asset does not match questionCode/imageHash")
 		return question.ImportCommand{}, &issue
+	}
+	if source.SourcePageAssetID != "" {
+		srcAsset, srcErr := s.media.Get(ctx, actor, strings.TrimSpace(source.SourcePageAssetID))
+		if srcErr != nil {
+			issue := importIssue(index, code, "SOURCE_PAGE_MEDIA_NOT_VERIFIED", "source page asset is not available")
+			return question.ImportCommand{}, &issue
+		}
+		if srcAsset.Status != media.StatusActive || srcAsset.PublicURL != "" || !strings.HasPrefix(srcAsset.ObjectKey, "question-sources/v2/") {
+			issue := importIssue(index, code, "SOURCE_PAGE_MEDIA_INVALID", "source page asset must be an active private question-sources/v2 asset")
+			return question.ImportCommand{}, &issue
+		}
+		expectedArchiveSHA := strings.ToLower(strings.TrimSpace(source.SourcePageArchiveSHA256))
+		if expectedArchiveSHA == "" && srcAsset.MimeType == "application/pdf" {
+			expectedArchiveSHA = strings.ToLower(strings.TrimSpace(source.SourcePDFSHA256))
+		}
+		if expectedArchiveSHA != "" && !strings.EqualFold(srcAsset.SHA256, expectedArchiveSHA) {
+			issue := importIssue(index, code, "SOURCE_PAGE_HASH_MISMATCH", "source page asset sha256 does not match provenance")
+			return question.ImportCommand{}, &issue
+		}
 	}
 
 	create := question.CreateCommand{
