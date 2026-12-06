@@ -140,10 +140,11 @@ func (h *Handler) listImportSimilarityCandidates(w http.ResponseWriter, r *http.
 	pathID := r.URL.Query().Get("pathId")
 	subjectID := r.URL.Query().Get("subjectId")
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	items, err := h.importService.ListSimilarityCandidates(r.Context(), auth.User, pathID, subjectID, limit)
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	page, err := h.importService.ListSimilarityCandidates(r.Context(), auth.User, pathID, subjectID, limit, offset)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, page)
 }

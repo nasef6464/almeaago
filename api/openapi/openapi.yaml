@@ -337,6 +337,33 @@ paths:
         "404": { description: Import batch not found }
         "409": { description: Batch contains non-draft questions or was already rolled back }
 
+  /api/v1/questions/import-similarity-candidates:
+    get:
+      operationId: questionBankImportSimilarityCandidates
+      description: >
+        Platform-admin bounded paginated scan of perceptual dHash candidates within
+        the selected pathId and subjectId, returning scoped coverage counts (totalQuestions,
+        withDHashCount, missingDHashCount, hasMore, nextOffset). Never auto-merges.
+      parameters:
+        - in: query
+          name: pathId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: subjectId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200": { description: Scoped similarity candidate page }
+        "400": { description: Invalid pathId or subjectId }
+        "403": { description: Platform admin required }
+
   /api/v1/questions/{id}:
     get:
       operationId: questionBankLearnerGet

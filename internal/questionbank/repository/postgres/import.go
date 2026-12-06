@@ -498,11 +498,29 @@ func importIdentityLists(commands []question.ImportCommand) ([]string, []string,
 func (r *Repository) ListImportSimilarityCandidates(
 	ctx context.Context,
 	pathID, subjectID string,
-	limit int,
-) ([]questionapp.SimilarityCandidate, error) {
+	limit, offset int,
+) (questionapp.SimilarityCandidatePage, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 100
 	}
+	if offset < 0 {
+		offset = 0
+	}
+	var totalQuestions, withDHashCount int
+	if err := r.db.QueryRow(ctx, `
+		SELECT
+			count(*)::int,
+			count(*) FILTER (WHERE (qv.source_meta->>'dhash') ~ '^[a-fA-F0-9]{16}$')::int
+		FROM questions q
+		JOIN question_versions qv
+			ON qv.question_id = q.id AND qv.version = q.current_version
+		WHERE q.path_id = $1::uuid
+			AND q.subject_id = $2::uuid
+			AND q.workflow_status <> 'archived'
+	`, pathID, subjectID).Scan(&totalQuestions, &withDHashCount); err != nil {
+		return questionapp.SimilarityCandidatePage{}, err
+	}
+
 	rows, err := r.db.Query(ctx, `
 		SELECT
 			q.id::text,
@@ -516,12 +534,12 @@ func (r *Repository) ListImportSimilarityCandidates(
 		WHERE q.path_id = $1::uuid
 			AND q.subject_id = $2::uuid
 			AND q.workflow_status <> 'archived'
-			AND (qv.source_meta ? 'dhash' OR qv.source_meta ? 'imageHash')
-		ORDER BY q.updated_at DESC
-		LIMIT $3
-	`, pathID, subjectID, limit)
+			AND (qv.source_meta->>'dhash') ~ '^[a-fA-F0-9]{16}$'
+		ORDER BY q.updated_at DESC, q.id DESC
+		LIMIT $3 OFFSET $4
+	`, pathID, subjectID, limit, offset)
 	if err != nil {
-		return nil, err
+		return questionapp.SimilarityCandidatePage{}, err
 	}
 	defer rows.Close()
 
@@ -529,9 +547,23 @@ func (r *Repository) ListImportSimilarityCandidates(
 	for rows.Next() {
 		var item questionapp.SimilarityCandidate
 		if err := rows.Scan(&item.QuestionID, &item.QuestionCode, &item.DHash, &item.ImageHash, &item.SourceItemID); err != nil {
-			return nil, err
+			return questionapp.SimilarityCandidatePage{}, err
 		}
 		items = append(items, item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return questionapp.SimilarityCandidatePage{}, err
+	}
+	scannedCount := offset + len(items)
+	hasMore := scannedCount < withDHashCount
+	nextOffset := scannedCount
+	return questionapp.SimilarityCandidatePage{
+		Items:             items,
+		TotalQuestions:    totalQuestions,
+		WithDHashCount:    withDHashCount,
+		MissingDHashCount: totalQuestions - withDHashCount,
+		ScannedCount:      scannedCount,
+		HasMore:           hasMore,
+		NextOffset:        nextOffset,
+	}, nil
 }

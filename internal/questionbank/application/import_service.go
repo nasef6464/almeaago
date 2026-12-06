@@ -96,25 +96,38 @@ type SimilarityCandidate struct {
 	SourceItemID string `json:"sourceItemId,omitempty"`
 }
 
-type SimilarityCandidateRepository interface {
-	ListImportSimilarityCandidates(ctx context.Context, pathID, subjectID string, limit int) ([]SimilarityCandidate, error)
+type SimilarityCandidatePage struct {
+	Items             []SimilarityCandidate `json:"items"`
+	TotalQuestions    int                   `json:"totalQuestions"`
+	WithDHashCount    int                   `json:"withDHashCount"`
+	MissingDHashCount int                   `json:"missingDHashCount"`
+	ScannedCount      int                   `json:"scannedCount"`
+	HasMore           bool                  `json:"hasMore"`
+	NextOffset        int                   `json:"nextOffset"`
 }
 
-func (s *ImportService) ListSimilarityCandidates(ctx context.Context, actor identity.User, pathID, subjectID string, limit int) ([]SimilarityCandidate, error) {
+type SimilarityCandidateRepository interface {
+	ListImportSimilarityCandidates(ctx context.Context, pathID, subjectID string, limit, offset int) (SimilarityCandidatePage, error)
+}
+
+func (s *ImportService) ListSimilarityCandidates(ctx context.Context, actor identity.User, pathID, subjectID string, limit, offset int) (SimilarityCandidatePage, error) {
 	if !actor.HasRole(identity.RoleAdmin) {
-		return nil, ErrForbidden
+		return SimilarityCandidatePage{}, ErrForbidden
 	}
 	if !validUUID(strings.TrimSpace(pathID)) || !validUUID(strings.TrimSpace(subjectID)) {
-		return nil, ErrInvalidInput
+		return SimilarityCandidatePage{}, ErrInvalidInput
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 100
 	}
+	if offset < 0 {
+		offset = 0
+	}
 	repo, ok := s.repo.(SimilarityCandidateRepository)
 	if !ok {
-		return []SimilarityCandidate{}, nil
+		return SimilarityCandidatePage{Items: []SimilarityCandidate{}}, nil
 	}
-	return repo.ListImportSimilarityCandidates(ctx, strings.TrimSpace(pathID), strings.TrimSpace(subjectID), limit)
+	return repo.ListImportSimilarityCandidates(ctx, strings.TrimSpace(pathID), strings.TrimSpace(subjectID), limit, offset)
 }
 
 func (s *ImportService) Import(ctx context.Context, actor identity.User, input ImportBatchInput) (question.ImportResult, error) {
