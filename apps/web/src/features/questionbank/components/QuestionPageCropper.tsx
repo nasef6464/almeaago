@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Crop, FileText, Loader2, Scissors, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Crop, FileText, Loader2, Scissors, Sparkles, X } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
+import {
+  computeDHashFromCanvas,
+  detectCandidateRegionsFromImageData,
+  detectCandidateRegionsFromPdfPage,
+  type CandidateQuestionRegion,
+  type CropRect,
+} from '../utils/smartQuestionFactory';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
   import.meta.url,
 ).toString();
 
-const MAX_PDF_BYTES = 100 * 1024 * 1024;
-const MAX_PDF_PAGES = 200;
-
-interface CropRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export const MAX_PDF_BYTES = 15 * 1024 * 1024;
+export const MAX_PDF_PAGES = 200;
+const MAX_RENDER_DIM = 4096;
+const MAX_RENDER_PIXELS = 16_000_000;
 
 export interface CroppedQuestionPayload {
   file: File;
@@ -32,6 +34,8 @@ export interface CroppedQuestionPayload {
     cropHeight: number;
     maxPixelDelta: number;
     meanPixelDelta: number;
+    dhash?: string;
+    detectedText?: string;
     sourcePdfSha256?: string;
     pdfPageNumber?: number;
     pdfPageCount?: number;
@@ -134,13 +138,19 @@ export function QuestionPageCropper({
   disabled,
   initialQuestionNumber,
   initialPdfPage = 1,
+  expectedResumePdfSha256 = '',
+  expectedResumePdfName = '',
   onPdfPageChange,
+  onPdfLoaded,
   onCropReady,
 }: {
   disabled: boolean;
   initialQuestionNumber: number;
   initialPdfPage?: number;
+  expectedResumePdfSha256?: string;
+  expectedResumePdfName?: string;
   onPdfPageChange?: (page: number) => void;
+  onPdfLoaded?: (meta: { sha256: string; name: string; pageCount: number }) => void;
   onCropReady: (payload: CroppedQuestionPayload) => Promise<void>;
 }) {
   const [pageFile, setPageFile] = useState<File | null>(null);
@@ -156,11 +166,15 @@ export function QuestionPageCropper({
   const [questionNum, setQuestionNum] = useState(initialQuestionNumber);
   const [cropping, setCropping] = useState(false);
   const [cropError, setCropError] = useState('');
+  const [candidates, setCandidates] = useState<CandidateQuestionRegion[]>([]);
+  const [detectingCandidates, setDetectingCandidates] = useState(false);
+  const [selectedCandidateText, setSelectedCandidateText] = useState('');
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const cropLockRef = useRef(false);
+  const renderGenerationRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -170,27 +184,45 @@ export function QuestionPageCropper({
 
   useEffect(() => {
     return () => {
+      renderGenerationRef.current++;
       void pdfDocRef.current?.loadingTask.destroy();
       pdfDocRef.current = null;
     };
   }, []);
 
-  async function renderPdfPage(doc: pdfjsLib.PDFDocumentProxy, pageNum: number, scale: number) {
+  async function renderPdfPage(doc: pdfjsLib.PDFDocumentProxy, pageNum: number, scale: number, genOverride?: number) {
+    const gen = genOverride ?? ++renderGenerationRef.current;
     setPdfLoading(true);
     setCropError('');
+    setCandidates([]);
+    setSelectedCandidateText('');
     try {
       const clamped = Math.max(1, Math.min(doc.numPages, pageNum));
       const page = await doc.getPage(clamped);
-      const viewport = page.getViewport({ scale });
+      if (renderGenerationRef.current !== gen) return;
+      const baseViewport = page.getViewport({ scale });
+      let effectiveScale = scale;
+      const maxDim = Math.max(baseViewport.width, baseViewport.height);
+      const totalPx = baseViewport.width * baseViewport.height;
+      if (maxDim > MAX_RENDER_DIM) {
+        effectiveScale *= MAX_RENDER_DIM / maxDim;
+      }
+      if (totalPx > MAX_RENDER_PIXELS) {
+        effectiveScale *= Math.sqrt(MAX_RENDER_PIXELS / totalPx);
+      }
+      const viewport = effectiveScale === scale ? baseViewport : page.getViewport({ scale: effectiveScale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('تعذر تهيئة سياق تصيير صفحة PDF.');
       await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+      if (renderGenerationRef.current !== gen) return;
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (renderGenerationRef.current !== gen) return;
       if (!blob) throw new Error('تعذر تحويل صفحة PDF إلى صورة معاينة.');
       const renderedHash = await computeSha256Hex(await blob.arrayBuffer());
+      if (renderGenerationRef.current !== gen) return;
       const nextUrl = URL.createObjectURL(blob);
       setPageUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -201,9 +233,12 @@ export function QuestionPageCropper({
       setNaturalSize(null);
       onPdfPageChange?.(clamped);
     } catch (err) {
+      if (renderGenerationRef.current !== gen) return;
       setCropError(err instanceof Error ? err.message : 'تعذر تصيير صفحة PDF.');
     } finally {
-      setPdfLoading(false);
+      if (renderGenerationRef.current === gen) {
+        setPdfLoading(false);
+      }
     }
   }
 
@@ -215,13 +250,24 @@ export function QuestionPageCropper({
       setCropError('اختر ملف صورة (PNG / JPEG / WebP) أو ملف PDF صالحًا لصفحة الأسئلة.');
       return;
     }
+    if (isPdf && file.size > MAX_PDF_BYTES) {
+      setCropError('حجم ملف PDF يتجاوز الحد الأقصى المسموح به للرفع (15 ميجابايت).');
+      return;
+    }
+    const gen = ++renderGenerationRef.current;
     setCropError('');
+    setCandidates([]);
+    setSelectedCandidateText('');
     try {
       const buf = await file.arrayBuffer();
+      if (renderGenerationRef.current !== gen) return;
       const hash = await computeSha256Hex(buf);
+      if (renderGenerationRef.current !== gen) return;
       if (isPdf) {
-        if (file.size > MAX_PDF_BYTES) {
-          setCropError('حجم ملف PDF يتجاوز الحد الأقصى المسموح به (100 ميجابايت).');
+        if (expectedResumePdfSha256 && hash !== expectedResumePdfSha256) {
+          setCropError(
+            `بصمة ملف PDF المختار لا تطابق ملف المسودة المستأنفة (${expectedResumePdfName || expectedResumePdfSha256.slice(0, 10)}…).`,
+          );
           return;
         }
         await pdfDocRef.current?.loadingTask.destroy();
@@ -232,6 +278,10 @@ export function QuestionPageCropper({
           disableStream: true,
         });
         const doc = await loadingTask.promise;
+        if (renderGenerationRef.current !== gen) {
+          await doc.loadingTask.destroy();
+          return;
+        }
         if (doc.numPages < 1 || doc.numPages > MAX_PDF_PAGES) {
           await doc.loadingTask.destroy();
           setCropError(`عدد صفحات PDF (${doc.numPages}) خارج النطاق المسموح (1–${MAX_PDF_PAGES}).`);
@@ -242,8 +292,9 @@ export function QuestionPageCropper({
         setPdfSha256(hash);
         setPdfPageCount(doc.numPages);
         setQuestionNum(initialQuestionNumber);
+        onPdfLoaded?.({ sha256: hash, name: file.name, pageCount: doc.numPages });
         const target = Math.max(1, Math.min(doc.numPages, initialPdfPage || 1));
-        await renderPdfPage(doc, target, pdfScale);
+        await renderPdfPage(doc, target, pdfScale, gen);
         return;
       }
 
@@ -260,14 +311,18 @@ export function QuestionPageCropper({
       setNaturalSize(null);
       setQuestionNum(initialQuestionNumber);
     } catch {
-      setCropError('تعذر قراءة ملف صفحة الأسئلة أو PDF وحساب بصمته.');
+      if (renderGenerationRef.current === gen) {
+        setCropError('تعذر قراءة ملف صفحة الأسئلة أو PDF وحساب بصمته.');
+      }
     }
   }
 
   function closePage() {
+    renderGenerationRef.current++;
     if (pageUrl) URL.revokeObjectURL(pageUrl);
     void pdfDocRef.current?.loadingTask.destroy();
     pdfDocRef.current = null;
+    setPdfLoading(false);
     setPageFile(null);
     setPageUrl('');
     setPageSha256('');
@@ -276,6 +331,8 @@ export function QuestionPageCropper({
     setPdfCurrentPage(1);
     setNaturalSize(null);
     setCrop({ x: 0, y: 0, w: 0, h: 0 });
+    setCandidates([]);
+    setSelectedCandidateText('');
     setCropError('');
   }
 
@@ -388,6 +445,7 @@ export function QuestionPageCropper({
       const croppedFile = new File([blob], `crop-q${String(questionNum).padStart(2, '0')}.webp`, {
         type: 'image/webp',
       });
+      const dhash = computeDHashFromCanvas(canvas);
       await onCropReady({
         file: croppedFile,
         sourceFile: pageFile,
@@ -403,6 +461,8 @@ export function QuestionPageCropper({
           cropHeight: crop.h,
           maxPixelDelta,
           meanPixelDelta,
+          ...(dhash ? { dhash } : {}),
+          ...(selectedCandidateText ? { detectedText: selectedCandidateText } : {}),
           ...(pdfSha256
             ? {
                 sourcePdfSha256: pdfSha256,
@@ -414,11 +474,46 @@ export function QuestionPageCropper({
         },
       });
       setQuestionNum((prev) => prev + 1);
+      setSelectedCandidateText('');
     } catch (err) {
       setCropError(err instanceof Error ? err.message : 'تعذر قص السؤال ورفعه.');
     } finally {
       cropLockRef.current = false;
       setCropping(false);
+    }
+  }
+
+  async function detectSmartCandidates() {
+    if (!imgRef.current || !naturalSize || detectingCandidates || pdfLoading) return;
+    setDetectingCandidates(true);
+    setCropError('');
+    try {
+      const c = document.createElement('canvas');
+      c.width = naturalSize.w;
+      c.height = naturalSize.h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      const fallbackData = ctx
+        ? (() => {
+            ctx.drawImage(imgRef.current!, 0, 0, naturalSize.w, naturalSize.h);
+            return ctx.getImageData(0, 0, naturalSize.w, naturalSize.h);
+          })()
+        : undefined;
+      let detected: CandidateQuestionRegion[] = [];
+      if (pdfDocRef.current) {
+        const page = await pdfDocRef.current.getPage(pdfCurrentPage);
+        const rawScale = naturalSize.w / Math.max(1, page.getViewport({ scale: 1 }).width);
+        detected = await detectCandidateRegionsFromPdfPage(page, rawScale, fallbackData);
+      } else if (fallbackData) {
+        detected = detectCandidateRegionsFromImageData(fallbackData);
+      }
+      setCandidates(detected);
+      if (detected.length === 0) {
+        setCropError('لم يتم العثور على مناطق أسئلة واضحة تلقائيًا؛ يمكنك التحديد بالسحب اليدوي.');
+      }
+    } catch {
+      setCropError('تعذر تحليل الصفحة لاقتراح مناطق الأسئلة.');
+    } finally {
+      setDetectingCandidates(false);
     }
   }
 
@@ -605,7 +700,17 @@ export function QuestionPageCropper({
             </label>
             <button
               type="button"
-              disabled={disabled || cropping || !naturalSize}
+              data-testid="smart-detect-regions-btn"
+              disabled={disabled || cropping || pdfLoading || detectingCandidates || !naturalSize}
+              onClick={() => void detectSmartCandidates()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-black text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
+            >
+              {detectingCandidates ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+              <span>اقتراح مناطق الأسئلة ({candidates.length})</span>
+            </button>
+            <button
+              type="button"
+              disabled={disabled || cropping || pdfLoading || !naturalSize}
               onClick={() => void cropAndUpload()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-black text-white hover:bg-slate-800 disabled:opacity-40"
             >
@@ -631,6 +736,31 @@ export function QuestionPageCropper({
                 draggable={false}
                 className="block max-w-full h-auto"
               />
+              {naturalSize && candidates.map((cand, idx) => (
+                <button
+                  key={cand.id}
+                  type="button"
+                  data-testid="smart-candidate-box"
+                  title={cand.textPreview || `منطقة مقترحة ${idx + 1}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCrop(cand.rect);
+                    setSelectedCandidateText(cand.textPreview || '');
+                  }}
+                  style={{
+                    left: `${(cand.rect.x / naturalSize.w) * 100}%`,
+                    top: `${(cand.rect.y / naturalSize.h) * 100}%`,
+                    width: `${(cand.rect.w / naturalSize.w) * 100}%`,
+                    height: `${(cand.rect.h / naturalSize.h) * 100}%`,
+                  }}
+                  className="absolute border-2 border-dashed border-indigo-500 bg-indigo-400/10 hover:bg-indigo-400/25"
+                >
+                  <span className="absolute left-0 top-0 rounded-br bg-indigo-700 px-1 text-[10px] font-black text-white">
+                    #{idx + 1}
+                  </span>
+                </button>
+              ))}
               {overlayStyle && crop.w > 0 && crop.h > 0 ? (
                 <div
                   data-testid="question-crop-overlay"

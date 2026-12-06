@@ -224,15 +224,15 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	router.Mount("/api/v1/media", mediahttp.New(mSvc, roleAuthStub{}))
 	router.Mount("/api/v1/questions", questionhttp.New(qSvc, roleAuthStub{}, questionhttp.Options{Import: impSvc}))
 
-	// 0. Archive original source page via question_source_page (private asset, publicUrl="")
-	srcPageBytes := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00x\x00\x00\x00P\x08\x02\x00\x00\x00spec35-t5-src")
+	// 0. Archive original PDF via question_source_page (private asset, publicUrl="")
+	srcPageBytes := []byte("%PDF-1.4\n%spec35-t5-pdf\n%%EOF\n")
 	srcSum := sha256.Sum256(srcPageBytes)
 	srcHash := hex.EncodeToString(srcSum[:])
 	srcPresignPayload, _ := json.Marshal(map[string]any{
 		"kind":         "question_source_page",
 		"questionCode": "SRC-PAGE-BANK01-P004",
 		"sha256":       srcHash,
-		"mimeType":     "image/png",
+		"mimeType":     "application/pdf",
 		"sizeBytes":    len(srcPageBytes),
 	})
 	srcPresignReq := httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/presign", bytes.NewReader(srcPresignPayload))
@@ -258,7 +258,7 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 		t.Fatalf("expected empty publicUrl for private question_source_page, got %q", srcPresignOut.Asset.PublicURL)
 	}
 	srcPutReq, _ := http.NewRequest(http.MethodPut, srcPresignOut.Upload.URL, bytes.NewReader(srcPageBytes))
-	srcPutReq.Header.Set("Content-Type", "image/png")
+	srcPutReq.Header.Set("Content-Type", "application/pdf")
 	srcPutResp, err := http.DefaultClient.Do(srcPutReq)
 	if err != nil || srcPutResp.StatusCode != http.StatusOK {
 		t.Fatalf("source PUT failed: err=%v resp=%v", err, srcPutResp)
@@ -351,20 +351,24 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 						{"skillId": skillID, "relationType": "main"},
 					},
 					"sourceMeta": map[string]any{
-						"documentCode":          "BANK01",
-						"sourceItemId":          "BANK01-PDF002-P004-N07",
-						"imageHash":             imgHash,
-						"pdfPageIndex":          2,
-						"printedPageNumber":     4,
-						"printedQuestionNumber": 7,
-						"sourcePageSha256":      srcHash,
-						"sourcePageAssetId":     srcPresignOut.Asset.ID,
-						"sourcePageWidth":       120,
-						"sourcePageHeight":      80,
-						"cropWidth":             60,
-						"cropHeight":            40,
-						"cropRect":              map[string]int{"x": 10, "y": 10, "w": 60, "h": 40},
-						"cropEncoding":          "webp_lossless",
+						"documentCode":            "BANK01",
+						"sourceItemId":            "BANK01-PDF002-P004-N07",
+						"imageHash":               imgHash,
+						"pdfPageIndex":            2,
+						"printedPageNumber":       4,
+						"printedQuestionNumber":   7,
+						"sourcePdfSha256":         srcHash,
+						"sourcePageArchiveSha256": srcHash,
+						"sourcePageSha256":        srcHash,
+						"sourcePageAssetId":       srcPresignOut.Asset.ID,
+						"pdfPageNumber":           2,
+						"pdfPageCount":            2,
+						"sourcePageWidth":         120,
+						"sourcePageHeight":        80,
+						"cropWidth":               60,
+						"cropHeight":              40,
+						"cropRect":                map[string]int{"x": 10, "y": 10, "w": 60, "h": 40},
+						"cropEncoding":            "webp_lossless",
 					},
 				},
 			},

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { useAuth } from '../../auth/state/AuthProvider';
 import { questionBankClient, type ImportBatchDetails, type ImportResult } from '../api/questionbank-client';
+import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
 import { QuestionPageCropper, type CroppedQuestionPayload } from './QuestionPageCropper';
 
 const statusLabels: Record<ImportResult['status'], string> = {
@@ -23,6 +25,14 @@ const issueLabels: Readonly<Record<string, string>> = {
   DUPLICATE_QUESTION_CODE: 'رمز السؤال مكرر في الدفعة.',
   DUPLICATE_SOURCE_ITEM_ID: 'معرف عنصر المصدر مكرر في الدفعة.',
   DUPLICATE_IMAGE_HASH: 'صورة السؤال مكررة في الدفعة.',
+  INVALID_SOURCE_PDF_HASH: 'بصمة ملف PDF المصدر غير صالحة.',
+  INVALID_SOURCE_PAGE_HASH: 'بصمة صفحة المصدر المصيّرة غير صالحة.',
+  INVALID_PDF_PAGE_RANGE: 'رقم صفحة PDF خارج عدد صفحات الملف.',
+  INVALID_CROP_RECT: 'إحداثيات منطقة القص غير صالحة.',
+  CROP_RECT_OUT_OF_BOUNDS: 'منطقة القص تتجاوز أبعاد صفحة المصدر.',
+  SOURCE_PAGE_MEDIA_NOT_VERIFIED: 'أصل صفحة المصدر غير موثق أو غير متاح.',
+  SOURCE_PAGE_MEDIA_INVALID: 'أصل صفحة المصدر يجب أن يكون ملفًا خاصًا نشطًا.',
+  SOURCE_PAGE_HASH_MISMATCH: 'بصمة أصل صفحة المصدر لا تطابق البيانات المرسلة.',
 };
 
 function ImportReport({ result }: { result: ImportResult }) {
@@ -69,6 +79,8 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   skills?: Array<{ id: string; name: string; code?: string }>;
   onImported: () => void;
 }) {
+  const { user } = useAuth();
+  const actorKey = user?.id || user?.email || 'anon';
   const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
@@ -84,9 +96,13 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [defaultDifficulty, setDefaultDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [defaultCorrectIndex, setDefaultCorrectIndex] = useState<string>('');
   const [uploadStatus, setUploadStatus] = useState('');
+  const [reviewedIndices, setReviewedIndices] = useState<Record<number, boolean>>({});
+  const [activePdfMeta, setActivePdfMeta] = useState<{ sha256: string; name: string; pageCount: number } | null>(null);
+  const [pendingResumePdf, setPendingResumePdf] = useState<{ sha256: string; name: string; pageCount?: number } | null>(null);
   const uploadLockRef = useRef(false);
   const sourceArchiveCacheRef = useRef<Map<string, { id: string; sha256: string }>>(new Map());
-  const draftStorageKey = `qbank_import_draft_v1:${defaultPathId}:${defaultSubjectId}`;
+  const hydratedKeyRef = useRef<string>('');
+  const draftStorageKey = `qbank_import_draft_v1:${actorKey}:${defaultPathId}:${defaultSubjectId}:${collectionId || 'all'}`;
   interface SavedImportDraft {
     docCode: string;
     batchId: string;
@@ -98,30 +114,53 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     defaultCorrectIndex: string;
     text: string;
     archivedSources: Array<[string, { id: string; sha256: string }]>;
+    sourcePdfSha256?: string;
+    sourcePdfName?: string;
+    pdfPageCount?: number;
   }
   const [savedDraft, setSavedDraft] = useState<SavedImportDraft | null>(null);
 
   useEffect(() => {
+    // Reset transient scope/actor state before hydrating the new namespace
+    hydratedKeyRef.current = '';
+    sourceArchiveCacheRef.current.clear();
+    setBatchId('');
+    setText('[]');
+    setResult(null);
+    setBatchDetails(null);
+    setError('');
+    setUploadStatus('');
+    setPdfPage(1);
+    setPrintedPage(1);
+    setStartQuestionNum(1);
+    setReviewedIndices({});
+    setActivePdfMeta(null);
+    setPendingResumePdf(null);
     try {
       const raw = window.localStorage.getItem(draftStorageKey);
       if (!raw) {
         setSavedDraft(null);
-        return;
-      }
-      const parsed = JSON.parse(raw) as SavedImportDraft;
-      if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId)) {
-        setSavedDraft(parsed);
       } else {
-        setSavedDraft(null);
+        const parsed = JSON.parse(raw) as SavedImportDraft;
+        if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId)) {
+          setSavedDraft(parsed);
+        } else {
+          setSavedDraft(null);
+        }
       }
     } catch {
       setSavedDraft(null);
+    } finally {
+      hydratedKeyRef.current = draftStorageKey;
     }
   }, [draftStorageKey]);
 
   useEffect(() => {
+    if (hydratedKeyRef.current !== draftStorageKey) return;
+    if (text.trim() === '[]' && !batchId.trim() && sourceArchiveCacheRef.current.size === 0 && !activePdfMeta) {
+      return;
+    }
     try {
-      if (text.trim() === '[]' && !batchId.trim() && sourceArchiveCacheRef.current.size === 0) return;
       const payload: SavedImportDraft = {
         docCode,
         batchId,
@@ -133,12 +172,25 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         defaultCorrectIndex,
         text,
         archivedSources: Array.from(sourceArchiveCacheRef.current.entries()),
+        ...(activePdfMeta
+          ? {
+              sourcePdfSha256: activePdfMeta.sha256,
+              sourcePdfName: activePdfMeta.name,
+              pdfPageCount: activePdfMeta.pageCount,
+            }
+          : pendingResumePdf
+            ? {
+                sourcePdfSha256: pendingResumePdf.sha256,
+                sourcePdfName: pendingResumePdf.name,
+                pdfPageCount: pendingResumePdf.pageCount,
+              }
+            : {}),
       };
       window.localStorage.setItem(draftStorageKey, JSON.stringify(payload));
     } catch {
-      // Ignore storage quota errors in restricted browsers.
+      setUploadStatus((prev) => prev || 'تعذر حفظ المسودة محليًا لامتلاء مساحة المتصفح.');
     }
-  }, [draftStorageKey, docCode, batchId, pdfPage, printedPage, startQuestionNum, skillId, defaultDifficulty, defaultCorrectIndex, text]);
+  }, [draftStorageKey, docCode, batchId, pdfPage, printedPage, startQuestionNum, skillId, defaultDifficulty, defaultCorrectIndex, text, activePdfMeta, pendingResumePdf]);
 
   function resumeSavedDraft() {
     if (!savedDraft) return;
@@ -152,6 +204,18 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
     setDefaultCorrectIndex(savedDraft.defaultCorrectIndex ?? '');
     setText(savedDraft.text || '[]');
     sourceArchiveCacheRef.current = new Map(savedDraft.archivedSources || []);
+    if (savedDraft.sourcePdfSha256) {
+      setPendingResumePdf({
+        sha256: savedDraft.sourcePdfSha256,
+        name: savedDraft.sourcePdfName || 'PDF',
+        pageCount: savedDraft.pdfPageCount,
+      });
+      setUploadStatus(
+        `تم استئناف قائمة الدفعة؛ أعد اختيار نفس ملف PDF (${savedDraft.sourcePdfName || savedDraft.sourcePdfSha256.slice(0, 10)}…) لمواصلة القص من صفحة ${savedDraft.pdfPage || 1} دون إعادة رفعه.`,
+      );
+    } else {
+      setPendingResumePdf(null);
+    }
     setSavedDraft(null);
     clearReport();
   }
@@ -163,6 +227,7 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       // Ignore
     }
     setSavedDraft(null);
+    setPendingResumePdf(null);
   }
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
@@ -172,7 +237,13 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       difficulty?: 'easy' | 'medium' | 'hard';
       correctOptionIndex?: number;
       skillLinks?: Array<{ skillId?: string; relationType?: string }>;
-      sourceMeta?: { sourceItemId?: string; printedPageNumber?: number; printedQuestionNumber?: number };
+      sourceMeta?: {
+        sourceItemId?: string;
+        printedPageNumber?: number;
+        printedQuestionNumber?: number;
+        dhash?: string;
+        detectedText?: string;
+      };
       [key: string]: unknown;
     };
     [key: string]: unknown;
@@ -430,7 +501,10 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       });
       const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf, {allowRepeatedImages:allowRepeatedImages||undefined,collectionIds:collectionId?[collectionId]:undefined});
       setResult(report);
-      if (!dryRun && report.status === 'IMPORTED') onImported();
+      if (!dryRun && report.status === 'IMPORTED') {
+        discardSavedDraft();
+        onImported();
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'تعذر تنفيذ الطلب.');
     } finally {
@@ -488,7 +562,9 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       {savedDraft ? (
         <div data-testid="question-import-resume-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
           <span className="font-bold text-amber-950">
-            يوجد مشروع استيراد محفوظ ({savedDraft.docCode} · صفحة PDF {savedDraft.pdfPage}). استأنف دون إعادة رفع الملفات الناجحة.
+            {savedDraft.sourcePdfSha256
+              ? `يوجد مشروع استيراد محفوظ (${savedDraft.docCode} · صفحة PDF ${savedDraft.pdfPage}). عند الاستئناف ستتم استعادة الدفعة، ثم أعد اختيار ملف PDF (${savedDraft.sourcePdfName || savedDraft.sourcePdfSha256.slice(0, 10)}…) لمواصلة القص.`
+              : `يوجد مشروع استيراد محفوظ (${savedDraft.docCode} · صفحة PDF ${savedDraft.pdfPage}). استأنف دون إعادة رفع الملفات الناجحة.`}
           </span>
           <div className="flex items-center gap-2">
             <button type="button" onClick={resumeSavedDraft} className="rounded-lg bg-amber-700 px-2.5 py-1 font-black text-white hover:bg-amber-800">استئناف المشروع</button>
@@ -496,11 +572,23 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
           </div>
         </div>
       ) : null}
+      {pendingResumePdf ? (
+        <div data-testid="question-import-reselect-pdf-prompt" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-950">
+          بانتظار إعادة اختيار ملف PDF المطابق (<bdi dir="ltr">{pendingResumePdf.name}</bdi> · <bdi dir="ltr" className="font-mono">{pendingResumePdf.sha256.slice(0, 10)}…</bdi>) لمواصلة القص من صفحة {pdfPage} دون إعادة الرفع.
+        </div>
+      ) : null}
       <QuestionPageCropper
         disabled={pending !== null}
         initialQuestionNumber={startQuestionNum}
         initialPdfPage={pdfPage}
+        expectedResumePdfSha256={pendingResumePdf?.sha256 || ''}
+        expectedResumePdfName={pendingResumePdf?.name || ''}
         onPdfPageChange={setPdfPage}
+        onPdfLoaded={(meta) => {
+          setActivePdfMeta(meta);
+          setPendingResumePdf(null);
+          setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص من صفحة ${pdfPage}.`);
+        }}
         onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
           uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
         }
@@ -537,19 +625,73 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       </div>
       {parsedItems.length > 0 ? (
         <div data-testid="question-import-item-review" className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
-          <div className="text-xs font-black text-slate-800">مراجعة وتخصيص كل سؤال قبل الفحص ({parsedItems.length})</div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-slate-800">
+            <span>مراجعة وتخصيص كل سؤال قبل الفحص ({parsedItems.length})</span>
+            <span className="text-emerald-800">
+              تمت مراجعة {Object.values(reviewedIndices).filter(Boolean).length} من {parsedItems.length}
+            </span>
+          </div>
           <div className="space-y-2">
             {parsedItems.map((item, idx) => {
               const v = item.version || {};
               const mainLink = Array.isArray(v.skillLinks) ? v.skillLinks.find(l => l?.relationType === 'main') : undefined;
               const currentSkillId = mainLink?.skillId || '';
+              const itemDHash = typeof v.sourceMeta?.dhash === 'string' ? v.sourceMeta.dhash : '';
+              let closestMatch: { idx: number; dist: number; tier: string } | null = null;
+              if (itemDHash) {
+                for (let j = 0; j < parsedItems.length; j++) {
+                  if (j === idx) continue;
+                  const otherDHash = typeof parsedItems[j]?.version?.sourceMeta?.dhash === 'string' ? parsedItems[j]!.version!.sourceMeta!.dhash! : '';
+                  if (!otherDHash) continue;
+                  const dist = hammingDistance(itemDHash, otherDHash);
+                  const tier = classifyVisualSimilarity(dist);
+                  if (tier !== 'distinct' && (!closestMatch || dist < closestMatch.dist)) {
+                    closestMatch = { idx: j, dist, tier };
+                  }
+                }
+              }
+              const suggestedSkill =
+                typeof v.sourceMeta?.detectedText === 'string' && v.sourceMeta.detectedText
+                  ? suggestSkillForText(v.sourceMeta.detectedText, skills)
+                  : null;
               return (
                 <div key={`${item.questionCode || 'item'}-${idx}`} data-testid={`import-item-row-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-2.5 text-xs">
-                  <div className="min-w-0 font-mono font-bold text-slate-900">
-                    <span>#{idx + 1} · {item.questionCode || 'بدون رمز'}</span>
-                    {v.sourceMeta?.sourceItemId ? <span className="ms-2 text-[11px] font-normal text-slate-500">({v.sourceMeta.sourceItemId})</span> : null}
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-mono font-bold text-slate-900">
+                      <span>#{idx + 1} · {item.questionCode || 'بدون رمز'}</span>
+                      {v.sourceMeta?.sourceItemId ? <span className="ms-2 text-[11px] font-normal text-slate-500">({v.sourceMeta.sourceItemId})</span> : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {closestMatch ? (
+                        <span data-testid={`similarity-badge-${idx}`} className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                          تشابه بصري محتمل مع #{closestMatch.idx + 1} (مسافة {closestMatch.dist})
+                        </span>
+                      ) : null}
+                      {suggestedSkill && suggestedSkill.skillId !== currentSkillId ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), skillLinks: [{ skillId: suggestedSkill.skillId, relationType: 'main' }] },
+                            }))
+                          }
+                          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                        >
+                          اقتراح مهارة: {suggestedSkill.skillName} — تطبيق
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1 font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(reviewedIndices[idx])}
+                        onChange={(e) => setReviewedIndices((prev) => ({ ...prev, [idx]: e.target.checked }))}
+                      />
+                      <span>تمت المراجعة</span>
+                    </label>
                     <select
                       aria-label={`إجابة السؤال ${idx + 1}`}
                       value={v.correctOptionIndex ?? ''}
