@@ -342,3 +342,50 @@ func TestParentCanOptInToWeeklyWhatsAppDigestWithOptimisticRevision(t *testing.T
 		t.Fatalf("student must not gain parent digest preference, got %v", err)
 	}
 }
+
+func TestPreviewCampaignAndIdempotencyKey(t *testing.T) {
+	repo := &repoStub{}
+	audience := &audienceStub{rows: []identity.NotificationRecipient{{ID: "u1"}, {ID: "u2"}}}
+	service := NewService(repo, audience)
+	admin := identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}
+	student := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
+
+	if _, err := service.PreviewCampaign(context.Background(), student, communication.CampaignWrite{
+		Title:    "اختبار",
+		Body:     "نص تجريبي",
+		Channels: []communication.Channel{communication.ChannelInApp},
+		Roles:    []string{"student"},
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for student PreviewCampaign, got %v", err)
+	}
+
+	preview, err := service.PreviewCampaign(context.Background(), admin, communication.CampaignWrite{
+		Title:     "مرحبًا {{name}}",
+		Body:      "لديك {{count}} مهام",
+		Channels:  []communication.Channel{communication.ChannelInApp},
+		Roles:     []string{"student"},
+		Variables: map[string]any{"name": "سارة", "count": float64(3)},
+	})
+	if err != nil {
+		t.Fatalf("PreviewCampaign failed: %v", err)
+	}
+	if preview.RecipientCount != 2 || preview.ExceedsLimit || preview.Title != "مرحبًا سارة" || preview.Body != "لديك 3 مهام" {
+		t.Fatalf("unexpected preview: %#v", preview)
+	}
+	if repo.campaignCalls != 0 {
+		t.Fatalf("PreviewCampaign must not create campaign rows, got calls=%d", repo.campaignCalls)
+	}
+
+	if _, err := service.SendCampaign(context.Background(), admin, communication.CampaignWrite{
+		IdempotencyKey: "camp-idem-001",
+		Title:          "إشعار",
+		Body:           "محتوى الإشعار",
+		Channels:       []communication.Channel{communication.ChannelInApp},
+		Roles:          []string{"student"},
+	}); err != nil {
+		t.Fatalf("SendCampaign failed: %v", err)
+	}
+	if repo.campaign.IdempotencyKey != "camp-idem-001" {
+		t.Fatalf("expected IdempotencyKey=camp-idem-001 passed to CreateCampaign, got %q", repo.campaign.IdempotencyKey)
+	}
+}

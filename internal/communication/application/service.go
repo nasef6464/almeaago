@@ -418,6 +418,45 @@ func (s *Service) sendCampaign(
 	return out, nil
 }
 
+func (s *Service) PreviewCampaign(
+	ctx context.Context,
+	actor identity.User,
+	input communication.CampaignWrite,
+) (communication.CampaignPreview, error) {
+	if requireActor(actor) != nil || (!actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSupervisor)) {
+		return communication.CampaignPreview{}, ErrForbidden
+	}
+	if s.audience == nil {
+		return communication.CampaignPreview{}, errors.New("notification audience resolver is not configured")
+	}
+	channels, err := normalizeChannels(input.Channels)
+	if err != nil {
+		return communication.CampaignPreview{}, err
+	}
+	userIDs, roles, err := normalizeAudience(input)
+	if err != nil {
+		return communication.CampaignPreview{}, err
+	}
+	message, err := s.resolveMessage(ctx, input, channels)
+	if err != nil {
+		return communication.CampaignPreview{}, err
+	}
+	total, err := s.audience.CountNotificationAudience(ctx, userIDs, roles)
+	if err != nil {
+		return communication.CampaignPreview{}, err
+	}
+	return communication.CampaignPreview{
+		RecipientCount: total,
+		MaxRecipients:  MaxCampaignRecipients,
+		ExceedsLimit:   total > MaxCampaignRecipients,
+		TemplateKey:    message.TemplateKey,
+		Title:          message.Title,
+		Subject:        message.Subject,
+		Body:           message.Body,
+		Channels:       channels,
+	}, nil
+}
+
 func (s *Service) SendCampaign(
 	ctx context.Context,
 	actor identity.User,
@@ -426,7 +465,11 @@ func (s *Service) SendCampaign(
 	if requireActor(actor) != nil || (!actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSupervisor)) {
 		return communication.CampaignResult{}, ErrForbidden
 	}
-	return s.sendCampaign(ctx, actor.ID, input, "")
+	key := strings.TrimSpace(input.IdempotencyKey)
+	if len(key) > 200 {
+		return communication.CampaignResult{}, ErrInvalidInput
+	}
+	return s.sendCampaign(ctx, actor.ID, input, key)
 }
 
 func (s *Service) SendSystemCampaign(

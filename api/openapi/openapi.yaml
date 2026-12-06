@@ -1700,12 +1700,26 @@ paths:
         "200": { description: Delivery evidence page }
         "403": { description: Platform admin required }
 
+  /api/v1/notifications/admin/preview:
+    post:
+      operationId: notificationsAdminPreview
+      description: >
+        Platform-admin/supervisor + CSRF audience count and rendered message preview
+        before campaign creation. Returns count, limit check, and rendered title/subject/body
+        without creating deliveries or exposing recipient PII.
+      responses:
+        "200": { description: Audience count and rendered message preview }
+        "400": { description: Invalid message/audience/channel request }
+        "401": { description: Authentication required }
+        "403": { description: Admin/supervisor role or CSRF required }
+
   /api/v1/notifications/admin/send:
     post:
       operationId: notificationsAdminSend
       description: >
-        Platform-admin + CSRF bounded campaign creation. Audience is resolved server-side from
-        canonical active Identity users/roles with a hard 500-recipient fail-closed cap.
+        Platform-admin/supervisor + CSRF bounded campaign creation with optional idempotencyKey
+        to prevent duplicate deliveries on retry. Audience is resolved server-side from
+        canonical active Identity users/roles with a hard recipient cap.
         In-app deliveries are immediately sent internally; email/WhatsApp deliveries remain
         pending for the worker/provider adapter and are never sent inline by this HTTP request.
       responses:
