@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/state/AuthProvider';
-import { questionBankClient, type ImportBatchDetails, type ImportResult } from '../api/questionbank-client';
+import { questionBankClient, type ImportBatchDetails, type ImportResult, type QuestionCoverage, type QuestionWorkflowStatus } from '../api/questionbank-client';
 import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
 import { QuestionPageCropper, type CroppedQuestionPayload } from './QuestionPageCropper';
 
@@ -120,6 +120,13 @@ function QuestionImportPanelInner({
   const [bulkMainSkillId, setBulkMainSkillId] = useState('');
   const [bankCandidates, setBankCandidates] = useState<Array<{ questionId: string; questionCode: string; dhash?: string }>>([]);
   const [bankSimilarityChecked, setBankSimilarityChecked] = useState(false);
+  const [bankSimilarityError, setBankSimilarityError] = useState('');
+  const [bankSimilarityMeta, setBankSimilarityMeta] = useState<{ totalQuestions: number; withDHashCount: number; missingDHashCount: number; scannedCount: number; hasMore: boolean } | null>(null);
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [coverageSummary, setCoverageSummary] = useState<QuestionCoverage | null>(null);
+  const [workflowNotes, setWorkflowNotes] = useState<Record<string, string>>({});
+  const [workflowStateById, setWorkflowStateById] = useState<Record<string, { currentVersion: number; workflowStatus: QuestionWorkflowStatus }>>({});
+  const [workflowBusyId, setWorkflowBusyId] = useState<string>('');
   const [activePdfMeta, setActivePdfMeta] = useState<{ sha256: string; name: string; pageCount: number } | null>(null);
   const [pendingResumePdf, setPendingResumePdf] = useState<{ sha256: string; name: string; pageCount?: number } | null>(null);
   const uploadLockRef = useRef(false);
@@ -160,6 +167,31 @@ function QuestionImportPanelInner({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (expandedEditorIdx === null) return;
+    let items: EditableImportItem[] = [];
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (Array.isArray(parsed)) items = parsed as EditableImportItem[];
+    } catch {
+      return;
+    }
+    const assetId = items[expandedEditorIdx]?.version?.imageAssetId;
+    if (!assetId || previewUrls[assetId]) return;
+    let active = true;
+    fetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { asset?: { publicUrl?: string } } | null) => {
+        if (active && mountedRef.current && data?.asset?.publicUrl) {
+          setPreviewUrls((prev) => ({ ...prev, [assetId]: data.asset!.publicUrl! }));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [expandedEditorIdx, text, previewUrls]);
 
   useEffect(() => {
     if (text.trim() === '[]' && !batchId.trim() && sourceArchiveCacheRef.current.size === 0 && !activePdfMeta) {
@@ -246,9 +278,10 @@ function QuestionImportPanelInner({
       hint?: string;
       solvingStrategy?: string;
       aiContext?: {
-        questionText?: string;
+        readableText?: string;
+        speechText?: string;
+        visualDescription?: string;
         optionTexts?: string[];
-        diagramDescription?: string;
       };
       skillLinks?: Array<{ skillId?: string; relationType?: string }>;
       sourceMeta?: {
@@ -285,16 +318,85 @@ function QuestionImportPanelInner({
 
   async function checkBankSimilarity() {
     if (!defaultPathId || !defaultSubjectId) return;
+    setBankSimilarityError('');
     try {
-      const res = await questionBankClient.getImportSimilarityCandidates(defaultPathId, defaultSubjectId, 100);
+      const collected: Array<{ questionId: string; questionCode: string; dhash?: string }> = [];
+      let offset = 0;
+      let lastMeta: { totalQuestions: number; withDHashCount: number; missingDHashCount: number; scannedCount: number; hasMore: boolean } | null = null;
+      for (let page = 0; page < 5; page++) {
+        const res = await questionBankClient.getImportSimilarityCandidates(defaultPathId, defaultSubjectId, 100, offset);
+        collected.push(...(res.items || []));
+        lastMeta = {
+          totalQuestions: res.totalQuestions ?? collected.length,
+          withDHashCount: res.withDHashCount ?? collected.length,
+          missingDHashCount: res.missingDHashCount ?? 0,
+          scannedCount: res.scannedCount ?? collected.length,
+          hasMore: Boolean(res.hasMore),
+        };
+        if (!res.hasMore || (res.nextOffset ?? 0) <= offset) break;
+        offset = res.nextOffset ?? offset + 100;
+      }
       if (mountedRef.current) {
-        setBankCandidates(res.items || []);
+        setBankCandidates(collected);
+        setBankSimilarityMeta(lastMeta);
         setBankSimilarityChecked(true);
       }
     } catch {
       if (mountedRef.current) {
-        setBankSimilarityChecked(true);
+        setBankSimilarityChecked(false);
+        setBankSimilarityError('تعذر فحص التشابه مع بنك المادة. أعد المحاولة.');
       }
+    }
+  }
+
+  async function refreshCoverageSummary() {
+    if (!defaultPathId || !defaultSubjectId) return;
+    try {
+      const cov = await questionBankClient.coverage({ pathId: defaultPathId, subjectId: defaultSubjectId });
+      if (mountedRef.current) setCoverageSummary(cov);
+    } catch {
+      // non-blocking
+    }
+  }
+
+  async function runQuestionWorkflow(questionId: string, nextStatus: QuestionWorkflowStatus) {
+    if (workflowBusyId) return;
+    setError('');
+    setWorkflowBusyId(questionId);
+    try {
+      const csrf = await getCsrfToken().catch(() => {
+        throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
+      });
+      let ver = workflowStateById[questionId]?.currentVersion;
+      if (!ver) {
+        const detail = await questionBankClient.get(questionId);
+        ver = detail.question.currentVersion;
+      }
+      const notes = (workflowNotes[questionId] || '').trim();
+      if (nextStatus === 'rejected' && !notes) {
+        throw new Error('أدخل سبب الإرجاع للتعديل قبل إرجاع السؤال.');
+      }
+      const updated = await questionBankClient.workflow(questionId, ver, nextStatus, notes, csrf);
+      if (!mountedRef.current) return;
+      setWorkflowStateById((prev) => ({
+        ...prev,
+        [questionId]: {
+          currentVersion: updated.question.currentVersion,
+          workflowStatus: updated.question.workflowStatus,
+        },
+      }));
+      if (batchId.trim()) {
+        const bRes = await questionBankClient.getImportBatch(batchId.trim()).catch(() => null);
+        if (bRes && mountedRef.current) setBatchDetails(bRes.batch);
+      }
+      await refreshCoverageSummary();
+      onImported();
+    } catch (failure) {
+      if (mountedRef.current) {
+        setError(failure instanceof Error ? failure.message : 'تعذر تحديث حالة المراجعة.');
+      }
+    } finally {
+      if (mountedRef.current) setWorkflowBusyId('');
     }
   }
 
@@ -514,6 +616,10 @@ function QuestionImportPanelInner({
         const sourceItemId = `${frozenDocCode}-PDF${pdf3}-P${p3}-N${q2}`;
         setUploadStatus(`جارٍ تحويل ورفع صورة ${i + 1} من ${files.length} إلى WebP على R2...`);
         const asset = await questionBankClient.uploadAsset(file, questionCode, 'question_import_image', csrf);
+        if (mountedRef.current) {
+          const objUrl = URL.createObjectURL(file);
+          setPreviewUrls((prev) => ({ ...prev, [asset.id]: objUrl }));
+        }
         working.push({
           questionCode,
           version: {
@@ -591,6 +697,9 @@ function QuestionImportPanelInner({
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') {
         discardSavedDraft();
+        const bRes = await questionBankClient.getImportBatch(batchId.trim()).catch(() => null);
+        if (bRes && mountedRef.current) setBatchDetails(bRes.batch);
+        await refreshCoverageSummary();
         onImported();
       }
     } catch (failure) {
@@ -724,7 +833,11 @@ function QuestionImportPanelInner({
                   onClick={() => void checkBankSimilarity()}
                   className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-950 hover:bg-amber-100"
                 >
-                  {bankSimilarityChecked ? `تم فحص بنك المادة (${bankCandidates.length})` : 'فحص التشابه مع بنك المادة'}
+                  {bankSimilarityError
+                    ? 'إعادة فحص التشابه'
+                    : bankSimilarityChecked && bankSimilarityMeta
+                      ? `تم فحص ${bankSimilarityMeta.scannedCount} من أصل ${bankSimilarityMeta.withDHashCount} ببصمة dHash${bankSimilarityMeta.missingDHashCount > 0 ? ` (${bankSimilarityMeta.missingDHashCount} بدون dHash)` : ''}`
+                      : 'فحص التشابه مع بنك المادة'}
                 </button>
               ) : null}
               <span className="text-emerald-800">
@@ -935,15 +1048,21 @@ function QuestionImportPanelInner({
                           </bdi>
                         ) : null}
                       </div>
+                      {v.imageAssetId && previewUrls[v.imageAssetId] ? (
+                        <div className="sm:col-span-2 rounded-lg border bg-white p-2">
+                          <div className="mb-1 text-[11px] font-bold text-slate-600">معاينة صورة السؤال المقصوصة للمراجع (الأصل الثابت):</div>
+                          <img src={previewUrls[v.imageAssetId]} alt={`معاينة ${item.questionCode || idx + 1}`} className="max-h-40 rounded border object-contain" />
+                        </div>
+                      ) : null}
                       <label className="space-y-1 font-bold sm:col-span-2">
-                        <span>نص السؤال المقروء (AI Context)</span>
+                        <span>النص المقروء (aiContext.readableText)</span>
                         <textarea
                           rows={2}
-                          value={aiCtx.questionText || ''}
+                          value={aiCtx.readableText || ''}
                           onChange={e =>
                             updateItem(idx, cur => ({
                               ...cur,
-                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), questionText: e.target.value } },
+                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), readableText: e.target.value } },
                             }))
                           }
                           className="block w-full rounded-lg border bg-white p-2 font-normal"
@@ -972,13 +1091,26 @@ function QuestionImportPanelInner({
                         </label>
                       ))}
                       <label className="space-y-1 font-bold">
-                        <span>وصف الرسم / الشكل (AI Context)</span>
+                        <span>وصف الرسم / الشكل (aiContext.visualDescription)</span>
                         <input
-                          value={aiCtx.diagramDescription || ''}
+                          value={aiCtx.visualDescription || ''}
                           onChange={e =>
                             updateItem(idx, cur => ({
                               ...cur,
-                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), diagramDescription: e.target.value } },
+                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), visualDescription: e.target.value } },
+                            }))
+                          }
+                          className="block w-full rounded-lg border bg-white px-2 py-1 font-normal"
+                        />
+                      </label>
+                      <label className="space-y-1 font-bold">
+                        <span>قراءة الصوت (aiContext.speechText)</span>
+                        <input
+                          value={aiCtx.speechText || ''}
+                          onChange={e =>
+                            updateItem(idx, cur => ({
+                              ...cur,
+                              version: { ...(cur.version || {}), aiContext: { ...(cur.version?.aiContext || {}), speechText: e.target.value } },
                             }))
                           }
                           className="block w-full rounded-lg border bg-white px-2 py-1 font-normal"
@@ -1012,7 +1144,7 @@ function QuestionImportPanelInner({
                         </label>
                       ) : null}
                       <label className="space-y-1 font-bold sm:col-span-2">
-                        <span>الشرح المعتمد</span>
+                        <span>الشرح المقترح في المسودة (غير معتمد أكاديميًا)</span>
                         <textarea
                           rows={2}
                           value={v.explanation || ''}
@@ -1059,9 +1191,72 @@ function QuestionImportPanelInner({
           </div>
         </div>
       ) : null}
+      {bankSimilarityError ? (
+        <p role="alert" className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-800">{bankSimilarityError}</p>
+      ) : null}
       {batchDetails ? (
-        <div data-testid="question-import-batch-status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-bold text-slate-800">
-          الدفعة <bdi dir="ltr">{batchDetails.batchId}</bdi> · الحالة: <span>{batchDetails.status}</span> · المدرجة: {batchDetails.insertedCount} / {batchDetails.requestedCount}
+        <div data-testid="question-import-batch-status" className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-bold text-slate-800">
+          <div>
+            الدفعة <bdi dir="ltr">{batchDetails.batchId}</bdi> · الحالة: <span>{batchDetails.status}</span> · المدرجة: {batchDetails.insertedCount} / {batchDetails.requestedCount}
+          </div>
+          {Array.isArray(batchDetails.questions) && batchDetails.questions.length > 0 ? (
+            <div data-testid="batch-workflow-handoff" className="space-y-2 border-t border-slate-200 pt-2">
+              <div className="text-slate-900">إسناد ومراجعة واعتماد مسودات الدفعة (لا يظهر للطالب قبل الاعتماد):</div>
+              {batchDetails.questions.map((q) => {
+                const st = workflowStateById[q.ID]?.workflowStatus || q.WorkflowStatus;
+                return (
+                  <div key={q.ID} data-testid={`batch-workflow-row-${q.QuestionCode}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-2 font-normal">
+                    <div>
+                      <bdi dir="ltr" className="font-mono font-bold text-slate-900">{q.QuestionCode}</bdi>
+                      <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold">{st}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        aria-label={`ملاحظة مراجعة ${q.QuestionCode}`}
+                        placeholder="سبب الإرجاع أو ملاحظة المراجع..."
+                        value={workflowNotes[q.ID] || ''}
+                        onChange={(e) => setWorkflowNotes((prev) => ({ ...prev, [q.ID]: e.target.value }))}
+                        className="w-48 rounded border bg-white px-2 py-1 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={workflowBusyId === q.ID}
+                        onClick={() => void runQuestionWorkflow(q.ID, 'pending_review')}
+                        className="rounded border border-sky-300 bg-sky-50 px-2 py-1 font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-40"
+                      >
+                        تقديم للمراجعة
+                      </button>
+                      <button
+                        type="button"
+                        disabled={workflowBusyId === q.ID}
+                        onClick={() => void runQuestionWorkflow(q.ID, 'rejected')}
+                        className="rounded border border-amber-300 bg-amber-50 px-2 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+                      >
+                        إرجاع للتعديل
+                      </button>
+                      <button
+                        type="button"
+                        disabled={workflowBusyId === q.ID}
+                        onClick={() => void runQuestionWorkflow(q.ID, 'approved')}
+                        className="rounded border border-emerald-300 bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+                      >
+                        اعتماد أكاديمي
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {coverageSummary ? (
+            <div data-testid="batch-coverage-gaps" className="flex flex-wrap gap-3 border-t border-slate-200 pt-2 text-[11px] text-slate-700">
+              <span>تغطية المادة: الإجمالي {coverageSummary.questionsTotal}</span>
+              <span>المعتمد {coverageSummary.approved}</span>
+              <span>بانتظار المراجعة {coverageSummary.pendingReview}</span>
+              <span>غير مرتبط مهاريًا {coverageSummary.unlinked}</span>
+              <span>تغطية المهارات الرئيسية {coverageSummary.mainSkillCoverage}</span>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {pending && <p role="status" className="text-sm font-bold text-sky-900">{pending === 'check' ? 'جارٍ فحص الدفعة…' : 'جارٍ حفظ الأسئلة كمسودات…'}</p>}

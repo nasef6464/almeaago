@@ -71,15 +71,96 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await mockBase(page);
 
   let bankSimCalls = 0;
+  let failNextSim = true;
   let capturedFirstDHash = '';
+  let workflowStatusState = 'draft';
   await page.route('**/api/v1/questions/import-similarity-candidates**', (r) => {
     bankSimCalls++;
+    if (failNextSim) {
+      failNextSim = false;
+      return json(r, { message: 'db timeout' }, 500);
+    }
+    const url = new URL(r.request().url());
+    const offset = Number(url.searchParams.get('offset') || '0');
+    if (offset === 0) {
+      const filler = Array.from({ length: 100 }, (_, i) => ({
+        questionId: `q-fill-${i}`,
+        questionCode: `QDR-QNT-OLD-P001-Q${String(i + 1).padStart(2, '0')}`,
+        dhash: 'ffffffffffffffff',
+      }));
+      return json(r, {
+        items: filler,
+        totalQuestions: 116,
+        withDHashCount: 101,
+        missingDHashCount: 15,
+        scannedCount: 100,
+        hasMore: true,
+        nextOffset: 100,
+      });
+    }
     return json(r, {
       items: capturedFirstDHash
-        ? [{ questionId: 'q-existing-1', questionCode: 'QDR-QNT-OLD-P001-Q01', dhash: capturedFirstDHash }]
+        ? [{ questionId: 'q-existing-old', questionCode: 'QDR-QNT-OLD-P001-Q01', dhash: capturedFirstDHash }]
         : [],
+      totalQuestions: 116,
+      withDHashCount: 101,
+      missingDHashCount: 15,
+      scannedCount: 101,
+      hasMore: false,
+      nextOffset: 101,
     });
   });
+  await page.route('**/api/v1/questions/coverage**', (r) =>
+    json(r, {
+      questionsTotal: 10,
+      approved: workflowStatusState === 'approved' ? 8 : 7,
+      pendingReview: workflowStatusState === 'pending_review' ? 2 : 1,
+      unlinked: 0,
+      mainSkillCoverage: 2,
+      subSkillCoverage: 0,
+      skills: [],
+      skillPage: 1,
+      skillLimit: 50,
+      skillsHasMore: false,
+    }),
+  );
+  await page.route('**/api/v1/questions/import-batches', (r) => {
+    const body = r.request().postDataJSON() as { dryRun?: boolean; batchId?: string };
+    if (body.dryRun) {
+      return json(r, { status: 'PASS', mode: 'DRY_RUN', batchId: body.batchId, requested: 2, prepared: 2, inserted: 0, questionCodes: ['QDR-QNT-MATHPDF-P001-Q01', 'QDR-QNT-MATHPDF-P001-Q02'], issues: [], conflicts: [] });
+    }
+    return json(r, { status: 'IMPORTED', mode: 'WRITE', batchId: body.batchId, requested: 2, prepared: 2, inserted: 2, questionCodes: ['QDR-QNT-MATHPDF-P001-Q01', 'QDR-QNT-MATHPDF-P001-Q02'], issues: [], conflicts: [] }, 201);
+  });
+  await page.route('**/api/v1/questions/import-batches/*', (r) =>
+    json(r, {
+      batch: {
+        batchId: 'BATCH_MATHPDF_P001',
+        status: 'imported',
+        requestedCount: 2,
+        insertedCount: 2,
+        createdAt: '2026-12-06T12:00:00Z',
+        questions: [
+          { ID: 'q-imp-1', QuestionCode: 'QDR-QNT-MATHPDF-P001-Q01', WorkflowStatus: workflowStatusState },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/questions/q-imp-1/staff', (r) =>
+    json(r, { question: { id: 'q-imp-1', currentVersion: 1, workflowStatus: workflowStatusState } }),
+  );
+  await page.route('**/api/v1/questions/q-imp-1/workflow', (r) => {
+    const body = r.request().postDataJSON() as { status: string };
+    workflowStatusState = body.status;
+    return json(r, { question: { id: 'q-imp-1', currentVersion: 1, workflowStatus: workflowStatusState } });
+  });
+  await page.route('**/api/v1/media/assets/*', (r) =>
+    json(r, {
+      asset: {
+        id: 'asset-crop-1',
+        publicUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      },
+    }),
+  );
 
   const pdfA = buildTwoPageMathPdf();
   const pdfASha = createHash('sha256').update(pdfA).digest('hex');
@@ -216,11 +297,16 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await expect.poll(() => cropCounter).toBe(2);
   expect(sourcePresignCalls).toBe(1);
 
-  // T5(d): Check scoped existing-bank similarity, stable review key invalidation, bulk edit (without touching answer), and AI Context editor
+  // T5(d): Check similarity failure/retry + bounded paginated >100 candidate scan, canonical aiContext, visual preview & T5(e) workflow
   const parsedBeforeSim = JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
   capturedFirstDHash = parsedBeforeSim[0].version.sourceMeta.dhash;
   await page.getByTestId('check-bank-similarity-btn').click();
-  await expect.poll(() => bankSimCalls).toBe(1);
+  await expect(page.getByRole('alert')).toContainText('تعذر فحص التشابه');
+  await expect(page.getByTestId('check-bank-similarity-btn')).toContainText('إعادة فحص التشابه');
+
+  await page.getByTestId('check-bank-similarity-btn').click();
+  await expect.poll(() => bankSimCalls).toBe(3); // 1 failed + 2 paginated pages (>100 candidates)
+  await expect(page.getByTestId('check-bank-similarity-btn')).toContainText('تم فحص 101 من أصل 101 ببصمة dHash (15 بدون dHash)');
   await expect(page.getByTestId('bank-similarity-badge-0')).toContainText('QDR-QNT-OLD-P001-Q01');
 
   const reviewPanel = page.getByTestId('question-import-item-review');
@@ -233,21 +319,43 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await bulkBar.getByRole('button', { name: 'تطبيق الصعوبة' }).click();
   await expect(reviewPanel).toContainText('جاهز للمسودة 0 من 2');
 
-  // Inline AI Context & secondary skill editor preserves original imageAssetId & cropRect
+  // Inline canonical AI Context & visual preview preserves original imageAssetId & cropRect
   await page.getByTestId('toggle-ai-context-0').click();
   const aiEditor = page.getByTestId('ai-context-editor-0');
   await expect(aiEditor).toBeVisible();
-  await aiEditor.getByLabel('نص السؤال المقروء (AI Context)').fill('أوجد قيمة س إذا كان 2س + 3 = 11');
+  await expect(aiEditor.locator('img')).toBeVisible();
+  await aiEditor.getByLabel('النص المقروء (aiContext.readableText)').fill('أوجد قيمة س إذا كان 2س + 3 = 11');
+  await aiEditor.getByLabel('وصف الرسم / الشكل (aiContext.visualDescription)').fill('معادلة خطية');
+  await aiEditor.getByLabel('قراءة الصوت (aiContext.speechText)').fill('اثنان سين زائد ثلاثة يساوي أحد عشر');
   await aiEditor.getByLabel('مهارة ثانوية للسؤال 1').selectOption('skill-geo');
-  await aiEditor.getByLabel('الشرح المعتمد').fill('بطرح 3 ثم القسمة على 2 نحصل على س = 4');
+  await aiEditor.getByLabel('الشرح المقترح في المسودة (غير معتمد أكاديميًا)').fill('بطرح 3 ثم القسمة على 2 نحصل على س = 4');
 
   const updatedManifest = JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
   expect(updatedManifest[0].version.imageAssetId).toBe('asset-crop-1');
   expect(updatedManifest[0].version.difficulty).toBe('hard');
   expect(updatedManifest[0].version.correctOptionIndex).toBe(1);
-  expect(updatedManifest[0].version.aiContext.questionText).toBe('أوجد قيمة س إذا كان 2س + 3 = 11');
+  expect(updatedManifest[0].version.aiContext.readableText).toBe('أوجد قيمة س إذا كان 2س + 3 = 11');
+  expect(updatedManifest[0].version.aiContext.visualDescription).toBe('معادلة خطية');
+  expect(updatedManifest[0].version.aiContext.speechText).toBe('اثنان سين زائد ثلاثة يساوي أحد عشر');
   expect(updatedManifest[0].version.skillLinks).toEqual([
     { skillId: 'skill-main', relationType: 'main' },
     { skillId: 'skill-geo', relationType: 'secondary' },
   ]);
+
+  // T5(e): Dry-run -> Write -> Batch workflow handoff (pending_review -> rejected with reason -> approved) + coverage gaps
+  await page.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' }).click();
+  await expect(page.getByRole('button', { name: 'استيراد الأسئلة كمسودات' })).toBeEnabled();
+  await page.getByRole('button', { name: 'استيراد الأسئلة كمسودات' }).click();
+
+  const handoff = page.getByTestId('batch-workflow-handoff');
+  await expect(handoff).toBeVisible();
+  const row = handoff.getByTestId('batch-workflow-row-QDR-QNT-MATHPDF-P001-Q01');
+  await row.getByRole('button', { name: 'تقديم للمراجعة' }).click();
+  await expect(row).toContainText('pending_review');
+  await row.getByLabel('ملاحظة مراجعة QDR-QNT-MATHPDF-P001-Q01').fill('يرجى توضيح الخطوة الأولى');
+  await row.getByRole('button', { name: 'إرجاع للتعديل' }).click();
+  await expect(row).toContainText('rejected');
+  await row.getByRole('button', { name: 'اعتماد أكاديمي' }).click();
+  await expect(row).toContainText('approved');
+  await expect(page.getByTestId('batch-coverage-gaps')).toContainText('المعتمد 8');
 });

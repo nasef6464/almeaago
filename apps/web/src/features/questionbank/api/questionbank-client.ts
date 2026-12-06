@@ -383,9 +383,17 @@ export const questionBankClient={
       method:'POST',headers:csrfHeaders(csrf),
     });
   },
-  getImportSimilarityCandidates(pathId:string,subjectId:string,limit=100,signal?:AbortSignal){
-    return request<{items:Array<{questionId:string;questionCode:string;dhash?:string;imageHash?:string;sourceItemId?:string}>}>(
-      `/api/v1/questions/import-similarity-candidates?pathId=${encodeURIComponent(pathId)}&subjectId=${encodeURIComponent(subjectId)}&limit=${limit}`,
+  getImportSimilarityCandidates(pathId:string,subjectId:string,limit=100,offset=0,signal?:AbortSignal){
+    return request<{
+      items:Array<{questionId:string;questionCode:string;dhash?:string;imageHash?:string;sourceItemId?:string}>;
+      totalQuestions?:number;
+      withDHashCount?:number;
+      missingDHashCount?:number;
+      scannedCount?:number;
+      hasMore?:boolean;
+      nextOffset?:number;
+    }>(
+      `/api/v1/questions/import-similarity-candidates?pathId=${encodeURIComponent(pathId)}&subjectId=${encodeURIComponent(subjectId)}&limit=${limit}&offset=${offset}`,
       {signal,cache:'no-store'},
     );
   },
