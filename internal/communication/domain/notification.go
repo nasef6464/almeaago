@@ -62,14 +62,26 @@ type TemplatePage struct {
 }
 
 type CampaignWrite struct {
-	TemplateKey string         `json:"templateKey"`
-	Title       string         `json:"title"`
-	Subject     string         `json:"subject"`
-	Body        string         `json:"body"`
-	Channels    []Channel      `json:"channels"`
-	UserIDs     []string       `json:"userIds"`
-	Roles       []string       `json:"roles"`
-	Variables   map[string]any `json:"variables"`
+	IdempotencyKey string         `json:"idempotencyKey,omitempty"`
+	TemplateKey    string         `json:"templateKey"`
+	Title          string         `json:"title"`
+	Subject        string         `json:"subject"`
+	Body           string         `json:"body"`
+	Channels       []Channel      `json:"channels"`
+	UserIDs        []string       `json:"userIds"`
+	Roles          []string       `json:"roles"`
+	Variables      map[string]any `json:"variables"`
+}
+
+type CampaignPreview struct {
+	RecipientCount int       `json:"recipientCount"`
+	MaxRecipients  int       `json:"maxRecipients"`
+	ExceedsLimit   bool      `json:"exceedsLimit"`
+	TemplateKey    string    `json:"templateKey"`
+	Title          string    `json:"title"`
+	Subject        string    `json:"subject"`
+	Body           string    `json:"body"`
+	Channels       []Channel `json:"channels"`
 }
 
 type CampaignResult struct {
