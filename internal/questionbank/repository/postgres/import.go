@@ -515,7 +515,7 @@ func (r *Repository) ListImportSimilarityCandidates(
 			ON qv.question_id = q.id AND qv.version = q.current_version
 		WHERE q.path_id = $1::uuid
 			AND q.subject_id = $2::uuid
-			AND q.deleted_at IS NULL
+			AND q.workflow_status <> 'archived'
 			AND (qv.source_meta ? 'dhash' OR qv.source_meta ? 'imageHash')
 		ORDER BY q.updated_at DESC
 		LIMIT $3
