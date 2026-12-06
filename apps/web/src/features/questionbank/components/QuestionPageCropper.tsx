@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Crop, Loader2, Scissors, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Crop, FileText, Loader2, Scissors, X } from 'lucide-react';
+import * as pdfjsLib from 'pdfjs-dist';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url,
+).toString();
+
+const MAX_PDF_BYTES = 100 * 1024 * 1024;
+const MAX_PDF_PAGES = 200;
 
 interface CropRect {
   x: number;
@@ -23,6 +32,10 @@ export interface CroppedQuestionPayload {
     cropHeight: number;
     maxPixelDelta: number;
     meanPixelDelta: number;
+    sourcePdfSha256?: string;
+    pdfPageNumber?: number;
+    pdfPageCount?: number;
+    pdfRenderScale?: number;
   };
 }
 
@@ -120,15 +133,24 @@ async function verifyCroppedWebPFidelity(
 export function QuestionPageCropper({
   disabled,
   initialQuestionNumber,
+  initialPdfPage = 1,
+  onPdfPageChange,
   onCropReady,
 }: {
   disabled: boolean;
   initialQuestionNumber: number;
+  initialPdfPage?: number;
+  onPdfPageChange?: (page: number) => void;
   onCropReady: (payload: CroppedQuestionPayload) => Promise<void>;
 }) {
   const [pageFile, setPageFile] = useState<File | null>(null);
   const [pageUrl, setPageUrl] = useState('');
   const [pageSha256, setPageSha256] = useState('');
+  const [pdfSha256, setPdfSha256] = useState('');
+  const [pdfPageCount, setPdfPageCount] = useState(0);
+  const [pdfCurrentPage, setPdfCurrentPage] = useState(initialPdfPage);
+  const [pdfScale, setPdfScale] = useState<1.5 | 2 | 3>(2);
+  const [pdfLoading, setPdfLoading] = useState(false);
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, w: 0, h: 0 });
   const [questionNum, setQuestionNum] = useState(initialQuestionNumber);
@@ -136,6 +158,7 @@ export function QuestionPageCropper({
   const [cropError, setCropError] = useState('');
 
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const cropLockRef = useRef(false);
 
@@ -145,16 +168,90 @@ export function QuestionPageCropper({
     };
   }, [pageUrl]);
 
+  useEffect(() => {
+    return () => {
+      void pdfDocRef.current?.loadingTask.destroy();
+      pdfDocRef.current = null;
+    };
+  }, []);
+
+  async function renderPdfPage(doc: pdfjsLib.PDFDocumentProxy, pageNum: number, scale: number) {
+    setPdfLoading(true);
+    setCropError('');
+    try {
+      const clamped = Math.max(1, Math.min(doc.numPages, pageNum));
+      const page = await doc.getPage(clamped);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('تعذر تهيئة سياق تصيير صفحة PDF.');
+      await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('تعذر تحويل صفحة PDF إلى صورة معاينة.');
+      const renderedHash = await computeSha256Hex(await blob.arrayBuffer());
+      const nextUrl = URL.createObjectURL(blob);
+      setPageUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return nextUrl;
+      });
+      setPageSha256(renderedHash);
+      setPdfCurrentPage(clamped);
+      setNaturalSize(null);
+      onPdfPageChange?.(clamped);
+    } catch (err) {
+      setCropError(err instanceof Error ? err.message : 'تعذر تصيير صفحة PDF.');
+    } finally {
+      setPdfLoading(false);
+    }
+  }
+
   async function openPageFile(files: FileList | null) {
     const file = files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setCropError('اختر ملف صورة صالحًا لصفحة الأسئلة (PNG / JPEG / WebP).');
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf && !file.type.startsWith('image/')) {
+      setCropError('اختر ملف صورة (PNG / JPEG / WebP) أو ملف PDF صالحًا لصفحة الأسئلة.');
       return;
     }
     setCropError('');
     try {
-      const hash = await computeSha256Hex(await file.arrayBuffer());
+      const buf = await file.arrayBuffer();
+      const hash = await computeSha256Hex(buf);
+      if (isPdf) {
+        if (file.size > MAX_PDF_BYTES) {
+          setCropError('حجم ملف PDF يتجاوز الحد الأقصى المسموح به (100 ميجابايت).');
+          return;
+        }
+        await pdfDocRef.current?.loadingTask.destroy();
+        pdfDocRef.current = null;
+        const loadingTask = pdfjsLib.getDocument({
+          data: new Uint8Array(buf),
+          disableAutoFetch: true,
+          disableStream: true,
+        });
+        const doc = await loadingTask.promise;
+        if (doc.numPages < 1 || doc.numPages > MAX_PDF_PAGES) {
+          await doc.loadingTask.destroy();
+          setCropError(`عدد صفحات PDF (${doc.numPages}) خارج النطاق المسموح (1–${MAX_PDF_PAGES}).`);
+          return;
+        }
+        pdfDocRef.current = doc;
+        setPageFile(file);
+        setPdfSha256(hash);
+        setPdfPageCount(doc.numPages);
+        setQuestionNum(initialQuestionNumber);
+        const target = Math.max(1, Math.min(doc.numPages, initialPdfPage || 1));
+        await renderPdfPage(doc, target, pdfScale);
+        return;
+      }
+
+      await pdfDocRef.current?.loadingTask.destroy();
+      pdfDocRef.current = null;
+      setPdfSha256('');
+      setPdfPageCount(0);
+      setPdfCurrentPage(1);
       if (pageUrl) URL.revokeObjectURL(pageUrl);
       const nextUrl = URL.createObjectURL(file);
       setPageFile(file);
@@ -163,15 +260,20 @@ export function QuestionPageCropper({
       setNaturalSize(null);
       setQuestionNum(initialQuestionNumber);
     } catch {
-      setCropError('تعذر قراءة ملف صفحة الأسئلة وحساب بصمته.');
+      setCropError('تعذر قراءة ملف صفحة الأسئلة أو PDF وحساب بصمته.');
     }
   }
 
   function closePage() {
     if (pageUrl) URL.revokeObjectURL(pageUrl);
+    void pdfDocRef.current?.loadingTask.destroy();
+    pdfDocRef.current = null;
     setPageFile(null);
     setPageUrl('');
     setPageSha256('');
+    setPdfSha256('');
+    setPdfPageCount(0);
+    setPdfCurrentPage(1);
     setNaturalSize(null);
     setCrop({ x: 0, y: 0, w: 0, h: 0 });
     setCropError('');
@@ -301,6 +403,14 @@ export function QuestionPageCropper({
           cropHeight: crop.h,
           maxPixelDelta,
           meanPixelDelta,
+          ...(pdfSha256
+            ? {
+                sourcePdfSha256: pdfSha256,
+                pdfPageNumber: pdfCurrentPage,
+                pdfPageCount,
+                pdfRenderScale: pdfScale,
+              }
+            : {}),
         },
       });
       setQuestionNum((prev) => prev + 1);
@@ -332,11 +442,11 @@ export function QuestionPageCropper({
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-800">
             <Crop size={14} aria-hidden="true" />
-            <span>فتح صفحة للقص</span>
+            <span>فتح PDF أو صفحة للقص</span>
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp"
-              disabled={disabled || cropping}
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              disabled={disabled || cropping || pdfLoading}
               className="hidden"
               onChange={(e) => {
                 void openPageFile(e.target.files);
@@ -357,6 +467,68 @@ export function QuestionPageCropper({
           ) : null}
         </div>
       </div>
+
+      {pdfPageCount > 0 ? (
+        <div data-testid="pdf-page-navigator" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs">
+          <div className="flex items-center gap-1.5 font-black text-emerald-950">
+            <FileText size={14} aria-hidden="true" />
+            <span>فهرس PDF: صفحة {pdfCurrentPage} من {pdfPageCount}</span>
+            <bdi dir="ltr" className="font-mono text-[11px] text-slate-500">({pdfSha256.slice(0, 10)}…)</bdi>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="الصفحة السابقة في PDF"
+              disabled={disabled || cropping || pdfLoading || pdfCurrentPage <= 1 || !pdfDocRef.current}
+              onClick={() => pdfDocRef.current && void renderPdfPage(pdfDocRef.current, pdfCurrentPage - 1, pdfScale)}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold disabled:opacity-40"
+            >
+              <ChevronRight size={13} aria-hidden="true" />
+              <span>السابق</span>
+            </button>
+            <input
+              aria-label="رقم صفحة PDF الحالية"
+              type="number"
+              min={1}
+              max={pdfPageCount}
+              value={pdfCurrentPage}
+              disabled={disabled || cropping || pdfLoading || !pdfDocRef.current}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (pdfDocRef.current && Number.isInteger(next) && next >= 1 && next <= pdfPageCount) {
+                  void renderPdfPage(pdfDocRef.current, next, pdfScale);
+                }
+              }}
+              className="w-16 rounded-lg border bg-white px-2 py-1 text-center font-bold"
+            />
+            <button
+              type="button"
+              aria-label="الصفحة التالية في PDF"
+              disabled={disabled || cropping || pdfLoading || pdfCurrentPage >= pdfPageCount || !pdfDocRef.current}
+              onClick={() => pdfDocRef.current && void renderPdfPage(pdfDocRef.current, pdfCurrentPage + 1, pdfScale)}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold disabled:opacity-40"
+            >
+              <span>التالي</span>
+              <ChevronLeft size={13} aria-hidden="true" />
+            </button>
+            <select
+              aria-label="دقة تصيير PDF"
+              value={pdfScale}
+              disabled={disabled || cropping || pdfLoading || !pdfDocRef.current}
+              onChange={(e) => {
+                const nextScale = Number(e.target.value) as 1.5 | 2 | 3;
+                setPdfScale(nextScale);
+                if (pdfDocRef.current) void renderPdfPage(pdfDocRef.current, pdfCurrentPage, nextScale);
+              }}
+              className="rounded-lg border bg-white px-2 py-1 font-bold"
+            >
+              <option value={1.5}>1.5x</option>
+              <option value={2}>2.0x</option>
+              <option value={3}>3.0x</option>
+            </select>
+          </div>
+        </div>
+      ) : null}
 
       {pageUrl ? (
         <div className="space-y-3">

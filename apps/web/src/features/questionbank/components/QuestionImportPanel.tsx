@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { questionBankClient, type ImportBatchDetails, type ImportResult } from '../api/questionbank-client';
 import { QuestionPageCropper, type CroppedQuestionPayload } from './QuestionPageCropper';
@@ -86,6 +86,84 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
   const [uploadStatus, setUploadStatus] = useState('');
   const uploadLockRef = useRef(false);
   const sourceArchiveCacheRef = useRef<Map<string, { id: string; sha256: string }>>(new Map());
+  const draftStorageKey = `qbank_import_draft_v1:${defaultPathId}:${defaultSubjectId}`;
+  interface SavedImportDraft {
+    docCode: string;
+    batchId: string;
+    pdfPage: number;
+    printedPage: number;
+    startQuestionNum: number;
+    skillId: string;
+    defaultDifficulty: 'easy' | 'medium' | 'hard';
+    defaultCorrectIndex: string;
+    text: string;
+    archivedSources: Array<[string, { id: string; sha256: string }]>;
+  }
+  const [savedDraft, setSavedDraft] = useState<SavedImportDraft | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(draftStorageKey);
+      if (!raw) {
+        setSavedDraft(null);
+        return;
+      }
+      const parsed = JSON.parse(raw) as SavedImportDraft;
+      if (parsed && typeof parsed.text === 'string' && (parsed.text.trim() !== '[]' || parsed.batchId)) {
+        setSavedDraft(parsed);
+      } else {
+        setSavedDraft(null);
+      }
+    } catch {
+      setSavedDraft(null);
+    }
+  }, [draftStorageKey]);
+
+  useEffect(() => {
+    try {
+      if (text.trim() === '[]' && !batchId.trim() && sourceArchiveCacheRef.current.size === 0) return;
+      const payload: SavedImportDraft = {
+        docCode,
+        batchId,
+        pdfPage,
+        printedPage,
+        startQuestionNum,
+        skillId,
+        defaultDifficulty,
+        defaultCorrectIndex,
+        text,
+        archivedSources: Array.from(sourceArchiveCacheRef.current.entries()),
+      };
+      window.localStorage.setItem(draftStorageKey, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors in restricted browsers.
+    }
+  }, [draftStorageKey, docCode, batchId, pdfPage, printedPage, startQuestionNum, skillId, defaultDifficulty, defaultCorrectIndex, text]);
+
+  function resumeSavedDraft() {
+    if (!savedDraft) return;
+    setDocCode(savedDraft.docCode || 'DOC01');
+    setBatchId(savedDraft.batchId || '');
+    setPdfPage(savedDraft.pdfPage || 1);
+    setPrintedPage(savedDraft.printedPage || 1);
+    setStartQuestionNum(savedDraft.startQuestionNum || 1);
+    if (savedDraft.skillId) setSkillId(savedDraft.skillId);
+    setDefaultDifficulty(savedDraft.defaultDifficulty || 'medium');
+    setDefaultCorrectIndex(savedDraft.defaultCorrectIndex ?? '');
+    setText(savedDraft.text || '[]');
+    sourceArchiveCacheRef.current = new Map(savedDraft.archivedSources || []);
+    setSavedDraft(null);
+    clearReport();
+  }
+
+  function discardSavedDraft() {
+    try {
+      window.localStorage.removeItem(draftStorageKey);
+    } catch {
+      // Ignore
+    }
+    setSavedDraft(null);
+  }
   const canImport = result?.status === 'PASS' && result.mode === 'DRY_RUN';
 
   type EditableImportItem = {
@@ -254,14 +332,15 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
       const pdf3 = String(frozenPdfPage).padStart(3, '0');
       const p3 = String(frozenPrintedPage).padStart(3, '0');
       let archivedSourceMeta: Record<string, unknown> = {};
-      if (sourceFile && extraSourceMeta?.sourcePageSha256) {
-        let cached = sourceArchiveCacheRef.current.get(extraSourceMeta.sourcePageSha256);
+      const archiveKey = extraSourceMeta?.sourcePdfSha256 || extraSourceMeta?.sourcePageSha256;
+      if (sourceFile && archiveKey) {
+        let cached = sourceArchiveCacheRef.current.get(archiveKey);
         if (!cached) {
           setUploadStatus('جارٍ أرشفة صفحة المصدر الأصلية في المخزن الخاص...');
           const srcCode = `SRC-PAGE-${frozenDocCode}-P${p3}`;
           const srcAsset = await questionBankClient.uploadAsset(sourceFile, srcCode, 'question_source_page', csrf);
           cached = { id: srcAsset.id, sha256: srcAsset.sha256 };
-          sourceArchiveCacheRef.current.set(extraSourceMeta.sourcePageSha256, cached);
+          sourceArchiveCacheRef.current.set(archiveKey, cached);
         }
         archivedSourceMeta = {
           sourcePageAssetId: cached.id,
@@ -406,9 +485,22 @@ export function QuestionImportPanel({ getCsrfToken, onImported, collectionId, de
         </div>
         {uploadStatus && <p role="status" className="text-xs font-bold text-indigo-900">{uploadStatus}</p>}
       </div>
+      {savedDraft ? (
+        <div data-testid="question-import-resume-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
+          <span className="font-bold text-amber-950">
+            يوجد مشروع استيراد محفوظ ({savedDraft.docCode} · صفحة PDF {savedDraft.pdfPage}). استأنف دون إعادة رفع الملفات الناجحة.
+          </span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={resumeSavedDraft} className="rounded-lg bg-amber-700 px-2.5 py-1 font-black text-white hover:bg-amber-800">استئناف المشروع</button>
+            <button type="button" onClick={discardSavedDraft} className="rounded-lg border border-amber-400 bg-white px-2.5 py-1 font-bold text-amber-900 hover:bg-amber-100">مسح المسودة</button>
+          </div>
+        </div>
+      ) : null}
       <QuestionPageCropper
         disabled={pending !== null}
         initialQuestionNumber={startQuestionNum}
+        initialPdfPage={pdfPage}
+        onPdfPageChange={setPdfPage}
         onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
           uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
         }

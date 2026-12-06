@@ -239,7 +239,7 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 	var ext string
 	switch input.Kind {
-	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadQuestionSourcePage:
+	case media.UploadQuestionImage, media.UploadQuestionImportImage:
 		switch input.MimeType {
 		case "image/jpeg":
 			ext = "jpg"
@@ -247,6 +247,19 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 			ext = "png"
 		case "image/webp":
 			ext = "webp"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
+	case media.UploadQuestionSourcePage:
+		switch input.MimeType {
+		case "image/jpeg":
+			ext = "jpg"
+		case "image/png":
+			ext = "png"
+		case "image/webp":
+			ext = "webp"
+		case "application/pdf":
+			ext = "pdf"
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
