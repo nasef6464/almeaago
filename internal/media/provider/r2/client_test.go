@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	media "github.com/nasef6464/almeaago/internal/media/domain"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -140,5 +142,57 @@ func TestPrivateDocumentUsesPrivateBucketAndNoStoreCacheControl(t *testing.T) {
 	}
 	if !strings.Contains(getURL, "/almeaa-private-docs/library/documents/") || !strings.Contains(getURL, "X-Amz-Signature=") {
 		t.Fatalf("expected signed private bucket get URL, got %q", getURL)
+	}
+	srcTarget, err := client.PresignPut("question-sources/v2/SRC-1/"+hash+".png", "image/png", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("presign source page put: %v", err)
+	}
+	if !strings.Contains(srcTarget.URL, "/almeaa-private-docs/question-sources/") || srcTarget.Headers["Cache-Control"] != "private, no-store" {
+		t.Fatalf("expected private bucket and no-store for question source page, got %#v", srcTarget)
+	}
+	if client.PublicURL("question-sources/v2/SRC-1/"+hash+".png") != "" {
+		t.Fatalf("expected empty public URL for question source page")
+	}
+}
+
+func TestPrivateObjectsFailClosedWhenPrivateBucketMissingOrEqual(t *testing.T) {
+	hash := strings.Repeat("d", 64)
+	for _, tc := range []struct {
+		name          string
+		privateBucket string
+	}{
+		{name: "blank", privateBucket: ""},
+		{name: "equal", privateBucket: "almeaa-public"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := New(Config{
+				AccountID:       "account123",
+				Bucket:          "almeaa-public",
+				PrivateBucket:   tc.privateBucket,
+				PublicBaseURL:   "https://cdn.example",
+				AccessKeyID:     "k",
+				SecretAccessKey: "s",
+				Clock:           fixedClock,
+			})
+			// Public question media still succeeds
+			if _, err := client.PresignPut("questions/v2/Q-1/"+hash+".webp", "image/webp", hash, 10*time.Minute); err != nil {
+				t.Fatalf("expected public question media to work: %v", err)
+			}
+			// Private keys fail closed
+			for _, privKey := range []string{
+				"library/documents/DOC-1/" + hash + ".pdf",
+				"question-sources/v2/SRC-1/" + hash + ".png",
+			} {
+				if _, err := client.PresignPut(privKey, "application/pdf", hash, 10*time.Minute); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for PresignPut(%s), got %v", privKey, err)
+				}
+				if _, err := client.PresignGet(privKey, 5*time.Minute); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for PresignGet(%s), got %v", privKey, err)
+				}
+				if _, err := client.Head(context.Background(), privKey); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for Head(%s), got %v", privKey, err)
+				}
+			}
+		})
 	}
 }

@@ -383,8 +383,8 @@ export const questionBankClient={
       method:'POST',headers:csrfHeaders(csrf),
     });
   },
-  async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
-    const uploadFile=kind==='explanation_audio'
+  async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'question_source_page'|'explanation_audio',csrf:string){
+    const uploadFile=kind==='explanation_audio'||kind==='question_source_page'
       ?file
       :await convertQuestionImageToWebP(file,kind==='question_import_image');
     const sha256=await sha256Hex(uploadFile);

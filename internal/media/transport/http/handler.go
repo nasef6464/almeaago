@@ -111,7 +111,7 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 
 func presentAsset(asset media.Asset) map[string]any {
 	publicURL := asset.PublicURL
-	if strings.HasPrefix(asset.ObjectKey, "library/documents/") {
+	if strings.HasPrefix(asset.ObjectKey, "library/documents/") || strings.HasPrefix(asset.ObjectKey, "question-sources/") {
 		publicURL = ""
 	}
 	return map[string]any{

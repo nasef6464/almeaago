@@ -16,6 +16,7 @@ type UploadKind string
 const (
 	UploadQuestionImage       UploadKind = "question_image"
 	UploadQuestionImportImage UploadKind = "question_import_image"
+	UploadQuestionSourcePage  UploadKind = "question_source_page"
 	UploadExplanationAudio    UploadKind = "explanation_audio"
 	UploadLibraryDocument     UploadKind = "library_document"
 )
