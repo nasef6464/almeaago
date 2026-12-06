@@ -30,19 +30,33 @@ type AuthorScope interface {
 	CanAuthor(ctx context.Context, userID, pathID, subjectID string) (bool, error)
 }
 
+type ReviewerScope interface {
+	CanReviewQuestions(ctx context.Context, userID, pathID, subjectID string) (bool, error)
+}
+
+type AssignmentRepository interface {
+	SetAssignment(ctx context.Context, actorUserID, questionID, assignedTeacherID, assignedReviewerID string) (question.Question, error)
+}
+
 type SchoolAuthorizer interface {
 	CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error)
 }
 
 type Service struct {
-	repo  Repository
-	scope AuthorScope
+	repo          Repository
+	scope         AuthorScope
+	reviewerScope ReviewerScope
 }
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
 func NewServiceWithAuthorScope(repo Repository, scope AuthorScope) *Service {
 	return &Service{repo: repo, scope: scope}
+}
+
+func (s *Service) WithReviewerScope(scope ReviewerScope) *Service {
+	s.reviewerScope = scope
+	return s
 }
 
 func (s *Service) requireAuthorScope(ctx context.Context, actor identity.User, pathID, subjectID string) error {
@@ -105,6 +119,31 @@ func (s *Service) validateAssignedTeacherScope(ctx context.Context, userID, path
 	return nil
 }
 
+func (s *Service) canReview(ctx context.Context, userID, pathID, subjectID string) (bool, error) {
+	if s.reviewerScope != nil {
+		return s.reviewerScope.CanReviewQuestions(ctx, userID, pathID, subjectID)
+	}
+	if s.scope != nil {
+		return s.scope.CanAuthor(ctx, userID, pathID, subjectID)
+	}
+	return false, nil
+}
+
+func (s *Service) validateAssignedReviewerScope(ctx context.Context, userID, pathID, subjectID string) error {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return nil
+	}
+	ok, err := s.canReview(ctx, userID, pathID, subjectID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return question.ErrConflict
+	}
+	return nil
+}
+
 type OptionInput struct {
 	Text    string `json:"text"`
 	AssetID string `json:"assetId"`
@@ -141,13 +180,19 @@ type VersionInput struct {
 }
 
 type CreateInput struct {
-	QuestionCode      string             `json:"questionCode"`
-	SectionID         string             `json:"sectionId,omitempty"`
-	CollectionIDs     []string           `json:"collectionIds,omitempty"`
-	OwnerType         question.OwnerType `json:"ownerType"`
-	OwnerID           string             `json:"ownerId"`
-	AssignedTeacherID string             `json:"assignedTeacherId"`
-	Version           VersionInput       `json:"version"`
+	QuestionCode       string             `json:"questionCode"`
+	SectionID          string             `json:"sectionId,omitempty"`
+	CollectionIDs      []string           `json:"collectionIds,omitempty"`
+	OwnerType          question.OwnerType `json:"ownerType"`
+	OwnerID            string             `json:"ownerId"`
+	AssignedTeacherID  string             `json:"assignedTeacherId"`
+	AssignedReviewerID string             `json:"assignedReviewerId"`
+	Version            VersionInput       `json:"version"`
+}
+
+type AssignmentInput struct {
+	AssignedTeacherID  string `json:"assignedTeacherId"`
+	AssignedReviewerID string `json:"assignedReviewerId"`
 }
 
 type WorkflowInput struct {
@@ -190,6 +235,7 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 	ownerType := input.OwnerType
 	ownerID := strings.TrimSpace(input.OwnerID)
 	assignedTeacherID := strings.TrimSpace(input.AssignedTeacherID)
+	assignedReviewerID := strings.TrimSpace(input.AssignedReviewerID)
 	switch {
 	case actor.HasRole(identity.RoleAdmin):
 		if ownerType == "" {
@@ -207,12 +253,21 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 		if assignedTeacherID != "" && !validUUID(assignedTeacherID) {
 			return question.Question{}, ErrInvalidInput
 		}
+		if assignedReviewerID != "" && !validUUID(assignedReviewerID) {
+			return question.Question{}, ErrInvalidInput
+		}
+		if assignedTeacherID != "" && assignedReviewerID != "" && assignedTeacherID == assignedReviewerID {
+			return question.Question{}, ErrInvalidInput
+		}
 		if ownerType == question.OwnerTeacher {
 			if err := s.validateAssignedTeacherScope(ctx, ownerID, version.PathID, version.SubjectID); err != nil {
 				return question.Question{}, err
 			}
 		}
 		if err := s.validateAssignedTeacherScope(ctx, assignedTeacherID, version.PathID, version.SubjectID); err != nil {
+			return question.Question{}, err
+		}
+		if err := s.validateAssignedReviewerScope(ctx, assignedReviewerID, version.PathID, version.SubjectID); err != nil {
 			return question.Question{}, err
 		}
 	case isSchoolStaff && (ownerType == question.OwnerSchool || !actor.HasRole(identity.RoleTeacher)):
@@ -226,6 +281,7 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 			return question.Question{}, err
 		}
 		assignedTeacherID = ""
+		assignedReviewerID = ""
 	case actor.HasRole(identity.RoleTeacher):
 		if err := s.requireAuthorScope(ctx, actor, version.PathID, version.SubjectID); err != nil {
 			return question.Question{}, err
@@ -233,22 +289,60 @@ func (s *Service) Create(ctx context.Context, actor identity.User, input CreateI
 		ownerType = question.OwnerTeacher
 		ownerID = actor.ID
 		assignedTeacherID = actor.ID
+		assignedReviewerID = ""
 	default:
 		return question.Question{}, ErrForbidden
 	}
 
 	return s.repo.Create(ctx, actor.ID, question.CreateCommand{
-		QuestionCode:      code,
-		PathID:            version.PathID,
-		SubjectID:         version.SubjectID,
-		SectionID:         sectionID,
-		CollectionIDs:     collectionIDs,
-		OwnerType:         ownerType,
-		OwnerID:           ownerID,
-		AssignedTeacherID: assignedTeacherID,
-		Version:           version,
-		SkillLinks:        append([]question.SkillLink(nil), version.SkillLinks...),
+		QuestionCode:       code,
+		PathID:             version.PathID,
+		SubjectID:          version.SubjectID,
+		SectionID:          sectionID,
+		CollectionIDs:      collectionIDs,
+		OwnerType:          ownerType,
+		OwnerID:            ownerID,
+		AssignedTeacherID:  assignedTeacherID,
+		AssignedReviewerID: assignedReviewerID,
+		Version:            version,
+		SkillLinks:         append([]question.SkillLink(nil), version.SkillLinks...),
 	})
+}
+
+func (s *Service) SetAssignment(ctx context.Context, actor identity.User, questionID string, input AssignmentInput) (question.Question, error) {
+	if !actor.HasRole(identity.RoleAdmin) {
+		return question.Question{}, ErrForbidden
+	}
+	questionID = strings.TrimSpace(questionID)
+	assignedTeacherID := strings.TrimSpace(input.AssignedTeacherID)
+	assignedReviewerID := strings.TrimSpace(input.AssignedReviewerID)
+	if !validUUID(questionID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	if assignedTeacherID != "" && !validUUID(assignedTeacherID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	if assignedReviewerID != "" && !validUUID(assignedReviewerID) {
+		return question.Question{}, ErrInvalidInput
+	}
+	if assignedTeacherID != "" && assignedReviewerID != "" && assignedTeacherID == assignedReviewerID {
+		return question.Question{}, ErrInvalidInput
+	}
+	current, err := s.repo.Get(ctx, questionID)
+	if err != nil {
+		return question.Question{}, err
+	}
+	if err := s.validateAssignedTeacherScope(ctx, assignedTeacherID, current.PathID, current.SubjectID); err != nil {
+		return question.Question{}, err
+	}
+	if err := s.validateAssignedReviewerScope(ctx, assignedReviewerID, current.PathID, current.SubjectID); err != nil {
+		return question.Question{}, err
+	}
+	repo, ok := s.repo.(AssignmentRepository)
+	if !ok {
+		return question.Question{}, ErrForbidden
+	}
+	return repo.SetAssignment(ctx, actor.ID, questionID, assignedTeacherID, assignedReviewerID)
 }
 
 func (s *Service) requireRowAccess(ctx context.Context, actor identity.User, row question.Question) (bool, error) {
@@ -268,6 +362,16 @@ func (s *Service) requireRowAccess(ctx context.Context, actor identity.User, row
 		}
 		return false, nil
 	}
+	if actor.HasRole(identity.RoleTeacher) && row.AssignedReviewerID == actor.ID {
+		ok, err := s.canReview(ctx, actor.ID, row.PathID, row.SubjectID)
+		if err != nil {
+			return false, err
+		}
+		if !ok {
+			return false, ErrForbidden
+		}
+		return false, nil
+	}
 	return false, ErrForbidden
 }
 
@@ -283,6 +387,9 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 	isManager, err := s.requireRowAccess(ctx, actor, current)
 	if err != nil {
 		return question.Question{}, err
+	}
+	if !isManager && !canEdit(actor, current) {
+		return question.Question{}, ErrForbidden
 	}
 	if current.WorkflowStatus == question.WorkflowApproved || current.WorkflowStatus == question.WorkflowArchived {
 		return question.Question{}, ErrWorkflow
@@ -337,6 +444,28 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, question
 			return question.Question{}, ErrVersionConflict
 		}
 		return row, err
+	}
+	if !isManager {
+		isAuthor := canEdit(actor, current)
+		isReviewer := current.AssignedReviewerID == actor.ID
+		if isReviewer && !isAuthor {
+			if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
+				return question.Question{}, ErrWorkflow
+			}
+			if input.Status == question.WorkflowRejected && input.ReviewerNotes == "" {
+				return question.Question{}, ErrInvalidInput
+			}
+			if input.Status == question.WorkflowApproved {
+				if err := validatePublishable(current); err != nil {
+					return question.Question{}, err
+				}
+			}
+			row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+			if errors.Is(err, question.ErrVersionConflict) {
+				return question.Question{}, ErrVersionConflict
+			}
+			return row, err
+		}
 	}
 	allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
 	allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)

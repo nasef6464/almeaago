@@ -411,6 +411,20 @@ paths:
         "404": { description: Question not found }
         "409": { description: Invalid workflow or version conflict }
 
+  /api/v1/questions/{id}/assignment:
+    patch:
+      operationId: questionBankSetAssignment
+      description: >
+        Admin-only academic author (assignedTeacherId) and independent reviewer
+        (assignedReviewerId) assignment, validated against content_trainer_path_scopes,
+        content_trainer_subject_scopes, and content_trainer_permissions.
+      responses:
+        "200": { description: Question assignment updated }
+        "400": { description: Invalid assignment payload or duplicate author/reviewer }
+        "403": { description: Admin role or CSRF required }
+        "404": { description: Question not found }
+        "409": { description: Assigned author or reviewer lacks active subject/review scope }
+
 
   /api/v1/assessment-attempts/results:
     get:

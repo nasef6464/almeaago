@@ -164,6 +164,42 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 	return ok, nil
 }
 
+// CanReviewQuestions checks whether a teacher has active path/subject scope
+// AND explicit manageQuestions + canPublish permissions in content_trainer_permissions.
+func (r *Repository) CanReviewQuestions(ctx context.Context, userID, pathID, subjectID string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1
+			FROM users u
+			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+			JOIN content_trainer_permissions tp ON tp.user_id=u.id
+			WHERE u.id=$1::uuid AND u.status='active'
+			  AND COALESCE((tp.permissions->>'manageQuestions')::boolean, false)
+			  AND COALESCE((tp.permissions->>'canPublish')::boolean, false)
+			  AND (
+				EXISTS(
+					SELECT 1
+					FROM content_trainer_path_scopes ps
+					JOIN paths p ON p.id=ps.path_id
+					WHERE ps.user_id=u.id AND ps.path_id=$2::uuid AND p.status='active'
+				)
+				OR EXISTS(
+					SELECT 1
+					FROM content_trainer_subject_scopes ss
+					JOIN subjects s ON s.id=ss.subject_id
+					WHERE ss.user_id=u.id AND ss.subject_id=$3::uuid
+					  AND s.path_id=$2::uuid AND s.status='active'
+				)
+			  )
+		)
+	`, userID, pathID, subjectID).Scan(&ok)
+	if err != nil {
+		return false, mapError(err)
+	}
+	return ok, nil
+}
+
 func validateActiveIDsTx(ctx context.Context, tx pgx.Tx, table, column string, ids []string, predicate string) error {
 	if len(ids) == 0 {
 		return nil

@@ -175,7 +175,7 @@ func main() {
 	})
 	taxonomyService := taxonomyapp.NewService(taxonomyRepository)
 	questionRepository := questionrepo.New(db, auditWriter)
-	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope)
+	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository)
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 
 	// Public discovery is a read-only composition over Content, Question Bank and
@@ -258,6 +258,7 @@ func main() {
 		mediaService,
 		30*time.Minute,
 	)
+	questionImportService.SetScopeValidator(contentRepository)
 
 	whatsAppDelivery := whatsappprovider.NewWebhook(
 		cfg.WhatsAppOTPEndpoint,

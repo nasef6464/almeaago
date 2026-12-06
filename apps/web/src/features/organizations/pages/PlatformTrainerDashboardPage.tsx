@@ -116,6 +116,7 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
 
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
   const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [reviewNotesById, setReviewNotesById] = useState<Record<string, string>>({});
   const [previewQuestion, setPreviewQuestion] = useState<QuestionDetail | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
@@ -626,6 +627,22 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
       showError(err, 'تعذر حفظ السؤال.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleReviewerDecision = async (q: QuestionSummary, decision: 'approved' | 'rejected') => {
+    const notes = (reviewNotesById[q.id] || '').trim();
+    if (decision === 'rejected' && !notes) {
+      showError(null, 'أدخل سبب الإرجاع للتعديل قبل رفض السؤال.');
+      return;
+    }
+    try {
+      const csrf = await getCsrfToken();
+      await questionBankClient.workflow(q.id, q.currentVersion, decision, notes, csrf);
+      showToast(decision === 'approved' ? '✅ تم اعتماد السؤال أكاديميًا' : '↩️ تم إرجاع السؤال للمؤلف للتعديل');
+      loadQuestions();
+    } catch (err) {
+      showError(err, 'تعذر تحديث قرار المراجعة العلمية.');
     }
   };
 
@@ -1286,14 +1303,52 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                           صعوبة: {q.difficulty === 'hard' ? 'صعب' : q.difficulty === 'easy' ? 'سهل' : 'متوسط'}
                         </span>
                         <span className="rounded-md bg-slate-100 px-2 py-0.5">الإصدار {q.currentVersion}</span>
+                        {q.assignedTeacherId === user?.id ? (
+                          <span className="rounded-md bg-sky-50 px-2 py-0.5 text-sky-800">مؤلف مكلف</span>
+                        ) : null}
+                        {q.assignedReviewerId === user?.id ? (
+                          <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-800">مراجع علمي مكلف</span>
+                        ) : null}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
                       {q.workflowStatus === 'approved' ? (
                         <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 border border-emerald-100">
                           معتمد
                         </span>
+                      ) : q.assignedReviewerId === user?.id &&
+                        q.assignedTeacherId !== user?.id &&
+                        trainerScope?.permissions.canPublish ? (
+                        q.workflowStatus === 'pending_review' ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              aria-label={`ملاحظة مراجعة ${q.questionCode}`}
+                              placeholder="سبب الإرجاع أو ملاحظة المراجع..."
+                              value={reviewNotesById[q.id] || ''}
+                              onChange={(e) => setReviewNotesById((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                              className="w-44 rounded-lg border bg-white px-2 py-1 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleReviewerDecision(q, 'rejected')}
+                              className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-black text-amber-800 border border-amber-200 hover:bg-amber-100"
+                            >
+                              إرجاع للتعديل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleReviewerDecision(q, 'approved')}
+                              className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-black text-white hover:bg-emerald-700"
+                            >
+                              اعتماد أكاديمي
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-black text-slate-700">
+                            بانتظار إرسال المؤلف ({q.workflowStatus})
+                          </span>
+                        )
                       ) : (
                         <button
                           type="button"

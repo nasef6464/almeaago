@@ -30,10 +30,20 @@ type ImportMediaResolver interface {
 	Get(ctx context.Context, actor identity.User, assetID string) (media.Asset, error)
 }
 
+type ImportScopeValidator interface {
+	CanAuthor(ctx context.Context, userID, pathID, subjectID string) (bool, error)
+	CanReviewQuestions(ctx context.Context, userID, pathID, subjectID string) (bool, error)
+}
+
 type ImportService struct {
 	repo          ImportRepository
 	media         ImportMediaResolver
+	scope         ImportScopeValidator
 	validationTTL time.Duration
+}
+
+func (s *ImportService) SetScopeValidator(scope ImportScopeValidator) {
+	s.scope = scope
 }
 
 func NewImportService(
@@ -51,6 +61,8 @@ func NewImportService(
 type ImportBatchInput struct {
 	AllowRepeatedImages bool              `json:"allowRepeatedImages,omitempty"`
 	CollectionIDs       []string          `json:"collectionIds,omitempty"`
+	AssignedTeacherID   string            `json:"assignedTeacherId,omitempty"`
+	AssignedReviewerID  string            `json:"assignedReviewerId,omitempty"`
 	BatchID             string            `json:"batchId"`
 	DryRun              bool              `json:"dryRun"`
 	Items               []ImportItemInput `json:"items"`
@@ -146,6 +158,14 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 	if err != nil {
 		return question.ImportResult{}, err
 	}
+	assignedTeacherID := strings.TrimSpace(input.AssignedTeacherID)
+	assignedReviewerID := strings.TrimSpace(input.AssignedReviewerID)
+	if (assignedTeacherID != "" && !validUUID(assignedTeacherID)) || (assignedReviewerID != "" && !validUUID(assignedReviewerID)) {
+		return question.ImportResult{}, ErrInvalidInput
+	}
+	if assignedTeacherID != "" && assignedReviewerID != "" && assignedTeacherID == assignedReviewerID {
+		return question.ImportResult{}, ErrInvalidInput
+	}
 	result := question.ImportResult{
 		BatchID:       batchID,
 		Requested:     len(input.Items),
@@ -169,7 +189,27 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 			continue
 		}
 		command.Create.CollectionIDs = collectionIDs
+		command.Create.AssignedTeacherID = assignedTeacherID
+		command.Create.AssignedReviewerID = assignedReviewerID
 		command.AllowRepeatedImage = input.AllowRepeatedImages
+		if s.scope != nil && assignedTeacherID != "" {
+			ok, scopeErr := s.scope.CanAuthor(ctx, assignedTeacherID, command.Create.PathID, command.Create.SubjectID)
+			if scopeErr != nil {
+				return question.ImportResult{}, scopeErr
+			}
+			if !ok {
+				return question.ImportResult{}, question.ErrConflict
+			}
+		}
+		if s.scope != nil && assignedReviewerID != "" {
+			ok, scopeErr := s.scope.CanReviewQuestions(ctx, assignedReviewerID, command.Create.PathID, command.Create.SubjectID)
+			if scopeErr != nil {
+				return question.ImportResult{}, scopeErr
+			}
+			if !ok {
+				return question.ImportResult{}, question.ErrConflict
+			}
+		}
 		code := command.Create.QuestionCode
 		sourceID := command.Provenance.SourceItemID
 		imageHash := command.Provenance.ImageHash
