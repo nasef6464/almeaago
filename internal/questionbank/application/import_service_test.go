@@ -313,7 +313,17 @@ func TestImportValidatesSourcePageProvenanceAndCropBounds(t *testing.T) {
 			buildItem(map[string]any{"sourcePageArchiveSha256": strings.Repeat("c", 64)}),
 		},
 	})
-	if len(shaRes.Issues) != 1 || shaRes.Issues[0].Code != "SOURCE_PAGE_HASH_MISMATCH" {
-		t.Fatalf("expected SOURCE_PAGE_HASH_MISMATCH, got %#v", shaRes)
+	if len(shaRes.Issues) != 1 || shaRes.Issues[0].Code != "SOURCE_ARCHIVE_HASH_CONFLICT" {
+		t.Fatalf("expected SOURCE_ARCHIVE_HASH_CONFLICT, got %#v", shaRes)
+	}
+
+	// Mismatched cropWidth/cropHeight vs cropRect fails closed
+	dimRes, _ := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-PROV-DIM", DryRun: true, Items: []ImportItemInput{
+			buildItem(map[string]any{"cropWidth": 999, "cropHeight": 80}),
+		},
+	})
+	if len(dimRes.Issues) != 1 || dimRes.Issues[0].Code != "CROP_DIMENSIONS_MISMATCH" {
+		t.Fatalf("expected CROP_DIMENSIONS_MISMATCH, got %#v", dimRes)
 	}
 }

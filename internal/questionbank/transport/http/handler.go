@@ -63,6 +63,7 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 		r.Post("/import-batches", h.importBatch)
 		r.Get("/import-batches/{batchId}", h.getImportBatch)
 		r.Post("/import-batches/{batchId}/rollback", h.rollbackImportBatch)
+		r.Get("/import-similarity-candidates", h.listImportSimilarityCandidates)
 	}
 	return r
 }

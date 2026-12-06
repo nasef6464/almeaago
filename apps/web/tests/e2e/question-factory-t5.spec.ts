@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin = { id: 'admin-t5-1', name: 'مدير المصنع', email: 'admin-t5@almeaa.test', role: 'admin', roles: ['admin'], emailVerified: true };
+const adminTwo = { id: 'admin-t5-2', name: 'مدير ثانٍ', email: 'admin-t5-2@almeaa.test', role: 'admin', roles: ['admin'], emailVerified: true };
 
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-async function auth(page: Page, user: typeof admin) {
-  await page.route('**/api/v1/auth/me', (r) => json(r, { user }));
+async function auth(page: Page, userRef: { current: typeof admin }) {
+  await page.route('**/api/v1/auth/me', (r) => json(r, { user: userRef.current }));
   await page.route('**/api/v1/auth/csrf', (r) => json(r, { csrfToken: 'csrf-t5' }));
   await page.route('**/api/v1/notifications/**', (r) => json(r, { items: [], unreadCount: 0 }));
 }
@@ -35,13 +36,18 @@ async function mockBase(page: Page) {
 }
 
 function buildTwoPageMathPdf(): Buffer {
+  const page1Stream =
+    'BT\n/F1 12 Tf\n24 205 Td (Q1: Solve 2x + 3 = 11) Tj\n0 -16 Td (A 2  B 4  C 6  D 8) Tj\n0 -60 Td (Q2: Area of triangle base 6 height 4) Tj\n0 -16 Td (A 10  B 12  C 14  D 24) Tj\nET\n';
+  const page2Stream =
+    'BT\n/F1 12 Tf\n24 205 Td (Q3: Find x^2 when x = 5) Tj\n0 -16 Td (A 10  B 20  C 25  D 30) Tj\n0 -60 Td (Q4: Perimeter of square side 7) Tj\n0 -16 Td (A 14  B 21  C 28  D 49) Tj\nET\n';
   const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 240] /Contents 5 0 R >>\nendobj\n',
-    '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 240] /Contents 6 0 R >>\nendobj\n',
-    '5 0 obj\n<< /Length 84 >>\nstream\n0.1 0.1 0.1 rg\n20 140 260 60 re\nf\n0.1 0.3 0.7 rg\n20 30 260 60 re\nf\nendstream\nendobj\n',
-    '6 0 obj\n<< /Length 84 >>\nstream\n0.1 0.5 0.2 rg\n20 140 260 60 re\nf\n0.6 0.2 0.2 rg\n20 30 260 60 re\nf\nendstream\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 240] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 240] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+    `5 0 obj\n<< /Length ${Buffer.byteLength(page1Stream, 'ascii')} >>\nstream\n${page1Stream}endstream\nendobj\n`,
+    `6 0 obj\n<< /Length ${Buffer.byteLength(page2Stream, 'ascii')} >>\nstream\n${page2Stream}endstream\nendobj\n`,
+    '7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
   ];
   let pdf = '%PDF-1.4\n';
   const offsets: number[] = [0];
@@ -58,10 +64,22 @@ function buildTwoPageMathPdf(): Buffer {
   return Buffer.from(pdf, 'ascii');
 }
 
-test('T5(b)+T5(c): smart region detection, 15MiB guard, verified same-file PDF resume without re-upload, scope isolation, and similarity review', async ({ page }) => {
-  test.setTimeout(60000);
-  await auth(page, admin);
+test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank similarity, bulk & AI Context review', async ({ page }) => {
+  test.setTimeout(90000);
+  const currentUser = { current: admin };
+  await auth(page, currentUser);
   await mockBase(page);
+
+  let bankSimCalls = 0;
+  let capturedFirstDHash = '';
+  await page.route('**/api/v1/questions/import-similarity-candidates**', (r) => {
+    bankSimCalls++;
+    return json(r, {
+      items: capturedFirstDHash
+        ? [{ questionId: 'q-existing-1', questionCode: 'QDR-QNT-OLD-P001-Q01', dhash: capturedFirstDHash }]
+        : [],
+    });
+  });
 
   const pdfA = buildTwoPageMathPdf();
   const pdfASha = createHash('sha256').update(pdfA).digest('hex');
@@ -147,10 +165,23 @@ test('T5(b)+T5(c): smart region detection, 15MiB guard, verified same-file PDF r
   await expect.poll(() => cropCounter).toBe(1);
   expect(sourcePresignCalls).toBe(1);
 
-  // 3. Scope isolation: switching to subject-2 resets manifest & does not leak subject-1 draft
+  // 3. Scope + Actor isolation: verify stored namespace in localStorage is NOT overwritten when switching scopes or actors
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-2');
   await expect(page.getByLabel('عناصر الدفعة بصيغة JSON')).toHaveValue('[]');
+  const storedSubj1 = await page.evaluate(() => window.localStorage.getItem('qbank_import_draft_v1:admin-t5-1:path-1:subject-1:all'));
+  expect(storedSubj1).toBeTruthy();
+  expect(JSON.parse(storedSubj1!).text).toContain('MATHPDF');
+  await page.getByLabel('عناصر الدفعة بصيغة JSON').fill('[{"questionCode":"VRB-TMP"}]');
+  const storedSubj2 = await page.evaluate(() => window.localStorage.getItem('qbank_import_draft_v1:admin-t5-1:path-1:subject-2:all'));
+  expect(storedSubj2).toContain('VRB-TMP');
+
+  // Actor 2 does not see Actor 1's subject-1 draft
+  currentUser.current = adminTwo;
+  await page.reload();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await expect(page.getByTestId('question-import-resume-banner')).toBeHidden();
+  currentUser.current = admin;
 
   // 4. Reload, resume saved draft, test hash mismatch rejection, then re-select matching PDF & crop 2nd region without re-uploading PDF
   await page.reload();
@@ -185,8 +216,38 @@ test('T5(b)+T5(c): smart region detection, 15MiB guard, verified same-file PDF r
   await expect.poll(() => cropCounter).toBe(2);
   expect(sourcePresignCalls).toBe(1);
 
-  // Review checklist works in item review panel
+  // T5(d): Check scoped existing-bank similarity, stable review key invalidation, bulk edit (without touching answer), and AI Context editor
+  const parsedBeforeSim = JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  capturedFirstDHash = parsedBeforeSim[0].version.sourceMeta.dhash;
+  await page.getByTestId('check-bank-similarity-btn').click();
+  await expect.poll(() => bankSimCalls).toBe(1);
+  await expect(page.getByTestId('bank-similarity-badge-0')).toContainText('QDR-QNT-OLD-P001-Q01');
+
   const reviewPanel = page.getByTestId('question-import-item-review');
-  await reviewPanel.getByRole('checkbox', { name: 'تمت المراجعة' }).first().check();
-  await expect(reviewPanel).toContainText('تمت مراجعة 1 من 2');
+  await reviewPanel.getByRole('checkbox', { name: 'جاهز للمسودة' }).first().check();
+  await expect(reviewPanel).toContainText('جاهز للمسودة 1 من 2 (لا يُعد اعتمادًا أكاديميًا)');
+
+  // Bulk difficulty edit invalidates the review mark for edited items without altering correctOptionIndex
+  const bulkBar = page.getByTestId('question-import-bulk-bar');
+  await bulkBar.getByLabel('تطبيق الصعوبة جماعيًا').selectOption('hard');
+  await bulkBar.getByRole('button', { name: 'تطبيق الصعوبة' }).click();
+  await expect(reviewPanel).toContainText('جاهز للمسودة 0 من 2');
+
+  // Inline AI Context & secondary skill editor preserves original imageAssetId & cropRect
+  await page.getByTestId('toggle-ai-context-0').click();
+  const aiEditor = page.getByTestId('ai-context-editor-0');
+  await expect(aiEditor).toBeVisible();
+  await aiEditor.getByLabel('نص السؤال المقروء (AI Context)').fill('أوجد قيمة س إذا كان 2س + 3 = 11');
+  await aiEditor.getByLabel('مهارة ثانوية للسؤال 1').selectOption('skill-geo');
+  await aiEditor.getByLabel('الشرح المعتمد').fill('بطرح 3 ثم القسمة على 2 نحصل على س = 4');
+
+  const updatedManifest = JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(updatedManifest[0].version.imageAssetId).toBe('asset-crop-1');
+  expect(updatedManifest[0].version.difficulty).toBe('hard');
+  expect(updatedManifest[0].version.correctOptionIndex).toBe(1);
+  expect(updatedManifest[0].version.aiContext.questionText).toBe('أوجد قيمة س إذا كان 2س + 3 = 11');
+  expect(updatedManifest[0].version.skillLinks).toEqual([
+    { skillId: 'skill-main', relationType: 'main' },
+    { skillId: 'skill-geo', relationType: 'secondary' },
+  ]);
 });
