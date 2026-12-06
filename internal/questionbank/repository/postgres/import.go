@@ -158,12 +158,12 @@ func (r *Repository) WriteImportBatch(
 		err := tx.QueryRow(ctx, `
 			INSERT INTO questions (
 				question_code, current_version, workflow_status, owner_type, owner_id,
-				created_by, path_id, subject_id, assigned_teacher_id,
+				created_by, path_id, subject_id, assigned_teacher_id, assigned_reviewer_id,
 				source_item_id, import_batch_id, image_hash, source_document_code,
 				source_pdf_page_index, source_printed_page_number, source_printed_question_number
 			)
 			VALUES (
-				$1,1,'draft','platform',NULL,$2::uuid,$3::uuid,$4::uuid,NULL,
+				$1,1,'draft','platform',NULL,$2::uuid,$3::uuid,$4::uuid,NULLIF($12,'')::uuid,NULLIF($13,'')::uuid,
 				$5,$6,$7,$8,$9,$10,$11
 			)
 			RETURNING id::text
@@ -179,6 +179,8 @@ func (r *Repository) WriteImportBatch(
 			command.Provenance.PDFPageIndex,
 			command.Provenance.PrintedPageNumber,
 			command.Provenance.PrintedQuestionNumber,
+			command.Create.AssignedTeacherID,
+			command.Create.AssignedReviewerID,
 		).Scan(&questionID)
 		if err != nil {
 			return question.ImportBatch{}, mapError(err)
@@ -210,9 +212,11 @@ func (r *Repository) WriteImportBatch(
 			return question.ImportBatch{}, err
 		}
 		imported = append(imported, question.ImportedQuestion{
-			ID:             questionID,
-			QuestionCode:   command.Create.QuestionCode,
-			WorkflowStatus: question.WorkflowDraft,
+			ID:                 questionID,
+			QuestionCode:       command.Create.QuestionCode,
+			WorkflowStatus:     question.WorkflowDraft,
+			AssignedTeacherID:  command.Create.AssignedTeacherID,
+			AssignedReviewerID: command.Create.AssignedReviewerID,
 		})
 	}
 
@@ -312,7 +316,7 @@ func (r *Repository) GetImportBatch(ctx context.Context, batchID string) (questi
 	}
 
 	rows, err := r.db.Query(ctx, `
-		SELECT id::text, question_code, workflow_status
+		SELECT id::text, question_code, workflow_status, COALESCE(assigned_teacher_id::text,''), COALESCE(assigned_reviewer_id::text,'')
 		FROM questions
 		WHERE import_batch_id=$1
 		ORDER BY created_at, id
@@ -325,7 +329,7 @@ func (r *Repository) GetImportBatch(ctx context.Context, batchID string) (questi
 	batch.Questions = []question.ImportedQuestion{}
 	for rows.Next() {
 		var item question.ImportedQuestion
-		if err := rows.Scan(&item.ID, &item.QuestionCode, &item.WorkflowStatus); err != nil {
+		if err := rows.Scan(&item.ID, &item.QuestionCode, &item.WorkflowStatus, &item.AssignedTeacherID, &item.AssignedReviewerID); err != nil {
 			return question.ImportBatch{}, err
 		}
 		batch.Questions = append(batch.Questions, item)

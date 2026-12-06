@@ -20,6 +20,8 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		AllowRepeatedImages bool                          `json:"allowRepeatedImages,omitempty"`
 		CollectionIDs       []string                      `json:"collectionIds,omitempty"`
+		AssignedTeacherID   string                        `json:"assignedTeacherId,omitempty"`
+		AssignedReviewerID  string                        `json:"assignedReviewerId,omitempty"`
 		BatchID             string                        `json:"batchId"`
 		DryRun              *bool                         `json:"dryRun"`
 		Items               []questionapp.ImportItemInput `json:"items"`
@@ -34,6 +36,8 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 	result, err := h.importService.Import(r.Context(), auth.User, questionapp.ImportBatchInput{
 		AllowRepeatedImages: payload.AllowRepeatedImages,
 		CollectionIDs:       payload.CollectionIDs,
+		AssignedTeacherID:   payload.AssignedTeacherID,
+		AssignedReviewerID:  payload.AssignedReviewerID,
 		BatchID:             payload.BatchID,
 		DryRun:              dryRun,
 		Items:               payload.Items,

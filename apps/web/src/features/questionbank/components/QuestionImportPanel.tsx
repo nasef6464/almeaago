@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { authClient } from '../../auth/api/auth-client';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { questionBankClient, type ImportBatchDetails, type ImportResult, type QuestionCoverage, type QuestionWorkflowStatus } from '../api/questionbank-client';
 import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
@@ -85,12 +86,14 @@ export interface QuestionImportPanelProps {
 export function QuestionImportPanel(props: QuestionImportPanelProps) {
   const { user } = useAuth();
   const actorKey = user?.id || user?.email || 'anon';
+  const isAdmin = Boolean(user?.roles?.includes('admin'));
   const draftStorageKey = `qbank_import_draft_v1:${actorKey}:${props.defaultPathId || ''}:${props.defaultSubjectId || ''}:${props.collectionId || 'all'}`;
-  return <QuestionImportPanelInner key={draftStorageKey} draftStorageKey={draftStorageKey} {...props} />;
+  return <QuestionImportPanelInner key={draftStorageKey} draftStorageKey={draftStorageKey} isAdmin={isAdmin} {...props} />;
 }
 
 function QuestionImportPanelInner({
   draftStorageKey,
+  isAdmin,
   getCsrfToken,
   onImported,
   collectionId,
@@ -98,7 +101,7 @@ function QuestionImportPanelInner({
   defaultSubjectId = '',
   defaultSkillId = '',
   skills = [],
-}: QuestionImportPanelProps & { draftStorageKey: string }) {
+}: QuestionImportPanelProps & { draftStorageKey: string; isAdmin: boolean }) {
   const [allowRepeatedImages,setAllowRepeatedImages]=useState(false);
   const [batchId, setBatchId] = useState('');
   const [text, setText] = useState('[]');
@@ -127,6 +130,11 @@ function QuestionImportPanelInner({
   const [workflowNotes, setWorkflowNotes] = useState<Record<string, string>>({});
   const [workflowStateById, setWorkflowStateById] = useState<Record<string, { currentVersion: number; workflowStatus: QuestionWorkflowStatus }>>({});
   const [workflowBusyId, setWorkflowBusyId] = useState<string>('');
+  const [eligibleStaff, setEligibleStaff] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assignedTeacherId, setAssignedTeacherId] = useState('');
+  const [assignedReviewerId, setAssignedReviewerId] = useState('');
+  const [rowAssignments, setRowAssignments] = useState<Record<string, { teacherId: string; reviewerId: string }>>({});
+  const [assignBusyId, setAssignBusyId] = useState('');
   const [activePdfMeta, setActivePdfMeta] = useState<{ sha256: string; name: string; pageCount: number } | null>(null);
   const [pendingResumePdf, setPendingResumePdf] = useState<{ sha256: string; name: string; pageCount?: number } | null>(null);
   const uploadLockRef = useRef(false);
@@ -673,6 +681,52 @@ function QuestionImportPanelInner({
     await uploadFilesToBatch(Array.from(files), startQuestionNum).catch(() => undefined);
   }
 
+  useEffect(() => {
+    if (!isAdmin) return;
+    const ctrl = new AbortController();
+    authClient
+      .adminListUsers({ role: 'teacher', limit: 100, isActive: true }, ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted && mountedRef.current) {
+          setEligibleStaff((res.users || []).map((u) => ({ id: u.id, name: u.name, email: u.email })));
+        }
+      })
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [isAdmin]);
+
+  async function saveRowAssignment(questionId: string) {
+    if (assignBusyId) return;
+    setError('');
+    setAssignBusyId(questionId);
+    try {
+      const csrf = await getCsrfToken().catch(() => {
+        throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
+      });
+      const current = rowAssignments[questionId] || { teacherId: assignedTeacherId, reviewerId: assignedReviewerId };
+      const updated = await questionBankClient.assignQuestion(
+        questionId,
+        { assignedTeacherId: current.teacherId || '', assignedReviewerId: current.reviewerId || '' },
+        csrf,
+      );
+      if (!mountedRef.current) return;
+      setRowAssignments((prev) => ({
+        ...prev,
+        [questionId]: {
+          teacherId: updated.question.assignedTeacherId || '',
+          reviewerId: updated.question.assignedReviewerId || '',
+        },
+      }));
+      onImported();
+    } catch (failure) {
+      if (mountedRef.current) {
+        setError(failure instanceof Error ? failure.message : 'تعذر حفظ الإسناد الأكاديمي.');
+      }
+    } finally {
+      if (mountedRef.current) setAssignBusyId('');
+    }
+  }
+
   async function submit(dryRun: boolean) {
     if (pending || (!dryRun && !canImport)) return;
     clearReport();
@@ -694,7 +748,12 @@ function QuestionImportPanelInner({
       const csrf = await getCsrfToken().catch(() => {
         throw new Error('تعذر تأكيد جلسة الدخول. حدّث الصفحة ثم أعد المحاولة.');
       });
-      const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf, {allowRepeatedImages:allowRepeatedImages||undefined,collectionIds:collectionId?[collectionId]:undefined});
+      const report = await questionBankClient.importBatch(batchId.trim(), dryRun, items, csrf, {
+        allowRepeatedImages: allowRepeatedImages || undefined,
+        collectionIds: collectionId ? [collectionId] : undefined,
+        assignedTeacherId: assignedTeacherId || undefined,
+        assignedReviewerId: assignedReviewerId || undefined,
+      });
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') {
         discardSavedDraft();
@@ -722,6 +781,34 @@ function QuestionImportPanelInner({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-black text-indigo-950">مصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)</div>
           <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && eligibleStaff.length > 0 ? (
+              <div data-testid="batch-academic-assignment" className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="المؤلف المكلف للدفعة"
+                  value={assignedTeacherId}
+                  onChange={(e) => setAssignedTeacherId(e.target.value)}
+                  disabled={pending !== null}
+                  className="rounded-lg border bg-white px-2 py-1 text-xs"
+                >
+                  <option value="">المؤلف المكلف (اختياري)</option>
+                  {eligibleStaff.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.email})</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="المراجع العلمي المكلف للدفعة"
+                  value={assignedReviewerId}
+                  onChange={(e) => setAssignedReviewerId(e.target.value)}
+                  disabled={pending !== null}
+                  className="rounded-lg border bg-white px-2 py-1 text-xs"
+                >
+                  <option value="">المراجع العلمي المكلف (اختياري)</option>
+                  {eligibleStaff.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.email})</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             <input aria-label="رمز المستند" dir="ltr" value={docCode} onChange={e => setDocCode(e.target.value)} disabled={pending !== null} placeholder="DOC01" className="w-20 rounded-lg border bg-white px-2 py-1 text-xs font-mono" />
             <input aria-label="صفحة PDF" type="number" min={1} value={pdfPage} onChange={e => setPdfPage(Number(e.target.value) || 1)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
             <input aria-label="الصفحة المطبوعة" type="number" min={1} value={printedPage} onChange={e => setPrintedPage(Number(e.target.value) || 1)} disabled={pending !== null} className="w-16 rounded-lg border bg-white px-2 py-1 text-xs" />
@@ -1212,6 +1299,56 @@ function QuestionImportPanelInner({
                       <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold">{st}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {isAdmin && eligibleStaff.length > 0 ? (
+                        <>
+                          <select
+                            aria-label={`مؤلف ${q.QuestionCode}`}
+                            value={rowAssignments[q.ID]?.teacherId ?? q.AssignedTeacherID ?? ''}
+                            onChange={(e) =>
+                              setRowAssignments((prev) => ({
+                                ...prev,
+                                [q.ID]: {
+                                  teacherId: e.target.value,
+                                  reviewerId: prev[q.ID]?.reviewerId ?? q.AssignedReviewerID ?? '',
+                                },
+                              }))
+                            }
+                            className="rounded border bg-white px-1.5 py-1 text-xs"
+                          >
+                            <option value="">بلا مؤلف</option>
+                            {eligibleStaff.map((s) => (
+                              <option key={s.id} value={s.id}>{s.name}</option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label={`مراجع ${q.QuestionCode}`}
+                            value={rowAssignments[q.ID]?.reviewerId ?? q.AssignedReviewerID ?? ''}
+                            onChange={(e) =>
+                              setRowAssignments((prev) => ({
+                                ...prev,
+                                [q.ID]: {
+                                  teacherId: prev[q.ID]?.teacherId ?? q.AssignedTeacherID ?? '',
+                                  reviewerId: e.target.value,
+                                },
+                              }))
+                            }
+                            className="rounded border bg-white px-1.5 py-1 text-xs"
+                          >
+                            <option value="">بلا مراجع</option>
+                            {eligibleStaff.map((s) => (
+                              <option key={s.id} value={s.id}>{s.name}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={assignBusyId === q.ID}
+                            onClick={() => void saveRowAssignment(q.ID)}
+                            className="rounded border border-indigo-300 bg-indigo-50 px-2 py-1 font-bold text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
+                          >
+                            حفظ الإسناد
+                          </button>
+                        </>
+                      ) : null}
                       <input
                         aria-label={`ملاحظة مراجعة ${q.QuestionCode}`}
                         placeholder="سبب الإرجاع أو ملاحظة المراجع..."

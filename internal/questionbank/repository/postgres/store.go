@@ -42,16 +42,21 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 			return question.Question{}, err
 		}
 	}
+	if command.AssignedReviewerID != "" {
+		if err := validateTeacherTx(ctx, tx, command.AssignedReviewerID); err != nil {
+			return question.Question{}, err
+		}
+	}
 
 	var questionID string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO questions (
 			question_code, current_version, workflow_status, owner_type, owner_id,
-			created_by, path_id, subject_id, assigned_teacher_id
+			created_by, path_id, subject_id, assigned_teacher_id, assigned_reviewer_id
 		)
-		VALUES ($1, 1, 'draft', $2, NULLIF($3, '')::uuid, $4::uuid, $5::uuid, $6::uuid, NULLIF($7, '')::uuid)
+		VALUES ($1, 1, 'draft', $2, NULLIF($3, '')::uuid, $4::uuid, $5::uuid, $6::uuid, NULLIF($7, '')::uuid, NULLIF($8, '')::uuid)
 		RETURNING id::text
-	`, command.QuestionCode, string(command.OwnerType), command.OwnerID, actorUserID, command.PathID, command.SubjectID, command.AssignedTeacherID).Scan(&questionID)
+	`, command.QuestionCode, string(command.OwnerType), command.OwnerID, actorUserID, command.PathID, command.SubjectID, command.AssignedTeacherID, command.AssignedReviewerID).Scan(&questionID)
 	if err != nil {
 		return question.Question{}, mapError(err)
 	}
@@ -201,9 +206,51 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	return r.Get(ctx, questionID)
 }
 
+func (r *Repository) SetAssignment(ctx context.Context, actorUserID, questionID, assignedTeacherID, assignedReviewerID string) (question.Question, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return question.Question{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var exists string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&exists); err != nil {
+		return question.Question{}, mapError(err)
+	}
+	if assignedTeacherID != "" {
+		if err := validateTeacherTx(ctx, tx, assignedTeacherID); err != nil {
+			return question.Question{}, err
+		}
+	}
+	if assignedReviewerID != "" {
+		if err := validateTeacherTx(ctx, tx, assignedReviewerID); err != nil {
+			return question.Question{}, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE questions
+		SET assigned_teacher_id=NULLIF($2,'')::uuid,
+			assigned_reviewer_id=NULLIF($3,'')::uuid,
+			updated_at=now()
+		WHERE id=$1::uuid
+	`, questionID, assignedTeacherID, assignedReviewerID); err != nil {
+		return question.Question{}, mapError(err)
+	}
+	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
+		ActorUserID: actorUserID, Action: "questionbank.question.assignment", ResourceType: "question", ResourceID: questionID,
+		Metadata: map[string]any{"assignedTeacherId": assignedTeacherID, "assignedReviewerId": assignedReviewerID},
+	}); err != nil {
+		return question.Question{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return question.Question{}, err
+	}
+	return r.Get(ctx, questionID)
+}
+
 func (r *Repository) Get(ctx context.Context, questionID string) (question.Question, error) {
 	var row question.Question
-	var ownerID, createdBy, assignedTeacherID, approvedBy string
+	var ownerID, createdBy, assignedTeacherID, assignedReviewerID, approvedBy string
 	var revenue float64
 	var sourceMeta, aiContext, voiceExplanation []byte
 	var approvedAt *time.Time
@@ -214,7 +261,7 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 		SELECT
 			q.id::text, q.question_code, q.current_version, q.workflow_status, q.owner_type,
 			COALESCE(q.owner_id::text,''), q.path_id::text, q.subject_id::text,
-			COALESCE(q.created_by::text,''), COALESCE(q.assigned_teacher_id::text,''),
+			COALESCE(q.created_by::text,''), COALESCE(q.assigned_teacher_id::text,''), COALESCE(q.assigned_reviewer_id::text,''),
 			COALESCE(q.approved_by::text,''), q.approved_at, q.reviewer_notes,
 			COALESCE(q.revenue_share_percentage::float8,-1), q.created_at, q.updated_at,
 			qv.version, qv.question_type, qv.text_content, COALESCE(qv.image_asset_id::text,''),
@@ -229,7 +276,7 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 		WHERE q.id=$1::uuid
 	`, questionID).Scan(
 		&row.ID, &row.QuestionCode, &row.CurrentVersion, &row.WorkflowStatus, &row.OwnerType,
-		&ownerID, &row.PathID, &row.SubjectID, &createdBy, &assignedTeacherID,
+		&ownerID, &row.PathID, &row.SubjectID, &createdBy, &assignedTeacherID, &assignedReviewerID,
 		&approvedBy, &approvedAt, &row.ReviewerNotes, &revenue, &row.CreatedAt, &row.UpdatedAt,
 		&row.Version.Version, &row.Version.QuestionType, &row.Version.TextContent, &row.Version.ImageAssetID,
 		&row.Version.ImageURL, &row.Version.ImageAlt, &row.Version.OptionsEmbeddedInImage, &correctOptionIndex,
@@ -244,6 +291,7 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 	row.OwnerID = ownerID
 	row.CreatedBy = createdBy
 	row.AssignedTeacherID = assignedTeacherID
+	row.AssignedReviewerID = assignedReviewerID
 	row.ApprovedBy = approvedBy
 	row.ApprovedAt = approvedAt
 	if revenue >= 0 {

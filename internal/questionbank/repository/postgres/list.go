@@ -25,6 +25,7 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			q.path_id::text,
 			q.subject_id::text,
 			COALESCE(q.assigned_teacher_id::text,''),
+			COALESCE(q.assigned_reviewer_id::text,''),
 			qv.question_type,
 			COALESCE(qv.difficulty,''),
 			COALESCE(qv.exam_type,''),
@@ -80,6 +81,7 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			&row.PathID,
 			&row.SubjectID,
 			&row.AssignedTeacherID,
+			&row.AssignedReviewerID,
 			&row.QuestionType,
 			&row.Difficulty,
 			&row.ExamType,
@@ -245,7 +247,8 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		args = append(args, query.TeacherScopeUserID)
 		index := len(args)
 		clauses = append(clauses, fmt.Sprintf(
-			"(q.assigned_teacher_id=$%d::uuid OR (q.owner_type='teacher' AND q.owner_id=$%d::uuid))",
+			"(q.assigned_teacher_id=$%d::uuid OR q.assigned_reviewer_id=$%d::uuid OR (q.owner_type='teacher' AND q.owner_id=$%d::uuid))",
+			index,
 			index,
 			index,
 		))
