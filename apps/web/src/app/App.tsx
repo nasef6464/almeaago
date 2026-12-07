@@ -214,6 +214,18 @@ const PUBLIC_INDEXABLE_PATHS = new Set([
   '/faq',
 ]);
 
+const NON_INDEXABLE_PREFIXES = [
+  '/login', '/signup', '/forgot-password', '/reset-password', '/verify-email',
+  '/dashboard', '/admin-dashboard', '/admin', '/section',
+  '/school-teacher-dashboard', '/school-director', '/school-director-dashboard',
+  '/instructor-dashboard', '/trainer-dashboard', '/coach-dashboard', '/supervisor-dashboard',
+  '/parent-dashboard', '/classroom', '/quiz', '/results', '/assessment-results',
+  '/assessment-attempts', '/assessment-assignments', '/assessments', '/my-quizzes',
+  '/my-requests', '/reports', '/profile', '/favorites', '/review', '/plan',
+  '/notifications', '/achievements', '/cart', '/checkout', '/live-assessment',
+  '/barcode-test', '/b', '/certificate', '/verify',
+];
+
 const CANONICAL_ORIGIN = 'https://almeaago.vercel.app';
 
 export function App() {
@@ -225,9 +237,13 @@ export function App() {
   useEffect(() => {
     const normalizedPath = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '');
     const isPublicIndexable = PUBLIC_INDEXABLE_PATHS.has(normalizedPath);
+    const isNonIndexable = NON_INDEXABLE_PREFIXES.some(
+      (prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`),
+    );
     const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (robots) {
-      robots.content = isPublicIndexable ? 'index, follow' : 'noindex, nofollow';
+      if (isPublicIndexable) robots.content = 'index, follow';
+      else if (isNonIndexable) robots.content = 'noindex, nofollow';
     }
     let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (isPublicIndexable) {

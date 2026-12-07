@@ -184,7 +184,7 @@ try {
     robots: document.head.querySelector('meta[name="robots"]')?.getAttribute('content') || '',
     canonical: document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') || '',
   }));
-  if (!notFoundMeta.robots.startsWith('noindex')) throw new Error(`Expected noindex on 404, got ${notFoundMeta.robots}`);
+  if (notFoundMeta.robots !== 'noindex, follow') throw new Error(`Expected noindex, follow on 404, got ${notFoundMeta.robots}`);
   if (notFoundMeta.canonical) throw new Error(`Expected no canonical on 404, got ${notFoundMeta.canonical}`);
 
   for (const noindexRoute of ['/forgot-password', '/reset-password', '/verify-email', '/dashboard', '/profile']) {
