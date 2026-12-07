@@ -1704,29 +1704,35 @@ paths:
     post:
       operationId: notificationsAdminPreview
       description: >
-        Platform-admin/supervisor + CSRF audience count and rendered message preview
-        before campaign creation. Returns count, limit check, and rendered title/subject/body
-        without creating deliveries or exposing recipient PII.
+        Platform-admin + CSRF audience count and rendered message preview
+        before campaign creation. Returns count, limit check, rendered title/subject/body,
+        and a short-lived HMAC-signed previewToken bound to the actor, request fingerprint,
+        recipient count, and recipient ID digest without creating deliveries or exposing PII.
       responses:
-        "200": { description: Audience count and rendered message preview }
+        "200": { description: Audience count, rendered message preview, and previewToken }
         "400": { description: Invalid message/audience/channel request }
         "401": { description: Authentication required }
-        "403": { description: Admin/supervisor role or CSRF required }
+        "403": { description: Platform admin and valid CSRF required }
+        "413": { description: Resolved audience exceeds 10000 recipients }
 
   /api/v1/notifications/admin/send:
     post:
       operationId: notificationsAdminSend
       description: >
-        Platform-admin/supervisor + CSRF bounded campaign creation with optional idempotencyKey
-        to prevent duplicate deliveries on retry. Audience is resolved server-side from
-        canonical active Identity users/roles with a hard recipient cap.
-        In-app deliveries are immediately sent internally; email/WhatsApp deliveries remain
-        pending for the worker/provider adapter and are never sent inline by this HTTP request.
+        Platform-admin + CSRF bounded campaign creation requiring a valid previewToken
+        from /admin/preview and optional actor-scoped idempotencyKey (verified against
+        actor and request fingerprint) to prevent duplicate deliveries on retry.
+        Audience is resolved server-side from canonical active Identity users/roles with
+        a hard 10000-recipient cap. In-app deliveries are immediately sent internally;
+        email/WhatsApp deliveries remain pending for the worker/provider adapter and are
+        never sent inline by this HTTP request.
       responses:
-        "202": { description: Campaign and delivery rows created }
-        "400": { description: Invalid message/audience/channel request }
+        "202": { description: Campaign and delivery rows created (or idempotent replay returned) }
+        "400": { description: Invalid message/audience/channel request or missing previewToken }
+        "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
-        "413": { description: Resolved audience exceeds 500 recipients }
+        "409": { description: Stale/mismatched previewToken or idempotencyKey reused with different payload }
+        "413": { description: Resolved audience exceeds 10000 recipients }
 
   /api/v1/reports/overview:
     get:
