@@ -17,4 +17,20 @@
 - [ ] Checkpoint/gap/evidence updated if applicable; next command and blockers recorded.
 - [ ] Scope reviewed; no production readiness claim from mocks or green build alone.
 
+## Eight evidence checks / قائمة التحقق
+Record PASS + evidence, FAIL/UNVERIFIED + blocker, or N/A + reason the reviewer can check. An applicable failure or missing required evidence blocks acceptance. Existing required checks still apply.
+
+| Check | Status / evidence |
+| --- | --- |
+| Edge cases: empty, invalid, limits or retry as applicable | |
+| Server validation: input, permission and scope as applicable | |
+| User-facing errors: accurate, actionable and without internal details | |
+| Important tests: positive, negative and exact reported repro as applicable | |
+| Secrets: no real/shared credentials or sensitive data in code, fixtures, logs or evidence | |
+| Performance: measure changed cost/latency/query/payload when affected | |
+| Logging: traceable failure without secrets or sensitive data when affected | |
+| Regression: existing affected behavior and downstream role | |
+
+- If decision logic changed, explain it in plain Arabic: input → reason → output, including one boundary example.
+
 ## Remaining risks / follow-up
