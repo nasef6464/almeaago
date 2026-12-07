@@ -444,20 +444,30 @@ func campaignRequestFingerprint(
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func (s *Service) signPreviewToken(actorID, fingerprint string, recipientCount int, expiresAt time.Time) string {
-	expUnix := expiresAt.UTC().Unix()
-	mac := hmac.New(sha256.New, s.previewKey)
-	_, _ = fmt.Fprintf(mac, "v1|%s|%s|%d|%d", actorID, fingerprint, recipientCount, expUnix)
-	return fmt.Sprintf("v1.%d.%s", expUnix, hex.EncodeToString(mac.Sum(nil)))
+func recipientIDsDigest(recipients []identity.NotificationRecipient) string {
+	ids := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		ids = append(ids, recipient.ID)
+	}
+	sort.Strings(ids)
+	sum := sha256.Sum256([]byte(strings.Join(ids, "|")))
+	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) verifyPreviewToken(token, actorID, fingerprint string, recipientCount int, now time.Time) error {
+func (s *Service) signPreviewToken(actorID, fingerprint, audienceDigest string, recipientCount int, expiresAt time.Time) string {
+	expUnix := expiresAt.UTC().Unix()
+	mac := hmac.New(sha256.New, s.previewKey)
+	_, _ = fmt.Fprintf(mac, "v2|%s|%s|%s|%d|%d", actorID, fingerprint, audienceDigest, recipientCount, expUnix)
+	return fmt.Sprintf("v2.%d.%s", expUnix, hex.EncodeToString(mac.Sum(nil)))
+}
+
+func (s *Service) verifyPreviewToken(token, actorID, fingerprint, audienceDigest string, recipientCount int, now time.Time) error {
 	trimmed := strings.TrimSpace(token)
 	if trimmed == "" {
 		return ErrInvalidInput
 	}
 	parts := strings.Split(trimmed, ".")
-	if len(parts) != 3 || parts[0] != "v1" {
+	if len(parts) != 3 || parts[0] != "v2" {
 		return ErrInvalidInput
 	}
 	expUnix, err := strconv.ParseInt(parts[1], 10, 64)
@@ -472,7 +482,7 @@ func (s *Service) verifyPreviewToken(token, actorID, fingerprint string, recipie
 		return ErrInvalidInput
 	}
 	mac := hmac.New(sha256.New, s.previewKey)
-	_, _ = fmt.Fprintf(mac, "v1|%s|%s|%d|%d", actorID, fingerprint, recipientCount, expUnix)
+	_, _ = fmt.Fprintf(mac, "v2|%s|%s|%s|%d|%d", actorID, fingerprint, audienceDigest, recipientCount, expUnix)
 	if !hmac.Equal(sig, mac.Sum(nil)) {
 		return ErrConflict
 	}
@@ -511,7 +521,8 @@ func (s *Service) sendCampaign(
 		return communication.CampaignResult{}, err
 	}
 	if requirePreview {
-		if err := s.verifyPreviewToken(input.PreviewToken, actorID, fingerprint, len(recipients), time.Now().UTC()); err != nil {
+		audienceDigest := recipientIDsDigest(recipients)
+		if err := s.verifyPreviewToken(input.PreviewToken, actorID, fingerprint, audienceDigest, len(recipients), time.Now().UTC()); err != nil {
 			return communication.CampaignResult{}, err
 		}
 	}
@@ -579,8 +590,14 @@ func (s *Service) PreviewCampaign(
 		Channels:       channels,
 	}
 	if total > 0 && !preview.ExceedsLimit {
+		recipients, resolveErr := s.resolveAudience(ctx, userIDs, roles)
+		if resolveErr != nil {
+			return communication.CampaignPreview{}, resolveErr
+		}
+		audienceDigest := recipientIDsDigest(recipients)
 		expiresAt := time.Now().UTC().Add(previewTokenTTL)
-		preview.PreviewToken = s.signPreviewToken(actor.ID, fingerprint, total, expiresAt)
+		preview.RecipientCount = len(recipients)
+		preview.PreviewToken = s.signPreviewToken(actor.ID, fingerprint, audienceDigest, len(recipients), expiresAt)
 		preview.ExpiresAt = &expiresAt
 	}
 	return preview, nil

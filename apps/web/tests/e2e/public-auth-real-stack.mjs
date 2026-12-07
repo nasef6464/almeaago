@@ -187,7 +187,7 @@ try {
   if (notFoundMeta.robots !== 'noindex, follow') throw new Error(`Expected noindex, follow on 404, got ${notFoundMeta.robots}`);
   if (notFoundMeta.canonical) throw new Error(`Expected no canonical on 404, got ${notFoundMeta.canonical}`);
 
-  for (const noindexRoute of ['/forgot-password', '/reset-password', '/verify-email', '/dashboard', '/profile']) {
+  for (const noindexRoute of ['/forgot-password', '/reset-password', '/verify-email', '/dashboard', '/profile', '/learning', '/qa', '/book-session', '/live-sessions']) {
     await page.goto(`${WEB_URL}${noindexRoute}`, { waitUntil: 'domcontentloaded' });
     const routeMeta = await page.evaluate(() => ({
       robots: document.head.querySelector('meta[name="robots"]')?.getAttribute('content') || '',
@@ -198,6 +198,9 @@ try {
     }
     if (routeMeta.canonical) throw new Error(`Expected no canonical on ${noindexRoute}, got ${routeMeta.canonical}`);
   }
+  await page.goto(`${WEB_URL}/category/quant`, { waitUntil: 'domcontentloaded' });
+  const catRobots = await page.evaluate(() => document.head.querySelector('meta[name="robots"]')?.getAttribute('content') || '');
+  if (catRobots !== 'index, follow') throw new Error(`Expected index, follow on /category/quant, got ${catRobots}`);
 
   // 3. Signup -> Profile unverified badge + /verify-email link -> ForgotPassword -> ResetPassword -> Login -> VerifyEmail -> Profile verified -> Logout
   const email = 'public.student@local.test';
