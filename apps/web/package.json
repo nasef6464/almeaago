@@ -13,7 +13,8 @@
     "e2e:real-stack": "node tests/e2e/real-stack-walkthrough.mjs",
     "e2e:t5f-real-stack": "node tests/e2e/t5f-real-stack.mjs",
     "e2e:comm-real-stack": "node tests/e2e/comm-real-stack.mjs",
-    "e2e:public-auth-real-stack": "node tests/e2e/public-auth-real-stack.mjs"
+    "e2e:public-auth-real-stack": "node tests/e2e/public-auth-real-stack.mjs",
+    "e2e:foundation-real-stack": "node tests/e2e/foundation-real-stack.mjs"
   },
   "dependencies": {
     "@types/katex": "^0.16.8",
