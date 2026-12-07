@@ -197,11 +197,50 @@ function NotFoundPage() {
   );
 }
 
+const PUBLIC_INDEXABLE_PATHS = new Set([
+  '/',
+  '/courses',
+  '/pricing',
+  '/memberships',
+  '/for-schools',
+  '/schools',
+  '/blog',
+  '/mock-exams',
+  '/quizzes',
+  '/terms',
+  '/privacy',
+  '/about',
+  '/contact',
+  '/faq',
+]);
+
+const CANONICAL_ORIGIN = 'https://almeaago.vercel.app';
+
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const [manualMode, setManualMode] = useState<ModalMode>(null);
+
+  useEffect(() => {
+    const normalizedPath = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '');
+    const isPublicIndexable = PUBLIC_INDEXABLE_PATHS.has(normalizedPath);
+    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (robots) {
+      robots.content = isPublicIndexable ? 'index, follow' : 'noindex, nofollow';
+    }
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (isPublicIndexable) {
+      if (!canonical) {
+        canonical = document.createElement('link');
+        canonical.rel = 'canonical';
+        document.head.appendChild(canonical);
+      }
+      canonical.href = `${CANONICAL_ORIGIN}${normalizedPath}`;
+    } else if (canonical) {
+      canonical.remove();
+    }
+  }, [location.pathname]);
 
   const routeMode = useMemo<ModalMode>(() => {
     if (location.pathname === '/signup') return 'signup';

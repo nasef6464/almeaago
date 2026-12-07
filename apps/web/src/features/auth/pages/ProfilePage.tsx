@@ -335,10 +335,20 @@ export const ProfilePage: React.FC = () => {
               <h2 className="text-xl sm:text-2xl font-black text-slate-900">
                 {formData.firstName || 'طالب'} {formData.lastName || 'المئة'}
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-700 border border-emerald-200">
-                <ShieldCheck size={13} />
-                حساب نشط وموثق
-              </span>
+              {user?.emailVerified ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-black text-emerald-700 border border-emerald-200">
+                  <ShieldCheck size={13} />
+                  حساب نشط وموثق
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-black text-amber-800 border border-amber-200">
+                  <AlertCircle size={13} />
+                  البريد غير مؤكد
+                  <Link to="/verify-email" className="underline hover:text-amber-950">
+                    تأكيد البريد الإلكتروني
+                  </Link>
+                </span>
+              )}
             </div>
             <p className="text-sm font-bold text-slate-500 truncate" dir="ltr">
               {formData.email}
