@@ -34,6 +34,10 @@ test('admin creates notification template and bounded in-app campaign',async({pa
   if(route.request().method()==='POST'){templatePayload=route.request().postDataJSON();return json(route,{template:{id:'tpl-1',...templatePayload,revision:1,createdAt:'2026-09-27T00:00:00Z',updatedAt:'2026-09-27T00:00:00Z'}})}
   return route.fallback();
  });
+ await page.route('**/api/v1/notifications/admin/preview',async route=>{
+  const body=route.request().postDataJSON();
+  return json(route,{preview:{recipientCount:1,maxRecipients:10000,exceedsLimit:false,templateKey:body.templateKey||'',title:body.title,subject:body.subject||'',body:body.body,channels:body.channels,previewToken:'v1.9999999999.mock'}});
+ });
  await page.route('**/api/v1/notifications/admin/send',async route=>{
   sentPayload=route.request().postDataJSON();
   return json(route,{campaign:{campaignId:'campaign-1',recipients:1,created:1,pending:0,sent:1},maxRecipients:10000},202);
@@ -52,6 +56,9 @@ test('admin creates notification template and bounded in-app campaign',async({pa
  await page.getByLabel('عنوان الحملة').fill('تنبيه للطلاب');
  await page.getByLabel('محتوى الحملة').fill('ابدأ استعدادك الآن');
  await page.getByRole('button',{name:'طالب'}).click();
+ await expect(page.getByRole('button',{name:'إنشاء الحملة'})).toBeDisabled();
+ await page.getByRole('button',{name:'معاينة الجمهور والرسالة'}).click();
+ await page.getByTestId('notification-preview-confirm').check();
  await page.getByRole('button',{name:'إنشاء الحملة'}).click();
  await expect.poll(()=>sentPayload?.roles?.[0]).toBe('student');
  expect(sentPayload.channels).toEqual(['in_app']);

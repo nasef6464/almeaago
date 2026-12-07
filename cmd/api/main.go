@@ -141,7 +141,7 @@ func main() {
 		communicationRepository,
 		identityRepository,
 		communicationRealtime,
-	)
+	).WithPreviewSigningKey(cfg.ClassroomPINSecret)
 	checkoutMode := commerce.GatewayManualReview
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("COMMERCE_PAYMENT_GATEWAY_MODE"))) {
 	case string(commerce.GatewayWebhook):

@@ -17,12 +17,12 @@ export interface NotificationDelivery{
 }
 export interface NotificationPage<T>{items:T[];page:number;limit:number;hasMore:boolean}
 export interface NotificationCampaignWrite{
- idempotencyKey?:string;templateKey:string;title:string;subject:string;body:string;channels:NotificationChannel[];
+ idempotencyKey?:string;previewToken?:string;templateKey:string;title:string;subject:string;body:string;channels:NotificationChannel[];
  userIds:string[];roles:string[];variables:Record<string,string|number|boolean|null>;
 }
 export interface NotificationCampaignPreview{
  recipientCount:number;maxRecipients:number;exceedsLimit:boolean;templateKey:string;
- title:string;subject:string;body:string;channels:NotificationChannel[];
+ title:string;subject:string;body:string;channels:NotificationChannel[];previewToken?:string;expiresAt?:string;
 }
 export interface NotificationCampaignResult{
  campaign:{campaignId:string;recipients:number;created:number;pending:number;sent:number};
