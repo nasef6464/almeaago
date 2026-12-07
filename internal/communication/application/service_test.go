@@ -129,6 +129,21 @@ func adminActor() identity.User {
 	return identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}
 }
 
+func previewAndSendCampaign(
+	t *testing.T,
+	service *Service,
+	actor identity.User,
+	input communication.CampaignWrite,
+) (communication.CampaignResult, error) {
+	t.Helper()
+	preview, err := service.PreviewCampaign(context.Background(), actor, input)
+	if err != nil {
+		return communication.CampaignResult{}, err
+	}
+	input.PreviewToken = preview.PreviewToken
+	return service.SendCampaign(context.Background(), actor, input)
+}
+
 func TestSendCampaignResolvesAudienceAndRendersTemplate(t *testing.T) {
 	repo := &repoStub{template: communication.Template{
 		ID: "template-1", Key: "weekly.parent", Title: "مرحبًا {{name}}",
@@ -139,7 +154,7 @@ func TestSendCampaignResolvesAudienceAndRendersTemplate(t *testing.T) {
 	}}
 	service := NewService(repo, audience)
 
-	out, err := service.SendCampaign(context.Background(), adminActor(), communication.CampaignWrite{
+	out, err := previewAndSendCampaign(t, service, adminActor(), communication.CampaignWrite{
 		TemplateKey: "weekly.parent",
 		Channels:    []communication.Channel{communication.ChannelInApp, communication.ChannelEmail, communication.ChannelInApp},
 		Roles:       []string{"parent"},
@@ -148,7 +163,7 @@ func TestSendCampaignResolvesAudienceAndRendersTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if audience.countCalls != 1 || audience.pageCalls != 1 {
+	if audience.countCalls != 2 || audience.pageCalls != 1 {
 		t.Fatalf("unexpected audience resolution calls count=%d pages=%d", audience.countCalls, audience.pageCalls)
 	}
 	if out.Recipients != 1 || repo.campaignCalls != 1 {
@@ -188,15 +203,21 @@ func TestSendCampaignFailsClosedAboveAudienceLimit(t *testing.T) {
 }
 
 func TestSendCampaignRequiresAdmin(t *testing.T) {
-	service := NewService(&repoStub{}, &audienceStub{})
-	_, err := service.SendCampaign(context.Background(), identity.User{
-		ID: "student-1", Roles: []identity.Role{identity.RoleStudent},
-	}, communication.CampaignWrite{
-		Title: "تنبيه", Body: "رسالة", Channels: []communication.Channel{communication.ChannelInApp},
-		UserIDs: []string{"user-1"},
-	})
-	if !errors.Is(err, ErrForbidden) {
-		t.Fatalf("expected admin-only guard, got %v", err)
+	service := NewService(&repoStub{}, &audienceStub{rows: []identity.NotificationRecipient{{ID: "user-1"}}})
+	for _, actor := range []identity.User{
+		{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}},
+		{ID: "supervisor-1", Roles: []identity.Role{identity.RoleSupervisor}},
+	} {
+		input := communication.CampaignWrite{
+			Title: "تنبيه", Body: "رسالة", Channels: []communication.Channel{communication.ChannelInApp},
+			UserIDs: []string{"user-1"},
+		}
+		if _, err := service.PreviewCampaign(context.Background(), actor, input); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("expected admin-only guard on PreviewCampaign for %v, got %v", actor.Roles, err)
+		}
+		if _, err := service.SendCampaign(context.Background(), actor, input); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("expected admin-only guard on SendCampaign for %v, got %v", actor.Roles, err)
+		}
 	}
 }
 
@@ -295,7 +316,7 @@ func TestSendCampaignPaginatesLargeAudienceWithoutTruncation(t *testing.T) {
 	realtime := &inboxPublisherStub{}
 	service := NewServiceWithRealtime(repo, audience, realtime)
 
-	out, err := service.SendCampaign(context.Background(), adminActor(), communication.CampaignWrite{
+	out, err := previewAndSendCampaign(t, service, adminActor(), communication.CampaignWrite{
 		Title:    "تنبيه",
 		Body:     "رسالة bounded",
 		Channels: []communication.Channel{communication.ChannelInApp},
@@ -369,23 +390,51 @@ func TestPreviewCampaignAndIdempotencyKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewCampaign failed: %v", err)
 	}
-	if preview.RecipientCount != 2 || preview.ExceedsLimit || preview.Title != "مرحبًا سارة" || preview.Body != "لديك 3 مهام" {
+	if preview.RecipientCount != 2 || preview.ExceedsLimit || preview.Title != "مرحبًا سارة" || preview.Body != "لديك 3 مهام" || preview.PreviewToken == "" {
 		t.Fatalf("unexpected preview: %#v", preview)
 	}
 	if repo.campaignCalls != 0 {
 		t.Fatalf("PreviewCampaign must not create campaign rows, got calls=%d", repo.campaignCalls)
 	}
 
+	// Missing previewToken must fail closed.
 	if _, err := service.SendCampaign(context.Background(), admin, communication.CampaignWrite{
 		IdempotencyKey: "camp-idem-001",
-		Title:          "إشعار",
-		Body:           "محتوى الإشعار",
+		Title:          "مرحبًا {{name}}",
+		Body:           "لديك {{count}} مهام",
 		Channels:       []communication.Channel{communication.ChannelInApp},
 		Roles:          []string{"student"},
+		Variables:      map[string]any{"name": "سارة", "count": float64(3)},
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput when previewToken is missing, got %v", err)
+	}
+
+	// Stale previewToken after editing body must fail with ErrConflict.
+	if _, err := service.SendCampaign(context.Background(), admin, communication.CampaignWrite{
+		IdempotencyKey: "camp-idem-001",
+		PreviewToken:   preview.PreviewToken,
+		Title:          "مرحبًا {{name}}",
+		Body:           "تم تعديل المحتوى",
+		Channels:       []communication.Channel{communication.ChannelInApp},
+		Roles:          []string{"student"},
+		Variables:      map[string]any{"name": "سارة", "count": float64(3)},
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict for stale previewToken, got %v", err)
+	}
+
+	// Valid previewToken succeeds and forwards fingerprint + idempotencyKey.
+	if _, err := service.SendCampaign(context.Background(), admin, communication.CampaignWrite{
+		IdempotencyKey: "camp-idem-001",
+		PreviewToken:   preview.PreviewToken,
+		Title:          "مرحبًا {{name}}",
+		Body:           "لديك {{count}} مهام",
+		Channels:       []communication.Channel{communication.ChannelInApp},
+		Roles:          []string{"student"},
+		Variables:      map[string]any{"name": "سارة", "count": float64(3)},
 	}); err != nil {
 		t.Fatalf("SendCampaign failed: %v", err)
 	}
-	if repo.campaign.IdempotencyKey != "camp-idem-001" {
-		t.Fatalf("expected IdempotencyKey=camp-idem-001 passed to CreateCampaign, got %q", repo.campaign.IdempotencyKey)
+	if repo.campaign.IdempotencyKey != "camp-idem-001" || repo.campaign.RequestFingerprint == "" {
+		t.Fatalf("expected IdempotencyKey and RequestFingerprint passed to CreateCampaign, got %#v", repo.campaign)
 	}
 }

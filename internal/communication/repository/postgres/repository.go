@@ -198,35 +198,43 @@ func (r *Repository) CreateCampaign(
 	var campaignID string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_campaigns(
-			template_id,template_key,title,subject,body,channels,idempotency_key,created_by
+			template_id,template_key,title,subject,body,channels,idempotency_key,request_fingerprint,created_by
 		) VALUES(
-			NULLIF($1,'')::uuid,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,'')::uuid
+			NULLIF($1,'')::uuid,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),NULLIF($9,'')::uuid
 		)
-		ON CONFLICT(idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+		ON CONFLICT(COALESCE(created_by, '00000000-0000-0000-0000-000000000000'::uuid), idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 		RETURNING id::text
 	`,
 		command.Message.TemplateID, command.Message.TemplateKey, command.Message.Title,
 		command.Message.Subject, command.Message.Body, channelValues,
-		command.IdempotencyKey, command.ActorUserID,
+		command.IdempotencyKey, command.RequestFingerprint, command.ActorUserID,
 	).Scan(&campaignID)
 	if errors.Is(err, pgx.ErrNoRows) && command.IdempotencyKey != "" {
 		var result communication.CampaignResult
+		var existingFingerprint string
 		err = tx.QueryRow(ctx, `
 			SELECT
 				c.id::text,
+				COALESCE(c.request_fingerprint,''),
 				c.recipient_count,
 				c.delivery_count,
 				COUNT(d.id) FILTER(WHERE d.status IN ('pending','retrying'))::int,
 				COUNT(d.id) FILTER(WHERE d.status='sent')::int
 			FROM notification_campaigns c
 			LEFT JOIN notification_deliveries d ON d.campaign_id=c.id
-			WHERE c.idempotency_key=$1
-			GROUP BY c.id,c.recipient_count,c.delivery_count
-		`, command.IdempotencyKey).Scan(
-			&result.CampaignID, &result.Recipients, &result.Created, &result.Pending, &result.Sent,
+			WHERE COALESCE(c.created_by, '00000000-0000-0000-0000-000000000000'::uuid)
+				= COALESCE(NULLIF($1,'')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+				AND c.idempotency_key=$2
+			GROUP BY c.id,c.request_fingerprint,c.recipient_count,c.delivery_count
+		`, command.ActorUserID, command.IdempotencyKey).Scan(
+			&result.CampaignID, &existingFingerprint, &result.Recipients, &result.Created, &result.Pending, &result.Sent,
 		)
 		if err != nil {
 			return communication.CampaignResult{}, err
+		}
+		if (existingFingerprint != "" && existingFingerprint != command.RequestFingerprint) ||
+			(command.ActorUserID != "" && existingFingerprint == "") {
+			return communication.CampaignResult{}, communication.ErrConflict
 		}
 		result.Reused = true
 		if err = tx.Commit(ctx); err != nil {

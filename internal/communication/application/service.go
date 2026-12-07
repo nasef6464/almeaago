@@ -2,10 +2,16 @@ package application
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +30,7 @@ var (
 const (
 	MaxCampaignRecipients    = 10000
 	campaignAudiencePageSize = 500
+	previewTokenTTL          = 15 * time.Minute
 )
 
 var templateKeyPattern = regexp.MustCompile("^[A-Za-z0-9_.-]{2,80}$")
@@ -51,17 +58,33 @@ type AudienceResolver interface {
 }
 
 type Service struct {
-	repo     Repository
-	audience AudienceResolver
-	realtime communication.InboxEventPublisher
+	repo       Repository
+	audience   AudienceResolver
+	realtime   communication.InboxEventPublisher
+	previewKey []byte
+}
+
+func defaultPreviewSigningKey() []byte {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	return key
 }
 
 func NewService(repo Repository, audience AudienceResolver) *Service {
-	return &Service{repo: repo, audience: audience}
+	return &Service{repo: repo, audience: audience, previewKey: defaultPreviewSigningKey()}
 }
 
 func NewServiceWithRealtime(repo Repository, audience AudienceResolver, realtime communication.InboxEventPublisher) *Service {
-	return &Service{repo: repo, audience: audience, realtime: realtime}
+	return &Service{repo: repo, audience: audience, realtime: realtime, previewKey: defaultPreviewSigningKey()}
+}
+
+// WithPreviewSigningKey binds preview confirmation tokens to a stable HMAC key across instances.
+func (s *Service) WithPreviewSigningKey(secret string) *Service {
+	if trimmed := strings.TrimSpace(secret); trimmed != "" {
+		sum := sha256.Sum256([]byte("communication-preview:" + trimmed))
+		s.previewKey = sum[:]
+	}
+	return s
 }
 
 func requireActor(actor identity.User) error {
@@ -371,11 +394,97 @@ func (s *Service) publishInboxRefreshes(
 	}
 }
 
+func campaignRequestFingerprint(
+	message communication.CampaignMessage,
+	userIDs []string,
+	roles []identity.Role,
+	variables map[string]any,
+) (string, error) {
+	sortedChannels := make([]string, 0, len(message.Channels))
+	for _, ch := range message.Channels {
+		sortedChannels = append(sortedChannels, string(ch))
+	}
+	sort.Strings(sortedChannels)
+
+	sortedUsers := append([]string(nil), userIDs...)
+	sort.Strings(sortedUsers)
+
+	sortedRoles := make([]string, 0, len(roles))
+	for _, r := range roles {
+		sortedRoles = append(sortedRoles, string(r))
+	}
+	sort.Strings(sortedRoles)
+
+	payload := struct {
+		TemplateID  string         `json:"templateId"`
+		TemplateKey string         `json:"templateKey"`
+		Title       string         `json:"title"`
+		Subject     string         `json:"subject"`
+		Body        string         `json:"body"`
+		Channels    []string       `json:"channels"`
+		UserIDs     []string       `json:"userIds"`
+		Roles       []string       `json:"roles"`
+		Variables   map[string]any `json:"variables"`
+	}{
+		TemplateID:  message.TemplateID,
+		TemplateKey: message.TemplateKey,
+		Title:       message.Title,
+		Subject:     message.Subject,
+		Body:        message.Body,
+		Channels:    sortedChannels,
+		UserIDs:     sortedUsers,
+		Roles:       sortedRoles,
+		Variables:   variables,
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func (s *Service) signPreviewToken(actorID, fingerprint string, recipientCount int, expiresAt time.Time) string {
+	expUnix := expiresAt.UTC().Unix()
+	mac := hmac.New(sha256.New, s.previewKey)
+	_, _ = fmt.Fprintf(mac, "v1|%s|%s|%d|%d", actorID, fingerprint, recipientCount, expUnix)
+	return fmt.Sprintf("v1.%d.%s", expUnix, hex.EncodeToString(mac.Sum(nil)))
+}
+
+func (s *Service) verifyPreviewToken(token, actorID, fingerprint string, recipientCount int, now time.Time) error {
+	trimmed := strings.TrimSpace(token)
+	if trimmed == "" {
+		return ErrInvalidInput
+	}
+	parts := strings.Split(trimmed, ".")
+	if len(parts) != 3 || parts[0] != "v1" {
+		return ErrInvalidInput
+	}
+	expUnix, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil {
+		return ErrInvalidInput
+	}
+	if now.UTC().Unix() > expUnix {
+		return ErrConflict
+	}
+	sig, err := hex.DecodeString(parts[2])
+	if err != nil {
+		return ErrInvalidInput
+	}
+	mac := hmac.New(sha256.New, s.previewKey)
+	_, _ = fmt.Fprintf(mac, "v1|%s|%s|%d|%d", actorID, fingerprint, recipientCount, expUnix)
+	if !hmac.Equal(sig, mac.Sum(nil)) {
+		return ErrConflict
+	}
+	return nil
+}
+
 func (s *Service) sendCampaign(
 	ctx context.Context,
 	actorID string,
 	input communication.CampaignWrite,
 	idempotencyKey string,
+	requirePreview bool,
 ) (communication.CampaignResult, error) {
 	if s.audience == nil {
 		return communication.CampaignResult{}, errors.New("notification audience resolver is not configured")
@@ -392,16 +501,26 @@ func (s *Service) sendCampaign(
 	if err != nil {
 		return communication.CampaignResult{}, err
 	}
+	fingerprint, err := campaignRequestFingerprint(message, userIDs, roles, input.Variables)
+	if err != nil {
+		return communication.CampaignResult{}, err
+	}
 
 	recipients, err := s.resolveAudience(ctx, userIDs, roles)
 	if err != nil {
 		return communication.CampaignResult{}, err
 	}
+	if requirePreview {
+		if err := s.verifyPreviewToken(input.PreviewToken, actorID, fingerprint, len(recipients), time.Now().UTC()); err != nil {
+			return communication.CampaignResult{}, err
+		}
+	}
 	command := communication.CampaignCommand{
-		ActorUserID:    actorID,
-		IdempotencyKey: strings.TrimSpace(idempotencyKey),
-		Message:        message,
-		Recipients:     make([]communication.CampaignRecipient, 0, len(recipients)),
+		ActorUserID:        actorID,
+		IdempotencyKey:     strings.TrimSpace(idempotencyKey),
+		RequestFingerprint: fingerprint,
+		Message:            message,
+		Recipients:         make([]communication.CampaignRecipient, 0, len(recipients)),
 	}
 	for _, recipient := range recipients {
 		command.Recipients = append(command.Recipients, communication.CampaignRecipient{
@@ -423,7 +542,7 @@ func (s *Service) PreviewCampaign(
 	actor identity.User,
 	input communication.CampaignWrite,
 ) (communication.CampaignPreview, error) {
-	if requireActor(actor) != nil || (!actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSupervisor)) {
+	if requireAdmin(actor) != nil {
 		return communication.CampaignPreview{}, ErrForbidden
 	}
 	if s.audience == nil {
@@ -441,11 +560,15 @@ func (s *Service) PreviewCampaign(
 	if err != nil {
 		return communication.CampaignPreview{}, err
 	}
+	fingerprint, err := campaignRequestFingerprint(message, userIDs, roles, input.Variables)
+	if err != nil {
+		return communication.CampaignPreview{}, err
+	}
 	total, err := s.audience.CountNotificationAudience(ctx, userIDs, roles)
 	if err != nil {
 		return communication.CampaignPreview{}, err
 	}
-	return communication.CampaignPreview{
+	preview := communication.CampaignPreview{
 		RecipientCount: total,
 		MaxRecipients:  MaxCampaignRecipients,
 		ExceedsLimit:   total > MaxCampaignRecipients,
@@ -454,7 +577,13 @@ func (s *Service) PreviewCampaign(
 		Subject:        message.Subject,
 		Body:           message.Body,
 		Channels:       channels,
-	}, nil
+	}
+	if total > 0 && !preview.ExceedsLimit {
+		expiresAt := time.Now().UTC().Add(previewTokenTTL)
+		preview.PreviewToken = s.signPreviewToken(actor.ID, fingerprint, total, expiresAt)
+		preview.ExpiresAt = &expiresAt
+	}
+	return preview, nil
 }
 
 func (s *Service) SendCampaign(
@@ -462,14 +591,14 @@ func (s *Service) SendCampaign(
 	actor identity.User,
 	input communication.CampaignWrite,
 ) (communication.CampaignResult, error) {
-	if requireActor(actor) != nil || (!actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleSupervisor)) {
+	if requireAdmin(actor) != nil {
 		return communication.CampaignResult{}, ErrForbidden
 	}
 	key := strings.TrimSpace(input.IdempotencyKey)
 	if len(key) > 200 {
 		return communication.CampaignResult{}, ErrInvalidInput
 	}
-	return s.sendCampaign(ctx, actor.ID, input, key)
+	return s.sendCampaign(ctx, actor.ID, input, key, true)
 }
 
 func (s *Service) SendSystemCampaign(
@@ -480,7 +609,7 @@ func (s *Service) SendSystemCampaign(
 	if strings.TrimSpace(idempotencyKey) == "" {
 		return communication.CampaignResult{}, ErrInvalidInput
 	}
-	return s.sendCampaign(ctx, "", input, idempotencyKey)
+	return s.sendCampaign(ctx, "", input, idempotencyKey, false)
 }
 
 func (s *Service) Preferences(ctx context.Context, actor identity.User) (communication.Preferences, error) {
