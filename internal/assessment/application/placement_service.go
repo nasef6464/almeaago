@@ -25,7 +25,7 @@ type placementProgressRepository interface {
 }
 
 type staffPlacementListRepository interface {
-	ListStaffTopicPlacements(context.Context, assessment.PlacementSlot, string, int, int) (assessment.StaffPlacementPage, error)
+	ListStaffTopicPlacements(context.Context, assessment.StaffPlacementQuery) (assessment.StaffPlacementPage, error)
 }
 
 type PlacementContentResolver interface {
@@ -179,7 +179,13 @@ func (s *PlacementService) List(ctx context.Context, actor identity.User, assess
 }
 
 func (s *PlacementService) ListStaffTopicPlacements(ctx context.Context, actor identity.User, slot assessment.PlacementSlot, topicID string, page, limit int) (assessment.StaffPlacementPage, error) {
-	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
+	isAdmin := actor.HasRole(identity.RoleAdmin)
+	isTeacher := actor.HasRole(identity.RoleTeacher)
+	isSchoolStaff := actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)
+	if !isAdmin && !isTeacher && !isSchoolStaff {
+		return assessment.StaffPlacementPage{}, ErrForbidden
+	}
+	if !isAdmin && !validUUID(strings.TrimSpace(actor.ID)) {
 		return assessment.StaffPlacementPage{}, ErrForbidden
 	}
 	topicID = strings.TrimSpace(topicID)
@@ -202,7 +208,16 @@ func (s *PlacementService) ListStaffTopicPlacements(ctx context.Context, actor i
 	if !ok {
 		return assessment.StaffPlacementPage{}, ErrInvalidInput
 	}
-	result, err := repo.ListStaffTopicPlacements(ctx, slot, topicID, page, limit)
+	result, err := repo.ListStaffTopicPlacements(ctx, assessment.StaffPlacementQuery{
+		Slot:           slot,
+		TopicID:        topicID,
+		IsAdmin:        isAdmin,
+		ActorUserID:    strings.TrimSpace(actor.ID),
+		IncludeTeacher: !isAdmin && isTeacher,
+		IncludeSchool:  !isAdmin && isSchoolStaff,
+		Page:           page,
+		Limit:          limit,
+	})
 	if err != nil {
 		return assessment.StaffPlacementPage{}, err
 	}
