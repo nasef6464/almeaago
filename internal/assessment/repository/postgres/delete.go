@@ -135,7 +135,7 @@ func (r *Repository) DeletePlacement(ctx context.Context, actorUserID, id string
 
 	tag, err := tx.Exec(ctx, `DELETE FROM assessment_learning_placements WHERE id=$1::uuid`, id)
 	if err != nil {
-		return err
+		return mapError(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return assessment.ErrNotFound

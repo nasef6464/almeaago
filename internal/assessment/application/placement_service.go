@@ -24,6 +24,10 @@ type placementProgressRepository interface {
 	CountLearnerPlacementProgress(context.Context, string, assessment.LearnerPlacementQuery) (assessment.PlacementProgress, error)
 }
 
+type staffPlacementListRepository interface {
+	ListStaffTopicPlacements(context.Context, assessment.PlacementSlot, string, int, int) (assessment.StaffPlacementPage, error)
+}
+
 type PlacementContentResolver interface {
 	ValidateAssessmentPlacementTarget(context.Context, string, string, string, string, string, string) (bool, error)
 	LearnerAssessmentScopeVisible(context.Context, string, string) (bool, error)
@@ -170,6 +174,40 @@ func (s *PlacementService) List(ctx context.Context, actor identity.User, assess
 	}
 	if result.Items == nil {
 		result.Items = []assessment.Placement{}
+	}
+	return result, nil
+}
+
+func (s *PlacementService) ListStaffTopicPlacements(ctx context.Context, actor identity.User, slot assessment.PlacementSlot, topicID string, page, limit int) (assessment.StaffPlacementPage, error) {
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleSchoolAdmin) && !actor.HasRole(identity.RoleSupervisor) {
+		return assessment.StaffPlacementPage{}, ErrForbidden
+	}
+	topicID = strings.TrimSpace(topicID)
+	if !assessment.ValidPlacementSlot(slot) || !validUUID(topicID) {
+		return assessment.StaffPlacementPage{}, ErrInvalidInput
+	}
+	if page < 1 {
+		page = 1
+	}
+	if page > 10000 {
+		return assessment.StaffPlacementPage{}, ErrInvalidInput
+	}
+	if limit < 1 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	repo, ok := s.repo.(staffPlacementListRepository)
+	if !ok {
+		return assessment.StaffPlacementPage{}, ErrInvalidInput
+	}
+	result, err := repo.ListStaffTopicPlacements(ctx, slot, topicID, page, limit)
+	if err != nil {
+		return assessment.StaffPlacementPage{}, err
+	}
+	if result.Items == nil {
+		result.Items = []assessment.StaffPlacement{}
 	}
 	return result, nil
 }

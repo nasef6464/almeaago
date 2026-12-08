@@ -68,6 +68,31 @@ type PlacementPage struct {
 	HasMore bool        `json:"hasMore"`
 }
 
+type StaffPlacement struct {
+	PlacementID       string              `json:"placementId"`
+	AssessmentID      string              `json:"assessmentId"`
+	AssessmentVersion int                 `json:"assessmentVersion"`
+	Title             string              `json:"title"`
+	WorkflowStatus    WorkflowStatus      `json:"workflowStatus"`
+	IsPublished       bool                `json:"isPublished"`
+	AssessmentVisible bool                `json:"assessmentVisible"`
+	IsVisible         bool                `json:"isVisible"`
+	AccessType        PlacementAccessType `json:"accessType"`
+	Slot              PlacementSlot       `json:"slot"`
+	PathID            string              `json:"pathId"`
+	SubjectID         string              `json:"subjectId"`
+	TopicID           string              `json:"topicId"`
+	SortOrder         int                 `json:"sortOrder"`
+	UpdatedAt         time.Time           `json:"updatedAt"`
+}
+
+type StaffPlacementPage struct {
+	Items   []StaffPlacement `json:"items"`
+	Page    int              `json:"page"`
+	Limit   int              `json:"limit"`
+	HasMore bool             `json:"hasMore"`
+}
+
 type LearnerPlacementQuery struct {
 	CollectionID string
 	Page         int
