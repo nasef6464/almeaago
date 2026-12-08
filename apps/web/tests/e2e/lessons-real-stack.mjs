@@ -20,8 +20,21 @@ if (process.env.E2E_ISOLATED_STACK !== '1') {
 if (!DB_URL) throw new Error('E2E_DATABASE_URL is required.');
 const parsedDb = new URL(DB_URL);
 const dbName = parsedDb.pathname.replace(/^\//, '');
+if (!dbName || !/(_verify|_test|^test_|^e2e_)/i.test(dbName)) {
+  throw new Error(`Refusing to run against non-disposable database name: ${dbName}`);
+}
 if (!['127.0.0.1', 'localhost'].includes(parsedDb.hostname) || !['127.0.0.1', 'localhost'].includes(new URL(API_URL).hostname) || !['127.0.0.1', 'localhost'].includes(new URL(WEB_URL).hostname)) {
   throw new Error('e2e:lessons-real-stack must only target loopback hosts.');
+}
+
+function cleanLocalEnv() {
+  const scrubbed = { ...process.env };
+  for (const key of Object.keys(scrubbed)) {
+    if (/^(RENDER|VERCEL|NEON|R2_|CLOUDFLARE|RESEND|STRIPE|OPENAI|GEMINI)/i.test(key)) {
+      delete scrubbed[key];
+    }
+  }
+  return scrubbed;
 }
 
 function startRedisStub(port) {
@@ -85,7 +98,7 @@ const redisServer = await startRedisStub(REDIS_PORT);
 const apiParsed = new URL(API_URL);
 const webParsed = new URL(WEB_URL);
 const apiEnv = {
-  ...process.env,
+  ...cleanLocalEnv(),
   DATABASE_URL: DB_URL,
   REDIS_URL: `redis://127.0.0.1:${REDIS_PORT}/0`,
   CLASSROOM_PIN_SECRET: 'lessons-local-pin-secret-32chars',
@@ -122,7 +135,7 @@ try {
     const res = await page.request.get(`${WEB_URL}/api/v1/auth/csrf`);
     return (await res.json()).csrfToken;
   }
-  async function registerAndLogin(page, name, email, role) {
+  async function registerAndLogin(page, name, email, role, useUiForm = false) {
     await page.goto(WEB_URL, { waitUntil: 'domcontentloaded' });
     const reg = await page.request.post(`${WEB_URL}/api/v1/auth/register`, {
       headers: { 'X-CSRF-Token': await freshCsrf(page) },
@@ -136,11 +149,21 @@ try {
         `INSERT INTO user_roles(user_id, role) VALUES ('${body.user.id}', '${role}') ON CONFLICT DO NOTHING;`,
       ], { stdio: 'inherit' });
     }
-    const login = await page.request.post(`${WEB_URL}/api/v1/auth/login`, {
-      headers: { 'X-CSRF-Token': await freshCsrf(page) },
-      data: { email, password: 'Password123!' },
-    });
-    if (!login.ok()) throw new Error(`Login ${email} failed: ${login.status()}`);
+    if (useUiForm) {
+      await page.context().clearCookies();
+      await page.goto(WEB_URL, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: /تسجيل الدخول/ }).first().click();
+      await page.locator('#smart-login-form input').first().fill(email);
+      await page.locator('#smart-login-form input[type="password"]').fill('Password123!');
+      await page.locator('#smart-login-form button[type="submit"]').click();
+      await page.locator('#smart-login-form').waitFor({ state: 'hidden', timeout: 15000 });
+    } else {
+      const login = await page.request.post(`${WEB_URL}/api/v1/auth/login`, {
+        headers: { 'X-CSRF-Token': await freshCsrf(page) },
+        data: { email, password: 'Password123!' },
+      });
+      if (!login.ok()) throw new Error(`Login ${email} failed: ${login.status()}`);
+    }
     return body.user.id;
   }
   async function apiPost(page, pathSuffix, data) {
@@ -162,9 +185,9 @@ try {
   });
   const reviewerPage = await makePage();
   const studentPage = await makePage();
-  await registerAndLogin(adminPage, 'مؤلف الدروس', 'author@lessons.local', 'admin');
-  await registerAndLogin(reviewerPage, 'مراجع الدروس', 'reviewer@lessons.local', 'admin');
-  await registerAndLogin(studentPage, 'طالب الدروس', 'student@lessons.local', null);
+  await registerAndLogin(adminPage, 'مؤلف الدروس', 'author@lessons.local', 'admin', true);
+  await registerAndLogin(reviewerPage, 'مراجع الدروس', 'reviewer@lessons.local', 'admin', false);
+  await registerAndLogin(studentPage, 'طالب الدروس', 'student@lessons.local', null, true);
 
   const pathId = (await apiPost(adminPage, '/api/v1/taxonomy/admin/paths', { code: 'LSN-PATH', name: 'القدرات اللفظية' })).path.id;
   await apiPatch(adminPage, `/api/v1/taxonomy/admin/paths/${pathId}`, { status: 'active' });
@@ -185,6 +208,7 @@ try {
   await adminPage.getByLabel('نوع الدرس').selectOption('text');
   await adminPage.getByRole('button', { name: 'قالب شرح مفهوم' }).click();
   await adminPage.locator('label', { hasText: 'علاقة الترادف' }).locator('input[type="checkbox"]').check();
+  await adminPage.getByLabel('ظاهر على المنصة').check();
 
   await adminPage.getByTestId('lesson-student-preview-btn').click();
   const preview = adminPage.getByTestId('lesson-student-preview');
@@ -192,18 +216,43 @@ try {
   await preview.getByText('درس التناظر اللفظي النموذجي').waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText(/الفكرة الأساسية/).waitFor({ state: 'visible', timeout: 5000 });
 
+  // Simulate transition rejection on first submit-for-review, then retry without duplicate
+  let rejectedWorkflowOnce = false;
+  await adminPage.route('**/api/v1/lessons/*/workflow', async (route) => {
+    if (!rejectedWorkflowOnce && route.request().method() === 'PATCH') {
+      rejectedWorkflowOnce = true;
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'تعذر تحويل حالة الدرس مؤقتًا' }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await adminPage.getByTestId('lesson-submit-review-btn').click();
+  await adminPage.getByText(/تم حفظ المسودة بنجاح، لكن تعذر إرسالها للمراجعة/).waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.getByRole('heading', { name: 'تعديل الدرس' }).waitFor({ state: 'visible', timeout: 5000 });
+
+  await adminPage.unroute('**/api/v1/lessons/*/workflow');
   await adminPage.getByTestId('lesson-submit-review-btn').click();
   await adminPage.locator('tr', { hasText: 'درس التناظر اللفظي النموذجي' }).waitFor({ state: 'visible', timeout: 10000 });
 
   const listRes = await (await adminPage.request.get(`${WEB_URL}/api/v1/lessons?search=${encodeURIComponent('درس التناظر اللفظي النموذجي')}`)).json();
+  if ((listRes.items || []).length !== 1) {
+    throw new Error(`Expected exactly 1 lesson after partial-save retry, got ${(listRes.items || []).length}`);
+  }
   const createdLesson = listRes.items[0];
   if (!createdLesson || createdLesson.workflowStatus !== 'pending_review') {
     throw new Error(`Expected pending_review lesson, got ${createdLesson?.workflowStatus}`);
   }
 
-  // 2. Student cannot read pending_review lesson
+  // 2. Student cannot read pending_review lesson (strict 403 or 404, never 500)
   const studentPendingRes = await studentPage.request.get(`${WEB_URL}/api/v1/lessons/${createdLesson.id}`);
-  if (studentPendingRes.ok()) throw new Error(`Expected non-2xx for pending_review lesson, got ${studentPendingRes.status()}`);
+  if (![403, 404].includes(studentPendingRes.status())) {
+    throw new Error(`Expected 403 or 404 for pending_review lesson, got ${studentPendingRes.status()}`);
+  }
 
   // 3. Reviewer returns with notes -> author sees reviewer notes -> resubmits -> approves
   const rejected = (await apiPatch(reviewerPage, `/api/v1/lessons/${createdLesson.id}/workflow`, {
@@ -214,6 +263,7 @@ try {
 
   await adminPage.locator('tr', { hasText: 'درس التناظر اللفظي النموذجي' }).getByRole('button', { name: /تعديل/ }).click();
   await adminPage.getByTestId('lesson-reviewer-notes').getByText('أضف مثالاً عددياً واضحاً').waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.locator('label', { hasText: 'علاقة الترادف' }).locator('input[type="checkbox"]').waitFor({ state: 'visible', timeout: 10000 });
   await adminPage.getByLabel('المحتوى النصي *').fill('شرح محدث مع مثال واضح: ليل : نهار (تضاد).');
   await adminPage.getByTestId('lesson-submit-review-btn').click();
   await adminPage.locator('tr', { hasText: 'درس التناظر اللفظي النموذجي' }).waitFor({ state: 'visible', timeout: 10000 });
@@ -225,16 +275,58 @@ try {
     reviewerNotes: 'تم الاعتماد',
   });
 
-  // 4. Approved lesson is locked from direct edits in UI
+  // 4. Approved lesson is locked from direct edits in UI + learner positive read (via learning-spaces) & forbidden mutation
   await adminPage.locator('tr', { hasText: 'درس التناظر اللفظي النموذجي' }).getByRole('button', { name: /تعديل/ }).click();
   await adminPage.getByText('الدرس معتمد أو مؤرشف؛ التعديل المباشر مقفول في الـBackend.').waitFor({ state: 'visible', timeout: 10000 });
 
+  const topic = (await apiPost(reviewerPage, '/api/v1/foundation/topics', {
+    pathId,
+    subjectId,
+    code: 'LSN-FND-1',
+    title: 'موضوع عرض الدرس المعتمد',
+    description: 'اختبار قراءة الطالب للدرس المعتمد',
+    sortOrder: 1,
+    status: 'active',
+    isVisible: true,
+    isLocked: false,
+    skillIds: [skillId],
+  })).topic;
+  const linkRes = await reviewerPage.request.put(`${WEB_URL}/api/v1/foundation/topics/${topic.id}/lessons/${createdLesson.id}`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(reviewerPage) },
+    data: { expectedRevision: topic.revision || 1, sortOrder: 1 },
+  });
+  if (!linkRes.ok()) {
+    throw new Error(`Link approved lesson to topic failed: ${linkRes.status()} ${await linkRes.text()}`);
+  }
+  const studentApprovedRes = await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/foundation/${topic.id}/lessons/${createdLesson.id}`);
+  if (studentApprovedRes.status() !== 200) {
+    throw new Error(`Expected 200 for student reading approved visible lesson via learning-spaces, got ${studentApprovedRes.status()}`);
+  }
+  const studentLessonBody = await studentApprovedRes.json();
+  if (!String(studentLessonBody?.lesson?.contentText || '').includes('ليل : نهار')) {
+    throw new Error(`Expected updated lesson content in learner response, got ${JSON.stringify(studentLessonBody)}`);
+  }
+  const studentStaffReadRes = await studentPage.request.get(`${WEB_URL}/api/v1/lessons/${createdLesson.id}`);
+  if (studentStaffReadRes.status() !== 403) {
+    throw new Error(`Expected 403 for student reading staff lesson endpoint, got ${studentStaffReadRes.status()}`);
+  }
+  const studentMutateRes = await studentPage.request.put(`${WEB_URL}/api/v1/lessons/${createdLesson.id}`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(studentPage) },
+    data: { expectedRevision: afterResubmit.revision, title: 'محاولة تعديل غير مصرح بها' },
+  });
+  if (studentMutateRes.status() !== 403) {
+    throw new Error(`Expected 403 for student mutating lesson, got ${studentMutateRes.status()}`);
+  }
+
   console.log(JSON.stringify({
     ok: true,
+    uiLoginVerified: true,
+    partialSaveRetryNoDuplicate: true,
     templateUsed: true,
     previewVerified: true,
     reviewerNotesVerified: true,
     lockedAfterApprove: true,
+    learnerPositiveAndForbiddenVerified: true,
   }, null, 2));
 } finally {
   if (browser) await browser.close();

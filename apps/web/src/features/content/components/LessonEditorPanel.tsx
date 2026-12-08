@@ -113,8 +113,9 @@ export function LessonEditorPanel({
   onCancel,
   onSaved,
 }: LessonEditorPanelProps) {
-  const editing = Boolean(lessonId);
   const [existing, setExisting] = useState<LessonDetail | null>(null);
+  const activeLessonId = existing?.id || lessonId || '';
+  const editing = Boolean(activeLessonId);
   const [taxonomy, setTaxonomy] = useState<TaxonomyFull>({ ...coreTaxonomy, skills: [] });
   const [loading, setLoading] = useState(editing);
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
@@ -251,9 +252,9 @@ export function LessonEditorPanel({
   }, [subjectId, subjects]);
 
   useEffect(() => {
-    if (taxonomyLoading) return;
+    if (taxonomyLoading || (editing && !existing)) return;
     setSkillIds((current) => current.filter((id) => skills.some((skill) => skill.id === id)));
-  }, [skills, taxonomyLoading]);
+  }, [skills, taxonomyLoading, editing, existing]);
 
   const lockedByWorkflow = Boolean(
     existing &&
@@ -334,7 +335,7 @@ export function LessonEditorPanel({
     try {
       const csrf = await getCsrfToken();
       let savedLesson: LessonDetail;
-      if (existing && lessonId) {
+      if (existing && activeLessonId) {
         const update: UpdateLessonInput = {
           ...base,
           expectedRevision: existing.revision,
@@ -344,13 +345,24 @@ export function LessonEditorPanel({
           assignedTeacherId: existing.assignedTeacherId,
           revenueSharePercentage: existing.revenueSharePercentage,
         };
-        savedLesson = (await contentClient.updateLesson(lessonId, update, csrf)).lesson;
+        savedLesson = (await contentClient.updateLesson(activeLessonId, update, csrf)).lesson;
       } else {
         savedLesson = (await contentClient.createLesson(base, csrf)).lesson;
       }
+      applyLesson(savedLesson);
       if (submitForReview && (savedLesson.workflowStatus === 'draft' || savedLesson.workflowStatus === 'rejected')) {
-        const freshCsrf = await getCsrfToken();
-        await contentClient.lessonWorkflow(savedLesson.id, savedLesson.revision, 'pending_review', '', freshCsrf);
+        try {
+          const freshCsrf = await getCsrfToken();
+          const submitted = (await contentClient.lessonWorkflow(savedLesson.id, savedLesson.revision, 'pending_review', '', freshCsrf)).lesson;
+          applyLesson(submitted);
+        } catch (workflowCause) {
+          setError(
+            `تم حفظ المسودة بنجاح، لكن تعذر إرسالها للمراجعة: ${
+              workflowCause instanceof Error ? workflowCause.message : 'خطأ غير متوقع'
+            }. يمكنك إعادة المحاولة دون تكرار الدرس.`,
+          );
+          return;
+        }
       }
       onSaved();
     } catch (cause) {
