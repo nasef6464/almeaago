@@ -125,6 +125,43 @@ func (r *Repository) ListPlacements(ctx context.Context, assessmentID string, pa
 	return out, nil
 }
 
+func (r *Repository) ListStaffTopicPlacements(ctx context.Context, slot assessment.PlacementSlot, topicID string, page, limit int) (assessment.StaffPlacementPage, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT
+			p.id::text,p.assessment_id::text,p.assessment_version,v.title,d.workflow_status,d.is_published,d.is_visible,
+			p.is_visible,p.access_type,p.slot,p.path_id::text,COALESCE(p.subject_id::text,''),COALESCE(p.topic_id::text,''),p.sort_order,p.updated_at
+		FROM assessment_learning_placements p
+		JOIN assessments d ON d.id=p.assessment_id
+		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
+		WHERE p.slot=$1 AND p.topic_id=$2::uuid
+		ORDER BY p.sort_order,p.id
+		LIMIT $3 OFFSET $4
+	`, string(slot), topicID, limit+1, (page-1)*limit)
+	if err != nil {
+		return assessment.StaffPlacementPage{}, err
+	}
+	defer rows.Close()
+	out := assessment.StaffPlacementPage{Page: page, Limit: limit}
+	for rows.Next() {
+		var p assessment.StaffPlacement
+		if err = rows.Scan(
+			&p.PlacementID, &p.AssessmentID, &p.AssessmentVersion, &p.Title, &p.WorkflowStatus, &p.IsPublished, &p.AssessmentVisible,
+			&p.IsVisible, &p.AccessType, &p.Slot, &p.PathID, &p.SubjectID, &p.TopicID, &p.SortOrder, &p.UpdatedAt,
+		); err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, p)
+	}
+	if err = rows.Err(); err != nil {
+		return out, err
+	}
+	if len(out.Items) > limit {
+		out.HasMore = true
+		out.Items = out.Items[:limit]
+	}
+	return out, nil
+}
+
 func (r *Repository) PatchPlacement(ctx context.Context, actor, id string, expected time.Time, accessType assessment.PlacementAccessType, visible bool, sortOrder int) (assessment.Placement, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
