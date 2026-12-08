@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -128,6 +129,7 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 	}
 	// Admins and teachers bypass lock
 	if actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher) {
+		s.resolveUploadedVideoURL(ctx, &row.Lesson)
 		return row.Lesson, nil
 	}
 	// If the topic or lesson is locked, student must be authenticated and entitled
@@ -147,6 +149,7 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 			return content.LearnerLessonDetail{}, ErrForbidden
 		}
 	}
+	s.resolveUploadedVideoURL(ctx, &row.Lesson)
 	return row.Lesson, nil
 }
 
@@ -268,7 +271,58 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, 
 	if err := s.checkCourseLessonAccess(ctx, actor, courseID, row); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}
+	s.resolveUploadedVideoURL(ctx, &row)
 	return row, nil
+}
+
+func (s *Service) resolveUploadedVideoURL(ctx context.Context, detail *content.LearnerLessonDetail) {
+	if detail == nil || s.mediaPresigner == nil {
+		return
+	}
+	if detail.VideoSource != "upload" || strings.TrimSpace(detail.VideoURL) != "" || len(detail.AssetIDs) == 0 {
+		return
+	}
+	if signed, err := s.mediaPresigner.PresignGet(ctx, strings.TrimSpace(detail.AssetIDs[0]), 15*time.Minute); err == nil && signed != "" {
+		detail.VideoURL = signed
+	}
+}
+
+func (s *Service) LearnerCourseFileDownloadURL(ctx context.Context, actor identity.User, courseID, assetID string) (string, error) {
+	courseID = strings.TrimSpace(courseID)
+	assetID = strings.TrimSpace(assetID)
+	if courseID == "" || assetID == "" || strings.TrimSpace(actor.ID) == "" {
+		return "", ErrForbidden
+	}
+	course, err := s.LearnerCourse(ctx, actor, courseID)
+	if err != nil {
+		return "", err
+	}
+	if len(course.Course.Presentation) == 0 {
+		return "", content.ErrNotFound
+	}
+	var pres struct {
+		Files []struct {
+			AssetID string `json:"assetId"`
+			Access  string `json:"access"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(course.Course.Presentation, &pres); err != nil {
+		return "", content.ErrNotFound
+	}
+	isStaff := actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher)
+	for _, f := range pres.Files {
+		if strings.TrimSpace(f.AssetID) != assetID {
+			continue
+		}
+		if !isStaff && f.Access != "free_preview" && !course.AccessAllowed {
+			return "", ErrForbidden
+		}
+		if s.mediaPresigner == nil {
+			return "", content.ErrConflict
+		}
+		return s.mediaPresigner.PresignGet(ctx, assetID, 5*time.Minute)
+	}
+	return "", content.ErrNotFound
 }
 
 // ResolveCourseLessonProgressTarget applies the same entitlement and preview

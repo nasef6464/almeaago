@@ -10,12 +10,14 @@ import {
   Save,
   Search,
   Trash2,
+  Upload,
   Video,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { contentClient } from '../api/content-client';
+import { uploadMediaFile } from '../api/media-upload-client';
 import { VideoQuestionPicker } from './VideoQuestionPicker';
 import {
   SharedVideoPlayer,
@@ -139,6 +141,11 @@ export function LessonEditorPanel({
   const [isVisible, setIsVisible] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [skillIds, setSkillIds] = useState<string[]>(() => [...new Set([...initialSkillIds, ...requiredSkillIds])]);
+  const [assetIds, setAssetIds] = useState<string[]>([]);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [videoUploadError, setVideoUploadError] = useState('');
+  const videoUploadAbortRef = useRef<AbortController | null>(null);
   const [interactiveQuestions, setInteractiveQuestions] = useState<InteractiveVideoQuestion[]>([]);
   const [showQuestionPicker, setShowQuestionPicker] = useState(false);
   const [showVideoPreview, setShowVideoPreview] = useState(false);
@@ -202,6 +209,7 @@ export function LessonEditorPanel({
     setIsVisible(row.isVisible);
     setIsLocked(row.isLocked);
     setSkillIds(row.skillIds || []);
+    setAssetIds(row.assetIds || []);
   }
 
   useEffect(() => {
@@ -315,7 +323,7 @@ export function LessonEditorPanel({
       isVisible,
       isLocked,
       skillIds,
-      assetIds: existing?.assetIds || [],
+      assetIds: assetIds.length > 0 ? assetIds : existing?.assetIds || [],
     };
 
     if ((type === 'text' || type === 'assignment') && !base.contentText) {
@@ -323,7 +331,7 @@ export function LessonEditorPanel({
       return;
     }
     if (type === 'video' && !base.videoUrl && base.assetIds.length === 0) {
-      setError('أدخل رابط الفيديو، أو اربط ملف Media عند اكتمال منتقي الملفات.');
+      setError('أدخل رابط الفيديو أو ارفع ملف فيديو إلى Media/R2.');
       return;
     }
     if (liveType && (!base.meetingUrl || !base.meetingAt)) {
@@ -445,7 +453,7 @@ export function LessonEditorPanel({
               </div>
 
               {((type === 'text' || type === 'assignment') && !contentText.trim()) ||
-               (type === 'video' && !videoUrl.trim() && (existing?.assetIds?.length || 0) === 0) ||
+               (type === 'video' && !videoUrl.trim() && assetIds.length === 0 && (existing?.assetIds?.length || 0) === 0) ||
                (liveType && (!meetingUrl.trim() || !meetingAt)) ||
                skillIds.length === 0 ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
@@ -554,7 +562,87 @@ export function LessonEditorPanel({
                 <span className="text-sm font-black text-gray-700">رابط الفيديو</span>
                 <input disabled={!canMutate} type="url" maxLength={2048} value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold disabled:bg-gray-50" placeholder="https://..." />
               </label>
-              {videoSource === 'upload' ? <p className="md:col-span-2 text-xs font-bold text-amber-700">رفع Media/R2 المباشر موجود في الـBackend؛ منتقي الملفات داخل Lesson Builder سيأتي في شريحة Media UI حتى لا تمر البايتات عبر Go.</p> : null}
+              {videoSource === 'upload' ? (
+                <div className="md:col-span-2 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-black text-indigo-900">رفع فيديو مباشرة إلى R2 (MP4 / WebM)</p>
+                      <p className="text-[11px] font-medium text-indigo-700">يرفع الملف مباشرة عبر رابط موقّع دون تمرير البايتات عبر خادم التطبيق.</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {uploadingVideo ? (
+                        <button
+                          type="button"
+                          onClick={() => videoUploadAbortRef.current?.abort()}
+                          className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-50"
+                        >
+                          <X size={14} />
+                          إلغاء الرفع ({videoUploadProgress}%)
+                        </button>
+                      ) : (
+                        <label className={`inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white cursor-pointer hover:bg-indigo-700 ${!canMutate ? 'opacity-50 pointer-events-none' : ''}`}>
+                          <Upload size={14} />
+                          {assetIds.length > 0 ? 'استبدال ملف الفيديو' : 'اختيار ورفع فيديو'}
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm"
+                            disabled={!canMutate || uploadingVideo}
+                            className="hidden"
+                            onChange={async (event) => {
+                              const file = event.target.files?.[0];
+                              event.target.value = '';
+                              if (!file) return;
+                              setVideoUploadError('');
+                              setVideoUploadProgress(0);
+                              setUploadingVideo(true);
+                              const controller = new AbortController();
+                              videoUploadAbortRef.current = controller;
+                              try {
+                                const uploaded = await uploadMediaFile({
+                                  file,
+                                  kind: 'lesson_video',
+                                  code: `LES-${lessonId || Date.now()}`,
+                                  getCsrfToken,
+                                  onProgress: setVideoUploadProgress,
+                                  signal: controller.signal,
+                                });
+                                setAssetIds([uploaded.assetId]);
+                              } catch (cause: unknown) {
+                                if (cause instanceof DOMException && cause.name === 'AbortError') {
+                                  setVideoUploadError('تم إلغاء رفع الفيديو. يمكنك إعادة المحاولة في أي وقت.');
+                                } else {
+                                  setVideoUploadError(cause instanceof Error ? cause.message : 'تعذر رفع الفيديو.');
+                                }
+                              } finally {
+                                setUploadingVideo(false);
+                                videoUploadAbortRef.current = null;
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                  {uploadingVideo ? (
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-100">
+                      <div className="h-full bg-indigo-600 transition-all" style={{ width: `${videoUploadProgress}%` }} />
+                    </div>
+                  ) : null}
+                  {videoUploadError ? (
+                    <p className="text-xs font-bold text-rose-700">{videoUploadError}</p>
+                  ) : null}
+                  {assetIds.length > 0 ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">
+                      <span>ملف الفيديو مرتبط ({assetIds[0]}) — يُوقّع مؤقتًا للطالب المخول فقط.</span>
+                      {canMutate ? (
+                        <button type="button" onClick={() => setAssetIds([])} className="text-rose-700 hover:underline">
+                          فك ربط الملف
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               {videoUrl ? (
                 <div className="md:col-span-2 pt-2 border-t border-gray-100 flex flex-col gap-3">
                   <div className="flex items-center justify-between">

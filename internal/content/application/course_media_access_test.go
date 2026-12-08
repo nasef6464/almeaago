@@ -1,0 +1,93 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	content "github.com/nasef6464/almeaago/internal/content/domain"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+)
+
+type mediaPresignerStub struct {
+	calls int
+	last  string
+}
+
+func (m *mediaPresignerStub) PresignGet(_ context.Context, assetID string, _ time.Duration) (string, error) {
+	m.calls++
+	m.last = assetID
+	return "https://r2.signed.invalid/" + assetID, nil
+}
+
+type courseMediaRepoStub struct {
+	repoStub
+	course content.LearnerCourse
+	lesson content.LearnerLessonDetail
+}
+
+func (r *courseMediaRepoStub) GetLearnerCourse(context.Context, string) (content.LearnerCourse, error) {
+	return r.course, nil
+}
+
+func (r *courseMediaRepoStub) GetLearnerCourseLesson(context.Context, string, string) (content.LearnerLessonDetail, error) {
+	return r.lesson, nil
+}
+
+type courseMediaAccessStub struct {
+	courseAccessStub
+	allow bool
+}
+
+func (a *courseMediaAccessStub) CheckCourseAccess(context.Context, string, string) (bool, bool, string, error) {
+	return a.allow, true, "", nil
+}
+
+func TestCourseUploadedVideoAndPrivateFilesRespectAuthorization(t *testing.T) {
+	student := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
+	pres, _ := json.Marshal(map[string]any{
+		"files": []map[string]any{
+			{"id": "f1", "title": "Free", "assetId": "asset-free", "access": "free_preview"},
+			{"id": "f2", "title": "Paid", "assetId": "asset-paid", "access": "enrolled_paid"},
+		},
+	})
+	repo := &courseMediaRepoStub{
+		course: content.LearnerCourse{
+			Course: content.LearnerCourseSummary{ID: "course-1", Presentation: pres},
+		},
+		lesson: content.LearnerLessonDetail{
+			LearnerLessonSummary: content.LearnerLessonSummary{ID: "lesson-1", LessonType: content.LessonVideo, IsLocked: true, IsPreview: false},
+			VideoSource:          "upload",
+			AssetIDs:             []string{"asset-video-1"},
+		},
+	}
+	access := &courseMediaAccessStub{allow: false}
+	presigner := &mediaPresignerStub{}
+	s := NewServiceWithAuthorScope(repo, repo, access).WithMediaPresigner(presigner)
+
+	// Unauthorized student cannot get uploaded video signed URL or paid course file.
+	if _, err := s.LearnerCourseLesson(context.Background(), student, "course-1", "lesson-1"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for locked uploaded video, got %v", err)
+	}
+	if presigner.calls != 0 {
+		t.Fatalf("expected 0 presign calls when unauthorized, got %d", presigner.calls)
+	}
+	if _, err := s.LearnerCourseFileDownloadURL(context.Background(), student, "course-1", "asset-paid"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for paid course file, got %v", err)
+	}
+	if url, err := s.LearnerCourseFileDownloadURL(context.Background(), student, "course-1", "asset-free"); err != nil || url != "https://r2.signed.invalid/asset-free" {
+		t.Fatalf("expected signed URL for free_preview file, got url=%q err=%v", url, err)
+	}
+
+	// Enrolled student gets signed URL for uploaded video and paid file.
+	access.allow = true
+	gotLesson, err := s.LearnerCourseLesson(context.Background(), student, "course-1", "lesson-1")
+	if err != nil || gotLesson.VideoURL != "https://r2.signed.invalid/asset-video-1" {
+		t.Fatalf("expected signed video URL for enrolled student, got %+v err=%v", gotLesson, err)
+	}
+	if url, err := s.LearnerCourseFileDownloadURL(context.Background(), student, "course-1", "asset-paid"); err != nil || url != "https://r2.signed.invalid/asset-paid" {
+		t.Fatalf("expected signed paid file URL for enrolled student, got url=%q err=%v", url, err)
+	}
+}

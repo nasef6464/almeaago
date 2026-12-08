@@ -182,7 +182,10 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 }
 
 func isPrivateObjectKey(objectKey string) bool {
-	return strings.HasPrefix(objectKey, "library/documents/") || strings.HasPrefix(objectKey, "question-sources/")
+	return strings.HasPrefix(objectKey, "library/documents/") ||
+		strings.HasPrefix(objectKey, "question-sources/") ||
+		strings.HasPrefix(objectKey, "courses/documents/") ||
+		strings.HasPrefix(objectKey, "courses/videos/")
 }
 
 func hasExpectedPublicURL(asset media.Asset, provider Provider) bool {
@@ -239,7 +242,7 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 	var ext string
 	switch input.Kind {
-	case media.UploadQuestionImage, media.UploadQuestionImportImage:
+	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadCourseThumbnail:
 		switch input.MimeType {
 		case "image/jpeg":
 			ext = "jpg"
@@ -276,10 +279,19 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
-	case media.UploadLibraryDocument:
+	case media.UploadLibraryDocument, media.UploadCourseDocument:
 		switch input.MimeType {
 		case "application/pdf":
 			ext = "pdf"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
+	case media.UploadLessonVideo:
+		switch input.MimeType {
+		case "video/mp4":
+			ext = "mp4"
+		case "video/webm":
+			ext = "webm"
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
@@ -297,6 +309,12 @@ func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
 		prefix = "questions/audio/v1"
 	} else if kind == media.UploadLibraryDocument {
 		prefix = "library/documents/v1"
+	} else if kind == media.UploadCourseThumbnail {
+		prefix = "courses/thumbnails/v1"
+	} else if kind == media.UploadCourseDocument {
+		prefix = "courses/documents/v1"
+	} else if kind == media.UploadLessonVideo {
+		prefix = "courses/videos/v1"
 	}
 	return prefix + "/" + questionCode + "/" + sha256 + "." + ext
 }

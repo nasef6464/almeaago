@@ -340,3 +340,57 @@ func TestGetHidesPendingQuestionImageFromOtherStudent(t *testing.T) {
 		t.Fatalf("pending question media must not be exposed to a student: %v", err)
 	}
 }
+
+func TestPresignCourseAndLessonMediaKinds(t *testing.T) {
+	t.Run("course thumbnail is public", func(t *testing.T) {
+		repo := &repoStub{}
+		service := NewService(repo, &providerStub{available: true}, 10*1024*1024, 15*time.Minute)
+		res, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
+			Kind: media.UploadCourseThumbnail, QuestionCode: "CRS-1",
+			SHA256: strings.Repeat("a", 64), MimeType: "image/webp", SizeBytes: 512,
+		})
+		if err != nil {
+			t.Fatalf("expected thumbnail presign success, got %v", err)
+		}
+		if res.Asset.PublicURL == "" || !strings.HasPrefix(res.Asset.ObjectKey, "courses/thumbnails/v1/CRS-1/") {
+			t.Fatalf("expected public thumbnail url/key, got %#v", res.Asset)
+		}
+	})
+
+	t.Run("course document is private", func(t *testing.T) {
+		repo := &repoStub{}
+		service := NewService(repo, &providerStub{available: true}, 10*1024*1024, 15*time.Minute)
+		res, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
+			Kind: media.UploadCourseDocument, QuestionCode: "CRS-1",
+			SHA256: strings.Repeat("b", 64), MimeType: "application/pdf", SizeBytes: 1024,
+		})
+		if err != nil {
+			t.Fatalf("expected course document presign success, got %v", err)
+		}
+		if res.Asset.PublicURL != "" || !strings.HasPrefix(res.Asset.ObjectKey, "courses/documents/v1/CRS-1/") {
+			t.Fatalf("expected private course document without public url, got %#v", res.Asset)
+		}
+	})
+
+	t.Run("lesson video accepts mp4/webm and stays private", func(t *testing.T) {
+		repo := &repoStub{}
+		service := NewService(repo, &providerStub{available: true}, 100*1024*1024, 15*time.Minute)
+		res, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
+			Kind: media.UploadLessonVideo, QuestionCode: "LES-1",
+			SHA256: strings.Repeat("c", 64), MimeType: "video/mp4", SizeBytes: 4096,
+		})
+		if err != nil {
+			t.Fatalf("expected lesson video presign success, got %v", err)
+		}
+		if res.Asset.PublicURL != "" || !strings.HasPrefix(res.Asset.ObjectKey, "courses/videos/v1/LES-1/") {
+			t.Fatalf("expected private lesson video without public url, got %#v", res.Asset)
+		}
+		_, err = service.Presign(context.Background(), mediaAdmin(), PresignInput{
+			Kind: media.UploadLessonVideo, QuestionCode: "LES-1",
+			SHA256: strings.Repeat("d", 64), MimeType: "image/png", SizeBytes: 512,
+		})
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected invalid input for non-video mime, got %v", err)
+		}
+	})
+}
