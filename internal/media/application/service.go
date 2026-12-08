@@ -71,22 +71,22 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 		return PresignResult{}, err
 	}
 
+	expectedKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
 	existing, err := s.repo.FindLiveBySHA(ctx, normalized.SHA256)
 	if err == nil {
-		return s.presignExisting(ctx, actor, existing, normalized)
+		return s.presignExisting(ctx, actor, existing, normalized, expectedKey)
 	}
 	if !errors.Is(err, media.ErrNotFound) {
 		return PresignResult{}, err
 	}
 
-	objectKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
 	expiresAt := time.Now().UTC().Add(s.presignTTL)
 	publicURL := ""
-	if !isPrivateObjectKey(objectKey) {
-		publicURL = s.provider.PublicURL(objectKey)
+	if !media.IsPrivateObjectKey(expectedKey) {
+		publicURL = s.provider.PublicURL(expectedKey)
 	}
 	asset, err := s.repo.Reserve(ctx, actor.ID, media.ReserveRequest{
-		ObjectKey:       objectKey,
+		ObjectKey:       expectedKey,
 		PublicURL:       publicURL,
 		MimeType:        normalized.MimeType,
 		SizeBytes:       normalized.SizeBytes,
@@ -98,7 +98,7 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 		if findErr != nil {
 			return PresignResult{}, err
 		}
-		return s.presignExisting(ctx, actor, existing, normalized)
+		return s.presignExisting(ctx, actor, existing, normalized, expectedKey)
 	}
 	if err != nil {
 		return PresignResult{}, err
@@ -110,8 +110,9 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	return PresignResult{Asset: asset, UploadRequired: true, Target: &target}, nil
 }
 
-func (s *Service) presignExisting(ctx context.Context, actor identity.User, asset media.Asset, input PresignInput) (PresignResult, error) {
-	if asset.SizeBytes != input.SizeBytes || !sameMime(asset.MimeType, input.MimeType) {
+func (s *Service) presignExisting(ctx context.Context, actor identity.User, asset media.Asset, input PresignInput, expectedObjectKey string) (PresignResult, error) {
+	if asset.SizeBytes != input.SizeBytes || !sameMime(asset.MimeType, input.MimeType) ||
+		media.IsPrivateObjectKey(asset.ObjectKey) != media.IsPrivateObjectKey(expectedObjectKey) {
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.Status == media.StatusActive {
@@ -181,16 +182,9 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	return s.repo.Activate(ctx, actor.ID, asset.ID, info)
 }
 
-func isPrivateObjectKey(objectKey string) bool {
-	return strings.HasPrefix(objectKey, "library/documents/") ||
-		strings.HasPrefix(objectKey, "question-sources/") ||
-		strings.HasPrefix(objectKey, "courses/documents/") ||
-		strings.HasPrefix(objectKey, "courses/videos/")
-}
-
 func hasExpectedPublicURL(asset media.Asset, provider Provider) bool {
 	expected := provider.PublicURL(asset.ObjectKey)
-	if isPrivateObjectKey(asset.ObjectKey) {
+	if media.IsPrivateObjectKey(asset.ObjectKey) {
 		return asset.PublicURL == "" && expected == ""
 	}
 	return asset.PublicURL != "" && asset.PublicURL == expected

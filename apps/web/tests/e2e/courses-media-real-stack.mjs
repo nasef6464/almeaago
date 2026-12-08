@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -20,6 +22,7 @@ const DB_URL = process.env.E2E_DATABASE_URL || '';
 const API_BIN = process.env.E2E_API_BIN || '';
 const PSQL_BIN = process.env.E2E_PSQL_BIN || 'psql';
 const REDIS_PORT = Number(process.env.E2E_REDIS_PORT || '16388');
+const R2_PORT = Number(process.env.E2E_R2_PORT || '19090');
 
 function assertLoopbackUrl(raw, label) {
   const parsed = new URL(raw);
@@ -81,6 +84,57 @@ const redisServer = net.createServer((sock) => {
 });
 await new Promise((resolve) => redisServer.listen(REDIS_PORT, '127.0.0.1', resolve));
 
+const r2Objects = new Map();
+const r2Server = http.createServer((req, res) => {
+  const parsed = new URL(req.url || '/', `http://127.0.0.1:${R2_PORT}`);
+  const key = parsed.pathname;
+  if (req.method === 'PUT') {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const actualSha = crypto.createHash('sha256').update(body).digest('hex');
+      r2Objects.set(key, {
+        body,
+        contentType: req.headers['content-type'] || 'application/octet-stream',
+        cacheControl: req.headers['cache-control'] || '',
+        sha256: String(req.headers['x-amz-meta-sha256'] || actualSha).toLowerCase(),
+      });
+      res.writeHead(200);
+      res.end();
+    });
+    return;
+  }
+  const obj = r2Objects.get(key);
+  if (!obj) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  if (req.method === 'HEAD') {
+    res.writeHead(200, {
+      'Content-Length': String(obj.body.length),
+      'Content-Type': obj.contentType,
+      'X-Amz-Meta-Sha256': obj.sha256,
+    });
+    res.end();
+    return;
+  }
+  if (req.method === 'GET') {
+    if (key.startsWith('/almeaa-private/') && !parsed.searchParams.get('X-Amz-Signature')) {
+      res.writeHead(403);
+      res.end('private');
+      return;
+    }
+    res.writeHead(200, { 'Content-Length': String(obj.body.length), 'Content-Type': obj.contentType });
+    res.end(obj.body);
+    return;
+  }
+  res.writeHead(405);
+  res.end();
+});
+await new Promise((resolve) => r2Server.listen(R2_PORT, '127.0.0.1', resolve));
+
 async function waitForOk(url, timeoutMs = 30000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -108,6 +162,14 @@ function scrubbedApiEnv() {
     HTTP_ADDR: apiParsed.host,
     WEB_ORIGIN: WEB_URL,
     AUTH_COOKIE_SECURE: 'false',
+    MEDIA_STORAGE_PROVIDER: 'r2',
+    R2_ACCOUNT_ID: 'local-r2',
+    R2_BUCKET: 'almeaa-public',
+    R2_PRIVATE_BUCKET: 'almeaa-private',
+    R2_PUBLIC_BASE_URL: `http://127.0.0.1:${R2_PORT}/almeaa-public`,
+    R2_ENDPOINT: `http://127.0.0.1:${R2_PORT}`,
+    R2_ACCESS_KEY_ID: 'local-r2-key',
+    R2_SECRET_ACCESS_KEY: 'local-r2-secret',
   };
 }
 
@@ -276,6 +338,110 @@ try {
   const unlockedRes = await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${course.id}/lessons/${lesson2.id}`);
   if (!unlockedRes.ok()) throw new Error(`Expected 200 on enrolled lesson, got ${unlockedRes.status()}`);
 
+  // Real synthetic R2 upload -> complete -> attach -> unauthorized 403 -> authorized signed video & course PDF download
+  async function uploadSyntheticMedia(kind, code, mimeType, bytes) {
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    const pre = await apiPost(adminPage, '/api/v1/media/uploads/presign', {
+      kind, questionCode: code, mimeType, sizeBytes: bytes.length, sha256,
+    });
+    if (pre.asset.publicUrl) throw new Error(`Private ${kind} unexpectedly received publicUrl: ${pre.asset.publicUrl}`);
+    const uploadPath = new URL(pre.upload.url).pathname;
+    const putRes = await fetch(pre.upload.url, { method: 'PUT', headers: pre.upload.headers, body: bytes });
+    if (!putRes.ok) throw new Error(`R2 mock PUT failed for ${kind}: ${putRes.status}`);
+    const comp = await apiPost(adminPage, `/api/v1/media/uploads/${pre.asset.id}/complete`, {});
+    if (comp.asset.status !== 'active' || comp.asset.publicUrl) {
+      throw new Error(`Unexpected completed asset for ${kind}: ${JSON.stringify(comp.asset)}`);
+    }
+    return { asset: comp.asset, sha256, uploadPath };
+  }
+
+  const videoBytes = Buffer.from('FAKE_MP4_PRIVATE_VIDEO_BYTES_' + ts);
+  const { asset: videoAsset, uploadPath: videoUploadPath } = await uploadSyntheticMedia('lesson_video', `LES-${ts}`, 'video/mp4', videoBytes);
+  const pdfBytes = Buffer.from(`%PDF-1.4\n% course doc ${ts}\n%%EOF\n`);
+  const { asset: docAsset, sha256: docSha, uploadPath: docUploadPath } = await uploadSyntheticMedia('course_document', `CRS-${ts}`, 'application/pdf', pdfBytes);
+
+  // Assert bytes landed ONLY in private bucket, ZERO leakage to public bucket
+  if (!videoUploadPath.startsWith('/almeaa-private/courses/videos/') || !r2Objects.has(videoUploadPath) || r2Objects.has(videoUploadPath.replace('/almeaa-private/', '/almeaa-public/'))) {
+    throw new Error(`Private video leaked or missing from private bucket: ${videoUploadPath}`);
+  }
+  if (!docUploadPath.startsWith('/almeaa-private/courses/documents/') || !r2Objects.has(docUploadPath) || r2Objects.has(docUploadPath.replace('/almeaa-private/', '/almeaa-public/'))) {
+    throw new Error(`Private course doc leaked or missing from private bucket: ${docUploadPath}`);
+  }
+  // Cross-privacy SHA dedupe must be rejected (409)
+  const crossReuse = await adminPage.request.post(`${WEB_URL}/api/v1/media/uploads/presign`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(adminPage) },
+    data: { kind: 'course_thumbnail', questionCode: `CRS-${ts}`, mimeType: 'application/pdf', sizeBytes: pdfBytes.length, sha256: docSha },
+  });
+  if (crossReuse.status() !== 409 && crossReuse.status() !== 400) {
+    throw new Error(`Expected 400/409 on cross-privacy SHA reuse, got ${crossReuse.status()}`);
+  }
+
+  // Create a second course with uploaded video lesson + paid course PDF
+  const videoLesson = (await apiPost(adminPage, '/api/v1/lessons', {
+    pathId, subjectId, title: 'درس فيديو خاص R2', description: 'فيديو مرفوع',
+    type: 'video', contentText: '', videoUrl: '', videoSource: 'upload',
+    durationSeconds: 120, ownerType: 'platform', isVisible: true, isLocked: false,
+    skillIds: [skillId], assetIds: [videoAsset.id],
+  })).lesson;
+  const vlRev = (await apiPatch(adminPage, `/api/v1/lessons/${videoLesson.id}/workflow`, { status: 'pending_review', expectedRevision: videoLesson.revision, reviewerNotes: 'r' })).lesson.revision;
+  await apiPatch(adminPage, `/api/v1/lessons/${videoLesson.id}/workflow`, { status: 'approved', expectedRevision: vlRev, reviewerNotes: 'ok' });
+
+  const mediaCourse = (await apiPost(adminPage, '/api/v1/courses', {
+    pathId, subjectId, title: 'دورة وسائط خاصة R2', description: 'دورة محمية',
+    instructorName: 'أ. ناصف', durationMinutes: 30, level: 'beginner',
+    ownerType: 'platform', isVisible: true, dripContentEnabled: false, certificateEnabled: false,
+    skillIds: [skillId],
+    presentation: { files: [{ id: `f-${ts}`, title: 'ملزمة خاصة.pdf', size: '0.01 ميجابايت', assetId: docAsset.id, access: 'enrolled_paid' }] },
+  })).course;
+  const modRes = await apiPost(adminPage, `/api/v1/courses/${mediaCourse.id}/modules`, {
+    expectedRevision: mediaCourse.revision, title: 'وحدة الوسائط', description: '', sortOrder: 1, status: 'active',
+  });
+  const placeRes = await adminPage.request.put(`${WEB_URL}/api/v1/courses/${mediaCourse.id}/modules/${modRes.module.id}/lessons/${videoLesson.id}`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(adminPage) },
+    data: { expectedRevision: modRes.courseRevision, sortOrder: 1, isPreview: false },
+  });
+  if (!placeRes.ok()) throw new Error(`place video lesson failed: ${placeRes.status()}`);
+  const mcRev1 = (await apiPatch(adminPage, `/api/v1/courses/${mediaCourse.id}/workflow`, { status: 'pending_review', expectedRevision: (await placeRes.json()).courseRevision, reviewerNotes: 'r' })).course.revision;
+  const mcRev2 = (await apiPatch(adminPage, `/api/v1/courses/${mediaCourse.id}/workflow`, { status: 'approved', expectedRevision: mcRev1, reviewerNotes: 'ok' })).course.revision;
+  await apiPatch(adminPage, `/api/v1/courses/${mediaCourse.id}/publication`, { isPublished: true, expectedRevision: mcRev2 });
+
+  // Un-enrolled student is denied both uploaded video and private course file (403)
+  const unauthVideo = await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${mediaCourse.id}/lessons/${videoLesson.id}`);
+  if (unauthVideo.status() !== 403) throw new Error(`Expected 403 on un-enrolled uploaded video, got ${unauthVideo.status()}`);
+  const unauthDoc = await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${mediaCourse.id}/files/${docAsset.id}/download`, { maxRedirects: 0 });
+  if (unauthDoc.status() !== 403) throw new Error(`Expected 403 on un-enrolled private doc, got ${unauthDoc.status()}`);
+
+  // Enroll student -> signed video URL & signed PDF download both succeed with exact bytes
+  execFileSync(PSQL_BIN, [
+    DB_URL, '-c',
+    `WITH prod AS (
+      INSERT INTO commerce_products(code, product_type, name, status, access_mode, price_minor, currency, course_id, is_visible)
+      VALUES ('CRS-MEDIA-${ts}', 'course', 'باقة وسائط', 'active', 'paid', 10000, 'SAR', '${mediaCourse.id}'::uuid, true)
+      ON CONFLICT (course_id) WHERE course_id IS NOT NULL DO UPDATE SET status='active'
+      RETURNING id
+    )
+    INSERT INTO commerce_entitlements(subject_type, user_id, product_id, source_type, source_id, status, idempotency_key)
+    SELECT 'user', '${studentId}'::uuid, prod.id, 'admin_manual', 'e2e-m-${ts}', 'active', 'e2e-m-ent-${ts}' FROM prod
+    ON CONFLICT (idempotency_key) DO NOTHING;`,
+  ], { stdio: 'inherit' });
+
+  const authVideo = await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${mediaCourse.id}/lessons/${videoLesson.id}`);
+  if (!authVideo.ok()) throw new Error(`Expected 200 on enrolled uploaded video, got ${authVideo.status()}`);
+  const authVideoUrl = (await authVideo.json()).lesson.videoUrl;
+  if (!authVideoUrl.includes('/almeaa-private/courses/videos/') || !authVideoUrl.includes('X-Amz-Signature=')) {
+    throw new Error(`Expected signed private video URL, got ${authVideoUrl}`);
+  }
+  const fetchedVideo = await fetch(authVideoUrl);
+  if (!fetchedVideo.ok || Buffer.compare(Buffer.from(await fetchedVideo.arrayBuffer()), videoBytes) !== 0) {
+    throw new Error(`Signed video download mismatch or failed: ${fetchedVideo.status}`);
+  }
+
+  const authDocRes = await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${mediaCourse.id}/files/${docAsset.id}/download`);
+  if (!authDocRes.ok()) throw new Error(`Expected 200 on enrolled private doc download, got ${authDocRes.status()}`);
+  if (Buffer.compare(Buffer.from(await authDocRes.body()), pdfBytes) !== 0) {
+    throw new Error('Downloaded private course PDF bytes mismatch');
+  }
+
   for (const width of [390, 1440]) {
     await studentPage.setViewportSize({ width, height: 900 });
     await studentPage.goto(`${WEB_URL}/learning/courses/${course.id}?lesson=${lesson1.id}`, { waitUntil: 'domcontentloaded' });
@@ -290,6 +456,8 @@ try {
     lessonReordered: true,
     lockedLessonStatusBeforeEnroll: lockedLessonRes.status(),
     enrolledLessonStatus: unlockedRes.status(),
+    privateR2VideoAndDocVerified: true,
+    zeroPublicBucketLeakage: true,
     rtlViewportsVerified: [390, 1440],
   }, null, 2));
 } finally {
@@ -297,4 +465,5 @@ try {
   apiProc.kill();
   viteProc.kill();
   redisServer.close();
+  r2Server.close();
 }

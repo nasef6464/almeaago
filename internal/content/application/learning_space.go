@@ -129,7 +129,9 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 	}
 	// Admins and teachers bypass lock
 	if actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher) {
-		s.resolveUploadedVideoURL(ctx, &row.Lesson)
+		if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
+			return content.LearnerLessonDetail{}, err
+		}
 		return row.Lesson, nil
 	}
 	// If the topic or lesson is locked, student must be authenticated and entitled
@@ -149,7 +151,9 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 			return content.LearnerLessonDetail{}, ErrForbidden
 		}
 	}
-	s.resolveUploadedVideoURL(ctx, &row.Lesson)
+	if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
+		return content.LearnerLessonDetail{}, err
+	}
 	return row.Lesson, nil
 }
 
@@ -271,20 +275,31 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, 
 	if err := s.checkCourseLessonAccess(ctx, actor, courseID, row); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}
-	s.resolveUploadedVideoURL(ctx, &row)
+	if err := s.resolveUploadedVideoURL(ctx, &row); err != nil {
+		return content.LearnerLessonDetail{}, err
+	}
 	return row, nil
 }
 
-func (s *Service) resolveUploadedVideoURL(ctx context.Context, detail *content.LearnerLessonDetail) {
-	if detail == nil || s.mediaPresigner == nil {
-		return
+func (s *Service) resolveUploadedVideoURL(ctx context.Context, detail *content.LearnerLessonDetail) error {
+	if detail == nil {
+		return nil
 	}
 	if detail.VideoSource != "upload" || strings.TrimSpace(detail.VideoURL) != "" || len(detail.AssetIDs) == 0 {
-		return
+		return nil
 	}
-	if signed, err := s.mediaPresigner.PresignGet(ctx, strings.TrimSpace(detail.AssetIDs[0]), 15*time.Minute); err == nil && signed != "" {
-		detail.VideoURL = signed
+	if s.mediaPresigner == nil {
+		return content.ErrConflict
 	}
+	signed, err := s.mediaPresigner.PresignGet(ctx, strings.TrimSpace(detail.AssetIDs[0]), 15*time.Minute)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(signed) == "" {
+		return content.ErrConflict
+	}
+	detail.VideoURL = signed
+	return nil
 }
 
 func (s *Service) LearnerCourseFileDownloadURL(ctx context.Context, actor identity.User, courseID, assetID string) (string, error) {

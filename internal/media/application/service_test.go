@@ -393,4 +393,28 @@ func TestPresignCourseAndLessonMediaKinds(t *testing.T) {
 			t.Fatalf("expected invalid input for non-video mime, got %v", err)
 		}
 	})
+
+	t.Run("cross-privacy SHA dedupe is rejected with conflict", func(t *testing.T) {
+		sha := strings.Repeat("9", 64)
+		repo := &repoStub{
+			live: media.Asset{
+				ID:        "asset-public-1",
+				ObjectKey: "questions/v2/Q-1/" + sha + ".pdf",
+				PublicURL: "https://cdn.example/questions/v2/Q-1/" + sha + ".pdf",
+				MimeType:  "application/pdf",
+				SizeBytes: 2048,
+				SHA256:    sha,
+				Status:    media.StatusActive,
+				CreatedBy: mediaAdmin().ID,
+			},
+		}
+		service := NewService(repo, &providerStub{available: true}, 10*1024*1024, 15*time.Minute)
+		_, err := service.Presign(context.Background(), mediaAdmin(), PresignInput{
+			Kind: media.UploadCourseDocument, QuestionCode: "CRS-1",
+			SHA256: sha, MimeType: "application/pdf", SizeBytes: 2048,
+		})
+		if !errors.Is(err, media.ErrConflict) {
+			t.Fatalf("expected ErrConflict on public->private SHA reuse, got %v", err)
+		}
+	})
 }
