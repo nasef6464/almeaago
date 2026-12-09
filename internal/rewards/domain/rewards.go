@@ -15,6 +15,7 @@ var (
 	ErrAlreadyReversed     = errors.New("ledger entry already reversed")
 	ErrPerUserLimitReached = errors.New("per-user reward rule limit reached")
 	ErrInvalidInput        = errors.New("invalid rewards input")
+	ErrIdempotencyMismatch = errors.New("idempotency key reused with different account or payload")
 )
 
 type SubjectType string
@@ -197,12 +198,34 @@ type AccountSummary struct {
 }
 
 type ReconciliationReport struct {
-	AccountID       string `json:"accountId"`
-	AccountXPCached int64  `json:"accountXpCached"`
-	LedgerXPSum     int64  `json:"ledgerXpSum"`
-	AccountAPNet    int64  `json:"accountApNet"`
-	LedgerAPSum     int64  `json:"ledgerApSum"`
+	AccountID              string `json:"accountId"`
+	AccountXPCached        int64  `json:"accountXpCached"`
+	LedgerXPSum            int64  `json:"ledgerXpSum"`
+	AccountAPNet           int64  `json:"accountApNet"`
+	LedgerAPSum            int64  `json:"ledgerApSum"`
+	AccountAPReserved      int64  `json:"accountApReserved"`
+	RedemptionReservedSum  int64  `json:"redemptionReservedSum"`
+	AccountAPSpent         int64  `json:"accountApSpent"`
+	RedemptionFulfilledSum int64  `json:"redemptionFulfilledSum"`
+	AccountAPReversed      int64  `json:"accountApReversed"`
+	LedgerReversedSum      int64  `json:"ledgerReversedSum"`
+	Consistent             bool   `json:"consistent"`
+}
+
+type BudgetReconciliationReport struct {
+	BudgetID        string `json:"budgetId"`
+	BudgetAPCap     int64  `json:"budgetApCap"`
+	BudgetAPSpent   int64  `json:"budgetApSpent"`
+	LedgerGrantedAP int64  `json:"ledgerGrantedAp"`
+	WithinCap       bool   `json:"withinCap"`
 	Consistent      bool   `json:"consistent"`
+}
+
+type KillSwitchState struct {
+	Enabled   bool      `json:"enabled"`
+	Reason    string    `json:"reason,omitempty"`
+	UpdatedBy string    `json:"updatedBy,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type AchievementItem struct {
@@ -218,10 +241,12 @@ type AchievementItem struct {
 }
 
 type EducationalEventInput struct {
-	UserID      string
-	EventType   string
-	EventID     string
-	RuleCode    string
-	AccuracyPct *int
-	Metadata    map[string]any
+	UserID         string
+	EventType      string
+	EventID        string
+	RuleCode       string
+	AccuracyPct    *int
+	PreviousStatus string
+	NewStatus      string
+	Metadata       map[string]any
 }

@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"strings"
-	"sync/atomic"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
@@ -94,27 +93,39 @@ type Repository interface {
 	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
 	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
 	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
+	ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error)
+	GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error)
+	SetKillSwitch(ctx context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error)
 	ListAchievements(ctx context.Context, userID string) ([]rewards.AchievementItem, error)
 	UnlockMatchingAchievements(ctx context.Context, accountID, ruleCode, sourceEventID string, xpBalance int64) error
 }
 
 type Service struct {
-	repo             Repository
-	newGrantsEnabled atomic.Bool
+	repo Repository
 }
 
 func NewService(repo Repository) *Service {
-	s := &Service{repo: repo}
-	s.newGrantsEnabled.Store(true)
-	return s
+	return &Service{repo: repo}
 }
 
-func (s *Service) SetNewGrantsEnabled(enabled bool) {
-	s.newGrantsEnabled.Store(enabled)
+func (s *Service) GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error) {
+	return s.repo.GetKillSwitch(ctx)
 }
 
-func (s *Service) NewGrantsEnabled() bool {
-	return s.newGrantsEnabled.Load()
+func (s *Service) SetNewGrantsEnabled(ctx context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return rewards.KillSwitchState{}, rewards.ErrInvalidInput
+	}
+	return s.repo.SetKillSwitch(ctx, enabled, strings.TrimSpace(actorUserID), reason)
+}
+
+func (s *Service) NewGrantsEnabled(ctx context.Context) (bool, error) {
+	st, err := s.repo.GetKillSwitch(ctx)
+	if err != nil {
+		return false, err
+	}
+	return st.Enabled, nil
 }
 
 func (s *Service) GetMyAccountSummary(ctx context.Context, actor identity.User, limit int) (rewards.AccountSummary, error) {
@@ -172,9 +183,6 @@ func (s *Service) CreateRule(ctx context.Context, in CreateRuleInput) (rewards.R
 }
 
 func (s *Service) RecordEventGrant(ctx context.Context, in GrantEventInput) (GrantEventResult, error) {
-	if !s.newGrantsEnabled.Load() {
-		return GrantEventResult{}, rewards.ErrKillSwitchActive
-	}
 	in.SubjectID = strings.TrimSpace(in.SubjectID)
 	in.RuleCode = strings.TrimSpace(in.RuleCode)
 	in.SourceEvent = strings.TrimSpace(in.SourceEvent)
@@ -238,6 +246,13 @@ func (s *Service) ReconcileAccount(ctx context.Context, accountID string) (rewar
 	return s.repo.ReconcileAccount(ctx, strings.TrimSpace(accountID))
 }
 
+func (s *Service) ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error) {
+	if strings.TrimSpace(budgetID) == "" {
+		return rewards.BudgetReconciliationReport{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ReconcileBudget(ctx, strings.TrimSpace(budgetID))
+}
+
 func (s *Service) ListAchievements(ctx context.Context, actor identity.User) ([]rewards.AchievementItem, error) {
 	if actor.ID == "" {
 		return nil, rewards.ErrInvalidInput
@@ -246,31 +261,45 @@ func (s *Service) ListAchievements(ctx context.Context, actor identity.User) ([]
 }
 
 // ProcessVerifiedEducationalEvent maps verified learning/assessment events to
-// active XP rules idempotently and unlocks eligible achievement badges.
+// active XP rules idempotently and unlocks eligible achievement badges atomically
+// inside RecordEventGrant's transaction. Explicit RuleCode cannot bypass event
+// type matching or eligibility checks.
 func (s *Service) ProcessVerifiedEducationalEvent(ctx context.Context, in rewards.EducationalEventInput) (GrantEventResult, error) {
 	in.UserID = strings.TrimSpace(in.UserID)
 	in.EventType = strings.TrimSpace(in.EventType)
 	in.EventID = strings.TrimSpace(in.EventID)
 	in.RuleCode = strings.TrimSpace(in.RuleCode)
+	in.PreviousStatus = strings.TrimSpace(in.PreviousStatus)
+	in.NewStatus = strings.TrimSpace(in.NewStatus)
 	if in.UserID == "" || in.EventType == "" || in.EventID == "" {
 		return GrantEventResult{}, rewards.ErrInvalidInput
 	}
-	if in.RuleCode == "" {
-		switch in.EventType {
-		case "LessonQualified":
-			in.RuleCode = "lesson_qualified"
-		case "SkillMasteryChanged":
-			in.RuleCode = "skill_mastered"
-		case "AttemptFinalized":
-			if in.AccuracyPct == nil || *in.AccuracyPct < 90 {
-				return GrantEventResult{}, nil
-			}
-			in.RuleCode = "attempt_finalized_90"
-		default:
+	var expectedRule string
+	switch in.EventType {
+	case "LessonQualified":
+		expectedRule = "lesson_qualified"
+	case "SkillMasteryChanged":
+		expectedRule = "skill_mastered"
+		if in.NewStatus != "mastered" || in.PreviousStatus == "mastered" {
 			return GrantEventResult{}, nil
 		}
+	case "AttemptFinalized":
+		expectedRule = "attempt_finalized_90"
+		if in.AccuracyPct == nil || *in.AccuracyPct < 0 || *in.AccuracyPct > 100 {
+			return GrantEventResult{}, rewards.ErrInvalidInput
+		}
+		if *in.AccuracyPct < 90 {
+			return GrantEventResult{}, nil
+		}
+	default:
+		return GrantEventResult{}, nil
 	}
-	res, err := s.RecordEventGrant(ctx, GrantEventInput{
+	if in.RuleCode != "" && in.RuleCode != expectedRule {
+		return GrantEventResult{}, rewards.ErrInvalidInput
+	}
+	in.RuleCode = expectedRule
+
+	return s.RecordEventGrant(ctx, GrantEventInput{
 		SubjectType:    rewards.SubjectUser,
 		SubjectID:      in.UserID,
 		RuleCode:       in.RuleCode,
@@ -280,11 +309,4 @@ func (s *Service) ProcessVerifiedEducationalEvent(ctx context.Context, in reward
 		Reason:         in.EventType,
 		Metadata:       in.Metadata,
 	})
-	if err != nil {
-		return GrantEventResult{}, err
-	}
-	if res.Account.ID != "" {
-		_ = s.repo.UnlockMatchingAchievements(ctx, res.Account.ID, in.RuleCode, in.EventID, res.Account.XPBalance)
-	}
-	return res, nil
 }
