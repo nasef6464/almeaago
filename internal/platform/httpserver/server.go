@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nasef6464/almeaago/internal/platform/observability"
+	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -69,6 +70,7 @@ func New(addr string, deps Dependencies) *http.Server {
 	router := chi.NewRouter()
 	router.Use(
 		middleware.RequestID,
+		ratelimit.PreservePeer,
 		middleware.RealIP,
 		metrics.Middleware,
 		middleware.Recoverer,
@@ -90,9 +92,13 @@ func New(addr string, deps Dependencies) *http.Server {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "not_ready", "dependency": "postgres"})
 			return
 		}
-		if err := deps.Redis.Ping(ctx).Err(); err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "not_ready", "dependency": "redis"})
-			return
+		// Redis is optional (cache and realtime fan-out only). Report it, but never
+		// fail readiness on it, or a Redis blip makes the host restart the API.
+		if deps.Redis != nil {
+			if err := deps.Redis.Ping(ctx).Err(); err != nil {
+				writeJSON(w, http.StatusOK, map[string]any{"status": "ready", "degraded": []string{"redis"}})
+				return
+			}
 		}
 
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})

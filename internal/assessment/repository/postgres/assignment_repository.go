@@ -272,7 +272,7 @@ type learnerAssignmentRowQueryer interface {
 }
 
 func loadStartAssignedTarget(ctx context.Context, q learnerAssignmentRowQueryer, student, assignmentID string) (aid string, version, max int, limit *int, err error) {
-	statement := `SELECT a.assessment_id::text,a.assessment_version,COALESCE(a.max_attempts_override,v.max_attempts),v.time_limit_seconds FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.id=$1::uuid AND a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$2") + ` FOR UPDATE OF a`
+	statement := `SELECT a.assessment_id::text,a.assessment_version,COALESCE(a.max_attempts_override,v.max_attempts),v.time_limit_seconds FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.id=$1::uuid AND a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$2") + ` FOR SHARE OF a`
 	err = q.QueryRow(ctx, statement, assignmentID, student).Scan(&aid, &version, &max, &limit)
 	return
 }
@@ -282,10 +282,13 @@ func (r *Repository) StartAssigned(ctx context.Context, student, assignmentID, s
 		return assessment.Attempt{}, e
 	}
 	defer tx.Rollback(ctx)
-	var existingID, existingStudent string
-	e = tx.QueryRow(ctx, `SELECT id::text,student_id::text FROM assessment_attempts WHERE start_key=$1`, startKey).Scan(&existingID, &existingStudent)
+	if err := lockStudentStart(ctx, tx, "assigned", assignmentID, student); err != nil {
+		return assessment.Attempt{}, err
+	}
+	var existingID, existingStudent, existingAssignment string
+	e = tx.QueryRow(ctx, `SELECT id::text,student_id::text,COALESCE(assignment_id::text,'') FROM assessment_attempts WHERE start_key=$1`, startKey).Scan(&existingID, &existingStudent, &existingAssignment)
 	if e == nil {
-		if existingStudent != student {
+		if existingStudent != student || existingAssignment != assignmentID {
 			return assessment.Attempt{}, assessment.ErrConflict
 		}
 		if e = tx.Commit(ctx); e != nil {
