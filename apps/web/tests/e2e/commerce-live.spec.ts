@@ -322,7 +322,9 @@ test.describe('public course access — real video controls', () => {
       await play.click();
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
       for (const name of ['play', 'rewind', 'fast-forward', 'settings', 'fullscreen', 'mute']) {
-        const control = player.locator('.plyr__controls [data-plyr="' + name + '"]');
+        // Plyr also uses data-plyr="settings" for nested menu items.
+        const control = player.locator('.plyr__controls button[data-plyr="' + name + '"]:not([role="menuitem"])');
+        await expect(control).toHaveCount(1);
         await expect(control).toBeVisible();
         const box = await control.boundingBox();
         const outer = await player.boundingBox();
@@ -333,6 +335,15 @@ test.describe('public course access — real video controls', () => {
       }
       await player.locator('.plyr__controls [data-plyr="mute"]').click();
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+      const settings = player.locator('.plyr__controls button[data-plyr="settings"]:not([role="menuitem"])');
+      await settings.click();
+      await expect(settings).toHaveAttribute('aria-expanded', 'true');
+      await player.getByRole('menuitem', { name: /Speed/ }).click();
+      await player.getByRole('menuitemradio', { name: /^1\.5/ }).click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+      // Reset speed to keep timing assertions deterministic.
+      await video.evaluate((v: HTMLVideoElement) => { v.playbackRate = 1; });
+      if (await settings.getAttribute('aria-expanded') === 'true') await settings.click();
       await page.screenshot({ path: testInfo.outputPath('video-controls-' + width + '.png'), fullPage: true });
       await player.locator('.plyr__controls [data-plyr="fast-forward"]').click();
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(9);
