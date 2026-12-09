@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChalkboardSteps } from './chalkboardParser';
+import { parseChalkboardSteps } from './chalkboardParser.ts';
 
 test('parseChalkboardSteps parses Arabic multi-step solution into ordered blackboard scenes', () => {
   const explanation = `
