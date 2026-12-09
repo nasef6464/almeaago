@@ -358,7 +358,7 @@ try {
   const videoBytes = Buffer.from('FAKE_MP4_PRIVATE_VIDEO_BYTES_' + ts);
   const { asset: videoAsset, uploadPath: videoUploadPath } = await uploadSyntheticMedia('lesson_video', `LES-${ts}`, 'video/mp4', videoBytes);
   const pdfBytes = Buffer.from(`%PDF-1.4\n% course doc ${ts}\n%%EOF\n`);
-  const { asset: docAsset, sha256: docSha, uploadPath: docUploadPath } = await uploadSyntheticMedia('course_document', `CRS-${ts}`, 'application/pdf', pdfBytes);
+  const { asset: docAsset, uploadPath: docUploadPath } = await uploadSyntheticMedia('course_document', `CRS-${ts}`, 'application/pdf', pdfBytes);
 
   // Assert bytes landed ONLY in private bucket, ZERO leakage to public bucket
   if (!videoUploadPath.startsWith('/almeaa-private/courses/videos/') || !r2Objects.has(videoUploadPath) || r2Objects.has(videoUploadPath.replace('/almeaa-private/', '/almeaa-public/'))) {
@@ -367,13 +367,24 @@ try {
   if (!docUploadPath.startsWith('/almeaa-private/courses/documents/') || !r2Objects.has(docUploadPath) || r2Objects.has(docUploadPath.replace('/almeaa-private/', '/almeaa-public/'))) {
     throw new Error(`Private course doc leaked or missing from private bucket: ${docUploadPath}`);
   }
-  // Cross-privacy SHA dedupe must be rejected (409)
+  // Use a private source image and an allowed public image MIME so validation
+  // reaches the actual cross-privacy dedupe gate, rather than an invalid-MIME 400.
+  const sourceBytes = Buffer.from(`DOC25_PRIVATE_SOURCE_IMAGE_${ts}`);
+  const { sha256: sourceSha, uploadPath: sourceUploadPath } = await uploadSyntheticMedia('question_source_page', `SRC-${ts}`, 'image/png', sourceBytes);
+  if (!sourceUploadPath.startsWith('/almeaa-private/question-sources/') || !r2Objects.has(sourceUploadPath)) {
+    throw new Error('Private source image fixture missing');
+  }
+  const publicBefore = [...r2Objects.keys()].filter(key => key.startsWith('/almeaa-public/')).length;
   const crossReuse = await adminPage.request.post(`${WEB_URL}/api/v1/media/uploads/presign`, {
     headers: { 'X-CSRF-Token': await freshCsrf(adminPage) },
-    data: { kind: 'course_thumbnail', questionCode: `CRS-${ts}`, mimeType: 'application/pdf', sizeBytes: pdfBytes.length, sha256: docSha },
+    data: { kind: 'course_thumbnail', questionCode: `CRS-${ts}`, mimeType: 'image/png', sizeBytes: sourceBytes.length, sha256: sourceSha },
   });
-  if (crossReuse.status() !== 409 && crossReuse.status() !== 400) {
-    throw new Error(`Expected 400/409 on cross-privacy SHA reuse, got ${crossReuse.status()}`);
+  if (crossReuse.status() !== 409) {
+    throw new Error(`Expected 409 on same-MIME cross-privacy SHA reuse, got ${crossReuse.status()}`);
+  }
+  const conflictBody = await crossReuse.json();
+  if (conflictBody.asset || conflictBody.upload || [...r2Objects.keys()].filter(key => key.startsWith('/almeaa-public/')).length !== publicBefore) {
+    throw new Error('Cross-privacy conflict returned an asset/upload or changed public storage');
   }
 
   // Create a second course with uploaded video lesson + paid course PDF
@@ -442,7 +453,7 @@ try {
     throw new Error('Downloaded private course PDF bytes mismatch');
   }
 
-  for (const width of [390, 1440]) {
+  for (const width of [390, 820, 1440]) {
     await studentPage.setViewportSize({ width, height: 900 });
     await studentPage.goto(`${WEB_URL}/learning/courses/${course.id}?lesson=${lesson1.id}`, { waitUntil: 'domcontentloaded' });
     await studentPage.getByText('محتوى الدرس التمهيدي المجاني').waitFor({ state: 'visible', timeout: 10000 });
@@ -458,7 +469,8 @@ try {
     enrolledLessonStatus: unlockedRes.status(),
     privateR2VideoAndDocVerified: true,
     zeroPublicBucketLeakage: true,
-    rtlViewportsVerified: [390, 1440],
+    rtlViewportsVerified: [390, 820, 1440],
+    sameMimeCrossPrivacyDedupeVerified: true,
   }, null, 2));
 } finally {
   if (browser) await browser.close();
