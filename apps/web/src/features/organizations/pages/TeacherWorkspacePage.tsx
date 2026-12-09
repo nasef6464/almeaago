@@ -175,6 +175,7 @@ export function TeacherWorkspacePage() {
       return;
     }
     const ctrl = new AbortController();
+    setTeacherStudents([]);
     setStudentsLoading(true);
 
     const loadStudents = async () => {
@@ -249,8 +250,9 @@ export function TeacherWorkspacePage() {
       setTeacherAssessments([]);
       return;
     }
+    setTeacherAssessments([]);
     try {
-      const res = await fetch('/api/v1/assessments?limit=100', {
+      const res = await fetch(`/api/v1/assessments?limit=100&ownerSchoolId=${encodeURIComponent(selectedSchool.schoolId)}`, {
         credentials: 'include',
         headers: { Accept: 'application/json' },
         signal,

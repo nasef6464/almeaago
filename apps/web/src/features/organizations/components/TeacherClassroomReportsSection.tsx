@@ -78,19 +78,43 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
     }
   };
 
+  const sanitizeExcelText = (raw: unknown): string => {
+    const str = String(raw ?? '');
+    const trimmed = str.replace(/^[\s\t\r\n]+/, '');
+    const safeFormula =
+      trimmed.startsWith('=') ||
+      trimmed.startsWith('+') ||
+      trimmed.startsWith('-') ||
+      trimmed.startsWith('@') ||
+      str.startsWith('\t') ||
+      str.startsWith('\r')
+        ? `'${str}`
+        : str;
+    return safeFormula
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
   const exportExcel = (session: ClassroomSession, report: ClassroomReport | null) => {
     const assignment = assignments.find((a) => a.classId === session.classId);
     const className = assignment?.className || 'الفصل';
+    const safeClassName = sanitizeExcelText(className);
+    const safeSessionId = sanitizeExcelText(session.id);
+    const safeStatus = sanitizeExcelText(session.status);
+    const safeDate = sanitizeExcelText(new Date(session.createdAt).toLocaleDateString('ar-SA'));
     const rows = `
-      <tr><td>معرف الجلسة</td><td>${session.id}</td></tr>
-      <tr><td>الفصل الدراسي</td><td>${className}</td></tr>
-      <tr><td>الحالة</td><td>${session.status}</td></tr>
-      <tr><td>تاريخ الحصة</td><td>${new Date(session.createdAt).toLocaleDateString('ar-SA')}</td></tr>
-      <tr><td>إجمالي الأسئلة</td><td>${(session as any).totalQuestions || 0}</td></tr>
-      <tr><td>الطلاب الحاضرون</td><td>${report?.roster.present ?? '—'}</td></tr>
-      <tr><td>الطلاب المتأخرون</td><td>${report?.roster.late ?? '—'}</td></tr>
-      <tr><td>الطلاب الغائبون</td><td>${report?.roster.absent ?? '—'}</td></tr>
-      <tr><td>إجمالي الإجابات</td><td>${report?.totals.responses ?? '—'}</td></tr>
+      <tr><td>معرف الجلسة</td><td>${safeSessionId}</td></tr>
+      <tr><td>الفصل الدراسي</td><td>${safeClassName}</td></tr>
+      <tr><td>الحالة</td><td>${safeStatus}</td></tr>
+      <tr><td>تاريخ الحصة</td><td>${safeDate}</td></tr>
+      <tr><td>إجمالي الأسئلة</td><td>${Number((session as any).totalQuestions || 0)}</td></tr>
+      <tr><td>الطلاب الحاضرون</td><td>${sanitizeExcelText(report?.roster.present ?? '—')}</td></tr>
+      <tr><td>الطلاب المتأخرون</td><td>${sanitizeExcelText(report?.roster.late ?? '—')}</td></tr>
+      <tr><td>الطلاب الغائبون</td><td>${sanitizeExcelText(report?.roster.absent ?? '—')}</td></tr>
+      <tr><td>إجمالي الإجابات</td><td>${sanitizeExcelText(report?.totals.responses ?? '—')}</td></tr>
     `;
 
     const html = `
@@ -99,7 +123,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
         <body>
           <table border="1">
             <thead>
-              <tr><th colspan="2">تقرير الحصة الذكية - ${className}</th></tr>
+              <tr><th colspan="2">تقرير الحصة الذكية - ${safeClassName}</th></tr>
             </thead>
             <tbody>${rows}</tbody>
           </table>
@@ -111,7 +135,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `تقرير_الحصة_الذكية_${className}_${session.id.slice(0, 8)}.xls`;
+    a.download = `تقرير_الحصة_الذكية_${className.replace(/[^\p{L}\p{N}_-]+/gu, '_')}_${session.id.slice(0, 8)}.xls`;
     a.click();
     URL.revokeObjectURL(url);
   };
