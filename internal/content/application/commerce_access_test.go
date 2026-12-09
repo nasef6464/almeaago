@@ -65,7 +65,7 @@ func TestLearnerCourseLessonEnforcesCommerceButKeepsPreview(t *testing.T) {
 type publicCourseAccessStub struct {
 	courseAccessStub
 	publicAllowed, publicConfigured bool
-	publicReason string
+	publicReason                    string
 }
 
 func (a publicCourseAccessStub) CheckPublicCourseAccess(context.Context, string) (bool, bool, string, error) {
@@ -75,9 +75,9 @@ func (a publicCourseAccessStub) CheckPublicCourseAccess(context.Context, string)
 func TestGuestCourseReadUsesPublicCommerceAndNeverGrantsProgress(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
-		name string
+		name                      string
 		allowed, configured, want bool
-		reason string
+		reason                    string
 	}{
 		{"free", true, true, true, "free_product"},
 		{"paid", false, true, false, "paid_required"},
@@ -97,13 +97,19 @@ func TestGuestCourseReadUsesPublicCommerceAndNeverGrantsProgress(t *testing.T) {
 			}
 			detail, err := s.LearnerCourseLesson(ctx, guest, "course-1", "ordinary")
 			if tc.want {
-				if err != nil || detail.VideoURL == "" { t.Fatalf("free lesson denied: %v", err) }
+				if err != nil || detail.VideoURL == "" {
+					t.Fatalf("free lesson denied: %v", err)
+				}
 			} else if !errors.Is(err, ErrForbidden) || detail.VideoURL != "" {
 				t.Fatalf("restricted lesson leaked: %+v, %v", detail, err)
 			}
 			repo.lesson.IsPreview = true
-			if _, err := s.LearnerCourseLesson(ctx, guest, "course-1", "preview"); err != nil { t.Fatalf("preview denied: %v", err) }
-			if ok, _, _, err := s.ResolveCourseLessonProgressTarget(ctx, guest, "course-1", "preview"); ok || err != nil { t.Fatalf("guest progress granted: %v %v", ok, err) }
+			if _, err := s.LearnerCourseLesson(ctx, guest, "course-1", "preview"); err != nil {
+				t.Fatalf("preview denied: %v", err)
+			}
+			if ok, _, _, err := s.ResolveCourseLessonProgressTarget(ctx, guest, "course-1", "preview"); ok || err != nil {
+				t.Fatalf("guest progress granted: %v %v", ok, err)
+			}
 		})
 	}
 }

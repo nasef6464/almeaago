@@ -120,6 +120,14 @@ function CourseLearningWorkspace() {
     typeof window === 'undefined' ? true : window.innerWidth >= 1280,
   );
   const [expandedModules, setExpandedModules] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && window.innerWidth < 1280) setIsSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSidebarOpen]);
 
   const videoRef = useRef<SharedVideoPlayerHandle | null>(null);
   const lastSaved = useRef(0);
@@ -257,7 +265,12 @@ function CourseLearningWorkspace() {
   }, [isDarkMode]);
 
   useEffect(() => {
-    if (authLoading || !courseId) return;
+    if (authLoading) return;
+    if (!courseId) {
+      setCourseError('معرف الدورة غير صالح.');
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     setCourse(null);
@@ -604,14 +617,14 @@ function CourseLearningWorkspace() {
             type="button"
             aria-label="إغلاق خلفية قائمة الدروس"
             onClick={() => setIsSidebarOpen(false)}
-            className="fixed inset-0 z-40 bg-black/40 xl:hidden"
+            className="fixed inset-0 z-[80] bg-black/40 xl:hidden"
           />
         ) : null}
 
         <aside
           aria-label="فهرس محتوى الدورة"
           id="course-player-syllabus"
-          className={`fixed bottom-0 right-0 top-0 z-50 w-[88vw] max-w-[360px] shrink-0 overflow-y-auto overscroll-contain border-l transition-transform duration-200 xl:sticky xl:top-0 xl:h-[calc(100dvh-4rem)] xl:w-80 xl:max-w-none ${
+          className={`fixed bottom-0 right-0 top-0 z-[90] w-[88vw] max-w-[360px] shrink-0 overflow-y-auto overscroll-contain border-l transition-transform duration-200 xl:sticky xl:top-0 xl:z-30 xl:h-[calc(100dvh-4rem)] xl:w-80 xl:max-w-none ${
             isSidebarOpen ? 'visible translate-x-0' : 'invisible translate-x-full xl:hidden'
           } ${
             isDarkMode ? 'border-slate-800 bg-[#111827]' : 'border-slate-200 bg-white'

@@ -396,7 +396,7 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
     await expect(page.getByTestId('course-player-completion')).toContainText('33%');
     await expect(page.getByRole('progressbar', { name: 'إنجاز الدورة' })).toHaveAttribute('aria-valuenow', '33');
     await expect(page.getByRole('button', { name: /مقدمة واستراتيجيات الحل السريع/ }).first()).toHaveAttribute('aria-current', 'true');
-    await page.getByRole('button', { name: 'إغلاق قائمة الدروس' }).click();
+    await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
     await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toHaveAttribute('aria-expanded', 'false');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
   });
@@ -568,7 +568,11 @@ for (const viewer of ['guest', 'admin', 'teacher', 'parent', 'supervisor'] as co
       ] }] };
     await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, { course }));
     let progressRequests = 0, paidRequests = 0;
-    await page.route('**/api/v1/learning-progress/**', route => { progressRequests++; return json(route, {}); });
+    await page.route('**/api/v1/learning-progress/**', route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.includes('/lessons/') || pathname.endsWith('/courses/course-101/completed')) progressRequests++;
+      return json(route, {});
+    });
     await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-2', route => { paidRequests++; return route.fulfill({ status: 403 }); });
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.goto('/course/course-101?learn=1&lesson=les-1');
@@ -587,3 +591,25 @@ for (const viewer of ['guest', 'admin', 'teacher', 'parent', 'supervisor'] as co
     }
   });
 }
+
+test('guest opens a free non-preview lesson directly without signing in', async ({ page }) => {
+  await setupCourseMocks(page, false);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, {
+    course: { ...mockCourseData.course, access: { allowed: true, configured: true, reason: 'free_product' },
+      modules: [{ ...mockCourseData.course.modules[0], lessons: [{ ...mockCourseData.course.modules[0].lessons[0], isPreview: false }] }] }
+  }));
+  let lessonReads = 0;
+  await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-1', route => {
+    lessonReads++;
+    return json(route, { lesson: { ...mockLessonDetail, isPreview: false } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/course/course-101');
+  await page.getByRole('button', { name: /ابدأ التعلم الآن|متابعة التعلم/ }).click();
+  await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+  await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+  await expect.poll(() => lessonReads).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+  await expect(page.getByText('سجّل الدخول بحساب طالب لحفظ تقدمك.')).toBeVisible();
+});

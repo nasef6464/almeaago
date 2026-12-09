@@ -10,6 +10,12 @@ import { CourseLearningPage } from './CourseLearningPage';
 import { useCourseCompletion } from '../useCourseCompletion';
 
 export function CourseView() {
+  const { user, loading } = useAuth();
+  const { courseId = '' } = useParams();
+  return <CourseViewWorkspace key={JSON.stringify([courseId, loading, user?.id || '', user?.roles || []])} />;
+}
+
+function CourseViewWorkspace() {
   const { courseId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -30,6 +36,7 @@ export function CourseView() {
   );
 
   useEffect(() => {
+    if (authLoading) return;
     if (isPlaying) {
       // If directly playing, we don't necessarily need to block on overview loading
       return;
@@ -196,7 +203,7 @@ export function CourseView() {
       mounted = false;
       controller.abort();
     };
-  }, [courseId, isPlaying, isStaffViewer]);
+  }, [courseId, isPlaying, isStaffViewer, authLoading]);
 
   // If in learning player mode (?learn=1), render player
   if (isPlaying) {

@@ -291,7 +291,7 @@ export function CourseOverview({
     : `${totalDurationMinutes} دقيقة`;
 
   const videoLessonsCount = allLessons.filter((l) => l.type === 'video').length;
-  const hasAccess = Boolean(course.access?.allowed || isStaffViewer);
+  const hasAccess = Boolean(course.access?.allowed ?? isStaffViewer);
   const coursePrice = Number(course.price || 0);
   const courseOriginalPrice = Number(course.originalPrice || 0);
   const hasDiscount = courseOriginalPrice > coursePrice && coursePrice > 0;
@@ -555,7 +555,7 @@ export function CourseOverview({
                               <div className="p-2 sm:p-3 space-y-2">
                                 {module.lessons.map((lesson, lIdx) => {
                                   const isCompleted = completedLessonIds.has(lesson.id);
-                                  const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview && !hasAccess;
+                                  const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview;
                                   const isQuiz = lesson.type === 'quiz' || lesson.type === 'assignment';
                                   const isFile = lesson.type === 'file';
                                   const durationStr = lesson.durationLabel || formatDurationSeconds(lesson.durationSeconds || 0);
