@@ -175,6 +175,7 @@ export function TeacherWorkspacePage() {
       return;
     }
     const ctrl = new AbortController();
+    setTeacherStudents([]);
     setStudentsLoading(true);
 
     const loadStudents = async () => {
@@ -249,8 +250,9 @@ export function TeacherWorkspacePage() {
       setTeacherAssessments([]);
       return;
     }
+    setTeacherAssessments([]);
     try {
-      const res = await fetch('/api/v1/assessments?limit=100', {
+      const res = await fetch(`/api/v1/assessments?limit=100&ownerSchoolId=${encodeURIComponent(selectedSchool.schoolId)}`, {
         credentials: 'include',
         headers: { Accept: 'application/json' },
         signal,
@@ -1637,9 +1639,15 @@ export function TeacherWorkspacePage() {
       <TeacherCertificateModal
         isOpen={showCertificateModal}
         onClose={() => setShowCertificateModal(false)}
-        defaultSchoolName={selectedSchool?.schoolName || 'مدارس المئة النموذجية الأهلية'}
-        defaultTeacherName={user?.name || 'أ. فهد القحطاني - معلم القدرات'}
-        defaultClassName={selectedSchool?.assignments[0]?.className || 'الصف الثالث الثانوي (أ)'}
+        scopeKey={`${user?.id || ''}:${selectedSchool?.schoolId || ''}`}
+        defaultSchoolName={selectedSchool?.schoolName || ''}
+        defaultTeacherName={user?.name || ''}
+        defaultClassName={selectedSchool?.assignments[0]?.className || ''}
+        suggestedStudents={teacherStudents.map((s) => ({
+          id: s.id,
+          name: s.name,
+          className: s.className,
+        }))}
       />
 
       {/* 3. Create Assessment Modal */}
