@@ -76,10 +76,16 @@ export interface InteractiveVideoQuestion {
 }
 
 export function CourseLearningPage() {
+  const { user, loading } = useAuth();
+  return <CourseLearningWorkspace key={JSON.stringify([loading, user?.id || '', user?.roles || []])} />;
+}
+
+function CourseLearningWorkspace() {
   const { courseId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, loading: authLoading, getCsrfToken } = useAuth();
+  const canTrack = Boolean(user?.roles?.includes('student'));
   const [course, setCourse] = useState<LearnerCourse | null>(null);
   const hasAccessibleLessons = useMemo(() => {
     if (!course) return false;
@@ -111,7 +117,7 @@ export function CourseLearningPage() {
     }
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
-    typeof window === 'undefined' ? true : window.innerWidth >= 1024,
+    typeof window === 'undefined' ? true : window.innerWidth >= 1280,
   );
   const [expandedModules, setExpandedModules] = useState<string[]>([]);
 
@@ -126,11 +132,11 @@ export function CourseLearningPage() {
   useEffect(() => {
     let ids: string[] = [];
     try {
-      const parsed: unknown = JSON.parse(localStorage.getItem(answerStorageKey) || '[]');
+      const parsed: unknown = user ? JSON.parse(localStorage.getItem(answerStorageKey) || '[]') : [];
       if (Array.isArray(parsed)) ids = parsed.filter((id): id is string => typeof id === 'string');
     } catch {}
     setAnswerState({ scope: answerScope, ids: new Set(ids) });
-  }, [answerScope, answerStorageKey]);
+  }, [answerScope, answerStorageKey, user]);
 
   const lessons = useMemo(() => flattenLessons(course), [course]);
   const selectedSummary = lessons.find((item) => item.id === lessonId) || null;
@@ -236,6 +242,7 @@ export function CourseLearningPage() {
   function handleQuestionAnswered(questionId: string, isCorrect: boolean, allAnsweredIds: string[]) {
     const nextSet = new Set(allAnsweredIds);
     setAnswerState({ scope: answerScope, ids: nextSet });
+    if (!user) return;
     try {
       localStorage.setItem(answerStorageKey, JSON.stringify(allAnsweredIds));
     } catch {}
@@ -250,7 +257,7 @@ export function CourseLearningPage() {
   }, [isDarkMode]);
 
   useEffect(() => {
-    if (authLoading || !user || !courseId) return;
+    if (authLoading || !courseId) return;
     const controller = new AbortController();
     setLoading(true);
     setCourse(null);
@@ -315,7 +322,7 @@ export function CourseLearningPage() {
     setLessonLoading(true);
     Promise.all([
       contentClient.learnerCourseLesson(courseId, lessonId, controller.signal),
-      lessonProgressClient.get(lessonId, context, controller.signal),
+      canTrack ? lessonProgressClient.get(lessonId, context, controller.signal) : Promise.resolve(null),
     ])
       .then(([lessonResult, progressResult]) => {
         if (controller.signal.aborted || selectedScopeRef.current !== requestScope) return;
@@ -327,7 +334,7 @@ export function CourseLearningPage() {
           return;
         }
         const scopedProgress =
-          progressResult.progress.lessonId.toLowerCase() === lessonId.toLowerCase() &&
+          progressResult && progressResult.progress.lessonId.toLowerCase() === lessonId.toLowerCase() &&
           progressResult.progress.contextType === 'course' &&
           progressResult.progress.courseId.toLowerCase() === courseId.toLowerCase()
             ? progressResult.progress
@@ -336,7 +343,7 @@ export function CourseLearningPage() {
         setProgress(scopedProgress);
         setLoadedScope(requestScope);
         lastSaved.current = scopedProgress?.positionSeconds || 0;
-        if (!scopedProgress) {
+        if (canTrack && !scopedProgress) {
           setNotice('تعذر التحقق من تقدم هذا الدرس؛ لم تُعرض بيانات درس آخر.');
         }
       })
@@ -354,6 +361,7 @@ export function CourseLearningPage() {
     return () => controller.abort();
   }, [
     context,
+    canTrack,
     course?.id,
     courseId,
     lessonId,
@@ -374,7 +382,7 @@ export function CourseLearningPage() {
   }, [courseId, lessonId, loadedCourseId, setSearchParams]);
 
   async function persistVideoPosition(position: number, quiet = false) {
-    if (!activeDetail || activeDetail.type !== 'video' || saving) return;
+    if (!canTrack || !activeDetail || activeDetail.type !== 'video' || saving) return;
     const writeScope = selectedScope;
     const seconds = Math.max(0, Math.floor(position || 0));
     if (Math.abs(seconds - lastSaved.current) < 1) return;
@@ -405,7 +413,7 @@ export function CourseLearningPage() {
   }
 
   async function complete() {
-    if (!activeDetail || saving) return;
+    if (!canTrack || !activeDetail || saving) return;
     if (activeDetail.type === 'video' && unansweredRequiredVideoQuestionIds.length > 0) {
       setError(`يجب إجابة جميع الأسئلة الإلزامية داخل الفيديو لإكمال الدرس (${unansweredRequiredVideoQuestionIds.length} سؤال متبقٍ).`);
       return;
@@ -448,7 +456,7 @@ export function CourseLearningPage() {
     if (locked) return;
     setLoadedScope('');
     setLessonId(lesson.id);
-    if (window.innerWidth < 1024) setIsSidebarOpen(false);
+    if (window.innerWidth < 1280) setIsSidebarOpen(false);
   }
 
   useEffect(
@@ -465,7 +473,7 @@ export function CourseLearningPage() {
     [detail],
   );
 
-  if (authLoading || (user && (loading || (loadedCourseId !== courseId && !courseError)))) {
+  if (authLoading || loading || (loadedCourseId !== courseId && !courseError)) {
     // Legacy CourseView uses a centered spinner, not a text placeholder.
     // Route ownership above keeps the previous course hidden during this state.
     return (
@@ -473,10 +481,6 @@ export function CourseLearningPage() {
         <Loader2 className="w-12 h-12 animate-spin text-indigo-600" />
       </div>
     );
-  }
-
-  if (!user || !user.roles.includes('student')) {
-    return <main className="p-10 text-center font-black text-rose-700">هذه الشاشة مخصصة للطالب.</main>;
   }
 
   if (courseError) {
@@ -529,7 +533,7 @@ export function CourseLearningPage() {
       }`}
     >
       <header
-        className={`sticky top-0 z-40 flex h-16 items-center justify-between border-b px-3 shadow-sm sm:px-4 md:px-6 ${
+        className={`relative z-50 flex h-16 items-center justify-between border-b px-3 shadow-sm sm:px-4 md:px-6 ${
           isDarkMode ? 'border-slate-800 bg-[#1e293b]' : 'border-slate-200 bg-white'
         }`}
       >
@@ -582,7 +586,7 @@ export function CourseLearningPage() {
           <button
             type="button"
             onClick={() => setIsSidebarOpen((value) => !value)}
-            className={`rounded-xl p-2.5 lg:hidden ${
+            className={`rounded-xl p-2.5 ${
               isDarkMode ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 shadow-sm'
             }`}
             aria-label={isSidebarOpen ? 'إغلاق قائمة الدروس' : 'فتح قائمة الدروس'}
@@ -600,15 +604,15 @@ export function CourseLearningPage() {
             type="button"
             aria-label="إغلاق خلفية قائمة الدروس"
             onClick={() => setIsSidebarOpen(false)}
-            className="fixed inset-0 top-16 z-20 bg-black/40 lg:hidden"
+            className="fixed inset-0 z-40 bg-black/40 xl:hidden"
           />
         ) : null}
 
         <aside
           aria-label="فهرس محتوى الدورة"
           id="course-player-syllabus"
-          className={`fixed bottom-0 right-0 top-16 z-30 w-[88vw] max-w-[340px] shrink-0 overflow-y-auto border-l transition-transform duration-300 lg:sticky lg:top-0 lg:h-[calc(100vh-4rem)] lg:w-80 lg:max-w-none lg:translate-x-0 ${
-            isSidebarOpen ? 'visible translate-x-0' : 'invisible translate-x-full lg:visible'
+          className={`fixed bottom-0 right-0 top-0 z-50 w-[88vw] max-w-[360px] shrink-0 overflow-y-auto overscroll-contain border-l transition-transform duration-200 xl:sticky xl:top-0 xl:h-[calc(100dvh-4rem)] xl:w-80 xl:max-w-none ${
+            isSidebarOpen ? 'visible translate-x-0' : 'invisible translate-x-full xl:hidden'
           } ${
             isDarkMode ? 'border-slate-800 bg-[#111827]' : 'border-slate-200 bg-white'
           }`}
@@ -616,7 +620,7 @@ export function CourseLearningPage() {
           <div className={`border-b p-5 ${
             isDarkMode ? 'border-slate-800' : 'border-slate-100'
           }`}>
-            <div className={`text-sm font-bold ${isDarkMode ? "text-indigo-300" : "text-indigo-700"}`}>محتوى الدورة</div>
+            <div className="flex items-center justify-between gap-2"><div className={`text-sm font-bold ${isDarkMode ? "text-indigo-300" : "text-indigo-700"}`}>محتوى الدورة</div><button type="button" aria-label="طي فهرس الدروس" onClick={() => setIsSidebarOpen(false)} className="rounded-lg p-3 xl:hidden"><X size={20} /></button></div>
             <h2 className={`mt-1 text-lg font-bold leading-relaxed ${
               isDarkMode ? 'text-white' : 'text-gray-900'
             }`}>
@@ -627,14 +631,14 @@ export function CourseLearningPage() {
             }`}>
               {course.instructorName || 'فريق المنصة'}
             </p>
-            <div className="mt-4 space-y-2" data-testid="course-player-completion">
+            {canTrack ? <div className="mt-4 space-y-2" data-testid="course-player-completion">
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
                 <span>إنجاز الدورة</span>
                 <span>{completionPercent === null ? 'غير متاح' : `${completionPercent}%`}</span>
               </div>
               {completionPercent !== null && <div role="progressbar" aria-label="إنجاز الدورة" aria-valuenow={completionPercent} aria-valuemin={0} aria-valuemax={100} className={`h-2 overflow-hidden rounded-full ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full rounded-full bg-emerald-600" style={{width: `${completionPercent}%`}} /></div>}
               <p className={`text-xs ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>{completedLessonsCount === null ? `${totalLessons} درس` : `${completedLessonsCount} من ${totalLessons} درس مكتمل`}</p>
-            </div>
+            </div> : <p className="mt-4 text-xs leading-6">المشاهدة متاحة حسب صلاحيات الدورة. تسجيل الإنجاز يتطلب حساب طالب.</p>}
           </div>
 
           <div>
@@ -729,7 +733,7 @@ export function CourseLearningPage() {
           </div>
         </aside>
 
-        <section className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 lg:p-6 w-full max-w-full overflow-x-hidden">
+        <section className="flex-1 min-w-0 overflow-y-auto p-2 sm:p-4 lg:p-5 w-full max-w-full overflow-x-hidden">
           <div className="max-w-7xl mx-auto w-full min-w-0 space-y-4 sm:space-y-5">
             <div
               className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${
@@ -749,7 +753,7 @@ export function CourseLearningPage() {
                   <p className={`mt-1 text-xs font-bold ${
                     isDarkMode ? 'text-slate-400' : 'text-gray-500'
                   }`}>
-                    {progressLabel(activeProgress)}
+                    {canTrack ? progressLabel(activeProgress) : 'وضع المشاهدة'}
                   </p>
                 </div>
 
@@ -806,14 +810,14 @@ export function CourseLearningPage() {
                 >
                   <div className={`relative w-full ${
                     activeDetail.type === 'video' && activeDetail.videoUrl
-                      ? 'w-full max-w-[min(100%,max(320px,calc((100dvh-13rem)*16/9)))] mx-auto aspect-video bg-black'
+                      ? 'w-full xl:max-w-[min(100%,max(320px,calc((100dvh-13rem)*16/9)))] mx-auto aspect-video bg-black'
                       : isDarkMode
                       ? 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-900'
                       : 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-100'
                   }`}>
                     {activeDetail.type === 'video' && activeDetail.videoUrl ? (
                       <SharedVideoPlayer
-                        key={`${user.id}:${selectedScope}:${activeDetail.videoUrl}`}
+                        key={`${user?.id || 'guest'}:${selectedScope}:${activeDetail.videoUrl}`}
                         ref={videoRef}
                         url={activeDetail.videoUrl}
                         title={activeDetail.title}
@@ -914,7 +918,7 @@ export function CourseLearningPage() {
                     )}
                   </div>
 
-                  <div className="p-5 sm:p-6">
+                  <div className="p-3 sm:p-6">
                     {interactiveQuestions.length > 0 ? (
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-indigo-50/70 p-3.5 text-xs font-bold text-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200 border border-indigo-100 dark:border-indigo-900/40">
                         <div className="flex items-center gap-2">
@@ -943,7 +947,7 @@ export function CourseLearningPage() {
                       </div>
                     ) : null}
 
-                    {activeDetail.type === 'video' && activeDetail.videoSource === 'upload' && activeDetail.videoUrl ? (
+                    {canTrack && activeDetail.type === 'video' && activeDetail.videoSource === 'upload' && activeDetail.videoUrl ? (
                       <div className={`mt-4 flex items-center gap-2 text-xs font-bold ${
                         isDarkMode ? 'text-slate-400' : 'text-gray-500'
                       }`}>
@@ -962,7 +966,7 @@ export function CourseLearningPage() {
                           ? `مدة مرجعية: ${activeDetail.durationSeconds} ثانية`
                           : 'بدون مدة محددة'}
                       </span>
-                      <div className="flex flex-col items-end gap-2">
+                      {canTrack ? <div className="flex flex-col items-end gap-2">
                         {activeProgress?.status !== 'completed' && unansweredRequiredVideoQuestionIds.length > 0 ? (
                           <span className="text-xs font-bold text-amber-600 bg-amber-50 rounded-xl px-3 py-1.5 border border-amber-200">
                             يجب إجابة الأسئلة الإلزامية (${unansweredRequiredVideoQuestionIds.length} متبقٍ)
@@ -977,14 +981,14 @@ export function CourseLearningPage() {
                           {saving ? <Loader2 size={17} className="animate-spin" /> : <CheckCircle2 size={17} />}
                           تحديد كمكتمل
                         </button>
-                      </div>
+                      </div> : <p className="text-sm leading-6">{user ? 'يمكنك المشاهدة؛ تسجيل الإنجاز يتطلب حساب طالب.' : <>سجّل الدخول بحساب طالب لحفظ تقدمك. <Link className="font-bold text-indigo-600 underline" to={`/login?returnTo=${encodeURIComponent('/course/' + courseId + '?learn=1&lesson=' + lessonId)}`}>تسجيل الدخول</Link></>}</p>}
                     </div>
                   </div>
                 </article>
 
                 {activeDetail.type !== 'quiz' && <CourseAssessmentList courseId={courseId} pathId={course.pathId || ''} subjectId={course.subjectId || ''} lessonId={lessonId} hideIfEmpty returnTo={`/learning/courses/${encodeURIComponent(courseId)}?lesson=${encodeURIComponent(lessonId)}`} />}
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   <button
                     type="button"
                     disabled={!previousLesson || ((previousLesson.isLocked || previousLesson.commerceLocked) && !previousLesson.isPreview)}
@@ -1137,12 +1141,12 @@ export function CourseLearningPage() {
                     )}
 
                     {/* 3. QA TAB */}
-                    {bottomTab === 'qa' && (
+                    {bottomTab === 'qa' && (user ? (
                       <div className="space-y-6" key={`${user.id}:${courseId}:${lessonId}`}>
                         <CourseLessonNotes userId={user.id} courseId={courseId} lessonId={lessonId} isDarkMode={isDarkMode} />
                         {user.roles?.some(role => ['student', 'teacher', 'admin'].includes(role)) && <CourseLessonDiscussion courseId={courseId} lessonId={lessonId} isDarkMode={isDarkMode} getCsrfToken={getCsrfToken} />}
                       </div>
-                    )}
+                    ) : <p className="text-sm leading-7">سجّل الدخول لاستخدام الملاحظات والمناقشات.</p>)}
 
                     {/* 4. ASSESSMENTS TAB */}
                     {bottomTab === 'assessments' && (
@@ -1150,7 +1154,7 @@ export function CourseLearningPage() {
                     )}
 
                     {/* 5. CERTIFICATE TAB */}
-                    {bottomTab === 'certificate' && (
+                    {bottomTab === 'certificate' && (canTrack ? (
                       <div className="space-y-5 text-center py-4">
                         <div className="w-16 h-16 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto border border-amber-500/20">
                           <Award size={36} />
@@ -1182,7 +1186,7 @@ export function CourseLearningPage() {
 
 
                       </div>
-                    )}
+                    ) : <p className="text-sm leading-7">الإنجاز والشهادات متاحة لحساب الطالب.</p>)}
                   </div>
                 </div>
               </>
@@ -1205,14 +1209,14 @@ export function CourseLearningPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            {canTrack && <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <Link to="/review" className="inline-flex items-center gap-1 text-sm font-black text-indigo-600">
                 المراجعة الذكية <ChevronLeft size={16} />
               </Link>
               <Link to="/plan" className="text-sm font-black text-amber-600">
                 خطة الدراسة
               </Link>
-            </div>
+            </div>}
           </div>
         </section>
       </div>

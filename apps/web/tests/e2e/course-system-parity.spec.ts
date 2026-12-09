@@ -554,3 +554,36 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
     });
   });
 });
+
+for (const viewer of ['guest', 'admin', 'teacher', 'parent', 'supervisor'] as const) {
+  test(`public player allows ${viewer} to watch preview without student progress`, async ({ page }) => {
+    await setupCourseMocks(page, false);
+    await page.route('**/api/v1/auth/me', route => viewer === 'guest'
+      ? json(route, { user: null })
+      : json(route, { user: { ...studentUser, id: viewer, role: viewer, roles: [viewer] } }));
+    const course = { ...mockCourseData.course, access: { allowed: false, configured: true, reason: 'paid_required', productId: 'product-1' },
+      modules: [{ ...mockCourseData.course.modules[0], lessons: [
+        { ...mockCourseData.course.modules[0].lessons[0], isPreview: true },
+        { ...mockCourseData.course.modules[0].lessons[1], isPreview: false, commerceLocked: true },
+      ] }] };
+    await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, { course }));
+    let progressRequests = 0, paidRequests = 0;
+    await page.route('**/api/v1/learning-progress/**', route => { progressRequests++; return json(route, {}); });
+    await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-2', route => { paidRequests++; return route.fulfill({ status: 403 }); });
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/course/course-101?learn=1&lesson=les-1');
+    await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+    await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'فتح قائمة الدروس' }).click();
+    await expect(page.getByRole('button', { name: /قوانين الأسس والجذور/ })).toBeDisabled();
+    await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
+    await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toHaveAttribute('aria-expanded', 'false');
+    expect(progressRequests).toBe(0);
+    expect(paidRequests).toBe(0);
+    for (const width of [360, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    }
+  });
+}

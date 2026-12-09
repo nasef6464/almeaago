@@ -61,3 +61,49 @@ func TestLearnerCourseLessonEnforcesCommerceButKeepsPreview(t *testing.T) {
 		t.Fatalf("preview should bypass paid grant: %v", err)
 	}
 }
+
+type publicCourseAccessStub struct {
+	courseAccessStub
+	publicAllowed, publicConfigured bool
+	publicReason string
+}
+
+func (a publicCourseAccessStub) CheckPublicCourseAccess(context.Context, string) (bool, bool, string, error) {
+	return a.publicAllowed, a.publicConfigured, a.publicReason, nil
+}
+
+func TestGuestCourseReadUsesPublicCommerceAndNeverGrantsProgress(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		allowed, configured, want bool
+		reason string
+	}{
+		{"free", true, true, true, "free_product"},
+		{"paid", false, true, false, "paid_required"},
+		{"unconfigured", false, false, false, "commerce_unconfigured"},
+		{"unexpected grant", true, true, false, "school_entitlement"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &commerceAccessRepo{
+				course: content.LearnerCourse{Course: content.LearnerCourseSummary{ID: "course-1"}, Modules: []content.LearnerCourseModule{{Lessons: []content.LearnerLessonSummary{{ID: "preview", IsPreview: true}, {ID: "ordinary"}}}}},
+				lesson: content.LearnerLessonDetail{LearnerLessonSummary: content.LearnerLessonSummary{ID: "ordinary"}, VideoURL: "https://example.test/video"},
+			}
+			s := NewServiceWithAuthorScope(repo, repo, publicCourseAccessStub{courseAccessStub: courseAccessStub{allowed: true, configured: true, reason: "account_entitlement"}, publicAllowed: tc.allowed, publicConfigured: tc.configured, publicReason: tc.reason})
+			guest := identity.User{}
+			row, err := s.LearnerCourse(ctx, guest, "course-1")
+			if err != nil || row.AccessAllowed != tc.want || row.Modules[0].Lessons[0].CommerceLocked || row.Modules[0].Lessons[1].CommerceLocked == tc.want {
+				t.Fatalf("unexpected guest projection: %+v, %v", row, err)
+			}
+			detail, err := s.LearnerCourseLesson(ctx, guest, "course-1", "ordinary")
+			if tc.want {
+				if err != nil || detail.VideoURL == "" { t.Fatalf("free lesson denied: %v", err) }
+			} else if !errors.Is(err, ErrForbidden) || detail.VideoURL != "" {
+				t.Fatalf("restricted lesson leaked: %+v, %v", detail, err)
+			}
+			repo.lesson.IsPreview = true
+			if _, err := s.LearnerCourseLesson(ctx, guest, "course-1", "preview"); err != nil { t.Fatalf("preview denied: %v", err) }
+			if ok, _, _, err := s.ResolveCourseLessonProgressTarget(ctx, guest, "course-1", "preview"); ok || err != nil { t.Fatalf("guest progress granted: %v %v", ok, err) }
+		})
+	}
+}

@@ -511,12 +511,12 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
         {/* Interactive Question Overlay */}
         {activeQuestion ? (
           <div
-            className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-md animate-fadeIn"
+            className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/80 p-2 sm:p-4 backdrop-blur-md animate-fadeIn"
             dir="rtl"
           >
-            <div className="w-full max-w-2xl rounded-3xl border border-indigo-200/40 bg-white p-5 shadow-2xl sm:p-7 text-right dark:border-slate-700 dark:bg-slate-900">
+            <div className="my-auto w-full max-w-2xl shrink-0 rounded-xl sm:rounded-3xl border border-indigo-200/40 bg-white p-3 shadow-2xl sm:p-5 text-right dark:border-slate-700 dark:bg-slate-900">
               {/* Header Badge & Time */}
-              <div className="mb-3.5 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-black text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                   <HelpCircle size={15} />
                   سؤال تفاعلي أثناء الدرس
