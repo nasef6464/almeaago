@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
-import net from 'node:net';
+import { validateMediaStack, startOwnedRedis } from './courses-media-local-stack.mjs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,71 +21,16 @@ const WEB_URL = process.env.E2E_WEB_URL || 'http://127.0.0.1:14182';
 const DB_URL = process.env.E2E_DATABASE_URL || '';
 const API_BIN = process.env.E2E_API_BIN || '';
 const PSQL_BIN = process.env.E2E_PSQL_BIN || 'psql';
-const REDIS_PORT = Number(process.env.E2E_REDIS_PORT || '16388');
-const R2_PORT = Number(process.env.E2E_R2_PORT || '19090');
-
-function assertLoopbackUrl(raw, label) {
-  const parsed = new URL(raw);
-  if (!['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname)) {
-    throw new Error(`${label} must target loopback only, got ${parsed.hostname}`);
-  }
-  return parsed;
-}
-
-assertLoopbackUrl(API_URL, 'E2E_API_URL');
-assertLoopbackUrl(WEB_URL, 'E2E_WEB_URL');
-const dbParsed = assertLoopbackUrl(DB_URL, 'E2E_DATABASE_URL');
-const dbName = dbParsed.pathname.replace(/^\//, '');
-if (!dbName || /prod|neon/i.test(dbName)) {
-  throw new Error(`Refusing to run against non-disposable database "${dbName}"`);
-}
-if (!API_BIN) {
-  throw new Error('E2E_API_BIN is required');
-}
+const { redisPort: REDIS_PORT, r2Port: R2_PORT } = validateMediaStack(process.env);
 
 const require = createRequire(path.join(WEB_DIR, 'package.json'));
 const { chromium } = require('@playwright/test');
 
-const redisKv = new Map();
-const redisServer = net.createServer((sock) => {
-  sock.on('error', () => {});
-  let buf = '';
-  sock.on('data', (chunk) => {
-    buf += chunk.toString('utf8');
-    while (buf.length > 0) {
-      if (!buf.startsWith('*')) {
-        const nl = buf.indexOf('\r\n');
-        if (nl < 0) break;
-        buf = buf.slice(nl + 2);
-        sock.write('+OK\r\n');
-        continue;
-      }
-      const lines = buf.split('\r\n');
-      const count = Number(lines[0].slice(1));
-      if (!Number.isFinite(count) || lines.length < 1 + count * 2 + 1) break;
-      const args = [];
-      let idx = 1;
-      for (let i = 0; i < count; i++) { idx++; args.push(lines[idx++]); }
-      buf = buf.slice(lines.slice(0, idx).join('\r\n').length + 2);
-      const cmd = (args[0] || '').toUpperCase();
-      if (cmd === 'PING') sock.write('+PONG\r\n');
-      else if (cmd === 'HELLO') sock.write('%1\r\n$5\r\nproto\r\n:2\r\n');
-      else if (cmd === 'GET') {
-        const val = redisKv.get(args[1]);
-        sock.write(val === undefined ? '$-1\r\n' : `$${Buffer.byteLength(val)}\r\n${val}\r\n`);
-      } else if (cmd === 'SET') { redisKv.set(args[1], args[2] ?? ''); sock.write('+OK\r\n'); }
-      else if (cmd === 'DEL') { let d = 0; for (const k of args.slice(1)) if (redisKv.delete(k)) d++; sock.write(`:${d}\r\n`); }
-      else if (cmd === 'INCR') { const n = (Number(redisKv.get(args[1]) || '0') || 0) + 1; redisKv.set(args[1], String(n)); sock.write(`:${n}\r\n`); }
-      else if (cmd === 'EXISTS') sock.write(`:${redisKv.has(args[1]) ? 1 : 0}\r\n`);
-      else if (cmd === 'PUBLISH') sock.write(':0\r\n');
-      else sock.write('+OK\r\n');
-    }
-  });
-});
-await new Promise((resolve) => redisServer.listen(REDIS_PORT, '127.0.0.1', resolve));
-
+let redis, r2Server, apiProc, viteProc, browser;
+try {
+  redis = await startOwnedRedis(process.env.E2E_REDIS_BIN, REDIS_PORT);
 const r2Objects = new Map();
-const r2Server = http.createServer((req, res) => {
+r2Server = http.createServer((req, res) => {
   const parsed = new URL(req.url || '/', `http://127.0.0.1:${R2_PORT}`);
   const key = parsed.pathname;
   if (req.method === 'PUT') {
@@ -133,7 +78,10 @@ const r2Server = http.createServer((req, res) => {
   res.writeHead(405);
   res.end();
 });
-await new Promise((resolve) => r2Server.listen(R2_PORT, '127.0.0.1', resolve));
+await new Promise((resolve, reject) => {
+  r2Server.once('error', reject);
+  r2Server.listen(R2_PORT, '127.0.0.1', resolve);
+});
 
 async function waitForOk(url, timeoutMs = 30000) {
   const start = Date.now();
@@ -173,7 +121,7 @@ function scrubbedApiEnv() {
   };
 }
 
-const apiProc = spawn(API_BIN, [], {
+apiProc = spawn(API_BIN, [], {
   cwd: REPO_ROOT,
   env: scrubbedApiEnv(),
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -181,7 +129,7 @@ const apiProc = spawn(API_BIN, [], {
 apiProc.stdout.on('data', (d) => process.stdout.write(`[API] ${d}`));
 apiProc.stderr.on('data', (d) => process.stderr.write(`[API] ${d}`));
 
-const viteProc = spawn(
+viteProc = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', '--host', webParsed.hostname, '--port', webParsed.port, '--strictPort'],
   { cwd: WEB_DIR, env: { ...process.env, E2E_API_TARGET: API_URL }, stdio: ['ignore', 'pipe', 'pipe'] },
@@ -232,8 +180,6 @@ async function apiPatch(page, pathSuffix, data) {
   return res.json();
 }
 
-let browser;
-try {
   await waitForOk(`${API_URL}/health/live`);
   await waitForOk(`${WEB_URL}/`);
 
@@ -246,6 +192,9 @@ try {
   const ts = Date.now();
   await registerAndLoginUI(adminPage, 'مدير الدورات', `crs_admin_${ts}@test.local`, 'admin');
   const studentId = await registerAndLoginUI(studentPage, 'طالب الدورات', `crs_student_${ts}@test.local`, 'student');
+  const readiness = await adminPage.request.get(`${WEB_URL}/api/v1/operations/readiness`);
+  const readyBody = await readiness.json();
+  if (readiness.status() !== 200 || !readyBody.dependencies?.postgres || !readyBody.dependencies?.redis) throw new Error('Local PostgreSQL/Redis readiness failed');
 
   // Seed taxonomy + 2 approved lessons + draft course
   const pathId = (await apiPost(adminPage, '/api/v1/taxonomy/admin/paths', { code: `CRS-P-${ts}`, name: 'مسار القدرات' })).path.id;
@@ -463,6 +412,9 @@ try {
 
   console.log(JSON.stringify({
     ok: true,
+    redisMode: 'real_redis_server',
+    redisVersion: redis.version,
+    storageMode: 'loopback_r2_test_double',
     inlinePreviewBeforePublish: true,
     lessonReordered: true,
     lockedLessonStatusBeforeEnroll: lockedLessonRes.status(),
@@ -474,8 +426,8 @@ try {
   }, null, 2));
 } finally {
   if (browser) await browser.close();
-  apiProc.kill();
-  viteProc.kill();
-  redisServer.close();
-  r2Server.close();
+  apiProc?.kill();
+  viteProc?.kill();
+  redis?.proc.kill();
+  if (r2Server?.listening) r2Server.close();
 }
