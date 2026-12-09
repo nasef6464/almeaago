@@ -1,0 +1,223 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
+	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
+)
+
+type auditStub struct{}
+
+func (auditStub) WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error { return nil }
+
+func openRewardsTestDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("REWARDS_TEST_DATABASE_URL")
+	if url == "" {
+		url = os.Getenv("DATABASE_URL")
+	}
+	if url == "" {
+		t.Skip("REWARDS_TEST_DATABASE_URL / DATABASE_URL not set")
+	}
+	pool, err := pgxpool.New(context.Background(), url)
+	if err != nil {
+		t.Fatalf("pgxpool.New: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func TestRewardsLedgerIdempotencyConcurrencyBudgetAndReversal(t *testing.T) {
+	db := openRewardsTestDB(t)
+	ctx := context.Background()
+	repo := New(db, auditStub{})
+	svc := rewardsapp.NewService(repo)
+
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	var adminID, studentID, otherStudentID string
+	for _, item := range []struct {
+		dst  *string
+		name string
+	}{
+		{&adminID, "rw-admin"},
+		{&studentID, "rw-student"},
+		{&otherStudentID, "rw-other"},
+	} {
+		if err := db.QueryRow(ctx, `
+INSERT INTO users(email, name, password_hash)
+VALUES($1, $2, 'not-a-login')
+RETURNING id::text
+`, item.name+"-"+suffix+"@example.invalid", item.name).Scan(item.dst); err != nil {
+			t.Fatalf("insert user %s: %v", item.name, err)
+		}
+	}
+
+	// 1. Create active campaign with 100 AP budget cap + rule granting 20 XP & 40 AP
+	camp, budget, err := svc.CreateCampaignWithBudget(ctx, rewardsapp.CreateCampaignInput{
+		Code:          "RW-CAMP-" + suffix,
+		Title:         "حملة اختبار RW1",
+		ScopeType:     "platform",
+		Status:        rewards.CampaignActive,
+		FundingSource: rewards.FundingPlatform,
+		APCap:         100,
+		ActorUserID:   adminID,
+	})
+	if err != nil {
+		t.Fatalf("CreateCampaignWithBudget: %v", err)
+	}
+	rule, err := svc.CreateRule(ctx, rewardsapp.CreateRuleInput{
+		Code:        "rw-skill-mastery-" + suffix,
+		Version:     1,
+		CampaignID:  camp.ID,
+		EventType:   "SkillMasteryChanged",
+		XPAmount:    20,
+		APAmount:    40,
+		Status:      rewards.RuleActive,
+		ActorUserID: adminID,
+	})
+	if err != nil {
+		t.Fatalf("CreateRule: %v", err)
+	}
+
+	// 2. Same event twice grants exactly once (idempotency)
+	g1, err := svc.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentID,
+		RuleCode:       rule.Code,
+		BudgetID:       budget.ID,
+		SourceEvent:    "SkillMasteryChanged",
+		SourceEventID:  "ev-1-" + suffix,
+		IdempotencyKey: "idem-grant-1-" + suffix,
+		Reason:         "إتقان مهارة",
+	})
+	if err != nil {
+		t.Fatalf("RecordEventGrant #1: %v", err)
+	}
+	if g1.Deduplicated || g1.Account.XPBalance != 20 || g1.Account.APAvailable != 40 {
+		t.Fatalf("unexpected grant #1 result: %+v", g1)
+	}
+	g1Dup, err := svc.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentID,
+		RuleCode:       rule.Code,
+		BudgetID:       budget.ID,
+		SourceEvent:    "SkillMasteryChanged",
+		SourceEventID:  "ev-1-" + suffix,
+		IdempotencyKey: "idem-grant-1-" + suffix,
+		Reason:         "إتقان مهارة",
+	})
+	if err != nil {
+		t.Fatalf("RecordEventGrant duplicate: %v", err)
+	}
+	if !g1Dup.Deduplicated || g1Dup.Account.APAvailable != 40 {
+		t.Fatalf("expected deduplicated grant with 40 AP, got %+v", g1Dup)
+	}
+
+	// 3. Grant second 40 AP (total 80 AP spent from 100 AP budget); 3rd 40 AP must hit ErrBudgetExhausted
+	g2, err := svc.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentID,
+		RuleCode:       rule.Code,
+		BudgetID:       budget.ID,
+		SourceEvent:    "SkillMasteryChanged",
+		SourceEventID:  "ev-2-" + suffix,
+		IdempotencyKey: "idem-grant-2-" + suffix,
+	})
+	if err != nil || g2.Account.APAvailable != 80 {
+		t.Fatalf("RecordEventGrant #2 failed: err=%v res=%+v", err, g2)
+	}
+	if _, err := svc.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      otherStudentID,
+		RuleCode:       rule.Code,
+		BudgetID:       budget.ID,
+		SourceEvent:    "SkillMasteryChanged",
+		SourceEventID:  "ev-3-" + suffix,
+		IdempotencyKey: "idem-grant-3-" + suffix,
+	}); !errors.Is(err, rewards.ErrBudgetExhausted) {
+		t.Fatalf("expected ErrBudgetExhausted on 3rd 40 AP grant against 100 cap, got %v", err)
+	}
+
+	// 4. Concurrent ReserveSpend: 8 goroutines each trying to reserve 30 AP from 80 AP balance -> max 2 succeed!
+	var succeeded atomic.Int32
+	var wg sync.WaitGroup
+	var reservedIDs sync.Map
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			res, rErr := svc.ReserveSpend(ctx, rewardsapp.ReserveSpendInput{
+				SubjectType:    rewards.SubjectUser,
+				SubjectID:      studentID,
+				APAmount:       30,
+				TargetKind:     "course",
+				TargetID:       fmt.Sprintf("course-%d", idx),
+				IdempotencyKey: fmt.Sprintf("idem-spend-%s-%d", suffix, idx),
+			})
+			if rErr == nil {
+				succeeded.Add(1)
+				reservedIDs.Store(res.Redemption.ID, true)
+			} else if !errors.Is(rErr, rewards.ErrInsufficientBalance) {
+				t.Errorf("unexpected ReserveSpend error: %v", rErr)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if succeeded.Load() != 2 {
+		t.Fatalf("expected exactly 2 concurrent 30 AP reservations to succeed out of 80 AP, got %d", succeeded.Load())
+	}
+
+	// 5. Confirm one redemption and release the other (simulating failed fulfillment returning AP)
+	var ids []string
+	reservedIDs.Range(func(k, _ any) bool {
+		ids = append(ids, k.(string))
+		return true
+	})
+	if _, err := svc.ConfirmRedemption(ctx, ids[0], "confirm-"+suffix, adminID); err != nil {
+		t.Fatalf("ConfirmRedemption: %v", err)
+	}
+	if _, err := svc.ReleaseRedemption(ctx, ids[1], "release-"+suffix, "grant failed", adminID); err != nil {
+		t.Fatalf("ReleaseRedemption: %v", err)
+	}
+	// Balance should now be 80 - 30 = 50 available, 0 reserved, 30 spent.
+
+	// 6. Reverse the second AP grant (40 AP) -> leaves 10 AP available; double reversal must fail with ErrAlreadyReversed
+	var apEntryID string
+	for _, e := range g2.Entries {
+		if e.Currency == rewards.CurrencyAP {
+			apEntryID = e.ID
+		}
+	}
+	if _, err := svc.ReverseEntry(ctx, apEntryID, "rev-1-"+suffix, "refund confirmed", adminID); err != nil {
+		t.Fatalf("ReverseEntry #1: %v", err)
+	}
+	if _, err := svc.ReverseEntry(ctx, apEntryID, "rev-2-"+suffix, "duplicate refund", adminID); !errors.Is(err, rewards.ErrAlreadyReversed) {
+		t.Fatalf("expected ErrAlreadyReversed on duplicate reversal, got %v", err)
+	}
+
+	// 7. Append-only immutability trigger must reject UPDATE/DELETE on reward_ledger_entries
+	if _, err := db.Exec(ctx, `UPDATE reward_ledger_entries SET amount = 999 WHERE id = $1::uuid`, apEntryID); err == nil {
+		t.Fatal("expected UPDATE on reward_ledger_entries to fail due to append-only trigger")
+	}
+
+	// 8. ReconcileAccount must report 100% consistency between cached account balances and append-only ledger sum
+	rep, err := svc.ReconcileAccount(ctx, g1.Account.ID)
+	if err != nil {
+		t.Fatalf("ReconcileAccount: %v", err)
+	}
+	if !rep.Consistent || rep.AccountXPCached != 40 || rep.LedgerXPSum != 40 || rep.AccountAPNet != 10 || rep.LedgerAPSum != 10 {
+		t.Fatalf("unexpected reconciliation report: %+v", rep)
+	}
+}

@@ -24,6 +24,9 @@ import (
 	tapprovider "github.com/nasef6464/almeaago/internal/commerce/provider/tap"
 	commercerepo "github.com/nasef6464/almeaago/internal/commerce/repository/postgres"
 	commercehttp "github.com/nasef6464/almeaago/internal/commerce/transport/http"
+	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
+	rewardsrepo "github.com/nasef6464/almeaago/internal/rewards/repository/postgres"
+	rewardshttp "github.com/nasef6464/almeaago/internal/rewards/transport/http"
 	communicationapp "github.com/nasef6464/almeaago/internal/communication/application"
 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
 	communicationredis "github.com/nasef6464/almeaago/internal/communication/infrastructure/redis"
@@ -305,6 +308,9 @@ func main() {
 		[]byte(strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_SECRET"))),
 		tapSecretKey,
 	)
+	rewardsRepository := rewardsrepo.New(db, auditWriter)
+	rewardsService := rewardsapp.NewService(rewardsRepository)
+	rewardsHandler := rewardshttp.New(rewardsService, identityService)
 	taxonomyHandler := taxonomyhttp.New(taxonomyService, identityService)
 	assessmentHandler := assessmenthttp.NewWithDistribution(assessmentService, identityService, assessmentAssignmentService, assessmentPlacementService, assessmentAttemptService)
 	quizzesHandler := assessmenthttp.NewQuizzes(assessmentapp.NewCompletionService(assessmentRepository), identityService, assessmentAttemptService)
@@ -383,6 +389,7 @@ func main() {
 		Operations:               operationsHandler,
 		AI:                       aiHandler,
 		Commerce:                 commerceHandler,
+		Rewards:                  rewardsHandler,
 		LegacySchoolAccess:       legacySchoolAccessHandler,
 		Search:                   discoveryHandler,
 		PublicArticles:           publicArticlesHandler,
