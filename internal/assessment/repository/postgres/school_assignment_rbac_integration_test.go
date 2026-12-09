@@ -397,4 +397,45 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if len(pageRevoked.Items) != 0 {
 		t.Fatalf("expected 0 items after membership revoked, got %+v", pageRevoked.Items)
 	}
+
+	// Re-activate membership and test subject mismatch, inactive teaching assignment, and archived class
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status = 'active' WHERE school_id = $1::uuid AND user_id = $2::uuid`, schoolA, teacherUser); err != nil {
+		t.Fatal(err)
+	}
+	const subjOther = "00000000-0000-4000-8000-000000000399"
+	if _, err := db.Exec(ctx, `INSERT INTO subjects(id, path_id, code, name, status) VALUES($1::uuid, $2::uuid, 'SUB-OTHER', 'مادة أخرى', 'active')`, subjOther, path1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET subject_id = $1::uuid WHERE school_id = $2::uuid AND teacher_id = $3::uuid AND class_id = $4::uuid`, subjOther, schoolA, teacherUser, classA1); err != nil {
+		t.Fatal(err)
+	}
+	pageWrongSubj, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil || len(pageWrongSubj.Items) != 0 {
+		t.Fatalf("expected 0 items for wrong subject in same class, got %+v err=%v", pageWrongSubj.Items, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET subject_id = $1::uuid, status = 'ended' WHERE school_id = $2::uuid AND teacher_id = $3::uuid AND class_id = $4::uuid`, subj1, schoolA, teacherUser, classA1); err != nil {
+		t.Fatal(err)
+	}
+	pageEndedTA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil || len(pageEndedTA.Items) != 0 {
+		t.Fatalf("expected 0 items for ended teaching assignment, got %+v err=%v", pageEndedTA.Items, err)
+	}
+	// created_by alone without assignment or assigned_teacher_id must not expose school assessment
+	if _, err := db.Exec(ctx, `UPDATE assessments SET created_by = $1::uuid WHERE id = $2::uuid`, teacherUser, schUnassigned.ID); err != nil {
+		t.Fatal(err)
+	}
+	pageCreatedByOnly, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil || len(pageCreatedByOnly.Items) != 0 {
+		t.Fatalf("expected 0 items for unassigned created_by assessment, got %+v err=%v", pageCreatedByOnly.Items, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'active' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE classes SET status = 'archived' WHERE id = $1::uuid`, classA1); err != nil {
+		t.Fatal(err)
+	}
+	pageArchivedClass, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil || len(pageArchivedClass.Items) != 0 {
+		t.Fatalf("expected 0 items for archived class, got %+v err=%v", pageArchivedClass.Items, err)
+	}
 }
