@@ -6,6 +6,7 @@ import (
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	rewardsoutbox "github.com/nasef6464/almeaago/internal/rewards/outbox"
 )
 
 // The legacy self-quiz generator uses 70 as its passing score.
@@ -59,6 +60,25 @@ func (r *Repository) submitSelfQuiz(ctx context.Context, student, id, key string
 		return assessment.Result{}, mapError(err)
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: student, Action: "assessment.attempt.submit", ResourceType: "assessment_attempt", ResourceID: id, Metadata: map[string]any{"score": score, "kind": "self"}}); err != nil {
+		return assessment.Result{}, err
+	}
+	accuracyPct := int(score + 0.5)
+	if err = rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
+		EventID:     "attempt:" + id,
+		EventType:   "AttemptFinalized",
+		SubjectType: "student",
+		SubjectID:   student,
+		Payload: map[string]any{
+			"userId":      student,
+			"eventType":   "AttemptFinalized",
+			"eventId":     "attempt:" + id,
+			"accuracyPct": accuracyPct,
+			"metadata": map[string]any{
+				"attemptId":   id,
+				"accuracyPct": accuracyPct,
+			},
+		},
+	}); err != nil {
 		return assessment.Result{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {

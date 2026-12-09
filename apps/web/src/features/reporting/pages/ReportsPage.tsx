@@ -1,4 +1,4 @@
-import{ArrowRight,BarChart3,CalendarDays,CheckCircle2,Compass,Download,FileText,Loader2,Map as MapIcon,RefreshCcw,Sparkles,Target,Users,X}from'lucide-react';
+import{ArrowRight,BarChart3,CalendarDays,CheckCircle2,Compass,Download,Eye,FileText,Loader2,Map as MapIcon,Printer,RefreshCcw,Sparkles,Target,Users,X}from'lucide-react';
 import{useEffect,useMemo,useState}from'react';
 import{Link,useSearchParams}from'react-router-dom';
 
@@ -39,6 +39,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const[readiness,setReadiness]=useState<MasteryReadiness|null>(null);
  const[goals,setGoals]=useState<MasteryGoal[]>([]);
  const[skillMapOpen,setSkillMapOpen]=useState(false);
+ const[printPreviewOpen,setPrintPreviewOpen]=useState(false);
 
  const isAdmin=Boolean(user?.roles.includes('admin'));
  const isStudent=Boolean(user?.roles.includes('student')&&!isAdmin);
@@ -223,8 +224,9 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
      ) : null}
      <div><h1 className="text-xl font-bold leading-tight text-gray-800 dark:text-white sm:text-2xl">تقارير الأداء</h1><p className="text-sm text-gray-500 dark:text-slate-400">تحليل مبسط لمستواك من نتائجك وأدلة الإتقان التي يسمح بها الخادم.</p></div>
     </div>
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 print:hidden">
      <button type="button" onClick={()=>setReload(x=>x+1)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-slate-700 dark:text-slate-200 shadow-sm"><RefreshCcw size={15}/>تحديث</button>
+     {overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-indigo-700 dark:text-indigo-300 shadow-sm"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}
      {overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-100 dark:border-emerald-800 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-black text-emerald-700 dark:text-emerald-300 shadow-sm disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}
     </div>
    </header>
@@ -375,12 +377,23 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
      {results?.items.length?<div className="divide-y divide-gray-100 dark:divide-slate-800">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black text-gray-900 dark:text-white">{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><Link to={`/assessment-results/${row.attemptId}`} className="rounded-xl bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-center text-xl font-black text-indigo-700 dark:text-indigo-300">{score(row.score)}</Link></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500 dark:text-slate-400">لا توجد نتائج في النطاق الحالي.</div>}
     </section>
    </>:null}
+   {printPreviewOpen && overview ? (
+    <ReportPrintPreviewModal
+     title="تقرير الأداء التوثيقي للطالب"
+     scopeLabel={`${taxonomy.paths.find(r=>r.id===pathId)?.name||'كل المسارات'}${subjectId?` · ${studentSubjects.find(r=>r.id===subjectId)?.name||''}`:''}`}
+     dateFrom={dateFrom}
+     dateTo={dateTo}
+     overview={overview}
+     results={results}
+     onClose={()=>setPrintPreviewOpen(false)}
+    />
+   ) : null}
   </ContainerTag>;
  }
 
  return <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6"><div className="mx-auto max-w-7xl space-y-5">
   <header className="rounded-3xl bg-gradient-to-br from-indigo-700 to-slate-950 p-5 text-white shadow-lg sm:p-7">
-   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setReload(x=>x+1)} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}</div></div>
+   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={()=>setReload(x=>x+1)} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}</div></div>
   </header>
 
   {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
@@ -411,7 +424,142 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
     <div className="overflow-hidden rounded-3xl border bg-white shadow-sm"><div className="border-b p-5"><h2 className="text-lg font-black">أحدث النتائج</h2><p className="mt-1 text-xs font-bold text-gray-500">تفاصيل نتيجة مختصرة فقط؛ لا إجابات طالب أو answer keys.</p></div>{results?.items.length?<div className="divide-y">{results.items.map(row=><article key={row.attemptId} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="font-black">{row.studentName?row.studentName+' · ':''}{row.title}</div><div className="mt-1 text-xs font-bold text-gray-500">{new Date(row.finalizedAt).toLocaleString('ar-SA')} · صحيح {row.correctAnswers} · خطأ {row.wrongAnswers} · دون إجابة {row.unanswered}</div></div><div className="rounded-xl bg-indigo-50 px-4 py-2 text-xl font-black text-indigo-700">{score(row.score)}</div></article>)}</div>:<div className="p-8 text-center text-sm font-bold text-gray-500">لا توجد نتائج في النطاق الحالي.</div>}</div>
    </section>
   </>:null}
- </div></main>;
+  </div>
+  {printPreviewOpen && overview ? (
+   <ReportPrintPreviewModal
+    title="تقرير التقييم والأداء المهني"
+    scopeLabel={schoolId ? `${contexts.find(c=>c.schoolId===schoolId)?.schoolName||'مدرسة محددة'}${classId?` · ${classes.find(c=>c.id===classId)?.name||''}`:''}` : 'نطاق المنصة المصرّح'}
+    dateFrom={dateFrom}
+    dateTo={dateTo}
+    overview={overview}
+    results={results}
+    onClose={()=>setPrintPreviewOpen(false)}
+   />
+  ) : null}
+  </main>;
+}
+
+function ReportPrintPreviewModal({
+ title,
+ scopeLabel,
+ dateFrom,
+ dateTo,
+ overview,
+ results,
+ onClose,
+}: {
+ title: string;
+ scopeLabel: string;
+ dateFrom: string;
+ dateTo: string;
+ overview: ReportingOverview;
+ results: ReportingResultPage | null;
+ onClose: () => void;
+}) {
+ return (
+  <div role="dialog" aria-modal="true" aria-label={title} data-testid="report-print-preview" dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 print:static print:bg-white print:p-0">
+   <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-5 print:max-h-none print:shadow-none print:rounded-none">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+     <div>
+      <div className="text-xs font-black text-indigo-700">تقرير رسمي مقيد بالصلاحيات — حقائق الخادم المعتمدة</div>
+      <h2 className="mt-1 text-xl font-black text-slate-900">{title}</h2>
+      <p className="mt-1 text-xs font-bold text-slate-600">
+       النطاق: {scopeLabel} · الفترة: {dateFrom || 'البداية'} — {dateTo || 'اليوم'} · تاريخ الإصدار: {new Date().toLocaleDateString('ar-SA')}
+      </p>
+     </div>
+     <div className="flex items-center gap-2 print:hidden">
+      <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white hover:bg-indigo-700">
+       <Printer size={14} /> طباعة / حفظ PDF
+      </button>
+      <button type="button" onClick={onClose} aria-label="إغلاق معاينة الطباعة" className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">
+       إغلاق
+      </button>
+     </div>
+    </div>
+
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+     <div className="rounded-2xl border border-slate-200 p-3">
+      <div className="text-[11px] font-bold text-slate-500">الطلاب في النطاق</div>
+      <div className="mt-1 text-lg font-black text-slate-900">{overview.scope.studentCount}</div>
+     </div>
+     <div className="rounded-2xl border border-slate-200 p-3">
+      <div className="text-[11px] font-bold text-slate-500">النتائج الموثقة</div>
+      <div className="mt-1 text-lg font-black text-slate-900">{overview.assessment.resultCount}</div>
+     </div>
+     <div className="rounded-2xl border border-slate-200 p-3">
+      <div className="text-[11px] font-bold text-slate-500">متوسط الدرجة</div>
+      <div className="mt-1 text-lg font-black text-slate-900">{score(overview.assessment.averageScore)}</div>
+     </div>
+     <div className="rounded-2xl border border-slate-200 p-3">
+      <div className="text-[11px] font-bold text-slate-500">نسبة النجاح</div>
+      <div className="mt-1 text-lg font-black text-slate-900">{score(overview.assessment.passRate)}</div>
+     </div>
+    </div>
+
+    <div className="space-y-2">
+     <h3 className="text-sm font-black text-slate-900">أبرز المهارات المحتاجة لدعم (3 أدلة على الأقل)</h3>
+     {overview.weakestSkills.length ? (
+      <div className="overflow-x-auto rounded-2xl border border-slate-200">
+       <table className="w-full text-right text-xs">
+        <thead className="bg-slate-50 font-black text-slate-600">
+         <tr>
+          <th className="px-3 py-2">المهارة</th>
+          <th className="px-3 py-2">الإتقان</th>
+          <th className="px-3 py-2">عدد الأدلة</th>
+          <th className="px-3 py-2">الطلاب المتأثرون</th>
+         </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+         {overview.weakestSkills.map((sk) => (
+          <tr key={sk.skillId}>
+           <td className="px-3 py-2 font-bold text-slate-900">{sk.skillName}</td>
+           <td className="px-3 py-2 font-black text-rose-700">{score(sk.mastery)}</td>
+           <td className="px-3 py-2">{sk.evidenceCount}</td>
+           <td className="px-3 py-2">{sk.affectedStudents}</td>
+          </tr>
+         ))}
+        </tbody>
+       </table>
+      </div>
+     ) : (
+      <p className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800">لا توجد مهارات ضعيفة مستوفية لحد الأدلة في هذا النطاق.</p>
+     )}
+    </div>
+
+    <div className="space-y-2">
+     <h3 className="text-sm font-black text-slate-900">سجل النتائج الأخيرة (بدون مفاتيح الإجابة)</h3>
+     {results?.items.length ? (
+      <div className="overflow-x-auto rounded-2xl border border-slate-200">
+       <table className="w-full text-right text-xs">
+        <thead className="bg-slate-50 font-black text-slate-600">
+         <tr>
+          <th className="px-3 py-2">التقييم</th>
+          <th className="px-3 py-2">الطالب</th>
+          <th className="px-3 py-2">الدرجة</th>
+          <th className="px-3 py-2">صحيح / خطأ</th>
+          <th className="px-3 py-2">التاريخ</th>
+         </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+         {results.items.map((r) => (
+          <tr key={r.attemptId}>
+           <td className="px-3 py-2 font-bold text-slate-900">{r.title}</td>
+           <td className="px-3 py-2">{r.studentName || '—'}</td>
+           <td className="px-3 py-2 font-black text-indigo-700">{score(r.score)}</td>
+           <td className="px-3 py-2">{r.correctAnswers} / {r.wrongAnswers}</td>
+           <td className="px-3 py-2">{new Date(r.finalizedAt).toLocaleDateString('ar-SA')}</td>
+          </tr>
+         ))}
+        </tbody>
+       </table>
+      </div>
+     ) : (
+      <p className="rounded-xl bg-slate-50 p-3 text-xs font-bold text-slate-500">لا توجد نتائج في النطاق الحالي.</p>
+     )}
+    </div>
+   </div>
+  </div>
+ );
 }
 
 function Metric({icon:Icon,label,value,note}:{icon:typeof Users;label:string;value:string;note:string}){

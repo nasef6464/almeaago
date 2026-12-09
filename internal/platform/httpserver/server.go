@@ -53,6 +53,7 @@ type Dependencies struct {
 	Operations               http.Handler
 	AI                       http.Handler
 	Commerce                 http.Handler
+	Rewards                  http.Handler
 	LegacySchoolAccess       http.Handler
 	Search                   http.Handler
 	PublicArticles           http.Handler
@@ -226,6 +227,9 @@ func New(addr string, deps Dependencies) *http.Server {
 	}
 	if deps.Commerce != nil {
 		router.Mount("/api/v1/commerce", deps.Commerce)
+	}
+	if deps.Rewards != nil {
+		router.Mount("/api/v1/rewards", deps.Rewards)
 	}
 	if deps.LegacySchoolAccess != nil {
 		router.Mount("/api/school-access", deps.LegacySchoolAccess)
