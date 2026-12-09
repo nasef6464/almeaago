@@ -1,0 +1,237 @@
+package application
+
+import (
+	"context"
+	"strings"
+	"sync/atomic"
+
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
+)
+
+type GrantEventInput struct {
+	SubjectType    rewards.SubjectType
+	SubjectID      string
+	RuleCode       string
+	RuleVersion    int
+	BudgetID       string
+	SourceEvent    string
+	SourceEventID  string
+	IdempotencyKey string
+	Reason         string
+	Metadata       map[string]any
+	ActorUserID    string
+}
+
+type GrantEventResult struct {
+	Account      rewards.Account       `json:"account"`
+	Entries      []rewards.LedgerEntry `json:"entries"`
+	Deduplicated bool                  `json:"deduplicated"`
+}
+
+type ReserveSpendInput struct {
+	SubjectType    rewards.SubjectType
+	SubjectID      string
+	APAmount       int64
+	TargetKind     string
+	TargetID       string
+	IdempotencyKey string
+	Reason         string
+	ActorUserID    string
+}
+
+type ReserveSpendResult struct {
+	Account      rewards.Account    `json:"account"`
+	Redemption   rewards.Redemption `json:"redemption"`
+	Deduplicated bool               `json:"deduplicated"`
+}
+
+type AdjustmentInput struct {
+	SubjectType    rewards.SubjectType
+	SubjectID      string
+	Currency       rewards.Currency
+	SignedDelta    int64
+	FundingSource  rewards.FundingSource
+	IdempotencyKey string
+	Reason         string
+	ActorUserID    string
+}
+
+type CreateCampaignInput struct {
+	Code          string
+	Title         string
+	ScopeType     string
+	SchoolID      string
+	Status        rewards.CampaignStatus
+	FundingSource rewards.FundingSource
+	APCap         int64
+	ActorUserID   string
+}
+
+type CreateRuleInput struct {
+	Code         string
+	Version      int
+	CampaignID   string
+	EventType    string
+	XPAmount     int
+	APAmount     int
+	PerUserLimit *int
+	Status       rewards.RuleStatus
+	Conditions   map[string]any
+	ActorUserID  string
+}
+
+type Repository interface {
+	EnsureAccount(ctx context.Context, subjectType rewards.SubjectType, subjectID string) (rewards.Account, error)
+	GetAccountSummary(ctx context.Context, subjectType rewards.SubjectType, subjectID string, limit int) (rewards.AccountSummary, error)
+	ListCampaigns(ctx context.Context) ([]rewards.Campaign, error)
+	CreateCampaignWithBudget(ctx context.Context, in CreateCampaignInput) (rewards.Campaign, rewards.Budget, error)
+	CreateRule(ctx context.Context, in CreateRuleInput) (rewards.Rule, error)
+	RecordEventGrant(ctx context.Context, in GrantEventInput) (GrantEventResult, error)
+	ReserveSpend(ctx context.Context, in ReserveSpendInput) (ReserveSpendResult, error)
+	ConfirmRedemption(ctx context.Context, redemptionID, idempotencyKey, actorUserID string) (rewards.Redemption, error)
+	ReleaseRedemption(ctx context.Context, redemptionID, idempotencyKey, reason, actorUserID string) (rewards.Redemption, error)
+	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
+	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
+	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
+}
+
+type Service struct {
+	repo             Repository
+	newGrantsEnabled atomic.Bool
+}
+
+func NewService(repo Repository) *Service {
+	s := &Service{repo: repo}
+	s.newGrantsEnabled.Store(true)
+	return s
+}
+
+func (s *Service) SetNewGrantsEnabled(enabled bool) {
+	s.newGrantsEnabled.Store(enabled)
+}
+
+func (s *Service) NewGrantsEnabled() bool {
+	return s.newGrantsEnabled.Load()
+}
+
+func (s *Service) GetMyAccountSummary(ctx context.Context, actor identity.User, limit int) (rewards.AccountSummary, error) {
+	if actor.ID == "" {
+		return rewards.AccountSummary{}, rewards.ErrInvalidInput
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	return s.repo.GetAccountSummary(ctx, rewards.SubjectUser, actor.ID, limit)
+}
+
+func (s *Service) ListCampaigns(ctx context.Context) ([]rewards.Campaign, error) {
+	return s.repo.ListCampaigns(ctx)
+}
+
+func (s *Service) CreateCampaignWithBudget(ctx context.Context, in CreateCampaignInput) (rewards.Campaign, rewards.Budget, error) {
+	in.Code = strings.TrimSpace(in.Code)
+	in.Title = strings.TrimSpace(in.Title)
+	in.ScopeType = strings.TrimSpace(in.ScopeType)
+	if in.ScopeType == "" {
+		in.ScopeType = "platform"
+	}
+	if in.Status == "" {
+		in.Status = rewards.CampaignDraft
+	}
+	if in.FundingSource == "" {
+		in.FundingSource = rewards.FundingPlatform
+	}
+	if in.Code == "" || in.Title == "" || in.APCap < 0 || !rewards.ValidFundingSource(in.FundingSource) {
+		return rewards.Campaign{}, rewards.Budget{}, rewards.ErrInvalidInput
+	}
+	if in.ScopeType == "school" && strings.TrimSpace(in.SchoolID) == "" {
+		return rewards.Campaign{}, rewards.Budget{}, rewards.ErrInvalidInput
+	}
+	return s.repo.CreateCampaignWithBudget(ctx, in)
+}
+
+func (s *Service) CreateRule(ctx context.Context, in CreateRuleInput) (rewards.Rule, error) {
+	in.Code = strings.TrimSpace(in.Code)
+	in.EventType = strings.TrimSpace(in.EventType)
+	if in.Version <= 0 {
+		in.Version = 1
+	}
+	if in.Status == "" {
+		in.Status = rewards.RuleDraft
+	}
+	if in.Code == "" || in.EventType == "" || in.XPAmount < 0 || in.APAmount < 0 || (in.XPAmount == 0 && in.APAmount == 0) {
+		return rewards.Rule{}, rewards.ErrInvalidInput
+	}
+	if in.PerUserLimit != nil && *in.PerUserLimit <= 0 {
+		return rewards.Rule{}, rewards.ErrInvalidInput
+	}
+	return s.repo.CreateRule(ctx, in)
+}
+
+func (s *Service) RecordEventGrant(ctx context.Context, in GrantEventInput) (GrantEventResult, error) {
+	if !s.newGrantsEnabled.Load() {
+		return GrantEventResult{}, rewards.ErrKillSwitchActive
+	}
+	in.SubjectID = strings.TrimSpace(in.SubjectID)
+	in.RuleCode = strings.TrimSpace(in.RuleCode)
+	in.SourceEvent = strings.TrimSpace(in.SourceEvent)
+	in.SourceEventID = strings.TrimSpace(in.SourceEventID)
+	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
+	if !rewards.ValidSubjectType(in.SubjectType) || in.SubjectID == "" || in.RuleCode == "" || in.SourceEvent == "" || in.SourceEventID == "" || in.IdempotencyKey == "" {
+		return GrantEventResult{}, rewards.ErrInvalidInput
+	}
+	return s.repo.RecordEventGrant(ctx, in)
+}
+
+func (s *Service) ReserveSpend(ctx context.Context, in ReserveSpendInput) (ReserveSpendResult, error) {
+	in.SubjectID = strings.TrimSpace(in.SubjectID)
+	in.TargetKind = strings.TrimSpace(in.TargetKind)
+	in.TargetID = strings.TrimSpace(in.TargetID)
+	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
+	if !rewards.ValidSubjectType(in.SubjectType) || in.SubjectID == "" || in.APAmount <= 0 || in.TargetKind == "" || in.TargetID == "" || in.IdempotencyKey == "" {
+		return ReserveSpendResult{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ReserveSpend(ctx, in)
+}
+
+func (s *Service) ConfirmRedemption(ctx context.Context, redemptionID, idempotencyKey, actorUserID string) (rewards.Redemption, error) {
+	if strings.TrimSpace(redemptionID) == "" || strings.TrimSpace(idempotencyKey) == "" {
+		return rewards.Redemption{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ConfirmRedemption(ctx, strings.TrimSpace(redemptionID), strings.TrimSpace(idempotencyKey), strings.TrimSpace(actorUserID))
+}
+
+func (s *Service) ReleaseRedemption(ctx context.Context, redemptionID, idempotencyKey, reason, actorUserID string) (rewards.Redemption, error) {
+	if strings.TrimSpace(redemptionID) == "" || strings.TrimSpace(idempotencyKey) == "" {
+		return rewards.Redemption{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ReleaseRedemption(ctx, strings.TrimSpace(redemptionID), strings.TrimSpace(idempotencyKey), strings.TrimSpace(reason), strings.TrimSpace(actorUserID))
+}
+
+func (s *Service) ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error) {
+	if strings.TrimSpace(entryID) == "" || strings.TrimSpace(idempotencyKey) == "" || strings.TrimSpace(reason) == "" {
+		return rewards.LedgerEntry{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ReverseEntry(ctx, strings.TrimSpace(entryID), strings.TrimSpace(idempotencyKey), strings.TrimSpace(reason), strings.TrimSpace(actorUserID))
+}
+
+func (s *Service) RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error) {
+	in.SubjectID = strings.TrimSpace(in.SubjectID)
+	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.FundingSource == "" {
+		in.FundingSource = rewards.FundingPlatform
+	}
+	if !rewards.ValidSubjectType(in.SubjectType) || in.SubjectID == "" || !rewards.ValidCurrency(in.Currency) || in.SignedDelta == 0 || in.IdempotencyKey == "" || in.Reason == "" || !rewards.ValidFundingSource(in.FundingSource) {
+		return rewards.LedgerEntry{}, rewards.ErrInvalidInput
+	}
+	return s.repo.RecordAdjustment(ctx, in)
+}
+
+func (s *Service) ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error) {
+	if strings.TrimSpace(accountID) == "" {
+		return rewards.ReconciliationReport{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ReconcileAccount(ctx, strings.TrimSpace(accountID))
+}
