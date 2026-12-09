@@ -38,13 +38,23 @@ type ReviewQuestionReader interface {
 	ReviewBatch(context.Context, []question.ReviewRef) ([]question.ReviewProjection, error)
 }
 
+type SkillRewardSink interface {
+	OnSkillMastered(ctx context.Context, studentID, skillID, prevStatus, newStatus, attemptID string) error
+}
+
 type Service struct {
 	repo      Repository
 	questions ReviewQuestionReader
+	rewards   SkillRewardSink
 }
 
 func NewService(repo Repository, questions ReviewQuestionReader) *Service {
 	return &Service{repo: repo, questions: questions}
+}
+
+func (s *Service) WithRewards(sink SkillRewardSink) *Service {
+	s.rewards = sink
+	return s
 }
 
 func requireStudent(actor identity.User) error {
@@ -85,8 +95,16 @@ func (s *Service) ApplyAssessmentSubmission(ctx context.Context, event learning.
 			return ErrInvalidInput
 		}
 	}
-	_, err := s.repo.ApplyAssessmentEvidence(ctx, event)
-	return err
+	res, err := s.repo.ApplyAssessmentEvidence(ctx, event)
+	if err != nil {
+		return err
+	}
+	if s.rewards != nil {
+		for _, tr := range res.MasteredTransitions {
+			_ = s.rewards.OnSkillMastered(ctx, event.StudentID, tr.SkillID, tr.PreviousStatus, tr.NewStatus, event.AttemptID)
+		}
+	}
+	return nil
 }
 
 func (s *Service) Progress(ctx context.Context, actor identity.User, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {

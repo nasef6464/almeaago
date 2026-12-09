@@ -93,6 +93,17 @@ type StaffPlacementPage struct {
 	HasMore bool             `json:"hasMore"`
 }
 
+type StaffPlacementQuery struct {
+	Slot           PlacementSlot
+	TopicID        string
+	IsAdmin        bool
+	ActorUserID    string
+	IncludeTeacher bool
+	IncludeSchool  bool
+	Page           int
+	Limit          int
+}
+
 type LearnerPlacementQuery struct {
 	CollectionID string
 	Page         int
