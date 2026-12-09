@@ -94,6 +94,8 @@ type Repository interface {
 	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
 	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
 	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
+	ListAchievements(ctx context.Context, userID string) ([]rewards.AchievementItem, error)
+	UnlockMatchingAchievements(ctx context.Context, accountID, ruleCode, sourceEventID string, xpBalance int64) error
 }
 
 type Service struct {
@@ -234,4 +236,55 @@ func (s *Service) ReconcileAccount(ctx context.Context, accountID string) (rewar
 		return rewards.ReconciliationReport{}, rewards.ErrInvalidInput
 	}
 	return s.repo.ReconcileAccount(ctx, strings.TrimSpace(accountID))
+}
+
+func (s *Service) ListAchievements(ctx context.Context, actor identity.User) ([]rewards.AchievementItem, error) {
+	if actor.ID == "" {
+		return nil, rewards.ErrInvalidInput
+	}
+	return s.repo.ListAchievements(ctx, actor.ID)
+}
+
+// ProcessVerifiedEducationalEvent maps verified learning/assessment events to
+// active XP rules idempotently and unlocks eligible achievement badges.
+func (s *Service) ProcessVerifiedEducationalEvent(ctx context.Context, in rewards.EducationalEventInput) (GrantEventResult, error) {
+	in.UserID = strings.TrimSpace(in.UserID)
+	in.EventType = strings.TrimSpace(in.EventType)
+	in.EventID = strings.TrimSpace(in.EventID)
+	in.RuleCode = strings.TrimSpace(in.RuleCode)
+	if in.UserID == "" || in.EventType == "" || in.EventID == "" {
+		return GrantEventResult{}, rewards.ErrInvalidInput
+	}
+	if in.RuleCode == "" {
+		switch in.EventType {
+		case "LessonQualified":
+			in.RuleCode = "lesson_qualified"
+		case "SkillMasteryChanged":
+			in.RuleCode = "skill_mastered"
+		case "AttemptFinalized":
+			if in.AccuracyPct == nil || *in.AccuracyPct < 90 {
+				return GrantEventResult{}, nil
+			}
+			in.RuleCode = "attempt_finalized_90"
+		default:
+			return GrantEventResult{}, nil
+		}
+	}
+	res, err := s.RecordEventGrant(ctx, GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      in.UserID,
+		RuleCode:       in.RuleCode,
+		SourceEvent:    in.EventType,
+		SourceEventID:  in.EventID,
+		IdempotencyKey: "edu:" + in.EventType + ":" + in.EventID,
+		Reason:         in.EventType,
+		Metadata:       in.Metadata,
+	})
+	if err != nil {
+		return GrantEventResult{}, err
+	}
+	if res.Account.ID != "" {
+		_ = s.repo.UnlockMatchingAchievements(ctx, res.Account.ID, in.RuleCode, in.EventID, res.Account.XPBalance)
+	}
+	return res, nil
 }

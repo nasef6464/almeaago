@@ -221,3 +221,81 @@ RETURNING id::text
 		t.Fatalf("unexpected reconciliation report: %+v", rep)
 	}
 }
+
+func TestEducationalEventsAndAchievementsUnlock(t *testing.T) {
+	db := openRewardsTestDB(t)
+	ctx := context.Background()
+	repo := New(db, auditStub{})
+	svc := rewardsapp.NewService(repo)
+
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	var studentID string
+	if err := db.QueryRow(ctx, `
+INSERT INTO users(email, name, password_hash)
+VALUES($1, 'rw2-student', 'not-a-login')
+RETURNING id::text
+`, "rw2-"+suffix+"@example.invalid").Scan(&studentID); err != nil {
+		t.Fatalf("insert student: %v", err)
+	}
+
+	// 1. Sub-90% attempt finalized grants nothing (separation of grade vs XP)
+	lowPct := 75
+	resLow, err := svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:      studentID,
+		EventType:   "AttemptFinalized",
+		EventID:     "att-low-" + suffix,
+		AccuracyPct: &lowPct,
+	})
+	if err != nil {
+		t.Fatalf("ProcessVerifiedEducationalEvent low: %v", err)
+	}
+	if len(resLow.Entries) != 0 {
+		t.Fatalf("expected 0 entries for <90%% attempt, got %d", len(resLow.Entries))
+	}
+
+	// 2. LessonQualified grants 20 XP (0 AP) and unlocks first_milestone badge
+	resLesson, err := svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:    studentID,
+		EventType: "LessonQualified",
+		EventID:   "lesson-1-" + suffix,
+	})
+	if err != nil {
+		t.Fatalf("ProcessVerifiedEducationalEvent lesson: %v", err)
+	}
+	if resLesson.Account.XPBalance != 20 || resLesson.Account.APAvailable != 0 {
+		t.Fatalf("expected 20 XP and 0 AP, got %+v", resLesson.Account)
+	}
+
+	// 3. Duplicate LessonQualified event is deduplicated
+	resDup, err := svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:    studentID,
+		EventType: "LessonQualified",
+		EventID:   "lesson-1-" + suffix,
+	})
+	if err != nil || !resDup.Deduplicated || resDup.Account.XPBalance != 20 {
+		t.Fatalf("expected deduplicated lesson event at 20 XP, err=%v res=%+v", err, resDup)
+	}
+
+	// 4. SkillMasteryChanged grants 100 XP (total 120 XP) and unlocks skill_mastery_badge
+	resSkill, err := svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:    studentID,
+		EventType: "SkillMasteryChanged",
+		EventID:   "skill-1-" + suffix,
+	})
+	if err != nil || resSkill.Account.XPBalance != 120 || resSkill.Account.APAvailable != 0 {
+		t.Fatalf("expected 120 XP / 0 AP after skill mastery, err=%v res=%+v", err, resSkill)
+	}
+
+	// 5. Verify achievements list shows first_milestone & skill_mastery_badge unlocked, xp_silver locked
+	items, err := repo.ListAchievements(ctx, studentID)
+	if err != nil {
+		t.Fatalf("ListAchievements: %v", err)
+	}
+	unlocked := map[string]bool{}
+	for _, it := range items {
+		unlocked[it.Code] = it.Unlocked
+	}
+	if !unlocked["first_milestone"] || !unlocked["skill_mastery_badge"] || unlocked["xp_silver"] {
+		t.Fatalf("unexpected unlocked achievement map: %+v", unlocked)
+	}
+}
