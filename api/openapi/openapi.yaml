@@ -4424,3 +4424,1965 @@ paths:
         "409": { description: A featured entity reference is missing or invalid; entire write rolled back }
         "413": { description: JSON payload exceeds source 5MiB transport limit }
         "500": { description: Storage or audit failure; entire write rolled back }
+  /api/v1/rewards/me:
+    get: {
+      "operationId": "rewardsMySummary",
+      "summary": "Get own rewards account and ledger",
+      "description": "Authenticated user only.  Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "default": 25
+          },
+          "description": "Values outside 1–100, missing or invalid values fall back to 25."
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "account",
+                  "entries"
+                ],
+                "properties": {
+                  "account": {
+                    "$ref": "#/components/schemas/RewardAccount"
+                  },
+                  "entries": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/components/schemas/RewardLedgerEntry"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/achievements:
+    get: {
+      "operationId": "rewardsMyAchievements",
+      "summary": "List own achievement unlocks",
+      "description": "Authenticated user only.  Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "achievements"
+                ],
+                "properties": {
+                  "achievements": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/components/schemas/RewardAchievementItem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/admin/campaigns:
+    get: {
+      "operationId": "rewardsAdminCampaigns",
+      "summary": "List campaigns",
+      "description": "Platform administrator only.  Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "campaigns"
+                ],
+                "properties": {
+                  "campaigns": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/components/schemas/RewardCampaign"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+    post: {
+      "operationId": "rewardsAdminCreateCampaign",
+      "summary": "Create campaign and budget",
+      "description": "Platform administrator only. A school scope requires schoolId. Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-CSRF-Token",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "title"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scopeType": {
+                  "type": "string",
+                  "default": "platform"
+                },
+                "schoolId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "active",
+                    "paused",
+                    "ended"
+                  ],
+                  "default": "draft"
+                },
+                "fundingSource": {
+                  "type": "string",
+                  "enum": [
+                    "platform",
+                    "school",
+                    "promo",
+                    "education"
+                  ],
+                  "default": "platform"
+                },
+                "apCap": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0,
+                  "default": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "campaign",
+                  "budget"
+                ],
+                "properties": {
+                  "campaign": {
+                    "$ref": "#/components/schemas/RewardCampaign"
+                  },
+                  "budget": {
+                    "$ref": "#/components/schemas/RewardBudget"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/admin/rules:
+    post: {
+      "operationId": "rewardsAdminCreateRule",
+      "summary": "Create reward rule",
+      "description": "Platform administrator only. Non-positive version normalizes to 1; at least one amount must be positive. Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-CSRF-Token",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "eventType"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "default": 1
+                },
+                "campaignId": {
+                  "type": "string"
+                },
+                "eventType": {
+                  "type": "string"
+                },
+                "xpAmount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "apAmount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 0
+                },
+                "perUserLimit": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "active",
+                    "archived"
+                  ],
+                  "default": "draft"
+                },
+                "conditions": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "xpAmount"
+                  ],
+                  "properties": {
+                    "xpAmount": {
+                      "minimum": 1
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "apAmount"
+                  ],
+                  "properties": {
+                    "apAmount": {
+                      "minimum": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rule"
+                ],
+                "properties": {
+                  "rule": {
+                    "$ref": "#/components/schemas/RewardRule"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/admin/adjust:
+    post: {
+      "operationId": "rewardsAdminAdjust",
+      "summary": "Record ledger adjustment",
+      "description": "Platform administrator only. Subject type user denotes a user account, not student. Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-CSRF-Token",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "subjectType",
+                "subjectId",
+                "currency",
+                "signedDelta",
+                "idempotencyKey",
+                "reason"
+              ],
+              "properties": {
+                "subjectType": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "school"
+                  ]
+                },
+                "subjectId": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string",
+                  "enum": [
+                    "xp",
+                    "ap"
+                  ]
+                },
+                "signedDelta": {
+                  "type": "integer",
+                  "format": "int64",
+                  "not": {
+                    "const": 0
+                  }
+                },
+                "fundingSource": {
+                  "type": "string",
+                  "enum": [
+                    "platform",
+                    "school",
+                    "promo",
+                    "education"
+                  ],
+                  "default": "platform"
+                },
+                "idempotencyKey": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "entry"
+                ],
+                "properties": {
+                  "entry": {
+                    "$ref": "#/components/schemas/RewardLedgerEntry"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/admin/reconcile/{accountId}:
+    get: {
+      "operationId": "rewardsAdminReconcile",
+      "summary": "Reconcile account",
+      "description": "Platform administrator only.  Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "accountId",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reconciliation"
+                ],
+                "properties": {
+                  "reconciliation": {
+                    "$ref": "#/components/schemas/RewardReconciliationReport"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/admin/reconcile-budget/{budgetId}:
+    get: {
+      "operationId": "rewardsAdminReconcileBudget",
+      "summary": "Reconcile budget",
+      "description": "Platform administrator only.  Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "budgetId",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "budgetReconciliation"
+                ],
+                "properties": {
+                  "budgetReconciliation": {
+                    "$ref": "#/components/schemas/RewardBudgetReconciliationReport"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+  /api/v1/rewards/admin/settings/kill-switch:
+    get: {
+      "operationId": "rewardsAdminKillSwitch",
+      "summary": "Read grant switch",
+      "description": "Platform administrator only.  Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "killSwitch"
+                ],
+                "properties": {
+                  "killSwitch": {
+                    "$ref": "#/components/schemas/RewardKillSwitchState"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+    put: {
+      "operationId": "rewardsAdminSetKillSwitch",
+      "summary": "Set grant switch",
+      "description": "Platform administrator only. Explicit enabled is recommended; omitted enabled currently decodes to false. Activation requires owner authorization. Response is private, no-store.",
+      "security": [
+        {
+          "RewardsSessionCookie": []
+        },
+        {
+          "RewardsBearer": []
+        }
+      ],
+      "parameters": [
+        {
+          "in": "header",
+          "name": "X-CSRF-Token",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "reason"
+              ],
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "headers": {
+            "Cache-Control": {
+              "schema": {
+                "type": "string",
+                "const": "private, no-store"
+              }
+            }
+          },
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "killSwitch"
+                ],
+                "properties": {
+                  "killSwitch": {
+                    "$ref": "#/components/schemas/RewardKillSwitchState"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input or malformed JSON",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Admin role or valid CSRF required",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Record not found",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "State conflict, insufficient balance, or idempotency mismatch",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Unexpected rewards error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Reward grants paused",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewardError"
+              }
+            }
+          }
+        }
+      }
+    }
+components:
+  securitySchemes:
+    RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
+    RewardsBearer: { type: http, scheme: bearer }
+  schemas:
+    RewardAccount: {
+      "type": "object",
+      "required": [
+        "id",
+        "subjectType",
+        "xpBalance",
+        "apAvailable",
+        "apPending",
+        "apReserved",
+        "apSpent",
+        "apExpired",
+        "apReversed",
+        "levelCode",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "subjectType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "school"
+          ]
+        },
+        "userId": {
+          "type": "string"
+        },
+        "schoolId": {
+          "type": "string"
+        },
+        "xpBalance": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apAvailable": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apPending": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apReserved": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apSpent": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apExpired": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apReversed": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "levelCode": {
+          "type": "string",
+          "enum": [
+            "bronze",
+            "silver",
+            "gold",
+            "platinum",
+            "diamond",
+            "elite"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardCampaign: {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "title",
+        "scopeType",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "scopeType": {
+          "type": "string"
+        },
+        "schoolId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "active",
+            "paused",
+            "ended"
+          ]
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardBudget: {
+      "type": "object",
+      "required": [
+        "id",
+        "campaignId",
+        "fundingSource",
+        "apCap",
+        "apReserved",
+        "apSpent",
+        "revision",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "campaignId": {
+          "type": "string"
+        },
+        "fundingSource": {
+          "type": "string",
+          "enum": [
+            "platform",
+            "school",
+            "promo",
+            "education"
+          ]
+        },
+        "schoolId": {
+          "type": "string"
+        },
+        "apCap": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apReserved": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "apSpent": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardRule: {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "version",
+        "eventType",
+        "xpAmount",
+        "apAmount",
+        "status",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "campaignId": {
+          "type": "string"
+        },
+        "eventType": {
+          "type": "string"
+        },
+        "xpAmount": {
+          "type": "integer"
+        },
+        "apAmount": {
+          "type": "integer"
+        },
+        "perUserLimit": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "active",
+            "archived"
+          ]
+        },
+        "conditions": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardLedgerEntry: {
+      "type": "object",
+      "required": [
+        "id",
+        "accountId",
+        "currency",
+        "entryType",
+        "amount",
+        "signedDelta",
+        "fundingSource",
+        "sourceEventType",
+        "sourceEventId",
+        "idempotencyKey",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "accountId": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "xp",
+            "ap"
+          ]
+        },
+        "entryType": {
+          "type": "string",
+          "enum": [
+            "grant",
+            "reserve",
+            "release",
+            "spend",
+            "expire",
+            "reversal",
+            "adjustment"
+          ]
+        },
+        "amount": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "signedDelta": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "fundingSource": {
+          "type": "string",
+          "enum": [
+            "platform",
+            "school",
+            "promo",
+            "education"
+          ]
+        },
+        "campaignId": {
+          "type": "string"
+        },
+        "budgetId": {
+          "type": "string"
+        },
+        "ruleId": {
+          "type": "string"
+        },
+        "ruleVersion": {
+          "type": "integer"
+        },
+        "sourceEventType": {
+          "type": "string"
+        },
+        "sourceEventId": {
+          "type": "string"
+        },
+        "idempotencyKey": {
+          "type": "string"
+        },
+        "referenceEntryId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardReconciliationReport: {
+      "type": "object",
+      "required": [
+        "accountId",
+        "accountXpCached",
+        "ledgerXpSum",
+        "accountApNet",
+        "ledgerApSum",
+        "accountApReserved",
+        "redemptionReservedSum",
+        "accountApSpent",
+        "redemptionFulfilledSum",
+        "accountApReversed",
+        "ledgerReversedSum",
+        "consistent"
+      ],
+      "properties": {
+        "accountId": {
+          "type": "string"
+        },
+        "accountXpCached": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "ledgerXpSum": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "accountApNet": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "ledgerApSum": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "accountApReserved": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "redemptionReservedSum": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "accountApSpent": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "redemptionFulfilledSum": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "accountApReversed": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "ledgerReversedSum": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "consistent": {
+          "type": "boolean"
+        }
+      }
+    }
+    RewardBudgetReconciliationReport: {
+      "type": "object",
+      "required": [
+        "budgetId",
+        "budgetApCap",
+        "budgetApSpent",
+        "ledgerGrantedAp",
+        "withinCap",
+        "consistent"
+      ],
+      "properties": {
+        "budgetId": {
+          "type": "string"
+        },
+        "budgetApCap": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "budgetApSpent": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "ledgerGrantedAp": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "withinCap": {
+          "type": "boolean"
+        },
+        "consistent": {
+          "type": "boolean"
+        }
+      }
+    }
+    RewardKillSwitchState: {
+      "type": "object",
+      "required": [
+        "enabled",
+        "updatedAt"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "updatedBy": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardAchievementItem: {
+      "type": "object",
+      "required": [
+        "id",
+        "code",
+        "title",
+        "description",
+        "badgeIcon",
+        "minXp",
+        "unlocked"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "badgeIcon": {
+          "type": "string"
+        },
+        "ruleCode": {
+          "type": "string"
+        },
+        "minXp": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "unlocked": {
+          "type": "boolean"
+        },
+        "unlockedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+    RewardError: {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
