@@ -76,6 +76,10 @@ async function setupTrack3Mocks(page: Page, user = b2bStudent) {
   await page.route('**/api/v1/commerce/catalog/payment-options**', (route) =>
     json(route, { options: [{ id: 'opt-tap', provider: 'tap', name: 'بطاقة مدى / ائتمان' }] })
   );
+  // These signed-in scenarios exercise the verified student catalog, not its public fallback.
+  await page.route('**/api/v1/learning-progress/courses/summary', (route) =>
+    json(route, { courses: [] })
+  );
   await page.route('**/api/v1/courses/public**', (route) =>
     json(route, { courses: [] })
   );
