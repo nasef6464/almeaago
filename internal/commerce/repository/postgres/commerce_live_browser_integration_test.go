@@ -238,6 +238,22 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var freeVideoID string
+	if os.Getenv("COMMERCE_PUBLIC_COURSE_ONLY") == "1" {
+		// The CI job generates a deterministic VP8 media file in Vite's public
+		// directory. No external provider, network or production asset is used.
+		question := `{"text":"فيديو الاختبار المحلي","interactiveQuestions":[{"id":"local-question","timestamp":12,"inlineQuestion":{"text":"ما نتيجة اثنين زائد اثنين؟","options":["ثلاثة","أربعة","خمسة","ستة"],"correctOptionIndex":1},"mustPass":true,"actionOnFail":"continue"}]}`
+		if err = db.QueryRow(ctx, `
+			INSERT INTO lessons(path_id,subject_id,title,description,lesson_type,content_text,video_source,video_url,duration_seconds,workflow_status,is_visible,is_locked,owner_type,created_by,approved_by,approved_at)
+			VALUES($1::uuid,$2::uuid,'فيديو مجاني حي','اختبار أدوات التحكم','video',$4,'upload','/course-test-fixture.webm',30,'approved',true,false,'platform',$3::uuid,$3::uuid,now()) RETURNING id::text
+		`, p.ID, subj.ID, adminUser.ID, question).Scan(&freeVideoID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO course_lessons(module_id,lesson_id,is_preview,sort_order) VALUES($1::uuid,$2::uuid,false,2)`, freeModuleID, freeVideoID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	validityDays := 365
 	membershipProduct, err := commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{
 		Code:        "PKG-GOLDEN_EXCELLENCE-ANNUAL",
@@ -319,6 +335,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		"COMMERCE_PAID_LESSON_ID="+paidLessonID,
 		"COMMERCE_FREE_COURSE_ID="+freeCourseID,
 		"COMMERCE_FREE_LESSON_ID="+freeLessonID,
+		"COMMERCE_FREE_VIDEO_ID="+freeVideoID,
 	)
 	output, err := cmd.CombinedOutput()
 	t.Log(string(output))

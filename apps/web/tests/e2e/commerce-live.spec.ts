@@ -295,3 +295,59 @@ test.describe('public course access (real stack)', () => {
     expect((await page.request.get(lessonURL(paidCourse, paidLesson))).status()).toBe(403);
   });
 });
+
+test.describe('public course access — real video controls', () => {
+  test.skip(process.env.COMMERCE_LIVE !== '1' || !process.env.COMMERCE_FREE_VIDEO_ID, 'requires deterministic local video fixture');
+  for (const width of [390, 820]) {
+    test('public course access — video playback and interactive question at ' + width, async ({ page }, testInfo) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1180 });
+      const courseId = env('COMMERCE_FREE_COURSE_ID');
+      const videoId = env('COMMERCE_FREE_VIDEO_ID');
+      let progressWrites = 0;
+      page.on('request', request => {
+        if (request.url().includes('/api/v1/learning-progress/') && request.method() !== 'GET') progressWrites++;
+      });
+      await page.goto('/course/' + courseId + '?learn=1&lesson=' + videoId);
+      const video = page.getByTestId('lesson-video');
+      await expect(video).toBeVisible();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+      const player = page.locator('.almeaa-video-player');
+      await player.hover();
+      const play = player.locator('.plyr__controls [data-plyr="play"]');
+      await expect(play).toBeVisible();
+      await play.click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.25);
+      await player.hover();
+      await play.click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+      for (const name of ['play', 'rewind', 'fast-forward', 'settings', 'fullscreen', 'mute']) {
+        const control = player.locator('.plyr__controls [data-plyr="' + name + '"]');
+        await expect(control).toBeVisible();
+        const box = await control.boundingBox();
+        const outer = await player.boundingBox();
+        expect(box).not.toBeNull();
+        expect(outer).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(outer!.x - 1);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(outer!.x + outer!.width + 1);
+      }
+      await player.locator('.plyr__controls [data-plyr="mute"]').click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath('video-controls-' + width + '.png'), fullPage: true });
+      await player.locator('.plyr__controls [data-plyr="fast-forward"]').click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(9);
+      await play.click();
+      await expect(player.getByText('ما نتيجة اثنين زائد اثنين؟')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+      const answer = player.getByRole('button', { name: /أربعة/ });
+      await answer.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath('video-question-' + width + '.png'), fullPage: true });
+      await answer.click();
+      await expect(player.getByText('أحسنت! إجابة صحيحة وممتازة.')).toBeVisible();
+      await expect(player.getByText('ما نتيجة اثنين زائد اثنين؟')).toHaveCount(0);
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+      expect(progressWrites).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    });
+  }
+});
