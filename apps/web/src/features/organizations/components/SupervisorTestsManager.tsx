@@ -162,13 +162,22 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   }, []);
 
   useEffect(() => {
+    if (roleMode === 'teacher' && !schoolId) {
+      setAssessments([]);
+      setError('');
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     const fetchAssessments = async () => {
       setLoading(true);
       setError('');
+      setAssessments([]);
       try {
         const params = new URLSearchParams({ limit: '100' });
-        if (roleMode !== 'teacher' && schoolId) {
+        if (roleMode === 'teacher' && schoolId) {
+          params.set('ownerSchoolId', schoolId);
+        } else if (roleMode !== 'teacher' && schoolId) {
           params.set('schoolId', schoolId);
         }
         const res = await fetch(`/api/v1/assessments?${params.toString()}`, {
