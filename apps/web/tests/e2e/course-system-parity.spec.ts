@@ -613,3 +613,25 @@ test('guest opens a free non-preview lesson directly without signing in', async 
   await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
   await expect(page.getByText('سجّل الدخول بحساب طالب لحفظ تقدمك.')).toBeVisible();
 });
+
+test('guest sees a paid course even when presentation price is zero and can open its preview', async ({ page }) => {
+  await setupCourseMocks(page, false);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, {
+    course: { ...mockCourseData.course, presentation: { price: 0 }, access: { allowed: false, configured: true, reason: 'paid_required' },
+      modules: [{ ...mockCourseData.course.modules[0], lessons: [
+        { ...mockCourseData.course.modules[0].lessons[0], isPreview: true },
+        { ...mockCourseData.course.modules[0].lessons[1], commerceLocked: true },
+      ] }] }
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/course/course-101');
+  await expect(page.getByTestId('course-access-label')).toHaveText('دورة مدفوعة');
+  await expect(page.getByTestId('course-price-label')).toHaveText('السعر عند الشراء');
+  await expect(page.getByRole('button', { name: 'شراء الدورة الآن' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ابدأ مجاناً الآن' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'مشاهدة المعاينة المجانية', exact: true }).click();
+  await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+  await expect(page.getByTestId('course-commerce-lock')).toContainText('هذه الدورة مدفوعة');
+  await expect(page.getByRole('link', { name: 'شراء الدورة' })).toHaveAttribute('href', '/checkout?courseId=course-101');
+});

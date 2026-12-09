@@ -796,13 +796,13 @@ function CourseLearningWorkspace() {
                     ? 'هذه الدورة مدفوعة وتحتاج صلاحية وصول فعالة. يمكنك مشاهدة المعاينات المجانية فقط.'
                     : 'سياسة الوصول التجارية لهذه الدورة غير مكتملة؛ تم قفل المحتوى غير المجاني احترازيًا.'}
                 </div>
-                {course.access?.configured && course.access?.productId ? (
+                {course.access?.configured && course.access.reason === 'paid_required' ? (
                   <Link
-                    to={`/checkout?productId=${encodeURIComponent(course.access.productId)}`}
+                    to={course.access.productId ? `/checkout?productId=${encodeURIComponent(course.access.productId)}` : `/checkout?courseId=${encodeURIComponent(courseId)}`}
                     className="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 font-black text-slate-950"
                   >
                     <ShoppingCart size={17} />
-                    شراء الوصول
+                    شراء الدورة
                   </Link>
                 ) : null}
               </div>

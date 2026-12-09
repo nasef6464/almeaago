@@ -295,7 +295,12 @@ export function CourseOverview({
   const coursePrice = Number(course.price || 0);
   const courseOriginalPrice = Number(course.originalPrice || 0);
   const hasDiscount = courseOriginalPrice > coursePrice && coursePrice > 0;
-  const isFree = coursePrice <= 0;
+  // Commerce, not optional presentation metadata, determines the access label.
+  const isFree = course.access?.configured === true && course.access.reason === 'free_product';
+  const isPaid = course.access?.configured === true && ['paid_required', 'user_entitlement', 'school_entitlement'].includes(course.access.reason);
+  const accessLabel = isFree ? 'دورة مجانية' : isPaid ? 'دورة مدفوعة' : 'حالة الاشتراك غير محددة';
+  const firstPreview = allLessons.find(lesson => lesson.isPreview);
+  const priceLabel = isFree ? 'مجاناً' : isPaid && Number.isFinite(coursePrice) && coursePrice > 0 ? `${coursePrice} ${course.currency || 'ر.س'}` : isPaid ? 'السعر عند الشراء' : 'غير متاح';
   const audienceCount = Math.max(0, Math.floor(Number(course.studentsCount) || 0));
   const demoAudience = Math.max(0, Math.floor(Number(course.fakeStudentsCount) || 0));
   const displayRating = Math.max(0, Math.min(Number(course.rating) || 0, 5));
@@ -339,6 +344,7 @@ export function CourseOverview({
                   <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-black px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> جديد ومحدّث
                   </span>
+                  <span data-testid="course-access-label" className={`rounded-full border px-3 py-1 text-xs font-bold ${isFree ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200' : isPaid ? 'border-amber-400/40 bg-amber-500/20 text-amber-200' : 'border-white/25 bg-white/10 text-slate-200'}`}>{accessLabel}</span>
                   {course.category ? (
                     <span className="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-black px-3 py-1 rounded-full">
                       {course.category}
@@ -1023,21 +1029,21 @@ export function CourseOverview({
 
               {/* Price & Actions */}
               <div className="p-5 sm:p-6">
-                {!hasAccess ? (
-                  <div className="mb-5 rounded-xl border border-emerald-100 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 px-4 py-3 text-right">
-                    <div className="text-xs font-bold text-gray-500">السعر</div>
+                <div className={`mb-5 rounded-xl border px-4 py-3 text-right ${isFree ? 'border-emerald-100 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900' : isPaid ? 'border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900' : 'border-slate-200 bg-slate-50 dark:bg-slate-800 dark:border-slate-700'}`}>
+                    <div className="text-xs font-bold text-slate-600 dark:text-slate-300">{accessLabel}</div>
                     <div className="mt-1 flex flex-wrap items-baseline justify-end gap-2">
-                      {hasDiscount ? (
+                      {isPaid && hasDiscount ? (
                         <span className="text-sm font-bold text-gray-400 line-through">
                           {courseOriginalPrice} {course.currency || 'ر.س'}
                         </span>
                       ) : null}
-                      <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
-                        {isFree ? 'مجاناً' : `${coursePrice} ${course.currency || 'ر.س'}`}
+                      <span data-testid="course-price-label" className={`text-xl font-bold ${isFree ? 'text-emerald-700 dark:text-emerald-300' : isPaid ? 'text-amber-800 dark:text-amber-200' : 'text-slate-700 dark:text-slate-200'}`}>
+                        {priceLabel}
                       </span>
                     </div>
+                    {isPaid && hasAccess && <p className="mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">لديك صلاحية مشاهدة هذه الدورة</p>}
+                    {isPaid && !hasAccess && coursePrice > 0 && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">يُؤكّد السعر النهائي عند الشراء.</p>}
                   </div>
-                ) : null}
 
                 {/* Progress bar if accessed */}
                 <div className="mb-6">
@@ -1071,7 +1077,7 @@ export function CourseOverview({
                   >
                     ابدأ مجاناً الآن
                   </button>
-                ) : (
+                ) : isPaid ? (
                   <button
                     type="button"
                     onClick={() => navigate(`/checkout?courseId=${course.id}`)}
@@ -1079,7 +1085,8 @@ export function CourseOverview({
                   >
                     شراء الدورة الآن
                   </button>
-                )}
+                ) : <p className="mb-4 rounded-lg bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">لم تُحدد صلاحية الاشتراك بعد.</p>}
+                {!hasAccess && firstPreview && <button type="button" onClick={() => onContinue(firstPreview.id)} className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 px-4 py-3 font-bold text-indigo-700 dark:text-indigo-300"><PlayCircle size={20} /> مشاهدة المعاينة المجانية</button>}
 
                 {/* Secondary Favorite & Share Buttons */}
                 <div className="flex gap-3">
