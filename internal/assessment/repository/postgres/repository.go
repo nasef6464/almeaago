@@ -395,8 +395,16 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 				  AND sm.user_id = $%d::uuid AND sm.role = 'teacher' AND sm.status = 'active'
 			)
 			AND (
-				a.owner_user_id = $%d::uuid
-				OR a.assigned_teacher_id = $%d::uuid
+				(
+					a.assigned_teacher_id = $%d::uuid
+					AND EXISTS (
+						SELECT 1 FROM teaching_assignments ta
+						JOIN classes c ON c.id = ta.class_id AND c.school_id = ta.school_id AND c.status = 'active'
+						WHERE ta.school_id = a.owner_school_id
+						  AND ta.teacher_id = a.assigned_teacher_id AND ta.status = 'active'
+						  AND (v.subject_id IS NULL OR ta.subject_id IS NULL OR ta.subject_id = v.subject_id)
+					)
+				)
 				OR EXISTS (
 					SELECT 1
 					FROM assessment_assignments aa
@@ -411,7 +419,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 					  AND (v.subject_id IS NULL OR ta.subject_id IS NULL OR ta.subject_id = v.subject_id)
 				)
 			)
-		)`, i, i, i, i))
+		)`, i, i, i))
 	}
 	if q.OwnerSchoolID != "" {
 		parts = append(parts, "a.owner_type='school'")

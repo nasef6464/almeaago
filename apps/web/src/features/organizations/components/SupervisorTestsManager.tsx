@@ -101,6 +101,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   roleMode = 'supervisor',
 }) => {
   const { user } = useAuth();
+  // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
+  const schoolListReadOnly = roleMode === 'teacher';
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -431,6 +433,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   const toggleWorkflowStatus = async (quiz: AssessmentItem) => {
     setFeedback('');
+    if (schoolListReadOnly) {
+      setFeedback('تعديل اعتماد اختبارات المدرسة من صلاحيات الإدارة.');
+      return;
+    }
     if (roleMode === 'teacher' && quiz.workflowStatus === 'approved') {
       setFeedback('الاختبار معتمد من الإدارة ولا يمكن للمعلم تعديل اعتماده ذاتيًا.');
       return;
@@ -468,6 +474,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   };
 
   const handleOpenPreview = async (quiz: AssessmentItem) => {
+    if (schoolListReadOnly) {
+      setFeedback('تفاصيل وأسئلة اختبار المدرسة من صلاحيات الإدارة.');
+      return;
+    }
     previewControllerRef.current?.abort();
     const controller = new AbortController();
     previewControllerRef.current = controller;
@@ -1351,6 +1361,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                       <td className="p-4 text-center whitespace-nowrap">
                         <button
                           onClick={() => void toggleWorkflowStatus(quiz)}
+                          disabled={schoolListReadOnly}
+                          aria-label="حالة اعتماد الاختبار"
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
                             quiz.workflowStatus === 'approved'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
@@ -1374,7 +1386,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => void handleOpenPreview(quiz)}
-                            disabled={previewLoading}
+                            disabled={previewLoading || schoolListReadOnly}
                             className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 cursor-pointer disabled:opacity-50"
                             title="معاينة"
                           >
@@ -1447,6 +1459,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => void toggleWorkflowStatus(quiz)}
+                        disabled={schoolListReadOnly}
+                        aria-label="حالة اعتماد الاختبار"
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
                           quiz.workflowStatus === 'approved'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
@@ -1531,7 +1545,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={() => void handleOpenPreview(quiz)}
-                      disabled={previewLoading}
+                      disabled={previewLoading || schoolListReadOnly}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs disabled:opacity-50"
                     >
                       <Eye size={14} className="text-slate-500" /> معاينة

@@ -420,6 +420,28 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil || len(pageEndedTA.Items) != 0 {
 		t.Fatalf("expected 0 items for ended teaching assignment, got %+v err=%v", pageEndedTA.Items, err)
 	}
+	// Explicit assessment assignment also needs current teaching scope. An ended
+	// teaching assignment cannot be bypassed by the assessment's assigned_teacher_id.
+	if _, err := db.Exec(ctx, `UPDATE assessments SET assigned_teacher_id = $1::uuid WHERE id = $2::uuid`, teacherUser, schUnassigned.ID); err != nil {
+		t.Fatal(err)
+	}
+	pageEndedExplicit, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil || len(pageEndedExplicit.Items) != 0 {
+		t.Fatalf("expected no explicitly assigned assessment without active teaching scope, got %+v err=%v", pageEndedExplicit.Items, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'active' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA1); err != nil {
+		t.Fatal(err)
+	}
+	pageMatching, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil || len(pageMatching.Items) != 2 {
+		t.Fatalf("expected explicit assessment and class-assigned assessment with matching active subject, got %+v err=%v", pageMatching.Items, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE assessments SET assigned_teacher_id = NULL WHERE id = $1::uuid`, schUnassigned.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'ended' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA1); err != nil {
+		t.Fatal(err)
+	}
 	// created_by alone without assignment or assigned_teacher_id must not expose school assessment
 	if _, err := db.Exec(ctx, `UPDATE assessments SET created_by = $1::uuid WHERE id = $2::uuid`, teacherUser, schUnassigned.ID); err != nil {
 		t.Fatal(err)
