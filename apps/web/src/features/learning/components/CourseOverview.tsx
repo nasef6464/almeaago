@@ -296,8 +296,10 @@ export function CourseOverview({
   const courseOriginalPrice = Number(course.originalPrice || 0);
   const hasDiscount = courseOriginalPrice > coursePrice && coursePrice > 0;
   const isFree = coursePrice <= 0;
-  const audienceCount = (Number(course.studentsCount) || 0) + (Number(course.fakeStudentsCount) || 0);
-  const displayRating = course.fakeRating ? Math.min(Number(course.fakeRating) || 0, 5) : (Number(course.rating) || 0);
+  const audienceCount = Math.max(0, Math.floor(Number(course.studentsCount) || 0));
+  const demoAudience = Math.max(0, Math.floor(Number(course.fakeStudentsCount) || 0));
+  const displayRating = Math.max(0, Math.min(Number(course.rating) || 0, 5));
+  const demoRating = Math.max(0, Math.min(Number(course.fakeRating) || 0, 5));
 
 
   const filesList = useMemo(() => course.files || course.presentation?.files || [], [course.files, course.presentation?.files]);
@@ -318,23 +320,21 @@ export function CourseOverview({
   const featuresList = course.features && course.features.length > 0 ? course.features : DEFAULT_FEATURES;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 relative font-sans text-right" dir="rtl">
-      {/* Top Atmospheric Ambient Glow */}
-      <div className="absolute top-0 left-0 right-0 h-[480px] bg-gradient-to-b from-[#0a0f1d] via-[#0f172a] to-transparent pointer-events-none z-0" />
+    <div className="min-h-screen bg-[#f6f8fc] dark:bg-slate-950 pb-20 relative font-sans text-right" dir="rtl">
 
       {/* Main Layout Grid */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 pt-6 sm:pt-8 md:pt-10">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 md:gap-12 items-start">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10 pt-5 sm:pt-7">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,340px)] gap-5 xl:gap-8 items-start">
           
           {/* Main Content Column: Hero Showcase Card + Tabs */}
-          <div className="lg:col-span-2 space-y-8">
+          <div className="min-w-0 space-y-5 lg:space-y-6">
             
             {/* Hero Showcase Card - Dark Navy High-Contrast Card */}
-            <div className="rounded-3xl bg-gradient-to-br from-[#0a0f1d] via-[#0f172a] to-[#1e293b] p-6 sm:p-8 md:p-10 text-white shadow-2xl border border-slate-800 relative overflow-hidden">
+            <div className="rounded-2xl bg-gradient-to-bl from-[#142b4c] to-[#203b64] p-5 sm:p-7 lg:p-8 text-white shadow-sm border border-slate-700 relative overflow-hidden">
               <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-600/15 blur-3xl rounded-full -mr-20 -mt-20 pointer-events-none" />
               <div className="absolute bottom-0 left-0 w-72 h-72 bg-blue-600/10 blur-3xl rounded-full -ml-10 -mb-10 pointer-events-none" />
 
-              <div className="relative z-10 space-y-6">
+              <div className="relative z-10 space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-black px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> جديد ومحدّث
@@ -360,78 +360,82 @@ export function CourseOverview({
                   ) : null}
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black leading-tight tracking-tight text-white drop-shadow-sm break-words">
+                <h1 className="text-2xl sm:text-3xl xl:text-4xl font-bold leading-[1.45] text-white break-words">
                   {course.title}
                 </h1>
 
                 {course.description ? (
-                  <p className="text-slate-300 text-sm sm:text-base leading-relaxed line-clamp-3">
+                  <p className="text-slate-200 text-sm sm:text-base leading-relaxed">
                     {course.description}
                   </p>
                 ) : null}
 
                 {/* 4 Professional Metadata Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-2">
+                <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3 pt-2">
                   {/* Instructor */}
-                  <div className="rounded-2xl border border-slate-700/80 bg-slate-800/80 p-3.5 shadow-sm backdrop-blur-sm">
+                  <div className="min-w-0 rounded-xl border border-white/15 bg-white/10 p-3">
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/20 text-indigo-400 font-black">
                         <User size={20} />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-slate-400">المدرب</p>
-                        <p className="truncate text-sm font-black text-white">{course.instructorName || 'فريق المنصة'}</p>
+                        <p className="text-xs font-medium text-slate-200">المدرب</p>
+                        <p className="break-words text-sm font-bold text-white">{course.instructorName || 'فريق المنصة'}</p>
                       </div>
                     </div>
                   </div>
 
                   {/* Rating */}
-                  {displayRating > 0 && (
-                    <div className="rounded-2xl border border-slate-700/80 bg-slate-800/80 p-3.5 shadow-sm backdrop-blur-sm">
+                  {(
+                    <div className="min-w-0 rounded-xl border border-white/15 bg-white/10 p-3">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/20 text-amber-400 font-black">
-                          <Star size={20} className="fill-amber-400 text-amber-400" />
+                          <Star size={20} className={displayRating > 0 ? "fill-amber-400 text-amber-400" : "text-amber-400"} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-bold text-slate-400">التقييم</p>
+                          <p className="text-xs font-medium text-slate-200">التقييم</p>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-black text-white">{displayRating.toFixed(1)}</span>
+                            <span data-testid="course-rating" className="text-sm font-bold text-white">{displayRating > 0 ? displayRating.toFixed(1) : 'لا تقييمات بعد'}</span>
                           </div>
+                          {displayRating > 0 && <div aria-hidden="true" className="flex flex-wrap gap-0.5 text-amber-400">{Array.from({length: 5}, (_, i) => <Star key={i} size={12} className={i < Math.round(displayRating) ? "fill-current" : ""} />)}</div>}
                         </div>
                       </div>
                     </div>
                   )}
 
                   {/* Enrolled Students */}
-                  {audienceCount > 0 && (
-                    <div className="rounded-2xl border border-slate-700/80 bg-slate-800/80 p-3.5 shadow-sm backdrop-blur-sm">
+                  {(
+                    <div className="min-w-0 rounded-xl border border-white/15 bg-white/10 p-3">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/20 text-emerald-400 font-black">
                           <BarChart size={20} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[11px] font-bold text-slate-400">الطلاب المسجلون</p>
-                          <p className="truncate text-sm font-black text-emerald-400">+{audienceCount.toLocaleString()} طالب</p>
+                          <p className="text-xs font-medium text-slate-200">الطلاب المسجلون</p>
+                          <p data-testid="course-audience" className="break-words text-sm font-bold text-white">{course.studentsCount == null ? 'غير متاح' : `${audienceCount.toLocaleString()} طالب`}</p>
                         </div>
                       </div>
                     </div>
                   )}
 
                   {/* Content / Lessons */}
-                  <div className="rounded-2xl border border-slate-700/80 bg-slate-800/80 p-3.5 shadow-sm backdrop-blur-sm">
+                  <div className="min-w-0 rounded-xl border border-white/15 bg-white/10 p-3">
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/20 text-blue-400 font-black">
                         <BookOpen size={20} />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-slate-400">المنهج والمدة</p>
-                        <p className="truncate text-sm font-black text-white">
+                        <p className="text-xs font-medium text-slate-200">المنهج والمدة</p>
+                        <p className="break-words text-sm font-bold text-white">
                           {totalLessonsCount} درس
                         </p>
                       </div>
                     </div>
                   </div>
                 </div>
+                {import.meta.env.DEV && (demoAudience > 0 || demoRating > 0) && (
+                  <p className="rounded-lg border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-100" data-testid="course-demo-stats">بيانات تجريبية (للتطوير فقط): {demoAudience.toLocaleString()} طالب · {demoRating.toFixed(1)} / 5</p>
+                )}
               </div>
             </div>
 
@@ -444,15 +448,15 @@ export function CourseOverview({
             ) : null}
 
             {/* Content Tabs Container */}
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="flex overflow-x-auto border-b border-gray-100 bg-slate-50/50">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+              <div className="flex overflow-x-auto border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800">
                 <button
                   type="button"
                   onClick={() => handleTabClick('syllabus')}
-                  className={`shrink-0 px-6 md:px-8 py-4 font-black text-xs md:text-sm transition-all cursor-pointer ${
+                  className={`shrink-0 px-4 lg:px-5 py-4 font-bold text-sm transition-all cursor-pointer ${
                     activeTab === 'syllabus'
-                      ? 'text-indigo-600 border-b-2 border-indigo-600 bg-white shadow-xs'
-                      : 'text-gray-500 hover:text-indigo-600'
+                      ? 'text-indigo-700 dark:text-indigo-300 border-b-2 border-indigo-600 bg-white dark:bg-slate-900'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600'
                   }`}
                 >
                   المحتوى ({totalLessonsCount})
@@ -460,10 +464,10 @@ export function CourseOverview({
                 <button
                   type="button"
                   onClick={() => handleTabClick('description')}
-                  className={`shrink-0 px-6 md:px-8 py-4 font-black text-xs md:text-sm transition-all cursor-pointer ${
+                  className={`shrink-0 px-4 lg:px-5 py-4 font-bold text-sm transition-all cursor-pointer ${
                     activeTab === 'description'
-                      ? 'text-indigo-600 border-b-2 border-indigo-600 bg-white shadow-xs'
-                      : 'text-gray-500 hover:text-indigo-600'
+                      ? 'text-indigo-700 dark:text-indigo-300 border-b-2 border-indigo-600 bg-white dark:bg-slate-900'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600'
                   }`}
                 >
                   وصف الدورة
@@ -471,10 +475,10 @@ export function CourseOverview({
                 <button
                   type="button"
                   onClick={() => handleTabClick('tests')}
-                  className={`shrink-0 px-6 md:px-8 py-4 font-black text-xs md:text-sm transition-all cursor-pointer ${
+                  className={`shrink-0 px-4 lg:px-5 py-4 font-bold text-sm transition-all cursor-pointer ${
                     activeTab === 'tests'
-                      ? 'text-indigo-600 border-b-2 border-indigo-600 bg-white shadow-xs'
-                      : 'text-gray-500 hover:text-indigo-600'
+                      ? 'text-indigo-700 dark:text-indigo-300 border-b-2 border-indigo-600 bg-white dark:bg-slate-900'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600'
                   }`}
                 >
                   الاختبارات
@@ -482,10 +486,10 @@ export function CourseOverview({
                 <button
                   type="button"
                   onClick={() => handleTabClick('qa')}
-                  className={`shrink-0 px-6 md:px-8 py-4 font-black text-xs md:text-sm transition-all cursor-pointer ${
+                  className={`shrink-0 px-4 lg:px-5 py-4 font-bold text-sm transition-all cursor-pointer ${
                     activeTab === 'qa'
-                      ? 'text-indigo-600 border-b-2 border-indigo-600 bg-white shadow-xs'
-                      : 'text-gray-500 hover:text-indigo-600'
+                      ? 'text-indigo-700 dark:text-indigo-300 border-b-2 border-indigo-600 bg-white dark:bg-slate-900'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600'
                   }`}
                 >
                   سؤال وجواب
@@ -493,10 +497,10 @@ export function CourseOverview({
                 <button
                   type="button"
                   onClick={() => handleTabClick('files')}
-                  className={`shrink-0 px-6 md:px-8 py-4 font-black text-xs md:text-sm transition-all cursor-pointer ${
+                  className={`shrink-0 px-4 lg:px-5 py-4 font-bold text-sm transition-all cursor-pointer ${
                     activeTab === 'files'
-                      ? 'text-indigo-600 border-b-2 border-indigo-600 bg-white shadow-xs'
-                      : 'text-gray-500 hover:text-indigo-600'
+                      ? 'text-indigo-700 dark:text-indigo-300 border-b-2 border-indigo-600 bg-white dark:bg-slate-900'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600'
                   }`}
                 >
                   ملفات الدورة ({filesList.length})
@@ -504,11 +508,12 @@ export function CourseOverview({
               </div>
 
               {/* Tab Contents */}
-              <div className="p-4 sm:p-6 md:p-8">
+              <div className="p-3 sm:p-5 lg:p-6">
                 
                 {/* 1. SYLLABUS TAB */}
                 {activeTab === 'syllabus' && (
-                  <div className="space-y-6">
+                  <div className="space-y-3">
+                    <div className="pb-2"><h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">محتوى الدورة</h2><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{course.modules.length} وحدة · {totalLessonsCount} درس · {durationLabel}</p></div>
                     {course.modules.length === 0 ? (
                       <div className="text-center py-12 text-gray-500">
                         <BookOpen size={48} className="mx-auto text-gray-300 mb-3" />
@@ -521,21 +526,22 @@ export function CourseOverview({
                         const moduleDurationLabel = formatDurationSeconds(moduleDurationSeconds);
 
                         return (
-                          <div key={module.id} className="rounded-2xl border border-gray-200 overflow-hidden bg-white shadow-xs">
+                          <div key={module.id} className={`rounded-xl border overflow-hidden bg-white dark:bg-slate-900 ${isExpanded ? "border-indigo-200 dark:border-indigo-700" : "border-slate-200 dark:border-slate-700"}`}>
                             {/* Module Header Accordion Toggle */}
                             <button
                               type="button"
                               onClick={() => toggleModuleAccordion(module.id)}
-                              className="w-full flex items-center justify-between p-4 sm:p-5 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer text-right"
+                              aria-expanded={isExpanded}
+                              className={`w-full flex items-center justify-between gap-3 p-4 text-right transition-colors cursor-pointer ${isExpanded ? "bg-indigo-50/70 dark:bg-indigo-950/40" : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"}`}
                             >
                               <div className="flex items-center gap-3">
-                                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 text-xs font-black">
+                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-200 text-sm font-bold">
                                   {mIdx + 1}
                                 </span>
                                 <div>
-                                  <h3 className="text-sm sm:text-base font-black text-gray-900">{module.title}</h3>
-                                  <p className="text-xs text-gray-500 mt-0.5">
-                                    {module.lessons.length} دروس • {moduleDurationLabel}
+                                  <h3 className="text-base sm:text-lg font-bold leading-relaxed text-slate-900 dark:text-slate-100">{module.title}</h3>
+                                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+                                    {module.lessons.length} درس • {moduleDurationLabel}{serverCompletedIds !== null ? ` • ${module.lessons.filter(l => completedLessonIds.has(l.id)).length} مكتمل` : ''}
                                   </p>
                                 </div>
                               </div>
@@ -546,7 +552,7 @@ export function CourseOverview({
 
                             {/* Module Lessons List */}
                             {isExpanded && (
-                              <div className="p-3 sm:p-4 space-y-2.5 divide-y divide-gray-100/60">
+                              <div className="p-2 sm:p-3 space-y-2">
                                 {module.lessons.map((lesson, lIdx) => {
                                   const isCompleted = completedLessonIds.has(lesson.id);
                                   const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview && !hasAccess;
@@ -555,7 +561,8 @@ export function CourseOverview({
                                   const durationStr = lesson.durationLabel || formatDurationSeconds(lesson.durationSeconds || 0);
 
                                   return (
-                                    <div
+                                    <button
+                                      type="button"
                                       key={lesson.id}
                                       onClick={() => {
                                         if (isLocked) {
@@ -565,12 +572,12 @@ export function CourseOverview({
                                         }
                                       }}
                                       title={isLocked ? 'هذا الدرس يتطلب الاشتراك في الدورة - اضغط للشراء والتفعيل' : 'اضغط لمتابعة الدرس'}
-                                      className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3.5 rounded-xl border transition-all cursor-pointer ${
+                                      className={`w-full text-right flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3 rounded-lg border transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                         isLocked
                                           ? 'bg-amber-50/40 border-amber-200/60 hover:bg-amber-100/60 opacity-90'
                                           : isCompleted
                                             ? 'bg-emerald-50/30 border-emerald-200/60 hover:bg-emerald-50'
-                                            : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:bg-indigo-50/20'
+                                            : 'bg-white border-slate-200/80 hover:border-indigo-300 hover:bg-indigo-50/20 dark:bg-slate-900 dark:border-slate-700 dark:hover:bg-slate-800'
                                       }`}
                                     >
                                       <div className="flex items-center gap-3 min-w-0">
@@ -600,7 +607,7 @@ export function CourseOverview({
                                         </div>
                                         <div className="min-w-0">
                                           <div className="flex items-center gap-2 flex-wrap">
-                                            <p className="text-sm font-black text-slate-800 truncate">
+                                            <p className="text-[15px] font-semibold leading-relaxed text-slate-800 dark:text-slate-100 break-words">
                                               {lesson.title}
                                             </p>
                                             {isCompleted ? (
@@ -636,7 +643,7 @@ export function CourseOverview({
                                           <span className="text-xs font-bold text-indigo-600 hover:text-indigo-700">ابدأ الآن ←</span>
                                         )}
                                       </div>
-                                    </div>
+                                    </button>
                                   );
                                 })}
                               </div>
@@ -963,7 +970,7 @@ export function CourseOverview({
                               </div>
                               <div className="min-w-0">
                                 <p className="text-sm font-black text-gray-900 truncate">{file.title}</p>
-                                <p className="text-xs text-gray-500 mt-0.5">
+                                <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                                   {file.size || 'الحجم غير محدد'} • {isLocked ? 'ضمن شراء الدورة' : 'مفتوح للجميع'}
                                 </p>
                               </div>
@@ -987,8 +994,8 @@ export function CourseOverview({
           </div>
 
           {/* Sticky Right Column: Progress / Purchase Card */}
-          <div className="lg:sticky lg:top-24 z-30">
-            <div className="bg-white rounded-3xl shadow-2xl overflow-hidden text-gray-900 border border-gray-100">
+          <div className="min-w-0 lg:sticky lg:top-24 z-30">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm overflow-hidden text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
               {/* Thumbnail / Video Preview */}
               <div className="relative aspect-video bg-slate-900">
                 <img
@@ -1017,7 +1024,7 @@ export function CourseOverview({
               {/* Price & Actions */}
               <div className="p-5 sm:p-6">
                 {!hasAccess ? (
-                  <div className="mb-5 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-right">
+                  <div className="mb-5 rounded-xl border border-emerald-100 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-900 px-4 py-3 text-right">
                     <div className="text-xs font-bold text-gray-500">السعر</div>
                     <div className="mt-1 flex flex-wrap items-baseline justify-end gap-2">
                       {hasDiscount ? (
@@ -1025,7 +1032,7 @@ export function CourseOverview({
                           {courseOriginalPrice} {course.currency || 'ر.س'}
                         </span>
                       ) : null}
-                      <span className="text-2xl font-black text-amber-600">
+                      <span className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
                         {isFree ? 'مجاناً' : `${coursePrice} ${course.currency || 'ر.س'}`}
                       </span>
                     </div>
@@ -1051,7 +1058,7 @@ export function CourseOverview({
                   <button
                     type="button"
                     onClick={() => onContinue()}
-                    className="w-full bg-[#1e293b] text-white py-4 rounded-2xl font-black text-lg hover:bg-slate-800 transition-all shadow-lg mb-4 flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full bg-indigo-700 text-white py-3.5 rounded-xl font-bold text-base hover:bg-indigo-800 transition-colors shadow-sm mb-4 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <PlayCircle size={22} />
                     {progressPercent === null || progressPercent > 0 ? 'متابعة التعلم' : 'ابدأ التعلم الآن'}
@@ -1060,7 +1067,7 @@ export function CourseOverview({
                   <button
                     type="button"
                     onClick={() => onContinue()}
-                    className="w-full bg-emerald-600 text-white py-4 rounded-2xl font-black text-lg hover:bg-emerald-700 transition-all shadow-lg mb-4 flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full bg-emerald-700 text-white py-3.5 rounded-xl font-bold text-base hover:bg-emerald-800 transition-colors shadow-sm mb-4 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     ابدأ مجاناً الآن
                   </button>
@@ -1068,7 +1075,7 @@ export function CourseOverview({
                   <button
                     type="button"
                     onClick={() => navigate(`/checkout?courseId=${course.id}`)}
-                    className="w-full bg-amber-500 text-white py-4 rounded-2xl font-black text-lg hover:bg-amber-600 transition-all shadow-lg mb-4 flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full bg-indigo-700 text-white py-3.5 rounded-xl font-bold text-base hover:bg-indigo-800 transition-colors shadow-sm mb-4 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     شراء الدورة الآن
                   </button>
@@ -1100,40 +1107,40 @@ export function CourseOverview({
               </div>
 
               {/* Course Details List */}
-              <div className="p-5 sm:p-6 border-t border-gray-100 bg-gray-50/50">
-                <h4 className="font-black text-gray-800 mb-4 text-sm">تفاصيل الدورة</h4>
+              <div className="p-5 sm:p-6 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50">
+                <h4 className="font-bold text-slate-800 dark:text-slate-100 mb-4 text-base">تفاصيل الدورة</h4>
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-2 text-gray-500">
                       <Clock size={15} />
                       <span>المدة الإجمالية</span>
                     </div>
-                    <span className="font-bold text-gray-700">{durationLabel}</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-200">{durationLabel}</span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-2 text-gray-500">
                       <PlayCircle size={15} />
                       <span>دروس الفيديو</span>
                     </div>
-                    <span className="font-bold text-gray-700">{videoLessonsCount} درس</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-200">{videoLessonsCount} درس</span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-2 text-gray-500">
                       <BarChart size={15} />
                       <span>الاختبارات المحاكية</span>
                     </div>
-                    <span className="font-bold text-gray-700">اختبارات الدورة</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-200">اختبارات الدورة</span>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-2 text-gray-500">
                       <BookOpen size={15} />
-                      <span>إجمالي الدروس</span>
+                      <span>عدد الوحدات</span>
                     </div>
-                    <span className="font-bold text-gray-700">{totalLessonsCount} درس</span>
+                    <span className="font-bold text-slate-700 dark:text-slate-200">{course.modules.length} وحدة</span>
                   </div>
                   {course.certificateEnabled ? (
                     <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between gap-2 text-sm">
                         <div className="flex items-center gap-2 text-gray-500">
                           <Award size={15} />
                           <span>شهادة الإتمام</span>
