@@ -213,3 +213,76 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
     }
   });
 });
+
+// No intercepted auth or content requests. Runs against the real Go handlers
+// and isolated PostgreSQL schema provisioned by TestCommerceLiveBrowserJourneyPostgres.
+test.describe('public course access (real stack)', () => {
+  test.skip(process.env.COMMERCE_LIVE !== '1', 'isolated Go and PostgreSQL live fixture required');
+
+  test('public course access — guest, paid preview, role isolation and responsive navigation', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    const paidCourse = env('COMMERCE_COURSE_ID');
+    const paidLesson = env('COMMERCE_PAID_LESSON_ID');
+    const preview = env('COMMERCE_PREVIEW_LESSON_ID');
+    const freeCourse = env('COMMERCE_FREE_COURSE_ID');
+    const freeLesson = env('COMMERCE_FREE_LESSON_ID');
+    const lessonURL = (course: string, lesson: string) => '/api/v1/learning-spaces/courses/' + course + '/lessons/' + lesson;
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+
+    const guestPaid = await page.request.get(lessonURL(paidCourse, paidLesson));
+    expect(guestPaid.status()).toBe(403);
+    expect(await guestPaid.text()).not.toContain('محتوى الدرس المدفوع الحي');
+    const guestPreview = await page.request.get(lessonURL(paidCourse, preview));
+    expect(guestPreview.status()).toBe(200);
+    expect(guestPreview.headers()['cache-control']).toBe('private, no-store');
+    const guestFree = await page.request.get(lessonURL(freeCourse, freeLesson));
+    expect(guestFree.status()).toBe(200);
+    expect(await guestFree.text()).toContain('محتوى الدرس المجاني الكامل');
+    expect((await page.request.get(lessonURL(freeCourse, paidLesson))).status()).toBe(404);
+    const guestWrite = await page.request.post('/api/v1/learning-progress/lessons/' + freeLesson + '/complete', { data: { contextType: 'course', courseId: freeCourse } });
+    expect([401, 403]).toContain(guestWrite.status());
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/course/' + paidCourse);
+    await expect(page.getByTestId('course-access-label')).toHaveText('دورة مدفوعة');
+    await expect(page.getByRole('button', { name: 'شراء الدورة الآن' })).toBeVisible();
+    await page.getByRole('button', { name: 'مشاهدة المعاينة المجانية', exact: true }).click();
+    await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+    await expect(page.getByText('محتوى المعاينة المجانية الحي', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('course-commerce-lock')).toContainText('هذه الدورة مدفوعة');
+    await page.getByRole('button', { name: 'فتح قائمة الدروس' }).click();
+    await expect(page.getByRole('button', { name: /الدرس المدفوع الحي/ })).toBeDisabled();
+    await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
+    await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+    await expect.poll(overflow).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('guest-paid-preview-390.png'), fullPage: true });
+
+    await page.goto('/course/' + freeCourse);
+    await expect(page.getByTestId('course-access-label')).toHaveText('دورة مجانية');
+    await expect(page.getByTestId('course-price-label')).toHaveText('مجاناً');
+    await page.getByRole('button', { name: /ابدأ التعلم الآن|متابعة التعلم/ }).click();
+    await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
+    await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: width === 820 ? 1180 : 900 });
+      await page.reload();
+      await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
+      await expect.poll(overflow).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath('guest-free-' + width + '.png'), fullPage: true });
+    }
+
+    // Authenticate via the actual login dialog, then open the same public course
+    // as a non-student. The admin role must not implicitly unlock paid lessons.
+    await page.goto('/login');
+    await page.locator('#smart-login-input').fill(env('COMMERCE_ADMIN_EMAIL'));
+    await page.locator('#smart-login-password').fill(env('COMMERCE_PASSWORD'));
+    const loginResponse = page.waitForResponse(response => response.url().includes('/api/v1/auth/login') && response.request().method() === 'POST');
+    await page.locator('#smart-login-submit').click();
+    expect((await loginResponse).status()).toBe(200);
+    await page.goto('/course/' + freeCourse + '?learn=1&lesson=' + freeLesson);
+    await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
+    await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+    expect((await page.request.get(lessonURL(paidCourse, paidLesson))).status()).toBe(403);
+  });
+});
