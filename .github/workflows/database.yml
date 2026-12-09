@@ -380,3 +380,11 @@ jobs:
         env:
           COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_restore_verify?sslmode=disable
         run: go test ./internal/commerce/repository/postgres -count=1 -v
+
+      - name: Verify scoped public course release on restored PostgreSQL via real HTTP
+        env:
+          COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_restore_verify?sslmode=disable
+          COMMERCE_BROWSER_E2E: "1"
+          COMMERCE_RELEASE_HTTP_ONLY: "1"
+        run: go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres
+ -count=1 -v
