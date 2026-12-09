@@ -285,8 +285,11 @@ func (s *Service) resolveUploadedVideoURL(ctx context.Context, detail *content.L
 	if detail == nil {
 		return nil
 	}
-	if detail.VideoSource != "upload" || strings.TrimSpace(detail.VideoURL) != "" || len(detail.AssetIDs) == 0 {
+	if detail.VideoSource != "upload" {
 		return nil
+	}
+	if detail.LessonType != content.LessonVideo || strings.TrimSpace(detail.VideoURL) != "" || len(detail.AssetIDs) != 1 || strings.TrimSpace(detail.AssetIDs[0]) == "" {
+		return content.ErrConflict
 	}
 	if s.mediaPresigner == nil {
 		return content.ErrConflict

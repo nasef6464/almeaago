@@ -116,6 +116,9 @@ func (s *Service) presignExisting(ctx context.Context, actor identity.User, asse
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.Status == media.StatusActive {
+		if input.Kind == media.UploadLessonVideo && !media.CanAttachLessonVideo(asset, actor.ID, actor.HasRole(identity.RoleAdmin)) {
+			return PresignResult{}, media.ErrConflict
+		}
 		return PresignResult{Asset: asset, UploadRequired: false}, nil
 	}
 	if asset.Status != media.StatusPendingUpload {

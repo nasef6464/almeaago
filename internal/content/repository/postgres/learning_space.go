@@ -428,7 +428,7 @@ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lesso
 		return content.LearnerLessonDetail{}, content.ErrNotFound
 	}
 	if row.VideoSource == "upload" {
-		row.AssetIDs, err = r.loadIDs(ctx, `SELECT asset_id::text FROM lesson_assets WHERE lesson_id=$1::uuid ORDER BY sort_order, asset_id`, row.ID)
+		row.AssetIDs, err = r.loadLearnerLessonVideoAssetIDs(ctx, row.ID)
 		if err != nil {
 			return content.LearnerLessonDetail{}, err
 		}

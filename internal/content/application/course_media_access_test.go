@@ -91,3 +91,24 @@ func TestCourseUploadedVideoAndPrivateFilesRespectAuthorization(t *testing.T) {
 		t.Fatalf("expected signed paid file URL for enrolled student, got url=%q err=%v", url, err)
 	}
 }
+
+
+// A malformed upload association must never reach the generic signer.
+func TestMalformedUploadedLessonDoesNotPresign(t *testing.T) {
+	presigner := &mediaPresignerStub{}
+	repo := &courseMediaRepoStub{}
+	s := NewServiceWithAuthorScope(repo, repo, &courseMediaAccessStub{}).WithMediaPresigner(presigner)
+	for _, tc := range []content.LearnerLessonDetail{
+		{LearnerLessonSummary: content.LearnerLessonSummary{LessonType: content.LessonVideo}, VideoSource: "upload"},
+		{LearnerLessonSummary: content.LearnerLessonSummary{LessonType: content.LessonVideo}, VideoSource: "upload", AssetIDs: []string{"a", "b"}},
+		{LearnerLessonSummary: content.LearnerLessonSummary{LessonType: content.LessonVideo}, VideoSource: "upload", AssetIDs: []string{"a"}, VideoURL: "https://example.invalid/video"},
+		{LearnerLessonSummary: content.LearnerLessonSummary{LessonType: content.LessonText}, VideoSource: "upload", AssetIDs: []string{"a"}},
+	} {
+		if err := s.resolveUploadedVideoURL(context.Background(), &tc); !errors.Is(err, content.ErrConflict) {
+			t.Fatalf("expected conflict for malformed upload, got %v", err)
+		}
+	}
+	if presigner.calls != 0 {
+		t.Fatalf("malformed uploads called signer %d times", presigner.calls)
+	}
+}

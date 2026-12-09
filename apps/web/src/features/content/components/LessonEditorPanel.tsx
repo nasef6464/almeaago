@@ -277,6 +277,7 @@ export function LessonEditorPanel({
   const liveType = ['live_youtube', 'zoom', 'google_meet', 'teams'].includes(type);
 
   async function saveLesson(submitForReview = false) {
+    if (saving || uploadingVideo) return;
     setError('');
 
     if (scopeMismatch) {
@@ -313,8 +314,8 @@ export function LessonEditorPanel({
       type,
       contentText: finalContent,
       durationSeconds: Math.max(0, Math.trunc(durationSeconds || 0)),
-      videoUrl: videoUrl.trim(),
-      videoSource: videoSource || '',
+      videoUrl: type === 'video' && videoSource !== 'upload' ? videoUrl.trim() : '',
+      videoSource: type === 'video' ? videoSource || '' : '',
       meetingUrl: meetingUrl.trim(),
       meetingAt: meetingAt ? new Date(meetingAt).toISOString() : null,
       recordingUrl: recordingUrl.trim(),
@@ -323,14 +324,14 @@ export function LessonEditorPanel({
       isVisible,
       isLocked,
       skillIds,
-      assetIds: assetIds.length > 0 ? assetIds : existing?.assetIds || [],
+      assetIds,
     };
 
     if ((type === 'text' || type === 'assignment') && !base.contentText) {
       setError('هذا النوع يحتاج محتوى نصيًا قبل الحفظ.');
       return;
     }
-    if (type === 'video' && !base.videoUrl && base.assetIds.length === 0) {
+    if (type === 'video' && (videoSource === 'upload' ? base.assetIds.length > 1 || (submitForReview && base.assetIds.length !== 1) : !base.videoUrl && base.assetIds.length === 0)) {
       setError('أدخل رابط الفيديو أو ارفع ملف فيديو إلى Media/R2.');
       return;
     }
@@ -453,7 +454,7 @@ export function LessonEditorPanel({
               </div>
 
               {((type === 'text' || type === 'assignment') && !contentText.trim()) ||
-               (type === 'video' && !videoUrl.trim() && assetIds.length === 0 && (existing?.assetIds?.length || 0) === 0) ||
+               (type === 'video' && (videoSource === 'upload' ? assetIds.length !== 1 : !videoUrl.trim() && assetIds.length === 0)) ||
                (liveType && (!meetingUrl.trim() || !meetingAt)) ||
                skillIds.length === 0 ? (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
@@ -508,7 +509,7 @@ export function LessonEditorPanel({
 
             <label className="space-y-2">
               <span className="text-sm font-black text-gray-700">نوع الدرس</span>
-              <select disabled={!canMutate} value={type} onChange={(event) => setType(event.target.value as LessonType)} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold disabled:bg-gray-50">
+              <select disabled={!canMutate || uploadingVideo} value={type} onChange={(event) => { const next = event.target.value as LessonType; if (type === "video" && videoSource === "upload" && next !== "video") { setAssetIds([]); setVideoUrl(""); setVideoSource(""); } setType(next); }} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold disabled:bg-gray-50">
                 {lessonTypes.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
             </label>
@@ -552,7 +553,7 @@ export function LessonEditorPanel({
             <section className="grid gap-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 md:grid-cols-[180px_1fr]">
               <label className="space-y-2">
                 <span className="text-sm font-black text-gray-700">مصدر الفيديو</span>
-                <select disabled={!canMutate} value={videoSource} onChange={(event) => setVideoSource(event.target.value as CreateLessonInput['videoSource'])} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold disabled:bg-gray-50">
+                <select disabled={!canMutate || uploadingVideo} value={videoSource} onChange={(event) => { const next = event.target.value as CreateLessonInput['videoSource']; if (next !== videoSource && (next === 'upload' || videoSource === 'upload')) { setAssetIds([]); setVideoUrl(''); setVideoUploadError(''); } setVideoSource(next); }} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold disabled:bg-gray-50">
                   <option value="youtube">YouTube</option>
                   <option value="vimeo">Vimeo</option>
                   <option value="upload">Media/R2</option>
@@ -560,7 +561,7 @@ export function LessonEditorPanel({
               </label>
               <label className="space-y-2">
                 <span className="text-sm font-black text-gray-700">رابط الفيديو</span>
-                <input disabled={!canMutate} type="url" maxLength={2048} value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold disabled:bg-gray-50" placeholder="https://..." />
+                <input disabled={!canMutate || uploadingVideo || videoSource === "upload"} type="url" maxLength={2048} value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold disabled:bg-gray-50" placeholder="https://..." />
               </label>
               {videoSource === 'upload' ? (
                 <div className="md:col-span-2 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
@@ -606,6 +607,7 @@ export function LessonEditorPanel({
                                   onProgress: setVideoUploadProgress,
                                   signal: controller.signal,
                                 });
+                                setVideoUrl('');
                                 setAssetIds([uploaded.assetId]);
                               } catch (cause: unknown) {
                                 if (cause instanceof DOMException && cause.name === 'AbortError') {
@@ -1027,14 +1029,14 @@ export function LessonEditorPanel({
               <button
                 type="button"
                 data-testid="lesson-submit-review-btn"
-                disabled={saving || taxonomyLoading}
+                disabled={saving || taxonomyLoading || uploadingVideo}
                 onClick={() => void saveLesson(true)}
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-black text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
               >
                 حفظ وإرسال للمراجعة
               </button>
             ) : null}
-            <button type="submit" disabled={!canMutate || saving || taxonomyLoading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">
+            <button type="submit" disabled={!canMutate || saving || taxonomyLoading || uploadingVideo} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">
               {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
               {saving ? 'جارٍ الحفظ...' : editing ? 'حفظ الدرس' : 'حفظ كمسودة'}
             </button>

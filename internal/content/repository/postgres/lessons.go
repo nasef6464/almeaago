@@ -17,6 +17,9 @@ func (r *Repository) CreateLesson(ctx context.Context, actorUserID string, write
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, write.AssetIDs); err != nil {
 		return content.Lesson{}, err
 	}
+	if err := validateLessonVideoRefsTx(ctx, tx, actorUserID, write); err != nil {
+		return content.Lesson{}, err
+	}
 	if err := validateOwnerTx(ctx, tx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.OwnerSchoolID, write.AssignedTeacherID); err != nil {
 		return content.Lesson{}, err
 	}
@@ -55,6 +58,9 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, write.AssetIDs); err != nil {
+		return content.Lesson{}, err
+	}
+	if err := validateLessonVideoRefsTx(ctx, tx, actorUserID, write); err != nil {
 		return content.Lesson{}, err
 	}
 	if err := validateOwnerTx(ctx, tx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.OwnerSchoolID, write.AssignedTeacherID); err != nil {

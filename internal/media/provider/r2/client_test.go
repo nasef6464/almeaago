@@ -50,6 +50,10 @@ func TestPresignPutProducesScopedR2URL(t *testing.T) {
 	if query.Get("X-Amz-Algorithm") != algorithm || query.Get("X-Amz-Signature") == "" {
 		t.Fatalf("missing signature query: %s", parsed.RawQuery)
 	}
+	// Fixed synthetic SigV4 vector computed independently from the AWS canonical-request specification.
+	if got := query.Get("X-Amz-Signature"); got != "11bdd21783232cd926064d6f1f364699944410f5b41bcf806f095abbd9e33460" {
+		t.Fatalf("PUT canonical signature mismatch: %s", got)
+	}
 	if query.Get("X-Amz-Expires") != "900" {
 		t.Fatalf("unexpected expiry %q", query.Get("X-Amz-Expires"))
 	}
@@ -74,6 +78,10 @@ func TestHeadVerifiesStoredObjectMetadata(t *testing.T) {
 		}
 		if req.Header.Get("X-Amz-Content-Sha256") != emptyPayloadSHA || req.Header.Get("X-Amz-Date") != "20260925T100000Z" {
 			t.Fatalf("missing signed request headers: %#v", req.Header)
+		}
+		const want = "AWS4-HMAC-SHA256 Credential=k/20260925/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0ce815965228b87d8e06748ce58af3a7e2d35656ae9170f60b4510b20321243e"
+		if req.Header.Get("Authorization") != want {
+			t.Fatal("HEAD canonical signature mismatch")
 		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
@@ -142,6 +150,13 @@ func TestPrivateDocumentUsesPrivateBucketAndNoStoreCacheControl(t *testing.T) {
 	}
 	if !strings.Contains(getURL, "/almeaa-private-docs/library/documents/") || !strings.Contains(getURL, "X-Amz-Signature=") {
 		t.Fatalf("expected signed private bucket get URL, got %q", getURL)
+	}
+	parsedGet, err := url.Parse(getURL)
+	if err != nil {
+		t.Fatalf("parse GET URL: %v", err)
+	}
+	if got := parsedGet.Query().Get("X-Amz-Signature"); got != "f64f9ed33017766afe2b6466ca3353f5e407d79349c869e72e3b728b25dd6841" {
+		t.Fatalf("GET canonical signature mismatch: %s", got)
 	}
 	srcTarget, err := client.PresignPut("question-sources/v2/SRC-1/"+hash+".png", "image/png", hash, 10*time.Minute)
 	if err != nil {
