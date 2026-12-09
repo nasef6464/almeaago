@@ -122,3 +122,56 @@ func TestLevelForXP(t *testing.T) {
 		}
 	}
 }
+
+func TestExplicitRuleCodeCannotBypassEligibilityOrEventType(t *testing.T) {
+	repo := &stubRepo{killSwitch: true}
+	svc := NewService(repo)
+
+	// 1. Mismatched RuleCode on LessonQualified
+	if _, err := svc.ProcessVerifiedEducationalEvent(context.Background(), rewards.EducationalEventInput{
+		UserID:    "u-1",
+		EventType: "LessonQualified",
+		EventID:   "ev-1",
+		RuleCode:  "skill_mastered",
+	}); !errors.Is(err, rewards.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for mismatched RuleCode, got %v", err)
+	}
+	if repo.grantCalled {
+		t.Fatal("repo must not be called on mismatched RuleCode")
+	}
+
+	// 2. SkillMasteryChanged without transition to mastered (e.g., mastered -> mastered or developing -> developing)
+	if _, err := svc.ProcessVerifiedEducationalEvent(context.Background(), rewards.EducationalEventInput{
+		UserID:         "u-1",
+		EventType:      "SkillMasteryChanged",
+		EventID:        "ev-2",
+		RuleCode:       "skill_mastered",
+		PreviousStatus: "mastered",
+		NewStatus:      "mastered",
+	}); err != nil || repo.grantCalled {
+		t.Fatalf("expected no-op without grant on non-transition mastery event, err=%v grantCalled=%v", err, repo.grantCalled)
+	}
+
+	// 3. AttemptFinalized with explicit attempt_finalized_90 RuleCode but < 90% accuracy
+	low := 80
+	if _, err := svc.ProcessVerifiedEducationalEvent(context.Background(), rewards.EducationalEventInput{
+		UserID:      "u-1",
+		EventType:   "AttemptFinalized",
+		EventID:     "ev-3",
+		RuleCode:    "attempt_finalized_90",
+		AccuracyPct: &low,
+	}); err != nil || repo.grantCalled {
+		t.Fatalf("expected no-op without grant on <90%% accuracy even with explicit RuleCode, err=%v grantCalled=%v", err, repo.grantCalled)
+	}
+
+	// 4. AttemptFinalized with out-of-range accuracy
+	over := 120
+	if _, err := svc.ProcessVerifiedEducationalEvent(context.Background(), rewards.EducationalEventInput{
+		UserID:      "u-1",
+		EventType:   "AttemptFinalized",
+		EventID:     "ev-4",
+		AccuracyPct: &over,
+	}); !errors.Is(err, rewards.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for >100%% accuracy, got %v", err)
+	}
+}

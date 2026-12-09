@@ -6,11 +6,12 @@ export type CertificateKind = 'excellence' | 'smart_classroom_hero' | 'persisten
 interface TeacherCertificateModalProps {
   isOpen: boolean;
   onClose: () => void;
+  scopeKey?: string;
   defaultSchoolName?: string;
   defaultSchoolLogo?: string;
   defaultTeacherName?: string;
   defaultClassName?: string;
-  suggestedStudents?: Array<{ id: string; name: string }>;
+  suggestedStudents?: Array<{ id: string; name: string; className?: string }>;
 }
 
 const KIND_DETAILS: Record<CertificateKind, { title: string; subtitle: string; badge: string; accentColor: string }> = {
@@ -37,13 +38,15 @@ const KIND_DETAILS: Record<CertificateKind, { title: string; subtitle: string; b
 export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = ({
   isOpen,
   onClose,
+  scopeKey = '',
   defaultSchoolName = '',
   defaultSchoolLogo = '',
   defaultTeacherName = '',
   defaultClassName = '',
   suggestedStudents = [],
 }) => {
-  const [studentName, setStudentName] = useState(suggestedStudents[0]?.name || '');
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [studentName, setStudentName] = useState('');
   const [schoolName, setSchoolName] = useState(defaultSchoolName);
   const [schoolLogo, setSchoolLogo] = useState(defaultSchoolLogo);
   const [teacherName, setTeacherName] = useState(defaultTeacherName);
@@ -51,21 +54,61 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
   const [kind, setKind] = useState<CertificateKind>('smart_classroom_hero');
   const [dateStr] = useState(() => new Date().toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' }));
 
+  // Reset student & school state whenever school/actor scope changes or modal closes.
+  useEffect(() => {
+    setSelectedStudentId('');
+    setStudentName('');
+    setSchoolName(defaultSchoolName);
+    setSchoolLogo(defaultSchoolLogo);
+    setTeacherName(defaultTeacherName);
+    setClassName('');
+  }, [scopeKey, isOpen]);
+
+  // Bind selected student by stable ID and actual roster class when roster arrives/changes.
   useEffect(() => {
     if (!isOpen) return;
     setSchoolName(defaultSchoolName);
     setSchoolLogo(defaultSchoolLogo);
     setTeacherName(defaultTeacherName);
-    setClassName(defaultClassName);
-    if (!studentName && suggestedStudents.length > 0) {
-      setStudentName(suggestedStudents[0].name);
+
+    const matched = selectedStudentId
+      ? suggestedStudents.find((s) => s.id === selectedStudentId)
+      : undefined;
+
+    if (matched) {
+      setStudentName(matched.name);
+      setClassName(matched.className || defaultClassName);
+      return;
     }
-  }, [isOpen, defaultSchoolName, defaultSchoolLogo, defaultTeacherName, defaultClassName, suggestedStudents]);
+
+    if (suggestedStudents.length > 0) {
+      const first = suggestedStudents[0];
+      setSelectedStudentId(first.id);
+      setStudentName(first.name);
+      setClassName(first.className || defaultClassName);
+    } else {
+      setSelectedStudentId('');
+      setStudentName('');
+      setClassName('');
+    }
+  }, [isOpen, scopeKey, defaultSchoolName, defaultSchoolLogo, defaultTeacherName, defaultClassName, suggestedStudents]);
 
   if (!isOpen) return null;
 
   const currentKind = KIND_DETAILS[kind];
   const hasStudentName = studentName.trim().length > 0;
+
+  const handleSelectStudent = (studentId: string) => {
+    setSelectedStudentId(studentId);
+    const matched = suggestedStudents.find((s) => s.id === studentId);
+    if (matched) {
+      setStudentName(matched.name);
+      setClassName(matched.className || defaultClassName);
+    } else {
+      setStudentName('');
+      setClassName('');
+    }
+  };
 
   const handlePrint = () => {
     if (!hasStudentName) return;
@@ -112,20 +155,27 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-5 bg-slate-50/70 border-b border-slate-100 text-xs font-bold">
           <div>
             <label className="block text-slate-600 mb-1">اسم الطالب المكرم</label>
-            <input
-              type="text"
-              list="teacher-cert-suggested-students"
-              value={studentName}
-              onChange={(e) => setStudentName(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
-              placeholder="اكتب اسم الطالب..."
-            />
-            {suggestedStudents.length > 0 && (
-              <datalist id="teacher-cert-suggested-students">
+            {suggestedStudents.length > 0 ? (
+              <select
+                aria-label="اختيار الطالب المكرم"
+                value={selectedStudentId}
+                onChange={(e) => handleSelectStudent(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+              >
                 {suggestedStudents.map((s) => (
-                  <option key={s.id} value={s.name} />
+                  <option key={s.id} value={s.id}>
+                    {s.name}{s.className ? ` — ${s.className}` : ''}
+                  </option>
                 ))}
-              </datalist>
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                placeholder="لا يوجد طلاب في القائمة — اكتب اسم الطالب..."
+              />
             )}
           </div>
 
@@ -251,7 +301,7 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
 
               <div className="text-center flex flex-col items-center">
                 <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-1 text-[10px] font-black text-amber-800">
-                  شهادة تقدير صفي للطباعة
+                  شهادة تقدير صفي للطباعة (غير مسجلة كشهادة رسمية برمز تحقق)
                 </div>
                 <p className="text-[9px] text-slate-400 mt-1">{dateStr}</p>
               </div>

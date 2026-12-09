@@ -14,6 +14,7 @@ import {
   lessonProgressSummaryClient,
   type LearnerAchievementsSummary,
 } from '../api/learning-client';
+import { RewardsLedgerCard } from '../../rewards/components/RewardsLedgerCard';
 
 export interface BadgeItem {
   id: string;
@@ -38,14 +39,17 @@ export const AchievementsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const userId = user?.id ?? '';
+
   useEffect(() => {
-    if (!user) {
+    setSummary(null);
+    setError('');
+    if (!userId) {
       setLoading(false);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
-    setError('');
     lessonProgressSummaryClient
       .achievements(controller.signal)
       .then((res) => {
@@ -53,6 +57,7 @@ export const AchievementsPage: React.FC = () => {
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
+          setSummary(null);
           setError(err instanceof Error ? err.message : 'تعذر تحميل الإنجازات.');
         }
       })
@@ -60,7 +65,7 @@ export const AchievementsPage: React.FC = () => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [user]);
+  }, [userId]);
 
   const studentName = user?.name || 'طالب المئة';
 
@@ -181,13 +186,13 @@ export const AchievementsPage: React.FC = () => {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-300 text-xs font-black">
                 <Sparkles size={14} />
-                <span>سجل التميز والأوسمة · المستوى {summary?.level ?? 1}</span>
+                <span>سجل الإنجاز التعليمي والأوسمة</span>
               </div>
               <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
                 أوسمة وإنجازات {studentName}
               </h1>
               <p className="text-sm font-bold text-indigo-200 max-w-xl">
-                نقاطك وإنجازاتك محسوبة مباشرة من دروسك المكتملة واختباراتك ومهاراتك المتقنة.
+                أوسمتك ونقاط الخبرة (XP) والمكافآت (AP) محسوبة مباشرة من الخادم بشكل مستقل عن الدرجات الأكاديمية.
               </p>
             </div>
 
@@ -339,6 +344,8 @@ export const AchievementsPage: React.FC = () => {
             </div>
           </section>
         )}
+
+        <RewardsLedgerCard userId={userId} />
 
         <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-4">
