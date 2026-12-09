@@ -275,12 +275,19 @@ try {
   await preview.getByText('تقرير التقييم والأداء المهني').waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText('+اختبار التقارير المهنية').waitFor({ state: 'visible', timeout: 5000 });
 
+  const pdfBuffer = await adminPage.pdf({ format: 'A4', printBackground: true });
+  if (!pdfBuffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    throw new Error('Generated PDF does not start with %PDF- signature');
+  }
+
   console.log(JSON.stringify({
     ok: true,
+    redisMode: 'loopback_mock',
     csvUtf8BomVerified: true,
     csvFormulaInjectionNeutralized: true,
     unscopedTeacherDeniedStatus: teacherCsvRes.status(),
     printPreviewVerified: true,
+    generatedPdfBytes: pdfBuffer.length,
     rtlViewportsVerified: [390, 1440],
   }, null, 2));
 } finally {
