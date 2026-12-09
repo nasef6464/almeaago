@@ -1,6 +1,7 @@
 package rewardshttp
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -8,40 +9,80 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+
+	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
 )
 
+// Rewards operation objects are JSON flow mappings embedded in the YAML spec.
+// Decode those objects structurally without adding a new YAML dependency.
 func TestOpenAPIRewardsContractParity(t *testing.T) {
-	specBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "api", "openapi", "openapi.yaml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "api", "openapi", "openapi.yaml"))
 	if err != nil {
-		t.Fatalf("read openapi.yaml: %v", err)
+		t.Fatal(err)
 	}
-	spec := string(specBytes)
-
+	documented := map[string]map[string]any{}
+	path := ""
+	lines := strings.Split(string(raw), "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "  /api/v1/") {
+			path = strings.TrimSuffix(strings.TrimSpace(line), ":")
+		}
+		if line == "components:" {
+			break
+		}
+		if !strings.HasPrefix(path, "/api/v1/rewards/") {
+			continue
+		}
+		for _, method := range []string{"get", "post", "put", "patch", "delete", "head", "options", "trace"} {
+			prefix := "    " + method + ": "
+			if !strings.HasPrefix(line, prefix) {
+				continue
+			}
+			key := strings.ToUpper(method) + " " + path
+			if _, exists := documented[key]; exists {
+				t.Fatalf("duplicate operation %s", key)
+			}
+			var operation map[string]any
+			if err := json.NewDecoder(strings.NewReader(strings.TrimPrefix(line, prefix) + "\n" + strings.Join(lines[i+1:], "\n"))).Decode(&operation); err != nil {
+				t.Fatalf("decode %s: %v", key, err)
+			}
+			documented[key] = operation
+		}
+	}
 	r, ok := New(nil, nil).(chi.Routes)
 	if !ok {
-		t.Fatalf("expected chi.Routes from rewardshttp.New")
+		t.Fatal("expected chi.Routes")
 	}
-	checked := 0
+	mounted := map[string]bool{}
 	if err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		fullPath := "  /api/v1/rewards" + route + ":"
-		idx := strings.Index(spec, fullPath)
-		if idx < 0 {
-			t.Fatalf("missing OpenAPI path %q for method %s", "/api/v1/rewards"+route, method)
+		key := method + " /api/v1/rewards" + route
+		mounted[key] = true
+		op, exists := documented[key]
+		if !exists {
+			t.Fatalf("undocumented operation %s", key)
 		}
-		block := spec[idx:]
-		if nextPath := strings.Index(block[len(fullPath):], "\n  /api/v1/"); nextPath >= 0 {
-			block = block[:len(fullPath)+nextPath]
+		if op["operationId"] == nil || op["security"] == nil || op["responses"] == nil {
+			t.Fatalf("incomplete operation %s", key)
 		}
-		methodKey := "\n    " + strings.ToLower(method) + ":"
-		if !strings.Contains(block, methodKey) {
-			t.Fatalf("missing method %s under OpenAPI path %q", method, "/api/v1/rewards"+route)
-		}
-		checked++
 		return nil
 	}); err != nil {
-		t.Fatalf("chi.Walk: %v", err)
+		t.Fatal(err)
 	}
-	if checked != 10 {
-		t.Fatalf("expected 10 mounted rewards operations in OpenAPI parity check, got %d", checked)
+	for key := range documented {
+		if !mounted[key] {
+			t.Fatalf("documented but unmounted operation %s", key)
+		}
+	}
+	if len(mounted) != 10 {
+		t.Fatalf("expected 10 mounted operations, got %d", len(mounted))
+	}
+	adjust := documented["POST /api/v1/rewards/admin/adjust"]
+	fields := adjust["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	values := fields["subjectType"].(map[string]any)["enum"].([]any)
+	if len(values) != 2 || values[0] != string(rewards.SubjectUser) || values[1] != string(rewards.SubjectSchool) {
+		t.Fatalf("subjectType contract does not match domain: %v", values)
+	}
+	if rewards.ValidSubjectType("student") {
+		t.Fatal("student must not be accepted as account subject type")
 	}
 }
