@@ -14,6 +14,7 @@ import {
   lessonProgressSummaryClient,
   type LearnerAchievementsSummary,
 } from '../api/learning-client';
+import { RewardsLedgerCard } from '../../rewards/components/RewardsLedgerCard';
 
 export interface BadgeItem {
   id: string;
@@ -339,6 +340,8 @@ export const AchievementsPage: React.FC = () => {
             </div>
           </section>
         )}
+
+        <RewardsLedgerCard enabled={Boolean(user)} />
 
         <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-4">
