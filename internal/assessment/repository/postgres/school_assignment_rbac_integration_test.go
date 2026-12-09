@@ -420,6 +420,11 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil || len(pageEndedTA.Items) != 0 {
 		t.Fatalf("expected 0 items for ended teaching assignment, got %+v err=%v", pageEndedTA.Items, err)
 	}
+	// End the original class teaching assignment too. Otherwise it remains a
+	// valid class-wide scope and invalidates the explicit-revocation fixture.
+	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'ended' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA); err != nil {
+		t.Fatal(err)
+	}
 	// Explicit assessment assignment also needs current teaching scope. An ended
 	// teaching assignment cannot be bypassed by the assessment's assigned_teacher_id.
 	if _, err := db.Exec(ctx, `UPDATE assessments SET assigned_teacher_id = $1::uuid WHERE id = $2::uuid`, teacherUser, schUnassigned.ID); err != nil {
