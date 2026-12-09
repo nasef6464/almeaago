@@ -72,6 +72,9 @@ import (
 	reportingapp "github.com/nasef6464/almeaago/internal/reporting/application"
 	reportingrepo "github.com/nasef6464/almeaago/internal/reporting/repository/postgres"
 	reportinghttp "github.com/nasef6464/almeaago/internal/reporting/transport/http"
+	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
+	rewardsrepo "github.com/nasef6464/almeaago/internal/rewards/repository/postgres"
+	rewardshttp "github.com/nasef6464/almeaago/internal/rewards/transport/http"
 	taxonomyapp "github.com/nasef6464/almeaago/internal/taxonomy/application"
 	taxonomyrepo "github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres"
 	taxonomyhttp "github.com/nasef6464/almeaago/internal/taxonomy/transport/http"
@@ -305,6 +308,9 @@ func main() {
 		[]byte(strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_SECRET"))),
 		tapSecretKey,
 	)
+	rewardsRepository := rewardsrepo.New(db, auditWriter)
+	rewardsService := rewardsapp.NewService(rewardsRepository)
+	rewardsHandler := rewardshttp.New(rewardsService, identityService)
 	taxonomyHandler := taxonomyhttp.New(taxonomyService, identityService)
 	assessmentHandler := assessmenthttp.NewWithDistribution(assessmentService, identityService, assessmentAssignmentService, assessmentPlacementService, assessmentAttemptService)
 	quizzesHandler := assessmenthttp.NewQuizzes(assessmentapp.NewCompletionService(assessmentRepository), identityService, assessmentAttemptService)
@@ -383,6 +389,7 @@ func main() {
 		Operations:               operationsHandler,
 		AI:                       aiHandler,
 		Commerce:                 commerceHandler,
+		Rewards:                  rewardsHandler,
 		LegacySchoolAccess:       legacySchoolAccessHandler,
 		Search:                   discoveryHandler,
 		PublicArticles:           publicArticlesHandler,
