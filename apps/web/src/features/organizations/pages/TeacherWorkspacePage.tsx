@@ -1639,10 +1639,15 @@ export function TeacherWorkspacePage() {
       <TeacherCertificateModal
         isOpen={showCertificateModal}
         onClose={() => setShowCertificateModal(false)}
+        scopeKey={`${user?.id || ''}:${selectedSchool?.schoolId || ''}`}
         defaultSchoolName={selectedSchool?.schoolName || ''}
         defaultTeacherName={user?.name || ''}
         defaultClassName={selectedSchool?.assignments[0]?.className || ''}
-        suggestedStudents={teacherStudents.map((s) => ({ id: s.id, name: s.name }))}
+        suggestedStudents={teacherStudents.map((s) => ({
+          id: s.id,
+          name: s.name,
+          className: s.className,
+        }))}
       />
 
       {/* 3. Create Assessment Modal */}
