@@ -4424,3 +4424,139 @@ paths:
         "409": { description: A featured entity reference is missing or invalid; entire write rolled back }
         "413": { description: JSON payload exceeds source 5MiB transport limit }
         "500": { description: Storage or audit failure; entire write rolled back }
+  /api/v1/rewards/me:
+    get:
+      summary: Get authenticated user rewards account summary, balances, and recent ledger entries
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200": { description: Authoritative server XP/AP balances and recent append-only ledger entries }
+        "401": { description: Authentication required }
+  /api/v1/rewards/achievements:
+    get:
+      summary: List server-authoritative reward achievements and unlock status for the authenticated user
+      responses:
+        "200": { description: Achievement catalog with unlock state and source event metadata }
+        "401": { description: Authentication required }
+  /api/v1/rewards/admin/campaigns:
+    get:
+      summary: List reward campaigns (admin only)
+      responses:
+        "200": { description: List of reward campaigns }
+        "401": { description: Authentication required }
+        "403": { description: Admin role required }
+    post:
+      summary: Create a reward campaign and capped AP budget (admin + CSRF required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, title, scopeType, status, fundingSource, apCap]
+              properties:
+                code: { type: string }
+                title: { type: string }
+                scopeType: { type: string }
+                schoolId: { type: string, format: uuid }
+                status: { type: string }
+                fundingSource: { type: string }
+                apCap: { type: integer, minimum: 0 }
+      responses:
+        "201": { description: Created campaign and budget }
+        "400": { description: Invalid JSON or validation error }
+        "401": { description: Authentication required }
+        "403": { description: Admin role and valid CSRF required }
+  /api/v1/rewards/admin/rules:
+    post:
+      summary: Create a versioned reward rule (admin + CSRF required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, version, eventType, xpAmount, apAmount, status]
+              properties:
+                code: { type: string }
+                version: { type: integer, minimum: 1 }
+                campaignId: { type: string, format: uuid }
+                eventType: { type: string }
+                xpAmount: { type: integer, minimum: 0 }
+                apAmount: { type: integer, minimum: 0 }
+                perUserLimit: { type: integer, nullable: true }
+                status: { type: string }
+                conditions: { type: object }
+      responses:
+        "201": { description: Created reward rule }
+        "400": { description: Invalid JSON or validation error }
+        "401": { description: Authentication required }
+        "403": { description: Admin role and valid CSRF required }
+  /api/v1/rewards/admin/adjust:
+    post:
+      summary: Record an idempotent admin ledger adjustment (admin + CSRF required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subjectType, subjectId, currency, signedDelta, fundingSource, idempotencyKey, reason]
+              properties:
+                subjectType: { type: string, enum: [student, school] }
+                subjectId: { type: string, format: uuid }
+                currency: { type: string, enum: [xp, ap] }
+                signedDelta: { type: integer }
+                fundingSource: { type: string }
+                idempotencyKey: { type: string }
+                reason: { type: string }
+      responses:
+        "201": { description: Created or deduplicated adjustment ledger entry }
+        "400": { description: Invalid JSON or validation error }
+        "401": { description: Authentication required }
+        "403": { description: Admin role and valid CSRF required }
+        "409": { description: Idempotency mismatch or insufficient balance }
+  /api/v1/rewards/admin/reconcile/{accountId}:
+    get:
+      summary: Reconcile reward account cached balances against append-only ledger and redemptions (admin only)
+      parameters:
+        - { in: path, name: accountId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Account reconciliation report }
+        "401": { description: Authentication required }
+        "403": { description: Admin role required }
+        "404": { description: Account not found }
+  /api/v1/rewards/admin/reconcile-budget/{budgetId}:
+    get:
+      summary: Reconcile reward budget cap and spent totals against granted ledger entries (admin only)
+      parameters:
+        - { in: path, name: budgetId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Budget reconciliation report }
+        "401": { description: Authentication required }
+        "403": { description: Admin role required }
+        "404": { description: Budget not found }
+  /api/v1/rewards/admin/settings/kill-switch:
+    get:
+      summary: Read persistent PostgreSQL rewards grant kill-switch state (admin only)
+      responses:
+        "200": { description: Current kill-switch state and audit metadata }
+        "401": { description: Authentication required }
+        "403": { description: Admin role required }
+    put:
+      summary: Enable or pause rewards grants persistently with mandatory reason and audit log (admin + CSRF required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, reason]
+              properties:
+                enabled: { type: boolean }
+                reason: { type: string }
+      responses:
+        "200": { description: Updated kill-switch state }
+        "400": { description: Missing reason or invalid JSON }
+        "401": { description: Authentication required }
+        "403": { description: Admin role and valid CSRF required }
