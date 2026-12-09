@@ -12,11 +12,20 @@ type peerKey struct{}
 // PreservePeer runs before middleware that rewrites RemoteAddr using client headers.
 func PreservePeer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/ai/chat" {
+		if r.Method == http.MethodPost && guardedPeerRoute(r.URL.Path) {
 			r = r.WithContext(context.WithValue(r.Context(), peerKey{}, r.RemoteAddr))
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func guardedPeerRoute(path string) bool {
+	switch path {
+	case "/api/v1/ai/chat", "/api/v1/auth/login", "/api/v1/auth/login/national-id", "/api/v1/auth/login/phone-password":
+		return true
+	default:
+		return false
+	}
 }
 
 // PeerIP intentionally never trusts forwarding headers. Behind a proxy without a

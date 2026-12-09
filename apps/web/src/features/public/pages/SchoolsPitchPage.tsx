@@ -45,6 +45,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { usePublicWhatsAppNumber } from '../../support/usePublicWhatsAppNumber';
 import { organizationsClient, SchoolInquiryPayload } from '../../organizations/api/organizations-client';
 
 // Pricing baseline constants aligned with backend and administration tiers
@@ -120,6 +121,7 @@ export const SCHOOL_PRICING_TIERS = [
 ];
 
 export function SchoolsPitchPage() {
+  const whatsappNumber = usePublicWhatsAppNumber();
   // Calculator state
   const [studentCount, setStudentCount] = useState<number>(250);
   const [selectedTierId, setSelectedTierId] = useState<string>('tier_excellence');
@@ -1269,8 +1271,9 @@ export function SchoolsPitchPage() {
             </div>
 
             <div className="pt-2 flex flex-col sm:flex-row gap-3">
+              {whatsappNumber && (
               <a
-                href={`https://wa.me/966500000000?text=${encodeURIComponent(
+                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
                   `السلام عليكم ورحمة الله،\nتم تقديم طلب شراكة مدرسية عبر منصة المئة:\n- الرقم المرجعي: ${submissionSuccess.refNumber}\n- المدرسة: ${submissionSuccess.schoolName}\n- الباقة: ${submissionSuccess.tierName}\n- عدد الطلاب: ${submissionSuccess.studentCount} طالب\n- التقدير السنوي: ${formatMoney(submissionSuccess.totalAnnualEstimate)}\nنرجو تزويدنا بالعرض المالي المعتمد وتفعيل النسخة التجريبية.`
                 )}`}
                 target="_blank"
@@ -1280,6 +1283,7 @@ export function SchoolsPitchPage() {
                 <Phone size={14} />
                 <span>متابعة فورية عبر الواتساب 💬</span>
               </a>
+              )}
               <button
                 type="button"
                 onClick={() => setSubmissionSuccess(null)}

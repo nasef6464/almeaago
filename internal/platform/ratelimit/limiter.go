@@ -36,6 +36,35 @@ func New(limit int, per time.Duration) *Limiter {
 func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	w, wait := l.takeLocked(key)
+	return w != nil, wait
+}
+
+// Reserve counts an in-flight event atomically and returns a one-use refund.
+// Refunds from an expired window cannot change the current window.
+func (l *Limiter) Reserve(key string) (refund func(), wait time.Duration) {
+	l.mu.Lock()
+	w, wait := l.takeLocked(key)
+	l.mu.Unlock()
+	if w == nil {
+		return nil, wait
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.entries[key] == w {
+				w.count--
+				if w.count == 0 {
+					delete(l.entries, key)
+				}
+			}
+		})
+	}, 0
+}
+
+func (l *Limiter) takeLocked(key string) (*window, time.Duration) {
 	now := l.now()
 	if now.Sub(l.lastGC) > l.Window {
 		for k, w := range l.entries {
@@ -47,15 +76,16 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 	}
 	w, ok := l.entries[key]
 	if !ok && len(l.entries) >= maxKeys {
-		return false, l.Window - now.Sub(l.lastGC)
+		return nil, l.Window - now.Sub(l.lastGC)
 	}
 	if !ok || now.Sub(w.start) >= l.Window {
-		l.entries[key] = &window{start: now, count: 1}
-		return true, 0
+		w = &window{start: now, count: 1}
+		l.entries[key] = w
+		return w, 0
 	}
 	if w.count >= l.Limit {
-		return false, l.Window - now.Sub(w.start)
+		return nil, l.Window - now.Sub(w.start)
 	}
 	w.count++
-	return true, 0
+	return w, 0
 }
