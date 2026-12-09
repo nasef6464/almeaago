@@ -101,11 +101,16 @@ type Repository interface {
 }
 
 type Service struct {
-	repo Repository
+	repo                 Repository
+	beforeOutboxDispatch func(context.Context, rewards.EducationalEventInput) error
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) SetBeforeOutboxDispatchHook(fn func(context.Context, rewards.EducationalEventInput) error) {
+	s.beforeOutboxDispatch = fn
 }
 
 func (s *Service) GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error) {

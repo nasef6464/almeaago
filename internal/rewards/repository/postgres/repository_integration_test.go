@@ -47,6 +47,9 @@ func TestRewardsLedgerIdempotencyConcurrencyBudgetAndReversal(t *testing.T) {
 	ctx := context.Background()
 	repo := New(db, auditStub{})
 	svc := rewardsapp.NewService(repo)
+	if _, err := svc.SetNewGrantsEnabled(ctx, true, "", "integration test setup"); err != nil {
+		t.Fatalf("enable grants for test: %v", err)
+	}
 
 	suffix := fmt.Sprint(time.Now().UnixNano())
 	var adminID, studentID, otherStudentID string
@@ -230,6 +233,9 @@ func TestEducationalEventsAndAchievementsUnlock(t *testing.T) {
 	ctx := context.Background()
 	repo := New(db, auditStub{})
 	svc := rewardsapp.NewService(repo)
+	if _, err := svc.SetNewGrantsEnabled(ctx, true, "", "rw2 integration test setup"); err != nil {
+		t.Fatalf("enable grants for test: %v", err)
+	}
 
 	suffix := fmt.Sprint(time.Now().UnixNano())
 	var studentID string
@@ -355,6 +361,9 @@ func TestRewardsKillSwitchRestartIdempotencyBindingSchoolIsolation(t *testing.T)
 	ctx := context.Background()
 	svcInstanceA := rewardsapp.NewService(New(db, auditStub{}))
 	svcInstanceB := rewardsapp.NewService(New(db, auditStub{}))
+	if _, err := svcInstanceA.SetNewGrantsEnabled(ctx, true, "", "rw1 hardening test setup"); err != nil {
+		t.Fatalf("enable grants for test: %v", err)
+	}
 
 	suffix := fmt.Sprint(time.Now().UnixNano())
 	var adminID, studentA, studentB, schoolA, schoolB string

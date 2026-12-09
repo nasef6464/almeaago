@@ -12,6 +12,7 @@ import (
 
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	rewardsoutbox "github.com/nasef6464/almeaago/internal/rewards/outbox"
 )
 
 type AuditWriter interface {
@@ -239,6 +240,25 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 				return learning.ApplyResult{}, err
 			}
 			if prevStatus != "mastered" && newStatus == "mastered" {
+				if err = rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
+					EventID:     "skill:" + event.StudentID + ":" + item.skillID,
+					EventType:   "SkillMasteryChanged",
+					SubjectType: "student",
+					SubjectID:   event.StudentID,
+					Payload: map[string]any{
+						"userId":         event.StudentID,
+						"eventType":      "SkillMasteryChanged",
+						"eventId":        "skill:" + event.StudentID + ":" + item.skillID,
+						"previousStatus": prevStatus,
+						"newStatus":      newStatus,
+						"metadata": map[string]any{
+							"skillId":   item.skillID,
+							"attemptId": event.AttemptID,
+						},
+					},
+				}); err != nil {
+					return learning.ApplyResult{}, err
+				}
 				transitions = append(transitions, learning.SkillTransition{
 					PathID:         item.pathID,
 					SubjectID:      item.subjectID,
