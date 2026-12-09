@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
+	assessmentpg "github.com/nasef6464/almeaago/internal/assessment/repository/postgres"
+	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
 	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
 	commercehttp "github.com/nasef6464/almeaago/internal/commerce/transport/http"
@@ -265,6 +268,9 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	commService := communicationapp.NewService(commRepo, identityRepo)
 	orgService := orgapp.NewService(orgRepo)
 
+	assessmentRepo := assessmentpg.New(db, audit)
+	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService)
+
 	router := httpserver.New("", httpserver.Dependencies{
 		Logger:                slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:                    db,
@@ -277,6 +283,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		Library:               contenthttp.NewLibrary(contentService, auth),
 		LearningSpaces:        contenthttp.NewLearningSpaces(contentService, auth),
 		LearningProgress:      learninghttp.NewLessonProgress(lessonProgressService, auth),
+		AssessmentPlacements:  assessmenthttp.NewPlacements(placements, auth),
 		NavigationPreferences: navigation.NewHandler(navigation.NewService(navigation.NewPostgres(db)), auth),
 		ContentManagement:     contenthttp.NewManagementWithPresentation(contentService, auth, contentapp.NewFontService(contentRepo), contentapp.NewHomepageService(contentRepo), contentapp.NewContactWidgetService(contentRepo)),
 		Notifications:         communicationhttp.New(commService, auth),

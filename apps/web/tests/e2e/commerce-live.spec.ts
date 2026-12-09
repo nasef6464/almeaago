@@ -239,6 +239,13 @@ test.describe('public course access (real stack)', () => {
     expect(guestFree.status()).toBe(200);
     expect(await guestFree.text()).toContain('محتوى الدرس المجاني الكامل');
     expect((await page.request.get(lessonURL(freeCourse, paidLesson))).status()).toBe(404);
+    const freeCourseResponse = await page.request.get('/api/v1/learning-spaces/courses/' + freeCourse);
+    expect(freeCourseResponse.status()).toBe(200);
+    const { course: freeProjection } = await freeCourseResponse.json();
+    const placementsQuery = new URLSearchParams({ slot: 'course', pathId: freeProjection.pathId, subjectId: freeProjection.subjectId, courseId: freeCourse, lessonId: freeLesson, page: '1', limit: '30' });
+    const placementsResponse = await page.request.get('/api/v1/assessment-placements/available?' + placementsQuery.toString());
+    expect(placementsResponse.status()).toBe(200);
+    expect((await placementsResponse.json()).items).toEqual([]);
     const guestWrite = await page.request.post('/api/v1/learning-progress/lessons/' + freeLesson + '/complete', { data: { contextType: 'course', courseId: freeCourse } });
     expect([401, 403]).toContain(guestWrite.status());
 
@@ -250,6 +257,7 @@ test.describe('public course access (real stack)', () => {
     await expect(page.getByTestId('legacy-course-player')).toBeVisible();
     await expect(page.getByText('محتوى المعاينة المجانية الحي', { exact: true })).toBeVisible();
     await expect(page.getByTestId('course-commerce-lock')).toContainText('هذه الدورة مدفوعة');
+    await expect(page.getByText('تعذر تنفيذ الطلب', { exact: false })).toHaveCount(0);
     await page.getByRole('button', { name: 'فتح قائمة الدروس' }).click();
     await expect(page.getByRole('button', { name: /الدرس المدفوع الحي/ })).toBeDisabled();
     await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
@@ -268,6 +276,7 @@ test.describe('public course access (real stack)', () => {
       await page.reload();
       await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
       await expect.poll(overflow).toBe(true);
+      await expect(page.getByText('تعذر تنفيذ الطلب', { exact: false })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath('guest-free-' + width + '.png'), fullPage: true });
     }
 
