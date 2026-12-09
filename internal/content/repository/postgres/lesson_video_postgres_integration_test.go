@@ -82,8 +82,8 @@ func TestDoc25LessonVideoAuthorityPostgres(t *testing.T) {
 	wrongPrefix := newAsset("questions/v2/wrong", "video/mp4", "active", "")
 	for _, tc := range []struct {
 		name, actor string
-		assets []string
-		want bool
+		assets      []string
+		want        bool
 	}{
 		{"owner", owner, []string{video}, true},
 		{"webm", owner, []string{webm}, true},
@@ -93,7 +93,7 @@ func TestDoc25LessonVideoAuthorityPostgres(t *testing.T) {
 		{"public", admin, []string{publicVideo}, false},
 		{"archived", admin, []string{archived}, false},
 		{"wrong prefix", admin, []string{wrongPrefix}, false},
-		{"multiple", owner, []string{video,webm}, false},
+		{"multiple", owner, []string{video, webm}, false},
 		{"empty draft", owner, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,10 +106,10 @@ func TestDoc25LessonVideoAuthorityPostgres(t *testing.T) {
 	// Test the actual link writer and the actual read predicate, not a stub.
 	// Invalid historical links and mixed-purpose rows must not reach the signer.
 	for _, tc := range []struct {
-		name string
-		assets []string
+		name    string
+		assets  []string
 		purpose string
-		want bool
+		want    bool
 	}{
 		{"one private video", []string{video}, "video", true},
 		{"one private webm", []string{webm}, "video", true},
@@ -118,7 +118,7 @@ func TestDoc25LessonVideoAuthorityPostgres(t *testing.T) {
 		{"archived", []string{archived}, "video", false},
 		{"wrong prefix", []string{wrongPrefix}, "video", false},
 		{"wrong purpose", []string{video}, "attachment", false},
-		{"ambiguous links", []string{video,webm}, "video", false},
+		{"ambiguous links", []string{video, webm}, "video", false},
 		{"unlinked draft", nil, "video", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

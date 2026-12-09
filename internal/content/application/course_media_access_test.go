@@ -92,7 +92,6 @@ func TestCourseUploadedVideoAndPrivateFilesRespectAuthorization(t *testing.T) {
 	}
 }
 
-
 // A malformed upload association must never reach the generic signer.
 func TestMalformedUploadedLessonDoesNotPresign(t *testing.T) {
 	presigner := &mediaPresignerStub{}
@@ -131,7 +130,7 @@ func TestLockedFoundationUploadRequiresScopedTeacher(t *testing.T) {
 			TopicID: "topic-a", PathID: "path-a", SubjectID: "subject-a", TopicLocked: true,
 			Lesson: content.LearnerLessonDetail{
 				LearnerLessonSummary: content.LearnerLessonSummary{ID: "lesson-a", LessonType: content.LessonVideo},
-				VideoSource: "upload", AssetIDs: []string{"asset-a"},
+				VideoSource:          "upload", AssetIDs: []string{"asset-a"},
 			},
 		},
 	}
