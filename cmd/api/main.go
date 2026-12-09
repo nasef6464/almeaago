@@ -317,7 +317,14 @@ func main() {
 	lessonProgressService.WithRewards(rewardsSink)
 	assessmentAttemptService.WithRewards(rewardsSink)
 	go func() {
-		_, _ = rewardsService.ProcessPendingOutbox(ctx, 50)
+		processRewardsOutbox := func() {
+			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
+			if err != nil || stats.DeadLettered > 0 {
+				// Record sanitized operational counts rather than raw payloads or SQL errors.
+				logger.Warn("rewards_outbox_incomplete", "failed", err != nil, "picked", stats.Picked, "processed", stats.Processed, "retry", stats.PendingRetry, "dead_letter", stats.DeadLettered)
+			}
+		}
+		processRewardsOutbox()
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -325,7 +332,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				_, _ = rewardsService.ProcessPendingOutbox(ctx, 50)
+				processRewardsOutbox()
 			}
 		}
 	}()

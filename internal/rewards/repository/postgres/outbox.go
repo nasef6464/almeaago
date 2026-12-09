@@ -36,11 +36,10 @@ ON CONFLICT (event_id) DO NOTHING
 
 func (r *Repository) ClaimOutboxEventByEventID(ctx context.Context, eventID, leaseToken string, leaseTTL time.Duration) (rewardsapp.OutboxEventRecord, bool, error) {
 	var rec rewardsapp.OutboxEventRecord
-	lockedUntil := time.Now().UTC().Add(leaseTTL)
 	err := r.db.QueryRow(ctx, `
 UPDATE reward_event_outbox
 SET status = 'processing',
-    locked_until = $3,
+    locked_until = now() + ($3::bigint * interval '1 millisecond'),
     lease_token = $2,
     updated_at = now()
 WHERE event_id = $1
@@ -50,7 +49,7 @@ WHERE event_id = $1
   )
   AND next_attempt_at <= now()
 RETURNING id::text, event_id, event_type, subject_type, subject_id::text, rule_code, payload, status, attempts, lease_token
-`, eventID, leaseToken, lockedUntil).Scan(
+`, eventID, leaseToken, leaseTTL.Milliseconds()).Scan(
 		&rec.ID, &rec.EventID, &rec.EventType, &rec.SubjectType, &rec.SubjectID,
 		&rec.RuleCode, &rec.Payload, &rec.Status, &rec.Attempts, &rec.LeaseToken,
 	)
@@ -71,7 +70,6 @@ func (r *Repository) ClaimDueOutboxEvents(ctx context.Context, limit int, leaseT
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	lockedUntil := time.Now().UTC().Add(leaseTTL)
 	rows, err := r.db.Query(ctx, `
 WITH due AS (
   SELECT id
@@ -87,13 +85,13 @@ WITH due AS (
 )
 UPDATE reward_event_outbox o
 SET status = 'processing',
-    locked_until = $3,
+    locked_until = now() + ($3::bigint * interval '1 millisecond'),
     lease_token = $2,
     updated_at = now()
 FROM due
 WHERE o.id = due.id
 RETURNING o.id::text, o.event_id, o.event_type, o.subject_type, o.subject_id::text, o.rule_code, o.payload, o.status, o.attempts, o.lease_token
-`, limit, leaseToken, lockedUntil)
+`, limit, leaseToken, leaseTTL.Milliseconds())
 	if err != nil {
 		return nil, mapError(err)
 	}

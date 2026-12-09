@@ -438,6 +438,25 @@ RETURNING id::text
 		t.Fatalf("expected ErrIdempotencyMismatch on cross-op reserve using adjustment key, got %v", err)
 	}
 
+	// Legacy adjustment identity includes actor and funding even without the original hash.
+	if _, err := db.Exec(ctx, `UPDATE reward_idempotency_keys SET request_hash='legacy:adjustment:' || resource_id WHERE idempotency_key=$1`, adjKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RecordAdjustment(ctx, rewardsapp.AdjustmentInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID,
+		Currency: rewards.CurrencyAP, SignedDelta: 60, FundingSource: rewards.FundingEducation,
+		IdempotencyKey: adjKey, Reason: "manual credit", ActorUserID: adminID,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected legacy funding mismatch, got %v", err)
+	}
+	if _, err := svc.RecordAdjustment(ctx, rewardsapp.AdjustmentInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID,
+		Currency: rewards.CurrencyAP, SignedDelta: 60, FundingSource: rewards.FundingPlatform,
+		IdempotencyKey: adjKey, Reason: "manual credit", ActorUserID: studentID,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected legacy actor mismatch, got %v", err)
+	}
+
 	// Simulate pre-000086 legacy reversal entry (legacy: prefix in registry)
 	revKey := "leg-rev-" + suffix
 	if _, err := svc.ReverseEntry(ctx, adj1.ID, revKey, "legacy reason", adminID); err != nil {

@@ -79,37 +79,46 @@ func (s *Service) ProcessPendingOutbox(ctx context.Context, limit int) (OutboxPr
 	if !ok {
 		return OutboxProcessStats{}, nil
 	}
-	lease := newLeaseToken()
-	due, err := outboxRepo.ClaimDueOutboxEvents(ctx, limit, lease, defaultOutboxLeaseTTL)
-	if err != nil {
-		return OutboxProcessStats{}, err
+	if limit <= 0 || limit > 200 {
+		limit = 50
 	}
-	stats := OutboxProcessStats{Picked: len(due)}
-	for _, rec := range due {
-		err := s.dispatchClaimedOutboxRecord(ctx, outboxRepo, rec)
-		if err == nil {
-			updated, getErr := outboxRepo.GetOutboxEventByEventID(ctx, rec.EventID)
-			if getErr == nil {
-				switch updated.Status {
-				case "processed":
-					stats.Processed++
-				case "skipped_disabled":
-					stats.SkippedDisabled++
-				case "skipped_ineligible":
-					stats.SkippedIneligible++
-				}
-			} else {
-				stats.Processed++
-			}
+	var stats OutboxProcessStats
+	var failures error
+	// Claim one record just before dispatch; later items cannot expire in a
+	// sequential worker's preclaimed batch.
+	for stats.Picked < limit {
+		due, err := outboxRepo.ClaimDueOutboxEvents(ctx, 1, newLeaseToken(), defaultOutboxLeaseTTL)
+		if err != nil {
+			return stats, errors.Join(failures, err)
+		}
+		if len(due) == 0 {
+			break
+		}
+		rec := due[0]
+		stats.Picked++
+		dispatchErr := s.dispatchClaimedOutboxRecord(ctx, outboxRepo, rec)
+		failures = errors.Join(failures, dispatchErr)
+		updated, getErr := outboxRepo.GetOutboxEventByEventID(ctx, rec.EventID)
+		if getErr != nil {
+			failures = errors.Join(failures, getErr)
 			continue
 		}
-		if rec.Attempts+1 >= 10 {
-			stats.DeadLettered++
-		} else {
+		switch updated.Status {
+		case "processed":
+			stats.Processed++
+		case "skipped_disabled":
+			stats.SkippedDisabled++
+		case "skipped_ineligible":
+			stats.SkippedIneligible++
+		case "pending":
 			stats.PendingRetry++
+		case "dead_letter":
+			stats.DeadLettered++
+		case "processing":
+			failures = errors.Join(failures, rewards.ErrConflict)
 		}
 	}
-	return stats, nil
+	return stats, failures
 }
 
 func (s *Service) dispatchClaimedOutboxRecord(ctx context.Context, outboxRepo OutboxRepository, rec OutboxEventRecord) error {

@@ -19,52 +19,78 @@ CREATE TABLE reward_idempotency_keys (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Stage historical bindings, then insert distinct tuples. Conflicting tuples
+-- for the same key deliberately fail the primary-key constraint and roll back
+-- the migration instead of silently choosing a winner. Old confirm requests did
+-- not persist their key; their unknown historical binding cannot be invented.
+CREATE TEMP TABLE reward_idempotency_backfill (
+  idempotency_key text NOT NULL,
+  operation text NOT NULL,
+  request_hash text NOT NULL,
+  resource_id text NOT NULL
+) ON COMMIT DROP;
+
 -- Backfill pre-000086 ledger and redemption idempotency keys so legacy keys
 -- cannot be replayed across operations or with mismatched payloads.
-INSERT INTO reward_idempotency_keys (idempotency_key, operation, request_hash, resource_id)
+INSERT INTO reward_idempotency_backfill (idempotency_key, operation, request_hash, resource_id)
 SELECT idempotency_key,
        'reserve',
        COALESCE(NULLIF(request_hash, ''), 'legacy:reserve:' || account_id::text || ':' || target_kind || ':' || target_id),
        account_id::text
 FROM reward_redemptions
-WHERE btrim(idempotency_key) <> ''
-ON CONFLICT (idempotency_key) DO NOTHING;
+WHERE btrim(idempotency_key) <> '';
 
-INSERT INTO reward_idempotency_keys (idempotency_key, operation, request_hash, resource_id)
+INSERT INTO reward_idempotency_backfill (idempotency_key, operation, request_hash, resource_id)
 SELECT regexp_replace(idempotency_key, ':(xp|ap)$', ''),
        'grant',
        COALESCE(NULLIF(request_hash, ''), 'legacy:grant:' || account_id::text || ':' || source_event_type || ':' || source_event_id),
        account_id::text
 FROM reward_ledger_entries
-WHERE entry_type = 'grant' AND btrim(idempotency_key) <> ''
-ON CONFLICT (idempotency_key) DO NOTHING;
+WHERE entry_type = 'grant' AND btrim(idempotency_key) <> '';
 
-INSERT INTO reward_idempotency_keys (idempotency_key, operation, request_hash, resource_id)
+INSERT INTO reward_idempotency_backfill (idempotency_key, operation, request_hash, resource_id)
 SELECT regexp_replace(idempotency_key, ':release$', ''),
        'release',
        COALESCE(NULLIF(request_hash, ''), 'legacy:release:' || source_event_id || ':' || reason || ':' || COALESCE(created_by::text, '')),
        source_event_id
 FROM reward_ledger_entries
-WHERE entry_type = 'release' AND btrim(idempotency_key) <> ''
-ON CONFLICT (idempotency_key) DO NOTHING;
+WHERE entry_type = 'release' AND btrim(idempotency_key) <> '';
 
-INSERT INTO reward_idempotency_keys (idempotency_key, operation, request_hash, resource_id)
+INSERT INTO reward_idempotency_backfill (idempotency_key, operation, request_hash, resource_id)
 SELECT idempotency_key,
        'reversal',
        COALESCE(NULLIF(request_hash, ''), 'legacy:reversal:' || COALESCE(reference_entry_id::text, '') || ':' || reason || ':' || COALESCE(created_by::text, '')),
        COALESCE(reference_entry_id::text, '')
 FROM reward_ledger_entries
-WHERE entry_type = 'reversal' AND btrim(idempotency_key) <> ''
-ON CONFLICT (idempotency_key) DO NOTHING;
+WHERE entry_type = 'reversal' AND btrim(idempotency_key) <> '';
 
-INSERT INTO reward_idempotency_keys (idempotency_key, operation, request_hash, resource_id)
+INSERT INTO reward_idempotency_backfill (idempotency_key, operation, request_hash, resource_id)
 SELECT idempotency_key,
        'adjustment',
        COALESCE(NULLIF(request_hash, ''), 'legacy:adjustment:' || account_id::text || ':' || currency || ':' || signed_delta::text || ':' || reason),
        account_id::text
 FROM reward_ledger_entries
-WHERE entry_type = 'adjustment' AND btrim(idempotency_key) <> ''
-ON CONFLICT (idempotency_key) DO NOTHING;
+WHERE entry_type = 'adjustment' AND btrim(idempotency_key) <> '';
+
+-- Reserve derived ledger aliases for the corresponding logical operations.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM reward_idempotency_backfill a
+    JOIN reward_idempotency_backfill b ON (
+      (a.operation='grant' AND b.idempotency_key IN (a.idempotency_key||':xp', a.idempotency_key||':ap'))
+      OR (a.operation='reserve' AND b.idempotency_key=a.idempotency_key||':reserve')
+      OR (a.operation='release' AND b.idempotency_key=a.idempotency_key||':release')
+    )
+  ) THEN
+    RAISE EXCEPTION 'incompatible historical reward idempotency alias; reconcile before migration';
+  END IF;
+END $$;
+
+INSERT INTO reward_idempotency_keys(idempotency_key, operation, request_hash, resource_id)
+SELECT DISTINCT idempotency_key, operation, request_hash, resource_id
+FROM reward_idempotency_backfill;
 
 -- Durable transactional outbox for verified educational events (RW2 reliability).
 CREATE TABLE reward_event_outbox (

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -67,24 +68,66 @@ func acquireIdempotencyLockTx(ctx context.Context, tx pgx.Tx, key string) error 
 	return err
 }
 
+// ensureIdempotencyKeyTx reserves the logical key and its derived ledger aliases.
+// The returned bool means the persisted legacy hash still needs verification against
+// the original resource. Never accept an unverified legacy replay as a new mutation.
 func ensureIdempotencyKeyTx(ctx context.Context, tx pgx.Tx, key, operation, reqHash, resourceID string) (bool, error) {
-	if err := acquireIdempotencyLockTx(ctx, tx, "idem:"+key); err != nil {
-		return false, err
+	aliases := []string{}
+	switch operation {
+	case "grant":
+		aliases = append(aliases, key+":xp", key+":ap")
+	case "reserve":
+		aliases = append(aliases, key+":reserve")
+	case "release":
+		aliases = append(aliases, key+":release")
 	}
-	var existingOp, existingHash string
+	locks := append([]string{key}, aliases...)
+	sort.Strings(locks)
+	for _, lock := range locks {
+		if err := acquireIdempotencyLockTx(ctx, tx, "idem:"+lock); err != nil {
+			return false, err
+		}
+	}
+	// A derived key must never be used as another operation's logical key,
+	// including terminal confirmations that do not write a ledger row.
+	for _, suffix := range []struct{ value, owner string }{
+		{":xp", "grant"}, {":ap", "grant"}, {":reserve", "reserve"}, {":release", "release"},
+	} {
+		if !strings.HasSuffix(key, suffix.value) {
+			continue
+		}
+		var occupied bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM reward_idempotency_keys WHERE idempotency_key=$1 AND operation=$2)`, strings.TrimSuffix(key, suffix.value), suffix.owner).Scan(&occupied); err != nil {
+			return false, mapError(err)
+		}
+		if occupied {
+			return false, rewards.ErrIdempotencyMismatch
+		}
+	}
+	for _, alias := range aliases {
+		var occupied bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM reward_idempotency_keys WHERE idempotency_key=$1)`, alias).Scan(&occupied); err != nil {
+			return false, mapError(err)
+		}
+		if occupied {
+			return false, rewards.ErrIdempotencyMismatch
+		}
+	}
+	var existingOp, existingHash, existingResource string
 	err := tx.QueryRow(ctx, `
-SELECT operation, request_hash
+SELECT operation, request_hash, resource_id
 FROM reward_idempotency_keys
 WHERE idempotency_key = $1
-`, key).Scan(&existingOp, &existingHash)
+`, key).Scan(&existingOp, &existingHash, &existingResource)
 	if err == nil {
-		if existingOp != operation {
-			return true, rewards.ErrIdempotencyMismatch
+		if existingOp != operation || existingResource != resourceID {
+			return false, rewards.ErrIdempotencyMismatch
 		}
-		if !strings.HasPrefix(existingHash, "legacy:") && existingHash != reqHash {
-			return true, rewards.ErrIdempotencyMismatch
+		legacy := strings.HasPrefix(existingHash, "legacy:")
+		if !legacy && existingHash != reqHash {
+			return false, rewards.ErrIdempotencyMismatch
 		}
-		return true, nil
+		return legacy, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return false, mapError(err)
@@ -96,6 +139,17 @@ VALUES($1, $2, $3, $4)
 		return false, mapError(err)
 	}
 	return false, nil
+}
+
+func bindVerifiedLegacyKeyTx(ctx context.Context, tx pgx.Tx, key, reqHash string) error {
+	tag, err := tx.Exec(ctx, `UPDATE reward_idempotency_keys SET request_hash=$2 WHERE idempotency_key=$1 AND request_hash LIKE 'legacy:%'`, key, reqHash)
+	if err != nil {
+		return mapError(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return rewards.ErrIdempotencyMismatch
+	}
+	return nil
 }
 
 func verifySchoolScopeTx(ctx context.Context, tx pgx.Tx, schoolID string, subjectType rewards.SubjectType, subjectID string) error {
@@ -434,7 +488,8 @@ func (r *Repository) RecordEventGrant(ctx context.Context, in rewardsapp.GrantEv
 		strings.TrimSpace(in.BudgetID), in.SourceEvent, in.SourceEventID,
 	)
 
-	if _, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "grant", reqHash, acct.ID); err != nil {
+	legacyKey, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "grant", reqHash, acct.ID)
+	if err != nil {
 		return rewardsapp.GrantEventResult{}, err
 	}
 
@@ -469,6 +524,12 @@ ORDER BY created_at ASC, id ASC
 		if len(metaRaw) > 0 {
 			_ = json.Unmarshal(metaRaw, &e.Metadata)
 		}
+		// A legacy grant without its original request hash cannot safely prove
+		// whether version/budget were explicitly requested. Fail closed.
+		if e.EntryType != rewards.EntryGrant || e.AccountID != acct.ID || existingHash != reqHash {
+			rows.Close()
+			return rewardsapp.GrantEventResult{}, rewards.ErrIdempotencyMismatch
+		}
 		existing = append(existing, e)
 	}
 	rows.Close()
@@ -476,10 +537,18 @@ ORDER BY created_at ASC, id ASC
 		return rewardsapp.GrantEventResult{}, err
 	}
 	if len(existing) > 0 {
-		if existing[0].AccountID != acct.ID || (existingHash != "" && existingHash != reqHash) {
-			return rewardsapp.GrantEventResult{}, rewards.ErrIdempotencyMismatch
+		if legacyKey {
+			if err := bindVerifiedLegacyKeyTx(ctx, tx, in.IdempotencyKey, reqHash); err != nil {
+				return rewardsapp.GrantEventResult{}, err
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return rewardsapp.GrantEventResult{}, err
 		}
 		return rewardsapp.GrantEventResult{Account: acct, Entries: existing, Deduplicated: true}, nil
+	}
+	if legacyKey {
+		return rewardsapp.GrantEventResult{}, rewards.ErrIdempotencyMismatch
 	}
 
 	// 2. Enforce authoritative PostgreSQL kill switch at the transactional grant boundary
@@ -709,7 +778,8 @@ func (r *Repository) ReserveSpend(ctx context.Context, in rewardsapp.ReserveSpen
 	}
 	reqHash := computeRequestHash("reserve", in.SubjectType, in.SubjectID, in.APAmount, in.TargetKind, in.TargetID)
 
-	if _, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "reserve", reqHash, acct.ID); err != nil {
+	legacyKey, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "reserve", reqHash, acct.ID)
+	if err != nil {
 		return rewardsapp.ReserveSpendResult{}, err
 	}
 
@@ -728,13 +798,24 @@ FOR UPDATE
 		&existing.CreatedAt, &existing.UpdatedAt, &existingHash,
 	)
 	if err == nil {
-		if existing.AccountID != acct.ID || (existingHash != "" && existingHash != reqHash) {
+		if existing.AccountID != acct.ID || existing.APAmount != in.APAmount || existing.TargetKind != in.TargetKind || existing.TargetID != in.TargetID || (existingHash != "" && existingHash != reqHash) {
 			return rewardsapp.ReserveSpendResult{}, rewards.ErrIdempotencyMismatch
+		}
+		if legacyKey {
+			if err := bindVerifiedLegacyKeyTx(ctx, tx, in.IdempotencyKey, reqHash); err != nil {
+				return rewardsapp.ReserveSpendResult{}, err
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return rewardsapp.ReserveSpendResult{}, err
 		}
 		return rewardsapp.ReserveSpendResult{Account: acct, Redemption: existing, Deduplicated: true}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return rewardsapp.ReserveSpendResult{}, err
+	}
+	if legacyKey {
+		return rewardsapp.ReserveSpendResult{}, rewards.ErrIdempotencyMismatch
 	}
 
 	if acct.APAvailable < in.APAmount {
@@ -915,7 +996,8 @@ func (r *Repository) ReleaseRedemption(ctx context.Context, redemptionID, idempo
 	defer tx.Rollback(ctx)
 
 	reqHash := computeRequestHash("release", redemptionID, reason, actorUserID)
-	if _, err := ensureIdempotencyKeyTx(ctx, tx, idempotencyKey, "release", reqHash, redemptionID); err != nil {
+	legacyKey, err := ensureIdempotencyKeyTx(ctx, tx, idempotencyKey, "release", reqHash, redemptionID)
+	if err != nil {
 		return rewards.Redemption{}, err
 	}
 
@@ -936,10 +1018,30 @@ FOR UPDATE
 		return rewards.Redemption{}, mapError(err)
 	}
 	if red.Status == rewards.RedemptionReleased {
+		if legacyKey {
+			entry, err := scanLedgerEntry(tx.QueryRow(ctx, ledgerEntrySelect+` WHERE idempotency_key=$1`, idempotencyKey+":release"))
+			if err != nil {
+				if errors.Is(err, rewards.ErrNotFound) {
+					return rewards.Redemption{}, rewards.ErrIdempotencyMismatch
+				}
+				return rewards.Redemption{}, err
+			}
+			if entry.EntryType != rewards.EntryRelease || entry.AccountID != red.AccountID ||
+				entry.SourceEventID != red.ID || entry.ReferenceEntryID != red.ReserveEntryID ||
+				entry.Reason != reason || entry.CreatedBy != actorUserID || entry.Amount != red.APAmount {
+				return rewards.Redemption{}, rewards.ErrIdempotencyMismatch
+			}
+			if err := bindVerifiedLegacyKeyTx(ctx, tx, idempotencyKey, reqHash); err != nil {
+				return rewards.Redemption{}, err
+			}
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return rewards.Redemption{}, err
 		}
 		return red, nil
+	}
+	if legacyKey {
+		return rewards.Redemption{}, rewards.ErrIdempotencyMismatch
 	}
 	if red.Status != rewards.RedemptionReserved {
 		return rewards.Redemption{}, rewards.ErrConflict
@@ -1005,7 +1107,8 @@ func (r *Repository) ReverseEntry(ctx context.Context, entryID, idempotencyKey, 
 	defer tx.Rollback(ctx)
 
 	reqHash := computeRequestHash("reversal", entryID, reason, actorUserID)
-	if _, err := ensureIdempotencyKeyTx(ctx, tx, idempotencyKey, "reversal", reqHash, entryID); err != nil {
+	legacyKey, err := ensureIdempotencyKeyTx(ctx, tx, idempotencyKey, "reversal", reqHash, entryID)
+	if err != nil {
 		return rewards.LedgerEntry{}, err
 	}
 
@@ -1019,6 +1122,11 @@ WHERE idempotency_key = $1
 			existing.CreatedBy != actorUserID {
 			return rewards.LedgerEntry{}, rewards.ErrIdempotencyMismatch
 		}
+		if legacyKey {
+			if err := bindVerifiedLegacyKeyTx(ctx, tx, idempotencyKey, reqHash); err != nil {
+				return rewards.LedgerEntry{}, err
+			}
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return rewards.LedgerEntry{}, err
 		}
@@ -1026,6 +1134,9 @@ WHERE idempotency_key = $1
 	}
 	if !errors.Is(err, rewards.ErrNotFound) {
 		return rewards.LedgerEntry{}, err
+	}
+	if legacyKey {
+		return rewards.LedgerEntry{}, rewards.ErrIdempotencyMismatch
 	}
 
 	orig, err := scanLedgerEntry(tx.QueryRow(ctx, ledgerEntrySelect+`
@@ -1126,7 +1237,8 @@ func (r *Repository) RecordAdjustment(ctx context.Context, in rewardsapp.Adjustm
 		return rewards.LedgerEntry{}, err
 	}
 	reqHash := computeRequestHash("adjustment", in.SubjectType, in.SubjectID, in.Currency, in.SignedDelta, in.FundingSource, in.Reason, in.ActorUserID)
-	if _, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "adjustment", reqHash, acct.ID); err != nil {
+	legacyKey, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "adjustment", reqHash, acct.ID)
+	if err != nil {
 		return rewards.LedgerEntry{}, err
 	}
 
@@ -1138,8 +1250,15 @@ WHERE idempotency_key = $1
 			existing.AccountID != acct.ID ||
 			existing.Currency != in.Currency ||
 			existing.SignedDelta != in.SignedDelta ||
-			existing.Reason != in.Reason {
+			existing.Reason != in.Reason ||
+			existing.FundingSource != in.FundingSource ||
+			existing.CreatedBy != in.ActorUserID {
 			return rewards.LedgerEntry{}, rewards.ErrIdempotencyMismatch
+		}
+		if legacyKey {
+			if err := bindVerifiedLegacyKeyTx(ctx, tx, in.IdempotencyKey, reqHash); err != nil {
+				return rewards.LedgerEntry{}, err
+			}
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return rewards.LedgerEntry{}, err
@@ -1148,6 +1267,9 @@ WHERE idempotency_key = $1
 	}
 	if !errors.Is(err, rewards.ErrNotFound) {
 		return rewards.LedgerEntry{}, err
+	}
+	if legacyKey {
+		return rewards.LedgerEntry{}, rewards.ErrIdempotencyMismatch
 	}
 	amount := in.SignedDelta
 	if amount < 0 {
@@ -1179,15 +1301,15 @@ UPDATE reward_accounts SET ap_available = $2, updated_at = now() WHERE id = $1::
 	entry, err := scanLedgerEntry(tx.QueryRow(ctx, `
 INSERT INTO reward_ledger_entries(
   account_id, currency, entry_type, amount, signed_delta, funding_source,
-  source_event_type, source_event_id, idempotency_key, reason, created_by
+  source_event_type, source_event_id, idempotency_key, reason, created_by, request_hash
 )
-VALUES($1::uuid,$2,'adjustment',$3,$4,$5,'manual.adjustment',$6,$6,$7,$8::uuid)
+VALUES($1::uuid,$2,'adjustment',$3,$4,$5,'manual.adjustment',$6,$6,$7,$8::uuid,$9)
 RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta,
           funding_source, COALESCE(campaign_id::text,''), COALESCE(budget_id::text,''),
           COALESCE(rule_id::text,''), rule_version, source_event_type, source_event_id,
           idempotency_key, COALESCE(reference_entry_id::text,''), reason, metadata,
           COALESCE(created_by::text,''), created_at
-`, acct.ID, in.Currency, amount, in.SignedDelta, in.FundingSource, in.IdempotencyKey, in.Reason, nullUUID(in.ActorUserID)))
+`, acct.ID, in.Currency, amount, in.SignedDelta, in.FundingSource, in.IdempotencyKey, in.Reason, nullUUID(in.ActorUserID), reqHash))
 	if err != nil {
 		return rewards.LedgerEntry{}, err
 	}
