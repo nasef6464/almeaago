@@ -1761,6 +1761,17 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Role/school/class/assignment/report permission denied }
 
+  /api/v1/reports/trainer-overview:
+    get:
+      operationId: reportingTrainerOverview
+      description: >
+        Authenticated platform-trainer reporting overview scoped strictly to the caller's
+        canonical Content trainer assignments and platform training/self-study results.
+      responses:
+        "200": { description: Scoped platform-trainer overview metrics }
+        "401": { description: Authentication required }
+        "403": { description: Trainer or admin reporting role required }
+
   /api/v1/reports/results:
     get:
       operationId: reportingResults
