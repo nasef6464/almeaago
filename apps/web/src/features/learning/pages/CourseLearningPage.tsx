@@ -525,7 +525,7 @@ export function CourseLearningPage() {
       dir="rtl"
       data-testid="legacy-course-player"
       className={`min-h-screen flex flex-col overflow-x-hidden w-full max-w-full transition-colors duration-300 ${
-        isDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-slate-50 text-slate-900'
+        isDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-[#f6f8fc] text-slate-900'
       }`}
     >
       <header
@@ -552,13 +552,13 @@ export function CourseLearningPage() {
           >
             <ArrowRight size={20} />
           </button>
-          <div className="hidden min-w-0 md:block">
-            <h1 className={`max-w-md truncate text-base font-black lg:text-lg ${
+          <div className="min-w-0">
+            <h1 className={`max-w-md truncate text-sm font-bold sm:text-base lg:text-lg ${
               isDarkMode ? 'text-white' : 'text-slate-900'
             }`}>
               {course.title}
             </h1>
-            <p className={`mt-0.5 text-[11px] font-bold ${
+            <p className={`mt-0.5 text-xs font-medium ${
               isDarkMode ? 'text-slate-400' : 'text-slate-500'
             }`}>
               {currentNumber > 0 ? `الدرس ${currentNumber} من ${totalLessons}` : `${totalLessons} درس`}
@@ -566,7 +566,7 @@ export function CourseLearningPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setIsDarkMode((value) => !value)}
@@ -586,6 +586,8 @@ export function CourseLearningPage() {
               isDarkMode ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 shadow-sm'
             }`}
             aria-label={isSidebarOpen ? 'إغلاق قائمة الدروس' : 'فتح قائمة الدروس'}
+            aria-expanded={isSidebarOpen}
+            aria-controls="course-player-syllabus"
           >
             {isSidebarOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -604,8 +606,9 @@ export function CourseLearningPage() {
 
         <aside
           aria-label="فهرس محتوى الدورة"
+          id="course-player-syllabus"
           className={`fixed bottom-0 right-0 top-16 z-30 w-[88vw] max-w-[340px] shrink-0 overflow-y-auto border-l transition-transform duration-300 lg:sticky lg:top-0 lg:h-[calc(100vh-4rem)] lg:w-80 lg:max-w-none lg:translate-x-0 ${
-            isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
+            isSidebarOpen ? 'visible translate-x-0' : 'invisible translate-x-full lg:visible'
           } ${
             isDarkMode ? 'border-slate-800 bg-[#111827]' : 'border-slate-200 bg-white'
           }`}
@@ -613,22 +616,31 @@ export function CourseLearningPage() {
           <div className={`border-b p-5 ${
             isDarkMode ? 'border-slate-800' : 'border-slate-100'
           }`}>
-            <div className="text-[11px] font-black text-amber-500">محتوى الدورة</div>
-            <h2 className={`mt-1 text-lg font-black ${
+            <div className={`text-sm font-bold ${isDarkMode ? "text-indigo-300" : "text-indigo-700"}`}>محتوى الدورة</div>
+            <h2 className={`mt-1 text-lg font-bold leading-relaxed ${
               isDarkMode ? 'text-white' : 'text-gray-900'
             }`}>
               {course.title}
             </h2>
-            <p className={`mt-2 text-xs font-bold leading-6 ${
+            <p className={`mt-2 text-sm font-medium leading-6 ${
               isDarkMode ? 'text-slate-400' : 'text-gray-500'
             }`}>
               {course.instructorName || 'فريق المنصة'}
             </p>
+            <div className="mt-4 space-y-2" data-testid="course-player-completion">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+                <span>إنجاز الدورة</span>
+                <span>{completionPercent === null ? 'غير متاح' : `${completionPercent}%`}</span>
+              </div>
+              {completionPercent !== null && <div role="progressbar" aria-label="إنجاز الدورة" aria-valuenow={completionPercent} aria-valuemin={0} aria-valuemax={100} className={`h-2 overflow-hidden rounded-full ${isDarkMode ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full rounded-full bg-emerald-600" style={{width: `${completionPercent}%`}} /></div>}
+              <p className={`text-xs ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>{completedLessonsCount === null ? `${totalLessons} درس` : `${completedLessonsCount} من ${totalLessons} درس مكتمل`}</p>
+            </div>
           </div>
 
           <div>
-            {course.modules.map((module) => {
+            {course.modules.map((module, moduleIndex) => {
               const expanded = expandedModules.includes(module.id);
+              const moduleCompleted = completedLessonIds === null ? null : module.lessons.filter(lesson => completedLessonIds.includes(lesson.id)).length;
               return (
                 <section
                   key={module.id}
@@ -645,28 +657,29 @@ export function CourseLearningPage() {
                           : [...current, module.id],
                       )
                     }
-                    className={`flex w-full items-center justify-between gap-3 px-4 py-4 text-right ${
-                      isDarkMode ? 'hover:bg-slate-800/70' : 'hover:bg-slate-50'
+                    aria-expanded={expanded}
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-4 text-right focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      expanded ? (isDarkMode ? 'bg-indigo-950/50' : 'bg-indigo-50/70') : (isDarkMode ? 'hover:bg-slate-800/70' : 'hover:bg-slate-50')
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
-                        <BookOpen size={18} />
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${isDarkMode ? "bg-indigo-900 text-indigo-200" : "bg-indigo-100 text-indigo-700"}`}>
+                        {moduleIndex + 1}
                       </div>
-                      <div>
-                        <div className={`text-sm font-black ${
+                      <div className="min-w-0">
+                        <div className={`break-words text-base font-bold leading-relaxed ${
                           isDarkMode ? 'text-slate-100' : 'text-gray-800'
                         }`}>
                           {module.title}
                         </div>
-                        <div className={`mt-0.5 text-[10px] font-bold ${
-                          isDarkMode ? 'text-slate-500' : 'text-gray-400'
+                        <div className={`mt-0.5 text-xs font-medium ${
+                          isDarkMode ? 'text-slate-400' : 'text-slate-600'
                         }`}>
-                          {module.lessons.length} درس
+                          {module.lessons.length} درس{moduleCompleted !== null ? ` · ${moduleCompleted} مكتمل` : '' }
                         </div>
                       </div>
                     </div>
-                    {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                    {expanded ? <ChevronUp size={17} className="shrink-0" /> : <ChevronDown size={17} className="shrink-0" />}
                   </button>
 
                   {expanded ? (
@@ -674,13 +687,15 @@ export function CourseLearningPage() {
                       {module.lessons.map((lesson) => {
                         const locked = (lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview;
                         const active = lesson.id === lessonId;
+                        const completed = completedLessonIds?.includes(lesson.id) || (active && activeProgress?.status === 'completed');
                         return (
                           <button
                             key={lesson.id}
                             type="button"
                             disabled={locked}
+                            aria-current={active ? "true" : undefined}
                             onClick={() => selectLesson(lesson)}
-                            className={`flex w-full items-center justify-between gap-3 border-t px-4 py-3 text-right transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                            className={`flex w-full items-center justify-between gap-3 border-t px-4 py-3 text-right transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-75 ${
                               isDarkMode ? 'border-slate-800' : 'border-slate-100'
                             } ${
                               active
@@ -693,15 +708,15 @@ export function CourseLearningPage() {
                             }`}
                           >
                             <span className="min-w-0">
-                              <span className="block truncate text-sm font-bold">{lesson.title}</span>
-                              <span className={`mt-1 block text-[10px] font-bold ${
-                                isDarkMode ? 'text-slate-500' : 'text-gray-400'
+                              <span className="block break-words text-[15px] font-semibold leading-relaxed">{lesson.title}</span>
+                              <span className={`mt-1 block text-xs font-medium ${
+                                isDarkMode ? 'text-slate-400' : 'text-slate-600'
                               }`}>
-                                {lesson.type === 'video' ? 'درس فيديو' : 'محتوى تعليمي'}
+                                {locked ? 'مقفل' : completed ? 'مكتمل' : active ? 'الدرس الحالي' : lesson.type === 'video' ? 'درس فيديو' : 'محتوى تعليمي'}
                               </span>
                             </span>
-                            {locked ? <Lock size={14} className="shrink-0 text-amber-500" /> : (
-                              <PlayCircle size={15} className="shrink-0 text-indigo-500" />
+                            {locked ? <Lock size={16} className="shrink-0 text-amber-500" /> : completed ? <CheckCircle2 size={17} className="shrink-0 text-emerald-600" /> : (
+                              <PlayCircle size={17} className="shrink-0 text-indigo-500" />
                             )}
                           </button>
                         );
@@ -714,8 +729,8 @@ export function CourseLearningPage() {
           </div>
         </aside>
 
-        <section className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 md:p-8 w-full max-w-full lg:max-w-[calc(100vw-20rem)] overflow-x-hidden">
-          <div className="max-w-7xl mx-auto w-full min-w-0 space-y-6">
+        <section className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 lg:p-6 w-full max-w-full overflow-x-hidden">
+          <div className="max-w-7xl mx-auto w-full min-w-0 space-y-4 sm:space-y-5">
             <div
               className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${
                 isDarkMode ? 'border-slate-800 bg-[#1e293b]' : 'border-slate-200 bg-white'
@@ -723,10 +738,10 @@ export function CourseLearningPage() {
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <div className="text-[11px] font-black text-indigo-500">
+                  <div className="text-xs font-medium text-indigo-500">
                     {course.title}
                   </div>
-                  <h2 className={`mt-1 text-xl font-black sm:text-2xl ${
+                  <h2 className={`mt-1 text-xl font-bold leading-relaxed sm:text-2xl ${
                     isDarkMode ? 'text-white' : 'text-gray-900'
                   }`}>
                     {activeDetail?.title || selectedSummary?.title || 'اختر درسًا'}
@@ -974,7 +989,7 @@ export function CourseLearningPage() {
                     type="button"
                     disabled={!previousLesson || ((previousLesson.isLocked || previousLesson.commerceLocked) && !previousLesson.isPreview)}
                     onClick={() => selectLesson(previousLesson)}
-                    className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black disabled:opacity-35 ${
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50 ${
                       isDarkMode
                         ? 'border-slate-800 bg-[#1e293b] text-slate-200'
                         : 'border-slate-200 bg-white text-slate-700'
@@ -987,7 +1002,7 @@ export function CourseLearningPage() {
                     type="button"
                     disabled={!nextLesson || ((nextLesson.isLocked || nextLesson.commerceLocked) && !nextLesson.isPreview)}
                     onClick={() => selectLesson(nextLesson)}
-                    className="flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-black text-white disabled:opacity-35"
+                    className="flex items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
                   >
                     الدرس التالي
                     <ChevronLeft size={17} />
@@ -1005,7 +1020,7 @@ export function CourseLearningPage() {
                     <button
                       type="button"
                       onClick={() => setBottomTab('notes')}
-                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-bold transition cursor-pointer whitespace-nowrap ${
                         bottomTab === 'notes'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-gray-600 hover:text-gray-900'
@@ -1017,7 +1032,7 @@ export function CourseLearningPage() {
                     <button
                       type="button"
                       onClick={() => setBottomTab('files')}
-                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-bold transition cursor-pointer whitespace-nowrap ${
                         bottomTab === 'files'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-gray-600 hover:text-gray-900'
@@ -1029,7 +1044,7 @@ export function CourseLearningPage() {
                     <button
                       type="button"
                       onClick={() => setBottomTab('qa')}
-                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-bold transition cursor-pointer whitespace-nowrap ${
                         bottomTab === 'qa'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-gray-600 hover:text-gray-900'
@@ -1041,7 +1056,7 @@ export function CourseLearningPage() {
                     <button
                       type="button"
                       onClick={() => setBottomTab('assessments')}
-                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-bold transition cursor-pointer whitespace-nowrap ${
                         bottomTab === 'assessments'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-gray-600 hover:text-gray-900'
@@ -1053,7 +1068,7 @@ export function CourseLearningPage() {
                     <button
                       type="button"
                       onClick={() => setBottomTab('certificate')}
-                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-bold transition cursor-pointer whitespace-nowrap ${
                         bottomTab === 'certificate'
                           ? 'bg-indigo-600 text-white shadow-xs'
                           : isDarkMode ? 'text-slate-400 hover:text-slate-200' : 'text-gray-600 hover:text-gray-900'
