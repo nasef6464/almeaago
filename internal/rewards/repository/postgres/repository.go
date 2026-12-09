@@ -2,8 +2,11 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -46,6 +49,47 @@ func (r *Repository) auditTx(ctx context.Context, tx pgx.Tx, e operations.AuditE
 		return nil
 	}
 	return r.audit.WriteTx(ctx, tx, e)
+}
+
+func computeRequestHash(parts ...any) string {
+	h := sha256.New()
+	for i, p := range parts {
+		if i > 0 {
+			_, _ = h.Write([]byte{'|'})
+		}
+		_, _ = fmt.Fprint(h, p)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func acquireIdempotencyLockTx(ctx context.Context, tx pgx.Tx, key string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key)
+	return err
+}
+
+func verifySchoolScopeTx(ctx context.Context, tx pgx.Tx, schoolID string, subjectType rewards.SubjectType, subjectID string) error {
+	if schoolID == "" {
+		return nil
+	}
+	if subjectType == rewards.SubjectSchool {
+		if subjectID != schoolID {
+			return rewards.ErrConflict
+		}
+		return nil
+	}
+	var isMember bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+  SELECT 1 FROM school_memberships
+  WHERE school_id = $1::uuid AND user_id = $2::uuid AND status = 'active'
+)
+`, schoolID, subjectID).Scan(&isMember); err != nil {
+		return mapError(err)
+	}
+	if !isMember {
+		return rewards.ErrConflict
+	}
+	return nil
 }
 
 func nullUUID(v string) any {
@@ -149,6 +193,55 @@ SELECT id::text, account_id::text, currency, entry_type, amount, signed_delta,
        COALESCE(created_by::text,''), created_at
 FROM reward_ledger_entries
 `
+
+func (r *Repository) GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error) {
+	var st rewards.KillSwitchState
+	err := r.db.QueryRow(ctx, `
+SELECT bool_value, reason, COALESCE(updated_by::text,''), updated_at
+FROM reward_runtime_settings
+WHERE key = 'new_grants_enabled'
+`).Scan(&st.Enabled, &st.Reason, &st.UpdatedBy, &st.UpdatedAt)
+	if err != nil {
+		return st, mapError(err)
+	}
+	return st, nil
+}
+
+func (r *Repository) SetKillSwitch(ctx context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return rewards.KillSwitchState{}, err
+	}
+	defer tx.Rollback(ctx)
+	var st rewards.KillSwitchState
+	err = tx.QueryRow(ctx, `
+INSERT INTO reward_runtime_settings (key, bool_value, reason, updated_by, updated_at)
+VALUES ('new_grants_enabled', $1, $2, $3::uuid, now())
+ON CONFLICT (key) DO UPDATE
+SET bool_value = EXCLUDED.bool_value,
+    reason = EXCLUDED.reason,
+    updated_by = EXCLUDED.updated_by,
+    updated_at = now()
+RETURNING bool_value, reason, COALESCE(updated_by::text,''), updated_at
+`, enabled, reason, nullUUID(actorUserID)).Scan(&st.Enabled, &st.Reason, &st.UpdatedBy, &st.UpdatedAt)
+	if err != nil {
+		return rewards.KillSwitchState{}, mapError(err)
+	}
+	if err := r.auditTx(ctx, tx, operations.AuditEvent{
+		ActorUserID:  actorUserID,
+		Action:       "rewards.kill_switch.update",
+		ResourceType: "reward_runtime_setting",
+		ResourceID:   "new_grants_enabled",
+		Status:       "succeeded",
+		Metadata:     map[string]any{"enabled": enabled, "reason": reason},
+	}); err != nil {
+		return rewards.KillSwitchState{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return rewards.KillSwitchState{}, err
+	}
+	return st, nil
+}
 
 func (r *Repository) EnsureAccount(ctx context.Context, subjectType rewards.SubjectType, subjectID string) (rewards.Account, error) {
 	tx, err := r.db.Begin(ctx)
@@ -296,8 +389,28 @@ func (r *Repository) RecordEventGrant(ctx context.Context, in rewardsapp.GrantEv
 	}
 	defer tx.Rollback(ctx)
 
-	// 1. Idempotency check (exact base key or xp/ap derived keys)
-	rows, err := tx.Query(ctx, ledgerEntrySelect+`
+	if err := acquireIdempotencyLockTx(ctx, tx, "grant:"+in.IdempotencyKey); err != nil {
+		return rewardsapp.GrantEventResult{}, err
+	}
+
+	// Lock target account first so idempotency checks also verify account binding.
+	acct, err := ensureAccountTx(ctx, tx, in.SubjectType, in.SubjectID)
+	if err != nil {
+		return rewardsapp.GrantEventResult{}, err
+	}
+	reqHash := computeRequestHash(
+		"grant", in.SubjectType, in.SubjectID, in.RuleCode, in.RuleVersion,
+		strings.TrimSpace(in.BudgetID), in.SourceEvent, in.SourceEventID,
+	)
+
+	// 1. Idempotency check (exact base key or xp/ap derived keys) with account & payload binding
+	rows, err := tx.Query(ctx, `
+SELECT id::text, account_id::text, currency, entry_type, amount, signed_delta,
+       funding_source, COALESCE(campaign_id::text,''), COALESCE(budget_id::text,''),
+       COALESCE(rule_id::text,''), rule_version, source_event_type, source_event_id,
+       idempotency_key, COALESCE(reference_entry_id::text,''), reason, metadata,
+       COALESCE(created_by::text,''), created_at, request_hash
+FROM reward_ledger_entries
 WHERE idempotency_key IN ($1, $1 || ':xp', $1 || ':ap')
 ORDER BY created_at ASC, id ASC
 `, in.IdempotencyKey)
@@ -305,11 +418,21 @@ ORDER BY created_at ASC, id ASC
 		return rewardsapp.GrantEventResult{}, err
 	}
 	existing := make([]rewards.LedgerEntry, 0, 2)
+	var existingHash string
 	for rows.Next() {
-		e, scanErr := scanLedgerEntry(rows)
-		if scanErr != nil {
+		var e rewards.LedgerEntry
+		var metaRaw []byte
+		if scanErr := rows.Scan(
+			&e.ID, &e.AccountID, &e.Currency, &e.EntryType, &e.Amount, &e.SignedDelta,
+			&e.FundingSource, &e.CampaignID, &e.BudgetID, &e.RuleID, &e.RuleVersion,
+			&e.SourceEventType, &e.SourceEventID, &e.IdempotencyKey, &e.ReferenceEntryID,
+			&e.Reason, &metaRaw, &e.CreatedBy, &e.CreatedAt, &existingHash,
+		); scanErr != nil {
 			rows.Close()
-			return rewardsapp.GrantEventResult{}, scanErr
+			return rewardsapp.GrantEventResult{}, mapError(scanErr)
+		}
+		if len(metaRaw) > 0 {
+			_ = json.Unmarshal(metaRaw, &e.Metadata)
 		}
 		existing = append(existing, e)
 	}
@@ -318,27 +441,32 @@ ORDER BY created_at ASC, id ASC
 		return rewardsapp.GrantEventResult{}, err
 	}
 	if len(existing) > 0 {
-		acct, err := lockAccountByIDTx(ctx, tx, existing[0].AccountID)
-		if err != nil {
-			return rewardsapp.GrantEventResult{}, err
+		if existing[0].AccountID != acct.ID || (existingHash != "" && existingHash != reqHash) {
+			return rewardsapp.GrantEventResult{}, rewards.ErrIdempotencyMismatch
 		}
 		return rewardsapp.GrantEventResult{Account: acct, Entries: existing, Deduplicated: true}, nil
 	}
 
-	// 2. Lock account
-	acct, err := ensureAccountTx(ctx, tx, in.SubjectType, in.SubjectID)
-	if err != nil {
-		return rewardsapp.GrantEventResult{}, err
+	// 2. Enforce authoritative PostgreSQL kill switch at the transactional grant boundary
+	var grantsEnabled bool
+	if err := tx.QueryRow(ctx, `
+SELECT bool_value FROM reward_runtime_settings WHERE key = 'new_grants_enabled' FOR SHARE
+`).Scan(&grantsEnabled); err != nil {
+		return rewardsapp.GrantEventResult{}, mapError(err)
+	}
+	if !grantsEnabled {
+		return rewardsapp.GrantEventResult{}, rewards.ErrKillSwitchActive
 	}
 
 	// 3. Load matching rule
 	var rule rewards.Rule
 	var condRaw []byte
 	var campaignStatus string
+	var campaignSchoolID string
 	err = tx.QueryRow(ctx, `
 SELECT r.id::text, r.code, r.version, COALESCE(r.campaign_id::text,''), r.event_type,
        r.xp_amount, r.ap_amount, r.per_user_limit, r.status, r.conditions,
-       COALESCE(c.status, 'active')
+       COALESCE(c.status, 'active'), COALESCE(c.school_id::text,'')
 FROM reward_rules r
 LEFT JOIN reward_campaigns c ON c.id = r.campaign_id
 WHERE r.code = $1
@@ -349,7 +477,7 @@ LIMIT 1
 `, in.RuleCode, in.RuleVersion).Scan(
 		&rule.ID, &rule.Code, &rule.Version, &rule.CampaignID, &rule.EventType,
 		&rule.XPAmount, &rule.APAmount, &rule.PerUserLimit, &rule.Status, &condRaw,
-		&campaignStatus,
+		&campaignStatus, &campaignSchoolID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -359,6 +487,11 @@ LIMIT 1
 	}
 	if campaignStatus != string(rewards.CampaignActive) {
 		return rewardsapp.GrantEventResult{}, rewards.ErrRuleInactive
+	}
+	if campaignSchoolID != "" {
+		if err := verifySchoolScopeTx(ctx, tx, campaignSchoolID, in.SubjectType, in.SubjectID); err != nil {
+			return rewardsapp.GrantEventResult{}, err
+		}
 	}
 
 	// 4. Enforce per-user limit if set
@@ -414,9 +547,11 @@ FOR UPDATE
 			}
 			return rewardsapp.GrantEventResult{}, err
 		}
-		// Enforce school budget isolation
-		if budget.SchoolID != "" && in.SubjectType == rewards.SubjectSchool && budget.SchoolID != in.SubjectID {
-			return rewardsapp.GrantEventResult{}, rewards.ErrConflict
+		// Enforce school budget isolation for both school and user accounts
+		if budget.SchoolID != "" {
+			if err := verifySchoolScopeTx(ctx, tx, budget.SchoolID, in.SubjectType, in.SubjectID); err != nil {
+				return rewardsapp.GrantEventResult{}, err
+			}
 		}
 		if budget.APReserved+budget.APSpent+int64(rule.APAmount) > budget.APCap {
 			return rewardsapp.GrantEventResult{}, rewards.ErrBudgetExhausted
@@ -446,9 +581,9 @@ WHERE id = $1::uuid
 INSERT INTO reward_ledger_entries(
   account_id, currency, entry_type, amount, signed_delta, funding_source,
   campaign_id, budget_id, rule_id, rule_version, source_event_type, source_event_id,
-  idempotency_key, reason, metadata, created_by
+  idempotency_key, reason, metadata, created_by, request_hash
 )
-VALUES($1::uuid,'xp','grant',$2,$2,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11,$12::jsonb,$13::uuid)
+VALUES($1::uuid,'xp','grant',$2,$2,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11,$12::jsonb,$13::uuid,$14)
 RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta,
           funding_source, COALESCE(campaign_id::text,''), COALESCE(budget_id::text,''),
           COALESCE(rule_id::text,''), rule_version, source_event_type, source_event_id,
@@ -456,7 +591,7 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
           COALESCE(created_by::text,''), created_at
 `, acct.ID, int64(rule.XPAmount), fundingSource, nullUUID(rule.CampaignID), nullUUID(budgetID),
 			rule.ID, rule.Version, in.SourceEvent, in.SourceEventID, in.IdempotencyKey+":xp",
-			in.Reason, metaBytes, nullUUID(in.ActorUserID)))
+			in.Reason, metaBytes, nullUUID(in.ActorUserID), reqHash))
 		if err != nil {
 			return rewardsapp.GrantEventResult{}, err
 		}
@@ -470,9 +605,9 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
 INSERT INTO reward_ledger_entries(
   account_id, currency, entry_type, amount, signed_delta, funding_source,
   campaign_id, budget_id, rule_id, rule_version, source_event_type, source_event_id,
-  idempotency_key, reason, metadata, created_by
+  idempotency_key, reason, metadata, created_by, request_hash
 )
-VALUES($1::uuid,'ap','grant',$2,$2,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11,$12::jsonb,$13::uuid)
+VALUES($1::uuid,'ap','grant',$2,$2,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11,$12::jsonb,$13::uuid,$14)
 RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta,
           funding_source, COALESCE(campaign_id::text,''), COALESCE(budget_id::text,''),
           COALESCE(rule_id::text,''), rule_version, source_event_type, source_event_id,
@@ -480,7 +615,7 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
           COALESCE(created_by::text,''), created_at
 `, acct.ID, int64(rule.APAmount), fundingSource, nullUUID(rule.CampaignID), nullUUID(budgetID),
 			rule.ID, rule.Version, in.SourceEvent, in.SourceEventID, in.IdempotencyKey+":ap",
-			in.Reason, metaBytes, nullUUID(in.ActorUserID)))
+			in.Reason, metaBytes, nullUUID(in.ActorUserID), reqHash))
 		if err != nil {
 			return rewardsapp.GrantEventResult{}, err
 		}
@@ -510,10 +645,20 @@ func (r *Repository) ReserveSpend(ctx context.Context, in rewardsapp.ReserveSpen
 	}
 	defer tx.Rollback(ctx)
 
+	if err := acquireIdempotencyLockTx(ctx, tx, "reserve:"+in.IdempotencyKey); err != nil {
+		return rewardsapp.ReserveSpendResult{}, err
+	}
+	acct, err := ensureAccountTx(ctx, tx, in.SubjectType, in.SubjectID)
+	if err != nil {
+		return rewardsapp.ReserveSpendResult{}, err
+	}
+	reqHash := computeRequestHash("reserve", in.SubjectType, in.SubjectID, in.APAmount, in.TargetKind, in.TargetID)
+
 	var existing rewards.Redemption
+	var existingHash string
 	err = tx.QueryRow(ctx, `
 SELECT id::text, account_id::text, ap_amount, status, idempotency_key, target_kind, target_id,
-       COALESCE(reserve_entry_id::text,''), COALESCE(finalize_entry_id::text,''), failure_reason, created_at, updated_at
+       COALESCE(reserve_entry_id::text,''), COALESCE(finalize_entry_id::text,''), failure_reason, created_at, updated_at, request_hash
 FROM reward_redemptions
 WHERE idempotency_key = $1
 FOR UPDATE
@@ -521,12 +666,11 @@ FOR UPDATE
 		&existing.ID, &existing.AccountID, &existing.APAmount, &existing.Status,
 		&existing.IdempotencyKey, &existing.TargetKind, &existing.TargetID,
 		&existing.ReserveEntryID, &existing.FinalizeEntryID, &existing.FailureReason,
-		&existing.CreatedAt, &existing.UpdatedAt,
+		&existing.CreatedAt, &existing.UpdatedAt, &existingHash,
 	)
 	if err == nil {
-		acct, lockErr := lockAccountByIDTx(ctx, tx, existing.AccountID)
-		if lockErr != nil {
-			return rewardsapp.ReserveSpendResult{}, lockErr
+		if existing.AccountID != acct.ID || (existingHash != "" && existingHash != reqHash) {
+			return rewardsapp.ReserveSpendResult{}, rewards.ErrIdempotencyMismatch
 		}
 		return rewardsapp.ReserveSpendResult{Account: acct, Redemption: existing, Deduplicated: true}, nil
 	}
@@ -534,10 +678,6 @@ FOR UPDATE
 		return rewardsapp.ReserveSpendResult{}, err
 	}
 
-	acct, err := ensureAccountTx(ctx, tx, in.SubjectType, in.SubjectID)
-	if err != nil {
-		return rewardsapp.ReserveSpendResult{}, err
-	}
 	if acct.APAvailable < in.APAmount {
 		return rewardsapp.ReserveSpendResult{}, rewards.ErrInsufficientBalance
 	}
@@ -545,27 +685,27 @@ FOR UPDATE
 	reserveEntry, err := scanLedgerEntry(tx.QueryRow(ctx, `
 INSERT INTO reward_ledger_entries(
   account_id, currency, entry_type, amount, signed_delta, funding_source,
-  source_event_type, source_event_id, idempotency_key, reason, created_by
+  source_event_type, source_event_id, idempotency_key, reason, created_by, request_hash
 )
-VALUES($1::uuid,'ap','reserve',$2,$3,'platform',$4,$5,$6,$7,$8::uuid)
+VALUES($1::uuid,'ap','reserve',$2,$3,'platform',$4,$5,$6,$7,$8::uuid,$9)
 RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta,
           funding_source, COALESCE(campaign_id::text,''), COALESCE(budget_id::text,''),
           COALESCE(rule_id::text,''), rule_version, source_event_type, source_event_id,
           idempotency_key, COALESCE(reference_entry_id::text,''), reason, metadata,
           COALESCE(created_by::text,''), created_at
 `, acct.ID, in.APAmount, -in.APAmount, "redemption.reserve", in.TargetID,
-		in.IdempotencyKey+":reserve", in.Reason, nullUUID(in.ActorUserID)))
+		in.IdempotencyKey+":reserve", in.Reason, nullUUID(in.ActorUserID), reqHash))
 	if err != nil {
 		return rewardsapp.ReserveSpendResult{}, err
 	}
 
 	var red rewards.Redemption
 	err = tx.QueryRow(ctx, `
-INSERT INTO reward_redemptions(account_id, ap_amount, status, idempotency_key, target_kind, target_id, reserve_entry_id)
-VALUES($1::uuid, $2, 'reserved', $3, $4, $5, $6::uuid)
+INSERT INTO reward_redemptions(account_id, ap_amount, status, idempotency_key, target_kind, target_id, reserve_entry_id, request_hash)
+VALUES($1::uuid, $2, 'reserved', $3, $4, $5, $6::uuid, $7)
 RETURNING id::text, account_id::text, ap_amount, status, idempotency_key, target_kind, target_id,
           COALESCE(reserve_entry_id::text,''), COALESCE(finalize_entry_id::text,''), failure_reason, created_at, updated_at
-`, acct.ID, in.APAmount, in.IdempotencyKey, in.TargetKind, in.TargetID, reserveEntry.ID).Scan(
+`, acct.ID, in.APAmount, in.IdempotencyKey, in.TargetKind, in.TargetID, reserveEntry.ID, reqHash).Scan(
 		&red.ID, &red.AccountID, &red.APAmount, &red.Status,
 		&red.IdempotencyKey, &red.TargetKind, &red.TargetID,
 		&red.ReserveEntryID, &red.FinalizeEntryID, &red.FailureReason,
@@ -970,14 +1110,51 @@ SELECT a.id::text,
        a.xp_balance,
        COALESCE((SELECT SUM(signed_delta) FROM reward_ledger_entries WHERE account_id = a.id AND currency = 'xp'), 0),
        a.ap_available,
-       COALESCE((SELECT SUM(signed_delta) FROM reward_ledger_entries WHERE account_id = a.id AND currency = 'ap'), 0)
+       COALESCE((SELECT SUM(signed_delta) FROM reward_ledger_entries WHERE account_id = a.id AND currency = 'ap'), 0),
+       a.ap_reserved,
+       COALESCE((SELECT SUM(ap_amount) FROM reward_redemptions WHERE account_id = a.id AND status = 'reserved'), 0),
+       a.ap_spent,
+       COALESCE((SELECT SUM(ap_amount) FROM reward_redemptions WHERE account_id = a.id AND status = 'fulfilled'), 0),
+       a.ap_reversed,
+       COALESCE((SELECT SUM(amount) FROM reward_ledger_entries WHERE account_id = a.id AND currency = 'ap' AND entry_type = 'reversal'), 0)
 FROM reward_accounts a
 WHERE a.id = $1::uuid
-`, accountID).Scan(&rep.AccountID, &rep.AccountXPCached, &rep.LedgerXPSum, &rep.AccountAPNet, &rep.LedgerAPSum)
+`, accountID).Scan(
+		&rep.AccountID,
+		&rep.AccountXPCached, &rep.LedgerXPSum,
+		&rep.AccountAPNet, &rep.LedgerAPSum,
+		&rep.AccountAPReserved, &rep.RedemptionReservedSum,
+		&rep.AccountAPSpent, &rep.RedemptionFulfilledSum,
+		&rep.AccountAPReversed, &rep.LedgerReversedSum,
+	)
 	if err != nil {
 		return rep, mapError(err)
 	}
-	rep.Consistent = rep.AccountXPCached == rep.LedgerXPSum && rep.AccountAPNet == rep.LedgerAPSum
+	rep.Consistent = rep.AccountXPCached == rep.LedgerXPSum &&
+		rep.AccountAPNet == rep.LedgerAPSum &&
+		rep.AccountAPReserved == rep.RedemptionReservedSum &&
+		rep.AccountAPSpent == rep.RedemptionFulfilledSum &&
+		rep.AccountAPReversed == rep.LedgerReversedSum
+	return rep, nil
+}
+
+func (r *Repository) ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error) {
+	var rep rewards.BudgetReconciliationReport
+	var reserved int64
+	err := r.db.QueryRow(ctx, `
+SELECT b.id::text,
+       b.ap_cap,
+       b.ap_reserved,
+       b.ap_spent,
+       COALESCE((SELECT SUM(amount) FROM reward_ledger_entries WHERE budget_id = b.id AND currency = 'ap' AND entry_type = 'grant'), 0)
+FROM reward_budgets b
+WHERE b.id = $1::uuid
+`, budgetID).Scan(&rep.BudgetID, &rep.BudgetAPCap, &reserved, &rep.BudgetAPSpent, &rep.LedgerGrantedAP)
+	if err != nil {
+		return rep, mapError(err)
+	}
+	rep.WithinCap = reserved+rep.BudgetAPSpent <= rep.BudgetAPCap
+	rep.Consistent = rep.WithinCap && rep.BudgetAPSpent == rep.LedgerGrantedAP
 	return rep, nil
 }
 

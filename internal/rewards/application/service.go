@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"strings"
-	"sync/atomic"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
@@ -94,27 +93,39 @@ type Repository interface {
 	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
 	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
 	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
+	ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error)
+	GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error)
+	SetKillSwitch(ctx context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error)
 	ListAchievements(ctx context.Context, userID string) ([]rewards.AchievementItem, error)
 	UnlockMatchingAchievements(ctx context.Context, accountID, ruleCode, sourceEventID string, xpBalance int64) error
 }
 
 type Service struct {
-	repo             Repository
-	newGrantsEnabled atomic.Bool
+	repo Repository
 }
 
 func NewService(repo Repository) *Service {
-	s := &Service{repo: repo}
-	s.newGrantsEnabled.Store(true)
-	return s
+	return &Service{repo: repo}
 }
 
-func (s *Service) SetNewGrantsEnabled(enabled bool) {
-	s.newGrantsEnabled.Store(enabled)
+func (s *Service) GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error) {
+	return s.repo.GetKillSwitch(ctx)
 }
 
-func (s *Service) NewGrantsEnabled() bool {
-	return s.newGrantsEnabled.Load()
+func (s *Service) SetNewGrantsEnabled(ctx context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return rewards.KillSwitchState{}, rewards.ErrInvalidInput
+	}
+	return s.repo.SetKillSwitch(ctx, enabled, strings.TrimSpace(actorUserID), reason)
+}
+
+func (s *Service) NewGrantsEnabled(ctx context.Context) (bool, error) {
+	st, err := s.repo.GetKillSwitch(ctx)
+	if err != nil {
+		return false, err
+	}
+	return st.Enabled, nil
 }
 
 func (s *Service) GetMyAccountSummary(ctx context.Context, actor identity.User, limit int) (rewards.AccountSummary, error) {
@@ -172,9 +183,6 @@ func (s *Service) CreateRule(ctx context.Context, in CreateRuleInput) (rewards.R
 }
 
 func (s *Service) RecordEventGrant(ctx context.Context, in GrantEventInput) (GrantEventResult, error) {
-	if !s.newGrantsEnabled.Load() {
-		return GrantEventResult{}, rewards.ErrKillSwitchActive
-	}
 	in.SubjectID = strings.TrimSpace(in.SubjectID)
 	in.RuleCode = strings.TrimSpace(in.RuleCode)
 	in.SourceEvent = strings.TrimSpace(in.SourceEvent)
@@ -236,6 +244,13 @@ func (s *Service) ReconcileAccount(ctx context.Context, accountID string) (rewar
 		return rewards.ReconciliationReport{}, rewards.ErrInvalidInput
 	}
 	return s.repo.ReconcileAccount(ctx, strings.TrimSpace(accountID))
+}
+
+func (s *Service) ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error) {
+	if strings.TrimSpace(budgetID) == "" {
+		return rewards.BudgetReconciliationReport{}, rewards.ErrInvalidInput
+	}
+	return s.repo.ReconcileBudget(ctx, strings.TrimSpace(budgetID))
 }
 
 func (s *Service) ListAchievements(ctx context.Context, actor identity.User) ([]rewards.AchievementItem, error) {

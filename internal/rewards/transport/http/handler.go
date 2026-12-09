@@ -36,6 +36,9 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	r.Post("/admin/rules", h.createRule)
 	r.Post("/admin/adjust", h.recordAdjustment)
 	r.Get("/admin/reconcile/{accountId}", h.reconcile)
+	r.Get("/admin/reconcile-budget/{budgetId}", h.reconcileBudget)
+	r.Get("/admin/settings/kill-switch", h.getKillSwitch)
+	r.Put("/admin/settings/kill-switch", h.setKillSwitch)
 	return r
 }
 
@@ -247,6 +250,68 @@ func (h *Handler) reconcile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"reconciliation": rep})
 }
 
+func (h *Handler) reconcileBudget(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	if !isAdmin(a.User) {
+		writeError(w, http.StatusForbidden, "forbidden", "Admin role required.")
+		return
+	}
+	rep, err := h.service.ReconcileBudget(r.Context(), chi.URLParam(r, "budgetId"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"budgetReconciliation": rep})
+}
+
+func (h *Handler) getKillSwitch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	if !isAdmin(a.User) {
+		writeError(w, http.StatusForbidden, "forbidden", "Admin role required.")
+		return
+	}
+	st, err := h.service.GetKillSwitch(r.Context())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"killSwitch": st})
+}
+
+func (h *Handler) setKillSwitch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	if !isAdmin(a.User) {
+		writeError(w, http.StatusForbidden, "forbidden", "Admin role required.")
+		return
+	}
+	var body struct {
+		Enabled bool   `json:"enabled"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Invalid JSON payload.")
+		return
+	}
+	st, err := h.service.SetNewGrantsEnabled(r.Context(), body.Enabled, a.User.ID, body.Reason)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"killSwitch": st})
+}
+
 func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, rewards.ErrInvalidInput):
@@ -258,6 +323,7 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		errors.Is(err, rewards.ErrRuleInactive),
 		errors.Is(err, rewards.ErrPerUserLimitReached),
 		errors.Is(err, rewards.ErrAlreadyReversed),
+		errors.Is(err, rewards.ErrIdempotencyMismatch),
 		errors.Is(err, rewards.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, rewards.ErrKillSwitchActive):

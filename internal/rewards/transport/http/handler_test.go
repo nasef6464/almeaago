@@ -69,6 +69,15 @@ func (s *stubRepo) RecordAdjustment(context.Context, rewardsapp.AdjustmentInput)
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) ReconcileBudget(context.Context, string) (rewards.BudgetReconciliationReport, error) {
+	return rewards.BudgetReconciliationReport{}, nil
+}
+func (s *stubRepo) GetKillSwitch(context.Context) (rewards.KillSwitchState, error) {
+	return rewards.KillSwitchState{Enabled: true}, nil
+}
+func (s *stubRepo) SetKillSwitch(_ context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error) {
+	return rewards.KillSwitchState{Enabled: enabled, UpdatedBy: actorUserID, Reason: reason}, nil
+}
 func (s *stubRepo) ListAchievements(context.Context, string) ([]rewards.AchievementItem, error) {
 	return nil, nil
 }
@@ -98,12 +107,20 @@ func TestRewardsHandlerScopeAndAuth(t *testing.T) {
 		t.Fatalf("expected 200 scoped to student-123, got %d (%s)", recMe.Code, repo.lastSubjectID)
 	}
 
-	// Student attempting admin campaign creation -> 403
+	// Student attempting admin campaign creation or kill-switch toggle -> 403
 	reqAdmin := httptest.NewRequest(http.MethodPost, "/admin/campaigns", strings.NewReader(`{"code":"C1","title":"T"}`))
 	reqAdmin.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
 	recAdmin := httptest.NewRecorder()
 	h.ServeHTTP(recAdmin, reqAdmin)
 	if recAdmin.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for student on /admin/campaigns, got %d", recAdmin.Code)
+	}
+
+	reqKS := httptest.NewRequest(http.MethodPut, "/admin/settings/kill-switch", strings.NewReader(`{"enabled":false,"reason":"test"}`))
+	reqKS.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
+	recKS := httptest.NewRecorder()
+	h.ServeHTTP(recKS, reqKS)
+	if recKS.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for student on /admin/settings/kill-switch, got %d", recKS.Code)
 	}
 }

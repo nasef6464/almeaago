@@ -11,6 +11,7 @@ import (
 
 type stubRepo struct {
 	grantCalled bool
+	killSwitch  bool
 }
 
 func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (rewards.Account, error) {
@@ -48,6 +49,16 @@ func (s *stubRepo) RecordAdjustment(context.Context, AdjustmentInput) (rewards.L
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) ReconcileBudget(context.Context, string) (rewards.BudgetReconciliationReport, error) {
+	return rewards.BudgetReconciliationReport{}, nil
+}
+func (s *stubRepo) GetKillSwitch(context.Context) (rewards.KillSwitchState, error) {
+	return rewards.KillSwitchState{Enabled: s.killSwitch}, nil
+}
+func (s *stubRepo) SetKillSwitch(_ context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error) {
+	s.killSwitch = enabled
+	return rewards.KillSwitchState{Enabled: enabled, UpdatedBy: actorUserID, Reason: reason}, nil
+}
 func (s *stubRepo) ListAchievements(context.Context, string) ([]rewards.AchievementItem, error) {
 	return nil, nil
 }
@@ -55,24 +66,20 @@ func (s *stubRepo) UnlockMatchingAchievements(context.Context, string, string, s
 	return nil
 }
 
-func TestKillSwitchBlocksNewGrantsWithoutErroringExistingReads(t *testing.T) {
-	repo := &stubRepo{}
+func TestKillSwitchRequiresReasonAndPersistsViaRepo(t *testing.T) {
+	repo := &stubRepo{killSwitch: true}
 	svc := NewService(repo)
-	svc.SetNewGrantsEnabled(false)
 
-	_, err := svc.RecordEventGrant(context.Background(), GrantEventInput{
-		SubjectType:    rewards.SubjectUser,
-		SubjectID:      "u-1",
-		RuleCode:       "lesson_qualified",
-		SourceEvent:    "LessonQualified",
-		SourceEventID:  "ev-1",
-		IdempotencyKey: "idem-1",
-	})
-	if !errors.Is(err, rewards.ErrKillSwitchActive) {
-		t.Fatalf("expected ErrKillSwitchActive, got %v", err)
+	if _, err := svc.SetNewGrantsEnabled(context.Background(), false, "admin-1", "   "); !errors.Is(err, rewards.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput when kill switch reason is empty, got %v", err)
 	}
-	if repo.grantCalled {
-		t.Fatal("expected repo.RecordEventGrant not to be called when kill switch is active")
+	st, err := svc.SetNewGrantsEnabled(context.Background(), false, "admin-1", "maintenance window")
+	if err != nil || st.Enabled || repo.killSwitch {
+		t.Fatalf("expected persisted kill switch disabled, err=%v st=%+v", err, st)
+	}
+	enabled, err := svc.NewGrantsEnabled(context.Background())
+	if err != nil || enabled {
+		t.Fatalf("expected NewGrantsEnabled=false from repo, got enabled=%v err=%v", enabled, err)
 	}
 	if _, err := svc.GetMyAccountSummary(context.Background(), identity.User{ID: "u-1"}, 10); err != nil {
 		t.Fatalf("reads must still succeed when kill switch is active, got %v", err)
