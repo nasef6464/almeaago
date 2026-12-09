@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import { lessonProgressSummaryClient, type CourseCertificate } from '../api/learning-client';
+import { formatDurationSeconds, lessonMetaLabel } from '../utils/lessonMeta';
 import {
   Award,
   BarChart,
@@ -155,14 +156,7 @@ const DEFAULT_FEATURES = [
   'اختبارات محاكية تقيس مستواك وتحدد نقاط القوة والضعف.',
 ];
 
-function formatDurationSeconds(seconds: number): string {
-  if (!seconds || seconds <= 0) return 'درس مرئي';
-  const mins = Math.round(seconds / 60);
-  if (mins < 60) return `${mins} دقيقة`;
-  const hours = Math.floor(mins / 60);
-  const remainingMins = mins % 60;
-  return remainingMins > 0 ? `${hours} ساعة و ${remainingMins} د` : `${hours} ساعة`;
-}
+
 
 export function CourseOverview({
   course,
@@ -518,7 +512,7 @@ export function CourseOverview({
                       course.modules.map((module, mIdx) => {
                         const isExpanded = expandedModules.includes(module.id);
                         const moduleDurationSeconds = module.lessons.reduce((acc, l) => acc + (l.durationSeconds || 0), 0);
-                        const moduleDurationLabel = formatDurationSeconds(moduleDurationSeconds);
+                        const moduleDurationLabel = moduleDurationSeconds > 0 ? formatDurationSeconds(moduleDurationSeconds) : '';
 
                         return (
                           <div key={module.id} className="rounded-2xl border border-gray-200 overflow-hidden bg-white shadow-xs">
@@ -535,7 +529,7 @@ export function CourseOverview({
                                 <div>
                                   <h3 className="text-sm sm:text-base font-black text-gray-900">{module.title}</h3>
                                   <p className="text-xs text-gray-500 mt-0.5">
-                                    {module.lessons.length} دروس • {moduleDurationLabel}
+                                    {module.lessons.length} دروس{moduleDurationLabel ? ` • ${moduleDurationLabel}` : ''}
                                   </p>
                                 </div>
                               </div>
@@ -552,7 +546,7 @@ export function CourseOverview({
                                   const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview && !hasAccess;
                                   const isQuiz = lesson.type === 'quiz' || lesson.type === 'assignment';
                                   const isFile = lesson.type === 'file';
-                                  const durationStr = lesson.durationLabel || formatDurationSeconds(lesson.durationSeconds || 0);
+                                  const durationStr = lessonMetaLabel(lesson);
 
                                   return (
                                     <div
