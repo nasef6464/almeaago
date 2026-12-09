@@ -18,6 +18,7 @@ export function NotificationsAdminPage(){
  const[preview,setPreview]=useState<NotificationCampaignPreview|null>(null);
  const[previewConfirmed,setPreviewConfirmed]=useState(false);
  const previewSeqRef=useRef(0);
+ const previewAbortRef=useRef<AbortController|null>(null);
  const[idempotencyKey,setIdempotencyKey]=useState(()=>typeof crypto!=='undefined'&&'randomUUID'in crypto?crypto.randomUUID():`camp-${Date.now()}`);
 
  useEffect(()=>{if(authLoading||!user||!user.roles.includes('admin'))return;const c=new AbortController();setBusy(true);setError('');
@@ -36,14 +37,17 @@ export function NotificationsAdminPage(){
  function toggleChannel(channel:NotificationChannel){setSelectedChannels(rows=>rows.includes(channel)?(rows.length===1?rows:rows.filter(x=>x!==channel)):[...rows,channel])}
  function toggleRole(role:string){setSelectedRoles(rows=>rows.includes(role)?rows.filter(x=>x!==role):[...rows,role])}
  function nextIdempotencyKey(){return typeof crypto!=='undefined'&&'randomUUID'in crypto?crypto.randomUUID():`camp-${Date.now()}-${Math.random().toString(36).slice(2,8)}`}
- useEffect(()=>{previewSeqRef.current+=1;setPreview(null);setPreviewConfirmed(false);setIdempotencyKey(nextIdempotencyKey())},[templateKey,title,subject,body,selectedChannels,selectedRoles,userIds,variableJSON]);
+ useEffect(()=>{previewSeqRef.current+=1;previewAbortRef.current?.abort();previewAbortRef.current=null;setSaving(curr=>curr==='preview'?'':curr);setPreview(null);setPreviewConfirmed(false);setIdempotencyKey(nextIdempotencyKey())},[templateKey,title,subject,body,selectedChannels,selectedRoles,userIds,variableJSON]);
  async function previewCampaign(){
   let parsed:Record<string,string|number|boolean|null>={};try{parsed=JSON.parse(variableJSON||'{}')}catch{setError('صيغة متغيرات JSON غير صحيحة.');return}
   const ids=userIds.split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);if(!ids.length&&!selectedRoles.length){setError('حدد مستخدمين أو أدوار قبل المعاينة.');return}
+  previewAbortRef.current?.abort();
+  const controller=new AbortController();
+  previewAbortRef.current=controller;
   const seq=++previewSeqRef.current;
   setSaving('preview');setPreview(null);setPreviewConfirmed(false);setError('');setNotice('');
-  try{const csrf=await getCsrfToken();const res=await notificationClient.preview({templateKey:templateKey.trim(),title:title.trim(),subject:subject.trim(),body:body.trim(),channels:selectedChannels,userIds:ids,roles:selectedRoles,variables:parsed},csrf);if(previewSeqRef.current===seq){setPreview(res.preview)}}
-  catch(e){if(previewSeqRef.current===seq){setError(e instanceof Error?e.message:'تعذر معاينة الحملة')}}finally{if(previewSeqRef.current===seq){setSaving('')}}
+  try{const csrf=await getCsrfToken();const res=await notificationClient.preview({templateKey:templateKey.trim(),title:title.trim(),subject:subject.trim(),body:body.trim(),channels:selectedChannels,userIds:ids,roles:selectedRoles,variables:parsed},csrf,controller.signal);if(!controller.signal.aborted&&previewSeqRef.current===seq){setPreview(res.preview)}}
+  catch(e){if(!controller.signal.aborted&&previewSeqRef.current===seq){setError(e instanceof Error?e.message:'تعذر معاينة الحملة')}}finally{if(previewSeqRef.current===seq){previewAbortRef.current=null;setSaving(curr=>curr==='preview'?'':curr)}}
  }
  async function sendCampaign(){
   if(!preview?.previewToken||preview.exceedsLimit||preview.recipientCount<=0||!previewConfirmed){setError('أكمل معاينة الحملة الحالية وأكد الموافقة قبل الإرسال.');return}

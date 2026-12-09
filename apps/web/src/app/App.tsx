@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Link,
+  matchPath,
   Navigate,
   Route,
   Routes,
@@ -197,11 +198,77 @@ function NotFoundPage() {
   );
 }
 
+const PUBLIC_CANONICAL_PATHS = new Set([
+  '/',
+  '/courses',
+  '/pricing',
+  '/memberships',
+  '/for-schools',
+  '/schools',
+  '/blog',
+  '/mock-exams',
+  '/quizzes',
+  '/terms',
+  '/privacy',
+  '/about',
+  '/contact',
+  '/faq',
+]);
+
+const PUBLIC_INDEXABLE_PATTERNS = [
+  ...PUBLIC_CANONICAL_PATHS,
+  '/category/:pathId',
+  '/category/:pathId/packages',
+  '/category/:pathId/:subjectId',
+  '/path/:pathId',
+  '/paths/:pathId',
+  '/course/:courseId',
+];
+
+const NON_INDEXABLE_ROUTE_PATTERNS = [
+  '/login', '/signup', '/forgot-password', '/reset-password', '/verify-email',
+  '/dashboard', '/admin-dashboard/*', '/admin/*', '/section/:catId',
+  '/school-teacher-dashboard/*', '/school-director', '/school-director-dashboard/*',
+  '/instructor-dashboard', '/trainer-dashboard', '/coach-dashboard', '/supervisor-dashboard/*',
+  '/parent-dashboard', '/classroom/*', '/quiz', '/quiz/*', '/results',
+  '/assessment-results/*', '/assessment-attempts/*', '/assessment-assignments',
+  '/assessments/*', '/my-quizzes', '/my-requests', '/reports', '/profile',
+  '/favorites', '/review/*', '/plan', '/notifications', '/achievements',
+  '/cart', '/checkout', '/live-assessment', '/barcode-test/*', '/b/*',
+  '/certificate/*', '/verify/*',
+  '/learning', '/learning/*', '/qa', '/book-session', '/live-sessions', '/live-sessions/*',
+];
+
+const CANONICAL_ORIGIN = 'https://almeaago.vercel.app';
+
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const [manualMode, setManualMode] = useState<ModalMode>(null);
+
+  useEffect(() => {
+    const normalizedPath = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '');
+    const isPublicIndexable = PUBLIC_INDEXABLE_PATTERNS.some((pattern) => Boolean(matchPath({ path: pattern, end: true }, normalizedPath)));
+    const isNonIndexable = NON_INDEXABLE_ROUTE_PATTERNS.some((pattern) => Boolean(matchPath({ path: pattern, end: !pattern.endsWith('/*') }, normalizedPath)));
+    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (robots) {
+      if (isPublicIndexable) robots.content = 'index, follow';
+      else if (isNonIndexable) robots.content = 'noindex, nofollow';
+      else robots.content = 'noindex, follow';
+    }
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (PUBLIC_CANONICAL_PATHS.has(normalizedPath)) {
+      if (!canonical) {
+        canonical = document.createElement('link');
+        canonical.rel = 'canonical';
+        document.head.appendChild(canonical);
+      }
+      canonical.href = `${CANONICAL_ORIGIN}${normalizedPath}`;
+    } else if (canonical) {
+      canonical.remove();
+    }
+  }, [location.pathname]);
 
   const routeMode = useMemo<ModalMode>(() => {
     if (location.pathname === '/signup') return 'signup';

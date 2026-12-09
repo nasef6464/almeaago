@@ -207,8 +207,24 @@ try {
   await previewBox.waitFor({ state: 'hidden', timeout: 5000 });
   if (!(await sendBtn.isDisabled())) throw new Error('Send button must become disabled when campaign text changes');
 
+  // Edit while a delayed preview request is in flight: must not leave saving='preview' stuck
+  let delayedOnce = true;
+  await adminPage.route('**/api/v1/notifications/admin/preview', async (route) => {
+    if (delayedOnce) {
+      delayedOnce = false;
+      await delay(800);
+    }
+    await route.continue();
+  });
+  const previewBtn = adminPage.getByRole('button', { name: 'معاينة الجمهور والرسالة' });
+  await previewBtn.click();
+  await delay(100);
+  await adminPage.getByLabel('محتوى الحملة').fill('موعد التدريب اليوم المحدث.');
+  await delay(900);
+  if (await previewBtn.isDisabled()) throw new Error('Preview button must not remain stuck disabled after editing during delayed preview');
+
   // Re-preview -> zero deliveries created -> confirm -> send
-  await adminPage.getByRole('button', { name: 'معاينة الجمهور والرسالة' }).click();
+  await previewBtn.click();
   await previewBox.waitFor({ state: 'visible', timeout: 10000 });
   await previewBox.getByText(/معاينة الجمهور والرسالة: 5 مستلم/).waitFor({ state: 'visible', timeout: 5000 });
   await previewBox.getByText('مرحبًا طالب', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });

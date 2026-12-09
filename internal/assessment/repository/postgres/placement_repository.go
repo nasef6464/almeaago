@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -121,6 +123,84 @@ func (r *Repository) ListPlacements(ctx context.Context, assessmentID string, pa
 	if len(out.Items) > limit {
 		out.HasMore = true
 		out.Items = out.Items[:limit]
+	}
+	return out, nil
+}
+
+func (r *Repository) ListStaffTopicPlacements(ctx context.Context, q assessment.StaffPlacementQuery) (assessment.StaffPlacementPage, error) {
+	scopePred := "1=1"
+	args := []any{string(q.Slot), q.TopicID}
+	if !q.IsAdmin {
+		var branches []string
+		if q.IncludeTeacher {
+			args = append(args, q.ActorUserID)
+			i := len(args)
+			branches = append(branches, fmt.Sprintf("(d.owner_type <> 'school' AND (d.owner_user_id=$%d::uuid OR d.assigned_teacher_id=$%d::uuid))", i, i))
+		}
+		if q.IncludeSchool {
+			args = append(args, q.ActorUserID)
+			i := len(args)
+			branches = append(branches, fmt.Sprintf(`(
+				d.owner_type = 'school' AND EXISTS(
+					SELECT 1 FROM schools s
+					WHERE s.id = d.owner_school_id AND s.status = 'active' AND (
+						EXISTS(
+							SELECT 1 FROM school_memberships sm
+							JOIN school_membership_permissions smp ON smp.membership_id = sm.id
+							JOIN school_contracts sc ON sc.school_id = s.id
+							JOIN school_contract_modules scm ON scm.contract_id = sc.id
+							WHERE sm.user_id = $%d::uuid AND sm.school_id = s.id AND sm.role = 'school_admin' AND sm.status = 'active'
+							  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE' AND sc.status = 'active'
+							  AND (sc.valid_from IS NULL OR sc.valid_from <= now()) AND (sc.valid_until IS NULL OR sc.valid_until >= now())
+							  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
+						)
+						OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.user_id = $%d::uuid AND sm.school_id = s.id AND sm.role = 'supervisor' AND sm.status = 'active')
+						OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.supervisor_user_id = $%d::uuid AND ss.school_id = s.id AND ss.status = 'active')
+					)
+				)
+			)`, i, i, i))
+		}
+		if len(branches) == 0 {
+			scopePred = "FALSE"
+		} else {
+			scopePred = "(" + strings.Join(branches, " OR ") + ")"
+		}
+	}
+	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
+	limitIdx := len(args) - 1
+	offsetIdx := len(args)
+	rows, err := r.db.Query(ctx, fmt.Sprintf(`
+		SELECT
+			p.id::text,p.assessment_id::text,p.assessment_version,v.title,d.workflow_status,d.is_published,d.is_visible,
+			p.is_visible,p.access_type,p.slot,p.path_id::text,COALESCE(p.subject_id::text,''),COALESCE(p.topic_id::text,''),p.sort_order,p.updated_at
+		FROM assessment_learning_placements p
+		JOIN assessments d ON d.id=p.assessment_id
+		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
+		WHERE p.slot=$1 AND p.topic_id=$2::uuid AND %s
+		ORDER BY p.sort_order,p.id
+		LIMIT $%d OFFSET $%d
+	`, scopePred, limitIdx, offsetIdx), args...)
+	if err != nil {
+		return assessment.StaffPlacementPage{}, err
+	}
+	defer rows.Close()
+	out := assessment.StaffPlacementPage{Page: q.Page, Limit: q.Limit}
+	for rows.Next() {
+		var p assessment.StaffPlacement
+		if err = rows.Scan(
+			&p.PlacementID, &p.AssessmentID, &p.AssessmentVersion, &p.Title, &p.WorkflowStatus, &p.IsPublished, &p.AssessmentVisible,
+			&p.IsVisible, &p.AccessType, &p.Slot, &p.PathID, &p.SubjectID, &p.TopicID, &p.SortOrder, &p.UpdatedAt,
+		); err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, p)
+	}
+	if err = rows.Err(); err != nil {
+		return out, err
+	}
+	if len(out.Items) > q.Limit {
+		out.HasMore = true
+		out.Items = out.Items[:q.Limit]
 	}
 	return out, nil
 }

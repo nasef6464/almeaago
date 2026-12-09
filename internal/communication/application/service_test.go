@@ -163,7 +163,7 @@ func TestSendCampaignResolvesAudienceAndRendersTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if audience.countCalls != 2 || audience.pageCalls != 1 {
+	if audience.countCalls != 3 || audience.pageCalls != 2 {
 		t.Fatalf("unexpected audience resolution calls count=%d pages=%d", audience.countCalls, audience.pageCalls)
 	}
 	if out.Recipients != 1 || repo.campaignCalls != 1 {
@@ -328,9 +328,10 @@ func TestSendCampaignPaginatesLargeAudienceWithoutTruncation(t *testing.T) {
 	if out.Recipients != 501 || repo.campaignCalls != 1 {
 		t.Fatalf("unexpected campaign result %#v calls=%d", out, repo.campaignCalls)
 	}
-	if audience.pageCalls != 2 || len(audience.pageLimits) != 2 ||
-		audience.pageLimits[0] != 500 || audience.pageLimits[1] != 1 {
-		t.Fatalf("expected 500+1 keyset pages, got calls=%d limits=%v", audience.pageCalls, audience.pageLimits)
+	if audience.pageCalls != 4 || len(audience.pageLimits) != 4 ||
+		audience.pageLimits[0] != 500 || audience.pageLimits[1] != 1 ||
+		audience.pageLimits[2] != 500 || audience.pageLimits[3] != 1 {
+		t.Fatalf("expected 500+1 keyset pages for preview and send, got calls=%d limits=%v", audience.pageCalls, audience.pageLimits)
 	}
 	if len(realtime.events) != 501 {
 		t.Fatalf("expected self-scoped refresh event per in-app recipient, got %d", len(realtime.events))
@@ -436,5 +437,30 @@ func TestPreviewCampaignAndIdempotencyKey(t *testing.T) {
 	}
 	if repo.campaign.IdempotencyKey != "camp-idem-001" || repo.campaign.RequestFingerprint == "" {
 		t.Fatalf("expected IdempotencyKey and RequestFingerprint passed to CreateCampaign, got %#v", repo.campaign)
+	}
+}
+
+func TestPreviewTokenRejectsEqualCountAudienceReplacement(t *testing.T) {
+	repo := &repoStub{}
+	audience := &audienceStub{rows: []identity.NotificationRecipient{{ID: "u1"}, {ID: "u2"}}}
+	service := NewService(repo, audience)
+	admin := identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}
+	input := communication.CampaignWrite{
+		Title:    "تنبيه",
+		Body:     "محتوى",
+		Channels: []communication.Channel{communication.ChannelInApp},
+		Roles:    []string{"student"},
+	}
+
+	preview, err := service.PreviewCampaign(context.Background(), admin, input)
+	if err != nil {
+		t.Fatalf("PreviewCampaign failed: %v", err)
+	}
+
+	// Replace u2 with u3 keeping the same recipient count (2).
+	audience.rows = []identity.NotificationRecipient{{ID: "u1"}, {ID: "u3"}}
+	input.PreviewToken = preview.PreviewToken
+	if _, err := service.SendCampaign(context.Background(), admin, input); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict when recipient set changes with same count, got %v", err)
 	}
 }
