@@ -29,24 +29,43 @@ const API_BIN = process.env.E2E_API_BIN || '';
 const PSQL_BIN = process.env.E2E_PSQL_BIN || 'psql';
 const REDIS_BIN = process.env.E2E_REDIS_BIN || '';
 const REDIS_PORT = Number(process.env.E2E_REDIS_PORT || '16399');
-const REDIS_URL = process.env.E2E_REDIS_URL || `redis://127.0.0.1:${REDIS_PORT}/0`;
+const REDIS_URL = `redis://127.0.0.1:${REDIS_PORT}/0`;
 
 assertLoopbackUrl(API_URL, 'E2E_API_URL');
 assertLoopbackUrl(WEB_URL, 'E2E_WEB_URL');
 const dbParsed = assertLoopbackUrl(DB_URL, 'E2E_DATABASE_URL');
+for (const [k, v] of dbParsed.searchParams.entries()) {
+  if (k !== 'sslmode' || v !== 'disable') {
+    throw new Error(`Refusing E2E_DATABASE_URL query override "${k}=${v}"; only sslmode=disable is permitted`);
+  }
+}
 const dbName = dbParsed.pathname.replace(/^\//, '');
-if (!dbName || /prod|neon/i.test(dbName)) {
-  throw new Error(`Refusing to run against non-disposable database "${dbName}"`);
+if (!/^almeaa_[a-z0-9_]*_(test|e2e|p7|verify)$/i.test(dbName) || /prod|neon/i.test(dbName)) {
+  throw new Error(`Refusing non-disposable database "${dbName}"; must match almeaa_*_(test|e2e|p7|verify)`);
 }
 if (!API_BIN) {
   throw new Error('E2E_API_BIN is required');
 }
-const redisParsed = assertLoopbackUrl(REDIS_URL, 'E2E_REDIS_URL');
-const redisHost = redisParsed.hostname;
-const redisPort = Number(redisParsed.port || REDIS_PORT);
+if (!REDIS_BIN) {
+  throw new Error('E2E_REDIS_BIN is required so this harness owns a fresh disposable Redis instance');
+}
 
 const require = createRequire(path.join(WEB_DIR, 'package.json'));
 const { chromium } = require('@playwright/test');
+
+function isPortListening(host, port) {
+  return new Promise((resolve) => {
+    const sock = net.createConnection({ host, port });
+    const done = (up) => {
+      sock.destroy();
+      resolve(up);
+    };
+    sock.setTimeout(500);
+    sock.on('connect', () => done(true));
+    sock.on('timeout', () => done(false));
+    sock.on('error', () => done(false));
+  });
+}
 
 function redisCommand(host, port, args) {
   return new Promise((resolve, reject) => {
@@ -88,7 +107,7 @@ async function waitForRedis(host, port, timeoutMs = 15000) {
     } catch {}
     await delay(200);
   }
-  throw new Error(`Timed out waiting for real Redis on ${host}:${port}`);
+  throw new Error(`Timed out waiting for owned Redis on ${host}:${port}`);
 }
 
 async function waitForOk(url, timeoutMs = 30000) {
@@ -103,12 +122,10 @@ async function waitForOk(url, timeoutMs = 30000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function scrubbedApiEnv() {
-  const env = { ...process.env };
-  for (const k of Object.keys(env)) {
-    if (/^(R2_|CLOUDINARY_|S3_|AWS_|VERCEL_|OPENAI_|GEMINI_|ANTHROPIC_|STRIPE_|TAP_)/i.test(k)) {
-      delete env[k];
-    }
+function allowlistedApiEnv() {
+  const env = {};
+  for (const key of ['PATH', 'Path', 'SYSTEMROOT', 'SystemRoot', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'LOCALAPPDATA', 'APPDATA']) {
+    if (process.env[key]) env[key] = process.env[key];
   }
   const apiParsed = new URL(API_URL);
   const webParsed = new URL(WEB_URL);
@@ -126,9 +143,21 @@ function scrubbedApiEnv() {
   };
 }
 
+function psqlQuery(sql) {
+  return execFileSync(PSQL_BIN, [DB_URL, '-t', '-A', '-v', 'ON_ERROR_STOP=1'], {
+    input: `${sql}\n`,
+    encoding: 'utf8',
+    env: { ...process.env, PGCLIENTENCODING: 'UTF8' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+}
+
 function psqlExec(sql) {
-  execFileSync(PSQL_BIN, [DB_URL, '-v', 'ON_ERROR_STOP=1', '-c', sql], {
-    stdio: ['ignore', 'pipe', 'pipe'],
+  execFileSync(PSQL_BIN, [DB_URL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `${sql}\n`,
+    encoding: 'utf8',
+    env: { ...process.env, PGCLIENTENCODING: 'UTF8' },
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
 }
 
@@ -138,21 +167,50 @@ let webProc = null;
 let browser = null;
 
 try {
-  if (REDIS_BIN) {
-    redisProc = spawn(
-      REDIS_BIN,
-      ['--port', String(redisPort), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+  // Verify target database identity before any writes
+  const actualDb = psqlQuery('SELECT current_database();');
+  if (actualDb !== dbName) {
+    throw new Error(`Database identity check failed: expected "${dbName}", got "${actualDb}"`);
   }
-  await waitForRedis(redisHost, redisPort);
-  const infoRaw = await redisCommand(redisHost, redisPort, ['INFO', 'server']);
+
+  // Ensure no pre-existing listener on REDIS_PORT before spawning owned Redis
+  if (await isPortListening('127.0.0.1', REDIS_PORT)) {
+    throw new Error(`Port 127.0.0.1:${REDIS_PORT} is already in use; refusing to connect to unowned Redis listener`);
+  }
+
+  redisProc = spawn(
+    REDIS_BIN,
+    ['--port', String(REDIS_PORT), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  let redisExited = false;
+  redisProc.on('exit', () => {
+    redisExited = true;
+  });
+  await waitForRedis('127.0.0.1', REDIS_PORT);
+  if (redisExited) {
+    throw new Error('Owned redis-server process exited unexpectedly');
+  }
+
+  const infoRaw = await redisCommand('127.0.0.1', REDIS_PORT, ['INFO', 'server']);
   const verMatch = /redis_version:([^\r\n]+)/.exec(infoRaw);
   const redisVersion = verMatch ? verMatch[1].trim() : 'unknown';
+  if (!redisVersion || redisVersion === 'unknown') {
+    throw new Error(`Could not determine real Redis version from INFO server`);
+  }
+
+  // Verify real Redis SET/GET/DEL roundtrip on owned instance
+  const probeKey = `p7:probe:${Date.now()}`;
+  const setAck = await redisCommand('127.0.0.1', REDIS_PORT, ['SET', probeKey, 'ok', 'EX', '30']);
+  const getAck = await redisCommand('127.0.0.1', REDIS_PORT, ['GET', probeKey]);
+  const delAck = await redisCommand('127.0.0.1', REDIS_PORT, ['DEL', probeKey]);
+  if (!setAck.startsWith('+OK') || !getAck.includes('ok') || !delAck.startsWith(':1')) {
+    throw new Error(`Owned Redis SET/GET/DEL roundtrip failed: set=${setAck} get=${getAck} del=${delAck}`);
+  }
 
   apiProc = spawn(API_BIN, [], {
     cwd: path.resolve(WEB_DIR, '../..'),
-    env: scrubbedApiEnv(),
+    env: allowlistedApiEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   apiProc.stdout.on('data', (d) => process.stdout.write(`[API] ${d}`));
@@ -165,7 +223,7 @@ try {
     ['node_modules/vite/bin/vite.js', '--host', webParsed.hostname, '--port', webParsed.port, '--strictPort'],
     {
       cwd: WEB_DIR,
-      env: { ...process.env, E2E_API_TARGET: API_URL },
+      env: { ...allowlistedApiEnv(), E2E_API_TARGET: API_URL },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -208,8 +266,17 @@ try {
   const schoolB = '77000000-0000-4000-8000-000000000002';
   const classA = '77000000-0000-4000-8000-000000000011';
   const contractA = '77000000-0000-4000-8000-000000000021';
+  const pathA = '77000000-0000-4000-8000-000000000031';
+  const subjA = '77000000-0000-4000-8000-000000000041';
 
   psqlExec(`
+    INSERT INTO paths(id, code, name, status) VALUES
+      ('${pathA}'::uuid, 'P7-PATH-${suffix}', 'مسار المئة التجريبي', 'active')
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
+    INSERT INTO subjects(id, path_id, code, name, status) VALUES
+      ('${subjA}'::uuid, '${pathA}'::uuid, 'P7-SUBJ-${suffix}', 'القدرات الكمية', 'active')
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
+
     INSERT INTO user_roles(user_id, role)
     SELECT id, 'admin' FROM users WHERE email = '${users.admin}' ON CONFLICT DO NOTHING;
     INSERT INTO user_roles(user_id, role)
@@ -224,11 +291,11 @@ try {
     INSERT INTO schools(id, code, name, status) VALUES
       ('${schoolA}'::uuid, 'P7-SCH-A-${suffix}', 'مدرسة ألف التجريبية', 'active'),
       ('${schoolB}'::uuid, 'P7-SCH-B-${suffix}', 'مدرسة باء المعزولة', 'active')
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
 
     INSERT INTO classes(id, school_id, code, name, status) VALUES
       ('${classA}'::uuid, '${schoolA}'::uuid, 'P7-C1', 'فصل المئة', 'active')
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
 
     INSERT INTO school_contracts(id, school_id, status) VALUES
       ('${contractA}'::uuid, '${schoolA}'::uuid, 'active')
@@ -244,14 +311,28 @@ try {
     ON CONFLICT DO NOTHING;
 
     INSERT INTO school_membership_permissions(membership_id, permission)
-    SELECT sm.id, 'SCHOOL_ASSESSMENTS_MANAGE'
+    SELECT sm.id, perm
     FROM school_memberships sm
     JOIN users u ON u.id = sm.user_id
+    CROSS JOIN (VALUES ('SCHOOL_OVERVIEW_VIEW'),('SCHOOL_STUDENTS_VIEW'),('SCHOOL_ASSESSMENTS_MANAGE')) AS p(perm)
     WHERE u.email = '${users.director}' AND sm.school_id = '${schoolA}'::uuid
     ON CONFLICT DO NOTHING;
 
     INSERT INTO school_memberships(school_id, user_id, role, status)
     SELECT '${schoolA}'::uuid, id, 'teacher', 'active' FROM users WHERE email = '${users.teacher}'
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO teaching_assignments(school_id, teacher_id, class_id, subject_id, status)
+    SELECT '${schoolA}'::uuid, id, '${classA}'::uuid, '${subjA}'::uuid, 'active'
+    FROM users WHERE email = '${users.teacher}'
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO school_memberships(school_id, user_id, role, status)
+    SELECT '${schoolA}'::uuid, id, 'student', 'active' FROM users WHERE email = '${users.student}'
+    ON CONFLICT DO NOTHING;
+
+    INSERT INTO class_memberships(class_id, user_id, status)
+    SELECT '${classA}'::uuid, id, 'active' FROM users WHERE email = '${users.student}'
     ON CONFLICT DO NOTHING;
 
     INSERT INTO school_supervisor_scopes(school_id, supervisor_user_id, scope_type, status)
@@ -304,6 +385,40 @@ try {
     }
   }
 
+  async function loginViaUi(email) {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    attachListeners(page);
+    await page.goto(`${WEB_URL}/login`, { waitUntil: 'networkidle' });
+    const form = page.locator('#smart-login-form');
+    await form.waitFor({ state: 'visible', timeout: 15000 });
+    await form.locator('input:not([type="password"])').first().fill(email);
+    await page.locator('#smart-login-password').fill(pw);
+    const loginPromise = page.waitForResponse((r) => r.url().includes('/api/v1/auth/login') && r.request().method() === 'POST');
+    await page.locator('#smart-login-submit').click();
+    const loginRes = await loginPromise;
+    if (loginRes.status() !== 200) {
+      throw new Error(`UI login failed for ${email}: HTTP ${loginRes.status()}`);
+    }
+    await form.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => !location.pathname.startsWith('/login'), null, { timeout: 10000 }).catch(() => {});
+    const meStatus = await page.evaluate(async () => (await fetch('/api/v1/auth/me', { credentials: 'include' })).status);
+    if (meStatus !== 200) {
+      throw new Error(`Post-login /api/v1/auth/me failed for ${email}: HTTP ${meStatus}`);
+    }
+    return { ctx, page };
+  }
+
+  async function waitForRoleText(page, text, label) {
+    try {
+      await page.getByText(text).first().waitFor({ state: 'visible', timeout: 15000 });
+    } catch (err) {
+      const url = page.url();
+      const snippet = await page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 300)).catch(() => '');
+      throw new Error(`${label} timed out waiting for "${text}" at ${url}; body="${snippet}": ${err?.message || err}`);
+    }
+  }
+
   // 1. Guest check
   {
     const ctx = await browser.newContext();
@@ -320,33 +435,9 @@ try {
     await ctx.close();
   }
 
-  async function loginInContext(email) {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    attachListeners(page);
-    await page.goto(`${WEB_URL}/login`, { waitUntil: 'networkidle' });
-    const status = await page.evaluate(
-      async ({ email, pw }) => {
-        const c = await (await fetch('/api/v1/auth/csrf', { credentials: 'include' })).json();
-        const r = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': c.csrfToken },
-          body: JSON.stringify({ email, password: pw }),
-        });
-        return r.status;
-      },
-      { email, pw },
-    );
-    if (status !== 200) {
-      throw new Error(`Login failed for ${email}: status ${status}`);
-    }
-    return { ctx, page };
-  }
-
-  // 2. Admin: verify real Redis + PG in /api/v1/operations/readiness and admin routes
+  // 2. Admin: real UI login + verify real Redis + PG in /api/v1/operations/readiness and admin UI
   {
-    const { ctx, page } = await loginInContext(users.admin);
+    const { ctx, page } = await loginViaUi(users.admin);
     const readiness = await page.evaluate(async () => {
       const r = await fetch('/api/v1/operations/readiness', { credentials: 'include' });
       return { status: r.status, body: await r.json() };
@@ -354,27 +445,29 @@ try {
     if (readiness.status !== 200 || !readiness.body?.dependencies?.postgres || !readiness.body?.dependencies?.redis) {
       throw new Error(`Admin readiness failed with real Redis: ${JSON.stringify(readiness)}`);
     }
-    await page.goto(`${WEB_URL}/admin/operations`, { waitUntil: 'networkidle' });
+    await page.goto(`${WEB_URL}/admin-dashboard/operations`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'مركز العمليات والتدقيق' }).waitFor({ state: 'visible', timeout: 15000 });
+    const refreshReadiness = page.waitForResponse((r) => r.url().includes('/api/v1/operations/readiness') && r.status() === 200);
+    await page.getByRole('button', { name: 'تحديث' }).click();
+    await refreshReadiness;
     await verifyRtlAndViewports(page, 'admin-operations');
     rolesVerified.push('admin');
     await ctx.close();
   }
 
-  // 3. School Director: overview + cross-school 403
+  // 3. School Director: real UI login + school overview text + cross-school 403
   {
-    const { ctx, page } = await loginInContext(users.director);
-    await page.goto(`${WEB_URL}/school-director-dashboard?schoolId=${schoolA}`, { waitUntil: 'networkidle' });
+    const { ctx, page } = await loginViaUi(users.director);
+    await page.goto(`${WEB_URL}/school-director-dashboard?schoolId=${schoolA}`, { waitUntil: 'domcontentloaded' });
+    await waitForRoleText(page, 'مدرسة ألف التجريبية', 'director-dashboard');
     await verifyRtlAndViewports(page, 'director-dashboard');
     const crossStatus = await page.evaluate(
       async (sb) => (await fetch(`/api/v1/schools/${sb}/roster`, { credentials: 'include' })).status,
       schoolB,
     );
-    if (crossStatus !== 403) {
-      throw new Error(`Expected 403 for director cross-school access, got ${crossStatus}`);
-    }
     const adminStatus = await page.evaluate(async () => (await fetch('/api/v1/operations/readiness', { credentials: 'include' })).status);
-    if (adminStatus !== 403) {
-      throw new Error(`Expected 403 for director on /api/v1/operations/readiness, got ${adminStatus}`);
+    if (crossStatus !== 403 || adminStatus !== 403) {
+      throw new Error(`Expected 403 for director negative checks, got cross=${crossStatus} admin=${adminStatus}`);
     }
     negativeAuthChecks.push({ role: 'director', endpoint: `/api/v1/schools/${schoolB}/roster`, status: crossStatus });
     negativeAuthChecks.push({ role: 'director', endpoint: '/api/v1/operations/readiness', status: adminStatus });
@@ -382,15 +475,16 @@ try {
     await ctx.close();
   }
 
-  // 4. School Teacher + Supervisor + Parent + Student
+  // 4. School Teacher, Supervisor, Parent, Student: real UI login + role-specific content + 403 checks
   for (const spec of [
-    { role: 'teacher', email: users.teacher, route: `/school-teacher-dashboard?schoolId=${schoolA}` },
-    { role: 'supervisor', email: users.supervisor, route: `/supervisor-dashboard?schoolId=${schoolA}` },
-    { role: 'parent', email: users.parent, route: '/parent-dashboard' },
-    { role: 'student', email: users.student, route: '/learning' },
+    { role: 'teacher', email: users.teacher, route: `/school-teacher-dashboard?schoolId=${schoolA}`, expectedText: 'فصل المئة' },
+    { role: 'supervisor', email: users.supervisor, route: `/supervisor-dashboard?schoolId=${schoolA}`, expectedText: 'لوحة الإشراف' },
+    { role: 'parent', email: users.parent, route: '/parent-dashboard', expectedText: 'P7 student' },
+    { role: 'student', email: users.student, route: '/learning', expectedText: 'مسار المئة التجريبي' },
   ]) {
-    const { ctx, page } = await loginInContext(spec.email);
-    await page.goto(`${WEB_URL}${spec.route}`, { waitUntil: 'networkidle' });
+    const { ctx, page } = await loginViaUi(spec.email);
+    await page.goto(`${WEB_URL}${spec.route}`, { waitUntil: 'domcontentloaded' });
+    await waitForRoleText(page, spec.expectedText, spec.role);
     await verifyRtlAndViewports(page, spec.role);
     const adminStatus = await page.evaluate(async () => (await fetch('/api/v1/operations/readiness', { credentials: 'include' })).status);
     if (adminStatus !== 403) {
@@ -401,9 +495,12 @@ try {
     await ctx.close();
   }
 
-  const dbsizeRaw = await redisCommand(redisHost, redisPort, ['DBSIZE']);
+  const dbsizeRaw = await redisCommand('127.0.0.1', REDIS_PORT, ['DBSIZE']);
   const dbsizeMatch = /^:(\d+)/.exec(dbsizeRaw);
   const redisKeysAfterRun = dbsizeMatch ? Number(dbsizeMatch[1]) : -1;
+  if (redisKeysAfterRun <= 0) {
+    throw new Error(`Expected Go API to populate real Redis keys (>0), got ${redisKeysAfterRun}`);
+  }
 
   if (consoleErrors.length > 0 || pageErrors.length > 0 || http5xx.length > 0) {
     throw new Error(
@@ -415,9 +512,11 @@ try {
     JSON.stringify(
       {
         ok: true,
-        redisMode: 'real_redis_server',
+        scope: 'isolated_real_redis_and_role_entry_smoke',
+        redisMode: 'owned_real_redis_server',
         redisVersion,
         redisKeysAfterRun,
+        uiLoginUsed: true,
         rolesVerified,
         viewportsVerified: viewports,
         negativeAuthChecks,
