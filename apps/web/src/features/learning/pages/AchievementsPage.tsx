@@ -156,13 +156,13 @@ export const AchievementsPage: React.FC = () => {
       },
       {
         id: 'royal_hundred',
-        title: 'وسام المثابرة المتقدم',
-        description: 'إكمال 50 نشاطاً تعليمياً عبر الدروس والاختبارات والمراجعة.',
+        title: 'وسام التميز المتقدم (1000 نقطة)',
+        description: 'جمع 1000 نقطة تعلم عبر الدروس والاختبارات والمراجعة.',
         icon: '👑',
         color: 'from-amber-300 via-yellow-400 to-amber-600',
-        unlocked: s.activityCount >= 50,
-        progress: pct(s.activityCount, 50),
-        targetLabel: `${s.activityCount} / 50 نشاطاً`,
+        unlocked: s.points >= 1000,
+        progress: pct(s.points, 1000),
+        targetLabel: `${s.points} / 1000 نقطة`,
       },
     ];
   }, [summary]);
