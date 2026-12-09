@@ -161,6 +161,26 @@ RETURNING id::text
 		t.Fatalf("expected ErrIdempotencyMismatch reusing release key on confirm, got %v", err)
 	}
 
+	// A legacy release must still bind its original redemption, actor and reason.
+	if _, err := db.Exec(ctx, `UPDATE reward_idempotency_keys SET request_hash = 'legacy:release:' || resource_id WHERE idempotency_key = $1`, relKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReleaseRedemption(ctx, r1.Redemption.ID, relKey, "tampered", adminID); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("legacy release reason mismatch: %v", err)
+	}
+	if _, err := svc.ReleaseRedemption(ctx, r1.Redemption.ID, relKey, "cancelled", studentID); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("legacy release actor mismatch: %v", err)
+	}
+	if _, err := svc.ReleaseRedemption(ctx, r2.Redemption.ID, relKey, "cancelled", adminID); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("legacy release resource mismatch: %v", err)
+	}
+	if _, err := svc.ReleaseRedemption(ctx, r1.Redemption.ID, relKey, "cancelled", adminID); err != nil {
+		t.Fatalf("matching legacy release: %v", err)
+	}
+	if _, err := svc.ConfirmRedemption(ctx, r2.Redemption.ID, grantKey+":xp", adminID); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("derived grant alias used as confirm key: %v", err)
+	}
+
 	confKey := "rel-confirm-" + suffix
 	if _, err := svc.ConfirmRedemption(ctx, r2.Redemption.ID, confKey, adminID); err != nil {
 		t.Fatalf("ConfirmRedemption r2: %v", err)
@@ -360,6 +380,11 @@ UPDATE reward_event_outbox
 SET status = 'processing', lease_token = 'crashed-worker', locked_until = now() - interval '5 seconds'
 WHERE event_id = $1
 `, crashEv.EventID); err != nil {
+		t.Fatal(err)
+	}
+	// A committed grant remains processed even if governance pauses new grants
+	// between the crash and replay. Deduplication must precede the kill switch.
+	if _, err := restartedSvc.SetNewGrantsEnabled(ctx, false, adminID, "pause after committed grant"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := restartedSvc.ProcessPendingOutbox(ctx, 50); err != nil {
