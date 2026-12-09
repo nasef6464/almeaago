@@ -145,12 +145,15 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     await expect(card).toContainText('تعذر الاتصال بسجل المكافآت مؤقتاً');
     await page.getByRole('button', { name: 'إعادة المحاولة' }).click();
 
-    // 2. Loaded Student 1 state + no conflicting legacy 9999 points / level 99
+    // 2. Loaded Student 1 state: new rewards ledger is isolated from legacy 9999 learning points,
+    // while legacy royal_hundred progress badge retains its approved 1000-point threshold.
     await expect(card).toContainText('120');
     await expect(card).toContainText('30');
     await expect(card).toContainText('إتقان مهارة التناسب');
     await expect(card).toContainText('بداية التميز');
-    await expect(page.locator('main')).not.toContainText('9999');
+    await expect(card).not.toContainText('9999');
+    await expect(page.locator('main')).toContainText('وسام التميز المتقدم (1000 نقطة)');
+    await expect(page.locator('main')).toContainText('9999 / 1000 نقطة');
 
     // 3. Responsive RTL check at 1440, 820, 390
     for (const width of [1440, 820, 390]) {
