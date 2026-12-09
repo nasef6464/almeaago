@@ -27,7 +27,7 @@ const ROUTES_TO_AUDIT = [
   { name: 'student_dashboard', path: '/dashboard', title: 'لوحة تحكم الطالب' },
 
   // 2. Commerce & Pricing
-  { name: 'commerce_pricing', path: '/pricing', title: 'خطط وباقات الاشتراك' },
+  { name: 'commerce_redeem', path: '/redeem', title: 'تفعيل كود' },
   { name: 'commerce_cart', path: '/cart', title: 'سلة المشتريات' },
   { name: 'commerce_checkout', path: '/checkout', title: 'إتمام الطلب والدفع' },
 

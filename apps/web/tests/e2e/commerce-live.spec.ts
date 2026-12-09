@@ -9,7 +9,7 @@ const env = (name: string) => {
 test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)', () => {
   test.skip(process.env.COMMERCE_LIVE !== '1', 'isolated Go and PostgreSQL live fixture required');
 
-  test('pricing membership -> discount -> checkout -> admin review -> course unlock/isolation -> refund revoke -> voucher redeem', async ({
+  test('purchase from course -> discount -> checkout -> admin review -> course unlock/isolation -> refund revoke -> voucher redeem', async ({
     page,
     browser,
     baseURL,
@@ -23,6 +23,7 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
     const student2Email = env('COMMERCE_STUDENT2_EMAIL');
     const password = env('COMMERCE_PASSWORD');
     const courseId = env('COMMERCE_COURSE_ID');
+    const courseProductId = env('COMMERCE_COURSE_PRODUCT_ID');
     const membershipProductId = env('COMMERCE_MEMBERSHIP_PRODUCT_ID');
     const paidLessonId = env('COMMERCE_PAID_LESSON_ID');
     const origin = baseURL || 'http://127.0.0.1:5173';
@@ -60,21 +61,14 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
         (await student2Page.request.get(`/api/v1/learning-spaces/courses/${courseId}/lessons/${paidLessonId}`)).status(),
       ).toBe(403);
 
-      // 2. Student 1 visits /pricing -> clicks annual golden_excellence -> navigates to real /checkout?productId=...
-      const membershipsRes = page.waitForResponse(
-        (r) => r.url().includes('/api/v1/commerce/catalog/memberships') && r.request().method() === 'GET',
-      );
-      await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
-      expect((await membershipsRes).status()).toBe(200);
-      const excellenceHeading = page.getByRole('heading', { name: /باقة التميز والمحاكيات/ });
-      await expect(excellenceHeading).toBeVisible({ timeout: 30_000 });
-      const excellenceCard = page.locator('div.rounded-3xl').filter({ has: excellenceHeading }).first();
-      await expect(excellenceCard).toContainText(/379|٣٧٩/);
-      await excellenceCard.getByRole('button', { name: 'اشترك الآن في الباقة' }).click();
-
-      await expect(page).toHaveURL(new RegExp(`/checkout\\?productId=${membershipProductId}$`));
+      // 2. The course's real offer is the sole entry point into checkout.
+      await page.goto(`/course/${courseId}`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'شراء الدورة الآن' }).click();
+      expect(new URL(page.url()).searchParams.get('courseId')).toBe(courseId);
+      const offer = await page.request.get(`/api/v1/commerce/access/courses/${courseId}`);
+      expect(offer.status()).toBe(200);
+      expect((await offer.json()).access.productId).toBe(courseProductId);
       await expect(page.getByRole('heading', { name: /طلب شراء/ })).toBeVisible();
-      expect(page.url()).not.toContain('tier-');
 
       // 3. Admin creates SAVE20 (20% off) on /admin-dashboard/commerce -> persists across reload
       await adminPage.goto('/admin-dashboard/commerce', { waitUntil: 'domcontentloaded' });
@@ -136,9 +130,9 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
       await expect(paidRow).toContainText('الحالة paid');
 
       // 6. Student 1 accesses paid course -> unlocked! Student 2 -> still locked (403)!
-      const summaryRes = await page.request.get('/api/v1/commerce/access/summary');
+      const summaryRes = await page.request.get(`/api/v1/commerce/access/courses/${courseId}`);
       expect(summaryRes.status()).toBe(200);
-      expect((await summaryRes.json()).summary.activeTierId).toBe('golden_excellence');
+      expect((await summaryRes.json()).access.allowed).toBe(true);
 
       await page.goto(`/learning/courses/${courseId}`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('course-commerce-lock')).toHaveCount(0);
@@ -176,8 +170,8 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('course-commerce-lock')).toBeVisible();
-      const revokedSummary = await page.request.get('/api/v1/commerce/access/summary');
-      expect((await revokedSummary.json()).summary.activeTierId).toBe('free_starter');
+      const revokedSummary = await page.request.get(`/api/v1/commerce/access/courses/${courseId}`);
+      expect((await revokedSummary.json()).access.allowed).toBe(false);
 
       // 8. Admin creates ACCESS-LIVE-2026 voucher -> Student 1 redeems on /pricing#vouchers -> access restored!
       await adminPage.getByLabel('كود التفعيل الإداري').fill('ACCESS-LIVE-2026');
@@ -192,7 +186,8 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
       await expect(adminPage.getByText('تم إنشاء كود التفعيل.')).toBeVisible();
 
       await page.goto('/pricing#vouchers', { waitUntil: 'domcontentloaded' });
-      await page.getByPlaceholder('أدخل رمز التفعيل هنا...').fill('ACCESS-LIVE-2026');
+      await expect(page).toHaveURL(/\/redeem$/);
+      await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('ACCESS-LIVE-2026');
       const redeemRes = page.waitForResponse(
         (r) => r.url().endsWith('/api/v1/commerce/access-codes/redeem') && r.request().method() === 'POST',
       );

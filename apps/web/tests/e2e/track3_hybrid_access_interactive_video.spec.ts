@@ -163,77 +163,40 @@ test.describe('Track 3 - Feature 14: Unified Hybrid Entitlement Engine', () => {
   });
 });
 
-test.describe('Track 3 - Feature 15: Packages & Subscriptions Catalog', () => {
+test.describe('Track 3 - Feature 15: School and Account Access Codes', () => {
   test.beforeEach(async ({ page }) => {
     await setupTrack3Mocks(page, b2cStudent);
   });
 
-  // Tier 1: Feature Coverage (5 tests)
-  test('T3.F15.1 - [Tier 1] renders 4 membership tiers in catalog', async ({ page }) => {
-    await page.goto('/pricing');
-    await expect(page.getByRole('heading', { name: /استثمر في مستقبلك الأكاديمي|واختر خطتك للدرجة الكاملة|باقات العضوية/i })).toBeVisible();
-    await expect(page.getByText('باقة التأسيس الذكي')).toBeVisible();
-    await expect(page.getByText(/باقة التميز/)).toBeVisible();
-    await expect(page.getByText(/عضوية VIP الماسية|الباقة الماسية/).first()).toBeVisible();
-  });
-
-  test('T3.F15.2 - [Tier 1] toggles billing cycles (monthly, 3m, 6m, annual)', async ({ page }) => {
-    await page.goto('/pricing');
-    await page.getByRole('button', { name: /3 أشهر/i }).click();
-    await expect(page.getByText('توفير 15%').first()).toBeVisible();
-    await page.getByRole('button', { name: /6 أشهر/i }).click();
-    await expect(page.getByText('توفير 25%').first()).toBeVisible();
-    await page.getByRole('button', { name: /سنوياً/i }).click();
-    await expect(page.getByText('وفّر 35% 🔥').first()).toBeVisible();
-  });
-
-  test('T3.F15.3 - [Tier 1] formats SAR currency prices dynamically with discount', async ({ page }) => {
-    await page.goto('/pricing');
-    await expect(page.getByText(/ر\.س/).first()).toBeVisible();
-  });
-
-  test('T3.F15.4 - [Tier 1] displays detailed feature checklist across tiers', async ({ page }) => {
-    await page.goto('/pricing');
-    await expect(page.getByText(/بنك الأسئلة والشروحات المصورة|الوصول الكامل لبنك الأسئلة/).first()).toBeVisible();
-    await expect(page.getByText(/المعلم الذكي|المعلم السقراطي الذكي/).first()).toBeVisible();
-  });
-
   test('T3.F15.5 - [Tier 1] accepts and validates school access voucher code', async ({ page }) => {
-    await page.goto('/pricing');
-    await page.getByPlaceholder(/أدخل رمز التفعيل هنا|أدخل الرمز هنا/i).fill('SCH-ALROWAAD-2026');
+    await page.goto('/redeem');
+    await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('SCH-ALROWAAD-2026');
     await page.getByRole('button', { name: /تفعيل الكود|تفعيل الرمز/i }).click();
     await expect(page.getByText(/تم تفعيل رمز الوصول بنجاح|تم تفعيل كود المدرسة بنجاح/i)).toBeVisible();
   });
 
-  // Tier 2: Boundary & Corner Cases (5 tests)
   test('T3.F15.6 - [Tier 2] empty voucher code shows validation error', async ({ page }) => {
-    await page.goto('/pricing');
+    await page.goto('/redeem');
     await page.getByRole('button', { name: /تفعيل الكود|تفعيل الرمز/i }).click();
     await expect(page.getByText('الرجاء إدخال رمز تفعيل صحيح.')).toBeVisible();
   });
 
   test('T3.F15.7 - [Tier 2] expired voucher code handled with rejection message', async ({ page }) => {
-    await page.goto('/pricing');
-    await page.getByPlaceholder(/أدخل رمز التفعيل هنا|أدخل الرمز هنا/i).fill('EXPIRED-2024');
+    await page.goto('/redeem');
+    await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('EXPIRED-2024');
     await page.getByRole('button', { name: /تفعيل الكود|تفعيل الرمز/i }).click();
-    await expect(page.getByText(/رمز التفعيل منتهي الصلاحية|تعذر التحقق من رمز التفعيل|تم تفعيل رمز الوصول/i)).toBeVisible();
-  });
-
-  test('T3.F15.8 - [Tier 2] 35% annual discount badge rendered prominently', async ({ page }) => {
-    await page.goto('/pricing');
-    await page.getByRole('button', { name: /سنوياً/i }).click();
-    await expect(page.getByText('وفّر 35% 🔥').first()).toBeVisible();
+    await expect(page.getByText(/رمز التفعيل منتهي الصلاحية/i)).toBeVisible();
   });
 
   test('T3.F15.9 - [Tier 2] responsive layout on mobile viewport (390x844)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/pricing');
-    await expect(page.getByRole('heading', { name: /استثمر في مستقبلك الأكاديمي|واختر خطتك للدرجة الكاملة|باقات العضوية/i })).toBeVisible();
+    await page.goto('/redeem');
+    await expect(page.getByRole('heading', { name: 'تفعيل كود' })).toBeVisible();
   });
 
-  test('T3.F15.10 - [Tier 2] VIP diamond code redemption activates 1-year premium status', async ({ page }) => {
-    await page.goto('/pricing');
-    await page.getByPlaceholder(/أدخل رمز التفعيل هنا|أدخل الرمز هنا/i).fill('VIP-DIAMOND-GOLD');
+  test('T3.F15.10 - [Tier 2] server-accepted account code shows activation confirmation', async ({ page }) => {
+    await page.goto('/redeem');
+    await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('VIP-DIAMOND-GOLD');
     await page.getByRole('button', { name: /تفعيل الكود|تفعيل الرمز/i }).click();
     await expect(page.getByText(/تم تفعيل رمز الوصول بنجاح|تم تفعيل كود العضوية الماسية VIP/i)).toBeVisible();
   });

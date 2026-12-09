@@ -1388,13 +1388,6 @@ export function SchoolsPitchPage() {
               <Send size={16} />
               <span>ابدأ الآن - طلب عرض سعر وتجربة للمدرسة</span>
             </button>
-            <Link
-              to="/pricing"
-              className="inline-flex items-center gap-2 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-black px-6 py-4 text-sm border border-slate-700 transition-all"
-            >
-              <Users size={16} />
-              <span>استعراض عضويات الطلاب الأفراد</span>
-            </Link>
           </div>
         </div>
       </section>

@@ -17,11 +17,18 @@ func (r *Repository) EnrollFreeCourse(ctx context.Context, userID, courseID stri
 	var title string
 	var isPublished, isVisible bool
 	var workflowStatus string
+	var editorHasPositivePrice bool
 	err := r.db.QueryRow(ctx, `
-		SELECT title, is_published, is_visible, workflow_status
+		SELECT title, is_published, is_visible, workflow_status,
+		       CASE jsonb_typeof(presentation->'price')
+		         WHEN 'number' THEN presentation->'price' > '0'::jsonb
+		         WHEN 'string' THEN (presentation->>'price') ~ '^[0-9]+(\.[0-9]+)?$'
+		                            AND (presentation->>'price') ~ '[1-9]'
+		         ELSE false
+		       END
 		FROM courses
 		WHERE id = $1::uuid
-	`, courseID).Scan(&title, &isPublished, &isVisible, &workflowStatus)
+	`, courseID).Scan(&title, &isPublished, &isVisible, &workflowStatus, &editorHasPositivePrice)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return content.CourseEnrollmentResponse{}, content.ErrNotFound
 	}
@@ -47,7 +54,12 @@ func (r *Repository) EnrollFreeCourse(ctx context.Context, userID, courseID stri
 			return content.CourseEnrollmentResponse{}, ErrCoursePurchaseRequired
 		}
 	} else if errors.Is(err, pgx.ErrNoRows) {
-		// Product not registered yet, default to free product
+		// No product row yet. A course the admin priced in the editor must never be
+		// auto-registered as free: fail closed until a paid product exists.
+		if editorHasPositivePrice {
+			return content.CourseEnrollmentResponse{}, ErrCoursePurchaseRequired
+		}
+		// Unpriced course with no product yet: default to a free product.
 		code := "course_" + courseID
 		err = r.db.QueryRow(ctx, `
 			INSERT INTO commerce_products (
