@@ -1,6 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Award, CheckCircle2, MessageCircle, Printer, Trophy, X, Zap, Sparkles } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
+import React, { useEffect, useState } from 'react';
+import { Award, MessageCircle, Printer, Trophy, X, Sparkles } from 'lucide-react';
 
 export type CertificateKind = 'excellence' | 'smart_classroom_hero' | 'persistence';
 
@@ -38,36 +37,43 @@ const KIND_DETAILS: Record<CertificateKind, { title: string; subtitle: string; b
 export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = ({
   isOpen,
   onClose,
-  defaultSchoolName = 'مدارس المئة النموذجية الأهلية',
+  defaultSchoolName = '',
   defaultSchoolLogo = '',
-  defaultTeacherName = 'أ. فهد القحطاني - معلم القدرات',
-  defaultClassName = 'الصف الثالث الثانوي (أ)',
-  suggestedStudents = [
-    { id: '1', name: 'فيصل بن سعد' },
-    { id: '2', name: 'سارة خالد المنصور' },
-    { id: '3', name: 'محمد الدوسري' },
-    { id: '4', name: 'ريان الغامدي' },
-  ],
+  defaultTeacherName = '',
+  defaultClassName = '',
+  suggestedStudents = [],
 }) => {
-  const [studentName, setStudentName] = useState(suggestedStudents[0]?.name || 'فيصل بن سعد');
+  const [studentName, setStudentName] = useState(suggestedStudents[0]?.name || '');
   const [schoolName, setSchoolName] = useState(defaultSchoolName);
   const [schoolLogo, setSchoolLogo] = useState(defaultSchoolLogo);
   const [teacherName, setTeacherName] = useState(defaultTeacherName);
   const [className, setClassName] = useState(defaultClassName);
   const [kind, setKind] = useState<CertificateKind>('smart_classroom_hero');
   const [dateStr] = useState(() => new Date().toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' }));
-  const [certCode] = useState(() => `CERT-${Math.random().toString(36).slice(2, 7).toUpperCase()}-${Date.now().toString().slice(-4)}`);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSchoolName(defaultSchoolName);
+    setSchoolLogo(defaultSchoolLogo);
+    setTeacherName(defaultTeacherName);
+    setClassName(defaultClassName);
+    if (!studentName && suggestedStudents.length > 0) {
+      setStudentName(suggestedStudents[0].name);
+    }
+  }, [isOpen, defaultSchoolName, defaultSchoolLogo, defaultTeacherName, defaultClassName, suggestedStudents]);
 
   if (!isOpen) return null;
 
   const currentKind = KIND_DETAILS[kind];
+  const hasStudentName = studentName.trim().length > 0;
 
   const handlePrint = () => {
+    if (!hasStudentName) return;
     window.print();
   };
 
   const whatsappMessage = encodeURIComponent(
-    `السلام عليكم ورحمة الله وبركاته 💐\nيسر إدارة ${schoolName} بالتعاون مع منصة المئة أن تهنئكم بتفوق ابنكم البطل (${studentName}) في ${className} وحصوله على:\n"${currentKind.badge}" 🏅\nنبارك لكم هذا التميز ونتمنى له دوام التوفيق والدرجات العليا!`
+    `السلام عليكم ورحمة الله وبركاته 💐\nيسر إدارة ${schoolName || 'المدرسة'} بالتعاون مع منصة المئة أن تهنئكم بتفوق (${studentName.trim()})${className ? ` في ${className}` : ''} وحصوله على:\n"${currentKind.badge}" 🏅\nنبارك لكم هذا التميز ونتمنى له دوام التوفيق والدرجات العليا!`
   );
 
   return (
@@ -108,11 +114,19 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
             <label className="block text-slate-600 mb-1">اسم الطالب المكرم</label>
             <input
               type="text"
+              list="teacher-cert-suggested-students"
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
               placeholder="اكتب اسم الطالب..."
             />
+            {suggestedStudents.length > 0 && (
+              <datalist id="teacher-cert-suggested-students">
+                {suggestedStudents.map((s) => (
+                  <option key={s.id} value={s.name} />
+                ))}
+              </datalist>
+            )}
           </div>
 
           <div>
@@ -232,31 +246,19 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
             <div className="mt-8 pt-4 border-t border-amber-200/60 flex items-end justify-between text-xs text-slate-600 font-bold">
               <div className="text-right">
                 <p className="text-slate-400 text-[10px]">معلم المادة</p>
-                <p className="font-black text-slate-800 mt-1">{teacherName}</p>
-                <p className="text-[10px] text-emerald-600 font-black">توقيع معتمد ✓</p>
+                <p className="font-black text-slate-800 mt-1">{teacherName || 'المعلم المسؤول'}</p>
               </div>
 
               <div className="text-center flex flex-col items-center">
-                <div className="mb-1.5 flex items-center justify-center rounded-xl border border-amber-300/80 bg-white p-1.5 shadow-2xs">
-                  <QRCodeSVG
-                    value={`${typeof window !== 'undefined' ? window.location.origin : ''}/certificate/${certCode}`}
-                    size={80}
-                    fgColor="#1e293b"
-                    level="M"
-                    includeMargin={false}
-                  />
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-1 text-[10px] font-black text-amber-800">
+                  شهادة تقدير صفي للطباعة
                 </div>
-                <div className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-0.5 text-[9px] text-slate-600 font-mono" dir="ltr">
-                  {certCode}
-                </div>
-                <p className="text-[8px] font-black text-emerald-700 mt-0.5">رمز تحقق موثوق QR</p>
-                <p className="text-[9px] text-slate-400">{dateStr}</p>
+                <p className="text-[9px] text-slate-400 mt-1">{dateStr}</p>
               </div>
 
               <div className="text-left">
-                <p className="text-slate-400 text-[10px]">ختم الإدارة المدرسية</p>
-                <p className="font-black text-slate-800 mt-1">مدير المدرسة</p>
-                <p className="text-[10px] text-indigo-600 font-black">معتمد رسمياً</p>
+                <p className="text-slate-400 text-[10px]">الاعتماد المدرسي</p>
+                <p className="font-black text-slate-800 mt-1">{schoolName || 'إدارة المدرسة'}</p>
               </div>
             </div>
           </div>
@@ -278,10 +280,14 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
             </button>
 
             <a
-              href={`https://api.whatsapp.com/send?text=${whatsappMessage}`}
+              href={hasStudentName ? `https://api.whatsapp.com/send?text=${whatsappMessage}` : undefined}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-black text-white shadow-sm transition-all"
+              aria-disabled={!hasStudentName}
+              onClick={(e) => {
+                if (!hasStudentName) e.preventDefault();
+              }}
+              className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white shadow-sm transition-all ${hasStudentName ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-300 cursor-not-allowed'}`}
             >
               <MessageCircle size={15} /> إرسال لولي الأمر عبر واتساب
             </a>
@@ -289,9 +295,10 @@ export const TeacherCertificateModal: React.FC<TeacherCertificateModalProps> = (
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 py-2 text-xs font-black text-white shadow-sm active:scale-95 transition-all"
+              disabled={!hasStudentName}
+              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 disabled:cursor-not-allowed px-5 py-2 text-xs font-black text-white shadow-sm active:scale-95 transition-all"
             >
-              <Printer size={15} /> طباعة الشهادة الرسمية
+              <Printer size={15} /> طباعة الشهادة
             </button>
           </div>
         </div>
