@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
 	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
@@ -21,6 +22,8 @@ import (
 type auditStub struct{}
 
 func (auditStub) WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error { return nil }
+
+func identityUserForTest(id string) identity.User { return identity.User{ID: id} }
 
 func openRewardsTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -297,5 +300,169 @@ RETURNING id::text
 	}
 	if !unlocked["first_milestone"] || !unlocked["skill_mastery_badge"] || unlocked["xp_silver"] {
 		t.Fatalf("unexpected unlocked achievement map: %+v", unlocked)
+	}
+}
+
+func TestRewardsKillSwitchRestartIdempotencyBindingSchoolIsolation(t *testing.T) {
+	db := openRewardsTestDB(t)
+	ctx := context.Background()
+	svcInstanceA := rewardsapp.NewService(New(db, auditStub{}))
+	svcInstanceB := rewardsapp.NewService(New(db, auditStub{}))
+
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	var adminID, studentA, studentB, schoolA, schoolB string
+	for _, item := range []struct {
+		dst  *string
+		name string
+	}{
+		{&adminID, "rw1-h-admin"},
+		{&studentA, "rw1-h-sta"},
+		{&studentB, "rw1-h-stb"},
+	} {
+		if err := db.QueryRow(ctx, `
+INSERT INTO users(email, name, password_hash)
+VALUES($1, $2, 'not-a-login')
+RETURNING id::text
+`, item.name+"-"+suffix+"@example.invalid", item.name).Scan(item.dst); err != nil {
+			t.Fatalf("insert user %s: %v", item.name, err)
+		}
+	}
+	if err := db.QueryRow(ctx, `INSERT INTO schools(code, name) VALUES($1, 'School A') RETURNING id::text`, "SA-"+suffix).Scan(&schoolA); err != nil {
+		t.Fatalf("insert schoolA: %v", err)
+	}
+	if err := db.QueryRow(ctx, `INSERT INTO schools(code, name) VALUES($1, 'School B') RETURNING id::text`, "SB-"+suffix).Scan(&schoolB); err != nil {
+		t.Fatalf("insert schoolB: %v", err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships(school_id, user_id, role, status) VALUES($1::uuid, $2::uuid, 'student', 'active'), ($3::uuid, $4::uuid, 'student', 'active')`, schoolA, studentA, schoolB, studentB); err != nil {
+		t.Fatalf("insert memberships: %v", err)
+	}
+
+	campA, budgetA, err := svcInstanceA.CreateCampaignWithBudget(ctx, rewardsapp.CreateCampaignInput{
+		Code:          "RW1-SA-" + suffix,
+		Title:         "حملة مدرسة أ",
+		ScopeType:     "school",
+		SchoolID:      schoolA,
+		Status:        rewards.CampaignActive,
+		FundingSource: rewards.FundingSchool,
+		APCap:         200,
+		ActorUserID:   adminID,
+	})
+	if err != nil {
+		t.Fatalf("CreateCampaignWithBudget schoolA: %v", err)
+	}
+	ruleA, err := svcInstanceA.CreateRule(ctx, rewardsapp.CreateRuleInput{
+		Code:        "rw1-school-a-" + suffix,
+		Version:     1,
+		CampaignID:  campA.ID,
+		EventType:   "LessonQualified",
+		XPAmount:    25,
+		APAmount:    50,
+		Status:      rewards.RuleActive,
+		ActorUserID: adminID,
+	})
+	if err != nil {
+		t.Fatalf("CreateRule schoolA: %v", err)
+	}
+
+	// 1. Cross-school isolation: studentB (in schoolB) must NOT be able to draw from schoolA campaign/budget
+	if _, err := svcInstanceA.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentB,
+		RuleCode:       ruleA.Code,
+		BudgetID:       budgetA.ID,
+		SourceEvent:    "LessonQualified",
+		SourceEventID:  "ev-cross-" + suffix,
+		IdempotencyKey: "idem-cross-" + suffix,
+	}); !errors.Is(err, rewards.ErrConflict) {
+		t.Fatalf("expected ErrConflict for cross-school grant, got %v", err)
+	}
+
+	// 2. Concurrent same-key grant race (8 goroutines with identical key for studentA -> 0 errors, 1 grant, 7 deduplicated)
+	var wg sync.WaitGroup
+	var errCount atomic.Int32
+	var freshCount atomic.Int32
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, gErr := svcInstanceA.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+				SubjectType:    rewards.SubjectUser,
+				SubjectID:      studentA,
+				RuleCode:       ruleA.Code,
+				BudgetID:       budgetA.ID,
+				SourceEvent:    "LessonQualified",
+				SourceEventID:  "ev-race-" + suffix,
+				IdempotencyKey: "idem-same-key-" + suffix,
+			})
+			if gErr != nil {
+				errCount.Add(1)
+				return
+			}
+			if !res.Deduplicated {
+				freshCount.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if errCount.Load() != 0 || freshCount.Load() != 1 {
+		t.Fatalf("concurrent same-key race failed: errors=%d fresh=%d", errCount.Load(), freshCount.Load())
+	}
+
+	// 3. Reusing the same idempotency_key for another account or different event must return ErrIdempotencyMismatch
+	if _, err := svcInstanceA.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentB,
+		RuleCode:       ruleA.Code,
+		BudgetID:       budgetA.ID,
+		SourceEvent:    "LessonQualified",
+		SourceEventID:  "ev-race-" + suffix,
+		IdempotencyKey: "idem-same-key-" + suffix,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected ErrIdempotencyMismatch on cross-account key reuse, got %v", err)
+	}
+	if _, err := svcInstanceA.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentA,
+		RuleCode:       ruleA.Code,
+		BudgetID:       budgetA.ID,
+		SourceEvent:    "LessonQualified",
+		SourceEventID:  "ev-tampered-" + suffix,
+		IdempotencyKey: "idem-same-key-" + suffix,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected ErrIdempotencyMismatch on payload tampering, got %v", err)
+	}
+
+	// 4. Persistent Kill Switch across separate Service instances (simulating restart/multi-replica)
+	t.Cleanup(func() {
+		_, _ = svcInstanceA.SetNewGrantsEnabled(context.Background(), true, adminID, "cleanup")
+	})
+	if _, err := svcInstanceA.SetNewGrantsEnabled(ctx, false, adminID, "emergency pause test"); err != nil {
+		t.Fatalf("SetNewGrantsEnabled(false): %v", err)
+	}
+	if _, err := svcInstanceB.RecordEventGrant(ctx, rewardsapp.GrantEventInput{
+		SubjectType:    rewards.SubjectUser,
+		SubjectID:      studentA,
+		RuleCode:       ruleA.Code,
+		BudgetID:       budgetA.ID,
+		SourceEvent:    "LessonQualified",
+		SourceEventID:  "ev-after-ks-" + suffix,
+		IdempotencyKey: "idem-after-ks-" + suffix,
+	}); !errors.Is(err, rewards.ErrKillSwitchActive) {
+		t.Fatalf("expected instance B to reject grant with ErrKillSwitchActive, got %v", err)
+	}
+	if _, err := svcInstanceB.GetMyAccountSummary(ctx, identityUserForTest(studentA), 10); err != nil {
+		t.Fatalf("expected instance B reads to continue working during kill switch, got %v", err)
+	}
+	if _, err := svcInstanceA.SetNewGrantsEnabled(ctx, true, adminID, "resume test"); err != nil {
+		t.Fatalf("SetNewGrantsEnabled(true): %v", err)
+	}
+
+	// 5. Full Budget & Account Reconciliation
+	budgetRep, err := svcInstanceB.ReconcileBudget(ctx, budgetA.ID)
+	if err != nil {
+		t.Fatalf("ReconcileBudget: %v", err)
+	}
+	if !budgetRep.Consistent || !budgetRep.WithinCap || budgetRep.BudgetAPSpent != 50 || budgetRep.LedgerGrantedAP != 50 {
+		t.Fatalf("unexpected budget reconciliation: %+v", budgetRep)
 	}
 }
