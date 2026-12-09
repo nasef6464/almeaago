@@ -316,6 +316,19 @@ func main() {
 	learningService.WithRewards(rewardsSink)
 	lessonProgressService.WithRewards(rewardsSink)
 	assessmentAttemptService.WithRewards(rewardsSink)
+	go func() {
+		_, _ = rewardsService.ProcessPendingOutbox(ctx, 50)
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_, _ = rewardsService.ProcessPendingOutbox(ctx, 50)
+			}
+		}
+	}()
 	taxonomyHandler := taxonomyhttp.New(taxonomyService, identityService)
 	assessmentHandler := assessmenthttp.NewWithDistribution(assessmentService, identityService, assessmentAssignmentService, assessmentPlacementService, assessmentAttemptService)
 	quizzesHandler := assessmenthttp.NewQuizzes(assessmentapp.NewCompletionService(assessmentRepository), identityService, assessmentAttemptService)
@@ -442,7 +455,7 @@ type rewardsProducerAdapter struct {
 }
 
 func (a rewardsProducerAdapter) OnLessonQualified(ctx context.Context, userID, lessonID, contextType, courseID, topicID string) error {
-	_, err := a.svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+	return a.svc.EnqueueAndDispatchEducationalEvent(ctx, rewards.EducationalEventInput{
 		UserID:    userID,
 		EventType: "LessonQualified",
 		EventID:   "lesson:" + userID + ":" + lessonID,
@@ -453,11 +466,10 @@ func (a rewardsProducerAdapter) OnLessonQualified(ctx context.Context, userID, l
 			"topicId":     topicID,
 		},
 	})
-	return err
 }
 
 func (a rewardsProducerAdapter) OnSkillMastered(ctx context.Context, studentID, skillID, prevStatus, newStatus, attemptID string) error {
-	_, err := a.svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+	return a.svc.EnqueueAndDispatchEducationalEvent(ctx, rewards.EducationalEventInput{
 		UserID:         studentID,
 		EventType:      "SkillMasteryChanged",
 		EventID:        "skill:" + studentID + ":" + skillID,
@@ -468,11 +480,10 @@ func (a rewardsProducerAdapter) OnSkillMastered(ctx context.Context, studentID, 
 			"attemptId": attemptID,
 		},
 	})
-	return err
 }
 
 func (a rewardsProducerAdapter) OnAttemptFinalized(ctx context.Context, studentID, attemptID string, accuracyPct int) error {
-	_, err := a.svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+	return a.svc.EnqueueAndDispatchEducationalEvent(ctx, rewards.EducationalEventInput{
 		UserID:      studentID,
 		EventType:   "AttemptFinalized",
 		EventID:     "attempt:" + attemptID,
@@ -482,5 +493,4 @@ func (a rewardsProducerAdapter) OnAttemptFinalized(ctx context.Context, studentI
 			"accuracyPct": accuracyPct,
 		},
 	})
-	return err
 }
