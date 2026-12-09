@@ -112,3 +112,69 @@ func TestMalformedUploadedLessonDoesNotPresign(t *testing.T) {
 		t.Fatalf("malformed uploads called signer %d times", presigner.calls)
 	}
 }
+
+type foundationVideoRepoStub struct {
+	repoStub
+	row content.FoundationLessonDetail
+}
+
+func (r *foundationVideoRepoStub) GetLearnerFoundationLesson(context.Context, string, string) (content.FoundationLessonDetail, error) {
+	return r.row, nil
+}
+
+func TestLockedFoundationUploadRequiresScopedTeacher(t *testing.T) {
+	ctx := context.Background()
+	teacher := identity.User{ID: "teacher-a", Roles: []identity.Role{identity.RoleTeacher}}
+	admin := identity.User{ID: "admin-a", Roles: []identity.Role{identity.RoleAdmin}}
+	repo := &foundationVideoRepoStub{
+		row: content.FoundationLessonDetail{
+			TopicID: "topic-a", PathID: "path-a", SubjectID: "subject-a", TopicLocked: true,
+			Lesson: content.LearnerLessonDetail{
+				LearnerLessonSummary: content.LearnerLessonSummary{ID: "lesson-a", LessonType: content.LessonVideo},
+				VideoSource: "upload", AssetIDs: []string{"asset-a"},
+			},
+		},
+	}
+	signer := &mediaPresignerStub{}
+	svc := NewServiceWithAuthorScope(repo, repo).WithMediaPresigner(signer)
+	if _, err := svc.LearnerFoundationLesson(ctx, teacher, "topic-a", "lesson-a"); !errors.Is(err, ErrForbidden) || signer.calls != 0 {
+		t.Fatalf("unscoped teacher must be denied before signing: %v calls=%d", err, signer.calls)
+	}
+	repo.canAuthor = true
+	if row, err := svc.LearnerFoundationLesson(ctx, teacher, "topic-a", "lesson-a"); err != nil || row.VideoURL != "https://r2.signed.invalid/asset-a" {
+		t.Fatalf("scoped teacher: %+v %v", row, err)
+	}
+	repo.canAuthor = false
+	if _, err := svc.LearnerFoundationLesson(ctx, admin, "topic-a", "lesson-a"); err != nil || signer.calls != 2 {
+		t.Fatalf("admin access: %v calls=%d", err, signer.calls)
+	}
+}
+
+func TestPaidCourseDocumentRequiresScopedTeacherOrEntitlement(t *testing.T) {
+	ctx := context.Background()
+	teacher := identity.User{ID: "teacher-a", Roles: []identity.Role{identity.RoleTeacher}}
+	repo := &courseMediaRepoStub{
+		course: content.LearnerCourse{
+			PathID: "path-a", SubjectID: "subject-a",
+			Course: content.LearnerCourseSummary{ID: "course-a", Presentation: json.RawMessage(`{"files":[{"assetId":"paid","access":"enrolled_paid"},{"assetId":"free","access":"free_preview"}]}`)},
+		},
+	}
+	access := &courseMediaAccessStub{}
+	signer := &mediaPresignerStub{}
+	svc := NewServiceWithAuthorScope(repo, repo, access).WithMediaPresigner(signer)
+	if _, err := svc.LearnerCourseFileDownloadURL(ctx, teacher, "course-a", "paid"); !errors.Is(err, ErrForbidden) || signer.calls != 0 {
+		t.Fatalf("unscoped teacher must not sign paid file: %v calls=%d", err, signer.calls)
+	}
+	if _, err := svc.LearnerCourseFileDownloadURL(ctx, teacher, "course-a", "free"); err != nil {
+		t.Fatalf("free preview should remain accessible: %v", err)
+	}
+	repo.canAuthor = true
+	if _, err := svc.LearnerCourseFileDownloadURL(ctx, teacher, "course-a", "paid"); err != nil {
+		t.Fatalf("scoped teacher: %v", err)
+	}
+	repo.canAuthor = false
+	access.allow = true
+	if _, err := svc.LearnerCourseFileDownloadURL(ctx, teacher, "course-a", "paid"); err != nil || signer.calls != 3 {
+		t.Fatalf("entitled teacher: %v calls=%d", err, signer.calls)
+	}
+}

@@ -127,8 +127,15 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 	if !strings.EqualFold(row.TopicID, topicID) || !strings.EqualFold(row.Lesson.ID, lessonID) || strings.TrimSpace(row.PathID) == "" || strings.TrimSpace(row.SubjectID) == "" {
 		return content.LearnerLessonDetail{}, ErrForbidden
 	}
-	// Admins and teachers bypass lock
+	// Retain the existing staff view for legacy content. A new private
+	// uploaded video in a locked placement requires scoped teacher authority
+	// before the staff bypass can reach the signer.
 	if actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher) {
+		if row.Lesson.VideoSource == "upload" && (row.TopicLocked || row.Lesson.IsLocked) && !actor.HasRole(identity.RoleAdmin) {
+			if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
+				return content.LearnerLessonDetail{}, err
+			}
+		}
 		if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
 			return content.LearnerLessonDetail{}, err
 		}
@@ -327,13 +334,17 @@ func (s *Service) LearnerCourseFileDownloadURL(ctx context.Context, actor identi
 	if err := json.Unmarshal(course.Course.Presentation, &pres); err != nil {
 		return "", content.ErrNotFound
 	}
-	isStaff := actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher)
 	for _, f := range pres.Files {
 		if strings.TrimSpace(f.AssetID) != assetID {
 			continue
 		}
-		if !isStaff && f.Access != "free_preview" && !course.AccessAllowed {
-			return "", ErrForbidden
+		if f.Access != "free_preview" && !course.AccessAllowed && !actor.HasRole(identity.RoleAdmin) {
+			if !actor.HasRole(identity.RoleTeacher) {
+				return "", ErrForbidden
+			}
+			if err := s.requireAuthorScope(ctx, actor, course.PathID, course.SubjectID); err != nil {
+				return "", err
+			}
 		}
 		if s.mediaPresigner == nil {
 			return "", content.ErrConflict

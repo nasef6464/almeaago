@@ -44,9 +44,17 @@ func validateLessonVideoRefsTx(ctx context.Context, tx pgx.Tx, actorUserID strin
 // Read-side defense: never pass an unrelated asset ID or an ambiguous
 // multi-asset association to the generic private-object signer.
 func (r *Repository) loadLearnerLessonVideoAssetIDs(ctx context.Context, lessonID string) ([]string, error) {
+	return loadLearnerLessonVideoAssetIDs(ctx, r.db, lessonID)
+}
+
+type lessonVideoRowQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func loadLearnerLessonVideoAssetIDs(ctx context.Context, db lessonVideoRowQuerier, lessonID string) ([]string, error) {
 	var asset media.Asset
 	var id string
-	err := r.db.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		SELECT a.id::text, a.object_key, COALESCE(a.public_url,''), a.mime_type, a.status
 		FROM lesson_assets la JOIN assets a ON a.id=la.asset_id
 		WHERE la.lesson_id=$1::uuid AND la.purpose='video'
