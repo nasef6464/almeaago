@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	rewardsoutbox "github.com/nasef6464/almeaago/internal/rewards/outbox"
 	"time"
 )
 
@@ -332,6 +333,25 @@ func (r *Repository) Submit(ctx context.Context, student, id, submissionKey stri
 		return assessment.Result{}, mapError(e)
 	}
 	if e = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: student, Action: "assessment.attempt.submit", ResourceType: "assessment_attempt", ResourceID: id, Metadata: map[string]any{"score": score}}); e != nil {
+		return assessment.Result{}, e
+	}
+	accuracyPct := int(score + 0.5)
+	if e = rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
+		EventID:     "attempt:" + id,
+		EventType:   "AttemptFinalized",
+		SubjectType: "student",
+		SubjectID:   student,
+		Payload: map[string]any{
+			"userId":      student,
+			"eventType":   "AttemptFinalized",
+			"eventId":     "attempt:" + id,
+			"accuracyPct": accuracyPct,
+			"metadata": map[string]any{
+				"attemptId":   id,
+				"accuracyPct": accuracyPct,
+			},
+		},
+	}); e != nil {
 		return assessment.Result{}, e
 	}
 	if e = tx.Commit(ctx); e != nil {
