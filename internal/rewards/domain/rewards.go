@@ -204,3 +204,24 @@ type ReconciliationReport struct {
 	LedgerAPSum     int64  `json:"ledgerApSum"`
 	Consistent      bool   `json:"consistent"`
 }
+
+type AchievementItem struct {
+	ID          string     `json:"id"`
+	Code        string     `json:"code"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	BadgeIcon   string     `json:"badgeIcon"`
+	RuleCode    string     `json:"ruleCode,omitempty"`
+	MinXP       int64      `json:"minXp"`
+	Unlocked    bool       `json:"unlocked"`
+	UnlockedAt  *time.Time `json:"unlockedAt,omitempty"`
+}
+
+type EducationalEventInput struct {
+	UserID      string
+	EventType   string
+	EventID     string
+	RuleCode    string
+	AccuracyPct *int
+	Metadata    map[string]any
+}

@@ -30,6 +30,7 @@ func New(service *rewardsapp.Service, auth Authenticator) http.Handler {
 	h := &Handler{service: service, auth: auth}
 	r := chi.NewRouter()
 	r.Get("/me", h.getMySummary)
+	r.Get("/achievements", h.listMyAchievements)
 	r.Get("/admin/campaigns", h.listCampaigns)
 	r.Post("/admin/campaigns", h.createCampaign)
 	r.Post("/admin/rules", h.createRule)
@@ -70,6 +71,20 @@ func (h *Handler) getMySummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) listMyAchievements(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	items, err := h.service.ListAchievements(r.Context(), a.User)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"achievements": items})
 }
 
 func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {

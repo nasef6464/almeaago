@@ -48,6 +48,12 @@ func (s *stubRepo) RecordAdjustment(context.Context, AdjustmentInput) (rewards.L
 func (s *stubRepo) ReconcileAccount(context.Context, string) (rewards.ReconciliationReport, error) {
 	return rewards.ReconciliationReport{}, nil
 }
+func (s *stubRepo) ListAchievements(context.Context, string) ([]rewards.AchievementItem, error) {
+	return nil, nil
+}
+func (s *stubRepo) UnlockMatchingAchievements(context.Context, string, string, string, int64) error {
+	return nil
+}
 
 func TestKillSwitchBlocksNewGrantsWithoutErroringExistingReads(t *testing.T) {
 	repo := &stubRepo{}
