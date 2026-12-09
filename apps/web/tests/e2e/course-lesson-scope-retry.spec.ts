@@ -336,18 +336,18 @@ test('course completion uses server progress and does not issue a fake certifica
   await page.route('**/api/v1/learning-progress/lessons/lesson-b/complete', route => {completed = ['lesson-a','lesson-b']; return json(route, {progress:progress('lesson-b','completed')});});
   await page.addInitScript(() => localStorage.setItem('completed_lessons_store', JSON.stringify(['lesson-a','lesson-b'])));
   await page.goto('/course/course-1');
-  await expect(page.getByText('50%', {exact:true})).toBeVisible();
+  await expect(page.getByTestId('course-overview-progress')).toHaveText('50%');
   await page.goto('/learning/courses/course-1?lesson=lesson-b');
   await expect(page.getByText('نص الدرس الثاني الحصري')).toBeVisible();
   await page.getByRole('button',{name:'الشهادة والإنجاز'}).click();
-  await expect(page.getByText('50%',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('course-certificate-progress')).toHaveText('50%');
   await expect(page.getByText('إصدار الشهادات غير متاح حاليًا.',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'تحديد كمكتمل'}).click();
-  await expect(page.getByText('100%',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('course-certificate-progress')).toHaveText('100%');
   await expect(page.getByRole('button',{name:'تحميل وثيقة الشهادة (PDF)'})).toHaveCount(0);
   await page.reload();
   await page.getByRole('button',{name:'الشهادة والإنجاز'}).click();
-  await expect(page.getByText('100%',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('course-certificate-progress')).toHaveText('100%');
 });
 
 test('course progress is unavailable when server progress fails', async ({ page }) => {
@@ -355,7 +355,7 @@ test('course progress is unavailable when server progress fails', async ({ page 
   await setup(page);
   await page.route('**/api/v1/learning-progress/courses/course-1/completed', route => json(route,{message:'offline'},503));
   await page.goto('/course/course-1');
-  await expect(page.getByText('غير متاح',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('course-overview-progress')).toHaveText('غير متاح');
   await page.goto('/learning/courses/course-1');
   await page.getByRole('button',{name:'الشهادة والإنجاز'}).click();
   await expect(page.getByText('تعذر تحميل التقدم')).toBeVisible();
@@ -401,7 +401,7 @@ test('late course progress cannot erase a newly confirmed completion', async ({ 
   await expect(page.getByText('تم تسجيل الدرس كمكتمل.')).toBeVisible();
   releaseProgress?.();
   await page.getByRole('button',{name:'الشهادة والإنجاز'}).click();
-  await expect(page.getByText('50%',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('course-certificate-progress')).toHaveText('50%');
 });
 
 test('guest sees free and locked course assessments and signs in to start', async ({ page }) => {
