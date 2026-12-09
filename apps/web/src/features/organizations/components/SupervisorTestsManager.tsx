@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
 import { assessmentClient } from '../../assessment/api/assessment-client';
-import type { AssessmentWorkflowStatus, QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
+import type { QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
@@ -437,24 +437,11 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       setFeedback('تعديل اعتماد اختبارات المدرسة من صلاحيات الإدارة.');
       return;
     }
-    if (roleMode === 'teacher' && quiz.workflowStatus === 'approved') {
-      setFeedback('الاختبار معتمد من الإدارة ولا يمكن للمعلم تعديل اعتماده ذاتيًا.');
-      return;
-    }
     try {
       const csrf = await getCsrf();
       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
       let rev = quiz.revision || 1;
-      if (roleMode === 'teacher') {
-        const nextStatus: AssessmentWorkflowStatus =
-          quiz.workflowStatus === 'pending_review' ? 'draft' : 'pending_review';
-        await assessmentClient.workflow(quiz.id, rev, nextStatus, 'تحديث حالة اختبار المعلم', csrf);
-        setFeedback(
-          nextStatus === 'pending_review'
-            ? `✅ تم إرسال اختبار "${quiz.title}" للمراجعة.`
-            : `✅ تم سحب اختبار "${quiz.title}" إلى المسودة.`,
-        );
-      } else if (quiz.workflowStatus === 'approved') {
+      if (quiz.workflowStatus === 'approved') {
         await assessmentClient.workflow(quiz.id, rev, 'draft', 'إعادة للمسودة من لوحة الإدارة', csrf);
         setFeedback(`✅ تم تحويل "${quiz.title}" إلى مسودة وإيقاف نشره.`);
       } else {
