@@ -1043,7 +1043,7 @@ export function CourseOverview({
                 <div className="mb-6">
                   <div className="flex justify-between text-xs font-bold text-gray-500 mb-2">
                     <span>نسبة الإنجاز</span>
-                    <span className="font-black text-indigo-600">{progressPercent === null ? 'غير متاح' : `${progressPercent}%`}</span>
+                    <span data-testid="course-overview-progress" className="font-black text-indigo-600">{progressPercent === null ? 'غير متاح' : `${progressPercent}%`}</span>
                   </div>
                   <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
                     <div

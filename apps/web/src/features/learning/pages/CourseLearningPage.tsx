@@ -754,7 +754,7 @@ export function CourseLearningPage() {
                 </div>
 
                 {activeProgress?.status === 'completed' ? (
-                  <span className="inline-flex items-center gap-1 self-start rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700">
+                  <span data-testid="active-lesson-completed" className="inline-flex items-center gap-1 self-start rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700">
                     <CheckCircle2 size={15} />
                     مكتمل
                   </span>
@@ -1167,12 +1167,12 @@ export function CourseLearningPage() {
                         <div className="max-w-md mx-auto space-y-2">
                           <div className="flex items-center justify-between text-xs font-bold text-gray-500">
                             <span>نسبة الإنجاز الحالية</span>
-                            <span className="font-black text-indigo-600">{completionPercent === null ? 'غير متاح' : `${completionPercent}%`}</span>
+                            <span data-testid="course-certificate-progress" className="font-black text-indigo-600">{completionPercent === null ? 'غير متاح' : `${completionPercent}%`}</span>
                           </div>
                           <div className="h-3 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
                             <div
                               className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-500"
-                              style={{ width: `${completionPercent === null ? 'غير متاح' : `${completionPercent}%`}` }}
+                              style={{ width: `${completionPercent ?? 0}%` }}
                             />
                           </div>
                           <div className="text-[11px] text-gray-400">
