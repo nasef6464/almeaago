@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -291,5 +292,171 @@ RETURNING id::text
 	summary2, err := restartedSvc.GetMyAccountSummary(ctx, identityUserForTest(studentID), 10)
 	if err != nil || summary2.Account.XPBalance != 100 {
 		t.Fatalf("expected idempotent 100 XP on replay, got %+v err=%v", summary2.Account, err)
+	}
+
+	// 4. Disabled event stays skipped_disabled even after enabling and re-enqueueing
+	if err := restartedSvc.EnqueueAndDispatchEducationalEvent(ctx, disabledEv); err != nil {
+		t.Fatalf("re-dispatch disabled event: %v", err)
+	}
+	recDisabledAfter, err := repo.GetOutboxEventByEventID(ctx, disabledEv.EventID)
+	if err != nil || recDisabledAfter.Status != "skipped_disabled" {
+		t.Fatalf("expected skipped_disabled to remain immutable after enabling, got %+v err=%v", recDisabledAfter, err)
+	}
+	summary3, err := restartedSvc.GetMyAccountSummary(ctx, identityUserForTest(studentID), 10)
+	if err != nil || summary3.Account.XPBalance != 100 {
+		t.Fatalf("expected XP unchanged at 100 after disabled-then-enabled retry, got %+v err=%v", summary3.Account, err)
+	}
+
+	// 5. Concurrent workers + synchronous delivery on a due pending event + restart after grant before status update
+	var studentConc string
+	if err := db.QueryRow(ctx, `
+INSERT INTO users(email, name, password_hash)
+VALUES($1, 'rw2-conc-student', 'not-a-login')
+RETURNING id::text
+`, "rw2-conc-"+suffix+"@example.invalid").Scan(&studentConc); err != nil {
+		t.Fatal(err)
+	}
+	concEv := rewards.EducationalEventInput{
+		UserID: studentConc, EventType: "LessonQualified", EventID: "lesson:conc:" + suffix,
+	}
+	if err := repo.EnqueueEducationalEvent(ctx, concEv); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if idx%2 == 0 {
+				_, _ = restartedSvc.ProcessPendingOutbox(ctx, 50)
+			} else {
+				_ = restartedSvc.EnqueueAndDispatchEducationalEvent(ctx, concEv)
+			}
+		}(w)
+	}
+	wg.Wait()
+	concRec, err := repo.GetOutboxEventByEventID(ctx, concEv.EventID)
+	if err != nil || concRec.Status != "processed" {
+		t.Fatalf("expected processed after concurrent dispatch, got %+v err=%v", concRec, err)
+	}
+	concSummary, err := restartedSvc.GetMyAccountSummary(ctx, identityUserForTest(studentConc), 10)
+	if err != nil || concSummary.Account.XPBalance != 20 {
+		t.Fatalf("expected exact 20 XP under concurrency, got %+v err=%v", concSummary.Account, err)
+	}
+
+	// Simulate crash after grant succeeded while outbox row remained 'processing' with expired lease
+	crashEv := rewards.EducationalEventInput{
+		UserID: studentConc, EventType: "SkillMasteryChanged", EventID: "skill:crash:" + suffix,
+		PreviousStatus: "developing", NewStatus: "mastered",
+	}
+	if err := repo.EnqueueEducationalEvent(ctx, crashEv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restartedSvc.ProcessVerifiedEducationalEvent(ctx, crashEv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
+UPDATE reward_event_outbox
+SET status = 'processing', lease_token = 'crashed-worker', locked_until = now() - interval '5 seconds'
+WHERE event_id = $1
+`, crashEv.EventID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restartedSvc.ProcessPendingOutbox(ctx, 50); err != nil {
+		t.Fatal(err)
+	}
+	crashRec, err := repo.GetOutboxEventByEventID(ctx, crashEv.EventID)
+	if err != nil || crashRec.Status != "processed" {
+		t.Fatalf("expected crashed processing row to settle as processed, got %+v err=%v", crashRec, err)
+	}
+	crashSummary, err := restartedSvc.GetMyAccountSummary(ctx, identityUserForTest(studentConc), 10)
+	if err != nil || crashSummary.Account.XPBalance != 120 {
+		t.Fatalf("expected exact 120 XP (20+100) without duplicate grant, got %+v err=%v", crashSummary.Account, err)
+	}
+}
+
+func TestRW1LegacyIdempotencyAndAdjustmentBinding(t *testing.T) {
+	db := openRewardsTestDB(t)
+	ctx := context.Background()
+	repo := New(db, auditStub{})
+	svc := rewardsapp.NewService(repo)
+
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	var adminID, studentID string
+	for _, item := range []struct {
+		dst  *string
+		name string
+	}{
+		{&adminID, "rw1-leg-admin"},
+		{&studentID, "rw1-leg-student"},
+	} {
+		if err := db.QueryRow(ctx, `
+INSERT INTO users(email, name, password_hash)
+VALUES($1, $2, 'not-a-login')
+RETURNING id::text
+`, item.name+"-"+suffix+"@example.invalid", item.name).Scan(item.dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.SetNewGrantsEnabled(ctx, true, adminID, "legacy idempotency test"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = svc.SetNewGrantsEnabled(context.Background(), false, adminID, "cleanup")
+	})
+
+	adjKey := "leg-adj-" + suffix
+	adj1, err := svc.RecordAdjustment(ctx, rewardsapp.AdjustmentInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID,
+		Currency: rewards.CurrencyAP, SignedDelta: 60, FundingSource: rewards.FundingPlatform,
+		IdempotencyKey: adjKey, Reason: "manual credit", ActorUserID: adminID,
+	})
+	if err != nil {
+		t.Fatalf("RecordAdjustment: %v", err)
+	}
+	// Exact retry deduplicates; mismatched delta/reason or cross-op reserve fails
+	adjRetry, err := svc.RecordAdjustment(ctx, rewardsapp.AdjustmentInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID,
+		Currency: rewards.CurrencyAP, SignedDelta: 60, FundingSource: rewards.FundingPlatform,
+		IdempotencyKey: adjKey, Reason: "manual credit", ActorUserID: adminID,
+	})
+	if err != nil || adjRetry.ID != adj1.ID {
+		t.Fatalf("RecordAdjustment retry failed: %+v err=%v", adjRetry, err)
+	}
+	if _, err := svc.RecordAdjustment(ctx, rewardsapp.AdjustmentInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID,
+		Currency: rewards.CurrencyAP, SignedDelta: 90, FundingSource: rewards.FundingPlatform,
+		IdempotencyKey: adjKey, Reason: "manual credit", ActorUserID: adminID,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected ErrIdempotencyMismatch on mismatched adjustment delta, got %v", err)
+	}
+	if _, err := svc.ReserveSpend(ctx, rewardsapp.ReserveSpendInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID, APAmount: 10,
+		TargetKind: "order", TargetID: "ord-leg-" + suffix,
+		IdempotencyKey: adjKey, Reason: "cross-op", ActorUserID: studentID,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected ErrIdempotencyMismatch on cross-op reserve using adjustment key, got %v", err)
+	}
+
+	// Simulate pre-000086 legacy reversal entry (legacy: prefix in registry)
+	revKey := "leg-rev-" + suffix
+	if _, err := svc.ReverseEntry(ctx, adj1.ID, revKey, "legacy reason", adminID); err != nil {
+		t.Fatalf("ReverseEntry: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE reward_idempotency_keys SET request_hash = 'legacy:reversal:' || resource_id WHERE idempotency_key = $1`, revKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReverseEntry(ctx, adj1.ID, revKey, "legacy reason", adminID); err != nil {
+		t.Fatalf("expected matching legacy ReverseEntry retry to succeed, got %v", err)
+	}
+	if _, err := svc.ReverseEntry(ctx, adj1.ID, revKey, "tampered reason", adminID); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected ErrIdempotencyMismatch on legacy reversal tampered reason, got %v", err)
+	}
+	if _, err := svc.ReserveSpend(ctx, rewardsapp.ReserveSpendInput{
+		SubjectType: rewards.SubjectUser, SubjectID: studentID, APAmount: 10,
+		TargetKind: "order", TargetID: "ord-leg2-" + suffix,
+		IdempotencyKey: revKey, Reason: "cross-op", ActorUserID: studentID,
+	}); !errors.Is(err, rewards.ErrIdempotencyMismatch) {
+		t.Fatalf("expected ErrIdempotencyMismatch on cross-op using legacy reversal key, got %v", err)
 	}
 }

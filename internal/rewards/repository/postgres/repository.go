@@ -78,7 +78,10 @@ FROM reward_idempotency_keys
 WHERE idempotency_key = $1
 `, key).Scan(&existingOp, &existingHash)
 	if err == nil {
-		if existingOp != operation || existingHash != reqHash {
+		if existingOp != operation {
+			return true, rewards.ErrIdempotencyMismatch
+		}
+		if !strings.HasPrefix(existingHash, "legacy:") && existingHash != reqHash {
 			return true, rewards.ErrIdempotencyMismatch
 		}
 		return true, nil
@@ -819,6 +822,9 @@ FOR UPDATE
 		return rewards.Redemption{}, mapError(err)
 	}
 	if red.Status == rewards.RedemptionFulfilled {
+		if err := tx.Commit(ctx); err != nil {
+			return rewards.Redemption{}, err
+		}
 		return red, nil
 	}
 	if red.Status != rewards.RedemptionReserved {
@@ -930,6 +936,9 @@ FOR UPDATE
 		return rewards.Redemption{}, mapError(err)
 	}
 	if red.Status == rewards.RedemptionReleased {
+		if err := tx.Commit(ctx); err != nil {
+			return rewards.Redemption{}, err
+		}
 		return red, nil
 	}
 	if red.Status != rewards.RedemptionReserved {
@@ -1004,8 +1013,14 @@ func (r *Repository) ReverseEntry(ctx context.Context, entryID, idempotencyKey, 
 WHERE idempotency_key = $1
 `, idempotencyKey))
 	if err == nil {
-		if existing.EntryType != rewards.EntryReversal || existing.ReferenceEntryID != entryID {
+		if existing.EntryType != rewards.EntryReversal ||
+			existing.ReferenceEntryID != entryID ||
+			existing.Reason != reason ||
+			existing.CreatedBy != actorUserID {
 			return rewards.LedgerEntry{}, rewards.ErrIdempotencyMismatch
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return rewards.LedgerEntry{}, err
 		}
 		return existing, nil
 	}
@@ -1106,18 +1121,32 @@ func (r *Repository) RecordAdjustment(ctx context.Context, in rewardsapp.Adjustm
 	}
 	defer tx.Rollback(ctx)
 
+	acct, err := ensureAccountTx(ctx, tx, in.SubjectType, in.SubjectID)
+	if err != nil {
+		return rewards.LedgerEntry{}, err
+	}
+	reqHash := computeRequestHash("adjustment", in.SubjectType, in.SubjectID, in.Currency, in.SignedDelta, in.FundingSource, in.Reason, in.ActorUserID)
+	if _, err := ensureIdempotencyKeyTx(ctx, tx, in.IdempotencyKey, "adjustment", reqHash, acct.ID); err != nil {
+		return rewards.LedgerEntry{}, err
+	}
+
 	existing, err := scanLedgerEntry(tx.QueryRow(ctx, ledgerEntrySelect+`
 WHERE idempotency_key = $1
 `, in.IdempotencyKey))
 	if err == nil {
+		if existing.EntryType != rewards.EntryAdjustment ||
+			existing.AccountID != acct.ID ||
+			existing.Currency != in.Currency ||
+			existing.SignedDelta != in.SignedDelta ||
+			existing.Reason != in.Reason {
+			return rewards.LedgerEntry{}, rewards.ErrIdempotencyMismatch
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return rewards.LedgerEntry{}, err
+		}
 		return existing, nil
 	}
 	if !errors.Is(err, rewards.ErrNotFound) {
-		return rewards.LedgerEntry{}, err
-	}
-
-	acct, err := ensureAccountTx(ctx, tx, in.SubjectType, in.SubjectID)
-	if err != nil {
 		return rewards.LedgerEntry{}, err
 	}
 	amount := in.SignedDelta

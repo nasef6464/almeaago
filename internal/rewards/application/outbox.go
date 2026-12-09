@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"time"
@@ -19,6 +21,7 @@ type OutboxEventRecord struct {
 	Payload     []byte
 	Status      string
 	Attempts    int
+	LeaseToken  string
 }
 
 type OutboxProcessStats struct {
@@ -32,14 +35,25 @@ type OutboxProcessStats struct {
 
 type OutboxRepository interface {
 	EnqueueEducationalEvent(ctx context.Context, in rewards.EducationalEventInput) error
-	ListDueOutboxEvents(ctx context.Context, limit int) ([]OutboxEventRecord, error)
+	ClaimOutboxEventByEventID(ctx context.Context, eventID, leaseToken string, leaseTTL time.Duration) (OutboxEventRecord, bool, error)
+	ClaimDueOutboxEvents(ctx context.Context, limit int, leaseToken string, leaseTTL time.Duration) ([]OutboxEventRecord, error)
 	GetOutboxEventByEventID(ctx context.Context, eventID string) (OutboxEventRecord, error)
-	UpdateOutboxEventStatus(ctx context.Context, eventID, status, lastError string, retryAfter time.Duration) error
+	CompleteOutboxEventWithLease(ctx context.Context, eventID, leaseToken, nextStatus, lastError string, retryAfter time.Duration) error
+}
+
+const defaultOutboxLeaseTTL = 30 * time.Second
+
+func newLeaseToken() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	return hex.EncodeToString(b[:])
 }
 
 // EnqueueAndDispatchEducationalEvent durably records an educational event in the
-// PostgreSQL outbox before attempting synchronous dispatch. Transient failures
-// remain pending in the outbox for bounded replay without breaking domain writes.
+// PostgreSQL outbox, claims an exclusive lease, and dispatches from the canonical
+// persisted payload. Terminal states (processed/skipped_*/dead_letter) are immutable.
 func (s *Service) EnqueueAndDispatchEducationalEvent(ctx context.Context, in rewards.EducationalEventInput) error {
 	outboxRepo, ok := s.repo.(OutboxRepository)
 	if !ok {
@@ -49,7 +63,15 @@ func (s *Service) EnqueueAndDispatchEducationalEvent(ctx context.Context, in rew
 	if err := outboxRepo.EnqueueEducationalEvent(ctx, in); err != nil {
 		return err
 	}
-	return s.dispatchOutboxInput(ctx, outboxRepo, in, 0)
+	lease := newLeaseToken()
+	rec, claimed, err := outboxRepo.ClaimOutboxEventByEventID(ctx, in.EventID, lease, defaultOutboxLeaseTTL)
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		return nil
+	}
+	return s.dispatchClaimedOutboxRecord(ctx, outboxRepo, rec)
 }
 
 func (s *Service) ProcessPendingOutbox(ctx context.Context, limit int) (OutboxProcessStats, error) {
@@ -57,19 +79,14 @@ func (s *Service) ProcessPendingOutbox(ctx context.Context, limit int) (OutboxPr
 	if !ok {
 		return OutboxProcessStats{}, nil
 	}
-	due, err := outboxRepo.ListDueOutboxEvents(ctx, limit)
+	lease := newLeaseToken()
+	due, err := outboxRepo.ClaimDueOutboxEvents(ctx, limit, lease, defaultOutboxLeaseTTL)
 	if err != nil {
 		return OutboxProcessStats{}, err
 	}
 	stats := OutboxProcessStats{Picked: len(due)}
 	for _, rec := range due {
-		ev, err := decodeOutboxEvent(rec)
-		if err != nil {
-			_ = outboxRepo.UpdateOutboxEventStatus(ctx, rec.EventID, "dead_letter", err.Error(), 0)
-			stats.DeadLettered++
-			continue
-		}
-		err = s.dispatchOutboxInput(ctx, outboxRepo, ev, rec.Attempts)
+		err := s.dispatchClaimedOutboxRecord(ctx, outboxRepo, rec)
 		if err == nil {
 			updated, getErr := outboxRepo.GetOutboxEventByEventID(ctx, rec.EventID)
 			if getErr == nil {
@@ -95,40 +112,46 @@ func (s *Service) ProcessPendingOutbox(ctx context.Context, limit int) (OutboxPr
 	return stats, nil
 }
 
-func (s *Service) dispatchOutboxInput(ctx context.Context, outboxRepo OutboxRepository, in rewards.EducationalEventInput, priorAttempts int) error {
+func (s *Service) dispatchClaimedOutboxRecord(ctx context.Context, outboxRepo OutboxRepository, rec OutboxEventRecord) error {
+	ev, decodeErr := decodeOutboxEvent(rec)
+	if decodeErr != nil {
+		return outboxRepo.CompleteOutboxEventWithLease(ctx, rec.EventID, rec.LeaseToken, "dead_letter", decodeErr.Error(), 0)
+	}
 	if s.beforeOutboxDispatch != nil {
-		if err := s.beforeOutboxDispatch(ctx, in); err != nil {
-			return recordOutboxFailure(ctx, outboxRepo, in.EventID, priorAttempts, err)
+		if err := s.beforeOutboxDispatch(ctx, ev); err != nil {
+			if statusErr := recordOutboxFailureWithLease(ctx, outboxRepo, rec, err); statusErr != nil {
+				return statusErr
+			}
+			return err
 		}
 	}
-	res, err := s.ProcessVerifiedEducationalEvent(ctx, in)
+	res, err := s.ProcessVerifiedEducationalEvent(ctx, ev)
 	if err != nil {
 		switch {
 		case errors.Is(err, rewards.ErrKillSwitchActive):
-			_ = outboxRepo.UpdateOutboxEventStatus(ctx, in.EventID, "skipped_disabled", err.Error(), 0)
-			return nil
+			return outboxRepo.CompleteOutboxEventWithLease(ctx, rec.EventID, rec.LeaseToken, "skipped_disabled", err.Error(), 0)
 		case errors.Is(err, rewards.ErrInvalidInput),
 			errors.Is(err, rewards.ErrNotFound):
-			_ = outboxRepo.UpdateOutboxEventStatus(ctx, in.EventID, "skipped_ineligible", err.Error(), 0)
-			return nil
+			return outboxRepo.CompleteOutboxEventWithLease(ctx, rec.EventID, rec.LeaseToken, "skipped_ineligible", err.Error(), 0)
 		default:
-			return recordOutboxFailure(ctx, outboxRepo, in.EventID, priorAttempts, err)
+			if statusErr := recordOutboxFailureWithLease(ctx, outboxRepo, rec, err); statusErr != nil {
+				return statusErr
+			}
+			return err
 		}
 	}
 	if len(res.Entries) == 0 && !res.Deduplicated {
-		_ = outboxRepo.UpdateOutboxEventStatus(ctx, in.EventID, "skipped_ineligible", "", 0)
-		return nil
+		return outboxRepo.CompleteOutboxEventWithLease(ctx, rec.EventID, rec.LeaseToken, "skipped_ineligible", "", 0)
 	}
-	return outboxRepo.UpdateOutboxEventStatus(ctx, in.EventID, "processed", "", 0)
+	return outboxRepo.CompleteOutboxEventWithLease(ctx, rec.EventID, rec.LeaseToken, "processed", "", 0)
 }
 
-func recordOutboxFailure(ctx context.Context, outboxRepo OutboxRepository, eventID string, priorAttempts int, err error) error {
+func recordOutboxFailureWithLease(ctx context.Context, outboxRepo OutboxRepository, rec OutboxEventRecord, err error) error {
 	status := "pending"
-	if priorAttempts+1 >= 10 {
+	if rec.Attempts+1 >= 10 {
 		status = "dead_letter"
 	}
-	_ = outboxRepo.UpdateOutboxEventStatus(ctx, eventID, status, err.Error(), 2*time.Second)
-	return err
+	return outboxRepo.CompleteOutboxEventWithLease(ctx, rec.EventID, rec.LeaseToken, status, err.Error(), 2*time.Second)
 }
 
 func decodeOutboxEvent(rec OutboxEventRecord) (rewards.EducationalEventInput, error) {
