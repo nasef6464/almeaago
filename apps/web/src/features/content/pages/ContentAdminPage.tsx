@@ -37,7 +37,7 @@ import type {
 } from '../api/content-types';
 import { AdminTablePageSkeleton, SkeletonTable } from '../../../components/ui/Skeleton';
 
-type ContentTab = 'courses' | 'lessons' | 'foundation' | 'library';
+type ContentTab = 'courses' | 'lessons' | 'foundation' | 'library' | 'review';
 type ContentRow = CourseSummary | LessonSummary | FoundationTopicSummary | LibrarySummary;
 
 const workflowLabels: Record<ContentWorkflowStatus, string> = {
@@ -58,6 +58,8 @@ function tabLabel(tab: ContentTab) {
       return 'التأسيس';
     case 'library':
       return 'المكتبة';
+    case 'review':
+      return 'اعتماد المحتوى';
   }
 }
 
@@ -96,7 +98,7 @@ export function ContentAdminPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') as ContentTab;
   const [tab, setTabState] = useState<ContentTab>(
-    ['courses', 'lessons', 'foundation', 'library'].includes(initialTab) ? initialTab : 'courses'
+    ['courses', 'lessons', 'foundation', 'library', 'review'].includes(initialTab) ? initialTab : 'courses'
   );
 
   const setTab = (nextTab: ContentTab) => {
@@ -110,7 +112,7 @@ export function ContentAdminPage() {
 
   useEffect(() => {
     const urlTab = searchParams.get('tab') as ContentTab;
-    if (urlTab && ['courses', 'lessons', 'foundation', 'library'].includes(urlTab) && urlTab !== tab) {
+    if (urlTab && ['courses', 'lessons', 'foundation', 'library', 'review'].includes(urlTab) && urlTab !== tab) {
       setTabState(urlTab);
     }
   }, [searchParams]);
@@ -201,7 +203,7 @@ export function ContentAdminPage() {
 
   const listScope = JSON.stringify([
     tab, page, pathId, subjectId, tab === 'library' ? libraryCollectionId : '', debouncedSearch,
-    tab === 'foundation' ? '' : workflowStatus, reloadKey,
+    (tab === 'foundation' || tab === 'review') ? '' : workflowStatus, reloadKey,
   ]);
   // Hide stale actions as soon as the search input changes, before its debounce fires.
   // Otherwise an old row can still be edited/published for 280ms under a new query.
@@ -270,7 +272,7 @@ export function ContentAdminPage() {
       subjectId,
       collectionId: tab === 'library' ? libraryCollectionId : '',
       search: debouncedSearch,
-      workflowStatus: tab === 'foundation' ? '' : workflowStatus,
+      workflowStatus: (tab === 'foundation' || tab === 'review') ? '' : workflowStatus,
     };
 
     // A new path/subject/tab must never display rows from the previous scope.
@@ -282,13 +284,22 @@ export function ContentAdminPage() {
     setError('');
 
     const pending =
-      tab === 'courses'
-        ? contentClient.courses(filters, controller.signal)
-        : tab === 'lessons'
-          ? contentClient.lessons(filters, controller.signal)
-          : tab === 'library'
-            ? contentClient.library(filters, controller.signal)
-            : contentClient.foundation(filters, controller.signal);
+      tab === 'review'
+        ? Promise.all([
+            contentClient.courses({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus, page: 1 }, controller.signal),
+            contentClient.lessons({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus, page: 1 }, controller.signal),
+            contentClient.library({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus, page: 1 }, controller.signal),
+          ]).then(([courseResult, lessonResult, libraryResult]) => ({
+            items: [...courseResult.items, ...lessonResult.items, ...libraryResult.items] as ContentRow[],
+            hasMore: courseResult.hasMore || lessonResult.hasMore || libraryResult.hasMore,
+          }))
+        : tab === 'courses'
+          ? contentClient.courses(filters, controller.signal)
+          : tab === 'lessons'
+            ? contentClient.lessons(filters, controller.signal)
+            : tab === 'library'
+              ? contentClient.library(filters, controller.signal)
+              : contentClient.foundation(filters, controller.signal);
 
     pending
       .then((result) => {
@@ -590,6 +601,7 @@ export function ContentAdminPage() {
     { id: 'lessons', label: 'الدروس', icon: BookOpen },
     ...(isAdmin ? [{ id: 'foundation' as const, label: 'التأسيس', icon: FolderTree }] : []),
     { id: 'library', label: 'المكتبة', icon: Library },
+    { id: 'review', label: 'اعتماد المحتوى', icon: CheckCircle2 },
   ];
 
   return (
@@ -699,7 +711,7 @@ export function ContentAdminPage() {
             {availableSubjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
           </select>
 
-          {tab !== 'foundation' ? (
+          {tab === 'review' ? null : tab !== 'foundation' ? (
             <select
               value={workflowStatus}
               onChange={(event) => {
@@ -877,7 +889,65 @@ export function ContentAdminPage() {
                 </div>
               </div>
 
-              {scopedLoading ? (
+              {tab === 'review' ? (
+                scopedLoading ? (
+                  <SkeletonTable
+                    rows={8}
+                    columns={4}
+                    columnWidths={['w-40', 'w-20', 'w-24', 'w-32']}
+                  />
+                ) : scopedRows.length === 0 ? (
+                  <div className="p-10 text-center text-sm font-black text-gray-500">لا توجد عناصر بانتظار المراجعة.</div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {scopedRows.map((row) => {
+                      const kind = isCourseRow(row) ? 'course' : isLessonRow(row) ? 'lesson' : 'library';
+                      const kindLabel = kind === 'course' ? 'دورة' : kind === 'lesson' ? 'درس' : 'مكتبة';
+                      const mutating =
+                        kind === 'course' ? mutatingCourseId === row.id
+                        : kind === 'lesson' ? mutatingLessonId === row.id
+                        : mutatingLibraryId === row.id;
+                      const approve = () => {
+                        if (kind === 'course') return setCourseWorkflow(row as CourseSummary, 'approved');
+                        if (kind === 'lesson') return setLessonWorkflow(row as LessonSummary, 'approved');
+                        return setLibraryWorkflow(row as LibrarySummary, 'approved');
+                      };
+                      const reject = () => {
+                        if (kind === 'course') return rejectCourse(row as CourseSummary);
+                        if (kind === 'lesson') return rejectLesson(row as LessonSummary);
+                        return rejectLibraryItem(row as LibrarySummary);
+                      };
+                      return (
+                        <div key={`${kind}-${row.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-black text-indigo-700">{kindLabel}</span>
+                          <span className="min-w-0 flex-1 truncate font-bold text-gray-800">{row.title}</span>
+                          <span className="text-xs font-bold text-gray-400">{new Date(row.updatedAt).toLocaleString('ar-SA')}</span>
+                          {isAdmin ? (
+                            <span className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={mutating}
+                                onClick={() => void approve()}
+                                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-black text-emerald-800 disabled:opacity-50"
+                              >
+                                اعتماد
+                              </button>
+                              <button
+                                type="button"
+                                disabled={mutating}
+                                onClick={() => void reject()}
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-800 disabled:opacity-50"
+                              >
+                                رفض
+                              </button>
+                            </span>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : scopedLoading ? (
                 <SkeletonTable
                   rows={8}
                   columns={7}

@@ -1,4 +1,4 @@
-export const PLATFORM_FONTS_ADMIN_HREF = '/admin-dashboard#/admin-dashboard?tab=platform-fonts';
+export const PLATFORM_FONTS_ADMIN_HREF = '/admin-dashboard/platform-fonts';
 
 // Legacy AdminDashboard reads the hash query before the outer query. Preserve
 // that contract and keep the existing direct Go route as a compatible alias.
@@ -18,7 +18,7 @@ export function buildPlatformFontsHref(location: {pathname: string; search: stri
  return `${path}${query.size?'?'+query.toString():''}${hashPath}?tab=platform-fonts`;
 }
 
-export const HOMEPAGE_ADMIN_HREF = '/admin-dashboard#/admin-dashboard?tab=homepage';
+export const HOMEPAGE_ADMIN_HREF = '/admin-dashboard/homepage';
 
 // Legacy AdminDashboard reads the hash query before the outer query. Preserve
 // that contract and keep the existing direct Go route as a compatible alias.
