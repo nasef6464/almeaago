@@ -240,11 +240,18 @@ test('teacher assessments load from server and learning evidence supports 5-stat
     ],
     pagination: { page: 1, limit: 100, total: 2, totalPages: 1 },
   }));
-  await page.route('**/api/v1/assessments?limit=100', route => json(route, {
-    items: [
-      { id: 'srv-1', code: 'TCH-1', title: 'اختبار خادمي موجه', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 10 },
-    ],
-  }));
+  await page.route('**/api/v1/assessments*', route => {
+    const query = new URL(route.request().url()).searchParams;
+    const ownerSchoolId = query.get('ownerSchoolId');
+    if (ownerSchoolId && ownerSchoolId !== 'school-a') {
+      return json(route, { items: [] });
+    }
+    return json(route, {
+      items: [
+        { id: 'srv-1', code: 'TCH-1', title: 'اختبار خادمي موجه', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 10 },
+      ],
+    });
+  });
 
   const evidenceRequests: string[] = [];
   await page.route('**/api/v1/learning/evidence*', route => {

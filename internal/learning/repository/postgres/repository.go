@@ -215,7 +215,14 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 		if queryErr != nil {
 			return learning.ApplyResult{}, queryErr
 		}
+		var transitions []learning.SkillTransition
 		for _, item := range aggregates {
+			var prevStatus string
+			_ = tx.QueryRow(ctx, `
+				SELECT status FROM skill_progress
+				WHERE student_id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid AND skill_id=$4::uuid
+			`, event.StudentID, item.pathID, item.subjectID, item.skillID).Scan(&prevStatus)
+			newStatus := learning.SkillStatus(item.mastery)
 			if _, err = tx.Exec(ctx, `
 				INSERT INTO skill_progress(
 					student_id,path_id,subject_id,skill_id,mastery,status,attempts,evidence_count,
@@ -227,11 +234,29 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 					last_evidence_at=EXCLUDED.last_evidence_at,recommended_action=EXCLUDED.recommended_action,
 					updated_at=now()
 			`, event.StudentID, item.pathID, item.subjectID, item.skillID, item.mastery,
-				learning.SkillStatus(item.mastery), item.attempts, item.evidenceCount,
+				newStatus, item.attempts, item.evidenceCount,
 				event.AttemptID, item.last, learning.RecommendedAction(item.mastery, item.attempts)); err != nil {
 				return learning.ApplyResult{}, err
 			}
+			if prevStatus != "mastered" && newStatus == "mastered" {
+				transitions = append(transitions, learning.SkillTransition{
+					PathID:         item.pathID,
+					SubjectID:      item.subjectID,
+					SkillID:        item.skillID,
+					PreviousStatus: prevStatus,
+					NewStatus:      newStatus,
+				})
+			}
 		}
+
+		if err = tx.Commit(ctx); err != nil {
+			return learning.ApplyResult{}, err
+		}
+		return learning.ApplyResult{
+			InsertedEvidence:    inserted,
+			AffectedSkills:      len(affected),
+			MasteredTransitions: transitions,
+		}, nil
 	}
 
 	if err = tx.Commit(ctx); err != nil {

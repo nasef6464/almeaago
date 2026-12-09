@@ -185,6 +185,9 @@ func (s *Service) ExportCSV(
 	if total > MaxExportRows || len(rows) > MaxExportRows {
 		return total, ErrTooLarge
 	}
+	if _, err = writer.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
+		return 0, err
+	}
 	csvWriter := csv.NewWriter(writer)
 	if err = csvWriter.Write([]string{
 		"attempt_id", "student_id", "student_name", "assessment_id", "assessment_version", "title",
@@ -194,8 +197,9 @@ func (s *Service) ExportCSV(
 	}
 	for _, row := range rows {
 		record := []string{
-			row.AttemptID, row.StudentID, row.StudentName, row.AssessmentID, strconv.Itoa(row.AssessmentVersion), row.Title,
-			row.PathID, row.SubjectID, fmt.Sprintf("%.3f", row.Score), strconv.FormatBool(row.Passed),
+			sanitizeCSVCell(row.AttemptID), sanitizeCSVCell(row.StudentID), sanitizeCSVCell(row.StudentName),
+			sanitizeCSVCell(row.AssessmentID), strconv.Itoa(row.AssessmentVersion), sanitizeCSVCell(row.Title),
+			sanitizeCSVCell(row.PathID), sanitizeCSVCell(row.SubjectID), fmt.Sprintf("%.3f", row.Score), strconv.FormatBool(row.Passed),
 			strconv.Itoa(row.CorrectAnswers), strconv.Itoa(row.WrongAnswers), strconv.Itoa(row.Unanswered),
 			strconv.Itoa(row.TimeSpentSeconds), row.FinalizedAt.UTC().Format(time.RFC3339),
 		}
@@ -208,4 +212,21 @@ func (s *Service) ExportCSV(
 		return 0, err
 	}
 	return total, nil
+}
+
+// sanitizeCSVCell neutralizes spreadsheet formula injection (=, +, -, @, tab, CR)
+// while preserving visible text content in Arabic and English reports.
+func sanitizeCSVCell(value string) string {
+	trimmed := strings.TrimLeft(value, " \t\r\n")
+	if trimmed == "" {
+		return value
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + value
+	}
+	if value[0] == '\t' || value[0] == '\r' {
+		return "'" + value
+	}
+	return value
 }

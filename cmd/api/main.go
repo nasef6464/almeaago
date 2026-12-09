@@ -72,6 +72,10 @@ import (
 	reportingapp "github.com/nasef6464/almeaago/internal/reporting/application"
 	reportingrepo "github.com/nasef6464/almeaago/internal/reporting/repository/postgres"
 	reportinghttp "github.com/nasef6464/almeaago/internal/reporting/transport/http"
+	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
+	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
+	rewardsrepo "github.com/nasef6464/almeaago/internal/rewards/repository/postgres"
+	rewardshttp "github.com/nasef6464/almeaago/internal/rewards/transport/http"
 	taxonomyapp "github.com/nasef6464/almeaago/internal/taxonomy/application"
 	taxonomyrepo "github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres"
 	taxonomyhttp "github.com/nasef6464/almeaago/internal/taxonomy/transport/http"
@@ -305,6 +309,13 @@ func main() {
 		[]byte(strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_SECRET"))),
 		tapSecretKey,
 	)
+	rewardsRepository := rewardsrepo.New(db, auditWriter)
+	rewardsService := rewardsapp.NewService(rewardsRepository)
+	rewardsHandler := rewardshttp.New(rewardsService, identityService)
+	rewardsSink := rewardsProducerAdapter{svc: rewardsService}
+	learningService.WithRewards(rewardsSink)
+	lessonProgressService.WithRewards(rewardsSink)
+	assessmentAttemptService.WithRewards(rewardsSink)
 	taxonomyHandler := taxonomyhttp.New(taxonomyService, identityService)
 	assessmentHandler := assessmenthttp.NewWithDistribution(assessmentService, identityService, assessmentAssignmentService, assessmentPlacementService, assessmentAttemptService)
 	quizzesHandler := assessmenthttp.NewQuizzes(assessmentapp.NewCompletionService(assessmentRepository), identityService, assessmentAttemptService)
@@ -383,6 +394,7 @@ func main() {
 		Operations:               operationsHandler,
 		AI:                       aiHandler,
 		Commerce:                 commerceHandler,
+		Rewards:                  rewardsHandler,
 		LegacySchoolAccess:       legacySchoolAccessHandler,
 		Search:                   discoveryHandler,
 		PublicArticles:           publicArticlesHandler,
@@ -423,4 +435,52 @@ func (p parentWeeklySender) SendParentWeeklySummary(
 		return "", 0, 0, err
 	}
 	return res.CampaignID, res.Recipients, res.Created, nil
+}
+
+type rewardsProducerAdapter struct {
+	svc *rewardsapp.Service
+}
+
+func (a rewardsProducerAdapter) OnLessonQualified(ctx context.Context, userID, lessonID, contextType, courseID, topicID string) error {
+	_, err := a.svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:    userID,
+		EventType: "LessonQualified",
+		EventID:   "lesson:" + userID + ":" + lessonID,
+		Metadata: map[string]any{
+			"lessonId":    lessonID,
+			"contextType": contextType,
+			"courseId":    courseID,
+			"topicId":     topicID,
+		},
+	})
+	return err
+}
+
+func (a rewardsProducerAdapter) OnSkillMastered(ctx context.Context, studentID, skillID, prevStatus, newStatus, attemptID string) error {
+	_, err := a.svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:         studentID,
+		EventType:      "SkillMasteryChanged",
+		EventID:        "skill:" + studentID + ":" + skillID,
+		PreviousStatus: prevStatus,
+		NewStatus:      newStatus,
+		Metadata: map[string]any{
+			"skillId":   skillID,
+			"attemptId": attemptID,
+		},
+	})
+	return err
+}
+
+func (a rewardsProducerAdapter) OnAttemptFinalized(ctx context.Context, studentID, attemptID string, accuracyPct int) error {
+	_, err := a.svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:      studentID,
+		EventType:   "AttemptFinalized",
+		EventID:     "attempt:" + attemptID,
+		AccuracyPct: &accuracyPct,
+		Metadata: map[string]any{
+			"attemptId":   attemptID,
+			"accuracyPct": accuracyPct,
+		},
+	})
+	return err
 }

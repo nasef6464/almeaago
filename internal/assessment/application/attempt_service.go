@@ -67,10 +67,15 @@ type LearningEvidenceSink interface {
 	ApplyAssessmentSubmission(context.Context, learning.SubmissionEvidence) error
 }
 
+type AttemptRewardSink interface {
+	OnAttemptFinalized(ctx context.Context, studentID, attemptID string, accuracyPct int) error
+}
+
 type AttemptService struct {
 	repo         AttemptRepository
 	evidenceSink LearningEvidenceSink
 	access       CommerceAccessResolver
+	rewards      AttemptRewardSink
 }
 
 func NewAttemptService(r AttemptRepository) *AttemptService { return &AttemptService{repo: r} }
@@ -81,6 +86,11 @@ func NewAttemptServiceWithLearning(r AttemptRepository, sink LearningEvidenceSin
 
 func NewAttemptServiceWithLearningAndCommerce(r AttemptRepository, sink LearningEvidenceSink, access CommerceAccessResolver) *AttemptService {
 	return &AttemptService{repo: r, evidenceSink: sink, access: access}
+}
+
+func (s *AttemptService) WithRewards(sink AttemptRewardSink) *AttemptService {
+	s.rewards = sink
+	return s
 }
 
 func requireStudent(a identity.User) error {
@@ -256,6 +266,10 @@ func (s *AttemptService) Submit(ctx context.Context, a identity.User, id, submis
 	}
 	if err = s.evidenceSink.ApplyAssessmentSubmission(ctx, event); err != nil {
 		return result, err
+	}
+	if s.rewards != nil {
+		accuracyPct := int(result.Score + 0.5)
+		_ = s.rewards.OnAttemptFinalized(ctx, a.ID, id, accuracyPct)
 	}
 	return result, nil
 }

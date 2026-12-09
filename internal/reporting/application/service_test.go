@@ -157,3 +157,56 @@ func TestOverviewNormalizesDateRangeToUTC(t *testing.T) {
 		t.Fatalf("expected UTC-normalized to date: %+v", repo.lastQuery.ToAt)
 	}
 }
+
+func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
+	repo := &reportRepoStub{
+		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true},
+		exportTotal: 2,
+		exportRows: []reporting.ResultItem{
+			{
+				AttemptID:         "att-1",
+				StudentID:         "stu-1",
+				StudentName:       "=SUM(A1:A2)",
+				AssessmentID:      "ass-1",
+				AssessmentVersion: 1,
+				Title:             "  +cmd|' /C calc'!A0",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             85.5,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
+			},
+			{
+				AttemptID:         "att-2",
+				StudentID:         "stu-2",
+				StudentName:       "-1+1",
+				AssessmentID:      "ass-2",
+				AssessmentVersion: 2,
+				Title:             "@IMPORTXML",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             90,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+	s := NewService(repo)
+	var out strings.Builder
+	total, err := s.ExportCSV(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 {
+		t.Fatalf("expected total 2, got %d", total)
+	}
+	raw := out.String()
+	if !strings.HasPrefix(raw, "\xEF\xBB\xBF") {
+		t.Fatal("expected UTF-8 BOM prefix on CSV output")
+	}
+	for _, neutralized := range []string{"'=SUM(A1:A2)", "'  +cmd|' /C calc'!A0", "'-1+1", "'@IMPORTXML"} {
+		if !strings.Contains(raw, neutralized) {
+			t.Fatalf("expected neutralized formula cell %q in CSV:\n%s", neutralized, raw)
+		}
+	}
+}
