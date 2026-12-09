@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Award, CheckCircle2, Coins, History, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Award, CheckCircle2, Coins, History, Lock, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   rewardsClient,
   type RewardAccountSummary,
@@ -26,41 +26,51 @@ const ENTRY_TYPE_LABELS: Record<string, string> = {
   adjustment: 'تسوية إدارية',
 };
 
-export const RewardsLedgerCard: React.FC<{ enabled: boolean }> = ({ enabled }) => {
+export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
   const [summary, setSummary] = useState<RewardAccountSummary | null>(null);
   const [badges, setBadges] = useState<RewardAchievementItem[]>([]);
-  const [loading, setLoading] = useState(enabled);
+  const [loading, setLoading] = useState(Boolean(userId));
   const [error, setError] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
-    if (!enabled) {
+    const seq = ++requestSeqRef.current;
+    setSummary(null);
+    setBadges([]);
+    setError('');
+
+    if (!userId) {
       setLoading(false);
       return;
     }
+
     const controller = new AbortController();
     setLoading(true);
-    setError('');
     Promise.all([
       rewardsClient.mySummary(10, controller.signal),
       rewardsClient.myAchievements(controller.signal),
     ])
       .then(([sumRes, achRes]) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
         setSummary(sumRes);
         setBadges(achRes.achievements ?? []);
       })
       .catch((err) => {
-        if (!controller.signal.aborted) {
-          setError(err instanceof Error ? err.message : 'تعذر تحميل سجل التميز والمكافآت.');
-        }
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        setSummary(null);
+        setBadges([]);
+        setError(err instanceof Error ? err.message : 'تعذر تحميل سجل التميز والمكافآت.');
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted && seq === requestSeqRef.current) {
+          setLoading(false);
+        }
       });
     return () => controller.abort();
-  }, [enabled]);
+  }, [userId, retryNonce]);
 
-  if (!enabled) return null;
+  if (!userId) return null;
 
   return (
     <section
@@ -88,10 +98,18 @@ export const RewardsLedgerCard: React.FC<{ enabled: boolean }> = ({ enabled }) =
       </div>
 
       {loading ? (
-        <div className="py-6 text-center text-xs font-bold text-slate-500">جاري تحميل السجل الموثق...</div>
+        <div role="status" className="py-6 text-center text-xs font-bold text-slate-500">جاري تحميل السجل الموثق...</div>
       ) : error ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-800">
-          {error}
+        <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-800 flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 px-3 py-1.5 text-white font-black transition-colors"
+          >
+            <RefreshCw size={13} />
+            إعادة المحاولة
+          </button>
         </div>
       ) : summary ? (
         <>
