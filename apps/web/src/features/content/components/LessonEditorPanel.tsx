@@ -69,6 +69,29 @@ const lessonTypes: Array<{ value: LessonType; label: string }> = [
   { value: 'teams', label: 'Microsoft Teams' },
 ];
 
+const lessonTemplates: Array<{ id: string; label: string; body: string }> = [
+  {
+    id: 'concept',
+    label: 'قالب شرح مفهوم',
+    body: '## الفكرة الأساسية\nاشرح المفهوم الأساسي بعبارة واضحة ومباشرة.\n\n## القاعدة أو القانون\nاكتب القاعدة الرياضية أو اللفظية هنا.\n\n## مثال محلول\n- المعطيات:\n- خطوات الحل:\n- النتيجة النهائية:\n\n## تنبيه شائع\nأبرز خطأ شائع يقع فيه الطلاب وكيف يتجنبونه.',
+  },
+  {
+    id: 'problem_solving',
+    label: 'قالب خطوات حل مسألة',
+    body: '## نص المسألة النموذجية\nاكتب المسألة هنا.\n\n## الخطوة 1: تحديد المعطيات والمطلوب\n...\n\n## الخطوة 2: اختيار الاستراتيجية المناسبة\n...\n\n## الخطوة 3: التحقق من الحل\n...',
+  },
+  {
+    id: 'assignment',
+    label: 'قالب واجب تطبيقي',
+    body: '## هدف التكليف\nتطبيق المهارة على مسائل متدرجة.\n\n## المطلوب من الطالب\n1. حل التدريب الأول مع توضيح الخطوات.\n2. حل التدريب الثاني ومقارنة الناتج.\n\n## معايير التقييم\n- وضوح الخطوات.\n- صحة الناتج النهائي.',
+  },
+  {
+    id: 'summary',
+    label: 'قالب ملخص قاعدة',
+    body: '## خلاصة القاعدة\n...\n\n## حالات خاصة\n- الحالة الأولى:\n- الحالة الثانية:\n\n## تذكير سريع قبل التدريب\n...',
+  },
+];
+
 function toLocalDateTime(value: string | null) {
   if (!value) return '';
   const date = new Date(value);
@@ -90,8 +113,9 @@ export function LessonEditorPanel({
   onCancel,
   onSaved,
 }: LessonEditorPanelProps) {
-  const editing = Boolean(lessonId);
   const [existing, setExisting] = useState<LessonDetail | null>(null);
+  const activeLessonId = existing?.id || lessonId || '';
+  const editing = Boolean(activeLessonId);
   const [taxonomy, setTaxonomy] = useState<TaxonomyFull>({ ...coreTaxonomy, skills: [] });
   const [loading, setLoading] = useState(editing);
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
@@ -118,6 +142,7 @@ export function LessonEditorPanel({
   const [interactiveQuestions, setInteractiveQuestions] = useState<InteractiveVideoQuestion[]>([]);
   const [showQuestionPicker, setShowQuestionPicker] = useState(false);
   const [showVideoPreview, setShowVideoPreview] = useState(false);
+  const [showStudentPreview, setShowStudentPreview] = useState(false);
   const [previewVideoTime, setPreviewVideoTime] = useState(0);
   const previewPlayerRef = useRef<SharedVideoPlayerHandle | null>(null);
 
@@ -227,9 +252,9 @@ export function LessonEditorPanel({
   }, [subjectId, subjects]);
 
   useEffect(() => {
-    if (taxonomyLoading) return;
+    if (taxonomyLoading || (editing && !existing)) return;
     setSkillIds((current) => current.filter((id) => skills.some((skill) => skill.id === id)));
-  }, [skills, taxonomyLoading]);
+  }, [skills, taxonomyLoading, editing, existing]);
 
   const lockedByWorkflow = Boolean(
     existing &&
@@ -243,8 +268,7 @@ export function LessonEditorPanel({
   const requiredSkillName = taxonomy.skills.find((skill) => skill.id === requiredSkillIds[0])?.name;
   const liveType = ['live_youtube', 'zoom', 'google_meet', 'teams'].includes(type);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function saveLesson(submitForReview = false) {
     setError('');
 
     if (scopeMismatch) {
@@ -310,7 +334,8 @@ export function LessonEditorPanel({
     setSaving(true);
     try {
       const csrf = await getCsrfToken();
-      if (existing && lessonId) {
+      let savedLesson: LessonDetail;
+      if (existing && activeLessonId) {
         const update: UpdateLessonInput = {
           ...base,
           expectedRevision: existing.revision,
@@ -320,9 +345,24 @@ export function LessonEditorPanel({
           assignedTeacherId: existing.assignedTeacherId,
           revenueSharePercentage: existing.revenueSharePercentage,
         };
-        await contentClient.updateLesson(lessonId, update, csrf);
+        savedLesson = (await contentClient.updateLesson(activeLessonId, update, csrf)).lesson;
       } else {
-        await contentClient.createLesson(base, csrf);
+        savedLesson = (await contentClient.createLesson(base, csrf)).lesson;
+      }
+      applyLesson(savedLesson);
+      if (submitForReview && (savedLesson.workflowStatus === 'draft' || savedLesson.workflowStatus === 'rejected')) {
+        try {
+          const freshCsrf = await getCsrfToken();
+          const submitted = (await contentClient.lessonWorkflow(savedLesson.id, savedLesson.revision, 'pending_review', '', freshCsrf)).lesson;
+          applyLesson(submitted);
+        } catch (workflowCause) {
+          setError(
+            `تم حفظ المسودة بنجاح، لكن تعذر إرسالها للمراجعة: ${
+              workflowCause instanceof Error ? workflowCause.message : 'خطأ غير متوقع'
+            }. يمكنك إعادة المحاولة دون تكرار الدرس.`,
+          );
+          return;
+        }
       }
       onSaved();
     } catch (cause) {
@@ -330,6 +370,11 @@ export function LessonEditorPanel({
     } finally {
       setSaving(false);
     }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void saveLesson(false);
   }
 
   if (loading) {
@@ -347,16 +392,89 @@ export function LessonEditorPanel({
             </h1>
             <p className="mt-1 truncate text-xs font-bold text-gray-400">{title.trim() || 'درس جديد'}</p>
           </div>
-          <button type="button" onClick={onCancel} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-200 hover:text-gray-700" aria-label="إغلاق منشئ الدرس">
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="lesson-student-preview-btn"
+              onClick={() => setShowStudentPreview((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-black text-indigo-700 transition hover:bg-indigo-50"
+            >
+              <Eye size={15} />
+              {showStudentPreview ? 'إغلاق معاينة الطالب' : 'معاينة كما يراه الطالب'}
+            </button>
+            <button type="button" onClick={onCancel} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-200 hover:text-gray-700" aria-label="إغلاق منشئ الدرس">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
           {lockScope ? <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-800">{scopeContext === 'skill' ? `نطاق الدرس مثبت على المسار والمادة للمهارة ${requiredSkillName || 'المحددة'}.` : 'نطاق المعلم مثبت على المسار والمادة المختارين.'}</div> : null}
           {scopeMismatch ? <div role="alert" className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">الدرس لا ينتمي إلى هذه المهارة أو مادتها. لا يمكن حفظه من هنا.</div> : null}
           {lockedByWorkflow ? <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">الدرس معتمد أو مؤرشف؛ التعديل المباشر مقفول في الـBackend.</div> : null}
+          {existing?.workflowStatus === 'rejected' && existing?.reviewerNotes ? (
+            <div data-testid="lesson-reviewer-notes" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+              <div className="font-black">ملاحظات المراجع لإعادة التعديل:</div>
+              <p className="mt-1 font-medium">{existing.reviewerNotes}</p>
+            </div>
+          ) : null}
           {error ? <div className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{error}</div> : null}
+
+          {showStudentPreview ? (
+            <section data-testid="lesson-student-preview" className="space-y-4 rounded-3xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-800">
+                    {lessonTypes.find((item) => item.value === type)?.label || type}
+                  </span>
+                  <span className={`rounded-full px-3 py-1 text-xs font-black ${isVisible ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-700'}`}>
+                    {isVisible ? 'ظاهر للطالب' : 'مخفي عن الطالب'}
+                  </span>
+                  <span className={`rounded-full px-3 py-1 text-xs font-black ${isLocked ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>
+                    {isLocked ? 'مقفل بالاشتراك' : 'متاح مجانًا'}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-500">
+                  <Clock size={14} /> {durationSeconds > 0 ? `${Math.ceil(durationSeconds / 60)} دقيقة` : 'بدون مدة محددة'}
+                </span>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-black text-gray-900">{title.trim() || 'عنوان الدرس'}</h3>
+                {description.trim() ? <p className="mt-1 text-sm font-medium text-gray-600">{description.trim()}</p> : null}
+              </div>
+
+              {((type === 'text' || type === 'assignment') && !contentText.trim()) ||
+               (type === 'video' && !videoUrl.trim() && (existing?.assetIds?.length || 0) === 0) ||
+               (liveType && (!meetingUrl.trim() || !meetingAt)) ||
+               skillIds.length === 0 ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
+                  تنبيه الجاهزية: أكمل المحتوى الأساسي والمهارات المرتبطة قبل إرسال الدرس للاعتماد.
+                </div>
+              ) : null}
+
+              {(type === 'text' || type === 'assignment') ? (
+                <div className="whitespace-pre-wrap rounded-2xl border border-gray-200 bg-white p-4 text-sm leading-7 text-gray-800">
+                  {contentText.trim() || 'لا يوجد نص مضاف بعد.'}
+                </div>
+              ) : null}
+
+              {type === 'video' ? (
+                <div className="space-y-2 rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
+                  <div className="font-bold">رابط الفيديو: {videoUrl.trim() || 'غير محدد'}</div>
+                  <div className="text-xs font-bold text-indigo-700">الأسئلة التفاعلية داخل الفيديو: {interactiveQuestions.length}</div>
+                </div>
+              ) : null}
+
+              {liveType ? (
+                <div className="space-y-1 rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
+                  <div className="font-bold">رابط اللقاء: {meetingUrl.trim() || 'غير محدد'}</div>
+                  <div className="text-xs text-gray-500">الموعد: {meetingAt || 'غير محدد'}</div>
+                  {joinInstructions.trim() ? <p className="mt-2 whitespace-pre-wrap text-xs text-gray-600">{joinInstructions.trim()}</p> : null}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="grid gap-5 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 md:grid-cols-2">
             <label className="space-y-2 md:col-span-2">
@@ -399,8 +517,23 @@ export function LessonEditorPanel({
           </section>
 
           {(type === 'text' || type === 'assignment') ? (
-            <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-              <label className="space-y-2">
+            <section className="space-y-3 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+              {canMutate ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-black text-gray-500">قوالب جاهزة:</span>
+                  {lessonTemplates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => setContentText((prev) => (prev.trim() ? `${prev.trim()}\n\n${tpl.body}` : tpl.body))}
+                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <label className="block space-y-2">
                 <span className="text-sm font-black text-gray-700">المحتوى النصي *</span>
                 <textarea disabled={!canMutate} rows={12} maxLength={50000} value={contentText} onChange={(event) => setContentText(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-3 text-sm font-medium leading-7 disabled:bg-gray-50" />
               </label>
@@ -801,10 +934,23 @@ export function LessonEditorPanel({
             <CheckCircle2 size={17} className="text-emerald-600" />
             الحفظ لا يعتمد الدرس تلقائيًا؛ الاعتماد يظل خطوة مراجعة مستقلة.
           </div>
-          <button type="submit" disabled={!canMutate || saving || taxonomyLoading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">
-            {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
-            {saving ? 'جارٍ الحفظ...' : editing ? 'حفظ الدرس' : 'حفظ كمسودة'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canMutate && (!existing || existing.workflowStatus === 'draft' || existing.workflowStatus === 'rejected') ? (
+              <button
+                type="button"
+                data-testid="lesson-submit-review-btn"
+                disabled={saving || taxonomyLoading}
+                onClick={() => void saveLesson(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-black text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+              >
+                حفظ وإرسال للمراجعة
+              </button>
+            ) : null}
+            <button type="submit" disabled={!canMutate || saving || taxonomyLoading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">
+              {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+              {saving ? 'جارٍ الحفظ...' : editing ? 'حفظ الدرس' : 'حفظ كمسودة'}
+            </button>
+          </div>
         </section>
       </form>
     </div>

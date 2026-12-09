@@ -253,15 +253,15 @@ try {
 
   await adminPage.getByLabel('اختر درسًا للربط').selectOption(lesson.id);
   await adminPage.getByRole('button', { name: 'ربط الدرس' }).click();
-  await adminPage.getByText('درس المعادلات التأسيسي').first().waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.getByRole('button', { name: 'إزالة الدرس: درس المعادلات التأسيسي' }).waitFor({ state: 'visible', timeout: 10000 });
 
   await adminPage.getByLabel('اختر تدريبًا للربط').selectOption(assessment.id);
   await adminPage.getByRole('button', { name: 'ربط التدريب' }).click();
-  await adminPage.getByText('تدريب المعادلات القصير').first().waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.getByRole('button', { name: 'إزالة التدريب: تدريب المعادلات القصير' }).waitFor({ state: 'visible', timeout: 10000 });
 
   await adminPage.getByLabel('اختر عنصر مكتبة للربط').selectOption(libItem.id);
   await adminPage.getByRole('button', { name: 'ربط عنصر المكتبة' }).click();
-  await adminPage.getByText('ملخص المعادلات PDF').first().waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.getByRole('button', { name: 'إزالة المكتبة: ملخص المعادلات PDF' }).waitFor({ state: 'visible', timeout: 10000 });
 
   await adminPage.getByTestId('foundation-student-preview-btn').click();
   const preview = adminPage.getByTestId('foundation-student-preview');
@@ -277,7 +277,7 @@ try {
   await adminPage.goto(`${WEB_URL}/admin-dashboard/content`, { waitUntil: 'domcontentloaded' });
   await adminPage.getByRole('button', { name: 'التأسيس' }).click();
   await adminPage.locator('tr', { hasText: 'أساسيات المعادلات' }).getByRole('button', { name: 'تعديل / روابط' }).click();
-  await adminPage.getByText('درس المعادلات التأسيسي').first().waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.getByRole('button', { name: 'إزالة الدرس: درس المعادلات التأسيسي' }).waitFor({ state: 'visible', timeout: 10000 });
 
   // 3. Locked topic authorization (UI + Go 403)
   await studentPage.goto(`${WEB_URL}/learning?pathId=${pathId}&subjectId=${subjectId}&tab=foundation&topic=${lockedTopic.id}`, { waitUntil: 'domcontentloaded' });
@@ -312,17 +312,42 @@ try {
   await studentPage.getByRole('button', { name: /٣/ }).first().click();
   await studentPage.getByRole('button', { name: /إنهاء وتسليم|تسليم/ }).click();
   await studentPage.waitForURL(/\/assessment-results\//, { timeout: 15000 });
+  const attemptIdMatch = new URL(studentPage.url()).pathname.match(/\/assessment-results\/([^/]+)/);
+  const attemptId = attemptIdMatch ? decodeURIComponent(attemptIdMatch[1]) : '';
+  if (!attemptId) throw new Error(`Failed to extract attemptId from ${studentPage.url()}`);
   await studentPage.getByRole('link', { name: 'العودة لموضوع التأسيس' }).click();
   await studentPage.waitForURL(new RegExp(`topic=${freeTopic.id}`), { timeout: 10000 });
   await studentPage.getByTestId('foundation-topic-dialog').waitFor({ state: 'visible', timeout: 10000 });
 
-  // 5. Unlinking from foundation preserves underlying historical lesson and library item
-  await adminPage.getByLabel('إزالة التدريب: تدريب المعادلات القصير').click().catch(() => {});
-  const unlinkButtons = adminPage.locator('section button[aria-label^="إزالة التدريب"], section button:has(svg.lucide-trash-2)');
+  // 5. Unlinking from foundation removes/hides links across reload & learner view while preserving underlying assets and prior attempt
+  await adminPage.getByRole('button', { name: 'إزالة التدريب: تدريب المعادلات القصير' }).click();
+  await adminPage.getByText('غير ظاهر للمتعلم').waitFor({ state: 'visible', timeout: 10000 });
+  await adminPage.getByRole('button', { name: 'إزالة الدرس: درس المعادلات التأسيسي' }).click();
+  await adminPage.getByRole('button', { name: 'إزالة الدرس: درس المعادلات التأسيسي' }).waitFor({ state: 'detached', timeout: 10000 });
+  await adminPage.getByRole('button', { name: 'إزالة المكتبة: ملخص المعادلات PDF' }).click();
+  await adminPage.getByRole('button', { name: 'إزالة المكتبة: ملخص المعادلات PDF' }).waitFor({ state: 'detached', timeout: 10000 });
+
+  await adminPage.goto(`${WEB_URL}/admin-dashboard/content`, { waitUntil: 'domcontentloaded' });
+  await adminPage.getByRole('button', { name: 'التأسيس' }).click();
+  await adminPage.locator('tr', { hasText: 'أساسيات المعادلات' }).getByRole('button', { name: 'تعديل / روابط' }).click();
+  await adminPage.getByRole('heading', { name: 'تعديل موضوع التأسيس' }).waitFor({ state: 'visible', timeout: 10000 });
+  if (await adminPage.getByRole('button', { name: /^إزالة الدرس|^إزالة المكتبة/ }).count() !== 0) {
+    throw new Error('Expected unlinked lesson and library items to remain removed after reload');
+  }
+  await adminPage.getByText('غير ظاهر للمتعلم').waitFor({ state: 'visible', timeout: 10000 });
+
+  const learnerTopicAfterUnlink = await (await studentPage.request.get(`${WEB_URL}/api/v1/learning-spaces/foundation/${freeTopic.id}`)).json();
+  const learnerAvailAfterUnlink = await (await studentPage.request.get(`${WEB_URL}/api/v1/assessment-placements/available?slot=foundation&pathId=${pathId}&subjectId=${subjectId}&topicId=${freeTopic.id}`)).json();
+  if ((learnerTopicAfterUnlink.topic?.lessons?.length || 0) !== 0 || (learnerTopicAfterUnlink.topic?.libraryItems?.length || 0) !== 0 || (learnerAvailAfterUnlink.items?.length || 0) !== 0) {
+    throw new Error('Expected unlinked items to be absent from learner foundation endpoints');
+  }
+
   const lessonCheck = await adminPage.request.get(`${WEB_URL}/api/v1/lessons/${lesson.id}`);
   const libCheck = await adminPage.request.get(`${WEB_URL}/api/v1/library/${libItem.id}`);
-  if (!lessonCheck.ok() || !libCheck.ok()) {
-    throw new Error(`Expected historical lesson & library item to remain intact: lesson=${lessonCheck.status()} lib=${libCheck.status()}`);
+  const assessCheck = await adminPage.request.get(`${WEB_URL}/api/v1/assessments/${assessment.id}`);
+  const attemptReviewCheck = await studentPage.request.get(`${WEB_URL}/api/v1/assessment-attempts/${encodeURIComponent(attemptId)}/review`);
+  if (!lessonCheck.ok() || !libCheck.ok() || !assessCheck.ok() || !attemptReviewCheck.ok()) {
+    throw new Error(`Expected historical assets & prior attempt intact: lesson=${lessonCheck.status()} lib=${libCheck.status()} assess=${assessCheck.status()} attempt=${attemptReviewCheck.status()}`);
   }
 
   console.log(JSON.stringify({
@@ -330,7 +355,8 @@ try {
     previewVerified: true,
     lockedApiStatus: lockedApiRes.status(),
     returnedToSameTopic: true,
-    historicalAssetsPreserved: true,
+    unlinkedPersistedAndLearnerAbsent: true,
+    historicalAssetsAndAttemptPreserved: true,
   }, null, 2));
 } finally {
   if (browser) await browser.close();

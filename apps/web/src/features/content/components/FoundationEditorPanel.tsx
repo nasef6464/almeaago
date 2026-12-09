@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
-import type { AssessmentSummary, LearnerAssessmentPlacement } from '../../assessment/api/assessment-types';
+import type { AssessmentSummary, StaffAssessmentPlacement } from '../../assessment/api/assessment-types';
 import { contentClient } from '../api/content-client';
 import type {
   CreateFoundationTopicInput,
@@ -48,7 +48,7 @@ export function FoundationEditorPanel({
   const [lessonOptions, setLessonOptions] = useState<LessonSummary[]>([]);
   const [libraryOptions, setLibraryOptions] = useState<LibrarySummary[]>([]);
   const [assessmentOptions, setAssessmentOptions] = useState<AssessmentSummary[]>([]);
-  const [practicePlacements, setPracticePlacements] = useState<LearnerAssessmentPlacement[]>([]);
+  const [practicePlacements, setPracticePlacements] = useState<StaffAssessmentPlacement[]>([]);
   const [topicHasMore, setTopicHasMore] = useState(false);
   const [lessonHasMore, setLessonHasMore] = useState(false);
   const [libraryHasMore, setLibraryHasMore] = useState(false);
@@ -234,20 +234,35 @@ export function FoundationEditorPanel({
     return () => controller.abort();
   }, [debouncedAssessmentSearch, pathId, subjectId]);
 
+  async function fetchAllTopicPracticePlacements(targetTopicId: string, signal?: AbortSignal): Promise<StaffAssessmentPlacement[]> {
+    const collected: StaffAssessmentPlacement[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const res = await assessmentPlacementClient.staffByTopic('foundation', targetTopicId, page, 100, signal);
+      collected.push(...(res.items || []));
+      hasMore = Boolean(res.hasMore);
+      page += 1;
+      if (page > 20) break;
+    }
+    return collected;
+  }
+
   useEffect(() => {
-    if (!topicId || !pathId || !subjectId) {
+    if (!topicId) {
       setPracticePlacements([]);
       return;
     }
     const controller = new AbortController();
-    assessmentPlacementClient
-      .available({ slot: 'foundation', pathId, subjectId, topicId, page: 1, limit: 50 }, controller.signal)
-      .then((result) => setPracticePlacements(result.items || []))
-      .catch(() => {
-        if (!controller.signal.aborted) setPracticePlacements([]);
+    fetchAllTopicPracticePlacements(topicId, controller.signal)
+      .then((items) => setPracticePlacements(items))
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(cause instanceof Error ? cause.message : 'تعذر تحميل التدريبات القصيرة المرتبطة.');
+        }
       });
     return () => controller.abort();
-  }, [topicId, pathId, subjectId]);
+  }, [topicId]);
 
   const subjects = useMemo(() => taxonomy.subjects.filter((subject) => !pathId || subject.pathId === pathId), [pathId, taxonomy.subjects]);
   const skills = useMemo(() => taxonomy.skills.filter((skill) => skill.subjectId === subjectId), [subjectId, taxonomy.skills]);
@@ -318,14 +333,12 @@ export function FoundationEditorPanel({
 
   async function refreshPlacements() {
     if (!topicId) return;
-    const [result, practiceResult] = await Promise.all([
+    const [result, practiceItems] = await Promise.all([
       contentClient.foundationPlacements(topicId),
-      pathId && subjectId
-        ? assessmentPlacementClient.available({ slot: 'foundation', pathId, subjectId, topicId, page: 1, limit: 50 }).catch(() => ({ items: [] }))
-        : Promise.resolve({ items: [] }),
+      fetchAllTopicPracticePlacements(topicId),
     ]);
     setPlacements(result.placements);
-    setPracticePlacements(practiceResult.items || []);
+    setPracticePlacements(practiceItems);
   }
 
   async function linkAssessment() {
@@ -338,7 +351,7 @@ export function FoundationEditorPanel({
         selectedAssessmentId,
         {
           slot: 'foundation',
-          accessType: isLocked ? 'package' : 'free',
+          accessType: topic.isLocked ? 'package' : 'free',
           pathId: topic.pathId,
           subjectId: topic.subjectId,
           courseId: '',
@@ -358,12 +371,26 @@ export function FoundationEditorPanel({
     }
   }
 
-  async function unlinkAssessment(placementId: string) {
+  async function unlinkAssessment(placement: StaffAssessmentPlacement) {
     if (!topic || !topicId || topic.status !== 'active') return;
     setSaving(true);
+    setError('');
     try {
       const csrf = await getCsrfToken();
-      await assessmentPlacementClient.deletePlacement(placementId, csrf);
+      try {
+        await assessmentPlacementClient.deletePlacement(placement.placementId, csrf);
+      } catch {
+        // Placements referenced by historical student attempts are protected by ON DELETE RESTRICT.
+        // Fall back to hiding the placement from learners while preserving attempt history.
+        const freshCsrf = await getCsrfToken();
+        await assessmentPlacementClient.patch(
+          { id: placement.placementId, updatedAt: placement.updatedAt },
+          placement.accessType,
+          false,
+          placement.sortOrder,
+          freshCsrf,
+        );
+      }
       await refreshPlacements();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'تعذر إزالة التدريب القصير.');
@@ -515,7 +542,7 @@ export function FoundationEditorPanel({
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold"
                 />
                 {lessonHasMore ? <p className="text-xs font-bold text-amber-700">هناك دروس أخرى؛ استخدم البحث لتضييق النتائج.</p> : null}
-                {placements.lessons.map((placement) => <div key={placement.lessonId} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3"><div><div className="font-black text-gray-800">{lessonName(placement.lessonId)}</div><div className="text-xs font-bold text-gray-500">ترتيب {placement.sortOrder}</div></div><button type="button" disabled={saving || topic.status !== 'active'} onClick={() => void unlinkLesson(placement.lessonId)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 disabled:opacity-50"><Trash2 size={15} /></button></div>)}
+                {placements.lessons.map((placement) => <div key={placement.lessonId} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3"><div><div className="font-black text-gray-800">{lessonName(placement.lessonId)}</div><div className="text-xs font-bold text-gray-500">ترتيب {placement.sortOrder}</div></div><button type="button" aria-label={`إزالة الدرس: ${lessonName(placement.lessonId)}`} disabled={saving || topic.status !== 'active'} onClick={() => void unlinkLesson(placement.lessonId)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 disabled:opacity-50"><Trash2 size={15} /></button></div>)}
                 <div className="flex gap-2"><select aria-label="اختر درسًا للربط" disabled={topic.status !== 'active'} value={selectedLessonId} onChange={(event) => setSelectedLessonId(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold"><option value="">اختر درسًا...</option>{lessonOptions.filter((lesson) => !placements.lessons.some((placement) => placement.lessonId === lesson.id)).map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}</select><button type="button" aria-label="ربط الدرس" disabled={saving || topic.status !== 'active' || !selectedLessonId} onClick={() => void linkLesson()} className="rounded-xl bg-blue-600 px-3 py-2 text-white disabled:opacity-50"><Link2 size={17} /></button></div>
               </div>
 
@@ -528,7 +555,7 @@ export function FoundationEditorPanel({
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold"
                 />
                 {assessmentHasMore ? <p className="text-xs font-bold text-amber-700">هناك اختبارات أخرى؛ استخدم البحث لتضييق النتائج.</p> : null}
-                {practicePlacements.map((placement) => <div key={placement.placementId} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3"><div><div className="font-black text-gray-800">{placement.title}</div><div className="text-xs font-bold text-gray-500">ترتيب {placement.sortOrder}</div></div><button type="button" aria-label={`إزالة التدريب: ${placement.title}`} disabled={saving || topic.status !== 'active'} onClick={() => void unlinkAssessment(placement.placementId)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 disabled:opacity-50"><Trash2 size={15} /></button></div>)}
+                {practicePlacements.map((placement) => <div key={placement.placementId} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3"><div><div className="font-black text-gray-800">{placement.title}</div><div className="text-xs font-bold text-gray-500">ترتيب {placement.sortOrder}{(!placement.isVisible || !placement.isPublished || !placement.assessmentVisible || placement.workflowStatus !== 'approved') ? ' · غير ظاهر للمتعلم' : ''}</div></div><button type="button" aria-label={`إزالة التدريب: ${placement.title}`} disabled={saving || topic.status !== 'active' || !placement.isVisible} onClick={() => void unlinkAssessment(placement)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 disabled:opacity-50"><Trash2 size={15} /></button></div>)}
                 <div className="flex gap-2"><select aria-label="اختر تدريبًا للربط" disabled={topic.status !== 'active'} value={selectedAssessmentId} onChange={(event) => setSelectedAssessmentId(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold"><option value="">اختر تدريبًا...</option>{assessmentOptions.filter((item) => !practicePlacements.some((placement) => placement.assessmentId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" aria-label="ربط التدريب" disabled={saving || topic.status !== 'active' || !selectedAssessmentId} onClick={() => void linkAssessment()} className="rounded-xl bg-blue-600 px-3 py-2 text-white disabled:opacity-50"><Link2 size={17} /></button></div>
               </div>
 
@@ -541,7 +568,7 @@ export function FoundationEditorPanel({
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold"
                 />
                 {libraryHasMore ? <p className="text-xs font-bold text-amber-700">هناك عناصر أخرى؛ استخدم البحث لتضييق النتائج.</p> : null}
-                {placements.libraryItems.map((placement) => <div key={placement.libraryItemId} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3"><div><div className="font-black text-gray-800">{libraryName(placement.libraryItemId)}</div><div className="text-xs font-bold text-gray-500">ترتيب {placement.sortOrder}</div></div><button type="button" disabled={saving || topic.status !== 'active'} onClick={() => void unlinkLibrary(placement.libraryItemId)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 disabled:opacity-50"><Trash2 size={15} /></button></div>)}
+                {placements.libraryItems.map((placement) => <div key={placement.libraryItemId} className="flex items-center justify-between gap-3 rounded-xl bg-gray-50 p-3"><div><div className="font-black text-gray-800">{libraryName(placement.libraryItemId)}</div><div className="text-xs font-bold text-gray-500">ترتيب {placement.sortOrder}</div></div><button type="button" aria-label={`إزالة المكتبة: ${libraryName(placement.libraryItemId)}`} disabled={saving || topic.status !== 'active'} onClick={() => void unlinkLibrary(placement.libraryItemId)} className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-700 disabled:opacity-50"><Trash2 size={15} /></button></div>)}
                 <div className="flex gap-2"><select aria-label="اختر عنصر مكتبة للربط" disabled={topic.status !== 'active'} value={selectedLibraryId} onChange={(event) => setSelectedLibraryId(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold"><option value="">اختر عنصرًا...</option>{libraryOptions.filter((item) => !placements.libraryItems.some((placement) => placement.libraryItemId === item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><button type="button" aria-label="ربط عنصر المكتبة" disabled={saving || topic.status !== 'active' || !selectedLibraryId} onClick={() => void linkLibrary()} className="rounded-xl bg-blue-600 px-3 py-2 text-white disabled:opacity-50"><Link2 size={17} /></button></div>
               </div>
             </div>
@@ -566,32 +593,41 @@ export function FoundationEditorPanel({
               </div>
             </header>
             <div className="space-y-4 p-5">
-              {(!placements.lessons.length || !practicePlacements.length || !placements.libraryItems.length) ? (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
-                  تنبيه الجاهزية:
-                  {!placements.lessons.length ? ' لا توجد دروس مرتبطة بعد.' : ''}
-                  {!practicePlacements.length ? ' لا توجد تدريبات قصيرة مرتبطة بعد.' : ''}
-                  {!placements.libraryItems.length ? ' لا توجد ملفات مكتبة مرتبطة بعد.' : ''}
-                </div>
-              ) : null}
-              <nav className="flex gap-2 border-b border-gray-200 pb-2">
-                <button type="button" onClick={() => setPreviewTab('lessons')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ${previewTab === 'lessons' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}><Video size={14} />الشروحات ({placements.lessons.length})</button>
-                <button type="button" onClick={() => setPreviewTab('quizzes')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ${previewTab === 'quizzes' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}><Target size={14} />التدريبات القصيرة ({practicePlacements.length})</button>
-                <button type="button" onClick={() => setPreviewTab('support')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ${previewTab === 'support' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}><FileText size={14} />ملف الدعم ({placements.libraryItems.length})</button>
-              </nav>
-              {previewTab === 'lessons' ? (
-                placements.lessons.length ? (
-                  <div className="space-y-2">{placements.lessons.map((p) => <div key={p.lessonId} className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-bold text-gray-900">{lessonName(p.lessonId)}</div>)}</div>
-                ) : <p className="py-4 text-center text-sm font-bold text-gray-500">لا توجد شروحات لهذا الجزء بعد.</p>
-              ) : previewTab === 'quizzes' ? (
-                practicePlacements.length ? (
-                  <div className="space-y-2">{practicePlacements.map((p) => <div key={p.placementId} className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-bold text-gray-900">{p.title}</div>)}</div>
-                ) : <p className="py-4 text-center text-sm font-bold text-gray-500">لا توجد تدريبات قصيرة لهذا الجزء بعد.</p>
-              ) : (
-                placements.libraryItems.length ? (
-                  <div className="space-y-2">{placements.libraryItems.map((p) => <div key={p.libraryItemId} className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-bold text-gray-900">{libraryName(p.libraryItemId)}</div>)}</div>
-                ) : <p className="py-4 text-center text-sm font-bold text-gray-500">لا يوجد ملف دعم لهذا الجزء بعد.</p>
-              )}
+              {(() => {
+                const visiblePractices = practicePlacements.filter(
+                  (p) => p.isVisible && p.isPublished && p.assessmentVisible && p.workflowStatus === 'approved',
+                );
+                return (
+                  <>
+                    {(!placements.lessons.length || !visiblePractices.length || !placements.libraryItems.length) ? (
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+                        تنبيه الجاهزية:
+                        {!placements.lessons.length ? ' لا توجد دروس مرتبطة بعد.' : ''}
+                        {!visiblePractices.length ? ' لا توجد تدريبات قصيرة مرتبطة بعد.' : ''}
+                        {!placements.libraryItems.length ? ' لا توجد ملفات مكتبة مرتبطة بعد.' : ''}
+                      </div>
+                    ) : null}
+                    <nav className="flex gap-2 border-b border-gray-200 pb-2">
+                      <button type="button" onClick={() => setPreviewTab('lessons')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ${previewTab === 'lessons' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}><Video size={14} />الشروحات ({placements.lessons.length})</button>
+                      <button type="button" onClick={() => setPreviewTab('quizzes')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ${previewTab === 'quizzes' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}><Target size={14} />التدريبات القصيرة ({visiblePractices.length})</button>
+                      <button type="button" onClick={() => setPreviewTab('support')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black ${previewTab === 'support' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'}`}><FileText size={14} />ملف الدعم ({placements.libraryItems.length})</button>
+                    </nav>
+                    {previewTab === 'lessons' ? (
+                      placements.lessons.length ? (
+                        <div className="space-y-2">{placements.lessons.map((p) => <div key={p.lessonId} className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-bold text-gray-900">{lessonName(p.lessonId)}</div>)}</div>
+                      ) : <p className="py-4 text-center text-sm font-bold text-gray-500">لا توجد شروحات لهذا الجزء بعد.</p>
+                    ) : previewTab === 'quizzes' ? (
+                      visiblePractices.length ? (
+                        <div className="space-y-2">{visiblePractices.map((p) => <div key={p.placementId} className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-bold text-gray-900">{p.title}</div>)}</div>
+                      ) : <p className="py-4 text-center text-sm font-bold text-gray-500">لا توجد تدريبات قصيرة لهذا الجزء بعد.</p>
+                    ) : (
+                      placements.libraryItems.length ? (
+                        <div className="space-y-2">{placements.libraryItems.map((p) => <div key={p.libraryItemId} className="rounded-xl border border-gray-100 bg-gray-50 p-3 text-sm font-bold text-gray-900">{libraryName(p.libraryItemId)}</div>)}</div>
+                      ) : <p className="py-4 text-center text-sm font-bold text-gray-500">لا يوجد ملف دعم لهذا الجزء بعد.</p>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </section>
         ) : null}
