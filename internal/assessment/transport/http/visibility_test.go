@@ -183,3 +183,50 @@ func TestAssessmentHTTPRejectsMalformedUUIDsAndTrailingJSON(t *testing.T) {
 		t.Fatalf("school create leaked/persisted foreign assignedTeacherId: %s", w.Body.String())
 	}
 }
+
+type scopedListRepo struct {
+	visibilityRepo
+	allowedSchoolID string
+	lastQuery       assessment.ListQuery
+}
+
+func (r *scopedListRepo) CanManageSchool(_ context.Context, _ string, schoolID string) (bool, error) {
+	return schoolID == r.allowedSchoolID, nil
+}
+
+func (r *scopedListRepo) List(_ context.Context, q assessment.ListQuery) (assessment.Page, error) {
+	r.lastQuery = q
+	return assessment.Page{Items: []assessment.Summary{}}, nil
+}
+
+func TestListOwnerSchoolIDNegativeCrossSchoolAccess(t *testing.T) {
+	const (
+		schoolA = "00000000-0000-4000-8000-000000000010"
+		schoolB = "00000000-0000-4000-8000-000000000020"
+		actorID = "00000000-0000-4000-8000-000000000030"
+	)
+	repo := &scopedListRepo{allowedSchoolID: schoolA}
+
+	supHandler := New(app.NewService(repo), staticAuth{user: identity.User{ID: actorID, Roles: []identity.Role{identity.RoleSupervisor}}})
+	denied := httptest.NewRecorder()
+	supHandler.ServeHTTP(denied, httptest.NewRequest(http.MethodGet, "/?ownerSchoolId="+schoolB, nil))
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("supervisor cross-school ownerSchoolId expected 403, got %d body=%s", denied.Code, denied.Body.String())
+	}
+
+	allowed := httptest.NewRecorder()
+	supHandler.ServeHTTP(allowed, httptest.NewRequest(http.MethodGet, "/?ownerSchoolId="+schoolA, nil))
+	if allowed.Code != http.StatusOK || repo.lastQuery.OwnerSchoolID != schoolA {
+		t.Fatalf("supervisor own-school ownerSchoolId expected 200 with OwnerSchoolID=%s, got %d (%q)", schoolA, allowed.Code, repo.lastQuery.OwnerSchoolID)
+	}
+
+	teacherHandler := New(app.NewService(repo), staticAuth{user: identity.User{ID: actorID, Roles: []identity.Role{identity.RoleTeacher}}})
+	teacherResp := httptest.NewRecorder()
+	teacherHandler.ServeHTTP(teacherResp, httptest.NewRequest(http.MethodGet, "/?ownerSchoolId="+schoolB, nil))
+	if teacherResp.Code != http.StatusOK {
+		t.Fatalf("teacher list expected 200, got %d body=%s", teacherResp.Code, teacherResp.Body.String())
+	}
+	if repo.lastQuery.OwnerSchoolID != schoolB || repo.lastQuery.TeacherScopeUserID != actorID {
+		t.Fatalf("expected teacher list to scope OwnerSchoolID=%s and TeacherScopeUserID=%s, got %+v", schoolB, actorID, repo.lastQuery)
+	}
+}
