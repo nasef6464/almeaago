@@ -8,6 +8,7 @@ import type { LearnerCourse, CourseDetail, CourseModule } from '../../content/ap
 import { CourseOverview, type CourseOverviewData, type TabType } from '../components/CourseOverview';
 import { CourseLearningPage } from './CourseLearningPage';
 import { useCourseCompletion } from '../useCourseCompletion';
+import { isCoursePlayerRoute } from '../utils/coursePlayerRoute';
 
 export function CourseView() {
   const { user, loading } = useAuth();
@@ -22,7 +23,7 @@ function CourseViewWorkspace() {
   const { user, loading: authLoading } = useAuth();
 
   const location = useLocation();
-  const isPlaying = searchParams.get('learn') === '1' || (location.pathname.startsWith('/learning/courses/') && searchParams.get('overview') !== '1');
+  const isPlaying = isCoursePlayerRoute(location.pathname, searchParams);
   const requestedTab = (searchParams.get('tab') as TabType) || 'syllabus';
 
   const [courseData, setCourseData] = useState<CourseOverviewData | null>(null);

@@ -511,7 +511,9 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
         {/* Interactive Question Overlay */}
         {activeQuestion ? (
           <div
-            className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/80 p-2 sm:p-4 backdrop-blur-md animate-fadeIn"
+            role="dialog"
+            aria-label="سؤال تفاعلي أثناء الدرس"
+            className="fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto overscroll-contain bg-black/80 p-2 backdrop-blur-md animate-fadeIn sm:absolute sm:z-40 sm:p-4"
             dir="rtl"
           >
             <div className="my-auto w-full max-w-2xl shrink-0 rounded-xl sm:rounded-3xl border border-indigo-200/40 bg-white p-3 shadow-2xl sm:p-5 text-right dark:border-slate-700 dark:bg-slate-900">

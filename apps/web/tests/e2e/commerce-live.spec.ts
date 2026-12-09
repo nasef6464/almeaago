@@ -308,7 +308,14 @@ test.describe('public course access — real video controls', () => {
       page.on('request', request => {
         if (request.url().includes('/api/v1/learning-progress/') && request.method() !== 'GET') progressWrites++;
       });
-      await page.goto('/course/' + courseId + '?learn=1&lesson=' + videoId);
+      const playerRoute = width === 390 ? '/course/' + courseId + '?learn=1&lesson=' + videoId : '/learning/courses/' + courseId + '?lesson=' + videoId;
+      await page.goto(playerRoute);
+      await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+      const siteHeader = page.locator('header').filter({ has: page.locator('[aria-label="فتح البحث"]') });
+      await expect(siteHeader).toHaveCount(0);
+      await expect(page.locator('footer')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'المساعد الذكي الصوتي' })).toHaveCount(0);
+      await expect(page.getByRole('complementary', { name: 'تواصل معنا عبر واتساب' })).toHaveCount(0);
       const video = page.getByTestId('lesson-video');
       await expect(video).toBeVisible();
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
@@ -350,8 +357,14 @@ test.describe('public course access — real video controls', () => {
       await play.click();
       await expect(player.getByText('ما نتيجة اثنين زائد اثنين؟')).toBeVisible({ timeout: 15_000 });
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
-      const answer = player.getByRole('button', { name: /أربعة/ });
-      await answer.scrollIntoViewIfNeeded();
+      const dialog = player.getByRole('dialog', { name: 'سؤال تفاعلي أثناء الدرس' });
+      await expect(dialog).toBeVisible();
+      const options = dialog.getByRole('button');
+      await expect(options).toHaveCount(4);
+      for (const option of await options.all()) {
+        await expect(option).toBeInViewport({ ratio: 0.95 });
+      }
+      const answer = dialog.getByRole('button', { name: /أربعة/ });
       await page.screenshot({ path: testInfo.outputPath('video-question-' + width + '.png'), fullPage: true });
       await answer.click();
       await expect(player.getByText('أحسنت! إجابة صحيحة وممتازة.')).toBeVisible();
@@ -359,6 +372,13 @@ test.describe('public course access — real video controls', () => {
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
       expect(progressWrites).toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+      await page.getByRole('button', { name: 'الرجوع لتفاصيل الدورة' }).click();
+      await expect(page.getByTestId('course-access-label')).toHaveText('دورة مجانية');
+      await expect(siteHeader).toBeVisible();
+      await expect(page.locator('footer')).toBeAttached();
+      await page.goto('/learning/courses/' + courseId + '?overview=1');
+      await expect(page.getByTestId('course-access-label')).toHaveText('دورة مجانية');
+      await expect(siteHeader).toBeVisible();
     });
   }
 });
