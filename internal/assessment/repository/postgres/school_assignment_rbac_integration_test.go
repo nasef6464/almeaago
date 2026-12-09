@@ -317,4 +317,84 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 			t.Fatalf("teacher should NOT embed %s: err=%v want ErrConflict", badQ, err)
 		}
 	}
+
+	// Verify teacher-scoped List with OwnerSchoolID returns assigned School A assessments
+	// and blocks unassigned, School B, and revoked-membership access.
+	const (
+		classA1 = "00000000-0000-4000-8000-000000000301"
+		classA2 = "00000000-0000-4000-8000-000000000302"
+	)
+	for _, cid := range []string{classA1, classA2} {
+		if _, err := db.Exec(ctx, `INSERT INTO classes (id, school_id, code, name, status) VALUES ($1::uuid, $2::uuid, $3, $4, 'active')`, cid, schoolA, "CLS-"+cid[len(cid)-3:], "Class "+cid[len(cid)-3:]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO teaching_assignments (school_id, teacher_id, class_id, status) VALUES ($1::uuid, $2::uuid, $3::uuid, 'active')`, schoolA, teacherUser, classA1); err != nil {
+		t.Fatal(err)
+	}
+	schAssigned, err := repo.Create(ctx, directorUser, makeWrite("SCH-LIST-ASSIGNED", assessment.OwnerSchool, "", schoolA, qSchoolA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schUnassigned, err := repo.Create(ctx, directorUser, makeWrite("SCH-LIST-UNASSIGNED", assessment.OwnerSchool, "", schoolA, qSchoolA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schBOnly, err := repo.Create(ctx, foreignTeacher, makeWrite("SCH-LIST-B", assessment.OwnerSchool, "", schoolB, qSchoolB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
+		WITH ins AS (
+			INSERT INTO assessment_assignments (assessment_id, assessment_version, school_id, status, created_by)
+			VALUES ($1::uuid, 1, $2::uuid, 'active', $3::uuid)
+			RETURNING id
+		)
+		INSERT INTO assessment_assignment_classes (assignment_id, class_id)
+		SELECT id, $4::uuid FROM ins
+	`, schAssigned.ID, schoolA, directorUser, classA1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `
+		WITH ins AS (
+			INSERT INTO assessment_assignments (assessment_id, assessment_version, school_id, status, created_by)
+			VALUES ($1::uuid, 1, $2::uuid, 'active', $3::uuid)
+			RETURNING id
+		)
+		INSERT INTO assessment_assignment_classes (assignment_id, class_id)
+		SELECT id, $4::uuid FROM ins
+	`, schUnassigned.ID, schoolA, directorUser, classA2); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Exec(ctx, `INSERT INTO school_memberships (school_id, user_id, role, status) VALUES ($1::uuid, $2::uuid, 'teacher', 'active')`, schoolA, teacherUser); err != nil {
+		t.Fatal(err)
+	}
+
+	pageA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil {
+		t.Fatalf("teacher list schoolA failed: %v", err)
+	}
+	if len(pageA.Items) != 1 || pageA.Items[0].ID != schAssigned.ID {
+		t.Fatalf("expected only assigned schoolA assessment %s, got %+v", schAssigned.ID, pageA.Items)
+	}
+
+	pageB, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolB, TeacherScopeUserID: teacherUser})
+	if err != nil {
+		t.Fatalf("teacher list schoolB failed: %v", err)
+	}
+	if len(pageB.Items) != 0 {
+		t.Fatalf("expected 0 items for unassigned schoolB (including %s), got %+v", schBOnly.ID, pageB.Items)
+	}
+
+	if _, err := db.Exec(ctx, `UPDATE school_memberships SET status = 'revoked' WHERE school_id = $1::uuid AND user_id = $2::uuid`, schoolA, teacherUser); err != nil {
+		t.Fatal(err)
+	}
+	pageRevoked, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
+	if err != nil {
+		t.Fatalf("teacher list after revoke failed: %v", err)
+	}
+	if len(pageRevoked.Items) != 0 {
+		t.Fatalf("expected 0 items after membership revoked, got %+v", pageRevoked.Items)
+	}
 }

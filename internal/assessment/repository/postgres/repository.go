@@ -380,10 +380,37 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	if q.Search != "" {
 		add("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", q.Search)
 	}
-	if q.TeacherScopeUserID != "" {
+	if q.TeacherScopeUserID != "" && q.OwnerSchoolID == "" {
 		args = append(args, q.TeacherScopeUserID)
 		i := len(args)
 		parts = append(parts, fmt.Sprintf("(a.owner_type <> 'school' AND (a.owner_user_id=$%d::uuid OR a.assigned_teacher_id=$%d::uuid))", i, i))
+	} else if q.TeacherScopeUserID != "" && q.OwnerSchoolID != "" {
+		args = append(args, q.TeacherScopeUserID)
+		i := len(args)
+		parts = append(parts, fmt.Sprintf(`(
+			EXISTS (
+				SELECT 1 FROM schools s
+				JOIN school_memberships sm ON sm.school_id = s.id
+				WHERE s.id = a.owner_school_id AND s.status = 'active'
+				  AND sm.user_id = $%d::uuid AND sm.role = 'teacher' AND sm.status = 'active'
+			)
+			AND (
+				a.owner_user_id = $%d::uuid
+				OR a.assigned_teacher_id = $%d::uuid
+				OR a.created_by = $%d::uuid
+				OR EXISTS (
+					SELECT 1
+					FROM assessment_assignments aa
+					JOIN assessment_assignment_classes aac ON aac.assignment_id = aa.id
+					JOIN teaching_assignments ta ON ta.school_id = aa.school_id AND ta.class_id = aac.class_id
+					WHERE aa.assessment_id = a.id
+					  AND aa.school_id = a.owner_school_id
+					  AND aa.status = 'active'
+					  AND ta.teacher_id = $%d::uuid
+					  AND ta.status = 'active'
+				)
+			)
+		)`, i, i, i, i, i))
 	}
 	if q.OwnerSchoolID != "" {
 		parts = append(parts, "a.owner_type='school'")
