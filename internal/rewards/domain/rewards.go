@@ -241,10 +241,12 @@ type AchievementItem struct {
 }
 
 type EducationalEventInput struct {
-	UserID      string
-	EventType   string
-	EventID     string
-	RuleCode    string
-	AccuracyPct *int
-	Metadata    map[string]any
+	UserID         string
+	EventType      string
+	EventID        string
+	RuleCode       string
+	AccuracyPct    *int
+	PreviousStatus string
+	NewStatus      string
+	Metadata       map[string]any
 }

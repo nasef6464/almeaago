@@ -46,10 +46,15 @@ type CourseLessonProgressResolver interface {
 	ResolveCourseLessonProgressTarget(context.Context, identity.User, string, string) (bool, string, int, error)
 }
 
+type LessonRewardSink interface {
+	OnLessonQualified(ctx context.Context, userID, lessonID, contextType, courseID, topicID string) error
+}
+
 type LessonProgressService struct {
 	repo       LessonProgressRepository
 	foundation FoundationLessonProgressResolver
 	course     CourseLessonProgressResolver
+	rewards    LessonRewardSink
 }
 
 func NewLessonProgressService(repo LessonProgressRepository, content LessonProgressContentResolver, foundation ...FoundationLessonProgressResolver) *LessonProgressService {
@@ -61,6 +66,11 @@ func NewLessonProgressService(repo LessonProgressRepository, content LessonProgr
 	if s.course == nil {
 		s.course, _ = content.(CourseLessonProgressResolver)
 	}
+	return s
+}
+
+func (s *LessonProgressService) WithRewards(sink LessonRewardSink) *LessonProgressService {
+	s.rewards = sink
 	return s
 }
 
@@ -210,6 +220,9 @@ func (s *LessonProgressService) Complete(ctx context.Context, actor identity.Use
 	}
 	if !progressMatchesScope(out, lessonID, in) {
 		return learning.LessonProgress{}, ErrNotFound
+	}
+	if s.rewards != nil && out.CompletedAt != nil {
+		_ = s.rewards.OnLessonQualified(ctx, actor.ID, lessonID, string(in.ContextType), in.CourseID, in.TopicID)
 	}
 	return out, nil
 }
