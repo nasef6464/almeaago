@@ -3,6 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"strings"
 	"testing"
@@ -161,7 +162,7 @@ func TestOverviewNormalizesDateRangeToUTC(t *testing.T) {
 func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	repo := &reportRepoStub{
 		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true},
-		exportTotal: 2,
+		exportTotal: 3,
 		exportRows: []reporting.ResultItem{
 			{
 				AttemptID:         "att-1",
@@ -189,6 +190,19 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 				Passed:            true,
 				FinalizedAt:       time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC),
 			},
+			{
+				AttemptID:         "att-3",
+				StudentID:         "stu-3",
+				StudentName:       "\t=HYPERLINK(\"http://evil\")",
+				AssessmentID:      "ass-3",
+				AssessmentVersion: 1,
+				Title:             "اختبار القدرات — اللفظي, والكمي",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             100,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC),
+			},
 		},
 	}
 	s := NewService(repo)
@@ -197,16 +211,27 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 2 {
-		t.Fatalf("expected total 2, got %d", total)
+	if total != 3 {
+		t.Fatalf("expected total 3, got %d", total)
 	}
 	raw := out.String()
 	if !strings.HasPrefix(raw, "\xEF\xBB\xBF") {
 		t.Fatal("expected UTF-8 BOM prefix on CSV output")
 	}
-	for _, neutralized := range []string{"'=SUM(A1:A2)", "'  +cmd|' /C calc'!A0", "'-1+1", "'@IMPORTXML"} {
-		if !strings.Contains(raw, neutralized) {
-			t.Fatalf("expected neutralized formula cell %q in CSV:\n%s", neutralized, raw)
-		}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(raw, "\xEF\xBB\xBF"))).ReadAll()
+	if err != nil {
+		t.Fatalf("csv.NewReader failed: %v", err)
+	}
+	if len(records) != 4 {
+		t.Fatalf("expected header + 3 rows, got %d", len(records))
+	}
+	if records[1][2] != "'=SUM(A1:A2)" || records[1][5] != "'  +cmd|' /C calc'!A0" {
+		t.Fatalf("unexpected row 1 parsed cells: %+v", records[1])
+	}
+	if records[2][2] != "'-1+1" || records[2][5] != "'@IMPORTXML" {
+		t.Fatalf("unexpected row 2 parsed cells: %+v", records[2])
+	}
+	if records[3][2] != "'\t=HYPERLINK(\"http://evil\")" || records[3][5] != "اختبار القدرات — اللفظي, والكمي" {
+		t.Fatalf("unexpected row 3 parsed cells: %+v", records[3])
 	}
 }

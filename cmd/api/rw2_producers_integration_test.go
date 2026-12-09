@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	learningrepo "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
+	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
 	rewardsrepo "github.com/nasef6464/almeaago/internal/rewards/repository/postgres"
 )
 
@@ -154,6 +156,12 @@ func TestRW2ProductionProducersEndToEndPostgres(t *testing.T) {
 	}
 
 	rewardsSvc := rewardsapp.NewService(rewardsrepo.New(db, noopAudit{}))
+	if _, err := rewardsSvc.SetNewGrantsEnabled(ctx, true, "", "rw2 producer integration test"); err != nil {
+		t.Fatalf("SetNewGrantsEnabled: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = rewardsSvc.SetNewGrantsEnabled(context.Background(), false, "", "rw2 producer cleanup")
+	})
 	sink := rewardsProducerAdapter{svc: rewardsSvc}
 
 	learningSvc := learningapp.NewService(learningrepo.New(db), nil).WithRewards(sink)
@@ -235,5 +243,42 @@ func TestRW2ProductionProducersEndToEndPostgres(t *testing.T) {
 	}
 	if !unlocked["first_milestone"] || !unlocked["skill_mastery_badge"] {
 		t.Fatalf("expected first_milestone and skill_mastery_badge unlocked, got %+v", unlocked)
+	}
+
+	// 4. Real learningrepo PG transaction writes outbox even when rewards sink fails transiently;
+	// duplicate evidence retry + restart recovery still grants XP exactly once.
+	var skill2ID string
+	if err := db.QueryRow(ctx, `INSERT INTO skills(subject_id, code, name, kind) VALUES($1::uuid, $2, 'مهارة 2', 'main') RETURNING id::text`, subjectID, "SK2"+suffix).Scan(&skill2ID); err != nil {
+		t.Fatalf("insert skill2: %v", err)
+	}
+	var attempt3ID string
+	if err := db.QueryRow(ctx, `INSERT INTO assessment_attempts(assessment_id, assessment_version, student_id, attempt_number, status, submitted_at) VALUES($1::uuid, 1, $2::uuid, 3, 'submitted', now()) RETURNING id::text`, assessmentID, studentID).Scan(&attempt3ID); err != nil {
+		t.Fatalf("insert attempt3: %v", err)
+	}
+	rewardsSvc.SetBeforeOutboxDispatchHook(func(context.Context, rewards.EducationalEventInput) error {
+		return errors.New("injected transient failure")
+	})
+	evSkill2 := learning.SubmissionEvidence{
+		StudentID: studentID, AttemptID: attempt3ID, AssessmentID: assessmentID, AssessmentVersion: 1,
+		PathID: pathID, SubjectID: subjectID, OccurredAt: time.Now(),
+		Questions: []learning.QuestionEvidence{{QuestionID: qID, QuestionVersion: 1, SkillIDs: []string{skill2ID}, Answered: true, Correct: true}},
+	}
+	if err := learningSvc.ApplyAssessmentSubmission(ctx, evSkill2); err != nil {
+		t.Fatalf("ApplyAssessmentSubmission #1 should not fail domain path on transient reward error: %v", err)
+	}
+	// Duplicate evidence returns InsertedEvidence==0, yet outbox row was already persisted atomically
+	if err := learningSvc.ApplyAssessmentSubmission(ctx, evSkill2); err != nil {
+		t.Fatalf("ApplyAssessmentSubmission #2 duplicate: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE reward_event_outbox SET next_attempt_at = now() - interval '1 second' WHERE event_id = $1`, "skill:"+studentID+":"+skill2ID); err != nil {
+		t.Fatal(err)
+	}
+	restartedSvc := rewardsapp.NewService(rewardsrepo.New(db, noopAudit{}))
+	if stats, err := restartedSvc.ProcessPendingOutbox(ctx, 50); err != nil || stats.Processed < 1 {
+		t.Fatalf("expected outbox recovery to process skill2, got %+v err=%v", stats, err)
+	}
+	sumAfter, err := restartedSvc.GetMyAccountSummary(ctx, actor, 20)
+	if err != nil || sumAfter.Account.XPBalance != 270 {
+		t.Fatalf("expected 270 XP after skill2 outbox recovery, got %+v err=%v", sumAfter.Account, err)
 	}
 }

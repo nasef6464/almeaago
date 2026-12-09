@@ -50,6 +50,7 @@ CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version 
 CREATE TABLE question_versions(question_id uuid,version int,correct_option_index int);
 CREATE TABLE assessment_answers(attempt_id uuid,question_id uuid,question_version int,selected_option_index int,is_correct bool,scored_at timestamptz,time_spent_seconds int);
 CREATE TABLE assessment_results(attempt_id uuid,assessment_id uuid,assessment_version int,student_id uuid,score float8,total_questions int,correct_answers int,wrong_answers int,unanswered int,passed bool,time_spent_seconds int,finalized_at timestamptz DEFAULT now());
+CREATE TABLE reward_event_outbox(event_id text UNIQUE,event_type text,subject_type text,subject_id uuid,rule_code text,payload jsonb);
 INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000003',1,50);
 INSERT INTO assessment_version_questions VALUES ('00000000-0000-0000-0000-000000000003',1,'00000000-0000-0000-0000-000000000004',1,1);
 INSERT INTO question_versions VALUES ('00000000-0000-0000-0000-000000000004',1,1);
