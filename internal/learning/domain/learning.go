@@ -40,9 +40,18 @@ type QuestionEvidence struct {
 	SkillIDs        []string
 }
 
+type SkillTransition struct {
+	PathID         string `json:"pathId"`
+	SubjectID      string `json:"subjectId"`
+	SkillID        string `json:"skillId"`
+	PreviousStatus string `json:"previousStatus"`
+	NewStatus      string `json:"newStatus"`
+}
+
 type ApplyResult struct {
-	InsertedEvidence int `json:"insertedEvidence"`
-	AffectedSkills   int `json:"affectedSkills"`
+	InsertedEvidence    int               `json:"insertedEvidence"`
+	AffectedSkills      int               `json:"affectedSkills"`
+	MasteredTransitions []SkillTransition `json:"masteredTransitions,omitempty"`
 }
 
 type SkillProgress struct {

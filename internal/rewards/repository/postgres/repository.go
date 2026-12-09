@@ -488,6 +488,9 @@ LIMIT 1
 	if campaignStatus != string(rewards.CampaignActive) {
 		return rewardsapp.GrantEventResult{}, rewards.ErrRuleInactive
 	}
+	if rule.EventType != "" && rule.EventType != in.SourceEvent {
+		return rewardsapp.GrantEventResult{}, rewards.ErrRuleInactive
+	}
 	if campaignSchoolID != "" {
 		if err := verifySchoolScopeTx(ctx, tx, campaignSchoolID, in.SubjectType, in.SubjectID); err != nil {
 			return rewardsapp.GrantEventResult{}, err
@@ -630,6 +633,23 @@ WHERE id = $1::uuid
 RETURNING updated_at
 `, acct.ID, acct.XPBalance, acct.APAvailable, acct.LevelCode).Scan(&acct.UpdatedAt); err != nil {
 		return rewardsapp.GrantEventResult{}, mapError(err)
+	}
+
+	// Atomically unlock eligible achievement badges inside the grant transaction.
+	if in.SubjectType == rewards.SubjectUser {
+		if _, err := tx.Exec(ctx, `
+INSERT INTO reward_student_achievements (account_id, achievement_id, source_event_id)
+SELECT $1::uuid, d.id, $4
+FROM reward_achievement_definitions d
+WHERE d.status = 'active'
+  AND (
+    (d.rule_code IS NOT NULL AND d.rule_code = $2 AND $3 >= d.min_xp)
+    OR (d.rule_code IS NULL AND $3 >= d.min_xp)
+  )
+ON CONFLICT (account_id, achievement_id) DO NOTHING
+`, acct.ID, rule.Code, acct.XPBalance, in.SourceEventID); err != nil {
+			return rewardsapp.GrantEventResult{}, mapError(err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

@@ -281,9 +281,11 @@ RETURNING id::text
 
 	// 4. SkillMasteryChanged grants 100 XP (total 120 XP) and unlocks skill_mastery_badge
 	resSkill, err := svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
-		UserID:    studentID,
-		EventType: "SkillMasteryChanged",
-		EventID:   "skill-1-" + suffix,
+		UserID:         studentID,
+		EventType:      "SkillMasteryChanged",
+		EventID:        "skill-1-" + suffix,
+		PreviousStatus: "developing",
+		NewStatus:      "mastered",
 	})
 	if err != nil || resSkill.Account.XPBalance != 120 || resSkill.Account.APAvailable != 0 {
 		t.Fatalf("expected 120 XP / 0 AP after skill mastery, err=%v res=%+v", err, resSkill)
@@ -300,6 +302,51 @@ RETURNING id::text
 	}
 	if !unlocked["first_milestone"] || !unlocked["skill_mastery_badge"] || unlocked["xp_silver"] {
 		t.Fatalf("unexpected unlocked achievement map: %+v", unlocked)
+	}
+
+	// 6. Atomic transaction proof: if achievement insert fails inside tx, XP grant rolls back cleanly (no partial commit)
+	if _, err := db.Exec(ctx, `
+INSERT INTO reward_achievement_definitions (code, title, description, badge_icon, rule_code, min_xp, sort_order, status)
+VALUES ($1, 'اختبار تراجع ذري', '', '🧪', 'attempt_finalized_90', 0, 99, 'active')
+ON CONFLICT (code) DO NOTHING;
+`, "test-attempt-90-"+suffix); err != nil {
+		t.Fatalf("insert test achievement def: %v", err)
+	}
+	if _, err := db.Exec(ctx, `
+CREATE OR REPLACE FUNCTION test_fail_student_achievement() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.source_event_id = 'fail-ach-' || '' THEN
+    RAISE EXCEPTION 'simulated achievement persistence failure';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_test_fail_student_achievement ON reward_student_achievements;
+CREATE TRIGGER trg_test_fail_student_achievement
+  BEFORE INSERT ON reward_student_achievements
+  FOR EACH ROW EXECUTE FUNCTION test_fail_student_achievement();
+`); err != nil {
+		t.Fatalf("create failure trigger: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.Exec(context.Background(), `DROP TRIGGER IF EXISTS trg_test_fail_student_achievement ON reward_student_achievements; DROP FUNCTION IF EXISTS test_fail_student_achievement(); DELETE FROM reward_achievement_definitions WHERE code = $1;`, "test-attempt-90-"+suffix)
+	})
+
+	pct95 := 95
+	if _, err := svc.ProcessVerifiedEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:      studentID,
+		EventType:   "AttemptFinalized",
+		EventID:     "fail-ach-",
+		AccuracyPct: &pct95,
+	}); err == nil {
+		t.Fatal("expected error when achievement unlock fails inside grant transaction")
+	}
+	sumAfterRollback, err := svc.GetMyAccountSummary(ctx, identityUserForTest(studentID), 20)
+	if err != nil {
+		t.Fatalf("GetMyAccountSummary after rollback: %v", err)
+	}
+	if sumAfterRollback.Account.XPBalance != 120 {
+		t.Fatalf("expected XPBalance to remain 120 after atomic rollback, got %d", sumAfterRollback.Account.XPBalance)
 	}
 }
 
