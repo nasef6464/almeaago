@@ -38,7 +38,7 @@ for (const width of [390, 820, 1440]) {
     await boot(page, width);
     let calls = 0;
     const payloads: unknown[] = [];
-    await page.route('**/api/v1/study-plans/', async (route: Route) => {
+    await page.route(/\/api\/v1\/study-plans\/?$/, async (route: Route) => {
       calls += 1;
       payloads.push(JSON.parse(route.request().postData() || '{}'));
       expect(route.request().headers()['x-csrf-token']).toBe('csrf-123');
