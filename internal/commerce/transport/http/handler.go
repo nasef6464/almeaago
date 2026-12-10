@@ -51,6 +51,7 @@ func NewWithProviderSecrets(service *commerceapp.Service, checkout *commerceapp.
 	r.Post("/products", h.createProduct)
 	r.Get("/products/{id}", h.getProduct)
 	r.Put("/products/{id}", h.updateProduct)
+	r.Put("/admin/courses/{courseId}/offer", h.upsertCourseOffer)
 	r.Get("/entitlements", h.listEntitlements)
 	r.Post("/entitlements", h.grantEntitlement)
 	r.Post("/entitlements/{id}/revoke", h.revokeEntitlement)
@@ -205,6 +206,22 @@ func (h *Handler) updateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, e := h.service.UpdateProduct(r.Context(), a.User, chi.URLParam(r, "id"), in.ExpectedRevision, in.Product)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"product": out})
+}
+func (h *Handler) upsertCourseOffer(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var in commerce.CourseOfferWrite
+	if !decode(w, r, &in) {
+		return
+	}
+	out, e := h.service.UpsertCourseOffer(r.Context(), a.User, chi.URLParam(r, "courseId"), in)
 	if e != nil {
 		writeError(w, e)
 		return
