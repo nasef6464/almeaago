@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - mode: modern
-            backend: 66a27d7c833763a43af2aa356d4b0dc0350fff09
+            backend: ff8b6112cd989aaacbd8ad663a7356046c5d62c7
     services:
       postgres:
         image: postgres:18
@@ -33,7 +33,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      CH380_FRONTEND_SHA: 66a27d7c833763a43af2aa356d4b0dc0350fff09
+      CH380_FRONTEND_SHA: ff8b6112cd989aaacbd8ad663a7356046c5d62c7
       CH380_BACKEND_SHA: ${{ matrix.backend }}
       CH380_MODE: ${{ matrix.mode }}
       DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_test?sslmode=disable
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 66a27d7c833763a43af2aa356d4b0dc0350fff09
+          ref: ff8b6112cd989aaacbd8ad663a7356046c5d62c7
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -117,6 +117,7 @@ jobs:
           COMMIT;
           SQL
           PGPASSWORD=synthetic-local-only createdb -h 127.0.0.1 -U almeaa almeaa_ch380_integration_test
+          psql -X -v ON_ERROR_STOP=1 'postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_integration_test?sslmode=disable' -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;' -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;'
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL='postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_integration_test?sslmode=disable' go test ./internal/questionbank/... -count=1 -v | tee "$RUNNER_TEMP/ch380-go.log"
           grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch380-go.log"
           grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch380-go.log"
@@ -206,7 +207,7 @@ jobs:
           test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch380-browser.log")" = 3
 
           # Real bank create/edit and visibility persistence, same integrated backend and frontend.
-          export CH390_MODE=modern CH390_FRONTEND_SHA=66a27d7c833763a43af2aa356d4b0dc0350fff09 CH390_BACKEND_SHA=66a27d7c833763a43af2aa356d4b0dc0350fff09
+          export CH390_MODE=modern CH390_FRONTEND_SHA=ff8b6112cd989aaacbd8ad663a7356046c5d62c7 CH390_BACKEND_SHA=ff8b6112cd989aaacbd8ad663a7356046c5d62c7
           export CH390_PATH_LABEL='CH380 synthetic path' CH390_SUBJECT_LABEL='CH380 synthetic subject'
           for width in 390 820 1440; do
             CH390_WIDTH="$width" node tests/e2e/ch390-real-stack.mjs | tee "$RUNNER_TEMP/ch390-$width.log"
@@ -218,7 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 66a27d7c833763a43af2aa356d4b0dc0350fff09
+          ref: ff8b6112cd989aaacbd8ad663a7356046c5d62c7
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -229,7 +230,71 @@ jobs:
         working-directory: apps/web
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 66a27d7c833763a43af2aa356d4b0dc0350fff09
+          test "$(git rev-parse HEAD)" = ff8b6112cd989aaacbd8ad663a7356046c5d62c7
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
           npx --no-install playwright test admin-content-list-scope.spec.ts --project=chromium --grep 'admin review advances each content source' --retries=0
+
+  pricing-real-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: synthetic-local-only
+          POSTGRES_DB: almeaa_ch456_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch456_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch456_test?sslmode=disable
+      E2E_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch456_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      E2E_API_URL: http://127.0.0.1:18092
+      E2E_WEB_URL: http://127.0.0.1:14185
+      E2E_REDIS_PORT: '16382'
+      E2E_R2_PORT: '19092'
+      APP_ENV: development
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 65240127644a7d4554ecd9e5afef5fde9671a3ce
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Verify isolated pricing candidate and prepare test DB
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 65240127644a7d4554ecd9e5afef5fde9671a3ce
+          test -z "$(git status --porcelain)"
+          test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client redis-server
+          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch456_test
+          go run ./cmd/migrate up
+          DOC25_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/content/repository/postgres -run '^TestCourseReadyForApprovalAndOfferProjectionPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch456-readiness.log"
+          grep -q '^--- PASS: TestCourseReadyForApprovalAndOfferProjectionPostgres ' "$RUNNER_TEMP/ch456-readiness.log"
+          go test ./internal/commerce/... -count=1
+          go build -o "$RUNNER_TEMP/ch456-api" ./cmd/api
+      - name: Build web and run actual pricing checkout/refund browser
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+          export E2E_API_BIN="$RUNNER_TEMP/ch456-api"
+          export E2E_REDIS_BIN="$(command -v redis-server)" E2E_PSQL_BIN="$(command -v psql)"
+          node --check tests/e2e/course-pricing-real-stack.mjs
+          node tests/e2e/course-pricing-real-stack.mjs | tee "$RUNNER_TEMP/ch456-browser.log"
+          grep -q 'COURSE_PRICING_REAL_STACK_PASS' "$RUNNER_TEMP/ch456-browser.log"
