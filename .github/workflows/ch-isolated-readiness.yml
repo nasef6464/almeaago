@@ -1,4 +1,4 @@
-name: CH question bank scoped acceptance
+name: CH signed WebM browser acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -6,28 +6,30 @@ on:
 permissions:
   contents: read
 jobs:
-  scoped-banks:
+  signed-video:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch_banks_test
+          POSTGRES_DB: almeaa_ch_video_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch_banks_test"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch_video_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: 9cf5ad308fe659b37eac256762a1ac29f830c477
-      BANK_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_banks_test?sslmode=disable
+      TARGET_SHA: b2f9712b26ffb362048212df1192163c7687082c
+      COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_video_test?sslmode=disable
+      COMMERCE_BROWSER_E2E: '1'
+      COMMERCE_PUBLIC_COURSE_ONLY: '1'
       CI: '1'
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9cf5ad308fe659b37eac256762a1ac29f830c477
+          ref: b2f9712b26ffb362048212df1192163c7687082c
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
@@ -38,29 +40,23 @@ jobs:
           node-version: '24.11.1'
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - name: Verify source and install prerequisites
+      - name: Verify exact source and prepare isolated fixtures
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
+          test -z "$(gofmt -l internal/commerce/repository/postgres/commerce_live_browser_integration_test.go)"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
-          test "$(psql -X -At "$BANK_DB" -c 'SELECT current_database()')" = almeaa_ch_banks_test
-          psql -X -At "$BANK_DB" -c 'SHOW server_version'
+          sudo apt-get install -y -qq postgresql-client ffmpeg
+          test "$(psql -X -At "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch_video_test
+          psql -X -v ON_ERROR_STOP=1 "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
           npm --prefix apps/web ci --no-audit --no-fund
           (cd apps/web && npx --no-install playwright install --with-deps chromium)
-      - name: Verify Go contracts and explicit PostgreSQL filtering and membership
+          mkdir -p apps/web/public
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=15 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 30 -c:v libvpx -b:v 350k -c:a libvorbis apps/web/public/course-test-fixture.webm
+      - name: Run original real course browser journey with signed private video
         run: |
           set -euo pipefail
-          test -z "$(gofmt -l internal/questionbank/domain/list.go internal/questionbank/repository/postgres/list.go internal/questionbank/repository/postgres/collections_integration_test.go internal/questionbank/transport/http/list_handler.go internal/questionbank/transport/http/handler_test.go)"
-          go test ./internal/questionbank/... -count=1
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$BANK_DB" go test ./internal/questionbank/repository/postgres -run '^(TestQuestionMediaFilterComposesWithBankAndPagination|TestQuestionCollectionPostgresRoundTrip)$' -count=1 -v | tee "$RUNNER_TEMP/ch-banks.log"
-          grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch-banks.log"
-          grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch-banks.log"
-      - name: Verify React types and scoped browser regression without retries
-        run: |
-          set -euo pipefail
-          cd apps/web
-          npm run typecheck
-          npx --no-install playwright test tests/e2e/question-bank-admin.spec.ts --project=chromium --workers=2 --retries=0 --grep 'admin previews all filter matches|staff filters form one server query|stale questions cannot be selected' --reporter=list
+          go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch-signed-video.log"
+          grep -q '^--- PASS: TestCommerceLiveBrowserJourneyPostgres ' "$RUNNER_TEMP/ch-signed-video.log"
