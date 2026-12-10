@@ -394,7 +394,7 @@ test.describe('M2 Student, Reporting, Routes & Policy Parity', () => {
     await page.goto('/my-requests');
     await expect(page.getByText('حصة تقوية: المعادلات الخطية')).toBeVisible();
     await page.getByRole('button', { name: 'إلغاء الحجز' }).click();
-    await expect(page.getByText('ملغي')).toBeVisible();
+    await expect(page.getByText('ملغي', { exact: true })).toBeVisible();
   });
 
   test('Q&A, Live Sessions Lobby, Courses real progress, and Legacy Route Compatibility', async ({ page }) => {
