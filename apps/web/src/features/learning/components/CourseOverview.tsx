@@ -566,6 +566,7 @@ export function CourseOverview({
                                 {module.lessons.map((lesson, lIdx) => {
                                   const isCompleted = completedLessonIds.has(lesson.id);
                                   const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview;
+                                  const isSubscriptionUnavailable = isLocked && course.access?.configured !== true;
                                   const isQuiz = lesson.type === 'quiz' || lesson.type === 'assignment';
                                   const isFile = lesson.type === 'file';
                                   const durationStr = lessonMetaLabel(lesson);
@@ -574,14 +575,16 @@ export function CourseOverview({
                                     <button
                                       type="button"
                                       key={lesson.id}
+                                      disabled={isSubscriptionUnavailable}
                                       onClick={() => {
+                                        if (isSubscriptionUnavailable) return;
                                         if (isLocked) {
                                           navigate(`/checkout?courseId=${course.id}`);
                                         } else {
                                           onContinue(lesson.id);
                                         }
                                       }}
-                                      title={isLocked ? 'هذا الدرس يتطلب الاشتراك في الدورة - اضغط للشراء والتفعيل' : 'اضغط لمتابعة الدرس'}
+                                      title={isSubscriptionUnavailable ? 'الاشتراك في هذه الدورة غير متاح حالياً' : isLocked ? 'هذا الدرس يتطلب الاشتراك في الدورة - اضغط للشراء والتفعيل' : 'اضغط لمتابعة الدرس'}
                                       className={`w-full text-right flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3 rounded-lg border transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                         isLocked
                                           ? 'bg-amber-50/40 border-amber-200/60 hover:bg-amber-100/60 opacity-90'
@@ -626,7 +629,7 @@ export function CourseOverview({
                                               </span>
                                             ) : isLocked ? (
                                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
-                                                <Lock size={10} /> يحتاج اشتراك
+                                                <Lock size={10} /> {isSubscriptionUnavailable ? 'الاشتراك غير متاح' : 'يحتاج اشتراك'}
                                               </span>
                                             ) : lesson.isPreview ? (
                                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 border border-blue-200">
@@ -645,7 +648,7 @@ export function CourseOverview({
                                       <div className="flex items-center gap-2 shrink-0">
                                         {isLocked ? (
                                           <span className="text-xs font-black text-amber-700 flex items-center gap-1 hover:underline">
-                                            <Lock size={14} className="text-amber-600" /> اشترك لفتح الدرس ←
+                                            <Lock size={14} className="text-amber-600" /> {isSubscriptionUnavailable ? 'غير متاح حالياً' : 'اشترك لفتح الدرس ←'}
                                           </span>
                                         ) : isCompleted ? (
                                           <span className="text-xs font-bold text-emerald-600">إعادة الدرس ←</span>
