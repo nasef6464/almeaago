@@ -93,6 +93,10 @@ func parseListQuery(r *http.Request) (question.ListQuery, bool) {
 	if !ok {
 		return question.ListQuery{}, false
 	}
+	withImage, ok := parseOptionalBool(values.Get("withImage"))
+	if !ok {
+		return question.ListQuery{}, false
+	}
 	withVideo, ok := parseOptionalBool(values.Get("withVideo"))
 	if !ok {
 		return question.ListQuery{}, false
@@ -127,6 +131,7 @@ func parseListQuery(r *http.Request) (question.ListQuery, bool) {
 		Source:          values.Get("source"),
 		Year:            year,
 		WorkflowStatus:  question.WorkflowStatus(values.Get("workflowStatus")),
+		WithImage:       withImage,
 		WithVideo:       withVideo,
 		WithExplanation: withExplanation,
 		OwnerSchoolID:   values.Get("schoolId"),

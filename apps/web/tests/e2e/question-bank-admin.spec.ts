@@ -512,6 +512,14 @@ test('admin previews all filter matches before applying bank membership', async 
   await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();
   await page.getByRole('button',{name:'أكّد تعديل كل النتائج'}).click();
   await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
+  await expect(page.getByLabel('البنك المستهدف لكل النتائج')).toBeVisible();
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
+  expect(writes).toBe(1);
+  await page.getByLabel('بحث بنك الأسئلة').fill('نطاق آخر');
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toHaveCount(0);
+  await page.getByLabel('بحث بنك الأسئلة').fill('');
+  await expect(page.getByLabel('البنك المستهدف لكل النتائج')).toBeVisible();
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toHaveCount(0);
   expect(writes).toBe(1);
 });
 
@@ -989,4 +997,103 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2);
     expect(overflow).toBe(false);
   }
+});
+
+test('staff filters form one server query across all pages, including the selected bank', async ({page}) => {
+  const paths=[...taxonomy.paths,{id:'path-tah',code:'TAH',name:'التحصيلي',description:'',sortOrder:2}];
+  const subjects=[...taxonomy.subjects,{id:'subject-verbal',pathId:'path-1',code:'VRB',name:'اللفظي',sortOrder:2}];
+  const queries:URLSearchParams[]=[];
+  await auth(page,admin);
+  await mockBase(page);
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,{...taxonomy,paths,subjects}));
+  await page.route('**/api/v1/questions/collections?**',r=>{
+    const subjectId=new URL(r.request().url()).searchParams.get('subjectId');
+    return json(r,{items:subjectId==='subject-1'?[{id:'bank-blue',pathId:'path-1',subjectId,name:'الأزرق',color:'blue'}]:[]});
+  });
+  await page.route('**/api/v1/questions?**',r=>{
+    const params=new URL(r.request().url()).searchParams;
+    queries.push(params);
+    const pageNumber=Number(params.get('page'));
+    const image=params.get('withImage')==='true';
+    return json(r,{items:[{...summary('approved'),questionCode:image?'Q-IMG-'+pageNumber:'Q-TEXT-'+pageNumber,
+      text:'نص السؤال',options:[],hasImage:image,imageUrl:image?'https://cdn.example.test/question.webp':''}],page:pageNumber,limit:50,hasMore:pageNumber===1});
+  });
+  const last=()=>Object.fromEntries(queries.at(-1)??[]);
+  await page.goto('/admin-dashboard/questions?skillId=skill-sub');
+  await expect.poll(last).toMatchObject({skillId:'skill-sub',page:'1'});
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await page.getByLabel('بنك فلتر الأسئلة').selectOption('bank-blue');
+  await page.getByLabel('بحث بنك الأسئلة').fill('اختبار');
+  await page.getByLabel('حالة فلتر الأسئلة').selectOption('approved');
+  await page.getByLabel('نوع فلتر الأسئلة').selectOption('mcq');
+  await page.getByLabel('مهارة رئيسية فلتر الأسئلة').selectOption('skill-main');
+  await page.getByLabel('ارتباط مهاري فلتر الأسئلة').selectOption('true');
+  await page.getByRole('button',{name:'متوسط',exact:true}).click();
+  for (const [label, expected] of [['يحتوي فيديو شرح','true'],['لا يحتوي فيديو','false']] as const) {
+    await page.getByRole('button',{name:label,exact:true}).click();
+    await expect.poll(last).toMatchObject({withVideo:expected});
+  }
+  for (const [label, expected] of [['موجود','true'],['بدون شرح','false']] as const) {
+    await page.getByRole('button',{name:label,exact:true}).click();
+    await expect.poll(last).toMatchObject({withExplanation:expected});
+  }
+  await page.getByRole('button',{name:'مصور فقط',exact:true}).click();
+  await expect.poll(last).toMatchObject({
+    page:'1',pathId:'path-1',subjectId:'subject-1',collectionId:'bank-blue',search:'اختبار',
+    workflowStatus:'approved',type:'mcq',mainSkillId:'skill-main',linked:'true',
+    difficulty:'Medium',withVideo:'false',withExplanation:'false',withImage:'true',
+  });
+  expect(last()).not.toHaveProperty('skillId');
+  await expect(page.getByText('Q-IMG-1',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'الصفحة التالية'}).click();
+  await expect(page.getByText('Q-IMG-2',{exact:true})).toBeVisible();
+  expect(last()).toMatchObject({page:'2',collectionId:'bank-blue',withImage:'true'});
+  await page.getByRole('button',{name:'نصي فقط',exact:true}).click();
+  await expect.poll(last).toMatchObject({page:'1',withImage:'false',collectionId:'bank-blue'});
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-verbal');
+  await expect.poll(last).toMatchObject({subjectId:'subject-verbal',withImage:'false'});
+  expect(last()).not.toHaveProperty('collectionId');
+  expect(last()).not.toHaveProperty('mainSkillId');
+  await page.getByRole('button',{name:'أسئلة التحصيلي المصورة'}).click();
+  await expect.poll(last).toEqual({page:'1',limit:'50',pathId:'path-tah',withImage:'true'});
+  await page.getByRole('button',{name:'إعادة ضبط الفلاتر'}).click();
+  await expect.poll(last).toEqual({page:'1',limit:'50'});
+});
+
+test('stale questions cannot be selected while changed image filters load or fail', async ({page}) => {
+  await auth(page,admin);
+  await mockBase(page);
+  let allowRetry=false;
+  let finishFailure!:()=>void;
+  const waitForFailure=new Promise<void>(resolve=>{finishFailure=resolve;});
+  await page.route('**/api/v1/questions?**',async r=>{
+    const image=new URL(r.request().url()).searchParams.get('withImage')==='true';
+    if (image && !allowRetry) {
+      await waitForFailure;
+      return json(r,{message:'تعذر تحميل الفهرس'},500);
+    }
+    return json(r,{items:[{...summary(),questionCode:image?'IMAGE-NEW':'TEXT-PREVIOUS',
+      text:'سؤال اختبار',options:[],hasImage:image}],page:1,limit:50,hasMore:!image});
+  });
+  await page.goto('/admin-dashboard/questions');
+  const selectAll=page.getByRole('checkbox',{name:'تحديد جميع الأسئلة المعروضة'});
+  await expect(page.getByText('TEXT-PREVIOUS',{exact:true})).toBeVisible();
+  await expect(selectAll).toBeEnabled();
+  await selectAll.check();
+  await expect(page.getByText('أسئلة تم تحديدها')).toBeVisible();
+  await page.getByRole('button',{name:'مصور فقط',exact:true}).click();
+  await expect(selectAll).toBeDisabled();
+  await expect(page.getByText('أسئلة تم تحديدها')).toHaveCount(0);
+  await expect(page.getByText('TEXT-PREVIOUS',{exact:true})).toHaveCount(0);
+  finishFailure();
+  await expect(page.getByText('تعذر تحميل نتائج هذه الفلاتر.')).toBeVisible();
+  await expect(selectAll).toBeDisabled();
+  await expect(page.getByRole('button',{name:'الصفحة التالية'})).toBeDisabled();
+  await expect(page.getByText('TEXT-PREVIOUS',{exact:true})).toHaveCount(0);
+  allowRetry=true;
+  await page.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();
+  await expect(page.getByText('IMAGE-NEW',{exact:true})).toBeVisible();
+  await expect(selectAll).toBeEnabled();
+  await expect(selectAll).not.toBeChecked();
 });

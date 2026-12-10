@@ -154,6 +154,23 @@ func TestStaffListRejectsInvalidBooleanFilter(t *testing.T) {
 	}
 }
 
+func TestParseListQuestionImageFilter(t *testing.T) {
+	for _, tc := range []struct {
+		query    string
+		expected *bool
+		valid    bool
+	}{
+		{"", nil, true}, {"?withImage=true", new(true), true},
+		{"?withImage=false", new(false), true}, {"?withImage=maybe", nil, false},
+	} {
+		got, ok := parseListQuery(httptest.NewRequest(http.MethodGet, "/"+tc.query, nil))
+		if ok != tc.valid || (got.WithImage == nil) != (tc.expected == nil) ||
+			(got.WithImage != nil && tc.expected != nil && *got.WithImage != *tc.expected) {
+			t.Fatalf("%q: unexpected image filter %v / %v", tc.query, got.WithImage, ok)
+		}
+	}
+}
+
 func TestCoverageUsesSeparateSkillPagination(t *testing.T) {
 	service := questionapp.NewService(&repoStub{})
 	auth := identityapp.Authenticated{User: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}

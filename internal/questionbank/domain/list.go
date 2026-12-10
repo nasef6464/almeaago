@@ -18,6 +18,7 @@ type ListQuery struct {
 	Source                   string
 	Year                     *int
 	WorkflowStatus           WorkflowStatus
+	WithImage                *bool
 	WithVideo                *bool
 	WithExplanation          *bool
 	OwnerSchoolID            string

@@ -99,6 +99,7 @@ paths:
         - { in: query, name: source, schema: { type: string } }
         - { in: query, name: year, schema: { type: integer } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
+        - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
         - { in: query, name: withVideo, schema: { type: boolean } }
         - { in: query, name: withExplanation, schema: { type: boolean } }
       responses:
@@ -294,6 +295,7 @@ paths:
       parameters:
         - { in: query, name: skillPage, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: skillLimit, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+        - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
       responses:
         "200": { description: Scoped aggregate and paginated per-skill coverage }
         "400": { description: Invalid filter or pagination }
