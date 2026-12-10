@@ -332,13 +332,7 @@ func (r *Repository) CourseReadyForApproval(ctx context.Context, courseID string
 			  AND cp.is_visible=true
 			  AND (
 				(cp.access_mode='paid' AND cp.price_minor > 0)
-				OR (
-					cp.access_mode='free' AND cp.price_minor = 0
-					AND CASE
-						WHEN (c.presentation->>'price') ~ '^[0-9]+(\.[0-9]+)?$' THEN (c.presentation->>'price')::numeric
-						ELSE 0
-					END <= 0
-				)
+				OR (cp.access_mode='free' AND cp.price_minor = 0)
 			  )
 		)
 	`, courseID).Scan(&ready)

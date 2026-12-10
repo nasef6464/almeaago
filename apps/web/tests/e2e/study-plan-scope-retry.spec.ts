@@ -35,7 +35,7 @@ for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await setup(page);
     let archivedReads = 0;
-    await page.route('**/api/v1/study-plans/**', route => {
+    await page.route(url => ['/api/v1/study-plans', '/api/v1/study-plans/plan-active', '/api/v1/study-plans/plan-archived'].includes(url.pathname), route => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith('/plan-active')) return json(route, { plan: active });
       if (url.pathname.endsWith('/plan-archived')) return json(route, { plan: archived });
@@ -67,7 +67,7 @@ test('failed study plan save retains draft, permits retry and reloads persisted 
   await setup(page);
   let saved: ReturnType<typeof plan> | null = null;
   let writes = 0;
-  await page.route('**/api/v1/study-plans/**', route => {
+  await page.route(url => ['/api/v1/study-plans', '/api/v1/study-plans/plan-saved'].includes(url.pathname), route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/plan-saved')) return json(route, { plan: saved });
     if (route.request().method() === 'GET') {

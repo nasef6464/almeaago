@@ -1200,6 +1200,22 @@ paths:
         for a course, preserving existing entitlements and auditing every price/mode change.
       parameters:
         - { in: path, name: courseId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accessMode, priceMinor, status, isVisible, expectedOfferRevision]
+              properties:
+                accessMode: { type: string, enum: [free, paid] }
+                priceMinor: { type: integer, format: int64, minimum: 0 }
+                currency: { type: string, minLength: 3, maxLength: 3, default: SAR }
+                status: { type: string, enum: [active, inactive, archived] }
+                isVisible: { type: boolean }
+                expectedOfferRevision: { type: integer, minimum: 0, description: "0 creates only if absent; positive values compare the current offer revision." }
+                expectedCourseRevision: { type: integer, minimum: 1 }
       responses:
         "200": { description: Canonical course offer created or updated }
         "400": { description: Invalid offer pricing or access mode }

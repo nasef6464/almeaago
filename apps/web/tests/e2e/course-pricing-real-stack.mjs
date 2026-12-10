@@ -190,7 +190,24 @@ try {
 
   await adminPage.getByRole('button', { name: /التسعير|الأسعار/ }).first().click();
   await adminPage.getByTestId('course-commerce-offer-warning').waitFor({ state: 'visible', timeout: 10000 });
-  const priceInput = adminPage.locator('#course-settings-form input[type="number"]').first();
+  const offerMode = adminPage.getByTestId('course-offer-mode');
+  const priceInput = adminPage.getByTestId('course-offer-price');
+  const readCourse = async () => {
+    const response = await adminPage.request.get(`${WEB_URL}/api/v1/courses/${courseId}`);
+    if (!response.ok()) throw new Error('Unable to read persisted course');
+    return (await response.json()).course;
+  };
+  const beforeOfferEdit = await readCourse();
+  if (await offerMode.inputValue() !== '') throw new Error('Unconfigured course must not preselect free or paid');
+  await adminPage.getByRole('button', { name: 'حفظ الأسعار', exact: true }).click();
+  await adminPage.getByText('حدد نوع العرض صراحة، وأدخل سعرًا صالحًا للدورة المدفوعة.', {exact:true}).waitFor();
+  let blank = await readCourse();
+  if (blank.commerceOffer || blank.revision !== beforeOfferEdit.revision) throw new Error('Blank offer save persisted state');
+  await offerMode.selectOption('paid');
+  await priceInput.fill('');
+  await adminPage.getByRole('button', { name: 'حفظ الأسعار', exact: true }).click();
+  blank = await readCourse();
+  if (blank.commerceOffer || blank.revision !== beforeOfferEdit.revision) throw new Error('Blank paid price persisted state');
   await priceInput.fill('50');
   await adminPage.getByRole('button', { name: 'حفظ الأسعار' }).click();
   await adminPage.getByTestId('course-commerce-offer-status').waitFor({ state: 'visible', timeout: 15000 });
@@ -198,6 +215,9 @@ try {
   if (!offerStatusText.includes('50 SAR')) {
     throw new Error(`Expected canonical 50 SAR offer status, got: ${offerStatusText}`);
   }
+
+  const afterOfferEdit = await readCourse();
+  if (afterOfferEdit.revision !== beforeOfferEdit.revision || JSON.stringify(afterOfferEdit.presentation) !== JSON.stringify(beforeOfferEdit.presentation)) throw new Error('Offer save modified course presentation or revision');
 
   // Reload and approve + publish
   await adminPage.reload({ waitUntil: 'domcontentloaded' });

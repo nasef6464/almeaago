@@ -68,6 +68,14 @@ func TestCourseReadyForApprovalAndOfferProjectionPostgres(t *testing.T) {
 	if ready, err := repo.CourseReadyForApproval(ctx, freeID); err != nil || !ready {
 		t.Fatalf("expected explicit free course with active offer ready=true, got ready=%v err=%v", ready, err)
 	}
+	// Legacy presentation price cannot override an explicitly configured free offer.
+	if _, err := db.Exec(ctx, `UPDATE courses SET presentation='{"price":50}'::jsonb WHERE id=$1::uuid`, freeID); err != nil {
+		t.Fatal(err)
+	}
+	if ready, err := repo.CourseReadyForApproval(ctx, freeID); err != nil || !ready {
+		t.Fatalf("expected explicit free offer to remain authoritative, got ready=%v err=%v", ready, err)
+	}
+
 	// Priced course without Commerce product is NOT ready
 	if ready, err := repo.CourseReadyForApproval(ctx, pricedID); err != nil || ready {
 		t.Fatalf("expected priced course without offer ready=false, got ready=%v err=%v", ready, err)
