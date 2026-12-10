@@ -1,4 +1,4 @@
-name: CH questionbank release on current enrollment-protected baseline
+name: CH combined clean-main integration on isolated stack
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -13,8 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - mode: legacy
-            backend: 3215b95a3f2ec4972bf75ededbe6af4b49ed63d5
+          - mode: modern
+            backend: 66a27d7c833763a43af2aa356d4b0dc0350fff09
     services:
       postgres:
         image: postgres:18
@@ -33,7 +33,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      CH380_FRONTEND_SHA: 09eb0ff4d427128c267e18adcea3becb07270ddd
+      CH380_FRONTEND_SHA: 66a27d7c833763a43af2aa356d4b0dc0350fff09
       CH380_BACKEND_SHA: ${{ matrix.backend }}
       CH380_MODE: ${{ matrix.mode }}
       DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_test?sslmode=disable
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 09eb0ff4d427128c267e18adcea3becb07270ddd
+          ref: 66a27d7c833763a43af2aa356d4b0dc0350fff09
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -204,3 +204,32 @@ jobs:
           node --check tests/e2e/ch380-release-check.mjs
           node tests/e2e/ch380-release-check.mjs | tee "$RUNNER_TEMP/ch380-browser.log"
           test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch380-browser.log")" = 3
+
+          # Real bank create/edit and visibility persistence, same integrated backend and frontend.
+          export CH390_MODE=modern CH390_FRONTEND_SHA=66a27d7c833763a43af2aa356d4b0dc0350fff09 CH390_BACKEND_SHA=66a27d7c833763a43af2aa356d4b0dc0350fff09
+          export CH390_PATH_LABEL='CH380 synthetic path' CH390_SUBJECT_LABEL='CH380 synthetic subject'
+          for width in 390 820 1440; do
+            CH390_WIDTH="$width" node tests/e2e/ch390-real-stack.mjs | tee "$RUNNER_TEMP/ch390-$width.log"
+            grep -q '"status": "PASS"' "$RUNNER_TEMP/ch390-$width.log"
+          done
+  review-pagination-mocked:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 66a27d7c833763a43af2aa356d4b0dc0350fff09
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Focused mocked browser regression for #452 (not real-stack approval)
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 66a27d7c833763a43af2aa356d4b0dc0350fff09
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install playwright test admin-content-list-scope.spec.ts --project=chromium --grep 'admin review advances each content source' --retries=0
