@@ -214,12 +214,14 @@ export function ContentAdminPage() {
   const scopedLoading = searchPending || loading || loadedListScope !== listScope;
 
   useEffect(() => {
+    const normalizedSearch = search.trim();
+    if (normalizedSearch === debouncedSearch) return;
     const timer = window.setTimeout(() => {
-      setDebouncedSearch(search.trim());
+      setDebouncedSearch(normalizedSearch);
       setPage(1);
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   useEffect(() => {
     const controller = new AbortController();
