@@ -31,7 +31,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
-import { HOMEPAGE_ADMIN_HREF,isHomepageLocation, PLATFORM_FONTS_ADMIN_HREF, isPlatformFontsLocation } from '../../presentation/navigation';
+import { HOMEPAGE_ADMIN_HREF,isHomepageLocation,buildHomepageHref, PLATFORM_FONTS_ADMIN_HREF, isPlatformFontsLocation, buildPlatformFontsHref } from '../../presentation/navigation';
 import { ThemeToggle } from '../../public/header/dependencies/ThemeToggle';
 import { SearchModal } from '../../public/header/dependencies/SearchModal';
 import { NotificationBell } from '../../public/header/dependencies/NotificationBell';
@@ -184,7 +184,7 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
           return (
             <Link
               key={item.label}
-              to={item.href!}
+              to={item.href === HOMEPAGE_ADMIN_HREF ? buildHomepageHref(location) : item.href === PLATFORM_FONTS_ADMIN_HREF ? buildPlatformFontsHref(location) : item.href!}
               onClick={() => setMenuOpen(false)}
               className={`flex items-center gap-3 px-5 py-3 text-sm font-bold transition-colors ${classes}`}
             >
