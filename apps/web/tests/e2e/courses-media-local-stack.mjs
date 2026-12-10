@@ -58,8 +58,20 @@ function redisInfo(port) {
   });
 }
 
+function isPortListening(port) {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    const done = (up) => { socket.destroy(); resolve(up); };
+    socket.setTimeout(300);
+    socket.on('connect', () => done(true));
+    socket.on('timeout', () => done(false));
+    socket.on('error', () => done(false));
+  });
+}
+
 // Launch a dedicated, nonpersistent Redis process; never reuse an existing server.
 export async function startOwnedRedis(binary, port) {
+  if (await isPortListening(port)) throw new Error('isolated Redis port is already in use');
   const proc = spawn(binary, ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'], { stdio: 'ignore' });
   let failure;
   proc.on('error', error => { failure = error; });
@@ -71,7 +83,9 @@ export async function startOwnedRedis(binary, port) {
       try { info = await redisInfo(port); } catch { await delay(100); continue; }
       const pid = /^process_id:(\d+)\r?$/m.exec(info)?.[1];
       const version = /^redis_version:([^\r\n]+)\r?$/m.exec(info)?.[1];
-      if (Number(pid) !== proc.pid || !version) throw new Error('Redis endpoint is not the process started by this test');
+      if (!version || (process.platform !== 'win32' && Number(pid) !== proc.pid)) {
+        throw new Error('Redis endpoint is not the process started by this test');
+      }
       return { proc, version };
     }
     throw new Error('isolated Redis readiness timeout');

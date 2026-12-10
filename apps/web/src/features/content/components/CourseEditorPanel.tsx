@@ -306,7 +306,7 @@ export function CourseEditorPanel({
       isVisible,
       dripContentEnabled,
       certificateEnabled,
-      thumbnailAssetId: thumbnailAssetId || course.thumbnailAssetId,
+      thumbnailAssetId,
       presentation: updatedPresentation,
       skillIds,
     };
@@ -879,7 +879,20 @@ export function CourseEditorPanel({
                     {thumbnailAssetId ? `معرّف الغلاف المرتبط: ${thumbnailAssetId}` : 'لم يُرفع غلاف بعد (JPG / PNG / WebP).'}
                   </div>
                 </div>
-                <label className={`inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-black text-white cursor-pointer hover:bg-slate-900 ${!canMutate || uploadingThumbnail ? 'opacity-50 pointer-events-none' : ''}`}>
+                <div className="flex items-center gap-2">
+                  {thumbnailAssetId && canMutate && !uploadingThumbnail ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setThumbnailAssetId('');
+                        setNotice('تم فك ربط غلاف الدورة. احفظ الإعدادات لتثبيت التغيير.');
+                      }}
+                      className="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-50"
+                    >
+                      فك ربط الغلاف
+                    </button>
+                  ) : null}
+                  <label className={`inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-black text-white cursor-pointer hover:bg-slate-900 ${!canMutate || uploadingThumbnail ? 'opacity-50 pointer-events-none' : ''}`}>
                   {uploadingThumbnail ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
                   {uploadingThumbnail ? 'جاري رفع الغلاف...' : 'رفع صورة غلاف'}
                   <input
@@ -909,7 +922,8 @@ export function CourseEditorPanel({
                       }
                     }}
                   />
-                </label>
+                  </label>
+                </div>
               </div>
             </section>
 
