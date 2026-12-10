@@ -1,4 +1,4 @@
-name: CH provisional goal coverage migration rehearsal
+name: CH bank save compatibility acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -6,90 +6,118 @@ on:
 permissions:
   contents: read
 jobs:
-  migration-rehearsal:
+  bank-save:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: legacy
+            backend: a0a5359e4de9614e70f5e719ca353f0b4fb8dabd
+          - mode: modern
+            backend: 8e1da11f874b41ba82fc194ed54b506da8292298
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch_goal_test
+          POSTGRES_DB: almeaa_ch390_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch_goal_test"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch390_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: 767fe2dfdc12349825c5819f1729b19c27c9b206
-      BASE_SHA: 21e8659cb14a523ebb5eecb1dd3e50d41880ae01
-      TEST_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_goal_test?sslmode=disable
-      RESTORE_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_goal_restore_test?sslmode=disable
+      CH390_FRONTEND_SHA: 8e1da11f874b41ba82fc194ed54b506da8292298
+      CH390_BACKEND_SHA: ${{ matrix.backend }}
+      CH390_MODE: ${{ matrix.mode }}
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch390_test?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      APP_ENV: development
+      HTTP_ADDR: 127.0.0.1:8080
+      WEB_ORIGIN: http://127.0.0.1:5173
+      CLASSROOM_PIN_SECRET: synthetic-classroom-test-only
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+      REAL_STACK_URL: http://127.0.0.1:5173
+      REAL_STACK_API_URL: http://127.0.0.1:8080
+      REAL_STACK_DB_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch390_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      E2E_ADMIN_EMAIL: admin@almeaa.com
+      CH390_PATH_LABEL: CH390 synthetic path
+      CH390_SUBJECT_LABEL: CH390 synthetic subject
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 767fe2dfdc12349825c5819f1729b19c27c9b206
-          fetch-depth: 2
+          ref: 8e1da11f874b41ba82fc194ed54b506da8292298
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.backend }}
+          path: backend
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
-          cache: true
-      - name: Verify exact source and populate baseline database
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: product/apps/web/package-lock.json
+      - name: Verify exact source, prepare isolated database and build API
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          test "$(git rev-parse HEAD^2)" = "$BASE_SHA"
-          test -z "$(git status --porcelain)"
-          test ! -e .env
+          test "$(git -C product rev-parse HEAD)" = "$CH390_FRONTEND_SHA"
+          test "$(git -C backend rev-parse HEAD)" = "$CH390_BACKEND_SHA"
+          test -z "$(git -C product status --porcelain)"
+          test -z "$(git -C backend status --porcelain)"
+          test ! -e backend/.env && test ! -e product/apps/web/.env && test ! -e product/apps/web/.env.local
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client
-          test "$(psql -X -At "$TEST_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_test
-          go build -o "$RUNNER_TEMP/ch-migrate" ./cmd/migrate
-          mkdir -p "$RUNNER_TEMP/baseline"
-          git archive "$BASE_SHA" migrations | tar -xf - -C "$RUNNER_TEMP/baseline"
-          (cd "$RUNNER_TEMP/baseline" && DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up)
-          test "$(psql -X -At "$TEST_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000086_rewards_rw1_rw2_reliability
-          psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c "INSERT INTO paths(code,name) VALUES ('ch-goal-upgrade-fixture','Synthetic upgrade fixture')"
-          psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'" > "$RUNNER_TEMP/fixture-id"
-          test -s "$RUNNER_TEMP/fixture-id"
-          docker exec "${PG_CONTAINER:?}" pg_dump --version | grep -E '^pg_dump \(PostgreSQL\) 18\.'
-          docker exec "${PG_CONTAINER:?}" psql --version | grep -E '^psql \(PostgreSQL\) 18\.'
-          test "$(docker exec "${PG_CONTAINER:?}" psql -X -At -U almeaa -d almeaa_ch_goal_test -c 'SELECT current_database()')" = almeaa_ch_goal_test
-          docker exec "${PG_CONTAINER:?}" pg_dump --no-owner --no-acl -U almeaa -d almeaa_ch_goal_test > "$RUNNER_TEMP/baseline.sql"
-          test -s "$RUNNER_TEMP/baseline.sql"
-      - name: Upgrade exact baseline and verify immutable goal authority
+          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch390_test
+          cd backend
+          go run ./cmd/migrate up
+          ALLOW_SEED=true go run ./cmd/seed
+          psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+          INSERT INTO paths(id,code,name,description,status,sort_order,presentation,created_at,updated_at) VALUES ('018f0000-0000-7000-a390-000000000001','ch390-fixture','CH390 synthetic path','','active',99,'{}'::jsonb,now(),now());
+          INSERT INTO subjects(id,path_id,code,name,status,sort_order,created_at,updated_at) VALUES ('018f0000-0000-7000-b390-000000000001','018f0000-0000-7000-a390-000000000001','CH390','CH390 synthetic subject','active',1,now(),now());
+          SQL
+          go build -o "$RUNNER_TEMP/ch390-api" ./cmd/api
+      - name: Build actual frontend and install Chromium
+        working-directory: product/apps/web
         run: |
           set -euo pipefail
-          DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up | tee "$RUNNER_TEMP/upgrade.log"
-          grep -Fx 'up complete (1 migrations changed)' "$RUNNER_TEMP/upgrade.log"
-          DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
-          test "$(psql -X -At "$TEST_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000087_published_coverage_goals
-          test "$(psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
-          go test ./internal/learning/domain ./cmd/goal-coverage -count=1
-          DATABASE_URL="$TEST_DB" go test ./internal/learning/repository/postgres -run '^Test(GoalCoverageEvidence|PublishedCoverageGoal)Postgres$' -count=1 -v | tee "$RUNNER_TEMP/goals.log"
-          grep -q '^--- PASS: TestGoalCoverageEvidencePostgres ' "$RUNNER_TEMP/goals.log"
-          grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/goals.log"
-      - name: Restore upgraded backup and verify full rollback and reapply on disposable clone
-        env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
+          npm ci --no-audit --no-fund
+          node --experimental-strip-types --test src/features/questionbank/utils/collectionSave.test.ts
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Run actual admin login and bank create edit reload on three widths
         run: |
           set -euo pipefail
-          docker exec "${PG_CONTAINER:?}" pg_dump --no-owner --no-acl -U almeaa -d almeaa_ch_goal_test > "$RUNNER_TEMP/upgraded.sql"
-          test -s "$RUNNER_TEMP/upgraded.sql"
-          psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c 'CREATE DATABASE almeaa_ch_goal_restore_test'
-          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_restore_test
-          docker exec -i "${PG_CONTAINER:?}" psql -X -v ON_ERROR_STOP=1 -U almeaa -d almeaa_ch_goal_restore_test < "$RUNNER_TEMP/upgraded.sql" > "$RUNNER_TEMP/restore.log"
-          test "$(psql -X -At "$RESTORE_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
-          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
-          DATABASE_URL="$RESTORE_DB" go test ./internal/learning/repository/postgres -run '^TestPublishedCoverageGoalPostgres$' -count=1 -v | tee "$RUNNER_TEMP/restored-goal.log"
-          grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/restored-goal.log"
-          DATABASE_URL="$RESTORE_DB" MIGRATE_ALLOW_DOWN=1 "$RUNNER_TEMP/ch-migrate" down
-          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT count(*) FROM almeaa_local_migrations')" = 0
-          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up
-          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
-          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000087_published_coverage_goals
-          test "$(psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
-          echo 'PASS populated upgrade, restore, disposable full rollback/reapply; original fixture preserved'
+          export E2E_ADMIN_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
+          test -n "$E2E_ADMIN_PASSWORD"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          "$RUNNER_TEMP/ch390-api" > "$RUNNER_TEMP/ch390-api.log" 2>&1 &
+          api_pid=$!
+          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch390-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:5173/login >/dev/null
+          cd product/apps/web
+          for width in 390 820 1440; do
+            CH390_WIDTH="$width" node tests/e2e/ch390-real-stack.mjs | tee "$RUNNER_TEMP/ch390-$width.log"
+            grep -q '"status": "PASS"' "$RUNNER_TEMP/ch390-$width.log"
+          done
