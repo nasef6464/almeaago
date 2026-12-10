@@ -127,12 +127,14 @@ jobs:
                 page.on('pageerror',()=>errors++);
                 page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=500)failures++;});
                 page.on('request',r=>{const p=new URL(r.url()).pathname;if(/^\/api\/v1\/(study-plans|session-bookings)(\/|$)/.test(p)) paths.push(p);});
-                const login=await page.request.post('/api/v1/auth/login',{data:{email:process.env.E2E_STUDENT_EMAIL,password:process.env.E2E_STUDENT_PASSWORD}});
-                assert.equal(login.status(),200);
+                await page.goto('/login');
+                await page.locator('#smart-login-input').first().fill(process.env.E2E_STUDENT_EMAIL);
+                await page.locator('input[type=password], input[name=password]').first().fill(process.env.E2E_STUDENT_PASSWORD);
+                await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
                 const me=await page.request.get('/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user.roles.includes('student'));
                 const title='CH432 plan '+width;
                 await page.goto('/plan');
-                await page.getByRole('button',{name:'مسار القدرات العامة',exact:true}).click();
+                await page.getByRole('button',{name:'خطة مسار القدرات العامة',exact:true}).click();
                 await expect(page.getByText('لا توجد خطة نشطة لهذا المسار بعد.')).toBeVisible();
                 await page.getByLabel('اسم الخطة').fill(title);
                 await page.getByLabel('اختر مادة الكمي').check();
