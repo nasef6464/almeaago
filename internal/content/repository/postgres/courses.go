@@ -323,23 +323,21 @@ func (r *Repository) CourseReadyForApproval(ctx context.Context, courseID string
 			JOIN course_modules cm ON cm.course_id=c.id
 			JOIN course_lessons cl ON cl.module_id=cm.id
 			JOIN lessons l ON l.id=cl.lesson_id
+			JOIN commerce_products cp ON cp.course_id=c.id
 			WHERE c.id=$1::uuid
 			  AND cm.status='active'
 			  AND l.workflow_status='approved' AND l.is_visible=true
+			  AND cp.product_type='course'
+			  AND cp.status='active'
+			  AND cp.is_visible=true
 			  AND (
-				CASE
-					WHEN (c.presentation->>'price') ~ '^[0-9]+(\.[0-9]+)?$' THEN (c.presentation->>'price')::numeric
-					ELSE 0
-				END <= 0
-				OR EXISTS (
-					SELECT 1
-					FROM commerce_products cp
-					WHERE cp.course_id=c.id
-					  AND cp.product_type='course'
-					  AND cp.status='active'
-					  AND cp.is_visible=true
-					  AND cp.access_mode='paid'
-					  AND cp.price_minor > 0
+				(cp.access_mode='paid' AND cp.price_minor > 0)
+				OR (
+					cp.access_mode='free' AND cp.price_minor = 0
+					AND CASE
+						WHEN (c.presentation->>'price') ~ '^[0-9]+(\.[0-9]+)?$' THEN (c.presentation->>'price')::numeric
+						ELSE 0
+					END <= 0
 				)
 			  )
 		)

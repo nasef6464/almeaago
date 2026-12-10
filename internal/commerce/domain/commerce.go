@@ -131,6 +131,7 @@ type CourseOfferWrite struct {
 	Currency               string        `json:"currency"`
 	Status                 ProductStatus `json:"status"`
 	IsVisible              bool          `json:"isVisible"`
+	ExpectedOfferRevision  *int          `json:"expectedOfferRevision"`
 	ExpectedCourseRevision *int          `json:"expectedCourseRevision,omitempty"`
 }
 

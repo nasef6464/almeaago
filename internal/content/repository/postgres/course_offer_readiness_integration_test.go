@@ -57,9 +57,16 @@ func TestCourseReadyForApprovalAndOfferProjectionPostgres(t *testing.T) {
 	pricedID := "00000000-0000-4000-8000-000000000c11"
 	freeID := "00000000-0000-4000-8000-000000000c12"
 
-	// Free course is ready without a Commerce product
+	// Unconfigured course (even price=0) without a Commerce product is NOT ready
+	if ready, err := repo.CourseReadyForApproval(ctx, freeID); err != nil || ready {
+		t.Fatalf("expected unconfigured course without Commerce product ready=false, got ready=%v err=%v", ready, err)
+	}
+	// Explicit active visible free Commerce product makes free course ready
+	if _, err := db.Exec(ctx, `INSERT INTO commerce_products VALUES ('00000000-0000-4000-8000-000000000f12','COURSE-C12','course','active','free',0,'SAR',$1::uuid,true,1)`, freeID); err != nil {
+		t.Fatal(err)
+	}
 	if ready, err := repo.CourseReadyForApproval(ctx, freeID); err != nil || !ready {
-		t.Fatalf("expected free course ready=true, got ready=%v err=%v", ready, err)
+		t.Fatalf("expected explicit free course with active offer ready=true, got ready=%v err=%v", ready, err)
 	}
 	// Priced course without Commerce product is NOT ready
 	if ready, err := repo.CourseReadyForApproval(ctx, pricedID); err != nil || ready {

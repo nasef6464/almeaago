@@ -318,7 +318,7 @@ export function CourseEditorPanel({
     try {
       const csrf = await getCsrfToken();
       const result = await contentClient.updateCourse(courseId, input, csrf);
-      if (isAdmin) {
+      if (isAdmin && activeTab === 'pricing') {
         const normalizedPrice = Math.max(0, Number(price) || 0);
         await commerceClient.upsertCourseOffer(
           courseId,
@@ -328,6 +328,7 @@ export function CourseEditorPanel({
             currency: 'SAR',
             status: 'active',
             isVisible: true,
+            expectedOfferRevision: course.commerceOffer?.revision ?? 0,
             expectedCourseRevision: result.course.revision,
           },
           csrf,
@@ -1046,13 +1047,13 @@ export function CourseEditorPanel({
                     : 'مجاني'}{' '}
                   ({course.commerceOffer.status === 'active' && course.commerceOffer.isVisible ? 'نشط وظاهر' : 'غير نشط'})
                 </div>
-              ) : price > 0 ? (
+              ) : (
                 <div data-testid="course-commerce-offer-warning" className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs font-bold text-amber-900">
                   {isAdmin
-                    ? 'لم يُنشأ منتج التجارة المعتمد لهذه الدورة بعد؛ سيُنشأ تلقائياً عند الضغط على "حفظ الأسعار".'
-                    : 'هذه الدورة مسعّرة دون منتج تجارة نشط؛ لن تُعتمد أو تُنشر حتى يفعّل المشرف عرض التجارة.'}
+                    ? 'لم يُنشأ منتج التجارة المعتمد لهذه الدورة بعد؛ سيُنشأ تلقائياً (مجاني أو مدفوع) عند الضغط على "حفظ الأسعار".'
+                    : 'هذه الدورة دون منتج تجارة نشط؛ لن تُعتمد أو تُنشر حتى يفعّل المشرف عرض التجارة.'}
                 </div>
-              ) : null}
+              )}
             </section>
 
             {/* Social Proof & Marketing */}

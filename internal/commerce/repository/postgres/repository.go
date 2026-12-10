@@ -289,6 +289,9 @@ FOR UPDATE
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
+		if w.ExpectedOfferRevision == nil || *w.ExpectedOfferRevision != 0 {
+			return commerce.Product{}, commerce.ErrVersionConflict
+		}
 		code := "COURSE-" + strings.ToUpper(strings.ReplaceAll(courseID, "-", ""))
 		err = tx.QueryRow(ctx, `
 INSERT INTO commerce_products(code,product_type,name,description,status,access_mode,price_minor,currency,course_id,is_visible,created_by)
@@ -315,11 +318,14 @@ RETURNING id::text
 			return commerce.Product{}, err
 		}
 	} else {
+		if w.ExpectedOfferRevision == nil || *w.ExpectedOfferRevision < 1 || productRev != *w.ExpectedOfferRevision {
+			return commerce.Product{}, commerce.ErrVersionConflict
+		}
 		tag, execErr := tx.Exec(ctx, `
 UPDATE commerce_products
-SET name=$2,description=$3,status=$4,access_mode=$5,price_minor=$6,currency=$7,is_visible=$8,revision=revision+1,updated_at=now()
-WHERE id=$1::uuid
-`, productID, courseTitle, courseDesc, string(w.Status), string(w.AccessMode), w.PriceMinor, w.Currency, w.IsVisible)
+SET name=$3,description=$4,status=$5,access_mode=$6,price_minor=$7,currency=$8,is_visible=$9,revision=revision+1,updated_at=now()
+WHERE id=$1::uuid AND revision=$2
+`, productID, *w.ExpectedOfferRevision, courseTitle, courseDesc, string(w.Status), string(w.AccessMode), w.PriceMinor, w.Currency, w.IsVisible)
 		if execErr != nil {
 			return commerce.Product{}, mapError(execErr)
 		}

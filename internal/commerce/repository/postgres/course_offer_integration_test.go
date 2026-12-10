@@ -61,26 +61,33 @@ func TestUpsertCourseOfferLifecycleAndPreservedEntitlementPostgres(t *testing.T)
 	repo := New(db, audit)
 	actor := "00000000-0000-4000-8000-000000000a01"
 	courseID := "00000000-0000-4000-8000-000000000c01"
-	rev3 := 3
+	rev0, rev1, rev2, rev3 := 0, 1, 2, 3
 
-	// 1. Stale revision rejected
+	// 1. Stale course revision rejected
 	staleRev := 2
 	if _, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
-		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedCourseRevision: &staleRev,
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0, ExpectedCourseRevision: &staleRev,
 	}); !errors.Is(err, commerce.ErrVersionConflict) {
-		t.Fatalf("expected ErrVersionConflict for stale revision, got %v", err)
+		t.Fatalf("expected ErrVersionConflict for stale course revision, got %v", err)
 	}
 
-	// 2. Missing course returns ErrNotFound
+	// 2. Non-zero offer revision on non-existent offer rejected
+	if _, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev1,
+	}); !errors.Is(err, commerce.ErrVersionConflict) {
+		t.Fatalf("expected ErrVersionConflict when updating missing offer with rev=1, got %v", err)
+	}
+
+	// 3. Missing course returns ErrNotFound
 	if _, err := repo.UpsertCourseOffer(ctx, actor, "00000000-0000-4000-8000-000000000999", commerce.CourseOfferWrite{
-		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true,
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0,
 	}); !errors.Is(err, commerce.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for missing course, got %v", err)
 	}
 
-	// 3. Create canonical 50 SAR offer
+	// 4. Create canonical 50 SAR offer with ExpectedOfferRevision=0
 	created, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
-		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedCourseRevision: &rev3,
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0, ExpectedCourseRevision: &rev3,
 	})
 	if err != nil {
 		t.Fatalf("UpsertCourseOffer create: %v", err)
@@ -89,14 +96,21 @@ func TestUpsertCourseOfferLifecycleAndPreservedEntitlementPostgres(t *testing.T)
 		t.Fatalf("unexpected created product: %+v", created)
 	}
 
+	// Concurrent create-only (rev=0) on already-created offer must fail with ErrVersionConflict
+	if _, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 9000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0,
+	}); !errors.Is(err, commerce.ErrVersionConflict) {
+		t.Fatalf("expected ErrVersionConflict on duplicate rev=0 create, got %v", err)
+	}
+
 	// Attach entitlement to created product to prove updates preserve product ID & entitlements.
 	if _, err := db.Exec(ctx, `INSERT INTO commerce_entitlements(subject_type,user_id,product_id,status) VALUES ('user','00000000-0000-4000-8000-000000000b01',$1::uuid,'active')`, created.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	// 4. Update paid -> free -> paid in place (same ProductID, revision increments, entitlement intact)
+	// 5. Update paid -> free in place with ExpectedOfferRevision=1
 	updatedFree, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
-		AccessMode: commerce.AccessFree, PriceMinor: 0, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true,
+		AccessMode: commerce.AccessFree, PriceMinor: 0, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev1,
 	})
 	if err != nil {
 		t.Fatalf("UpsertCourseOffer paid->free: %v", err)
@@ -105,13 +119,34 @@ func TestUpsertCourseOfferLifecycleAndPreservedEntitlementPostgres(t *testing.T)
 		t.Fatalf("unexpected updatedFree: %+v", updatedFree)
 	}
 
+	// Stale editor still holding rev=1 is rejected
+	if _, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 6000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev1,
+	}); !errors.Is(err, commerce.ErrVersionConflict) {
+		t.Fatalf("expected ErrVersionConflict for stale offer revision 1, got %v", err)
+	}
+
+	// 6. Generic UpdateProduct bumps revision 2 -> 3; stale UpsertCourseOffer(rev=2) fails, rev=3 succeeds
+	genericUpdated, err := repo.UpdateProduct(ctx, actor, created.ID, 2, commerce.ProductWrite{
+		Code: created.Code, ProductType: commerce.ProductCourse, Name: created.Name, Description: created.Description,
+		Status: commerce.ProductActive, AccessMode: commerce.AccessPaid, PriceMinor: 6500, Currency: "SAR", CourseID: courseID, IsVisible: true,
+	})
+	if err != nil || genericUpdated.Revision != 3 {
+		t.Fatalf("UpdateProduct failed: %+v err=%v", genericUpdated, err)
+	}
+	if _, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 7500, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev2,
+	}); !errors.Is(err, commerce.ErrVersionConflict) {
+		t.Fatalf("expected ErrVersionConflict after generic UpdateProduct bumped rev to 3, got %v", err)
+	}
+
 	updatedPaid, err := repo.UpsertCourseOffer(ctx, actor, courseID, commerce.CourseOfferWrite{
-		AccessMode: commerce.AccessPaid, PriceMinor: 7500, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true,
+		AccessMode: commerce.AccessPaid, PriceMinor: 7500, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev3,
 	})
 	if err != nil {
 		t.Fatalf("UpsertCourseOffer free->paid: %v", err)
 	}
-	if updatedPaid.ID != created.ID || updatedPaid.Revision != 3 || updatedPaid.PriceMinor != 7500 {
+	if updatedPaid.ID != created.ID || updatedPaid.Revision != 4 || updatedPaid.PriceMinor != 7500 {
 		t.Fatalf("unexpected updatedPaid: %+v", updatedPaid)
 	}
 
@@ -119,7 +154,7 @@ func TestUpsertCourseOfferLifecycleAndPreservedEntitlementPostgres(t *testing.T)
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM commerce_entitlements WHERE product_id=$1::uuid AND status='active'`, created.ID).Scan(&entCount); err != nil || entCount != 1 {
 		t.Fatalf("expected preserved entitlement count 1, got %d (%v)", entCount, err)
 	}
-	if len(audit.events) != 3 || audit.events[0].Action != "commerce.course_offer.create" || audit.events[1].Action != "commerce.course_offer.update" || audit.events[2].Action != "commerce.course_offer.update" {
+	if len(audit.events) != 4 || audit.events[0].Action != "commerce.course_offer.create" || audit.events[1].Action != "commerce.course_offer.update" || audit.events[2].Action != "commerce.product.update" || audit.events[3].Action != "commerce.course_offer.update" {
 		t.Fatalf("unexpected audit events: %+v", audit.events)
 	}
 }

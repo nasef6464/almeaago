@@ -288,6 +288,9 @@ func (s *Service) UpsertCourseOffer(ctx context.Context, actor identity.User, co
 	if w.AccessMode == commerce.AccessPaid && w.PriceMinor <= 0 {
 		return commerce.Product{}, ErrInvalidInput
 	}
+	if w.ExpectedOfferRevision == nil || *w.ExpectedOfferRevision < 0 {
+		return commerce.Product{}, ErrInvalidInput
+	}
 	if w.ExpectedCourseRevision != nil && *w.ExpectedCourseRevision < 1 {
 		return commerce.Product{}, ErrInvalidInput
 	}

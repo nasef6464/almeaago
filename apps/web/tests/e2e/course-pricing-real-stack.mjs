@@ -3,27 +3,26 @@ import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { startOwnedRedis } from './courses-media-local-stack.mjs';
+import { validateMediaStack, startOwnedRedis } from './courses-media-local-stack.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const WEB_DIR = path.resolve(__dirname, '../..');
 const REPO_ROOT = path.resolve(WEB_DIR, '../..');
 
-if (process.env.E2E_ISOLATED_STACK !== '1') {
-  throw new Error('course-pricing-real-stack.mjs requires E2E_ISOLATED_STACK=1 against an isolated local stack');
-}
+const { redisPort: REDIS_PORT } = validateMediaStack({
+  ...process.env,
+  E2E_API_URL: process.env.E2E_API_URL || 'http://127.0.0.1:18092',
+  E2E_WEB_URL: process.env.E2E_WEB_URL || 'http://127.0.0.1:14185',
+  E2E_REDIS_PORT: process.env.E2E_REDIS_PORT || '16382',
+  E2E_R2_PORT: process.env.E2E_R2_PORT || '19092',
+});
 
 const API_URL = process.env.E2E_API_URL || 'http://127.0.0.1:18092';
 const WEB_URL = process.env.E2E_WEB_URL || 'http://127.0.0.1:14185';
-const DB_URL = process.env.E2E_DATABASE_URL || '';
-const API_BIN = process.env.E2E_API_BIN || '';
+const DB_URL = process.env.E2E_DATABASE_URL;
+const API_BIN = process.env.E2E_API_BIN;
 const PSQL_BIN = process.env.E2E_PSQL_BIN || 'psql';
-const REDIS_PORT = Number(process.env.E2E_REDIS_PORT || 16382);
-
-if (!DB_URL || !API_BIN) {
-  throw new Error('E2E_DATABASE_URL and E2E_API_BIN are required');
-}
 
 const require = createRequire(path.join(WEB_DIR, 'package.json'));
 const { chromium } = require('@playwright/test');
@@ -160,7 +159,7 @@ try {
   })).course;
   const courseId = course.id;
 
-  // Admin UI: open CourseEditorPanel, add module + lesson, verify approval blocked without Commerce offer, then save 50 SAR in Pricing tab
+  // Admin UI: open CourseEditorPanel, add module + lesson, verify approval blocked without Commerce offer
   await adminPage.goto(`${WEB_URL}/admin-dashboard/content?tab=courses`, { waitUntil: 'domcontentloaded' });
   await adminPage.locator('tr', { hasText: `دورة التسعير ${runId}` }).getByRole('button', { name: /تعديل/ }).click();
   await adminPage.getByRole('heading', { name: 'تعديل الدورة (Master Builder)' }).waitFor({ state: 'visible', timeout: 10000 });
@@ -172,7 +171,6 @@ try {
   await adminPage.getByRole('button', { name: 'ربط الدرس' }).first().click();
   await adminPage.getByText(`درس التسعير ${runId}`).first().waitFor({ state: 'visible', timeout: 10000 });
 
-  // Submit for review -> attempt approve without Commerce offer -> must fail 409!
   const beforeSubmit = await (await adminPage.request.get(`${WEB_URL}/api/v1/courses/${courseId}`)).json();
   const submitted = await apiPatch(adminPage, `/api/v1/courses/${courseId}/workflow`, {
     status: 'pending_review', expectedRevision: beforeSubmit.course.revision, reviewerNotes: 'review',
@@ -182,7 +180,7 @@ try {
     data: { status: 'approved', expectedRevision: submitted.course.revision, reviewerNotes: 'should fail' },
   });
   if (blockedApprove.status() !== 409) {
-    throw new Error(`Expected 409 approval block for priced course without Commerce offer, got ${blockedApprove.status()}`);
+    throw new Error(`Expected 409 approval block without Commerce offer, got ${blockedApprove.status()}`);
   }
 
   // Reload CourseEditorPanel so it holds the post-submit revision, then save 50 SAR in Pricing tab
@@ -190,7 +188,6 @@ try {
   await adminPage.locator('tr', { hasText: `دورة التسعير ${runId}` }).getByRole('button', { name: /تعديل/ }).click();
   await adminPage.getByRole('heading', { name: 'تعديل الدورة (Master Builder)' }).waitFor({ state: 'visible', timeout: 10000 });
 
-  // Switch to Pricing tab in CourseEditorPanel, enter 50, click save -> creates canonical Commerce offer!
   await adminPage.getByRole('button', { name: /التسعير|الأسعار/ }).first().click();
   await adminPage.getByTestId('course-commerce-offer-warning').waitFor({ state: 'visible', timeout: 10000 });
   const priceInput = adminPage.locator('#course-settings-form input[type="number"]').first();
@@ -205,8 +202,8 @@ try {
   // Reload and approve + publish
   await adminPage.reload({ waitUntil: 'domcontentloaded' });
   const readyCourse = await (await adminPage.request.get(`${WEB_URL}/api/v1/courses/${courseId}`)).json();
-  if (!readyCourse.course.commerceOffer || readyCourse.course.commerceOffer.priceMinor !== 5000) {
-    throw new Error(`Expected persisted commerceOffer 5000 minor after reload, got ${JSON.stringify(readyCourse.course.commerceOffer)}`);
+  if (!readyCourse.course.commerceOffer || readyCourse.course.commerceOffer.priceMinor !== 5000 || readyCourse.course.commerceOffer.revision !== 1) {
+    throw new Error(`Expected persisted commerceOffer 5000 minor rev=1 after reload, got ${JSON.stringify(readyCourse.course.commerceOffer)}`);
   }
   const approved = await apiPatch(adminPage, `/api/v1/courses/${courseId}/workflow`, {
     status: 'approved', expectedRevision: readyCourse.course.revision, reviewerNotes: 'ready',
@@ -215,10 +212,34 @@ try {
     expectedRevision: approved.course.revision, isPublished: true,
   });
 
-  // Buyer views course across 1440, 820, 390 RTL and checks out 50 SAR
+  // Buyer views course across 1440, 820, 390 RTL
   const buyerCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const buyerPage = await buyerCtx.newPage();
   await registerAndLoginUI(buyerPage, 'Buyer Student', `buyer-${runId}@almeaa.test`, 'student');
+
+  // Denied-role test: student cannot call PUT /api/v1/commerce/admin/courses/{id}/offer
+  const deniedPut = await buyerPage.request.put(`${WEB_URL}/api/v1/commerce/admin/courses/${courseId}/offer`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(buyerPage) },
+    data: { accessMode: 'free', priceMinor: 0, currency: 'SAR', status: 'active', isVisible: true, expectedOfferRevision: 1 },
+  });
+  if (deniedPut.status() !== 403) {
+    throw new Error(`Expected 403 for student calling upsertCourseOffer, got ${deniedPut.status()}`);
+  }
+
+  // Missing-offer regression: course without commerce_products row cannot be enrolled free
+  const unconfiguredCourse = (await apiPost(adminPage, '/api/v1/courses', {
+    pathId, subjectId, title: `دورة غير مهيأة ${runId}`, description: 'بدون عرض',
+    instructorName: 'فريق المئة', durationMinutes: 20, level: 'beginner',
+    ownerType: 'platform', isVisible: true, dripContentEnabled: false, certificateEnabled: false,
+    presentation: {}, skillIds: [skillId],
+  })).course;
+  const uncEnroll = await buyerPage.request.post(`${WEB_URL}/api/v1/courses/${unconfiguredCourse.id}/enroll`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(buyerPage) },
+    data: {},
+  });
+  if (uncEnroll.ok()) {
+    throw new Error(`Expected missing-offer course enroll to be refused, got ${uncEnroll.status()}`);
+  }
 
   for (const vp of [{ width: 1440, height: 900 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
     await buyerPage.setViewportSize(vp);
@@ -237,43 +258,55 @@ try {
     }
   }
 
-  // Buyer clicks purchase -> /checkout?courseId=... -> creates transfer checkout request
+  // Buyer clicks purchase -> /checkout?courseId=... -> submits transfer checkout via ACTUAL UI
   await buyerPage.setViewportSize({ width: 1440, height: 900 });
   await buyerPage.locator('button:has-text("اشترك الآن"), button:has-text("شراء")').first().click();
   await buyerPage.waitForURL(`**/checkout?courseId=${courseId}`, { timeout: 15000 });
-  await buyerPage.getByText('50').first().waitFor({ state: 'visible', timeout: 15000 });
+  await buyerPage.getByLabel('وسيلة الدفع').selectOption('transfer');
+  await buyerPage.getByPlaceholder('اسم صاحب الحساب المحول منه (اختياري)').fill('Buyer Student');
+  await buyerPage.getByLabel('بنك المحوّل').selectOption('مصرف الراجحي');
+  await buyerPage.getByPlaceholder('رقم مرجع التحويل أو آخر 4 أرقام من الحساب (اختياري)').fill(`REF-${runId}`);
+  await buyerPage.getByPlaceholder('https://...').fill('https://example.com/receipt.png');
+  await buyerPage.getByRole('button', { name: 'تأكيد إرسال طلب التحويل البنكي' }).click();
+  await buyerPage.getByTestId('payment-request-status').waitFor({ state: 'visible', timeout: 15000 });
+  await buyerPage.reload({ waitUntil: 'domcontentloaded' });
+  await buyerPage.getByTestId('payment-request-status').waitFor({ state: 'visible', timeout: 15000 });
 
-  const productId = readyCourse.course.commerceOffer.productId;
-  const checkoutRes = await apiPost(buyerPage, '/api/v1/commerce/checkout/requests', {
-    productId,
-    discountCode: '',
-    paymentMethod: 'transfer',
-    idempotencyKey: `e2e-checkout-${runId}`,
-    transferSenderName: 'Buyer Student',
-    transferSenderBank: 'AlRajhi',
-    transferReference: `REF-${runId}`,
-    transferReceiptUrl: 'https://example.com/receipt.png',
+  // Admin opens /admin-dashboard/commerce and approves payment request via ACTUAL UI
+  adminPage.on('dialog', async (dialog) => {
+    await dialog.accept(`E2E-REF-${runId}`);
   });
-  const reqId = checkoutRes.request.id;
-  await apiPatch(adminPage, `/api/v1/commerce/admin/payment-requests/${reqId}/review`, {
-    expectedRevision: checkoutRes.request.revision,
-    status: 'paid',
-    reviewerNotes: 'E2E verified',
-    approvalEvidence: 'E2E-BANK-REF',
-  });
+  await adminPage.goto(`${WEB_URL}/admin-dashboard/commerce`, { waitUntil: 'domcontentloaded' });
+  const pendingCard = adminPage.locator('section', { hasText: 'طلبات الدفع المعلقة' }).locator('article', { hasText: `دورة التسعير ${runId}` }).first();
+  await pendingCard.waitFor({ state: 'visible', timeout: 15000 });
+  await pendingCard.getByRole('button', { name: 'اعتماد' }).click();
+  await adminPage.getByText('تم اعتماد الطلب وإنشاء صلاحية الوصول من الخادم.').waitFor({ state: 'visible', timeout: 15000 });
 
-  // Buyer now has access; admin updates offer to 75 SAR -> preserves buyer entitlement & updates public price for other student
+  // Buyer now has access to course & paid lesson
   const buyerCourseApi = await (await buyerPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${courseId}`)).json();
   if (!buyerCourseApi.course.access?.allowed) {
-    throw new Error(`Expected buyer access allowed after approval, got ${JSON.stringify(buyerCourseApi.course.access)}`);
+    throw new Error(`Expected buyer access allowed after UI approval, got ${JSON.stringify(buyerCourseApi.course.access)}`);
+  }
+  const paidLessonRes = await buyerPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${courseId}/lessons/${lesson.id}`);
+  if (!paidLessonRes.ok()) {
+    throw new Error(`Expected buyer 200 on paid lesson, got ${paidLessonRes.status()}`);
   }
 
+  // Concurrent stale revision (rev=0) rejected with 409, then valid rev=1 updates to 75 SAR
+  const stalePut = await adminPage.request.put(`${WEB_URL}/api/v1/commerce/admin/courses/${courseId}/offer`, {
+    headers: { 'X-CSRF-Token': await freshCsrf(adminPage) },
+    data: { accessMode: 'paid', priceMinor: 9000, currency: 'SAR', status: 'active', isVisible: true, expectedOfferRevision: 0 },
+  });
+  if (stalePut.status() !== 409) {
+    throw new Error(`Expected 409 for stale rev=0 overwrite, got ${stalePut.status()}`);
+  }
   const putRes = await adminPage.request.put(`${WEB_URL}/api/v1/commerce/admin/courses/${courseId}/offer`, {
     headers: { 'X-CSRF-Token': await freshCsrf(adminPage) },
-    data: { accessMode: 'paid', priceMinor: 7500, currency: 'SAR', status: 'active', isVisible: true },
+    data: { accessMode: 'paid', priceMinor: 7500, currency: 'SAR', status: 'active', isVisible: true, expectedOfferRevision: 1 },
   });
   if (!putRes.ok()) throw new Error(`PUT offer failed: ${putRes.status()} ${await putRes.text()}`);
 
+  // Non-entitled other student sees 75 SAR and locked lesson; buyer entitlement still preserved
   const otherCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const otherPage = await otherCtx.newPage();
   await registerAndLoginUI(otherPage, 'Other Student', `other-${runId}@almeaa.test`, 'student');
@@ -287,9 +320,20 @@ try {
   if (lockedLessonRes.status() !== 404 && lockedLessonRes.status() !== 403) {
     throw new Error(`Expected non-entitled student lesson access blocked, got ${lockedLessonRes.status()}`);
   }
-  const buyerAfterUpdate = await (await buyerPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${courseId}`)).json();
-  if (!buyerAfterUpdate.course.access?.allowed) {
-    throw new Error('Expected buyer entitlement preserved after offer update');
+
+  // Admin records full refund via ACTUAL UI -> revokes buyer's entitlement
+  await adminPage.reload({ waitUntil: 'domcontentloaded' });
+  const paidCard = adminPage.locator('section', { hasText: 'المدفوعات والانعكاسات الموثقة' }).locator('article', { hasText: `دورة التسعير ${runId}` }).first();
+  await paidCard.getByRole('button', { name: 'تسجيل استرداد كامل' }).click();
+  await adminPage.getByText('تم تسجيل الاسترداد الكامل وإلغاء الوصول المرتبط بالدفع.').waitFor({ state: 'visible', timeout: 15000 });
+
+  const buyerAfterRefund = await (await buyerPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${courseId}`)).json();
+  if (buyerAfterRefund.course.access?.allowed) {
+    throw new Error('Expected buyer access revoked after UI full refund');
+  }
+  const revokedLessonRes = await buyerPage.request.get(`${WEB_URL}/api/v1/learning-spaces/courses/${courseId}/lessons/${lesson.id}`);
+  if (revokedLessonRes.status() !== 404 && revokedLessonRes.status() !== 403) {
+    throw new Error(`Expected refunded buyer lesson access blocked, got ${revokedLessonRes.status()}`);
   }
 
   console.log('COURSE_PRICING_REAL_STACK_PASS');

@@ -18,7 +18,7 @@ export interface CommerceProductWrite{
  package?:{packageKind:'bundle'|'membership'|'school';seatCapacity:number|null;validityDays:number|null;items:CommercePackageItem[]};
 }
 export interface CommerceCourseOfferWrite{
- accessMode:CommerceAccessMode;priceMinor:number;currency:string;status:CommerceProductStatus;isVisible:boolean;expectedCourseRevision?:number;
+ accessMode:CommerceAccessMode;priceMinor:number;currency:string;status:CommerceProductStatus;isVisible:boolean;expectedOfferRevision:number;expectedCourseRevision?:number;
 }
 export interface CommerceEntitlement{
  id:string;subjectType:CommerceSubjectType;userId:string;schoolId:string;productId:string;sourceType:string;sourceId:string;
