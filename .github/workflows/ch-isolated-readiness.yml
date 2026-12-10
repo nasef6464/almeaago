@@ -1,4 +1,4 @@
-name: CH release questionbank filter compatibility
+name: CH course pricing read-only audit acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -6,191 +6,75 @@ on:
 permissions:
   contents: read
 jobs:
-  release-filter:
+  pricing-audit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - mode: legacy
-            backend: af4443067deb0567ddede99a6c8b6eb8256cb8b6
+    timeout-minutes: 5
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch380_test
-        ports: ['5432:5432']
+          POSTGRES_DB: almeaa_ch449_test
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch380_test"
-          --health-interval 5s --health-timeout 5s --health-retries 12
-      redis:
-        image: redis:7
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch449_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      CH380_FRONTEND_SHA: 9cf5ad308fe659b37eac256762a1ac29f830c477
-      CH380_BACKEND_SHA: ${{ matrix.backend }}
-      CH380_MODE: ${{ matrix.mode }}
-      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_test?sslmode=disable
-      REDIS_URL: redis://127.0.0.1:6379/0
-      APP_ENV: development
-      HTTP_ADDR: 127.0.0.1:8080
-      WEB_ORIGIN: http://127.0.0.1:5173
-      CLASSROOM_PIN_SECRET: synthetic-classroom-test-only
-      AUTH_OTP_PEPPER: synthetic-otp-test-only
-      REAL_STACK_URL: http://127.0.0.1:5173
-      REAL_STACK_API_URL: http://127.0.0.1:8080
-      REAL_STACK_DB_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_test?sslmode=disable
-      E2E_ISOLATED_STACK: '1'
-      E2E_ADMIN_EMAIL: admin@almeaa.com
-      CH380_PATH_LABEL: CH380 synthetic path
-      CH380_SUBJECT_LABEL: CH380 synthetic subject
+      PG_CONTAINER: ${{ job.services.postgres.id }}
+      TARGET_SHA: e80dbd9a2d3d085b598e35a0e9e94a0b1a87388d
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9cf5ad308fe659b37eac256762a1ac29f830c477
-          path: product
+          ref: e80dbd9a2d3d085b598e35a0e9e94a0b1a87388d
           persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.backend }}
-          path: backend
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.27.4'
-          cache-dependency-path: backend/go.sum
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.11.1'
-          cache: npm
-          cache-dependency-path: product/apps/web/package-lock.json
-      - name: Verify exact source, prepare isolated database and build API
+      - name: Execute exact read-only wrapper against isolated representative fixtures
         run: |
           set -euo pipefail
-          test "$(git -C product rev-parse HEAD)" = "$CH380_FRONTEND_SHA"
-          test "$(git -C backend rev-parse HEAD)" = "$CH380_BACKEND_SHA"
-          test -z "$(git -C product status --porcelain)"
-          test -z "$(git -C backend status --porcelain)"
-          test ! -e backend/.env && test ! -e product/apps/web/.env && test ! -e product/apps/web/.env.local
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
-          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch380_test
-          cd backend
-          go run ./cmd/migrate up
-          # Reuse seed safety checks and password hashing; legacy schema supports admin, not trainer.
-          mkdir -p cmd/ch380-seed
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          source = Path('cmd/seed/main.go').read_text()
-          begin = '\n\ttx, err := pool.Begin(ctx)'
-          school = '\n\t// Create default school'
-          assert source.count(begin) == 1 and source.count(school) == 1
-          assert 'Email: "admin@almeaa.com"' in source and 'Role:  "admin"' in source
-          source = source.replace(begin, '\n\tif os.Getenv("CH380_MODE") == "legacy" { users = users[:1] }\n' + begin, 1)
-          source = source.replace(school, '\n\tif os.Getenv("CH380_MODE") == "legacy" { if err := tx.Commit(ctx); err != nil { log.Fatal(err) }; return }\n' + school, 1)
-          Path('cmd/ch380-seed/main.go').write_text(source)
-          PYCODE
-          gofmt -w cmd/ch380-seed/main.go
-          ALLOW_SEED=true go run ./cmd/ch380-seed
-          psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
-          INSERT INTO paths(id,code,name,description,status,sort_order,presentation,created_at,updated_at) VALUES ('018f0000-0000-7000-a380-000000000001','ch380-fixture','CH380 synthetic path','','active',99,'{}'::jsonb,now(),now());
-          INSERT INTO subjects(id,path_id,code,name,status,sort_order,created_at,updated_at) VALUES ('018f0000-0000-7000-b380-000000000001','018f0000-0000-7000-a380-000000000001','CH380','CH380 synthetic subject','active',1,now(),now());
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test "$(git hash-object scripts/parity/course-pricing-readonly-audit.sql)" = 7f6682436c9e5d29a4f98ac5ad572e48af8043e1
+          test "$(docker exec "$PG_CONTAINER" psql -X -At -U almeaa -d almeaa_ch449_test -c 'select current_database()')" = almeaa_ch449_test
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U almeaa -d almeaa_ch449_test <<'SQL'
+          CREATE TABLE courses(id int PRIMARY KEY, presentation jsonb NOT NULL, workflow_status text NOT NULL, is_published boolean NOT NULL, is_visible boolean NOT NULL);
+          CREATE TABLE commerce_products(id int PRIMARY KEY, course_id int UNIQUE REFERENCES courses(id), product_type text NOT NULL, status text NOT NULL, is_visible boolean NOT NULL, access_mode text NOT NULL, price_minor bigint NOT NULL, currency text NOT NULL);
+          INSERT INTO courses
+          SELECT i, p::jsonb, CASE WHEN i=15 THEN 'draft' ELSE 'approved' END, i<>16, i<>17
+          FROM (VALUES (1,'{}'),(2,'{"price":50,"currency":"SAR"}'),(3,'{"price":0,"currency":"SAR"}'),(4,'{"price":"50.25","currency":"ر.س"}'),(5,'{"price":50,"currency":"SAR"}'),(6,'{"price":50,"currency":"SAR"}'),(7,'{"price":"NaN","currency":"SAR"}'),(8,'{"price":50}'),(9,'{}'),(10,'{"price":0}'),(11,'{"price":50,"currency":"SAR"}'),(12,'{"price":"0.001"}'),(13,'{"price":50,"currency":"SAR"}'),(14,'{"price":null}'),(15,'{}'),(16,'{}'),(17,'{}'),(18,'{"price":0}')) v(i,p);
+          INSERT INTO commerce_products VALUES
+          (3,3,'course','active',true,'free',0,'SAR'),
+          (4,4,'course','active',true,'paid',5025,'SAR'),
+          (5,5,'course','active',true,'paid',4000,'SAR'),
+          (6,6,'course','active',false,'paid',5000,'SAR'),
+          (7,7,'course','active',true,'paid',5000,'SAR'),
+          (8,8,'course','active',true,'paid',5000,'SAR'),
+          (9,9,'course','active',true,'free',0,'SAR'),
+          (11,11,'course','active',true,'free',1000,'SAR'),
+          (13,13,'course','active',true,'paid',5000,'USD'),
+          (18,18,'package','active',true,'free',0,'SAR');
+          CREATE ROLE ch449_reader LOGIN;
+          GRANT CONNECT ON DATABASE almeaa_ch449_test TO ch449_reader;
+          GRANT USAGE ON SCHEMA public TO ch449_reader;
+          GRANT SELECT ON courses, commerce_products TO ch449_reader;
+          ALTER ROLE ch449_reader SET default_transaction_read_only=on;
           SQL
-          psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
-          BEGIN;
-          INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes,sha256,status)
-          VALUES ('018f0000-0000-7000-c380-000000000001','ch380-fixture.png','http://127.0.0.1:5173/ch380-fixture.png','image/png',68,repeat('a',64),'active');
-          INSERT INTO question_collections(id,path_id,subject_id,name,color)
-          VALUES ('018f0000-0000-7000-d380-000000000001','018f0000-0000-7000-a380-000000000001','018f0000-0000-7000-b380-000000000001','CH380 fixture bank','blue');
-          INSERT INTO questions(path_id,subject_id,question_code,updated_at,workflow_status)
-          SELECT '018f0000-0000-7000-a380-000000000001','018f0000-0000-7000-b380-000000000001','CH380-'||lpad(i::text,3,'0'),now()-i*interval '1 minute','approved' FROM generate_series(1,108) i;
-          INSERT INTO question_versions(question_id,version,question_type,text_content,image_asset_id,difficulty)
-          SELECT id,1,'mcq','Synthetic question',CASE WHEN question_code>'CH380-050' THEN '018f0000-0000-7000-c380-000000000001'::uuid END,'medium' FROM questions WHERE question_code LIKE 'CH380-%';
-          INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
-          SELECT '018f0000-0000-7000-d380-000000000001',id,path_id,subject_id FROM questions WHERE question_code LIKE 'CH380-%' AND question_code<>'CH380-108';
-          COMMIT;
-          SQL
-          PGPASSWORD=synthetic-local-only createdb -h 127.0.0.1 -U almeaa almeaa_ch380_integration_test
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL='postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_integration_test?sslmode=disable' go test ./internal/questionbank/... -count=1 -v | tee "$RUNNER_TEMP/ch380-go.log"
-          grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch380-go.log"
-          grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch380-go.log"
-          grep -q '^--- PASS: TestParseListQuestionImageFilter ' "$RUNNER_TEMP/ch380-go.log"
-          go build -o "$RUNNER_TEMP/ch380-api" ./cmd/api
-      - name: Build actual frontend and install Chromium
-        working-directory: product/apps/web
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          npm run build
-          npx --no-install playwright install --with-deps chromium
-      - name: Run actual admin filter pagination and coverage on three widths
-        run: |
-          set -euo pipefail
-          export E2E_ADMIN_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
-          test -n "$E2E_ADMIN_PASSWORD"
-          echo "::add-mask::$E2E_ADMIN_PASSWORD"
-          "$RUNNER_TEMP/ch380-api" > "$RUNNER_TEMP/ch380-api.log" 2>&1 &
-          api_pid=$!
-          mkdir -p product/apps/web/public
-          printf %s iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKqkAAAAASUVORK5CYII= | base64 -d > product/apps/web/public/ch380-fixture.png
-          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch380-web.log" 2>&1 &
-          web_pid=$!
-          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
-          curl -fsS http://127.0.0.1:5173/login >/dev/null
-          cd product/apps/web
-          cat > tests/e2e/ch380-release-check.mjs <<'JS'
-          import assert from 'node:assert/strict';
-          import { chromium, expect } from '@playwright/test';
-          const base = 'http://127.0.0.1:5173';
-          const ids = {pathId:'018f0000-0000-7000-a380-000000000001',subjectId:'018f0000-0000-7000-b380-000000000001',collectionId:'018f0000-0000-7000-d380-000000000001'};
-          const browser = await chromium.launch({headless:true});
-          try {
-            for (const width of [390,820,1440]) {
-              const ctx = await browser.newContext({viewport:{width,height:900},locale:'ar-SA',serviceWorkers:'block'});
-              try {
-                await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===base||u.origin==='http://127.0.0.1:8080'||['data:','blob:','about:'].includes(u.protocol)?r.continue():r.abort('blockedbyclient');});
-                const page=await ctx.newPage();let errors=0, failures=0;
-                page.on('pageerror',()=>errors++);page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=500)failures++;});
-                await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
-                await page.locator('#smart-login-input').first().fill(process.env.E2E_ADMIN_EMAIL);
-                await page.locator('input[type=password], input[name=password]').first().fill(process.env.E2E_ADMIN_PASSWORD);
-                await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
-                const me=await page.request.get(base+'/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user?.roles?.includes('admin'));
-                await page.goto(base+'/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
-                const waitList=(extra)=>page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/v1/questions'&&r.request().method()==='GET'&&Object.entries({...ids,...extra}).every(([k,v])=>u.searchParams.get(k)===v);},{timeout:20000});
-                const list=async(action,extra)=>{const pending=waitList(extra);await action();const res=await pending;assert.equal(res.status(),200);return res.json();};
-                await page.getByLabel('مسار فلتر الأسئلة').selectOption(ids.pathId);
-                await page.getByLabel('مادة فلتر الأسئلة').selectOption(ids.subjectId);
-                let data=await list(()=>page.getByLabel('بنك فلتر الأسئلة').selectOption(ids.collectionId),{page:'1'});
-                assert.equal(data.items.length,50);assert.ok(data.items.every(q=>!q.hasImage));assert.equal(data.hasMore,true);
-                await expect(page.getByText('CH380-001',{exact:true})).toBeVisible();
-                data=await list(()=>page.getByRole('button',{name:'مصور فقط',exact:true}).click(),{page:'1',withImage:'true'});
-                assert.equal(data.items.length,50);assert.ok(data.items.every(q=>q.hasImage));assert.equal(data.items[0].questionCode,'CH380-051');assert.equal(data.hasMore,true);
-                await expect(page.getByText('CH380-051',{exact:true})).toBeVisible();
-                const coverage=await page.request.get(base+'/api/v1/questions/coverage?'+new URLSearchParams({...ids,withImage:'true',skillPage:'1',skillLimit:'50'}));assert.equal(coverage.status(),200);assert.equal((await coverage.json()).questionsTotal,57);
-                data=await list(()=>page.getByRole('button',{name:'الصفحة التالية'}).click(),{page:'2',withImage:'true'});
-                assert.equal(data.items.length,7);assert.ok(data.items.every(q=>q.hasImage));assert.equal(data.items[6].questionCode,'CH380-107');assert.equal(data.hasMore,false);
-                await expect(page.getByText('CH380-107',{exact:true})).toBeVisible();
-                data=await list(()=>page.getByRole('button',{name:'نصي فقط',exact:true}).click(),{page:'1',withImage:'false'});
-                assert.equal(data.items.length,50);assert.ok(data.items.every(q=>!q.hasImage));assert.equal(data.hasMore,false);
-                const bad=await page.request.get(base+'/api/v1/questions?withImage=invalid');assert.equal(bad.status(),400);
-                assert.equal(errors,0);assert.equal(failures,0);
-                console.log(JSON.stringify({width,status:'PASS',text:50,images:57,pages:[50,7],coverage:57,excludedOutsideBank:true,pageErrors:errors,unexpected5xx:failures}));
-              } finally {await ctx.close();}
-            }
-          } finally {await browser.close();}
-          JS
-          node --check tests/e2e/ch380-release-check.mjs
-          node tests/e2e/ch380-release-check.mjs | tee "$RUNNER_TEMP/ch380-browser.log"
-          test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch380-browser.log")" = 3
+          docker exec "$PG_CONTAINER" psql -X -At -U ch449_reader -d almeaa_ch449_test -c 'show default_transaction_read_only' | grep -Fx on
+          docker exec -i "$PG_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U ch449_reader -d almeaa_ch449_test < scripts/parity/course-pricing-readonly-audit.sql | LC_ALL=C sort > "$RUNNER_TEMP/actual"
+          cat > "$RUNNER_TEMP/expected" <<'EXPECTED'
+          explicit_zero|active_free|equal_amount|1
+          explicit_zero|missing_offer|not_comparable|2
+          invalid_or_unsupported|active_paid|not_comparable|1
+          invalid_or_unsupported|missing_offer|not_comparable|1
+          positive|active_paid|currency_unconfirmed_or_different|2
+          positive|active_paid|different_amount|1
+          positive|active_paid|equal_amount|1
+          positive|inactive_or_hidden|equal_amount|1
+          positive|invalid_offer|different_amount|1
+          positive|missing_offer|not_comparable|1
+          unspecified|active_free|not_comparable|1
+          unspecified|missing_offer|not_comparable|2
+          EXPECTED
+          LC_ALL=C sort "$RUNNER_TEMP/expected" -o "$RUNNER_TEMP/expected"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/actual"
+          test "$(awk -F'|' '{s+=$4} END {print s}' "$RUNNER_TEMP/actual")" = 15
+          docker exec "$PG_CONTAINER" psql -X -At -U almeaa -d almeaa_ch449_test -c 'select count(*) from courses' | grep -Fx 18
+          docker exec "$PG_CONTAINER" psql -X -At -U almeaa -d almeaa_ch449_test -c 'select count(*) from commerce_products' | grep -Fx 10
+          echo 'PASS exact psql read-only wrapper: 15 eligible of 18 courses; 12 classification groups; no production data'
