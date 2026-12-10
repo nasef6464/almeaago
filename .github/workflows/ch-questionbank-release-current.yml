@@ -121,82 +121,9 @@ jobs:
           grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch380-go.log"
           grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch380-go.log"
           grep -q '^--- PASS: TestParseListQuestionImageFilter ' "$RUNNER_TEMP/ch380-go.log"
-          ALMEAA_ISOLATED_POSTGRES=1 go test ./internal/content/repository/postgres -run '^TestEnrollFreeCourse(RequiresEffectiveFreeOffer|PreservesPriorEntitlement|RefusesCourseWithEditorPriceAndNoProduct|ConcurrentPaidOffer|AuditRollback)(Postgres)?
-      - name: Build actual frontend and install Chromium
-        working-directory: product/apps/web
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          npm run build
-          npx --no-install playwright install --with-deps chromium
-      - name: Run actual admin filter pagination and coverage on three widths
-        run: |
-          set -euo pipefail
-          export E2E_ADMIN_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
-          test -n "$E2E_ADMIN_PASSWORD"
-          echo "::add-mask::$E2E_ADMIN_PASSWORD"
-          "$RUNNER_TEMP/ch380-api" > "$RUNNER_TEMP/ch380-api.log" 2>&1 &
-          api_pid=$!
-          mkdir -p product/apps/web/public
-          printf %s iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKqkAAAAASUVORK5CYII= | base64 -d > product/apps/web/public/ch380-fixture.png
-          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch380-web.log" 2>&1 &
-          web_pid=$!
-          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
-          curl -fsS http://127.0.0.1:5173/login >/dev/null
-          cd product/apps/web
-          cat > tests/e2e/ch380-release-check.mjs <<'JS'
-          import assert from 'node:assert/strict';
-          import { chromium, expect } from '@playwright/test';
-          const base = 'http://127.0.0.1:5173';
-          const ids = {pathId:'018f0000-0000-7000-a380-000000000001',subjectId:'018f0000-0000-7000-b380-000000000001',collectionId:'018f0000-0000-7000-d380-000000000001'};
-          const browser = await chromium.launch({headless:true});
-          try {
-            for (const width of [390,820,1440]) {
-              const ctx = await browser.newContext({viewport:{width,height:900},locale:'ar-SA',serviceWorkers:'block'});
-              try {
-                await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===base||u.origin==='http://127.0.0.1:8080'||['data:','blob:','about:'].includes(u.protocol)?r.continue():r.abort('blockedbyclient');});
-                const page=await ctx.newPage();let errors=0, failures=0;
-                page.on('pageerror',()=>errors++);page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=500)failures++;});
-                await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
-                await page.locator('#smart-login-input').first().fill(process.env.E2E_ADMIN_EMAIL);
-                await page.locator('input[type=password], input[name=password]').first().fill(process.env.E2E_ADMIN_PASSWORD);
-                await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
-                const me=await page.request.get(base+'/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user?.roles?.includes('admin'));
-                await page.goto(base+'/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
-                const waitList=(extra)=>page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/v1/questions'&&r.request().method()==='GET'&&Object.entries({...ids,...extra}).every(([k,v])=>u.searchParams.get(k)===v);},{timeout:20000});
-                const list=async(action,extra)=>{const pending=waitList(extra);await action();const res=await pending;assert.equal(res.status(),200);return res.json();};
-                await page.getByLabel('مسار فلتر الأسئلة').selectOption(ids.pathId);
-                await page.getByLabel('مادة فلتر الأسئلة').selectOption(ids.subjectId);
-                let data=await list(()=>page.getByLabel('بنك فلتر الأسئلة').selectOption(ids.collectionId),{page:'1'});
-                assert.equal(data.items.length,50);assert.ok(data.items.every(q=>!q.hasImage));assert.equal(data.hasMore,true);
-                await expect(page.getByText('CH380-001',{exact:true})).toBeVisible();
-                data=await list(()=>page.getByRole('button',{name:'مصور فقط',exact:true}).click(),{page:'1',withImage:'true'});
-                assert.equal(data.items.length,50);assert.ok(data.items.every(q=>q.hasImage));assert.equal(data.items[0].questionCode,'CH380-051');assert.equal(data.hasMore,true);
-                await expect(page.getByText('CH380-051',{exact:true})).toBeVisible();
-                const coverage=await page.request.get(base+'/api/v1/questions/coverage?'+new URLSearchParams({...ids,withImage:'true',skillPage:'1',skillLimit:'50'}));assert.equal(coverage.status(),200);assert.equal((await coverage.json()).questionsTotal,57);
-                data=await list(()=>page.getByRole('button',{name:'الصفحة التالية'}).click(),{page:'2',withImage:'true'});
-                assert.equal(data.items.length,7);assert.ok(data.items.every(q=>q.hasImage));assert.equal(data.items[6].questionCode,'CH380-107');assert.equal(data.hasMore,false);
-                await expect(page.getByText('CH380-107',{exact:true})).toBeVisible();
-                data=await list(()=>page.getByRole('button',{name:'نصي فقط',exact:true}).click(),{page:'1',withImage:'false'});
-                assert.equal(data.items.length,50);assert.ok(data.items.every(q=>!q.hasImage));assert.equal(data.hasMore,false);
-                const bad=await page.request.get(base+'/api/v1/questions?withImage=invalid');assert.equal(bad.status(),400);
-                assert.equal(errors,0);assert.equal(failures,0);
-                console.log(JSON.stringify({width,status:'PASS',text:50,images:57,pages:[50,7],coverage:57,excludedOutsideBank:true,pageErrors:errors,unexpected5xx:failures}));
-              } finally {await ctx.close();}
-            }
-          } finally {await browser.close();}
-          JS
-          node --check tests/e2e/ch380-release-check.mjs
-          node tests/e2e/ch380-release-check.mjs | tee "$RUNNER_TEMP/ch380-browser.log"
-          test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch380-browser.log")" = 3
- -count=1 -v | tee "$RUNNER_TEMP/ch380-enrollment.log"
+          ALMEAA_ISOLATED_POSTGRES=1 go test ./internal/content/repository/postgres -run '^TestEnrollFreeCourse(RequiresEffectiveFreeOffer|PreservesPriorEntitlement|RefusesCourseWithEditorPriceAndNoProduct|ConcurrentPaidOffer|AuditRollback)(Postgres)?$' -count=1 -v | tee "$RUNNER_TEMP/ch380-enrollment.log"
           for name in RequiresEffectiveFreeOffer PreservesPriorEntitlement RefusesCourseWithEditorPriceAndNoProduct ConcurrentPaidOffer AuditRollback; do
-            grep -E -q "^--- PASS: TestEnrollFreeCourse{name}([[:space:]]|Postgres[[:space:]])" "$RUNNER_TEMP/ch380-enrollment.log"
+            grep -E -q "^--- PASS: TestEnrollFreeCourse${name}([[:space:]]|Postgres[[:space:]])" "$RUNNER_TEMP/ch380-enrollment.log"
           done
           go build -o "$RUNNER_TEMP/ch380-api" ./cmd/api
       - name: Build actual frontend and install Chromium
