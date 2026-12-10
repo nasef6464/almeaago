@@ -145,8 +145,10 @@ jobs:
                 const {plan}=await res.json();assert.equal(plan.pathId,pathId);assert.ok(plan.subjectIds.includes(subjectId));
                 await page.reload();await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
                 const list=await page.request.get('/api/v1/study-plans?'+new URLSearchParams({pathId,status:'active',page:'1',limit:'20'}));assert.equal(list.status(),200);assert.ok((await list.json()).items.some(x=>x.id===plan.id));
-                const details=page.locator('details').filter({has:page.getByRole('button',{name:'أرشفة الخطة'})});
+                const details=page.locator('details').filter({has:page.locator('summary').filter({hasText:'إعدادات الخطة (إنشاء وتعديل)'})});
+                await expect(details.locator('summary')).toBeVisible();
                 if(await details.getAttribute('open')===null) await details.locator('summary').click();
+                await expect(page.getByRole('button',{name:'أرشفة الخطة'})).toBeVisible();
                 pending=watch('/api/v1/study-plans/'+plan.id,'PATCH');
                 await page.getByRole('button',{name:'أرشفة الخطة'}).click();res=await pending;assert.equal(res.status(),200);
                 await expect(page.getByText('لا توجد خطة نشطة لهذا المسار بعد.')).toBeVisible();
