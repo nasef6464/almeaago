@@ -245,7 +245,7 @@ test('mobile student sees school intervention linked to generated study plan', a
     json(route, { plan: { ...plan, courseIds: null, offDays: null, items: null } }),
   );
   await page.route('**/api/v1/study-plans/plan-personal', (route) => json(route, { plan: personalPlan }));
-  await page.route('**/api/v1/study-plans/?**', (route) =>
+  await page.route(url => url.pathname === '/api/v1/study-plans', (route) =>
     json(route, {
       items: [{
         id: personalPlan.id,

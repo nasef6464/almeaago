@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phoneticArabicFromKatex } from './aiMediaClient';
+import { phoneticArabicFromKatex } from './aiMediaClient.ts';
 
 test('phoneticArabicFromKatex converts fractions and powers to natural spoken Arabic words', () => {
   const raw = 'حل المعادلة: $x^2 + 5 = 9$ و الكسر $\\frac{1}{2}$';
