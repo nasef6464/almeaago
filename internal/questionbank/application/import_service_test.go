@@ -221,3 +221,109 @@ func TestImportRejectsNonAdmin(t *testing.T) {
 		t.Fatalf("expected forbidden, got %v", err)
 	}
 }
+
+func TestImportValidatesSourcePageProvenanceAndCropBounds(t *testing.T) {
+	hash := strings.Repeat("f", 64)
+	pdfHash := strings.Repeat("a", 64)
+	pageHash := strings.Repeat("b", 64)
+	mediaStub := importMediaStub{assets: map[string]media.Asset{
+		"dddddddd-dddd-4ddd-8ddd-dddddddddddd": {
+			ID:        "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+			Status:    media.StatusActive,
+			MimeType:  "image/webp",
+			SHA256:    hash,
+			ObjectKey: "questions/v2/QDR-QNT-DOC1-P012-Q03/" + hash + ".webp",
+		},
+		"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee": {
+			ID:        "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+			Status:    media.StatusActive,
+			MimeType:  "application/pdf",
+			SHA256:    pdfHash,
+			ObjectKey: "question-sources/v2/SRC-PAGE-DOC1-P012/" + pdfHash + ".pdf",
+			PublicURL: "",
+		},
+		"ffffffff-ffff-4fff-8fff-ffffffffffff": {
+			ID:        "ffffffff-ffff-4fff-8fff-ffffffffffff",
+			Status:    media.StatusActive,
+			MimeType:  "application/pdf",
+			SHA256:    pdfHash,
+			ObjectKey: "question-sources/v2/SRC-PAGE-DOC1-P012/" + pdfHash + ".pdf",
+			PublicURL: "https://cdn.example.test/leaked.pdf",
+		},
+	}}
+	service := NewImportService(&importRepoStub{}, mediaStub, time.Hour)
+
+	buildItem := func(extra map[string]any) ImportItemInput {
+		item := validImportItem(hash)
+		meta := map[string]any{
+			"documentCode":            "DOC1",
+			"sourceItemId":            "DOC1-PDF004-P012-N03",
+			"imageHash":               hash,
+			"pdfPageIndex":            4,
+			"printedPageNumber":       12,
+			"printedQuestionNumber":   3,
+			"sourcePageAssetId":       "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+			"sourcePageArchiveSha256": pdfHash,
+			"sourcePdfSha256":         pdfHash,
+			"sourcePageSha256":        pageHash,
+			"pdfPageNumber":           2,
+			"pdfPageCount":            2,
+			"sourcePageWidth":         400,
+			"sourcePageHeight":        280,
+			"cropRect":                map[string]int{"x": 10, "y": 10, "w": 120, "h": 80},
+		}
+		for k, v := range extra {
+			meta[k] = v
+		}
+		item.Version.SourceMeta, _ = json.Marshal(meta)
+		return item
+	}
+
+	// Valid provenance passes
+	passRes, err := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-PROV-OK", DryRun: true, Items: []ImportItemInput{buildItem(nil)},
+	})
+	if err != nil || passRes.Status != "PASS" {
+		t.Fatalf("expected PASS with valid provenance, got err=%v res=%#v", err, passRes)
+	}
+
+	// Out-of-bounds cropRect fails
+	oobRes, _ := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-PROV-OOB", DryRun: true, Items: []ImportItemInput{
+			buildItem(map[string]any{"cropRect": map[string]int{"x": 350, "y": 10, "w": 100, "h": 80}}),
+		},
+	})
+	if len(oobRes.Issues) != 1 || oobRes.Issues[0].Code != "CROP_RECT_OUT_OF_BOUNDS" {
+		t.Fatalf("expected CROP_RECT_OUT_OF_BOUNDS, got %#v", oobRes)
+	}
+
+	// Public sourcePageAssetId fails closed
+	pubRes, _ := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-PROV-PUB", DryRun: true, Items: []ImportItemInput{
+			buildItem(map[string]any{"sourcePageAssetId": "ffffffff-ffff-4fff-8fff-ffffffffffff"}),
+		},
+	})
+	if len(pubRes.Issues) != 1 || pubRes.Issues[0].Code != "SOURCE_PAGE_MEDIA_INVALID" {
+		t.Fatalf("expected SOURCE_PAGE_MEDIA_INVALID, got %#v", pubRes)
+	}
+
+	// Mismatched archive sha256 fails closed
+	shaRes, _ := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-PROV-SHA", DryRun: true, Items: []ImportItemInput{
+			buildItem(map[string]any{"sourcePageArchiveSha256": strings.Repeat("c", 64)}),
+		},
+	})
+	if len(shaRes.Issues) != 1 || shaRes.Issues[0].Code != "SOURCE_ARCHIVE_HASH_CONFLICT" {
+		t.Fatalf("expected SOURCE_ARCHIVE_HASH_CONFLICT, got %#v", shaRes)
+	}
+
+	// Mismatched cropWidth/cropHeight vs cropRect fails closed
+	dimRes, _ := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-PROV-DIM", DryRun: true, Items: []ImportItemInput{
+			buildItem(map[string]any{"cropWidth": 999, "cropHeight": 80}),
+		},
+	})
+	if len(dimRes.Issues) != 1 || dimRes.Issues[0].Code != "CROP_DIMENSIONS_MISMATCH" {
+		t.Fatalf("expected CROP_DIMENSIONS_MISMATCH, got %#v", dimRes)
+	}
+}

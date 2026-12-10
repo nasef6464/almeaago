@@ -658,19 +658,20 @@ test('admin crops a question from a multi-region page image via pointer drag and
   let writeCalled=false;
 
   await page.route('**/api/v1/media/uploads/presign',r=>{
-    const body=r.request().postDataJSON() as {mimeType?:string;questionCode?:string;sha256?:string;sizeBytes?:number};
-    expect(body.mimeType).toBe('image/webp');
+    const body=r.request().postDataJSON() as {kind?:string;mimeType?:string;questionCode?:string;sha256?:string;sizeBytes?:number};
     expect(body.sha256).toMatch(/^[a-f0-9]{64}$/);
-    const isSource = (body.questionCode || '').startsWith('SRC-PAGE-');
+    const isSource = body.kind === 'question_source_page';
+    expect(body.mimeType).toBe(isSource ? 'image/png' : 'image/webp');
     const id = isSource ? 'asset-source-page-1' : 'asset-crop-real-1';
-    const file = isSource ? 'source1.webp' : 'crop1.webp';
+    const file = isSource ? 'source1.png' : 'crop1.webp';
+    const publicUrl = isSource ? '' : `https://cdn.example.test/${file}`;
     return json(r,{
-      asset:{id,publicUrl:`https://cdn.example.test/${file}`,mimeType:'image/webp',sizeBytes:body.sizeBytes,sha256:body.sha256,version:1,status:'pending_upload'},
+      asset:{id,publicUrl,mimeType:body.mimeType,sizeBytes:body.sizeBytes,sha256:body.sha256,version:1,status:'pending_upload'},
       uploadRequired:true,
-      upload:{url:`http://127.0.0.1:4173/__mock-r2/${file}`,method:'PUT',headers:{'Content-Type':'image/webp'}},
+      upload:{url:`http://127.0.0.1:4173/__mock-r2/${file}`,method:'PUT',headers:{'Content-Type':body.mimeType!}},
     });
   });
-  await page.route('**/__mock-r2/source1.webp',r=>{
+  await page.route('**/__mock-r2/source1.png',r=>{
     sourcePutBytes=r.request().postDataBuffer();
     return r.fulfill({status:200,body:''});
   });
@@ -681,7 +682,7 @@ test('admin crops a question from a multi-region page image via pointer drag and
   await page.route('**/api/v1/media/uploads/asset-source-page-1/complete',r=>{
     sourceCompletedId='asset-source-page-1';
     const actualSha=sourcePutBytes?createHash('sha256').update(sourcePutBytes).digest('hex'):'';
-    return json(r,{asset:{id:'asset-source-page-1',publicUrl:'https://cdn.example.test/source1.webp',mimeType:'image/webp',sizeBytes:sourcePutBytes?.length||0,sha256:actualSha,version:1,status:'active'}});
+    return json(r,{asset:{id:'asset-source-page-1',publicUrl:'',mimeType:'image/png',sizeBytes:sourcePutBytes?.length||0,sha256:actualSha,version:1,status:'active'}});
   });
   await page.route('**/api/v1/media/uploads/asset-crop-real-1/complete',r=>{
     completedId='asset-crop-real-1';
@@ -765,13 +766,14 @@ test('admin crops a question from a multi-region page image via pointer drag and
     sourceItemId:'BANK01-PDF002-P004-N12',
     sourcePageSha256:expectedPageSha,
     sourcePageAssetId:'asset-source-page-1',
-    sourcePagePublicUrl:'https://cdn.example.test/source1.webp',
+    sourcePageArchiveSha256:expectedPageSha,
     sourcePageWidth:120,
     sourcePageHeight:80,
     cropWidth:draggedW,
     cropHeight:draggedH,
     cropRect:{w:draggedW,h:draggedH},
   });
+  expect(manifest[0].version.sourceMeta.sourcePagePublicUrl).toBeUndefined();
   expect(manifest[0].version.sourceMeta.cropSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(manifest[0].version.sourceMeta.cropSha256).not.toBe(expectedPageSha);
   expect(['webp_lossless','webp_q100_verified']).toContain(manifest[0].version.sourceMeta.cropEncoding);
@@ -853,6 +855,145 @@ test('CollectionsManager shows error retry, resets page to 1 on scope change, an
   for(const vp of [{width:390,height:844},{width:820,height:1180},{width:1440,height:900}]){
     await page.setViewportSize(vp);
     await expect(page.getByLabel('اسم البنك')).toBeVisible();
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2);
+    expect(overflow).toBe(false);
+  }
+});
+
+function buildTwoPagePdf(): Buffer {
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 140] /Contents 5 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 140] /Contents 6 0 R >>\nendobj\n',
+    '5 0 obj\n<< /Length 44 >>\nstream\n0.1 0.2 0.8 rg\n10 10 180 120 re\nf\nendstream\nendobj\n',
+    '6 0 obj\n<< /Length 44 >>\nstream\n0.1 0.6 0.3 rg\n10 10 180 120 re\nf\nendstream\nendobj\n',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'ascii'));
+    pdf += obj;
+  }
+  const xrefPos = Buffer.byteLength(pdf, 'ascii');
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(pdf, 'ascii');
+}
+
+test('admin navigates multi-page PDF, crops page 2 with private PDF archival, and resumes saved draft across reload', async ({page})=>{
+  await auth(page,admin);
+  await mockBase(page);
+
+  const pdfBuffer=buildTwoPagePdf();
+  const expectedPdfSha=createHash('sha256').update(pdfBuffer).digest('hex');
+
+  let sourcePresignMime='';
+  let sourceCompletedId='';
+  let cropCompletedId='';
+  let sourcePutBytes:Buffer|null=null;
+  let cropPutBytes:Buffer|null=null;
+
+  await page.route('**/api/v1/media/uploads/presign',r=>{
+    const body=r.request().postDataJSON() as {kind?:string;mimeType?:string;sha256?:string;sizeBytes?:number};
+    const isSource=body.kind==='question_source_page';
+    if(isSource) sourcePresignMime=body.mimeType||'';
+    const id=isSource?'asset-pdf-source-1':'asset-pdf-crop-1';
+    const file=isSource?'source.pdf':'crop-p2.webp';
+    return json(r,{
+      asset:{id,publicUrl:isSource?'':`https://cdn.example.test/${file}`,mimeType:body.mimeType,sizeBytes:body.sizeBytes,sha256:body.sha256,version:1,status:'pending_upload'},
+      uploadRequired:true,
+      upload:{url:`http://127.0.0.1:4173/__mock-r2/${file}`,method:'PUT',headers:{'Content-Type':body.mimeType!}},
+    });
+  });
+  await page.route('**/__mock-r2/source.pdf',r=>{
+    sourcePutBytes=r.request().postDataBuffer();
+    return r.fulfill({status:200,body:''});
+  });
+  await page.route('**/__mock-r2/crop-p2.webp',r=>{
+    cropPutBytes=r.request().postDataBuffer();
+    return r.fulfill({status:200,body:''});
+  });
+  await page.route('**/api/v1/media/uploads/asset-pdf-source-1/complete',r=>{
+    sourceCompletedId='asset-pdf-source-1';
+    return json(r,{asset:{id:'asset-pdf-source-1',publicUrl:'',mimeType:'application/pdf',sizeBytes:sourcePutBytes?.length||0,sha256:expectedPdfSha,version:1,status:'active'}});
+  });
+  await page.route('**/api/v1/media/uploads/asset-pdf-crop-1/complete',r=>{
+    cropCompletedId='asset-pdf-crop-1';
+    return json(r,{asset:{id:'asset-pdf-crop-1',publicUrl:'https://cdn.example.test/crop-p2.webp',mimeType:'image/webp',sizeBytes:cropPutBytes?.length||0,sha256:'a'.repeat(64),version:1,status:'active'}});
+  });
+
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+
+  const factory=page.getByTestId('question-import-media-factory');
+  await factory.getByLabel('رمز المستند').fill('BANKPDF');
+  await factory.getByLabel('الصفحة المطبوعة').fill('2');
+  await factory.getByLabel('الإجابة الصحيحة').selectOption('2');
+  await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
+
+  const cropper=page.getByTestId('question-page-cropper');
+  await cropper.locator('input[type="file"]').setInputFiles({
+    name:'bank-pages.pdf',
+    mimeType:'application/pdf',
+    buffer:pdfBuffer,
+  });
+
+  const nav=cropper.getByTestId('pdf-page-navigator');
+  await expect(nav).toBeVisible();
+  await expect(nav).toContainText('فهرس PDF: صفحة 1 من 2');
+  await nav.getByRole('button',{name:'الصفحة التالية في PDF'}).click();
+  await expect(nav).toContainText('فهرس PDF: صفحة 2 من 2');
+  await expect(factory.getByLabel('صفحة PDF')).toHaveValue('2');
+
+  const surface=cropper.getByTestId('question-crop-surface');
+  await surface.scrollIntoViewIfNeeded();
+  const box=await surface.boundingBox();
+  expect(box).not.toBeNull();
+  if(box){
+    await page.mouse.move(box.x+box.width*0.15,box.y+box.height*0.15);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*0.75,box.y+box.height*0.75);
+    await page.mouse.up();
+  }
+
+  await cropper.getByRole('button',{name:/قص وإضافة إلى الدفعة/}).click();
+  await expect.poll(()=>sourceCompletedId).toBe('asset-pdf-source-1');
+  await expect.poll(()=>cropCompletedId).toBe('asset-pdf-crop-1');
+  expect(sourcePresignMime).toBe('application/pdf');
+  expect(sourcePutBytes).not.toBeNull();
+  expect(cropPutBytes).not.toBeNull();
+
+  const manifest=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(manifest).toHaveLength(1);
+  expect(manifest[0].version.sourceMeta).toMatchObject({
+    sourcePageAssetId:'asset-pdf-source-1',
+    sourcePdfSha256:expectedPdfSha,
+    pdfPageNumber:2,
+    pdfPageCount:2,
+  });
+
+  // Reload and verify draft resume banner restores manifest and pdfPage
+  await page.reload();
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  const resumeBanner=page.getByTestId('question-import-resume-banner');
+  await expect(resumeBanner).toBeVisible();
+  await resumeBanner.getByRole('button',{name:'استئناف المشروع'}).click();
+
+  await expect(factory.getByLabel('صفحة PDF')).toHaveValue('2');
+  const resumedManifest=JSON.parse(await page.getByLabel('عناصر الدفعة بصيغة JSON').inputValue());
+  expect(resumedManifest).toHaveLength(1);
+  expect(resumedManifest[0].version.sourceMeta.sourcePageAssetId).toBe('asset-pdf-source-1');
+  expect(resumedManifest[0].version.sourceMeta.pdfPageNumber).toBe(2);
+
+  for(const vp of [{width:390,height:844},{width:820,height:1180},{width:1440,height:900}]){
+    await page.setViewportSize(vp);
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2);
     expect(overflow).toBe(false);
   }

@@ -1,4 +1,4 @@
-import type{NotificationCampaignResult,NotificationCampaignWrite,NotificationChannel,NotificationDelivery,NotificationPage,NotificationPreferences,NotificationStatus,NotificationTemplate,NotificationTemplateWrite}from'./notification-types';
+import type{NotificationCampaignPreview,NotificationCampaignResult,NotificationCampaignWrite,NotificationChannel,NotificationDelivery,NotificationPage,NotificationPreferences,NotificationStatus,NotificationTemplate,NotificationTemplateWrite}from'./notification-types';
 
 const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 async function request<T>(path:string,init:RequestInit={},signal?:AbortSignal):Promise<T>{
@@ -26,5 +26,6 @@ export const notificationClient={
  templates:(page=1,limit=50,signal?:AbortSignal)=>request<NotificationPage<NotificationTemplate>>('/api/v1/notifications/admin/templates'+query({page,limit}),{},signal),
  upsertTemplate:(write:NotificationTemplateWrite,csrf:string)=>request<{template:NotificationTemplate}>('/api/v1/notifications/admin/templates',{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(write)}),
  deliveries:(page=1,limit=50,status?:NotificationStatus,channel?:NotificationChannel,signal?:AbortSignal)=>request<NotificationPage<NotificationDelivery>>('/api/v1/notifications/admin/deliveries'+query({page,limit,status,channel}),{},signal),
+ preview:(write:NotificationCampaignWrite,csrf:string,signal?:AbortSignal)=>request<{preview:NotificationCampaignPreview}>('/api/v1/notifications/admin/preview',{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(write)},signal),
  send:(write:NotificationCampaignWrite,csrf:string)=>request<NotificationCampaignResult>('/api/v1/notifications/admin/send',{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(write)}),
 };

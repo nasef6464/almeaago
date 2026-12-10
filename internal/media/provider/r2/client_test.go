@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	media "github.com/nasef6464/almeaago/internal/media/domain"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -48,6 +50,10 @@ func TestPresignPutProducesScopedR2URL(t *testing.T) {
 	if query.Get("X-Amz-Algorithm") != algorithm || query.Get("X-Amz-Signature") == "" {
 		t.Fatalf("missing signature query: %s", parsed.RawQuery)
 	}
+	// Fixed synthetic SigV4 vector computed independently from the AWS canonical-request specification.
+	if got := query.Get("X-Amz-Signature"); got != "11bdd21783232cd926064d6f1f364699944410f5b41bcf806f095abbd9e33460" {
+		t.Fatalf("PUT canonical signature mismatch: %s", got)
+	}
 	if query.Get("X-Amz-Expires") != "900" {
 		t.Fatalf("unexpected expiry %q", query.Get("X-Amz-Expires"))
 	}
@@ -72,6 +78,10 @@ func TestHeadVerifiesStoredObjectMetadata(t *testing.T) {
 		}
 		if req.Header.Get("X-Amz-Content-Sha256") != emptyPayloadSHA || req.Header.Get("X-Amz-Date") != "20260925T100000Z" {
 			t.Fatalf("missing signed request headers: %#v", req.Header)
+		}
+		const want = "AWS4-HMAC-SHA256 Credential=k/20260925/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0ce815965228b87d8e06748ce58af3a7e2d35656ae9170f60b4510b20321243e"
+		if req.Header.Get("Authorization") != want {
+			t.Fatal("HEAD canonical signature mismatch")
 		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
@@ -140,5 +150,64 @@ func TestPrivateDocumentUsesPrivateBucketAndNoStoreCacheControl(t *testing.T) {
 	}
 	if !strings.Contains(getURL, "/almeaa-private-docs/library/documents/") || !strings.Contains(getURL, "X-Amz-Signature=") {
 		t.Fatalf("expected signed private bucket get URL, got %q", getURL)
+	}
+	parsedGet, err := url.Parse(getURL)
+	if err != nil {
+		t.Fatalf("parse GET URL: %v", err)
+	}
+	if got := parsedGet.Query().Get("X-Amz-Signature"); got != "f64f9ed33017766afe2b6466ca3353f5e407d79349c869e72e3b728b25dd6841" {
+		t.Fatalf("GET canonical signature mismatch: %s", got)
+	}
+	srcTarget, err := client.PresignPut("question-sources/v2/SRC-1/"+hash+".png", "image/png", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("presign source page put: %v", err)
+	}
+	if !strings.Contains(srcTarget.URL, "/almeaa-private-docs/question-sources/") || srcTarget.Headers["Cache-Control"] != "private, no-store" {
+		t.Fatalf("expected private bucket and no-store for question source page, got %#v", srcTarget)
+	}
+	if client.PublicURL("question-sources/v2/SRC-1/"+hash+".png") != "" {
+		t.Fatalf("expected empty public URL for question source page")
+	}
+}
+
+func TestPrivateObjectsFailClosedWhenPrivateBucketMissingOrEqual(t *testing.T) {
+	hash := strings.Repeat("d", 64)
+	for _, tc := range []struct {
+		name          string
+		privateBucket string
+	}{
+		{name: "blank", privateBucket: ""},
+		{name: "equal", privateBucket: "almeaa-public"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := New(Config{
+				AccountID:       "account123",
+				Bucket:          "almeaa-public",
+				PrivateBucket:   tc.privateBucket,
+				PublicBaseURL:   "https://cdn.example",
+				AccessKeyID:     "k",
+				SecretAccessKey: "s",
+				Clock:           fixedClock,
+			})
+			// Public question media still succeeds
+			if _, err := client.PresignPut("questions/v2/Q-1/"+hash+".webp", "image/webp", hash, 10*time.Minute); err != nil {
+				t.Fatalf("expected public question media to work: %v", err)
+			}
+			// Private keys fail closed
+			for _, privKey := range []string{
+				"library/documents/DOC-1/" + hash + ".pdf",
+				"question-sources/v2/SRC-1/" + hash + ".png",
+			} {
+				if _, err := client.PresignPut(privKey, "application/pdf", hash, 10*time.Minute); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for PresignPut(%s), got %v", privKey, err)
+				}
+				if _, err := client.PresignGet(privKey, 5*time.Minute); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for PresignGet(%s), got %v", privKey, err)
+				}
+				if _, err := client.Head(context.Background(), privKey); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for Head(%s), got %v", privKey, err)
+				}
+			}
+		})
 	}
 }

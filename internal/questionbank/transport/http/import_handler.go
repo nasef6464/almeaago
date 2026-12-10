@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -19,6 +20,8 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
 		AllowRepeatedImages bool                          `json:"allowRepeatedImages,omitempty"`
 		CollectionIDs       []string                      `json:"collectionIds,omitempty"`
+		AssignedTeacherID   string                        `json:"assignedTeacherId,omitempty"`
+		AssignedReviewerID  string                        `json:"assignedReviewerId,omitempty"`
 		BatchID             string                        `json:"batchId"`
 		DryRun              *bool                         `json:"dryRun"`
 		Items               []questionapp.ImportItemInput `json:"items"`
@@ -33,6 +36,8 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 	result, err := h.importService.Import(r.Context(), auth.User, questionapp.ImportBatchInput{
 		AllowRepeatedImages: payload.AllowRepeatedImages,
 		CollectionIDs:       payload.CollectionIDs,
+		AssignedTeacherID:   payload.AssignedTeacherID,
+		AssignedReviewerID:  payload.AssignedReviewerID,
 		BatchID:             payload.BatchID,
 		DryRun:              dryRun,
 		Items:               payload.Items,
@@ -129,4 +134,21 @@ func decodeImportJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+func (h *Handler) listImportSimilarityCandidates(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	pathID := r.URL.Query().Get("pathId")
+	subjectID := r.URL.Query().Get("subjectId")
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	page, err := h.importService.ListSimilarityCandidates(r.Context(), auth.User, pathID, subjectID, limit, offset)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }

@@ -296,3 +296,53 @@ func TestPlacementStartRechecksCommerceEntitlement(t *testing.T) {
 		t.Fatalf("expected fresh commerce check, got %d", commerce.calls)
 	}
 }
+
+type staffListRepoStub struct {
+	placementRepoStub
+	lastQuery assessment.StaffPlacementQuery
+}
+
+func (r *staffListRepoStub) ListStaffTopicPlacements(_ context.Context, q assessment.StaffPlacementQuery) (assessment.StaffPlacementPage, error) {
+	r.lastQuery = q
+	return assessment.StaffPlacementPage{Page: q.Page, Limit: q.Limit}, nil
+}
+
+func TestListStaffTopicPlacementsEnforcesActorScope(t *testing.T) {
+	topicID := "0194f000-0000-7000-8000-000000000001"
+	teacherID := "0194f000-0000-7000-8000-000000000002"
+	schoolAdminID := "0194f000-0000-7000-8000-000000000003"
+	adminID := "0194f000-0000-7000-8000-000000000004"
+
+	repo := &staffListRepoStub{}
+	defs := NewService(&definitionRepoStub{a: placementDefinition(teacherID)})
+	s := NewPlacementService(repo, defs, placementContentStub{ok: true})
+
+	// Student / non-staff forbidden
+	if _, err := s.ListStaffTopicPlacements(context.Background(), identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleStudent}}, assessment.PlacementFoundation, topicID, 1, 50); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for student, got %v", err)
+	}
+
+	// Teacher scoped only to own/assigned non-school assessments
+	if _, err := s.ListStaffTopicPlacements(context.Background(), identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}, assessment.PlacementFoundation, topicID, 1, 50); err != nil {
+		t.Fatalf("teacher list failed: %v", err)
+	}
+	if repo.lastQuery.IsAdmin || !repo.lastQuery.IncludeTeacher || repo.lastQuery.IncludeSchool || repo.lastQuery.ActorUserID != teacherID {
+		t.Fatalf("unexpected teacher scope query: %#v", repo.lastQuery)
+	}
+
+	// SchoolAdmin / Supervisor scoped to managed schools
+	if _, err := s.ListStaffTopicPlacements(context.Background(), identity.User{ID: schoolAdminID, Roles: []identity.Role{identity.RoleSchoolAdmin}}, assessment.PlacementFoundation, topicID, 1, 50); err != nil {
+		t.Fatalf("school admin list failed: %v", err)
+	}
+	if repo.lastQuery.IsAdmin || repo.lastQuery.IncludeTeacher || !repo.lastQuery.IncludeSchool || repo.lastQuery.ActorUserID != schoolAdminID {
+		t.Fatalf("unexpected school admin scope query: %#v", repo.lastQuery)
+	}
+
+	// Admin unrestricted
+	if _, err := s.ListStaffTopicPlacements(context.Background(), identity.User{ID: adminID, Roles: []identity.Role{identity.RoleAdmin}}, assessment.PlacementFoundation, topicID, 1, 50); err != nil {
+		t.Fatalf("admin list failed: %v", err)
+	}
+	if !repo.lastQuery.IsAdmin {
+		t.Fatalf("expected IsAdmin=true for admin, got %#v", repo.lastQuery)
+	}
+}

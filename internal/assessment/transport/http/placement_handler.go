@@ -20,6 +20,7 @@ type PlacementHandler struct {
 func NewPlacements(service *app.PlacementService, auth Authenticator) http.Handler {
 	h := &PlacementHandler{service: service, auth: auth}
 	r := chi.NewRouter()
+	r.Get("/", h.listStaff)
 	r.Get("/available", h.available)
 	r.Get("/subject-progress", h.subjectProgress)
 	r.Get("/subject-access-guide", h.subjectAccessGuide)
@@ -70,6 +71,37 @@ func (h *PlacementHandler) authn(w http.ResponseWriter, r *http.Request, csrf bo
 		return identityapp.Authenticated{}, false
 	}
 	return a, true
+}
+
+func (h *PlacementHandler) listStaff(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	page, err := atoi(r.URL.Query().Get("page"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	limit, err := atoi(r.URL.Query().Get("limit"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	out, err := h.service.ListStaffTopicPlacements(
+		r.Context(),
+		a.User,
+		assessment.PlacementSlot(r.URL.Query().Get("slot")),
+		r.URL.Query().Get("topicId"),
+		page,
+		limit,
+	)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *PlacementHandler) available(w http.ResponseWriter, r *http.Request) {

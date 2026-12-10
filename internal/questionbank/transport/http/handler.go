@@ -57,12 +57,14 @@ func New(service *questionapp.Service, auth Authenticator, options ...Options) h
 	r.Put("/{id}/section", h.setQuestionSection)
 	r.Post("/{id}/versions", h.appendVersion)
 	r.Patch("/{id}/workflow", h.setWorkflow)
+	r.Patch("/{id}/assignment", h.setAssignment)
 	r.Delete("/{id}", h.deleteQuestion)
 	r.Post("/bulk-delete", h.bulkDeleteQuestions)
 	if h.importService != nil {
 		r.Post("/import-batches", h.importBatch)
 		r.Get("/import-batches/{batchId}", h.getImportBatch)
 		r.Post("/import-batches/{batchId}/rollback", h.rollbackImportBatch)
+		r.Get("/import-similarity-candidates", h.listImportSimilarityCandidates)
 	}
 	return r
 }
@@ -97,6 +99,23 @@ func (h *Handler) appendVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := h.service.AppendVersion(r.Context(), auth.User, chi.URLParam(r, "id"), payload.ExpectedCurrentVersion, payload.Version)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"question": presentStaff(row)})
+}
+
+func (h *Handler) setAssignment(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var input questionapp.AssignmentInput
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	row, err := h.service.SetAssignment(r.Context(), auth.User, chi.URLParam(r, "id"), input)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -170,7 +189,7 @@ func presentStaff(row question.Question) map[string]any {
 	return map[string]any{
 		"id": row.ID, "questionCode": row.QuestionCode, "currentVersion": row.CurrentVersion,
 		"workflowStatus": row.WorkflowStatus, "ownerType": row.OwnerType, "ownerId": row.OwnerID,
-		"pathId": row.PathID, "subjectId": row.SubjectID, "assignedTeacherId": row.AssignedTeacherID,
+		"pathId": row.PathID, "subjectId": row.SubjectID, "assignedTeacherId": row.AssignedTeacherID, "assignedReviewerId": row.AssignedReviewerID,
 		"approvedBy": row.ApprovedBy, "approvedAt": row.ApprovedAt, "reviewerNotes": row.ReviewerNotes,
 		"revenueSharePercentage": row.RevenueSharePercentage,
 		"version": map[string]any{

@@ -37,9 +37,11 @@ type ImportIssue struct {
 }
 
 type ImportedQuestion struct {
-	ID             string
-	QuestionCode   string
-	WorkflowStatus WorkflowStatus
+	ID                 string
+	QuestionCode       string
+	WorkflowStatus     WorkflowStatus
+	AssignedTeacherID  string
+	AssignedReviewerID string
 }
 
 type ImportBatch struct {

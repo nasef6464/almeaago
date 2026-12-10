@@ -11,6 +11,7 @@ export interface QuestionSummary{
   pathId:string;
   subjectId:string;
   assignedTeacherId:string;
+  assignedReviewerId?:string;
   type:QuestionType;
   difficulty:string;
   examType:string;
@@ -134,6 +135,7 @@ export interface QuestionCreateWrite{
   ownerType:'platform'|'teacher'|'school';
   ownerId:string;
   assignedTeacherId:string;
+  assignedReviewerId?:string;
   version:QuestionVersionWrite;
 }
 export interface QuestionFilters{
@@ -162,7 +164,7 @@ export interface ImportBatchDetails{
   createdAt:string;
   committedAt?:string|null;
   rolledBackAt?:string|null;
-  questions?:Array<{ID:string;QuestionCode:string;WorkflowStatus:string}>;
+  questions?:Array<{ID:string;QuestionCode:string;WorkflowStatus:string;AssignedTeacherID?:string;AssignedReviewerID?:string}>;
 }
 export interface ImportResult{
   status:'PASS'|'INVALID'|'CONFLICT'|'IMPORTED';
@@ -354,13 +356,16 @@ export const questionBankClient={
   workflow(id:string,expectedCurrentVersion:number,status:QuestionWorkflowStatus,reviewerNotes:string,csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/workflow`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,status,reviewerNotes})});
   },
+  assignQuestion(id:string,input:{assignedTeacherId:string;assignedReviewerId:string},csrf:string){
+    return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/assignment`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
+  },
   deleteQuestion(id:string,csrf:string){
     return request<{deleted:boolean}>(`/api/v1/questions/${encodeURIComponent(id)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}});
   },
   bulkDelete(ids:string[],csrf:string){
     return request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/questions/bulk-delete',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({ids})});
   },
-  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string,settings?:{allowRepeatedImages?:boolean;collectionIds?:string[]}){
+  async importBatch(batchId:string,dryRun:boolean,items:unknown[],csrf:string,settings?:{allowRepeatedImages?:boolean;collectionIds?:string[];assignedTeacherId?:string;assignedReviewerId?:string}){
     try {
       return await request<ImportResult>('/api/v1/questions/import-batches',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({batchId,dryRun,items,...settings})});
     } catch (error) {
@@ -385,8 +390,22 @@ export const questionBankClient={
       method:'POST',headers:csrfHeaders(csrf),
     });
   },
-  async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'explanation_audio',csrf:string){
-    const uploadFile=kind==='explanation_audio'
+  getImportSimilarityCandidates(pathId:string,subjectId:string,limit=100,offset=0,signal?:AbortSignal){
+    return request<{
+      items:Array<{questionId:string;questionCode:string;dhash?:string;imageHash?:string;sourceItemId?:string}>;
+      totalQuestions?:number;
+      withDHashCount?:number;
+      missingDHashCount?:number;
+      scannedCount?:number;
+      hasMore?:boolean;
+      nextOffset?:number;
+    }>(
+      `/api/v1/questions/import-similarity-candidates?pathId=${encodeURIComponent(pathId)}&subjectId=${encodeURIComponent(subjectId)}&limit=${limit}&offset=${offset}`,
+      {signal,cache:'no-store'},
+    );
+  },
+  async uploadAsset(file:File,questionCode:string,kind:'question_image'|'question_import_image'|'question_source_page'|'explanation_audio',csrf:string){
+    const uploadFile=kind==='explanation_audio'||kind==='question_source_page'
       ?file
       :await convertQuestionImageToWebP(file,kind==='question_import_image');
     const sha256=await sha256Hex(uploadFile);

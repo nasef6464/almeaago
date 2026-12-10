@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -132,6 +131,9 @@ func (s *localObjectStoreStub) Head(_ context.Context, objectKey string) (mediad
 }
 
 func (s *localObjectStoreStub) PublicURL(objectKey string) string {
+	if len(objectKey) >= 17 && objectKey[:17] == "question-sources/" || len(objectKey) >= 18 && objectKey[:18] == "library/documents/" {
+		return ""
+	}
 	return s.server.URL + "/" + objectKey
 }
 
@@ -222,6 +224,52 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	router.Mount("/api/v1/media", mediahttp.New(mSvc, roleAuthStub{}))
 	router.Mount("/api/v1/questions", questionhttp.New(qSvc, roleAuthStub{}, questionhttp.Options{Import: impSvc}))
 
+	// 0. Archive original PDF via question_source_page (private asset, publicUrl="")
+	srcPageBytes := []byte("%PDF-1.4\n%spec35-t5-pdf\n%%EOF\n")
+	srcSum := sha256.Sum256(srcPageBytes)
+	srcHash := hex.EncodeToString(srcSum[:])
+	srcPresignPayload, _ := json.Marshal(map[string]any{
+		"kind":         "question_source_page",
+		"questionCode": "SRC-PAGE-BANK01-P004",
+		"sha256":       srcHash,
+		"mimeType":     "application/pdf",
+		"sizeBytes":    len(srcPageBytes),
+	})
+	srcPresignReq := httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/presign", bytes.NewReader(srcPresignPayload))
+	srcPresignReq.Header.Set("Content-Type", "application/json")
+	srcPresignRec := httptest.NewRecorder()
+	router.ServeHTTP(srcPresignRec, srcPresignReq)
+	if srcPresignRec.Code != http.StatusCreated && srcPresignRec.Code != http.StatusOK {
+		t.Fatalf("source presign failed: %d %s", srcPresignRec.Code, srcPresignRec.Body.String())
+	}
+	var srcPresignOut struct {
+		Asset struct {
+			ID        string `json:"id"`
+			PublicURL string `json:"publicUrl"`
+		} `json:"asset"`
+		Upload struct {
+			URL string `json:"url"`
+		} `json:"upload"`
+	}
+	if err := json.Unmarshal(srcPresignRec.Body.Bytes(), &srcPresignOut); err != nil {
+		t.Fatal(err)
+	}
+	if srcPresignOut.Asset.PublicURL != "" {
+		t.Fatalf("expected empty publicUrl for private question_source_page, got %q", srcPresignOut.Asset.PublicURL)
+	}
+	srcPutReq, _ := http.NewRequest(http.MethodPut, srcPresignOut.Upload.URL, bytes.NewReader(srcPageBytes))
+	srcPutReq.Header.Set("Content-Type", "application/pdf")
+	srcPutResp, err := http.DefaultClient.Do(srcPutReq)
+	if err != nil || srcPutResp.StatusCode != http.StatusOK {
+		t.Fatalf("source PUT failed: err=%v resp=%v", err, srcPutResp)
+	}
+	srcPutResp.Body.Close()
+	srcCompRec := httptest.NewRecorder()
+	router.ServeHTTP(srcCompRec, httptest.NewRequest(http.MethodPost, "/api/v1/media/uploads/"+srcPresignOut.Asset.ID+"/complete", nil))
+	if srcCompRec.Code != http.StatusOK {
+		t.Fatalf("source complete failed: %d %s", srcCompRec.Code, srcCompRec.Body.String())
+	}
+
 	webpBytes := []byte("RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00\x30\x01\x00\x9d\x01\x2a\x01\x00\x01\x00\x00\x00")
 	sum := sha256.Sum256(webpBytes)
 	imgHash := hex.EncodeToString(sum[:])
@@ -303,20 +351,25 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 						{"skillId": skillID, "relationType": "main"},
 					},
 					"sourceMeta": map[string]any{
-						"documentCode":          "BANK01",
-						"sourceItemId":          "BANK01-PDF002-P004-N07",
-						"imageHash":             imgHash,
-						"pdfPageIndex":          2,
-						"printedPageNumber":     4,
-						"printedQuestionNumber": 7,
-						"sourcePageSha256":      strings.Repeat("9", 64),
-						"sourcePageAssetId":     presignOut.Asset.ID,
-						"sourcePageWidth":       120,
-						"sourcePageHeight":      80,
-						"cropWidth":             60,
-						"cropHeight":            40,
-						"cropRect":              map[string]int{"x": 10, "y": 10, "w": 60, "h": 40},
-						"cropEncoding":          "webp_lossless",
+						"documentCode":            "BANK01",
+						"sourceItemId":            "BANK01-PDF002-P004-N07",
+						"imageHash":               imgHash,
+						"pdfPageIndex":            2,
+						"printedPageNumber":       4,
+						"printedQuestionNumber":   7,
+						"sourcePdfSha256":         srcHash,
+						"sourcePageArchiveSha256": srcHash,
+						"sourcePageSha256":        srcHash,
+						"sourcePageAssetId":       srcPresignOut.Asset.ID,
+						"pdfPageNumber":           2,
+						"pdfPageCount":            2,
+						"sourcePageWidth":         120,
+						"sourcePageHeight":        80,
+						"cropWidth":               60,
+						"cropHeight":              40,
+						"cropRect":                map[string]int{"x": 10, "y": 10, "w": 60, "h": 40},
+						"cropEncoding":            "webp_lossless",
+						"dhash":                   "0123456789abcdef",
 					},
 				},
 			},
@@ -385,8 +438,12 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	if err := json.Unmarshal(persistedSourceMeta, &parsedMeta); err != nil {
 		t.Fatal(err)
 	}
-	if parsedMeta["sourcePageSha256"] != strings.Repeat("9", 64) || parsedMeta["sourcePageSha256"] == imgHash || parsedMeta["sourcePageAssetId"] != presignOut.Asset.ID || parsedMeta["cropEncoding"] != "webp_lossless" || parsedMeta["cropRect"] == nil {
-		t.Fatalf("expected persisted crop provenance metadata in Postgres, got %s", string(persistedSourceMeta))
+	if parsedMeta["sourcePageSha256"] != srcHash || parsedMeta["sourcePageSha256"] == imgHash || parsedMeta["sourcePageAssetId"] != srcPresignOut.Asset.ID || srcPresignOut.Asset.ID == presignOut.Asset.ID || parsedMeta["cropEncoding"] != "webp_lossless" || parsedMeta["cropRect"] == nil {
+		t.Fatalf("expected persisted crop provenance metadata with distinct source/crop assets in Postgres, got %s", string(persistedSourceMeta))
+	}
+	var distinctActive int
+	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM assets WHERE id IN ($1::uuid, $2::uuid) AND status = 'active'`, srcPresignOut.Asset.ID, presignOut.Asset.ID).Scan(&distinctActive); err != nil || distinctActive != 2 {
+		t.Fatalf("expected 2 distinct active assets (source + crop) in Postgres, got count=%d err=%v", distinctActive, err)
 	}
 
 	// Duplicate sourceItemId on a new batch must report CONFLICT
@@ -416,6 +473,29 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 	}
 	if getOut.Batch.BatchID != "BATCH_BANK01_P004" || getOut.Batch.Status != "imported" {
 		t.Fatalf("expected imported batch lookup, got %s", getRec.Body.String())
+	}
+
+	// Similarity candidates endpoint: student forbidden (403), admin sees imported candidate
+	simForbidReq := httptest.NewRequest(http.MethodGet, "/api/v1/questions/import-similarity-candidates?pathId="+pathID+"&subjectId="+subjectID, nil)
+	simForbidReq.Header.Set("Authorization", "Bearer student-token")
+	simForbidRec := httptest.NewRecorder()
+	router.ServeHTTP(simForbidRec, simForbidReq)
+	if simForbidRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for student similarity candidates, got %d", simForbidRec.Code)
+	}
+	simRec := httptest.NewRecorder()
+	router.ServeHTTP(simRec, httptest.NewRequest(http.MethodGet, "/api/v1/questions/import-similarity-candidates?pathId="+pathID+"&subjectId="+subjectID+"&limit=50&offset=0", nil))
+	if simRec.Code != http.StatusOK || !bytes.Contains(simRec.Body.Bytes(), []byte("QDR-QNT-BANK01-P004-Q07")) {
+		t.Fatalf("expected similarity candidate for imported question, got %d %s", simRec.Code, simRec.Body.String())
+	}
+	var simOut struct {
+		TotalQuestions    int  `json:"totalQuestions"`
+		WithDHashCount    int  `json:"withDHashCount"`
+		MissingDHashCount int  `json:"missingDHashCount"`
+		HasMore           bool `json:"hasMore"`
+	}
+	if err := json.Unmarshal(simRec.Body.Bytes(), &simOut); err != nil || simOut.WithDHashCount != 1 || simOut.TotalQuestions < 1 {
+		t.Fatalf("expected bounded similarity counts, got err=%v out=%+v body=%s", err, simOut, simRec.Body.String())
 	}
 
 	// Rollback: student forbidden (403), admin succeeds (rolled_back)

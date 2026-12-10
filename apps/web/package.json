@@ -10,13 +10,19 @@
     "test": "node --experimental-strip-types src/features/organizations/utils/importRowParsing.test.ts",
     "e2e": "playwright test",
     "e2e:local": "bash ./scripts/e2e-local.sh",
-    "e2e:real-stack": "node tests/e2e/real-stack-walkthrough.mjs"
+    "e2e:real-stack": "node tests/e2e/real-stack-walkthrough.mjs",
+    "e2e:t5f-real-stack": "node tests/e2e/t5f-real-stack.mjs",
+    "e2e:comm-real-stack": "node tests/e2e/comm-real-stack.mjs",
+    "e2e:public-auth-real-stack": "node tests/e2e/public-auth-real-stack.mjs",
+    "e2e:foundation-real-stack": "node tests/e2e/foundation-real-stack.mjs",
+    "e2e:lessons-real-stack": "node tests/e2e/lessons-real-stack.mjs"
   },
   "dependencies": {
     "@types/katex": "^0.16.8",
     "dompurify": "3.5.1",
     "katex": "^0.19.1",
     "lucide-react": "0.554.0",
+    "pdfjs-dist": "^6.5.438",
     "plyr": "^3.8.4",
     "qrcode.react": "^4.2.0",
     "react": "19.3.0",

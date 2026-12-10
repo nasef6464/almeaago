@@ -3,6 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"strings"
 	"testing"
@@ -155,5 +156,98 @@ func TestOverviewNormalizesDateRangeToUTC(t *testing.T) {
 	}
 	if repo.lastQuery.ToAt == nil || repo.lastQuery.ToAt.Location() != time.UTC {
 		t.Fatalf("expected UTC-normalized to date: %+v", repo.lastQuery.ToAt)
+	}
+}
+
+func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
+	repo := &reportRepoStub{
+		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true},
+		exportTotal: 4,
+		exportRows: []reporting.ResultItem{
+			{
+				AttemptID:         "att-1",
+				StudentID:         "stu-1",
+				StudentName:       "=SUM(A1:A2)",
+				AssessmentID:      "ass-1",
+				AssessmentVersion: 1,
+				Title:             "  +cmd|' /C calc'!A0",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             85.5,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
+			},
+			{
+				AttemptID:         "att-2",
+				StudentID:         "stu-2",
+				StudentName:       "-1+1",
+				AssessmentID:      "ass-2",
+				AssessmentVersion: 2,
+				Title:             "@IMPORTXML",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             90,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC),
+			},
+			{
+				AttemptID:         "att-3",
+				StudentID:         "stu-3",
+				StudentName:       "\t=HYPERLINK(\"http://evil\")",
+				AssessmentID:      "ass-3",
+				AssessmentVersion: 1,
+				Title:             "اختبار القدرات — اللفظي, والكمي",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             100,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC),
+			},
+			{
+				AttemptID:         "att-4",
+				StudentID:         "stu-4",
+				StudentName:       "\r=CMD|' /C calc'!A0",
+				AssessmentID:      "ass-4",
+				AssessmentVersion: 1,
+				Title:             " \"اختبار\"، بالمحارف الخاصة",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             95,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+	s := NewService(repo)
+	var out strings.Builder
+	total, err := s.ExportCSV(context.Background(), reportActor(identity.RoleAdmin), reporting.Query{}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 4 {
+		t.Fatalf("expected total 4, got %d", total)
+	}
+	raw := out.String()
+	if !strings.HasPrefix(raw, "\xEF\xBB\xBF") {
+		t.Fatal("expected UTF-8 BOM prefix on CSV output")
+	}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(raw, "\xEF\xBB\xBF"))).ReadAll()
+	if err != nil {
+		t.Fatalf("csv.NewReader failed: %v", err)
+	}
+	if len(records) != 5 {
+		t.Fatalf("expected header + 4 rows, got %d", len(records))
+	}
+	if records[1][2] != "'=SUM(A1:A2)" || records[1][5] != "'  +cmd|' /C calc'!A0" {
+		t.Fatalf("unexpected row 1 parsed cells: %+v", records[1])
+	}
+	if records[2][2] != "'-1+1" || records[2][5] != "'@IMPORTXML" {
+		t.Fatalf("unexpected row 2 parsed cells: %+v", records[2])
+	}
+	if records[3][2] != "'\t=HYPERLINK(\"http://evil\")" || records[3][5] != "اختبار القدرات — اللفظي, والكمي" {
+		t.Fatalf("unexpected row 3 parsed cells: %+v", records[3])
+	}
+	if records[4][2] != "'\r=CMD|' /C calc'!A0" || records[4][5] != " \"اختبار\"، بالمحارف الخاصة" {
+		t.Fatalf("unexpected row 4 parsed cells: %+v", records[4])
 	}
 }

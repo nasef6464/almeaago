@@ -36,6 +36,7 @@ type QuestionSummary struct {
 	PathID                 string
 	SubjectID              string
 	AssignedTeacherID      string
+	AssignedReviewerID     string
 	QuestionType           QuestionType
 	Difficulty             string
 	ExamType               string

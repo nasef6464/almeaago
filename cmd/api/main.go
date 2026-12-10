@@ -72,6 +72,10 @@ import (
 	reportingapp "github.com/nasef6464/almeaago/internal/reporting/application"
 	reportingrepo "github.com/nasef6464/almeaago/internal/reporting/repository/postgres"
 	reportinghttp "github.com/nasef6464/almeaago/internal/reporting/transport/http"
+	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
+	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
+	rewardsrepo "github.com/nasef6464/almeaago/internal/rewards/repository/postgres"
+	rewardshttp "github.com/nasef6464/almeaago/internal/rewards/transport/http"
 	taxonomyapp "github.com/nasef6464/almeaago/internal/taxonomy/application"
 	taxonomyrepo "github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres"
 	taxonomyhttp "github.com/nasef6464/almeaago/internal/taxonomy/transport/http"
@@ -141,7 +145,7 @@ func main() {
 		communicationRepository,
 		identityRepository,
 		communicationRealtime,
-	)
+	).WithPreviewSigningKey(cfg.ClassroomPINSecret)
 	checkoutMode := commerce.GatewayManualReview
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("COMMERCE_PAYMENT_GATEWAY_MODE"))) {
 	case string(commerce.GatewayWebhook):
@@ -175,7 +179,7 @@ func main() {
 	})
 	taxonomyService := taxonomyapp.NewService(taxonomyRepository)
 	questionRepository := questionrepo.New(db, auditWriter)
-	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope)
+	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository)
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 
 	// Public discovery is a read-only composition over Content, Question Bank and
@@ -258,6 +262,7 @@ func main() {
 		mediaService,
 		30*time.Minute,
 	)
+	questionImportService.SetScopeValidator(contentRepository)
 
 	whatsAppDelivery := whatsappprovider.NewWebhook(
 		cfg.WhatsAppOTPEndpoint,
@@ -304,6 +309,33 @@ func main() {
 		[]byte(strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_SECRET"))),
 		tapSecretKey,
 	)
+	rewardsRepository := rewardsrepo.New(db, auditWriter)
+	rewardsService := rewardsapp.NewService(rewardsRepository)
+	rewardsHandler := rewardshttp.New(rewardsService, identityService)
+	rewardsSink := rewardsProducerAdapter{svc: rewardsService}
+	learningService.WithRewards(rewardsSink)
+	lessonProgressService.WithRewards(rewardsSink)
+	assessmentAttemptService.WithRewards(rewardsSink)
+	go func() {
+		processRewardsOutbox := func() {
+			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
+			if err != nil || stats.DeadLettered > 0 {
+				// Record sanitized operational counts rather than raw payloads or SQL errors.
+				logger.Warn("rewards_outbox_incomplete", "failed", err != nil, "picked", stats.Picked, "processed", stats.Processed, "retry", stats.PendingRetry, "dead_letter", stats.DeadLettered)
+			}
+		}
+		processRewardsOutbox()
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				processRewardsOutbox()
+			}
+		}
+	}()
 	taxonomyHandler := taxonomyhttp.New(taxonomyService, identityService)
 	assessmentHandler := assessmenthttp.NewWithDistribution(assessmentService, identityService, assessmentAssignmentService, assessmentPlacementService, assessmentAttemptService)
 	quizzesHandler := assessmenthttp.NewQuizzes(assessmentapp.NewCompletionService(assessmentRepository), identityService, assessmentAttemptService)
@@ -382,6 +414,7 @@ func main() {
 		Operations:               operationsHandler,
 		AI:                       aiHandler,
 		Commerce:                 commerceHandler,
+		Rewards:                  rewardsHandler,
 		LegacySchoolAccess:       legacySchoolAccessHandler,
 		Search:                   discoveryHandler,
 		PublicArticles:           publicArticlesHandler,
@@ -422,4 +455,49 @@ func (p parentWeeklySender) SendParentWeeklySummary(
 		return "", 0, 0, err
 	}
 	return res.CampaignID, res.Recipients, res.Created, nil
+}
+
+type rewardsProducerAdapter struct {
+	svc *rewardsapp.Service
+}
+
+func (a rewardsProducerAdapter) OnLessonQualified(ctx context.Context, userID, lessonID, contextType, courseID, topicID string) error {
+	return a.svc.EnqueueAndDispatchEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:    userID,
+		EventType: "LessonQualified",
+		EventID:   "lesson:" + userID + ":" + lessonID,
+		Metadata: map[string]any{
+			"lessonId":    lessonID,
+			"contextType": contextType,
+			"courseId":    courseID,
+			"topicId":     topicID,
+		},
+	})
+}
+
+func (a rewardsProducerAdapter) OnSkillMastered(ctx context.Context, studentID, skillID, prevStatus, newStatus, attemptID string) error {
+	return a.svc.EnqueueAndDispatchEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:         studentID,
+		EventType:      "SkillMasteryChanged",
+		EventID:        "skill:" + studentID + ":" + skillID,
+		PreviousStatus: prevStatus,
+		NewStatus:      newStatus,
+		Metadata: map[string]any{
+			"skillId":   skillID,
+			"attemptId": attemptID,
+		},
+	})
+}
+
+func (a rewardsProducerAdapter) OnAttemptFinalized(ctx context.Context, studentID, attemptID string, accuracyPct int) error {
+	return a.svc.EnqueueAndDispatchEducationalEvent(ctx, rewards.EducationalEventInput{
+		UserID:      studentID,
+		EventType:   "AttemptFinalized",
+		EventID:     "attempt:" + attemptID,
+		AccuracyPct: &accuracyPct,
+		Metadata: map[string]any{
+			"attemptId":   attemptID,
+			"accuracyPct": accuracyPct,
+		},
+	})
 }

@@ -68,6 +68,7 @@ type Question struct {
 	SubjectID              string
 	CreatedBy              string
 	AssignedTeacherID      string
+	AssignedReviewerID     string
 	ApprovedBy             string
 	ApprovedAt             *time.Time
 	ReviewerNotes          string
@@ -116,16 +117,17 @@ type SkillLink struct {
 }
 
 type CreateCommand struct {
-	QuestionCode      string
-	PathID            string
-	SubjectID         string
-	SectionID         string
-	CollectionIDs     []string
-	OwnerType         OwnerType
-	OwnerID           string
-	AssignedTeacherID string
-	Version           VersionCommand
-	SkillLinks        []SkillLink
+	QuestionCode       string
+	PathID             string
+	SubjectID          string
+	SectionID          string
+	CollectionIDs      []string
+	OwnerType          OwnerType
+	OwnerID            string
+	AssignedTeacherID  string
+	AssignedReviewerID string
+	Version            VersionCommand
+	SkillLinks         []SkillLink
 }
 
 type VersionCommand struct {

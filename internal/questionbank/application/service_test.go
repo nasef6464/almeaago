@@ -324,3 +324,128 @@ func TestSchoolStaffQuestionBankRBAC(t *testing.T) {
 		t.Fatalf("expected ErrForbidden for cross-school StaffGet, got %v", err)
 	}
 }
+
+type assignmentRepoStub struct {
+	repoStub
+	lastTeacherID  string
+	lastReviewerID string
+}
+
+func (r *assignmentRepoStub) SetAssignment(_ context.Context, _, _, teacherID, reviewerID string) (question.Question, error) {
+	r.lastTeacherID = teacherID
+	r.lastReviewerID = reviewerID
+	r.current.AssignedTeacherID = teacherID
+	r.current.AssignedReviewerID = reviewerID
+	return r.current, nil
+}
+
+type reviewerScopeStub struct {
+	allowed map[string]bool
+}
+
+func (s reviewerScopeStub) CanReviewQuestions(_ context.Context, userID, _, _ string) (bool, error) {
+	return s.allowed[userID], nil
+}
+
+func TestAcademicAuthorReviewerAssignmentAndWorkflow(t *testing.T) {
+	const (
+		qID      = "44444444-4444-4444-8444-444444444444"
+		authorID = "55555555-5555-4555-8555-555555555551"
+		reviewID = "55555555-5555-4555-8555-555555555552"
+		otherID  = "55555555-5555-4555-8555-555555555553"
+	)
+	repo := &assignmentRepoStub{}
+	repo.current = question.Question{
+		ID:             qID,
+		CurrentVersion: 1,
+		WorkflowStatus: question.WorkflowDraft,
+		OwnerType:      question.OwnerPlatform,
+		PathID:         "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		SubjectID:      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+		Version: question.QuestionVersion{
+			Version:            1,
+			QuestionType:       question.QuestionMCQ,
+			TextContent:        "2+2?",
+			CorrectOptionIndex: intPtr(1),
+		},
+		Options:    []question.Option{{Index: 0, Text: "3"}, {Index: 1, Text: "4"}},
+		SkillLinks: []question.SkillLink{{SkillID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", RelationType: question.RelationMain}},
+	}
+	svc := NewServiceWithAuthorScope(repo, scopeStub{allowed: true}).
+		WithReviewerScope(reviewerScopeStub{allowed: map[string]bool{reviewID: true}})
+
+	admin := actor(identity.RoleAdmin)
+	author := identity.User{ID: authorID, Roles: []identity.Role{identity.RoleTeacher}}
+	reviewer := identity.User{ID: reviewID, Roles: []identity.Role{identity.RoleTeacher}}
+	unrelated := identity.User{ID: otherID, Roles: []identity.Role{identity.RoleTeacher}}
+
+	// Same user cannot be both author and reviewer
+	if _, err := svc.SetAssignment(context.Background(), admin, qID, AssignmentInput{
+		AssignedTeacherID:  authorID,
+		AssignedReviewerID: authorID,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for duplicate author/reviewer, got %v", err)
+	}
+
+	// Author without canPublish cannot be assigned as reviewer
+	if _, err := svc.SetAssignment(context.Background(), admin, qID, AssignmentInput{
+		AssignedTeacherID:  authorID,
+		AssignedReviewerID: otherID,
+	}); !errors.Is(err, question.ErrConflict) {
+		t.Fatalf("expected ErrConflict for reviewer lacking review scope, got %v", err)
+	}
+
+	// Valid distinct assignment
+	if _, err := svc.SetAssignment(context.Background(), admin, qID, AssignmentInput{
+		AssignedTeacherID:  authorID,
+		AssignedReviewerID: reviewID,
+	}); err != nil {
+		t.Fatalf("expected SetAssignment to succeed, got %v", err)
+	}
+
+	// Unrelated teacher is denied StaffGet
+	if _, err := svc.StaffGet(context.Background(), unrelated, qID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for unrelated teacher, got %v", err)
+	}
+
+	// Author submits pending_review, cannot self-approve
+	if _, err := svc.SetWorkflow(context.Background(), author, qID, WorkflowInput{
+		ExpectedCurrentVersion: 1,
+		Status:                 question.WorkflowApproved,
+	}); !errors.Is(err, ErrWorkflow) {
+		t.Fatalf("expected ErrWorkflow on author self-approve, got %v", err)
+	}
+	if _, err := svc.SetWorkflow(context.Background(), author, qID, WorkflowInput{
+		ExpectedCurrentVersion: 1,
+		Status:                 question.WorkflowPendingReview,
+	}); err != nil {
+		t.Fatalf("expected author submit pending_review to succeed, got %v", err)
+	}
+
+	// Reviewer cannot AppendVersion (content edit)
+	repo.current.WorkflowStatus = question.WorkflowPendingReview
+	if _, err := svc.AppendVersion(context.Background(), reviewer, qID, 1, baseVersion()); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for reviewer AppendVersion, got %v", err)
+	}
+
+	// Reviewer can reject with reason and approve
+	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
+		ExpectedCurrentVersion: 1,
+		Status:                 question.WorkflowRejected,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for reviewer reject without notes, got %v", err)
+	}
+	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
+		ExpectedCurrentVersion: 1,
+		Status:                 question.WorkflowRejected,
+		ReviewerNotes:          "توضيح المعطيات",
+	}); err != nil {
+		t.Fatalf("expected reviewer reject with notes to succeed, got %v", err)
+	}
+	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
+		ExpectedCurrentVersion: 1,
+		Status:                 question.WorkflowApproved,
+	}); err != nil {
+		t.Fatalf("expected reviewer approve to succeed, got %v", err)
+	}
+}

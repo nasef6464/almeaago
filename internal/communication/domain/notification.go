@@ -62,14 +62,29 @@ type TemplatePage struct {
 }
 
 type CampaignWrite struct {
-	TemplateKey string         `json:"templateKey"`
-	Title       string         `json:"title"`
-	Subject     string         `json:"subject"`
-	Body        string         `json:"body"`
-	Channels    []Channel      `json:"channels"`
-	UserIDs     []string       `json:"userIds"`
-	Roles       []string       `json:"roles"`
-	Variables   map[string]any `json:"variables"`
+	IdempotencyKey string         `json:"idempotencyKey,omitempty"`
+	PreviewToken   string         `json:"previewToken,omitempty"`
+	TemplateKey    string         `json:"templateKey"`
+	Title          string         `json:"title"`
+	Subject        string         `json:"subject"`
+	Body           string         `json:"body"`
+	Channels       []Channel      `json:"channels"`
+	UserIDs        []string       `json:"userIds"`
+	Roles          []string       `json:"roles"`
+	Variables      map[string]any `json:"variables"`
+}
+
+type CampaignPreview struct {
+	RecipientCount int        `json:"recipientCount"`
+	MaxRecipients  int        `json:"maxRecipients"`
+	ExceedsLimit   bool       `json:"exceedsLimit"`
+	TemplateKey    string     `json:"templateKey"`
+	Title          string     `json:"title"`
+	Subject        string     `json:"subject"`
+	Body           string     `json:"body"`
+	Channels       []Channel  `json:"channels"`
+	PreviewToken   string     `json:"previewToken,omitempty"`
+	ExpiresAt      *time.Time `json:"expiresAt,omitempty"`
 }
 
 type CampaignResult struct {
@@ -135,10 +150,11 @@ type CampaignRecipient struct {
 }
 
 type CampaignCommand struct {
-	ActorUserID    string
-	IdempotencyKey string
-	Message        CampaignMessage
-	Recipients     []CampaignRecipient
+	ActorUserID        string
+	IdempotencyKey     string
+	RequestFingerprint string
+	Message            CampaignMessage
+	Recipients         []CampaignRecipient
 }
 
 type DeliveryAttemptResult struct {

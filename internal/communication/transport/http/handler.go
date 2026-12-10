@@ -49,6 +49,7 @@ func NewWithRealtime(
 	r.Get("/admin/templates", h.adminTemplates)
 	r.Post("/admin/templates", h.adminUpsertTemplate)
 	r.Get("/admin/deliveries", h.adminDeliveries)
+	r.Post("/admin/preview", h.adminPreview)
 	r.Post("/admin/send", h.adminSend)
 	return r
 }
@@ -328,6 +329,24 @@ func (h *Handler) adminDeliveries(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func (h *Handler) adminPreview(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	var input communication.CampaignWrite
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
+		return
+	}
+	preview, err := h.service.PreviewCampaign(r.Context(), authenticated.User, input)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"preview": preview})
+}
+
 func (h *Handler) adminSend(w http.ResponseWriter, r *http.Request) {
 	authenticated, ok := h.authn(w, r, true)
 	if !ok {
@@ -340,7 +359,6 @@ func (h *Handler) adminSend(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.service.SendCampaign(r.Context(), authenticated.User, input)
 	if err != nil {
-		println("DEBUG SEND CAMPAIGN ERROR:", err.Error())
 		writeError(w, err)
 		return
 	}

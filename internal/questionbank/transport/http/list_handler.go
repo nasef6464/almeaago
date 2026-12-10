@@ -187,6 +187,7 @@ func presentSummaries(rows []question.QuestionSummary) []map[string]any {
 			"pathId":                 row.PathID,
 			"subjectId":              row.SubjectID,
 			"assignedTeacherId":      row.AssignedTeacherID,
+			"assignedReviewerId":     row.AssignedReviewerID,
 			"type":                   row.QuestionType,
 			"difficulty":             row.Difficulty,
 			"examType":               row.ExamType,

@@ -82,7 +82,7 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	objectKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
 	expiresAt := time.Now().UTC().Add(s.presignTTL)
 	publicURL := ""
-	if normalized.Kind != media.UploadLibraryDocument {
+	if !isPrivateObjectKey(objectKey) {
 		publicURL = s.provider.PublicURL(objectKey)
 	}
 	asset, err := s.repo.Reserve(ctx, actor.ID, media.ReserveRequest{
@@ -181,9 +181,13 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	return s.repo.Activate(ctx, actor.ID, asset.ID, info)
 }
 
+func isPrivateObjectKey(objectKey string) bool {
+	return strings.HasPrefix(objectKey, "library/documents/") || strings.HasPrefix(objectKey, "question-sources/")
+}
+
 func hasExpectedPublicURL(asset media.Asset, provider Provider) bool {
 	expected := provider.PublicURL(asset.ObjectKey)
-	if strings.HasPrefix(asset.ObjectKey, "library/documents/") {
+	if isPrivateObjectKey(asset.ObjectKey) {
 		return asset.PublicURL == "" && expected == ""
 	}
 	return asset.PublicURL != "" && asset.PublicURL == expected
@@ -246,6 +250,19 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
+	case media.UploadQuestionSourcePage:
+		switch input.MimeType {
+		case "image/jpeg":
+			ext = "jpg"
+		case "image/png":
+			ext = "png"
+		case "image/webp":
+			ext = "webp"
+		case "application/pdf":
+			ext = "pdf"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
 	case media.UploadExplanationAudio:
 		switch input.MimeType {
 		case "audio/mpeg":
@@ -274,7 +291,9 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
 	prefix := "questions/v2"
-	if kind == media.UploadExplanationAudio {
+	if kind == media.UploadQuestionSourcePage {
+		prefix = "question-sources/v2"
+	} else if kind == media.UploadExplanationAudio {
 		prefix = "questions/audio/v1"
 	} else if kind == media.UploadLibraryDocument {
 		prefix = "library/documents/v1"
