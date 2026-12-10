@@ -1,78 +1,43 @@
-name: CH Doc25 real-stack media acceptance
+name: CH canonical route focused regression
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
     paths: ['.github/workflows/ch-isolated-readiness.yml']
 permissions:
   contents: read
-concurrency:
-  group: ch-isolated-readiness-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
-  readiness:
+  canonical-routes:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: almeaa
-          POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch_probe_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch_probe_test"
-          --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: 5fad64c555d3c436bfea391655c8cfd511895811
-      PROBE_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_probe_test?sslmode=disable
-      DOC25_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_doc25_test?sslmode=disable
+      CI: '1'
+      TARGET_SHA: c7fc47e9592d1e14b652fa93151048bb2ba47861
+    defaults:
+      run:
+        working-directory: apps/web
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
-          ref: 5fad64c555d3c436bfea391655c8cfd511895811
+          ref: c7fc47e9592d1e14b652fa93151048bb2ba47861
           persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.27.4'
-          cache: true
       - uses: actions/setup-node@v4
         with:
           node-version: '24.11.1'
-      - name: Verify exact source and install isolated test prerequisites
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Verify exact candidate and install dependencies
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
-          test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
-          go version
-          node --version
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client redis-server
-          psql --version
-          redis-server --version
-          npm --prefix apps/web ci --no-audit --no-fund
-          (cd apps/web && npx --no-install playwright install --with-deps chromium)
-      - name: Build exact Go and React, migrate two disposable databases
-        id: prepare
+          test ! -e ../../.env && test ! -e .env && test ! -e .env.local
+          npm ci --no-audit --no-fund
+      - name: Verify API path unit tests and TypeScript
         run: |
-          set -euo pipefail
-          export GOTOOLCHAIN=local
-          test "$(psql -X -At "$PROBE_DB" -c 'SELECT current_database()')" = almeaa_ch_probe_test
-          psql -X -At "$PROBE_DB" -c 'SHOW server_version'
-          psql -X -v ON_ERROR_STOP=1 "$PROBE_DB" -c 'CREATE DATABASE almeaa_ch_doc25_test'
-          test "$(psql -X -At "$DOC25_DB" -c 'SELECT current_database()')" = almeaa_ch_doc25_test
-          go build -o "$RUNNER_TEMP/ch-migrate" ./cmd/migrate
-          go build -o "$RUNNER_TEMP/ch-api" ./cmd/api
-          for database in "$PROBE_DB" "$DOC25_DB"; do
-            env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="$database" "$RUNNER_TEMP/ch-migrate" up
-            env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="$database" "$RUNNER_TEMP/ch-migrate" up
-          done
-          npm --prefix apps/web run build
-      - name: Run existing Doc25 media journey against isolated Go PostgreSQL Redis Chromium
+          node --experimental-strip-types --test src/features/learning/api/apiPath.test.ts
+          npm run typecheck
+      - name: Install Chromium
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Run five affected browser spec files without retries
         run: |
-          set -euo pipefail
-          env -i PATH="$PATH" HOME="$HOME" CI=1 APP_ENV=local E2E_ISOLATED_STACK=1 \
-            E2E_API_BIN="$RUNNER_TEMP/ch-api" E2E_PSQL_BIN="$(command -v psql)" \
-            E2E_REDIS_BIN="$(command -v redis-server)" E2E_DATABASE_URL="$DOC25_DB" \
-            node apps/web/tests/e2e/courses-media-real-stack.mjs
+          npx --no-install playwright test tests/e2e/student-learning-http-errors.spec.ts tests/e2e/study-plan-scope-retry.spec.ts tests/e2e/learning-school-interventions.spec.ts tests/e2e/learning-study-plans.spec.ts tests/e2e/m2-student-parity.spec.ts --project=chromium --workers=2 --retries=0 --reporter=list
