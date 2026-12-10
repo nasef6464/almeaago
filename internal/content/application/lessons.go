@@ -141,6 +141,9 @@ func normalizeLesson(actor identity.User, input LessonInput) (content.LessonWrit
 	if write.VideoSource != "" && write.VideoSource != "upload" && write.VideoSource != "youtube" && write.VideoSource != "vimeo" {
 		return content.LessonWrite{}, ErrInvalidInput
 	}
+	if write.VideoSource == "upload" && (write.LessonType != content.LessonVideo || write.VideoURL != "" || len(write.AssetIDs) > 1) {
+		return content.LessonWrite{}, ErrInvalidInput
+	}
 	if write.RevenueSharePercentage != nil && (*write.RevenueSharePercentage < 0 || *write.RevenueSharePercentage > 100) {
 		return content.LessonWrite{}, ErrInvalidInput
 	}
@@ -158,6 +161,9 @@ func lessonPublishable(row content.Lesson) bool {
 	case content.LessonText, content.LessonAssignment:
 		return strings.TrimSpace(row.ContentText) != ""
 	case content.LessonVideo:
+		if row.VideoSource == "upload" {
+			return strings.TrimSpace(row.VideoURL) == "" && len(row.AssetIDs) == 1
+		}
 		return strings.TrimSpace(row.VideoURL) != "" || len(row.AssetIDs) > 0
 	case content.LessonFile:
 		return len(row.AssetIDs) > 0

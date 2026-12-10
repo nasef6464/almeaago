@@ -16,18 +16,21 @@ import (
 )
 
 const (
-	region          = "auto"
-	service         = "s3"
-	algorithm       = "AWS4-HMAC-SHA256"
-	unsignedPayload = "UNSIGNED-PAYLOAD"
-	emptyPayloadSHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	cacheControl    = "public, max-age=31536000, immutable"
+	region              = "auto"
+	service             = "s3"
+	algorithm           = "AWS4-HMAC-SHA256"
+	unsignedPayload     = "UNSIGNED-PAYLOAD"
+	emptyPayloadSHA     = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	cacheControl        = "public, max-age=31536000, immutable"
+	privateCacheControl = "private, no-store"
 )
 
 type Config struct {
 	AccountID       string
 	Bucket          string
+	PrivateBucket   string
 	PublicBaseURL   string
+	Endpoint        string
 	AccessKeyID     string
 	SecretAccessKey string
 	HTTPClient      *http.Client
@@ -37,7 +40,9 @@ type Config struct {
 type Client struct {
 	accountID       string
 	bucket          string
+	privateBucket   string
 	publicBaseURL   string
+	endpointURL     string
 	accessKeyID     string
 	secretAccessKey string
 	httpClient      *http.Client
@@ -56,7 +61,9 @@ func New(cfg Config) *Client {
 	return &Client{
 		accountID:       strings.TrimSpace(cfg.AccountID),
 		bucket:          strings.TrimSpace(cfg.Bucket),
+		privateBucket:   strings.TrimSpace(cfg.PrivateBucket),
 		publicBaseURL:   strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/"),
+		endpointURL:     strings.TrimRight(strings.TrimSpace(cfg.Endpoint), "/"),
 		accessKeyID:     strings.TrimSpace(cfg.AccessKeyID),
 		secretAccessKey: cfg.SecretAccessKey,
 		httpClient:      client,
@@ -80,13 +87,14 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 	amzDate := now.Format("20060102T150405Z")
 	dateStamp := now.Format("20060102")
 	scope := credentialScope(dateStamp)
+	cc := cacheControlForKey(objectKey)
 	signedHeaders := "cache-control;content-type;host;x-amz-meta-sha256"
 	canonicalHeaders := strings.Join([]string{
-		"cache-control:" + canonicalHeaderValue(cacheControl),
+		"cache-control:" + canonicalHeaderValue(cc),
 		"content-type:" + canonicalHeaderValue(mimeType),
 		"host:" + c.host(),
 		"x-amz-meta-sha256:" + canonicalHeaderValue(sha256sum),
-	}, "\n")
+	}, "\n") + "\n"
 
 	query := url.Values{}
 	query.Set("X-Amz-Algorithm", algorithm)
@@ -95,7 +103,10 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
 	query.Set("X-Amz-SignedHeaders", signedHeaders)
 
-	uri := c.canonicalURI(objectKey)
+	uri, err := c.canonicalURI(objectKey)
+	if err != nil {
+		return media.UploadTarget{}, err
+	}
 	canonicalRequest := strings.Join([]string{
 		http.MethodPut,
 		uri,
@@ -116,11 +127,56 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 		URL: c.endpoint() + uri + "?" + query.Encode(),
 		Headers: map[string]string{
 			"Content-Type":      mimeType,
-			"Cache-Control":     cacheControl,
+			"Cache-Control":     cc,
 			"x-amz-meta-sha256": sha256sum,
 		},
 		ExpiresAt: now.Add(expires),
 	}, nil
+}
+
+// PresignGet issues a short-lived AWS SigV4 presigned GET URL for private object delivery.
+func (c *Client) PresignGet(objectKey string, expires time.Duration) (string, error) {
+	if !c.Available() {
+		return "", media.ErrUnavailable
+	}
+	if expires < time.Minute || expires > time.Hour {
+		return "", fmt.Errorf("invalid presign expiry")
+	}
+
+	now := c.clock().UTC()
+	amzDate := now.Format("20060102T150405Z")
+	dateStamp := now.Format("20060102")
+	scope := credentialScope(dateStamp)
+	signedHeaders := "host"
+	canonicalHeaders := "host:" + c.host() + "\n"
+
+	query := url.Values{}
+	query.Set("X-Amz-Algorithm", algorithm)
+	query.Set("X-Amz-Credential", c.accessKeyID+"/"+scope)
+	query.Set("X-Amz-Date", amzDate)
+	query.Set("X-Amz-Expires", strconv.FormatInt(int64(expires/time.Second), 10))
+	query.Set("X-Amz-SignedHeaders", signedHeaders)
+
+	uri, err := c.canonicalURI(objectKey)
+	if err != nil {
+		return "", err
+	}
+	canonicalRequest := strings.Join([]string{
+		http.MethodGet,
+		uri,
+		query.Encode(),
+		canonicalHeaders,
+		signedHeaders,
+		unsignedPayload,
+	}, "\n")
+	stringToSign := strings.Join([]string{
+		algorithm,
+		amzDate,
+		scope,
+		sha256Hex(canonicalRequest),
+	}, "\n")
+	query.Set("X-Amz-Signature", c.signature(dateStamp, stringToSign))
+	return c.endpoint() + uri + "?" + query.Encode(), nil
 }
 
 func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, error) {
@@ -136,8 +192,11 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 		"host:" + c.host(),
 		"x-amz-content-sha256:" + emptyPayloadSHA,
 		"x-amz-date:" + amzDate,
-	}, "\n")
-	uri := c.canonicalURI(objectKey)
+	}, "\n") + "\n"
+	uri, err := c.canonicalURI(objectKey)
+	if err != nil {
+		return media.ObjectInfo{}, err
+	}
 	canonicalRequest := strings.Join([]string{
 		http.MethodHead,
 		uri,
@@ -188,23 +247,52 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 	}, nil
 }
 
+func cacheControlForKey(objectKey string) string {
+	if media.IsPrivateObjectKey(objectKey) {
+		return privateCacheControl
+	}
+	return cacheControl
+}
+
+func (c *Client) bucketForKey(objectKey string) (string, error) {
+	if media.IsPrivateObjectKey(objectKey) {
+		if c.privateBucket == "" || strings.EqualFold(c.privateBucket, c.bucket) {
+			return "", media.ErrUnavailable
+		}
+		return c.privateBucket, nil
+	}
+	return c.bucket, nil
+}
+
 func (c *Client) PublicURL(objectKey string) string {
-	if c == nil || c.publicBaseURL == "" {
+	if c == nil || c.publicBaseURL == "" || media.IsPrivateObjectKey(objectKey) {
 		return ""
 	}
 	return c.publicBaseURL + "/" + escapeKey(objectKey)
 }
 
 func (c *Client) endpoint() string {
+	if c.endpointURL != "" {
+		return c.endpointURL
+	}
 	return "https://" + c.host()
 }
 
 func (c *Client) host() string {
+	if c.endpointURL != "" {
+		if u, err := url.Parse(c.endpointURL); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
 	return c.accountID + ".r2.cloudflarestorage.com"
 }
 
-func (c *Client) canonicalURI(objectKey string) string {
-	return "/" + url.PathEscape(c.bucket) + "/" + escapeKey(objectKey)
+func (c *Client) canonicalURI(objectKey string) (string, error) {
+	bucket, err := c.bucketForKey(objectKey)
+	if err != nil {
+		return "", err
+	}
+	return "/" + url.PathEscape(bucket) + "/" + escapeKey(objectKey), nil
 }
 
 func escapeKey(objectKey string) string {

@@ -264,6 +264,7 @@ func main() {
 		WhatsAppDelivery: whatsAppDelivery,
 		OTPPepper:        cfg.OTPPepper,
 	})
+	contentService.WithMediaPresigner(mediaService)
 	coursesHandler := contenthttp.NewCourses(contentService, identityService)
 	lessonsHandler := contenthttp.NewLessons(contentService, identityService)
 	foundationHandler := contenthttp.NewFoundation(contentService, identityService)

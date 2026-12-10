@@ -472,6 +472,7 @@ type LearnerLessonDetail struct {
 	ContentText string
 	VideoURL    string
 	VideoSource string
+	AssetIDs    []string
 }
 
 type LearnerCourseModule struct {

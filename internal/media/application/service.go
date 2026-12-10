@@ -30,6 +30,10 @@ type Provider interface {
 	PublicURL(objectKey string) string
 }
 
+type getPresigner interface {
+	PresignGet(objectKey string, expires time.Duration) (string, error)
+}
+
 type Service struct {
 	repo       Repository
 	provider   Provider
@@ -67,19 +71,23 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 		return PresignResult{}, err
 	}
 
+	expectedKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
 	existing, err := s.repo.FindLiveBySHA(ctx, normalized.SHA256)
 	if err == nil {
-		return s.presignExisting(ctx, actor, existing, normalized)
+		return s.presignExisting(ctx, actor, existing, normalized, expectedKey)
 	}
 	if !errors.Is(err, media.ErrNotFound) {
 		return PresignResult{}, err
 	}
 
-	objectKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
 	expiresAt := time.Now().UTC().Add(s.presignTTL)
+	publicURL := ""
+	if !media.IsPrivateObjectKey(expectedKey) {
+		publicURL = s.provider.PublicURL(expectedKey)
+	}
 	asset, err := s.repo.Reserve(ctx, actor.ID, media.ReserveRequest{
-		ObjectKey:       objectKey,
-		PublicURL:       s.provider.PublicURL(objectKey),
+		ObjectKey:       expectedKey,
+		PublicURL:       publicURL,
 		MimeType:        normalized.MimeType,
 		SizeBytes:       normalized.SizeBytes,
 		SHA256:          normalized.SHA256,
@@ -90,7 +98,7 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 		if findErr != nil {
 			return PresignResult{}, err
 		}
-		return s.presignExisting(ctx, actor, existing, normalized)
+		return s.presignExisting(ctx, actor, existing, normalized, expectedKey)
 	}
 	if err != nil {
 		return PresignResult{}, err
@@ -102,17 +110,21 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	return PresignResult{Asset: asset, UploadRequired: true, Target: &target}, nil
 }
 
-func (s *Service) presignExisting(ctx context.Context, actor identity.User, asset media.Asset, input PresignInput) (PresignResult, error) {
-	if asset.SizeBytes != input.SizeBytes || !sameMime(asset.MimeType, input.MimeType) {
+func (s *Service) presignExisting(ctx context.Context, actor identity.User, asset media.Asset, input PresignInput, expectedObjectKey string) (PresignResult, error) {
+	if asset.SizeBytes != input.SizeBytes || !sameMime(asset.MimeType, input.MimeType) ||
+		media.IsPrivateObjectKey(asset.ObjectKey) != media.IsPrivateObjectKey(expectedObjectKey) {
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.Status == media.StatusActive {
+		if input.Kind == media.UploadLessonVideo && !media.CanAttachLessonVideo(asset, actor.ID, actor.HasRole(identity.RoleAdmin)) {
+			return PresignResult{}, media.ErrConflict
+		}
 		return PresignResult{Asset: asset, UploadRequired: false}, nil
 	}
 	if asset.Status != media.StatusPendingUpload {
 		return PresignResult{}, media.ErrConflict
 	}
-	if asset.PublicURL == "" || asset.PublicURL != s.provider.PublicURL(asset.ObjectKey) {
+	if !hasExpectedPublicURL(asset, s.provider) {
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.CreatedBy != actor.ID && !actor.HasRole(identity.RoleAdmin) {
@@ -159,7 +171,7 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	}
 	// A pending reservation binds its public URL to the provider that created it.
 	// Never activate a Cloudinary object while leaving an old R2 URL on the row.
-	if asset.PublicURL == "" || asset.PublicURL != s.provider.PublicURL(asset.ObjectKey) {
+	if !hasExpectedPublicURL(asset, s.provider) {
 		return media.Asset{}, media.ErrConflict
 	}
 	info, err := s.provider.Head(ctx, asset.ObjectKey)
@@ -171,6 +183,14 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 		return media.Asset{}, media.ErrConflict
 	}
 	return s.repo.Activate(ctx, actor.ID, asset.ID, info)
+}
+
+func hasExpectedPublicURL(asset media.Asset, provider Provider) bool {
+	expected := provider.PublicURL(asset.ObjectKey)
+	if media.IsPrivateObjectKey(asset.ObjectKey) {
+		return asset.PublicURL == "" && expected == ""
+	}
+	return asset.PublicURL != "" && asset.PublicURL == expected
 }
 
 func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) (media.Asset, error) {
@@ -190,6 +210,25 @@ func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) 
 	return media.Asset{}, media.ErrNotFound
 }
 
+func (s *Service) PresignGet(ctx context.Context, assetID string, expires time.Duration) (string, error) {
+	assetID = strings.TrimSpace(assetID)
+	if assetID == "" {
+		return "", ErrInvalidInput
+	}
+	asset, err := s.repo.Get(ctx, assetID)
+	if err != nil {
+		return "", err
+	}
+	if asset.Status != media.StatusActive {
+		return "", media.ErrNotFound
+	}
+	presigner, ok := s.provider.(getPresigner)
+	if !ok {
+		return "", media.ErrUnavailable
+	}
+	return presigner.PresignGet(asset.ObjectKey, expires)
+}
+
 func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, error) {
 	input.QuestionCode = strings.TrimSpace(input.QuestionCode)
 	input.SHA256 = strings.ToLower(strings.TrimSpace(input.SHA256))
@@ -200,7 +239,7 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 	var ext string
 	switch input.Kind {
-	case media.UploadQuestionImage, media.UploadQuestionImportImage:
+	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadCourseThumbnail:
 		switch input.MimeType {
 		case "image/jpeg":
 			ext = "jpg"
@@ -208,6 +247,19 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 			ext = "png"
 		case "image/webp":
 			ext = "webp"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
+	case media.UploadQuestionSourcePage:
+		switch input.MimeType {
+		case "image/jpeg":
+			ext = "jpg"
+		case "image/png":
+			ext = "png"
+		case "image/webp":
+			ext = "webp"
+		case "application/pdf":
+			ext = "pdf"
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
@@ -224,6 +276,22 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 		default:
 			return PresignInput{}, "", ErrInvalidInput
 		}
+	case media.UploadLibraryDocument, media.UploadCourseDocument:
+		switch input.MimeType {
+		case "application/pdf":
+			ext = "pdf"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
+	case media.UploadLessonVideo:
+		switch input.MimeType {
+		case "video/mp4":
+			ext = "mp4"
+		case "video/webm":
+			ext = "webm"
+		default:
+			return PresignInput{}, "", ErrInvalidInput
+		}
 	default:
 		return PresignInput{}, "", ErrInvalidInput
 	}
@@ -232,8 +300,18 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
 	prefix := "questions/v2"
-	if kind == media.UploadExplanationAudio {
+	if kind == media.UploadQuestionSourcePage {
+		prefix = "question-sources/v2"
+	} else if kind == media.UploadExplanationAudio {
 		prefix = "questions/audio/v1"
+	} else if kind == media.UploadLibraryDocument {
+		prefix = "library/documents/v1"
+	} else if kind == media.UploadCourseThumbnail {
+		prefix = "courses/thumbnails/v1"
+	} else if kind == media.UploadCourseDocument {
+		prefix = "courses/documents/v1"
+	} else if kind == media.UploadLessonVideo {
+		prefix = "courses/videos/v1"
 	}
 	return prefix + "/" + questionCode + "/" + sha256 + "." + ext
 }

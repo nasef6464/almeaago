@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	media "github.com/nasef6464/almeaago/internal/media/domain"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -48,6 +50,10 @@ func TestPresignPutProducesScopedR2URL(t *testing.T) {
 	if query.Get("X-Amz-Algorithm") != algorithm || query.Get("X-Amz-Signature") == "" {
 		t.Fatalf("missing signature query: %s", parsed.RawQuery)
 	}
+	// Fixed synthetic SigV4 vector computed independently from the AWS canonical-request specification.
+	if got := query.Get("X-Amz-Signature"); got != "11bdd21783232cd926064d6f1f364699944410f5b41bcf806f095abbd9e33460" {
+		t.Fatalf("PUT canonical signature mismatch: %s", got)
+	}
 	if query.Get("X-Amz-Expires") != "900" {
 		t.Fatalf("unexpected expiry %q", query.Get("X-Amz-Expires"))
 	}
@@ -72,6 +78,10 @@ func TestHeadVerifiesStoredObjectMetadata(t *testing.T) {
 		}
 		if req.Header.Get("X-Amz-Content-Sha256") != emptyPayloadSHA || req.Header.Get("X-Amz-Date") != "20260925T100000Z" {
 			t.Fatalf("missing signed request headers: %#v", req.Header)
+		}
+		const want = "AWS4-HMAC-SHA256 Credential=k/20260925/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0ce815965228b87d8e06748ce58af3a7e2d35656ae9170f60b4510b20321243e"
+		if req.Header.Get("Authorization") != want {
+			t.Fatal("HEAD canonical signature mismatch")
 		}
 		return &http.Response{
 			StatusCode: http.StatusOK,
@@ -107,5 +117,172 @@ func TestPublicURLUsesEscapedImmutableKey(t *testing.T) {
 	got := client.PublicURL("questions/v2/Q 1/a.webp")
 	if got != "https://cdn.example/questions/v2/Q%201/a.webp" {
 		t.Fatalf("unexpected public URL %q", got)
+	}
+	if docURL := client.PublicURL("library/documents/DOC-1/a.pdf"); docURL != "" {
+		t.Fatalf("expected empty public URL for private library document, got %q", docURL)
+	}
+}
+
+func TestPrivateDocumentUsesPrivateBucketAndNoStoreCacheControl(t *testing.T) {
+	hash := strings.Repeat("c", 64)
+	client := New(Config{
+		AccountID:       "account123",
+		Bucket:          "almeaa-public",
+		PrivateBucket:   "almeaa-private-docs",
+		PublicBaseURL:   "https://cdn.example",
+		AccessKeyID:     "k",
+		SecretAccessKey: "s",
+		Clock:           fixedClock,
+	})
+	target, err := client.PresignPut("library/documents/DOC-1/"+hash+".pdf", "application/pdf", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("presign put: %v", err)
+	}
+	if !strings.Contains(target.URL, "/almeaa-private-docs/library/documents/") {
+		t.Fatalf("expected private bucket route, got %q", target.URL)
+	}
+	if target.Headers["Cache-Control"] != "private, no-store" {
+		t.Fatalf("expected private, no-store cache-control, got %q", target.Headers["Cache-Control"])
+	}
+	getURL, err := client.PresignGet("library/documents/DOC-1/"+hash+".pdf", 5*time.Minute)
+	if err != nil {
+		t.Fatalf("presign get: %v", err)
+	}
+	if !strings.Contains(getURL, "/almeaa-private-docs/library/documents/") || !strings.Contains(getURL, "X-Amz-Signature=") {
+		t.Fatalf("expected signed private bucket get URL, got %q", getURL)
+	}
+	parsedGet, err := url.Parse(getURL)
+	if err != nil {
+		t.Fatalf("parse GET URL: %v", err)
+	}
+	if got := parsedGet.Query().Get("X-Amz-Signature"); got != "f64f9ed33017766afe2b6466ca3353f5e407d79349c869e72e3b728b25dd6841" {
+		t.Fatalf("GET canonical signature mismatch: %s", got)
+	}
+	srcTarget, err := client.PresignPut("question-sources/v2/SRC-1/"+hash+".png", "image/png", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("presign source page put: %v", err)
+	}
+	if !strings.Contains(srcTarget.URL, "/almeaa-private-docs/question-sources/") || srcTarget.Headers["Cache-Control"] != "private, no-store" {
+		t.Fatalf("expected private bucket and no-store for question source page, got %#v", srcTarget)
+	}
+	if client.PublicURL("question-sources/v2/SRC-1/"+hash+".png") != "" {
+		t.Fatalf("expected empty public URL for question source page")
+	}
+}
+
+func TestPrivateObjectsFailClosedWhenPrivateBucketMissingOrEqual(t *testing.T) {
+	hash := strings.Repeat("d", 64)
+	for _, tc := range []struct {
+		name          string
+		privateBucket string
+	}{
+		{name: "blank", privateBucket: ""},
+		{name: "equal", privateBucket: "almeaa-public"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := New(Config{
+				AccountID:       "account123",
+				Bucket:          "almeaa-public",
+				PrivateBucket:   tc.privateBucket,
+				PublicBaseURL:   "https://cdn.example",
+				AccessKeyID:     "k",
+				SecretAccessKey: "s",
+				Clock:           fixedClock,
+			})
+			// Public question media still succeeds
+			if _, err := client.PresignPut("questions/v2/Q-1/"+hash+".webp", "image/webp", hash, 10*time.Minute); err != nil {
+				t.Fatalf("expected public question media to work: %v", err)
+			}
+			// Private keys fail closed
+			for _, privKey := range []string{
+				"library/documents/DOC-1/" + hash + ".pdf",
+				"question-sources/v2/SRC-1/" + hash + ".png",
+				"courses/documents/v1/CRS-1/" + hash + ".pdf",
+				"courses/videos/v1/LES-1/" + hash + ".mp4",
+			} {
+				if _, err := client.PresignPut(privKey, "application/pdf", hash, 10*time.Minute); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for PresignPut(%s), got %v", privKey, err)
+				}
+				if _, err := client.PresignGet(privKey, 5*time.Minute); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for PresignGet(%s), got %v", privKey, err)
+				}
+				if _, err := client.Head(context.Background(), privKey); err != media.ErrUnavailable {
+					t.Fatalf("expected ErrUnavailable for Head(%s), got %v", privKey, err)
+				}
+			}
+		})
+	}
+}
+
+func TestCourseMediaRoutingPublicThumbnailAndPrivateDocsVideos(t *testing.T) {
+	hash := strings.Repeat("e", 64)
+	var seenHeadPaths []string
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		seenHeadPaths = append(seenHeadPaths, req.URL.Path)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header: http.Header{
+				"Content-Length":    []string{"1024"},
+				"Content-Type":      []string{"application/pdf"},
+				"X-Amz-Meta-Sha256": []string{hash},
+			},
+			Body: http.NoBody,
+		}, nil
+	})
+	client := New(Config{
+		AccountID:       "account123",
+		Bucket:          "almeaa-public",
+		PrivateBucket:   "almeaa-private",
+		PublicBaseURL:   "https://cdn.example",
+		AccessKeyID:     "k",
+		SecretAccessKey: "s",
+		HTTPClient:      &http.Client{Transport: transport},
+		Clock:           fixedClock,
+	})
+
+	thumbKey := "courses/thumbnails/v1/CRS-1/" + hash + ".webp"
+	thumbTarget, err := client.PresignPut(thumbKey, "image/webp", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("thumbnail presign put: %v", err)
+	}
+	if !strings.Contains(thumbTarget.URL, "/almeaa-public/courses/thumbnails/") || thumbTarget.Headers["Cache-Control"] != cacheControl {
+		t.Fatalf("expected public bucket for thumbnail, got %#v", thumbTarget)
+	}
+	if got := client.PublicURL(thumbKey); got != "https://cdn.example/"+thumbKey {
+		t.Fatalf("expected public URL for thumbnail, got %q", got)
+	}
+
+	for _, tc := range []struct {
+		key  string
+		mime string
+	}{
+		{key: "courses/documents/v1/CRS-1/" + hash + ".pdf", mime: "application/pdf"},
+		{key: "courses/videos/v1/LES-1/" + hash + ".mp4", mime: "video/mp4"},
+	} {
+		putTarget, err := client.PresignPut(tc.key, tc.mime, hash, 10*time.Minute)
+		if err != nil {
+			t.Fatalf("private presign put (%s): %v", tc.key, err)
+		}
+		if !strings.Contains(putTarget.URL, "/almeaa-private/"+tc.key) || putTarget.Headers["Cache-Control"] != privateCacheControl {
+			t.Fatalf("expected private bucket & no-store for %s, got %#v", tc.key, putTarget)
+		}
+		if got := client.PublicURL(tc.key); got != "" {
+			t.Fatalf("expected empty public URL for %s, got %q", tc.key, got)
+		}
+		getURL, err := client.PresignGet(tc.key, 5*time.Minute)
+		if err != nil {
+			t.Fatalf("private presign get (%s): %v", tc.key, err)
+		}
+		if !strings.Contains(getURL, "/almeaa-private/"+tc.key) || !strings.Contains(getURL, "X-Amz-Signature=") {
+			t.Fatalf("expected signed private get URL for %s, got %q", tc.key, getURL)
+		}
+		if _, err := client.Head(context.Background(), tc.key); err != nil {
+			t.Fatalf("private head (%s): %v", tc.key, err)
+		}
+	}
+	for _, p := range seenHeadPaths {
+		if !strings.HasPrefix(p, "/almeaa-private/courses/") {
+			t.Fatalf("expected HEAD to target private bucket, got %q", p)
+		}
 	}
 }
