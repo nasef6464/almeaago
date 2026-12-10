@@ -114,6 +114,7 @@ export function ContentAdminPage() {
     const urlTab = searchParams.get('tab') as ContentTab;
     if (urlTab && ['courses', 'lessons', 'foundation', 'library', 'review'].includes(urlTab) && urlTab !== tab) {
       setTabState(urlTab);
+      setPage(1);
     }
   }, [searchParams]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
@@ -286,9 +287,9 @@ export function ContentAdminPage() {
     const pending =
       tab === 'review'
         ? Promise.all([
-            contentClient.courses({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus, page: 1 }, controller.signal),
-            contentClient.lessons({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus, page: 1 }, controller.signal),
-            contentClient.library({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus, page: 1 }, controller.signal),
+            contentClient.courses({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
+            contentClient.lessons({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
+            contentClient.library({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
           ]).then(([courseResult, lessonResult, libraryResult]) => ({
             items: [...courseResult.items, ...lessonResult.items, ...libraryResult.items] as ContentRow[],
             hasMore: courseResult.hasMore || lessonResult.hasMore || libraryResult.hasMore,
@@ -353,6 +354,7 @@ export function ContentAdminPage() {
         reviewerNotes.trim(),
         csrfToken,
       );
+      if (tab === 'review') setPage(1);
       setReloadKey((value) => value + 1);
     } catch (cause) {
       setActionErrorScope(listScope);
@@ -437,6 +439,7 @@ export function ContentAdminPage() {
         reviewerNotes.trim(),
         csrfToken,
       );
+      if (tab === 'review') setPage(1);
       setReloadKey((value) => value + 1);
     } catch (cause) {
       setActionErrorScope(listScope);
@@ -468,6 +471,7 @@ export function ContentAdminPage() {
         reviewerNotes.trim(),
         csrfToken,
       );
+      if (tab === 'review') setPage(1);
       setReloadKey((value) => value + 1);
     } catch (cause) {
       setActionErrorScope(listScope);
@@ -868,7 +872,7 @@ export function ContentAdminPage() {
               <div className="flex items-center justify-between border-b border-gray-100 px-4 py-4">
                 <div>
                   <h2 className="font-black text-gray-900">{tabLabel(tab)}</h2>
-                  <p className="mt-1 text-xs font-bold text-gray-400">صفحة {page.toLocaleString('ar-SA')} · 50 عنصرًا كحد أقصى</p>
+                  <p className="mt-1 text-xs font-bold text-gray-400">صفحة {page.toLocaleString('ar-SA')} · {tab === 'review' ? '50 عنصرًا لكل نوع كحد أقصى' : '50 عنصرًا كحد أقصى'}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {selectedIds.length > 0 ? (
@@ -897,7 +901,7 @@ export function ContentAdminPage() {
                     columnWidths={['w-40', 'w-20', 'w-24', 'w-32']}
                   />
                 ) : scopedRows.length === 0 ? (
-                  <div className="p-10 text-center text-sm font-black text-gray-500">لا توجد عناصر بانتظار المراجعة.</div>
+                  <div className="p-10 text-center text-sm font-black text-gray-500">{error ? 'تعذر تحميل قائمة المراجعة بالكامل. استخدم تحديث لإعادة المحاولة.' : 'لا توجد عناصر بانتظار المراجعة.'}</div>
                 ) : (
                   <div className="divide-y divide-gray-100">
                     {scopedRows.map((row) => {
