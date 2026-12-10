@@ -1,36 +1,33 @@
-name: CH Doc25 integrated media acceptance
+name: CH question bank scoped acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
     paths: ['.github/workflows/ch-isolated-readiness.yml']
 permissions:
   contents: read
-concurrency:
-  group: ch-isolated-readiness-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
-  readiness:
+  scoped-banks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch_probe_test
+          POSTGRES_DB: almeaa_ch_banks_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch_probe_test"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch_banks_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: 674da24d9e9aefa909de01f34c072bb91cb3ac14
-      PROBE_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_probe_test?sslmode=disable
-      DOC25_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_doc25_test?sslmode=disable
+      TARGET_SHA: 9cf5ad308fe659b37eac256762a1ac29f830c477
+      BANK_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_banks_test?sslmode=disable
+      CI: '1'
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 674da24d9e9aefa909de01f34c072bb91cb3ac14
+          ref: 9cf5ad308fe659b37eac256762a1ac29f830c477
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
@@ -39,56 +36,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.11.1'
-      - name: Verify exact source and install isolated test prerequisites
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Verify source and install prerequisites
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
-          go version
-          node --version
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client redis-server
-          psql --version
-          redis-server --version
+          sudo apt-get install -y -qq postgresql-client
+          test "$(psql -X -At "$BANK_DB" -c 'SELECT current_database()')" = almeaa_ch_banks_test
+          psql -X -At "$BANK_DB" -c 'SHOW server_version'
           npm --prefix apps/web ci --no-audit --no-fund
           (cd apps/web && npx --no-install playwright install --with-deps chromium)
-      - name: Build exact Go and React, migrate two disposable databases
-        id: prepare
+      - name: Verify Go contracts and explicit PostgreSQL filtering and membership
         run: |
           set -euo pipefail
-          export GOTOOLCHAIN=local
-          test "$(psql -X -At "$PROBE_DB" -c 'SELECT current_database()')" = almeaa_ch_probe_test
-          psql -X -At "$PROBE_DB" -c 'SHOW server_version'
-          psql -X -v ON_ERROR_STOP=1 "$PROBE_DB" -c 'CREATE DATABASE almeaa_ch_doc25_test'
-          test "$(psql -X -At "$DOC25_DB" -c 'SELECT current_database()')" = almeaa_ch_doc25_test
-          go build -o "$RUNNER_TEMP/ch-migrate" ./cmd/migrate
-          go build -o "$RUNNER_TEMP/ch-api" ./cmd/api
-          for database in "$PROBE_DB" "$DOC25_DB"; do
-            env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="$database" "$RUNNER_TEMP/ch-migrate" up
-            env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="$database" "$RUNNER_TEMP/ch-migrate" up
-          done
-          npm --prefix apps/web run build
-      - name: Verify application authority and guest regression
+          test -z "$(gofmt -l internal/questionbank/domain/list.go internal/questionbank/repository/postgres/list.go internal/questionbank/repository/postgres/collections_integration_test.go internal/questionbank/transport/http/list_handler.go internal/questionbank/transport/http/handler_test.go)"
+          go test ./internal/questionbank/... -count=1
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL="$BANK_DB" go test ./internal/questionbank/repository/postgres -run '^(TestQuestionMediaFilterComposesWithBankAndPagination|TestQuestionCollectionPostgresRoundTrip)$' -count=1 -v | tee "$RUNNER_TEMP/ch-banks.log"
+          grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch-banks.log"
+          grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch-banks.log"
+      - name: Verify React types and scoped browser regression without retries
         run: |
           set -euo pipefail
-          test -z "$(gofmt -l internal/content/application/course_media_access_test.go internal/content/application/learning_space.go internal/content/transport/http/learning_spaces.go)"
-          go test ./internal/content/application ./internal/media/... -count=1
-          go test ./internal/content/application -run '^TestGuestUploadedCourseVideoPreservesPublicReadAndPrivateFileBoundary$' -count=1 -v | tee "$RUNNER_TEMP/ch-guest.log"
-          grep -q '^--- PASS: TestGuestUploadedCourseVideoPreservesPublicReadAndPrivateFileBoundary ' "$RUNNER_TEMP/ch-guest.log"
-      - name: Verify explicit PostgreSQL video authority regression
-        run: |
-          set -euo pipefail
-          DOC25_TEST_DATABASE_URL="$DOC25_DB" go test ./internal/content/repository/postgres -run '^TestDoc25LessonVideoAuthorityPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch-doc25.log"
-          grep -q '^--- PASS: TestDoc25LessonVideoAuthorityPostgres ' "$RUNNER_TEMP/ch-doc25.log"
-      - name: Run existing Doc25 media journey against isolated Go PostgreSQL Redis Chromium
-        run: |
-          set -euo pipefail
-          env -i PATH="$PATH" HOME="$HOME" CI=1 APP_ENV=local E2E_ISOLATED_STACK=1 \
-            E2E_API_BIN="$RUNNER_TEMP/ch-api" E2E_PSQL_BIN="$(command -v psql)" \
-            E2E_REDIS_BIN="$(command -v redis-server)" E2E_DATABASE_URL="$DOC25_DB" \
-            node apps/web/tests/e2e/courses-media-real-stack.mjs
-      - name: Verify public and student route browser regressions
-        run: |
           cd apps/web
-          npx --no-install playwright test tests/e2e/student-course-route-failclosed.spec.ts tests/e2e/course-lesson-scope-retry.spec.ts tests/e2e/course-system-parity.spec.ts --project=chromium --workers=2 --retries=0
+          npm run typecheck
+          npx --no-install playwright test tests/e2e/question-bank-admin.spec.ts --project=chromium --workers=2 --retries=0 --grep 'admin previews all filter matches|staff filters form one server query|stale questions cannot be selected' --reporter=list
