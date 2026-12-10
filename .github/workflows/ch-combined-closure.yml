@@ -1,0 +1,541 @@
+name: CH combined closure acceptance on latest main
+on:
+  push:
+    branches: [validation/ch-execution-readiness-20261209]
+    paths: ['.github/workflows/ch-combined-closure.yml']
+permissions:
+  contents: read
+jobs:
+  bank-save:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: modern
+            backend: d8262b98b296cd36b48fa608292da732c19653be
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: synthetic-local-only
+          POSTGRES_DB: almeaa_ch390_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch390_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CH390_FRONTEND_SHA: d8262b98b296cd36b48fa608292da732c19653be
+      CH390_BACKEND_SHA: ${{ matrix.backend }}
+      CH390_MODE: ${{ matrix.mode }}
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch390_test?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      APP_ENV: development
+      HTTP_ADDR: 127.0.0.1:8080
+      WEB_ORIGIN: http://127.0.0.1:5173
+      CLASSROOM_PIN_SECRET: synthetic-classroom-test-only
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+      REAL_STACK_URL: http://127.0.0.1:5173
+      REAL_STACK_API_URL: http://127.0.0.1:8080
+      REAL_STACK_DB_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch390_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      E2E_ADMIN_EMAIL: admin@almeaa.com
+      CH390_PATH_LABEL: CH390 synthetic path
+      CH390_SUBJECT_LABEL: CH390 synthetic subject
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: d8262b98b296cd36b48fa608292da732c19653be
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.backend }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: product/apps/web/package-lock.json
+      - name: Verify exact source, prepare isolated database and build API
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = "$CH390_FRONTEND_SHA"
+          test "$(git -C backend rev-parse HEAD)" = "$CH390_BACKEND_SHA"
+          test -z "$(git -C product status --porcelain)"
+          test -z "$(git -C backend status --porcelain)"
+          test ! -e backend/.env && test ! -e product/apps/web/.env && test ! -e product/apps/web/.env.local
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch390_test
+          cd backend
+          go run ./cmd/migrate up
+          ALLOW_SEED=true go run ./cmd/seed
+          psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+          INSERT INTO paths(id,code,name,description,status,sort_order,presentation,created_at,updated_at) VALUES ('018f0000-0000-7000-a390-000000000001','ch390-fixture','CH390 synthetic path','','active',99,'{}'::jsonb,now(),now());
+          INSERT INTO subjects(id,path_id,code,name,status,sort_order,created_at,updated_at) VALUES ('018f0000-0000-7000-b390-000000000001','018f0000-0000-7000-a390-000000000001','CH390','CH390 synthetic subject','active',1,now(),now());
+          SQL
+          go build -o "$RUNNER_TEMP/ch390-api" ./cmd/api
+      - name: Build actual frontend and install Chromium
+        working-directory: product/apps/web
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node --experimental-strip-types --test src/features/questionbank/utils/collectionSave.test.ts
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Run actual admin login and bank create edit reload on three widths
+        run: |
+          set -euo pipefail
+          export E2E_ADMIN_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
+          test -n "$E2E_ADMIN_PASSWORD"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          "$RUNNER_TEMP/ch390-api" > "$RUNNER_TEMP/ch390-api.log" 2>&1 &
+          api_pid=$!
+          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch390-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:5173/login >/dev/null
+          cd product/apps/web
+          for width in 390 820 1440; do
+            CH390_WIDTH="$width" node tests/e2e/ch390-real-stack.mjs | tee "$RUNNER_TEMP/ch390-$width.log"
+            grep -q '"status": "PASS"' "$RUNNER_TEMP/ch390-$width.log"
+          done
+  membership:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: modern
+            backend: d8262b98b296cd36b48fa608292da732c19653be
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: synthetic-local-only
+          POSTGRES_DB: almeaa_ch379_members_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch379_members_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CH379_FRONTEND_SHA: d8262b98b296cd36b48fa608292da732c19653be
+      CH379_BACKEND_SHA: ${{ matrix.backend }}
+      CH379_MODE: ${{ matrix.mode }}
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch379_members_test?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      APP_ENV: development
+      HTTP_ADDR: 127.0.0.1:8080
+      WEB_ORIGIN: http://127.0.0.1:5173
+      CLASSROOM_PIN_SECRET: synthetic-classroom-test-only
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+      REAL_STACK_URL: http://127.0.0.1:5173
+      REAL_STACK_API_URL: http://127.0.0.1:8080
+      REAL_STACK_DB_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch379_members_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      E2E_ADMIN_EMAIL: admin@almeaa.com
+      CH379_PATH_LABEL: CH379 synthetic path
+      CH379_SUBJECT_LABEL: CH379 synthetic subject
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: d8262b98b296cd36b48fa608292da732c19653be
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.backend }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: product/apps/web/package-lock.json
+      - name: Verify exact source, prepare isolated database and build API
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = "$CH379_FRONTEND_SHA"
+          test "$(git -C backend rev-parse HEAD)" = "$CH379_BACKEND_SHA"
+          test -z "$(git -C product status --porcelain)"
+          test -z "$(git -C backend status --porcelain)"
+          test ! -e backend/.env && test ! -e product/apps/web/.env && test ! -e product/apps/web/.env.local
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch379_members_test
+          cd backend
+          go run ./cmd/migrate up
+          # Reuse seed safety checks and password hashing; seed the synthetic admin and student for this slice.
+          mkdir -p cmd/ch379-seed
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          source = Path('cmd/seed/main.go').read_text()
+          begin = '\n\ttx, err := pool.Begin(ctx)'
+          school = '\n\t// Create default school'
+          assert source.count(begin) == 1 and source.count(school) == 1
+          assert 'Email: "admin@almeaa.com"' in source and 'Role:  "admin"' in source
+          source = source.replace(begin, '\n\tif os.Getenv("CH379_MODE") == "modern" { users = users[:5] }\n' + begin, 1)
+          source = source.replace(school, '\n\tif os.Getenv("CH379_MODE") == "modern" { if err := tx.Commit(ctx); err != nil { log.Fatal(err) }; return }\n' + school, 1)
+          Path('cmd/ch379-seed/main.go').write_text(source)
+          PYCODE
+          gofmt -w cmd/ch379-seed/main.go
+          ALLOW_SEED=true go run ./cmd/ch379-seed
+          psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+          INSERT INTO paths(id,code,name,description,status,sort_order,presentation,created_at,updated_at) VALUES ('018f0000-0000-7000-a379-000000000001','ch379-fixture','CH379 synthetic path','','active',99,'{}'::jsonb,now(),now());
+          INSERT INTO subjects(id,path_id,code,name,status,sort_order,created_at,updated_at) VALUES ('018f0000-0000-7000-b379-000000000001','018f0000-0000-7000-a379-000000000001','CH379','CH379 synthetic subject','active',1,now(),now());
+          SQL
+          psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+          BEGIN;
+          INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes,sha256,status)
+          VALUES ('018f0000-0000-7000-c379-000000000001','ch379-fixture.png','http://127.0.0.1:5173/ch379-fixture.png','image/png',68,repeat('a',64),'active');
+          INSERT INTO question_collections(id,path_id,subject_id,name,color)
+          VALUES ('018f0000-0000-7000-d379-000000000001','018f0000-0000-7000-a379-000000000001','018f0000-0000-7000-b379-000000000001','CH379 fixture bank','blue');
+          INSERT INTO questions(path_id,subject_id,question_code,updated_at,workflow_status)
+          SELECT '018f0000-0000-7000-a379-000000000001','018f0000-0000-7000-b379-000000000001','CH379-'||lpad(i::text,3,'0'),now()-i*interval '1 minute','approved' FROM generate_series(1,108) i;
+          INSERT INTO question_versions(question_id,version,question_type,text_content,image_asset_id,difficulty)
+          SELECT id,1,'mcq','Synthetic question',CASE WHEN question_code>'CH379-050' THEN '018f0000-0000-7000-c379-000000000001'::uuid END,'medium' FROM questions WHERE question_code LIKE 'CH379-%';
+          INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+          SELECT '018f0000-0000-7000-d379-000000000001',id,path_id,subject_id FROM questions WHERE question_code LIKE 'CH379-%' AND question_code<>'CH379-108';
+          INSERT INTO question_collections(id,path_id,subject_id,name,color)
+          VALUES ('018f0000-0000-7000-d379-000000000002','018f0000-0000-7000-a379-000000000001','018f0000-0000-7000-b379-000000000001','CH379 bulk source','blue'),
+                 ('018f0000-0000-7000-d379-000000000003','018f0000-0000-7000-a379-000000000001','018f0000-0000-7000-b379-000000000001','CH379 bulk target','blue');
+          INSERT INTO questions(path_id,subject_id,question_code,updated_at,workflow_status)
+          SELECT '018f0000-0000-7000-a379-000000000001','018f0000-0000-7000-b379-000000000001','CH379-'||lpad(i::text,3,'0'),now()-i*interval '1 minute','approved' FROM generate_series(109,188) i;
+          INSERT INTO question_versions(question_id,version,question_type,text_content,image_asset_id,difficulty)
+          SELECT id,1,'mcq','Synthetic bulk image','018f0000-0000-7000-c379-000000000001','medium' FROM questions WHERE question_code BETWEEN 'CH379-109' AND 'CH379-188';
+          INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
+          SELECT '018f0000-0000-7000-d379-000000000002',id,path_id,subject_id FROM questions WHERE question_code BETWEEN 'CH379-051' AND 'CH379-188' AND question_code<>'CH379-108';
+          COMMIT;
+          SQL
+          go build -o "$RUNNER_TEMP/ch379-api" ./cmd/api
+      - name: Build actual frontend and install Chromium
+        working-directory: product/apps/web
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Run actual bulk preview, membership writes, reload and role denial at three widths
+        run: |
+          set -euo pipefail
+          export E2E_ADMIN_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
+          test -n "$E2E_ADMIN_PASSWORD"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          "$RUNNER_TEMP/ch379-api" > "$RUNNER_TEMP/ch379-api.log" 2>&1 &
+          api_pid=$!
+          mkdir -p product/apps/web/public
+          printf %s iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKqkAAAAASUVORK5CYII= | base64 -d > product/apps/web/public/ch379-fixture.png
+          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch379-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:5173/login >/dev/null
+          cd product/apps/web
+          cat > tests/e2e/ch379-members-check.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {mkdirSync} from 'node:fs';
+          import {chromium,expect} from '@playwright/test';
+          const base='http://127.0.0.1:5173';
+          const pathId='018f0000-0000-7000-a379-000000000001';
+          const subjectId='018f0000-0000-7000-b379-000000000001';
+          const source='018f0000-0000-7000-d379-000000000002';
+          const target='018f0000-0000-7000-d379-000000000003';
+          const membershipPath='/api/v1/questions/collections/'+target+'/members/filter';
+          const dbCount=(id)=>Number(execFileSync('psql',[process.env.REAL_STACK_DB_URL,'-X','-At','-c',"SELECT count(*) FROM question_collection_members WHERE collection_id='"+id+"'::uuid AND NOT is_excluded"],{encoding:'utf8'}).trim());
+          const url=(operation)=>base+membershipPath+'?'+new URLSearchParams({pathId,subjectId,collectionId:source,withImage:'true',operation,page:'1',limit:'1'});
+          const browser=await chromium.launch();
+          const evidence=process.env.RUNNER_TEMP+'/ch379-evidence';
+          mkdirSync(evidence,{recursive:true});
+          async function context(width){
+            const ctx=await browser.newContext({viewport:{width,height:900},locale:'ar-SA',serviceWorkers:'block'});
+            await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===base||u.origin==='http://127.0.0.1:8080'||['data:','blob:','about:'].includes(u.protocol)?r.continue():r.abort('blockedbyclient');});
+            return ctx;
+          }
+          async function login(page,email,role){
+            await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
+            await page.locator('#smart-login-input').first().fill(email);
+            await page.locator('input[type=password], input[name=password]').first().fill(process.env.E2E_ADMIN_PASSWORD);
+            await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
+            const me=await page.request.get(base+'/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user.roles.includes(role));
+          }
+          try{
+            for(const width of [390,820,1440]){
+              const ctx=await context(width);
+              try{
+                const page=await ctx.newPage();let errors=0,failures=0;
+                page.on('pageerror',()=>errors++);page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=500)failures++;});
+                await login(page,process.env.E2E_ADMIN_EMAIL,'admin');
+                async function openSource(){
+                  await page.goto(base+'/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
+                  await page.getByLabel('مسار فلتر الأسئلة').selectOption(pathId);
+                  await page.getByLabel('مادة فلتر الأسئلة').selectOption(subjectId);
+                  await page.getByLabel('بنك فلتر الأسئلة').selectOption(source);
+                  await page.getByRole('button',{name:'مصور فقط',exact:true}).click();
+                  await expect(page.getByLabel('البنك المستهدف لكل النتائج')).toBeVisible({timeout:20000});
+                }
+                const watch=(method,operation)=>page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname===membershipPath&&r.request().method()===method&&u.searchParams.get('operation')===operation&&u.searchParams.get('collectionId')===source&&u.searchParams.get('withImage')==='true';},{timeout:20000});
+                async function preview(operation){
+                  await page.getByLabel('البنك المستهدف لكل النتائج').selectOption(target);
+                  await page.getByLabel('إجراء كل النتائج').selectOption(operation);
+                  const p=watch('GET',operation);await page.getByRole('button',{name:'عاين كل نتائج الفلتر'}).click();const r=await p;
+                  assert.equal(r.status(),200);const data=await r.json();assert.equal(data.matched,137);assert.match(data.token,/^[a-f0-9]{64}$/);
+                  await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();return data.token;
+                }
+                async function apply(operation){
+                  const token=await preview(operation);
+                  const p=watch('POST',operation);await page.getByRole('button',{name:'أكّد تعديل كل النتائج'}).click();const r=await p;
+                  assert.equal(r.status(),200);assert.ok(r.request().headers()['x-csrf-token']);assert.equal(r.request().postDataJSON().token,token);
+                  assert.equal((await r.json()).changed,137);
+                  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.',{exact:true})).toBeVisible();
+                  await expect(page.getByLabel('البنك المستهدف لكل النتائج')).toBeVisible();
+                }
+                assert.equal(dbCount(source),137);assert.equal(dbCount(target),0);
+                await openSource();
+                await preview('add');
+                assert.equal(dbCount(target),0,'preview mutated database');
+                await page.getByLabel('إجراء كل النتائج').selectOption('remove');
+                await expect(page.getByRole('button',{name:'أكّد تعديل كل النتائج'})).toHaveCount(0);
+                await page.screenshot({path:evidence+'/before-'+width+'.png'});
+                await apply('add');assert.equal(dbCount(target),137);
+                await page.screenshot({path:evidence+'/added-'+width+'.png'});
+                await page.reload({waitUntil:'domcontentloaded'});await openSource();
+                assert.equal(dbCount(target),137);
+                await apply('remove');assert.equal(dbCount(target),0);assert.equal(dbCount(source),137);
+                await page.getByLabel('بحث بنك الأسئلة').fill('different scope');
+                await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.',{exact:true})).toHaveCount(0);
+                assert.equal(errors,0);assert.equal(failures,0);
+                console.log(JSON.stringify({width,status:'PASS',preview:137,add:137,remove:137,sourcePreserved:137,previewReadOnly:true,scopeNoticeCleared:true,pageErrors:errors,unexpected5xx:failures}));
+              }finally{await ctx.close();}
+            }
+            const ctx=await context(390);
+            try{
+              const page=await ctx.newPage();await login(page,'student@almeaa.com','student');
+              const denied=await page.request.get(url('add'));assert.equal(denied.status(),403);
+              const csrf=await page.request.get(base+'/api/v1/auth/csrf');assert.equal(csrf.status(),200);
+              const deniedWrite=await page.request.post(url('add'),{headers:{'X-CSRF-Token':(await csrf.json()).csrfToken},data:{token:'a'.repeat(64)}});
+              assert.equal(deniedWrite.status(),403);assert.equal(dbCount(target),0);assert.equal(dbCount(source),137);
+              console.log('CH379_RBAC_PASS student preview and write denied, database unchanged');
+            }finally{await ctx.close();}
+          }finally{await browser.close();}
+          JS
+          node --check tests/e2e/ch379-members-check.mjs
+          node tests/e2e/ch379-members-check.mjs | tee "$RUNNER_TEMP/ch379-members.log"
+          test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch379-members.log")" = 3
+          grep -q CH379_RBAC_PASS "$RUNNER_TEMP/ch379-members.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ch379-membership-rtl
+          path: |
+            ${{ runner.temp }}/ch379-evidence
+            ${{ runner.temp }}/ch379-members.log
+          if-no-files-found: warn
+          retention-days: 7
+  learning-routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: modern
+            backend: d8262b98b296cd36b48fa608292da732c19653be
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: synthetic-local-only
+          POSTGRES_DB: almeaa_ch432_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch432_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CH432_FRONTEND_SHA: d8262b98b296cd36b48fa608292da732c19653be
+      CH432_BACKEND_SHA: ${{ matrix.backend }}
+      CH432_MODE: ${{ matrix.mode }}
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch432_test?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      APP_ENV: development
+      HTTP_ADDR: 127.0.0.1:8080
+      WEB_ORIGIN: http://127.0.0.1:5173
+      CLASSROOM_PIN_SECRET: synthetic-classroom-test-only
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+      REAL_STACK_URL: http://127.0.0.1:5173
+      REAL_STACK_API_URL: http://127.0.0.1:8080
+      REAL_STACK_DB_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch432_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      E2E_STUDENT_EMAIL: student@almeaa.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: d8262b98b296cd36b48fa608292da732c19653be
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.backend }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: product/apps/web/package-lock.json
+      - name: Verify exact source, prepare isolated database and build API
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = "$CH432_FRONTEND_SHA"
+          test "$(git -C backend rev-parse HEAD)" = "$CH432_BACKEND_SHA"
+          test -z "$(git -C product status --porcelain)"
+          test -z "$(git -C backend status --porcelain)"
+          test ! -e backend/.env && test ! -e product/apps/web/.env && test ! -e product/apps/web/.env.local
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch432_test
+          cd backend
+          go run ./cmd/migrate up
+          ALLOW_SEED=true go run ./cmd/seed
+          go test ./internal/learning/repository/postgres -run '^TestSessionBookingsIdempotencyCancelAndRBACPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch432-go.log"
+          grep -q '^--- PASS: TestSessionBookingsIdempotencyCancelAndRBACPostgres ' "$RUNNER_TEMP/ch432-go.log"
+          go build -o "$RUNNER_TEMP/ch432-api" ./cmd/api
+      - name: Build actual frontend and install Chromium
+        working-directory: product/apps/web
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Verify actual student study plan and booking lifecycle at three widths
+        run: |
+          set -euo pipefail
+          export E2E_STUDENT_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
+          test -n "$E2E_STUDENT_PASSWORD"
+          echo "::add-mask::$E2E_STUDENT_PASSWORD"
+          "$RUNNER_TEMP/ch432-api" > "$RUNNER_TEMP/ch432-api.log" 2>&1 &
+          api_pid=$!
+          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch432-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:5173/login >/dev/null
+          cd product/apps/web
+          cat > tests/e2e/ch432-real-stack.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,expect} from '@playwright/test';
+          const origin='http://127.0.0.1:5173';
+          const pathId='018f0000-0000-7000-a000-000000000001';
+          const subjectId='018f0000-0000-7000-b000-000000000001';
+          const browser=await chromium.launch();
+          try{
+            for(const width of [390,820,1440]){
+              const ctx=await browser.newContext({baseURL:origin,viewport:{width,height:900},locale:'ar-SA',serviceWorkers:'block'});
+              try{
+                await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===origin||u.origin==='http://127.0.0.1:8080'||['data:','blob:','about:'].includes(u.protocol)?r.continue():r.abort('blockedbyclient');});
+                const page=await ctx.newPage();let errors=0, failures=0;const paths=[];
+                page.on('pageerror',()=>errors++);
+                page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=500)failures++;});
+                page.on('request',r=>{const p=new URL(r.url()).pathname;if(/^\/api\/v1\/(study-plans|session-bookings)(\/|$)/.test(p)) paths.push(p);});
+                await page.goto('/login');
+                await page.locator('#smart-login-input').first().fill(process.env.E2E_STUDENT_EMAIL);
+                await page.locator('input[type=password], input[name=password]').first().fill(process.env.E2E_STUDENT_PASSWORD);
+                await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
+                const me=await page.request.get('/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user.roles.includes('student'));
+                const title='CH432 plan '+width;
+                await page.goto('/plan');
+                await page.getByRole('button',{name:'خطة مسار القدرات العامة',exact:true}).click();
+                await expect(page.getByText('لا توجد خطة نشطة لهذا المسار بعد.')).toBeVisible();
+                await page.getByLabel('اسم الخطة').fill(title);
+                await page.getByLabel('اختر مادة الكمي').check();
+                const watch=(p,m)=>page.waitForResponse(r=>new URL(r.url()).pathname===p&&r.request().method()===m,{timeout:20000});
+                let pending=watch('/api/v1/study-plans','POST');
+                await page.getByRole('button',{name:'إنشاء الخطة الدراسية'}).click();
+                let res=await pending;assert.equal(res.status(),201);assert.ok(res.request().headers()['x-csrf-token']);
+                const {plan}=await res.json();assert.equal(plan.pathId,pathId);assert.ok(plan.subjectIds.includes(subjectId));
+                await page.reload();await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+                const list=await page.request.get('/api/v1/study-plans?'+new URLSearchParams({pathId,status:'active',page:'1',limit:'20'}));assert.equal(list.status(),200);assert.ok((await list.json()).items.some(x=>x.id===plan.id));
+                const details=page.locator('details').filter({has:page.locator('summary').filter({hasText:'إعدادات الخطة (إنشاء وتعديل)'})});
+                await expect(details.locator('summary')).toBeVisible();
+                if(await details.getAttribute('open')===null) await details.locator('summary').click();
+                await expect(page.getByRole('button',{name:'أرشفة الخطة'})).toBeVisible();
+                pending=watch('/api/v1/study-plans/'+plan.id,'PATCH');
+                await page.getByRole('button',{name:'أرشفة الخطة'}).click();res=await pending;assert.equal(res.status(),200);
+                await expect(page.getByText('لا توجد خطة نشطة لهذا المسار بعد.')).toBeVisible();
+                const archived=await page.request.get('/api/v1/study-plans/'+plan.id);assert.equal(archived.status(),200);assert.equal((await archived.json()).plan.status,'archived');
+                const bookingTitle='CH432 booking '+width;
+                await page.goto('/book-session');
+                await page.locator('#booking-title').fill(bookingTitle);
+                await page.locator('#booking-date').fill(new Date(Date.now()+86400000*2).toISOString().slice(0,10));
+                pending=watch('/api/v1/session-bookings','POST');
+                await page.getByRole('button',{name:'تأكيد طلب حجز الحصة'}).click();res=await pending;assert.equal(res.status(),201);assert.ok(res.request().headers()['x-csrf-token']);
+                const {booking}=await res.json();assert.equal(booking.bookingStatus,'pending');
+                await expect(page.getByText('تم استلام طلب الحجز بنجاح')).toBeVisible();
+                await page.goto('/my-requests');await expect(page.getByText(bookingTitle,{exact:true})).toBeVisible();
+                pending=watch('/api/v1/session-bookings/'+booking.id+'/cancel','PATCH');
+                await page.getByRole('button',{name:'إلغاء الحجز'}).click();res=await pending;assert.equal(res.status(),200);assert.equal((await res.json()).booking.bookingStatus,'cancelled');
+                await page.reload();
+                const mine=await page.request.get('/api/v1/session-bookings/mine?limit=50');assert.equal(mine.status(),200);assert.equal((await mine.json()).bookings.find(x=>x.id===booking.id).bookingStatus,'cancelled');
+                assert.ok(paths.includes('/api/v1/study-plans'));assert.ok(paths.includes('/api/v1/session-bookings'));
+                assert.ok(paths.every(x=>!x.endsWith('/')));assert.equal(errors,0);assert.equal(failures,0);
+                console.log(JSON.stringify({width,status:'PASS',plan:'archived',booking:'cancelled',canonical:true,pageErrors:errors,unexpected5xx:failures}));
+              }finally{await ctx.close();}
+            }
+          }finally{await browser.close();}
+          JS
+          node --check tests/e2e/ch432-real-stack.mjs
+          node tests/e2e/ch432-real-stack.mjs | tee "$RUNNER_TEMP/ch432-browser.log"
+          test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch432-browser.log")" = 3
+          psql -X -At "$DATABASE_URL" -c "SELECT count(*) FROM study_plans WHERE name LIKE 'CH432 plan %' AND status='archived'" | grep -Fx 3
+          psql -X -At "$DATABASE_URL" -c "SELECT count(*) FROM session_bookings WHERE title LIKE 'CH432 booking %' AND booking_status='cancelled'" | grep -Fx 3
