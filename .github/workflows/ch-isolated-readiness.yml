@@ -103,6 +103,7 @@ jobs:
           INSERT INTO subjects(id,path_id,code,name,status,sort_order,created_at,updated_at) VALUES ('018f0000-0000-7000-b380-000000000001','018f0000-0000-7000-a380-000000000001','CH380','CH380 synthetic subject','active',1,now(),now());
           SQL
           psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
+          BEGIN;
           INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes,sha256,status)
           VALUES ('018f0000-0000-7000-c380-000000000001','ch380-fixture.png','http://127.0.0.1:5173/ch380-fixture.png','image/png',68,repeat('a',64),'active');
           INSERT INTO question_collections(id,path_id,subject_id,name,color)
@@ -113,6 +114,7 @@ jobs:
           SELECT id,1,'mcq','Synthetic question',CASE WHEN question_code>'CH380-050' THEN '018f0000-0000-7000-c380-000000000001'::uuid END,'medium' FROM questions WHERE question_code LIKE 'CH380-%';
           INSERT INTO question_collection_members(collection_id,question_id,path_id,subject_id)
           SELECT '018f0000-0000-7000-d380-000000000001',id,path_id,subject_id FROM questions WHERE question_code LIKE 'CH380-%' AND question_code<>'CH380-108';
+          COMMIT;
           SQL
           PGPASSWORD=synthetic-local-only createdb -h 127.0.0.1 -U almeaa almeaa_ch380_integration_test
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL='postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_integration_test?sslmode=disable' go test ./internal/questionbank/... -count=1 -v | tee "$RUNNER_TEMP/ch380-go.log"
