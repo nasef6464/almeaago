@@ -154,19 +154,12 @@ func (r *Repository) GetLearnerCourse(ctx context.Context, courseID string) (con
 	var thumbnailAssetID string
 	var presentationBytes []byte
 	var pathID, subjectID string
-	var offerProductID, offerCode, offerStatus, offerAccessMode, offerCurrency string
-	var offerPriceMinor int64
-	var offerIsVisible bool
-	var offerRevision int
 	err := r.db.QueryRow(ctx, `
 		SELECT c.id::text,c.title,c.description,c.instructor_name,c.duration_minutes,c.level,
 		       COALESCE(a.id::text,''),c.drip_content_enabled,c.certificate_enabled,
-		       COALESCE(c.presentation, '{}'::jsonb),c.path_id::text,c.subject_id::text,
-		       COALESCE(cp.id::text,''),COALESCE(cp.code,''),COALESCE(cp.status,''),COALESCE(cp.access_mode,''),
-		       COALESCE(cp.price_minor,0),COALESCE(cp.currency,''),COALESCE(cp.is_visible,false),COALESCE(cp.revision,0)
+		       COALESCE(c.presentation, '{}'::jsonb),c.path_id::text,c.subject_id::text
 		FROM courses c
 		LEFT JOIN assets a ON a.id=c.thumbnail_asset_id AND a.status='active'
-		LEFT JOIN commerce_products cp ON cp.course_id=c.id
 		WHERE c.id=$1::uuid
 		  AND c.workflow_status='approved' AND c.is_published=true AND c.is_visible=true
 	`, courseID).Scan(
@@ -181,7 +174,6 @@ func (r *Repository) GetLearnerCourse(ctx context.Context, courseID string) (con
 		&result.Course.CertificateEnabled,
 		&presentationBytes,
 		&pathID, &subjectID,
-		&offerProductID, &offerCode, &offerStatus, &offerAccessMode, &offerPriceMinor, &offerCurrency, &offerIsVisible, &offerRevision,
 	)
 	if err != nil {
 		return content.LearnerCourse{}, mapError(err)
@@ -193,7 +185,10 @@ func (r *Repository) GetLearnerCourse(ctx context.Context, courseID string) (con
 	}
 	result.Course.ThumbnailAssetID = thumbnailAssetID
 	result.Course.Presentation = json.RawMessage(presentationBytes)
-	result.CommerceOffer = scanOptionalCourseOffer(offerProductID, offerCode, offerStatus, offerAccessMode, offerPriceMinor, offerCurrency, offerIsVisible, offerRevision)
+	result.CommerceOffer, err = r.loadCourseOffer(ctx, courseID)
+	if err != nil {
+		return content.LearnerCourse{}, err
+	}
 	result.PathID = pathID
 	result.SubjectID = subjectID
 

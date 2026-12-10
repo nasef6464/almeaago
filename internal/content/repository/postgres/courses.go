@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -178,55 +179,89 @@ func (r *Repository) SetCoursePublication(ctx context.Context, actorUserID, cour
 	return r.GetCourse(ctx, courseID)
 }
 
-func scanOptionalCourseOffer(productID, code, status, accessMode string, priceMinor int64, currency string, isVisible bool, revision int) *content.CourseOffer {
-	if productID == "" {
-		return nil
+func (r *Repository) loadCourseOffer(ctx context.Context, courseID string) (*content.CourseOffer, error) {
+	var exists bool
+	if err := r.db.QueryRow(ctx, `SELECT to_regclass('commerce_products') IS NOT NULL`).Scan(&exists); err != nil {
+		return nil, err
 	}
-	return &content.CourseOffer{
-		ProductID:  productID,
-		Code:       code,
-		Status:     status,
-		AccessMode: accessMode,
-		PriceMinor: priceMinor,
-		Currency:   currency,
-		IsVisible:  isVisible,
-		Revision:   revision,
+	if !exists {
+		return nil, nil
 	}
+	var offer content.CourseOffer
+	err := r.db.QueryRow(ctx, `
+		SELECT id::text,code,status,access_mode,price_minor,currency,is_visible,revision
+		FROM commerce_products
+		WHERE course_id=$1::uuid
+	`, courseID).Scan(&offer.ProductID, &offer.Code, &offer.Status, &offer.AccessMode, &offer.PriceMinor, &offer.Currency, &offer.IsVisible, &offer.Revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return &offer, nil
+}
+
+func (r *Repository) loadCourseOffers(ctx context.Context, courseIDs []string) (map[string]*content.CourseOffer, error) {
+	out := make(map[string]*content.CourseOffer, len(courseIDs))
+	if len(courseIDs) == 0 {
+		return out, nil
+	}
+	var exists bool
+	if err := r.db.QueryRow(ctx, `SELECT to_regclass('commerce_products') IS NOT NULL`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return out, nil
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT course_id::text,id::text,code,status,access_mode,price_minor,currency,is_visible,revision
+		FROM commerce_products
+		WHERE course_id = ANY($1::uuid[])
+	`, courseIDs)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid string
+		var offer content.CourseOffer
+		if err := rows.Scan(&cid, &offer.ProductID, &offer.Code, &offer.Status, &offer.AccessMode, &offer.PriceMinor, &offer.Currency, &offer.IsVisible, &offer.Revision); err != nil {
+			return nil, err
+		}
+		o := offer
+		out[cid] = &o
+	}
+	return out, rows.Err()
 }
 
 func (r *Repository) GetCourse(ctx context.Context, courseID string) (content.Course, error) {
 	var row content.Course
 	var ownerUserID, ownerSchoolID, createdBy, assignedTeacherID, approvedBy, publishedBy, thumbnailAssetID string
 	var presentation []byte
-	var offerProductID, offerCode, offerStatus, offerAccessMode, offerCurrency string
-	var offerPriceMinor int64
-	var offerIsVisible bool
-	var offerRevision int
 	err := r.db.QueryRow(ctx, `
-		SELECT c.id::text,c.path_id::text,c.subject_id::text,c.title,c.description,c.instructor_name,c.duration_minutes,c.level,
-			c.owner_type,COALESCE(c.owner_user_id::text,''),COALESCE(c.owner_school_id::text,''),COALESCE(c.created_by::text,''),
-			COALESCE(c.assigned_teacher_id::text,''),c.workflow_status,COALESCE(c.approved_by::text,''),c.approved_at,c.reviewer_notes,
-			c.revenue_share_percentage,c.is_visible,c.is_published,COALESCE(c.published_by::text,''),c.published_at,
-			c.drip_content_enabled,c.certificate_enabled,COALESCE(c.thumbnail_asset_id::text,''),
-			c.presentation,c.revision,c.created_at,c.updated_at,
-			COALESCE(cp.id::text,''),COALESCE(cp.code,''),COALESCE(cp.status,''),COALESCE(cp.access_mode,''),
-			COALESCE(cp.price_minor,0),COALESCE(cp.currency,''),COALESCE(cp.is_visible,false),COALESCE(cp.revision,0)
-		FROM courses c
-		LEFT JOIN commerce_products cp ON cp.course_id=c.id
-		WHERE c.id=$1::uuid
+		SELECT id::text,path_id::text,subject_id::text,title,description,instructor_name,duration_minutes,level,
+			owner_type,COALESCE(owner_user_id::text,''),COALESCE(owner_school_id::text,''),COALESCE(created_by::text,''),
+			COALESCE(assigned_teacher_id::text,''),workflow_status,COALESCE(approved_by::text,''),approved_at,reviewer_notes,
+			revenue_share_percentage,is_visible,is_published,COALESCE(published_by::text,''),published_at,
+			drip_content_enabled,certificate_enabled,COALESCE(thumbnail_asset_id::text,''),
+			presentation,revision,created_at,updated_at
+		FROM courses WHERE id=$1::uuid
 	`, courseID).Scan(&row.ID, &row.PathID, &row.SubjectID, &row.Title, &row.Description, &row.InstructorName,
 		&row.DurationMinutes, &row.Level, &row.OwnerType, &ownerUserID, &ownerSchoolID, &createdBy, &assignedTeacherID,
 		&row.WorkflowStatus, &approvedBy, &row.ApprovedAt, &row.ReviewerNotes, &row.RevenueSharePercentage, &row.IsVisible,
 		&row.IsPublished, &publishedBy, &row.PublishedAt, &row.DripContentEnabled, &row.CertificateEnabled,
-		&thumbnailAssetID, &presentation, &row.Revision, &row.CreatedAt, &row.UpdatedAt,
-		&offerProductID, &offerCode, &offerStatus, &offerAccessMode, &offerPriceMinor, &offerCurrency, &offerIsVisible, &offerRevision)
+		&thumbnailAssetID, &presentation, &row.Revision, &row.CreatedAt, &row.UpdatedAt)
 	if err != nil {
 		return content.Course{}, mapError(err)
 	}
 	row.OwnerUserID, row.OwnerSchoolID, row.CreatedBy = ownerUserID, ownerSchoolID, createdBy
 	row.AssignedTeacherID, row.ApprovedBy, row.PublishedBy, row.ThumbnailAssetID = assignedTeacherID, approvedBy, publishedBy, thumbnailAssetID
 	row.Presentation = json.RawMessage(presentation)
-	row.CommerceOffer = scanOptionalCourseOffer(offerProductID, offerCode, offerStatus, offerAccessMode, offerPriceMinor, offerCurrency, offerIsVisible, offerRevision)
+	row.CommerceOffer, err = r.loadCourseOffer(ctx, courseID)
+	if err != nil {
+		return content.Course{}, err
+	}
 	row.SkillIDs, err = r.loadIDs(ctx, `SELECT skill_id::text FROM course_skill_links WHERE course_id=$1::uuid ORDER BY skill_id`, courseID)
 	if err != nil {
 		return content.Course{}, err
@@ -240,11 +275,8 @@ func (r *Repository) ListCourses(ctx context.Context, query content.ListQuery) (
 	rows, err := r.db.Query(ctx, `
 		SELECT c.id::text,c.path_id::text,c.subject_id::text,c.title,c.instructor_name,c.duration_minutes,c.level,
 			c.owner_type,COALESCE(c.owner_user_id::text,''),COALESCE(c.owner_school_id::text,''),
-			COALESCE(c.assigned_teacher_id::text,''),c.workflow_status,c.is_visible,c.is_published,c.revision,c.updated_at,
-			COALESCE(cp.id::text,''),COALESCE(cp.code,''),COALESCE(cp.status,''),COALESCE(cp.access_mode,''),
-			COALESCE(cp.price_minor,0),COALESCE(cp.currency,''),COALESCE(cp.is_visible,false),COALESCE(cp.revision,0)
+			COALESCE(c.assigned_teacher_id::text,''),c.workflow_status,c.is_visible,c.is_published,c.revision,c.updated_at
 		FROM courses c
-		LEFT JOIN commerce_products cp ON cp.course_id=c.id
 		WHERE `+where+`
 		ORDER BY c.updated_at DESC,c.id DESC
 		LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
@@ -253,20 +285,16 @@ func (r *Repository) ListCourses(ctx context.Context, query content.ListQuery) (
 	}
 	defer rows.Close()
 	items := make([]content.Course, 0, query.Limit+1)
+	ids := make([]string, 0, query.Limit+1)
 	for rows.Next() {
 		var row content.Course
-		var offerProductID, offerCode, offerStatus, offerAccessMode, offerCurrency string
-		var offerPriceMinor int64
-		var offerIsVisible bool
-		var offerRevision int
 		if err := rows.Scan(&row.ID, &row.PathID, &row.SubjectID, &row.Title, &row.InstructorName, &row.DurationMinutes,
 			&row.Level, &row.OwnerType, &row.OwnerUserID, &row.OwnerSchoolID, &row.AssignedTeacherID,
-			&row.WorkflowStatus, &row.IsVisible, &row.IsPublished, &row.Revision, &row.UpdatedAt,
-			&offerProductID, &offerCode, &offerStatus, &offerAccessMode, &offerPriceMinor, &offerCurrency, &offerIsVisible, &offerRevision); err != nil {
+			&row.WorkflowStatus, &row.IsVisible, &row.IsPublished, &row.Revision, &row.UpdatedAt); err != nil {
 			return content.CoursePage{}, err
 		}
-		row.CommerceOffer = scanOptionalCourseOffer(offerProductID, offerCode, offerStatus, offerAccessMode, offerPriceMinor, offerCurrency, offerIsVisible, offerRevision)
 		items = append(items, row)
+		ids = append(ids, row.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return content.CoursePage{}, err
@@ -274,6 +302,14 @@ func (r *Repository) ListCourses(ctx context.Context, query content.ListQuery) (
 	hasMore := len(items) > query.Limit
 	if hasMore {
 		items = items[:query.Limit]
+		ids = ids[:query.Limit]
+	}
+	offers, err := r.loadCourseOffers(ctx, ids)
+	if err != nil {
+		return content.CoursePage{}, err
+	}
+	for i := range items {
+		items[i].CommerceOffer = offers[items[i].ID]
 	}
 	return content.CoursePage{Items: items, Page: query.Page, Limit: query.Limit, HasMore: hasMore}, nil
 }
