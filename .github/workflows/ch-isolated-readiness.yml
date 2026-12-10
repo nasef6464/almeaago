@@ -36,6 +36,8 @@ jobs:
           go-version: '1.27.4'
           cache: true
       - name: Verify exact source and populate baseline database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
@@ -53,7 +55,11 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c "INSERT INTO paths(code,name) VALUES ('ch-goal-upgrade-fixture','Synthetic upgrade fixture')"
           psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'" > "$RUNNER_TEMP/fixture-id"
           test -s "$RUNNER_TEMP/fixture-id"
-          pg_dump --no-owner --no-acl "$TEST_DB" > "$RUNNER_TEMP/baseline.sql"
+          docker exec "${PG_CONTAINER:?}" pg_dump --version | grep -E '^pg_dump \(PostgreSQL\) 18\.'
+          docker exec "${PG_CONTAINER:?}" psql --version | grep -E '^psql \(PostgreSQL\) 18\.'
+          test "$(docker exec "${PG_CONTAINER:?}" psql -X -At -U almeaa -d almeaa_ch_goal_test -c 'SELECT current_database()')" = almeaa_ch_goal_test
+          docker exec "${PG_CONTAINER:?}" pg_dump --no-owner --no-acl -U almeaa -d almeaa_ch_goal_test > "$RUNNER_TEMP/baseline.sql"
+          test -s "$RUNNER_TEMP/baseline.sql"
       - name: Upgrade exact baseline and verify immutable goal authority
         run: |
           set -euo pipefail
@@ -67,12 +73,15 @@ jobs:
           grep -q '^--- PASS: TestGoalCoverageEvidencePostgres ' "$RUNNER_TEMP/goals.log"
           grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/goals.log"
       - name: Restore upgraded backup and verify full rollback and reapply on disposable clone
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          pg_dump --no-owner --no-acl "$TEST_DB" > "$RUNNER_TEMP/upgraded.sql"
+          docker exec "${PG_CONTAINER:?}" pg_dump --no-owner --no-acl -U almeaa -d almeaa_ch_goal_test > "$RUNNER_TEMP/upgraded.sql"
+          test -s "$RUNNER_TEMP/upgraded.sql"
           psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c 'CREATE DATABASE almeaa_ch_goal_restore_test'
           test "$(psql -X -At "$RESTORE_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_restore_test
-          psql -X -v ON_ERROR_STOP=1 "$RESTORE_DB" -f "$RUNNER_TEMP/upgraded.sql" > "$RUNNER_TEMP/restore.log"
+          docker exec -i "${PG_CONTAINER:?}" psql -X -v ON_ERROR_STOP=1 -U almeaa -d almeaa_ch_goal_restore_test < "$RUNNER_TEMP/upgraded.sql" > "$RUNNER_TEMP/restore.log"
           test "$(psql -X -At "$RESTORE_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
           DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
           DATABASE_URL="$RESTORE_DB" go test ./internal/learning/repository/postgres -run '^TestPublishedCoverageGoalPostgres$' -count=1 -v | tee "$RUNNER_TEMP/restored-goal.log"
