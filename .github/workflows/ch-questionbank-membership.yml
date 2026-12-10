@@ -2,7 +2,7 @@ name: CH questionbank bulk membership and RBAC acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
-    paths: ['.github/workflows/ch-isolated-readiness.yml']
+    paths: ['.github/workflows/ch-questionbank-membership.yml']
 permissions:
   contents: read
 jobs:
