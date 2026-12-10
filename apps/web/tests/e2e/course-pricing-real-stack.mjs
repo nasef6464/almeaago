@@ -261,6 +261,63 @@ try {
     throw new Error(`Expected missing-offer course enroll to be refused, got ${uncEnroll.status()}`);
   }
 
+  // Reconstruct courses published before the explicit-offer approval gate existed.
+  // Only newly created synthetic rows in the validated local disposable DB are changed.
+  for (const legacyPrice of [undefined, 175]) {
+    const legacy = (await apiPost(adminPage, '/api/v1/courses', {
+      pathId, subjectId, title: `دورة منشورة قديمة ${legacyPrice ?? 'بلا سعر'} ${runId}`,
+      description: 'اختبار دورة سابقة دون عرض تجاري', instructorName: 'فريق المئة',
+      durationMinutes: 20, level: 'beginner', ownerType: 'platform', isVisible: true,
+      presentation: legacyPrice === undefined ? {} : { price: legacyPrice }, skillIds: [skillId],
+    })).course;
+    const module = await apiPost(adminPage, `/api/v1/courses/${legacy.id}/modules`, {
+      expectedRevision: legacy.revision, title: 'القسم القديم', sortOrder: 1, status: 'active',
+    });
+    const put = await adminPage.request.put(
+      `${WEB_URL}/api/v1/courses/${legacy.id}/modules/${module.module.id}/lessons/${lesson.id}`,
+      {
+        headers: { 'X-CSRF-Token': await freshCsrf(adminPage) },
+        data: { expectedRevision: module.courseRevision, sortOrder: 1, isPreview: false },
+      },
+    );
+    if (!put.ok()) throw new Error(`Synthetic legacy lesson placement failed: ${put.status()}`);
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(legacy.id)) throw new Error('Invalid legacy fixture UUID');
+    const published = execFileSync(PSQL_BIN, [
+      DB_URL, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c',
+      `UPDATE courses SET workflow_status='approved', is_published=true, approved_at=now(), published_at=now()
+       WHERE id='${legacy.id}'::uuid AND workflow_status='draft' AND NOT is_published
+       AND NOT EXISTS (SELECT 1 FROM commerce_products WHERE course_id=courses.id) RETURNING id;`,
+    ], { encoding: 'utf8' }).trim();
+    if (published !== legacy.id) throw new Error('Synthetic legacy publication fixture was not established');
+
+    const guest = await browser.newContext();
+    try {
+      const page = await guest.newPage();
+      await page.goto(`${WEB_URL}/courses`, { waitUntil: 'domcontentloaded' });
+      const link = page.locator(`a[href="/course/${legacy.id}"]`);
+      await link.waitFor({ state: 'visible', timeout: 15000 });
+      await link.click();
+      await page.getByTestId('course-access-label').waitFor({ state: 'visible', timeout: 15000 });
+      if (await page.getByTestId('course-price-label').innerText() !== 'غير متاح') {
+        throw new Error('Legacy course without offer showed a purchasable/free price');
+      }
+      const locked = page.getByRole('button', { name: new RegExp(`درس التسعير ${runId}`) });
+      await locked.waitFor({ state: 'visible', timeout: 10000 });
+      if (!await locked.isDisabled() || await page.getByRole('button', { name: 'شراء الدورة الآن' }).count()) {
+        throw new Error('Legacy course without offer presented a purchase action');
+      }
+    } finally {
+      await guest.close();
+    }
+
+    await buyerPage.goto(`${WEB_URL}/checkout?courseId=${legacy.id}`, { waitUntil: 'domcontentloaded' });
+    await buyerPage.getByText('لم يتم العثور على منتج تجاري مسجل لهذه الدورة أو المحتوى.').waitFor({ state: 'visible', timeout: 15000 });
+    if (await buyerPage.getByRole('button', { name: 'تأكيد إرسال طلب التحويل البنكي' }).count()) {
+      throw new Error('Legacy course without offer produced a payment form');
+    }
+  }
+  console.log('PUBLISHED_LEGACY_COURSE_OFFER_PASS');
+
   for (const vp of [{ width: 1440, height: 900 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
     await buyerPage.setViewportSize(vp);
     await buyerPage.goto(`${WEB_URL}/course/${courseId}`, { waitUntil: 'domcontentloaded' });
