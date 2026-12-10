@@ -322,10 +322,7 @@ func presentLearnerLessonSummary(row content.LearnerLessonSummary) map[string]an
 }
 
 func (h *Handler) getLearnerCourseLesson(w http.ResponseWriter, r *http.Request) {
-	auth, ok := h.authenticate(w, r, false)
-	if !ok {
-		return
-	}
+	auth, _ := h.authenticateOptional(r)
 	row, err := h.service.LearnerCourseLesson(r.Context(), auth.User, chi.URLParam(r, "courseId"), chi.URLParam(r, "lessonId"))
 	if err != nil {
 		writeError(w, err)

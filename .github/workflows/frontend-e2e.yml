@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -38,6 +38,11 @@ jobs:
           cache: "npm"
           cache-dependency-path: "apps/web/package-lock.json"
       - run: npm install --no-audit --no-fund
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('apps/web/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - name: Verify local preinstalled Chromium fallback with a real E2E test
         if: matrix.shard == 1

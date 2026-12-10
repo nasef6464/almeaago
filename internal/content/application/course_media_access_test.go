@@ -177,3 +177,50 @@ func TestPaidCourseDocumentRequiresScopedTeacherOrEntitlement(t *testing.T) {
 		t.Fatalf("entitled teacher: %v calls=%d", err, signer.calls)
 	}
 }
+
+// Public course viewing must not grant private document downloads or progress.
+func TestGuestUploadedCourseVideoPreservesPublicReadAndPrivateFileBoundary(t *testing.T) {
+	ctx := context.Background()
+	guest := identity.User{}
+	for _, tc := range []struct {
+		name    string
+		allowed bool
+		preview bool
+		want    bool
+	}{
+		{"free course", true, false, true},
+		{"paid ordinary", false, false, false},
+		{"paid preview", false, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &courseMediaRepoStub{
+				course: content.LearnerCourse{
+					Course: content.LearnerCourseSummary{ID: "course-a", Presentation: json.RawMessage(`{"files":[{"assetId":"doc","access":"free_preview"}]}`)},
+				},
+				lesson: content.LearnerLessonDetail{
+					LearnerLessonSummary: content.LearnerLessonSummary{ID: "lesson-a", LessonType: content.LessonVideo, IsPreview: tc.preview},
+					VideoSource:          "upload",
+					AssetIDs:             []string{"video"},
+				},
+			}
+			access := publicCourseAccessStub{publicAllowed: tc.allowed, publicConfigured: true, publicReason: "free_product"}
+			signer := &mediaPresignerStub{}
+			svc := NewServiceWithAuthorScope(repo, repo, access).WithMediaPresigner(signer)
+			detail, err := svc.LearnerCourseLesson(ctx, guest, "course-a", "lesson-a")
+			if tc.want {
+				if err != nil || detail.VideoURL != "https://r2.signed.invalid/video" || signer.calls != 1 {
+					t.Fatalf("public video denied: %+v err=%v calls=%d", detail, err, signer.calls)
+				}
+			} else if !errors.Is(err, ErrForbidden) || detail.VideoURL != "" || signer.calls != 0 {
+				t.Fatalf("paid video leaked: %+v err=%v calls=%d", detail, err, signer.calls)
+			}
+			calls := signer.calls
+			if url, err := svc.LearnerCourseFileDownloadURL(ctx, guest, "course-a", "doc"); !errors.Is(err, ErrForbidden) || url != "" || signer.calls != calls {
+				t.Fatalf("guest private document signed: %q %v", url, err)
+			}
+			if ok, _, _, err := svc.ResolveCourseLessonProgressTarget(ctx, guest, "course-a", "lesson-a"); ok || err != nil || signer.calls != calls {
+				t.Fatalf("guest progress granted: %v %v", ok, err)
+			}
+		})
+	}
+}
