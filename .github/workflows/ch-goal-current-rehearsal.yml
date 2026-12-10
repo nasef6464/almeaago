@@ -1,0 +1,97 @@
+name: CH shadow coverage on current main migration rehearsal
+on:
+  push:
+    branches: [validation/ch-execution-readiness-20261209]
+    paths: ['.github/workflows/ch-goal-current-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  migration-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: synthetic-local-only
+          POSTGRES_DB: almeaa_ch_goal_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch_goal_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      TARGET_SHA: eed267df7bc04739dbdf961d57a1b4e853529f83
+      BASE_SHA: 252247aabe13d3b6f336af9790baa077996808f1
+      TEST_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_goal_test?sslmode=disable
+      RESTORE_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_goal_restore_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: eed267df7bc04739dbdf961d57a1b4e853529f83
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - name: Verify exact source and populate baseline database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test "$(git rev-parse HEAD^2)" = "$BASE_SHA"
+          test -z "$(git status --porcelain)"
+          test ! -e .env
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_test
+          go build -o "$RUNNER_TEMP/ch-migrate" ./cmd/migrate
+          mkdir -p "$RUNNER_TEMP/baseline"
+          git archive "$BASE_SHA" migrations | tar -xf - -C "$RUNNER_TEMP/baseline"
+          (cd "$RUNNER_TEMP/baseline" && DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up)
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000086_rewards_rw1_rw2_reliability
+          psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c "INSERT INTO paths(code,name) VALUES ('ch-goal-upgrade-fixture','Synthetic upgrade fixture')"
+          psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'" > "$RUNNER_TEMP/fixture-id"
+          test -s "$RUNNER_TEMP/fixture-id"
+          docker exec "${PG_CONTAINER:?}" pg_dump --version | grep -E '^pg_dump \(PostgreSQL\) 18\.'
+          docker exec "${PG_CONTAINER:?}" psql --version | grep -E '^psql \(PostgreSQL\) 18\.'
+          test "$(docker exec "${PG_CONTAINER:?}" psql -X -At -U almeaa -d almeaa_ch_goal_test -c 'SELECT current_database()')" = almeaa_ch_goal_test
+          docker exec "${PG_CONTAINER:?}" pg_dump --no-owner --no-acl -U almeaa -d almeaa_ch_goal_test > "$RUNNER_TEMP/baseline.sql"
+          test -s "$RUNNER_TEMP/baseline.sql"
+      - name: Upgrade exact baseline and verify immutable goal authority
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up | tee "$RUNNER_TEMP/upgrade.log"
+          grep -Fx 'up complete (1 migrations changed)' "$RUNNER_TEMP/upgrade.log"
+          DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000087_published_coverage_goals
+          test "$(psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
+          go test ./internal/learning/domain ./cmd/goal-coverage -count=1
+          DATABASE_URL="$TEST_DB" go test ./internal/learning/repository/postgres -run '^Test(ReadinessSingleQuery|ScopedLearningEvidence|GoalCoverageEvidence|PublishedCoverageGoal)Postgres$' -count=1 -v | tee "$RUNNER_TEMP/goals.log"
+          grep -q '^--- PASS: TestReadinessSingleQueryPostgres ' "$RUNNER_TEMP/goals.log"
+          grep -q '^--- PASS: TestScopedLearningEvidencePostgres ' "$RUNNER_TEMP/goals.log"
+          grep -q '^--- PASS: TestGoalCoverageEvidencePostgres ' "$RUNNER_TEMP/goals.log"
+          grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/goals.log"
+      - name: Restore upgraded backup and verify full rollback and reapply on disposable clone
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "${PG_CONTAINER:?}" pg_dump --no-owner --no-acl -U almeaa -d almeaa_ch_goal_test > "$RUNNER_TEMP/upgraded.sql"
+          test -s "$RUNNER_TEMP/upgraded.sql"
+          psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c 'CREATE DATABASE almeaa_ch_goal_restore_test'
+          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_restore_test
+          docker exec -i "${PG_CONTAINER:?}" psql -X -v ON_ERROR_STOP=1 -U almeaa -d almeaa_ch_goal_restore_test < "$RUNNER_TEMP/upgraded.sql" > "$RUNNER_TEMP/restore.log"
+          test "$(psql -X -At "$RESTORE_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
+          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
+          DATABASE_URL="$RESTORE_DB" go test ./internal/learning/repository/postgres -run '^TestPublishedCoverageGoalPostgres$' -count=1 -v | tee "$RUNNER_TEMP/restored-goal.log"
+          grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/restored-goal.log"
+          DATABASE_URL="$RESTORE_DB" MIGRATE_ALLOW_DOWN=1 "$RUNNER_TEMP/ch-migrate" down
+          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT count(*) FROM almeaa_local_migrations')" = 0
+          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up
+          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
+          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000087_published_coverage_goals
+          test "$(psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
+          echo 'PASS populated upgrade, restore, disposable full rollback/reapply; original fixture preserved'
