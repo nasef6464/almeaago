@@ -2,14 +2,34 @@ package contenthttp
 
 import content "github.com/nasef6464/almeaago/internal/content/domain"
 
-func presentCourseSummary(row content.Course) map[string]any {
+func presentCourseOffer(offer *content.CourseOffer) map[string]any {
+	if offer == nil {
+		return nil
+	}
 	return map[string]any{
+		"productId":  offer.ProductID,
+		"code":       offer.Code,
+		"status":     offer.Status,
+		"accessMode": offer.AccessMode,
+		"priceMinor": offer.PriceMinor,
+		"currency":   offer.Currency,
+		"isVisible":  offer.IsVisible,
+		"revision":   offer.Revision,
+	}
+}
+
+func presentCourseSummary(row content.Course) map[string]any {
+	body := map[string]any{
 		"id": row.ID, "pathId": row.PathID, "subjectId": row.SubjectID, "title": row.Title,
 		"instructorName": row.InstructorName, "durationMinutes": row.DurationMinutes, "level": row.Level,
 		"ownerType": row.OwnerType, "ownerUserId": row.OwnerUserID, "ownerSchoolId": row.OwnerSchoolID,
 		"assignedTeacherId": row.AssignedTeacherID, "workflowStatus": row.WorkflowStatus,
 		"isVisible": row.IsVisible, "isPublished": row.IsPublished, "revision": row.Revision, "updatedAt": row.UpdatedAt,
 	}
+	if offer := presentCourseOffer(row.CommerceOffer); offer != nil {
+		body["commerceOffer"] = offer
+	}
+	return body
 }
 
 func presentCourse(row content.Course) map[string]any {

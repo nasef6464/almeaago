@@ -34,6 +34,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
+import { commerceClient } from '../../commerce/api/commerce-client';
 import { contentClient } from '../api/content-client';
 import { uploadMediaFile } from '../api/media-upload-client';
 import type {
@@ -159,9 +160,9 @@ export function CourseEditorPanel({
     } catch {
       // ignore
     }
-    setPrice(pres.price ?? 0);
+    setPrice(row.commerceOffer ? row.commerceOffer.priceMinor / 100 : (pres.price ?? 0));
     setOriginalPrice(pres.originalPrice ?? 0);
-    setCurrency(pres.currency || 'ر.س');
+    setCurrency(row.commerceOffer?.currency || pres.currency || 'ر.س');
     setFakeStudentsCount(pres.fakeStudentsCount ?? 0);
     setFakeRating(pres.fakeRating ?? 5.0);
     setTrailerVideoUrl(pres.trailerVideoUrl || '');
@@ -317,7 +318,25 @@ export function CourseEditorPanel({
     try {
       const csrf = await getCsrfToken();
       const result = await contentClient.updateCourse(courseId, input, csrf);
-      applyCourse(result.course);
+      if (isAdmin) {
+        const normalizedPrice = Math.max(0, Number(price) || 0);
+        await commerceClient.upsertCourseOffer(
+          courseId,
+          {
+            accessMode: normalizedPrice > 0 ? 'paid' : 'free',
+            priceMinor: Math.round(normalizedPrice * 100),
+            currency: 'SAR',
+            status: 'active',
+            isVisible: true,
+            expectedCourseRevision: result.course.revision,
+          },
+          csrf,
+        );
+        const refreshed = await contentClient.course(courseId);
+        applyCourse(refreshed.course);
+      } else {
+        applyCourse(result.course);
+      }
       setNotice('تم حفظ إعدادات الدورة.');
       onChanged();
     } catch (cause) {
@@ -1018,6 +1037,22 @@ export function CourseEditorPanel({
                   ? `ستظهر الدورة للطالب بسعر ${price} ${currency} ${originalPrice > price ? `(مخفضة من ${originalPrice} ${currency})` : ''} مع زر شراء الدورة.`
                   : 'الدورة مسعرة بـ 0، ستظهر كـ "دورة مجانية" مع زر "ابدأ مجاناً الآن" دون الحاجة لبوابة دفع.'}
               </div>
+
+              {course.commerceOffer ? (
+                <div data-testid="course-commerce-offer-status" className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs font-bold text-emerald-900">
+                  عرض التجارة المعتمد: {course.commerceOffer.code} —{' '}
+                  {course.commerceOffer.accessMode === 'paid'
+                    ? `${course.commerceOffer.priceMinor / 100} ${course.commerceOffer.currency}`
+                    : 'مجاني'}{' '}
+                  ({course.commerceOffer.status === 'active' && course.commerceOffer.isVisible ? 'نشط وظاهر' : 'غير نشط'})
+                </div>
+              ) : price > 0 ? (
+                <div data-testid="course-commerce-offer-warning" className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs font-bold text-amber-900">
+                  {isAdmin
+                    ? 'لم يُنشأ منتج التجارة المعتمد لهذه الدورة بعد؛ سيُنشأ تلقائياً عند الضغط على "حفظ الأسعار".'
+                    : 'هذه الدورة مسعّرة دون منتج تجارة نشط؛ لن تُعتمد أو تُنشر حتى يفعّل المشرف عرض التجارة.'}
+                </div>
+              ) : null}
             </section>
 
             {/* Social Proof & Marketing */}

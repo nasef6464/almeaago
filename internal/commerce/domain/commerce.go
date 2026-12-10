@@ -125,6 +125,15 @@ type ProductWrite struct {
 	Package     *PackageWrite `json:"package,omitempty"`
 }
 
+type CourseOfferWrite struct {
+	AccessMode             AccessMode    `json:"accessMode"`
+	PriceMinor             int64         `json:"priceMinor"`
+	Currency               string        `json:"currency"`
+	Status                 ProductStatus `json:"status"`
+	IsVisible              bool          `json:"isVisible"`
+	ExpectedCourseRevision *int          `json:"expectedCourseRevision,omitempty"`
+}
+
 type PackageWrite struct {
 	PackageKind  PackageKind   `json:"packageKind"`
 	SeatCapacity *int          `json:"seatCapacity"`

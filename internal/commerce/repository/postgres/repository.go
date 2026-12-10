@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -251,6 +252,103 @@ VALUES($1::uuid,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,NULLIF($5,'')::uuid,N
 		return commerce.Product{}, err
 	}
 	return r.GetProduct(ctx, id)
+}
+
+func (r *Repository) UpsertCourseOffer(ctx context.Context, actor, courseID string, w commerce.CourseOfferWrite) (commerce.Product, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return commerce.Product{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var courseTitle, courseDesc string
+	var courseRev int
+	err = tx.QueryRow(ctx, `
+SELECT title, description, revision
+FROM courses
+WHERE id=$1::uuid
+FOR UPDATE
+`, courseID).Scan(&courseTitle, &courseDesc, &courseRev)
+	if err != nil {
+		return commerce.Product{}, mapError(err)
+	}
+	if w.ExpectedCourseRevision != nil && courseRev != *w.ExpectedCourseRevision {
+		return commerce.Product{}, commerce.ErrVersionConflict
+	}
+
+	var productID string
+	var productRev int
+	err = tx.QueryRow(ctx, `
+SELECT id::text, revision
+FROM commerce_products
+WHERE course_id=$1::uuid
+FOR UPDATE
+`, courseID).Scan(&productID, &productRev)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return commerce.Product{}, mapError(err)
+	}
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		code := "COURSE-" + strings.ToUpper(strings.ReplaceAll(courseID, "-", ""))
+		err = tx.QueryRow(ctx, `
+INSERT INTO commerce_products(code,product_type,name,description,status,access_mode,price_minor,currency,course_id,is_visible,created_by)
+VALUES($1,'course',$2,$3,$4,$5,$6,$7,$8::uuid,$9,$10::uuid)
+RETURNING id::text
+`, code, courseTitle, courseDesc, string(w.Status), string(w.AccessMode), w.PriceMinor, w.Currency, courseID, w.IsVisible, actor).Scan(&productID)
+		if err != nil {
+			return commerce.Product{}, mapError(err)
+		}
+		if err = r.auditTx(ctx, tx, operations.AuditEvent{
+			ActorUserID:  actor,
+			Action:       "commerce.course_offer.create",
+			ResourceType: "commerce_product",
+			ResourceID:   productID,
+			Metadata: map[string]any{
+				"courseId":   courseID,
+				"accessMode": w.AccessMode,
+				"priceMinor": w.PriceMinor,
+				"currency":   w.Currency,
+				"status":     w.Status,
+				"isVisible":  w.IsVisible,
+			},
+		}); err != nil {
+			return commerce.Product{}, err
+		}
+	} else {
+		tag, execErr := tx.Exec(ctx, `
+UPDATE commerce_products
+SET name=$2,description=$3,status=$4,access_mode=$5,price_minor=$6,currency=$7,is_visible=$8,revision=revision+1,updated_at=now()
+WHERE id=$1::uuid
+`, productID, courseTitle, courseDesc, string(w.Status), string(w.AccessMode), w.PriceMinor, w.Currency, w.IsVisible)
+		if execErr != nil {
+			return commerce.Product{}, mapError(execErr)
+		}
+		if tag.RowsAffected() == 0 {
+			return commerce.Product{}, commerce.ErrVersionConflict
+		}
+		if err = r.auditTx(ctx, tx, operations.AuditEvent{
+			ActorUserID:  actor,
+			Action:       "commerce.course_offer.update",
+			ResourceType: "commerce_product",
+			ResourceID:   productID,
+			Metadata: map[string]any{
+				"courseId":   courseID,
+				"revision":   productRev + 1,
+				"accessMode": w.AccessMode,
+				"priceMinor": w.PriceMinor,
+				"currency":   w.Currency,
+				"status":     w.Status,
+				"isVisible":  w.IsVisible,
+			},
+		}); err != nil {
+			return commerce.Product{}, err
+		}
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return commerce.Product{}, err
+	}
+	return r.GetProduct(ctx, productID)
 }
 
 func scanEntitlement(row scanner) (commerce.Entitlement, error) {

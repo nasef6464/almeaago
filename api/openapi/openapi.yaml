@@ -1192,6 +1192,21 @@ paths:
         "403": { description: Platform admin or CSRF required }
         "409": { description: Revision or catalog conflict }
 
+  /api/v1/commerce/admin/courses/{courseId}/offer:
+    put:
+      operationId: commerceCourseOfferUpsert
+      description: >
+        Platform-admin CSRF-protected explicit upsert of the canonical Commerce product offer
+        for a course, preserving existing entitlements and auditing every price/mode change.
+      parameters:
+        - { in: path, name: courseId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Canonical course offer created or updated }
+        "400": { description: Invalid offer pricing or access mode }
+        "403": { description: Platform admin or CSRF required }
+        "404": { description: Course not found }
+        "409": { description: Course revision or state conflict }
+
   /api/v1/commerce/entitlements:
     get:
       operationId: commerceEntitlementList

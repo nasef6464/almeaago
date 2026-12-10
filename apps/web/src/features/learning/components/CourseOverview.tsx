@@ -69,6 +69,16 @@ export interface CourseOverviewData {
   price?: number;
   originalPrice?: number;
   currency?: string;
+  commerceOffer?: {
+    productId: string;
+    code: string;
+    status: string;
+    accessMode: string;
+    priceMinor: number;
+    currency: string;
+    isVisible: boolean;
+    revision: number;
+  };
   rating?: number;
   studentsCount?: number;
   fakeStudentsCount?: number;
@@ -284,7 +294,9 @@ export function CourseOverview({
 
   const videoLessonsCount = allLessons.filter((l) => l.type === 'video').length;
   const hasAccess = Boolean(course.access?.allowed ?? isStaffViewer);
-  const coursePrice = Number(course.price || 0);
+  const coursePrice = course.commerceOffer ? course.commerceOffer.priceMinor / 100 : Number(course.price || 0);
+  const rawCurrency = course.commerceOffer?.currency || course.currency || 'ر.س';
+  const displayCurrency = rawCurrency === 'SAR' ? 'ر.س' : rawCurrency;
   const courseOriginalPrice = Number(course.originalPrice || 0);
   const hasDiscount = courseOriginalPrice > coursePrice && coursePrice > 0;
   // Commerce, not optional presentation metadata, determines the access label.
@@ -292,7 +304,7 @@ export function CourseOverview({
   const isPaid = course.access?.configured === true && ['paid_required', 'user_entitlement', 'school_entitlement'].includes(course.access.reason);
   const accessLabel = isFree ? 'دورة مجانية' : isPaid ? 'دورة مدفوعة' : 'حالة الاشتراك غير محددة';
   const firstPreview = allLessons.find(lesson => lesson.isPreview);
-  const priceLabel = isFree ? 'مجاناً' : isPaid && Number.isFinite(coursePrice) && coursePrice > 0 ? `${coursePrice} ${course.currency || 'ر.س'}` : isPaid ? 'السعر عند الشراء' : 'غير متاح';
+  const priceLabel = isFree ? 'مجاناً' : isPaid && Number.isFinite(coursePrice) && coursePrice > 0 ? `${coursePrice} ${displayCurrency}` : isPaid ? 'السعر عند الشراء' : 'غير متاح';
   const audienceCount = Math.max(0, Math.floor(Number(course.studentsCount) || 0));
   const demoAudience = Math.max(0, Math.floor(Number(course.fakeStudentsCount) || 0));
   const displayRating = Math.max(0, Math.min(Number(course.rating) || 0, 5));
@@ -1026,7 +1038,7 @@ export function CourseOverview({
                     <div className="mt-1 flex flex-wrap items-baseline justify-end gap-2">
                       {isPaid && hasDiscount ? (
                         <span className="text-sm font-bold text-gray-400 line-through">
-                          {courseOriginalPrice} {course.currency || 'ر.س'}
+                          {courseOriginalPrice} {displayCurrency}
                         </span>
                       ) : null}
                       <span data-testid="course-price-label" className={`text-xl font-bold ${isFree ? 'text-emerald-700 dark:text-emerald-300' : isPaid ? 'text-amber-800 dark:text-amber-200' : 'text-slate-700 dark:text-slate-200'}`}>
