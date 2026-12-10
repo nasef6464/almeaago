@@ -67,6 +67,7 @@ const navItems = [
   { label: 'إدارة خطوط المنصة', icon: Type, href: PLATFORM_FONTS_ADMIN_HREF },
   { label: 'إدارة التكاملات والتسجيل', icon: Layers, href: '/admin-dashboard/integrations' },
   { label: 'النسخ الاحتياطي', icon: Database, href: '/admin-dashboard/backups' },
+  { label: 'الإعدادات العامة', icon: Settings, href: '/admin-dashboard/integrations' },
 ];
 
 function Brand() {
