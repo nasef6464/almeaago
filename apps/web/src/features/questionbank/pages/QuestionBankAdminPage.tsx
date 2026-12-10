@@ -121,6 +121,9 @@ export function QuestionBankAdminPage() {
     skillIds: selectedSkillId ? [selectedSkillId] : filters.skillIds,
   }), [filters, selectedSkillId]);
   const filterScopeKey = JSON.stringify({ ...effectiveFilters, page: 0, limit: 0 });
+  const matchingScopeKey = JSON.stringify([filterScopeKey, user?.id, isAdmin]);
+  const [matchingResult, setMatchingResult] = useState<{ scope: string; changed: number } | null>(null);
+  useEffect(() => setMatchingResult(null), [matchingScopeKey]);
   const [rows, setRows] = useState<QuestionSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [coverage, setCoverage] = useState({
@@ -918,6 +921,10 @@ export function QuestionBankAdminPage() {
       {error ? <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 font-bold text-rose-700">{error}</div> : null}
       {notice ? <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 font-bold text-emerald-700">{notice}</div> : null}
 
+      {matchingResult?.scope === matchingScopeKey && isAdmin ? (
+        <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 font-bold text-emerald-700">تم تعديل عضوية {matchingResult.changed} سؤالًا.</p>
+      ) : null}
+
       {/* Metric Cards */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Stat icon={<BarChart3 size={18} />} label="إجمالي مطابق" value={hasCurrentResults ? coverage.questionsTotal : null} />
@@ -1679,9 +1686,15 @@ export function QuestionBankAdminPage() {
 
       {hasCurrentResults && isAdmin && filterCollections.items.length > 0 && (
         <MatchingCollectionMembers
-          key={filterScopeKey}
+          key={matchingScopeKey}
           filters={effectiveFilters} banks={filterCollections.items}
-          getCsrf={getCsrfToken} onApplied={() => { setSelectedQuestionIds(new Set()); setReload(x=>x+1); }}
+          getCsrf={getCsrfToken}
+          onStart={() => setMatchingResult(null)}
+          onApplied={changed => {
+            setMatchingResult({ scope: matchingScopeKey, changed });
+            setSelectedQuestionIds(new Set());
+            setReload(x=>x+1);
+          }}
         />
       )}
 

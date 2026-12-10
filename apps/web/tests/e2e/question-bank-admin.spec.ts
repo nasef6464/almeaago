@@ -512,6 +512,14 @@ test('admin previews all filter matches before applying bank membership', async 
   await expect(page.getByText('عدد الأسئلة المطابقة: 137.')).toBeVisible();
   await page.getByRole('button',{name:'أكّد تعديل كل النتائج'}).click();
   await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
+  await expect(page.getByLabel('البنك المستهدف لكل النتائج')).toBeVisible();
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toBeVisible();
+  expect(writes).toBe(1);
+  await page.getByLabel('بحث بنك الأسئلة').fill('نطاق آخر');
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toHaveCount(0);
+  await page.getByLabel('بحث بنك الأسئلة').fill('');
+  await expect(page.getByLabel('البنك المستهدف لكل النتائج')).toBeVisible();
+  await expect(page.getByText('تم تعديل عضوية 137 سؤالًا.')).toHaveCount(0);
   expect(writes).toBe(1);
 });
 
