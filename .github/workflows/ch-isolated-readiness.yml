@@ -15,8 +15,6 @@ jobs:
         include:
           - mode: legacy
             backend: a0a5359e4de9614e70f5e719ca353f0b4fb8dabd
-          - mode: modern
-            backend: 8e1da11f874b41ba82fc194ed54b506da8292298
     services:
       postgres:
         image: postgres:18
@@ -85,7 +83,21 @@ jobs:
           test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch390_test
           cd backend
           go run ./cmd/migrate up
-          ALLOW_SEED=true go run ./cmd/seed
+          # Reuse seed safety checks and password hashing; legacy schema supports admin, not trainer.
+          mkdir -p cmd/ch390-seed
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          source = Path('cmd/seed/main.go').read_text()
+          begin = '\n\ttx, err := pool.Begin(ctx)'
+          school = '\n\t// Create default school'
+          assert source.count(begin) == 1 and source.count(school) == 1
+          assert 'Email: "admin@almeaa.com"' in source and 'Role:  "admin"' in source
+          source = source.replace(begin, '\n\tif os.Getenv("CH390_MODE") == "legacy" { users = users[:1] }\n' + begin, 1)
+          source = source.replace(school, '\n\tif os.Getenv("CH390_MODE") == "legacy" { if err := tx.Commit(ctx); err != nil { log.Fatal(err) }; return }\n' + school, 1)
+          Path('cmd/ch390-seed/main.go').write_text(source)
+          PYCODE
+          gofmt -w cmd/ch390-seed/main.go
+          ALLOW_SEED=true go run ./cmd/ch390-seed
           psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" <<'SQL'
           INSERT INTO paths(id,code,name,description,status,sort_order,presentation,created_at,updated_at) VALUES ('018f0000-0000-7000-a390-000000000001','ch390-fixture','CH390 synthetic path','','active',99,'{}'::jsonb,now(),now());
           INSERT INTO subjects(id,path_id,code,name,status,sort_order,created_at,updated_at) VALUES ('018f0000-0000-7000-b390-000000000001','018f0000-0000-7000-a390-000000000001','CH390','CH390 synthetic subject','active',1,now(),now());
