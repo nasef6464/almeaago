@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
+	rewardsoutbox "github.com/nasef6464/almeaago/internal/rewards/outbox"
 )
 
 func (r *Repository) CompletedCourseLessons(ctx context.Context, student, courseID string) ([]string, error) {
@@ -158,6 +159,25 @@ func (r *Repository) CompleteLesson(
 		SET status='completed',completed_at=COALESCE(completed_at,now()),last_opened_at=now(),updated_at=now()
 		WHERE id=$1::uuid
 	`, id); err != nil {
+		return learning.LessonProgress{}, err
+	}
+	if err = rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
+		EventID:     "lesson:" + student + ":" + lessonID,
+		EventType:   "LessonQualified",
+		SubjectType: "student",
+		SubjectID:   student,
+		Payload: map[string]any{
+			"userId":    student,
+			"eventType": "LessonQualified",
+			"eventId":   "lesson:" + student + ":" + lessonID,
+			"metadata": map[string]any{
+				"lessonId":    lessonID,
+				"contextType": contextType,
+				"courseId":    courseID,
+				"topicId":     topicID,
+			},
+		},
+	}); err != nil {
 		return learning.LessonProgress{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {

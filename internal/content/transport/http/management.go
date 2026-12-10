@@ -63,15 +63,15 @@ func NewManagementWithAnnouncements(
 func (h *Handler) getPublicContactWidget(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	if h.contact == nil {
-		writeJSON(w, http.StatusOK, content.DefaultContactWidgetSettings())
+		writeJSON(w, http.StatusOK, content.DefaultContactWidgetSettings().PublicView())
 		return
 	}
 	settings, err := h.contact.Get(r.Context())
 	if err != nil {
-		writeJSON(w, http.StatusOK, content.DefaultContactWidgetSettings())
+		writeJSON(w, http.StatusOK, content.DefaultContactWidgetSettings().PublicView())
 		return
 	}
-	writeJSON(w, http.StatusOK, settings)
+	writeJSON(w, http.StatusOK, settings.PublicView())
 }
 
 func (h *Handler) getTrainerScope(w http.ResponseWriter, r *http.Request) {

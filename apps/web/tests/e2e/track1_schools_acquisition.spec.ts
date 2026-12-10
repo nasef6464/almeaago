@@ -498,3 +498,29 @@ test.describe('Track 1 - Feature 5: School Proposal Request Form & API', () => {
     await expect(page.getByText('تم استلام طلب الشراكة بنجاح!')).toHaveCount(0);
   });
 });
+
+for (const contact of [
+  { label: 'discarded placeholder', number: '+966500000000', expected: '' },
+  { label: 'configured contact', number: '+1 (202) 555-0100', expected: '12025550100' },
+]) {
+  test(`school confirmation uses only configured WhatsApp contact: ${contact.label}`, async ({page}) => {
+    await setupTrack1Mocks(page);
+    await page.route('**/api/v1/content/public-contact-widget', r => json(r, {
+      enabled: true, channel: 'whatsapp', whatsappNumber: contact.number,
+      showOnPublicPages: true, showOnDashboardPages: false, openInNewTab: true,
+    }));
+    await page.goto('/for-schools');
+    await page.getByLabel(/اسم المدرسة/i).fill('مدرسة اختبار');
+    await page.getByLabel(/اسم المسؤول/i).fill('مسؤول تجريبي');
+    await page.getByLabel(/رقم الجوال/i).fill('0509876543');
+    await page.getByTestId('school-proposal-submit').click();
+    await expect(page.getByText('تم استلام طلب الشراكة بنجاح!')).toBeVisible();
+    const link = page.getByRole('link',{name:/متابعة فورية عبر الواتساب/});
+    if (contact.expected) {
+      await expect(link).toHaveAttribute('href', new RegExp(`^https://wa\\.me/${contact.expected}\\?text=`));
+    } else {
+      await expect(link).toHaveCount(0);
+      await expect(page.locator('a[href*="966500000000"]')).toHaveCount(0);
+    }
+  });
+}

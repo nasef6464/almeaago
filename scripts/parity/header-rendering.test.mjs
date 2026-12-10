@@ -132,7 +132,12 @@ for (const role of ['guest', 'student', 'admin', 'teacher', 'supervisor', 'schoo
     const render = (Component) =>
       renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(Component, { onAuth: () => {} })));
     const actual = normalizeIntentionalShell(render(load(target(), user).Header));
-    const expected = render(load(original, user).Header);
+    const originalHTML = render(load(original, user).Header);
+    // With the fixture's schools entry disabled, Other intentionally becomes a direct
+    // link to its sole remaining child (Blog) once the retired pricing item is removed.
+    const moreLegacyLink = /<a [^>]*href="\/"[^>]*>(?:(?!<\/a>).)*أخرى(?:(?!<\/a>).)*<\/a>/u;
+    assert.match(originalHTML, moreLegacyLink, 'frozen baseline must have the original Other link');
+    const expected = originalHTML.replace(moreLegacyLink, link => link.replace('href="/"', 'href="/blog"'));
     assert.equal(actual, expected);
   });
 }

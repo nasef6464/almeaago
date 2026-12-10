@@ -48,7 +48,8 @@ func NewHandler(service *Service) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
+		// Same list for every visitor: edge-cache briefly. Expire the cached listing after at most 60 seconds at the edge.
+		w.Header().Set("Cache-Control", "public, max-age=30, s-maxage=60")
 		json.NewEncoder(w).Encode(map[string]any{"mocks": rows})
 	})
 }

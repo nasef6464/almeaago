@@ -37,3 +37,9 @@ func (s *Service) CheckGuideCourseAccess(ctx context.Context, userID, courseID s
 	}
 	return repo.ResolveGuestGuideCourseAccess(ctx, courseID)
 }
+
+// CheckPublicCourseAccess is a read-only decision for published course content.
+func (s *Service) CheckPublicCourseAccess(ctx context.Context, courseID string) (bool, bool, string, error) {
+	decision, err := s.CheckGuideCourseAccess(ctx, "", courseID)
+	return decision.Allowed, decision.Configured, decision.Reason, err
+}

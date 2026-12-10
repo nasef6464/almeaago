@@ -3,6 +3,8 @@ import { courseFileURL } from '../../learning/courseFileURL';
 import { CourseDiscussionEditor } from './CourseDiscussionEditor';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Award,
   BookOpen,
   CheckCircle2,
@@ -23,6 +25,7 @@ import {
   Star,
   Tag,
   Trash2,
+  Upload,
   Users,
   Video,
   X,
@@ -32,6 +35,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import { contentClient } from '../api/content-client';
+import { uploadMediaFile } from '../api/media-upload-client';
 import type {
   CourseDetail,
   CourseLevel,
@@ -118,11 +122,16 @@ export function CourseEditorPanel({
   const [selectedQuizByModule, setSelectedQuizByModule] = useState<Record<string, string>>({});
 
   // Files & Attachments
-  const [courseFiles, setCourseFiles] = useState<Array<{ id: string; title: string; size: string; url?: string; access: 'free_preview' | 'enrolled_paid' }>>([]);
+  const [courseFiles, setCourseFiles] = useState<Array<{ id: string; title: string; size: string; url?: string; assetId?: string; access: 'free_preview' | 'enrolled_paid' }>>([]);
   const [newFileTitle, setNewFileTitle] = useState('');
   const [newFileSize, setNewFileSize] = useState('');
   const [newFileURL, setNewFileURL] = useState('');
   const [newFileAccess, setNewFileAccess] = useState<'free_preview' | 'enrolled_paid'>('free_preview');
+  const [thumbnailAssetId, setThumbnailAssetId] = useState('');
+  const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [fileUploadProgress, setFileUploadProgress] = useState(0);
+  const [showStudentPreview, setShowStudentPreview] = useState(false);
 
   // Assessments
   const [courseAssessments, setCourseAssessments] = useState<Array<{ id: string; title: string; phase: 'pre_course' | 'during_course' | 'final_course'; durationMinutes: number; questionsCount: number; access: 'free_preview' | 'enrolled_paid'; quizId?: string }>>([]);
@@ -137,6 +146,7 @@ export function CourseEditorPanel({
     setDurationMinutes(row.durationMinutes || 0);
     setLevel((row.level as CourseLevel) || 'beginner');
     setSkillIds(row.skillIds || []);
+    setThumbnailAssetId(row.thumbnailAssetId || '');
     setIsVisible(row.isVisible);
     setDripContentEnabled(row.dripContentEnabled);
     setCertificateEnabled(row.certificateEnabled);
@@ -296,7 +306,7 @@ export function CourseEditorPanel({
       isVisible,
       dripContentEnabled,
       certificateEnabled,
-      thumbnailAssetId: course.thumbnailAssetId,
+      thumbnailAssetId,
       presentation: updatedPresentation,
       skillIds,
     };
@@ -533,6 +543,82 @@ export function CourseEditorPanel({
     }
   }
 
+  async function moveModule(index: number, delta: -1 | 1) {
+    if (!course || !canMutate) return;
+    const sorted = modules.slice().sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= sorted.length) return;
+    const a = sorted[index];
+    const b = sorted[targetIdx];
+    const aOrder = a.sortOrder === b.sortOrder ? index + 1 : a.sortOrder;
+    const bOrder = a.sortOrder === b.sortOrder ? targetIdx + 1 : b.sortOrder;
+
+    setMutating(true);
+    setError('');
+    try {
+      const csrf = await getCsrfToken();
+      const res1 = await contentClient.updateCourseModule(
+        courseId,
+        a.id,
+        { expectedRevision: course.revision, title: a.title, description: a.description, sortOrder: bOrder, status: a.status },
+        csrf,
+      );
+      const res2 = await contentClient.updateCourseModule(
+        courseId,
+        b.id,
+        { expectedRevision: res1.courseRevision, title: b.title, description: b.description, sortOrder: aOrder, status: b.status },
+        csrf,
+      );
+      setCourse({ ...course, revision: res2.courseRevision });
+      await refreshModules();
+      setNotice('تم تحديث ترتيب الأقسام.');
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تعذر إعادة ترتيب الأقسام.');
+    } finally {
+      setMutating(false);
+    }
+  }
+
+  async function moveLesson(module: CourseModule, index: number, delta: -1 | 1) {
+    if (!course || !canMutate || module.status === 'archived') return;
+    const sorted = module.lessons.slice().sort((a, b) => a.sortOrder - b.sortOrder || a.lessonId.localeCompare(b.lessonId));
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= sorted.length) return;
+    const a = sorted[index];
+    const b = sorted[targetIdx];
+    const aOrder = a.sortOrder === b.sortOrder ? index + 1 : a.sortOrder;
+    const bOrder = a.sortOrder === b.sortOrder ? targetIdx + 1 : b.sortOrder;
+
+    setMutating(true);
+    setError('');
+    try {
+      const csrf = await getCsrfToken();
+      const res1 = await contentClient.placeCourseLesson(
+        courseId,
+        module.id,
+        a.lessonId,
+        { expectedRevision: course.revision, sortOrder: bOrder, isPreview: a.isPreview },
+        csrf,
+      );
+      const res2 = await contentClient.placeCourseLesson(
+        courseId,
+        module.id,
+        b.lessonId,
+        { expectedRevision: res1.courseRevision, sortOrder: aOrder, isPreview: b.isPreview },
+        csrf,
+      );
+      setCourse({ ...course, revision: res2.courseRevision });
+      await refreshModules();
+      setNotice('تم تحديث ترتيب الدروس مع الحفاظ على تقدم الطلاب.');
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تعذر إعادة ترتيب الدروس.');
+    } finally {
+      setMutating(false);
+    }
+  }
+
   const lessonName = (lessonId: string) =>
     lessonOptions.find((item) => item.id === lessonId)?.title || lessonId;
 
@@ -609,18 +695,67 @@ export function CourseEditorPanel({
                   {isReady ? 'الدورة جاهزة للعرض على الطالب بالكامل' : `جاهزية العرض تحتاج ضبط: ${issues.join('، ')}`}
                 </span>
               </div>
-              <a
-                href={`/course/${course.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-gray-200 text-xs font-black text-gray-700 hover:bg-gray-50 shadow-xs shrink-0"
-              >
-                <ExternalLink size={14} />
-                معاينة صفحة الطالب ↗
-              </a>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="course-student-preview-btn"
+                  onClick={() => setShowStudentPreview((prev) => !prev)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 text-xs font-black text-white hover:bg-indigo-700 shadow-xs cursor-pointer"
+                >
+                  <Eye size={14} />
+                  {showStudentPreview ? 'إغلاق معاينة الطالب' : 'معاينة الطالب'}
+                </button>
+                <a
+                  href={`/course/${course.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-gray-200 text-xs font-black text-gray-700 hover:bg-gray-50 shadow-xs"
+                >
+                  <ExternalLink size={14} />
+                  معاينة صفحة الطالب ↗
+                </a>
+              </div>
             </div>
           );
         })()}
+
+        {showStudentPreview ? (
+          <section data-testid="course-student-preview" className="mx-4 mt-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-black text-indigo-700">معاينة منهج وتجربة الطالب</span>
+                <h2 className="text-base font-black text-gray-900">{title || course.title}</h2>
+                <p className="text-xs font-bold text-gray-600 mt-0.5">
+                  {instructorName || course.instructorName} • {price > 0 ? `${price} ${currency}` : 'مجانية'} • {modules.length} أقسام
+                </p>
+              </div>
+              <span className="rounded-lg bg-white px-3 py-1 text-xs font-black text-indigo-700 border border-indigo-100">
+                {course.isPublished ? 'منشور' : 'مسودة قبل النشر'}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {modules.slice().sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)).map((mod) => (
+                <div key={mod.id} className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2">
+                  <div className="text-xs font-black text-gray-900">{mod.title}</div>
+                  {mod.lessons.length === 0 ? (
+                    <div className="text-xs text-gray-400">لا توجد دروس في هذا القسم.</div>
+                  ) : (
+                    <div className="space-y-1">
+                      {mod.lessons.slice().sort((a, b) => a.sortOrder - b.sortOrder || a.lessonId.localeCompare(b.lessonId)).map((pl) => (
+                        <div key={pl.lessonId} className="flex items-center justify-between text-xs font-bold text-gray-700 rounded-lg bg-slate-50 px-2.5 py-1.5">
+                          <span>{lessonName(pl.lessonId)}</span>
+                          <span className={pl.isPreview ? 'text-emerald-700' : 'text-amber-700'}>
+                            {pl.isPreview ? 'معاينة مجانية' : 'ضمن الباقة / الاشتراك'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {lockScope ? (
           <div className="m-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-800">
@@ -736,6 +871,60 @@ export function CourseEditorPanel({
                 <span className="text-sm font-black text-gray-700">الوصف</span>
                 <textarea disabled={!canMutate} rows={5} maxLength={12000} value={description} onChange={(event) => setDescription(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium leading-7 disabled:bg-gray-50" />
               </label>
+
+              <div className="md:col-span-2 rounded-2xl border border-dashed border-gray-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-black text-gray-800">صورة غلاف الدورة (R2 Public Asset)</div>
+                  <div className="text-[11px] font-medium text-gray-500">
+                    {thumbnailAssetId ? `معرّف الغلاف المرتبط: ${thumbnailAssetId}` : 'لم يُرفع غلاف بعد (JPG / PNG / WebP).'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {thumbnailAssetId && canMutate && !uploadingThumbnail ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setThumbnailAssetId('');
+                        setNotice('تم فك ربط غلاف الدورة. احفظ الإعدادات لتثبيت التغيير.');
+                      }}
+                      className="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-50"
+                    >
+                      فك ربط الغلاف
+                    </button>
+                  ) : null}
+                  <label className={`inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-xs font-black text-white cursor-pointer hover:bg-slate-900 ${!canMutate || uploadingThumbnail ? 'opacity-50 pointer-events-none' : ''}`}>
+                  {uploadingThumbnail ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                  {uploadingThumbnail ? 'جاري رفع الغلاف...' : 'رفع صورة غلاف'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={!canMutate || uploadingThumbnail}
+                    className="hidden"
+                    onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (!file) return;
+                      setError('');
+                      setUploadingThumbnail(true);
+                      try {
+                        const uploaded = await uploadMediaFile({
+                          file,
+                          kind: 'course_thumbnail',
+                          code: `CRS-${courseId}`,
+                          getCsrfToken,
+                        });
+                        setThumbnailAssetId(uploaded.assetId);
+                        setNotice(`تم رفع غلاف الدورة (${file.name}). احفظ الإعدادات لتثبيته.`);
+                      } catch (cause: unknown) {
+                        setError(cause instanceof Error ? cause.message : 'تعذر رفع غلاف الدورة.');
+                      } finally {
+                        setUploadingThumbnail(false);
+                      }
+                    }}
+                  />
+                  </label>
+                </div>
+              </div>
             </section>
 
             <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
@@ -985,6 +1174,58 @@ export function CourseEditorPanel({
                 </button>
               </div>
 
+              {/* Upload PDF directly to R2 */}
+              <div className="p-4 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-black text-indigo-900">رفع ملف PDF مباشر إلى R2 (محمي حسب الصلاحية)</div>
+                  <div className="text-[11px] font-medium text-indigo-700">يستخدم صلاحية الوصول المختارة أدناه ويحفظ مرجع الملف دون تمرير البايتات عبر Go.</div>
+                </div>
+                <label className={`inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white cursor-pointer hover:bg-indigo-700 ${!canMutate || uploadingFile ? 'opacity-50 pointer-events-none' : ''}`}>
+                  {uploadingFile ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                  {uploadingFile ? `جاري الرفع (${fileUploadProgress}%)...` : 'رفع ملف PDF للدورة'}
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    disabled={!canMutate || uploadingFile}
+                    className="hidden"
+                    onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (!file) return;
+                      setError('');
+                      setFileUploadProgress(0);
+                      setUploadingFile(true);
+                      try {
+                        const uploaded = await uploadMediaFile({
+                          file,
+                          kind: 'course_document',
+                          code: `CRS-${courseId}`,
+                          getCsrfToken,
+                          onProgress: setFileUploadProgress,
+                        });
+                        const mb = (file.size / (1024 * 1024)).toFixed(2);
+                        setCourseFiles((prev) => [
+                          ...prev,
+                          {
+                            id: `file-${Date.now()}`,
+                            title: newFileTitle.trim() || file.name,
+                            size: `${mb} ميجابايت`,
+                            assetId: uploaded.assetId,
+                            access: newFileAccess,
+                          },
+                        ]);
+                        setNewFileTitle('');
+                        setNotice(`تم رفع الملف (${file.name}) وإضافته لقائمة ملفات الدورة. احفظ التغييرات لتثبيته.`);
+                      } catch (cause: unknown) {
+                        setError(cause instanceof Error ? cause.message : 'تعذر رفع ملف الدورة.');
+                      } finally {
+                        setUploadingFile(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+
               {/* Files List */}
               <div className="space-y-2 pt-2">
                 {courseFiles.length === 0 ? (
@@ -1070,7 +1311,7 @@ export function CourseEditorPanel({
               <div className="rounded-3xl border border-dashed border-gray-300 bg-white p-10 text-center text-sm font-bold text-gray-500">
                 لا توجد أقسام بعد.
               </div>
-            ) : modules.map((module) => (
+            ) : modules.slice().sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)).map((module, moduleIndex, sortedModules) => (
               <article key={module.id} className={`overflow-hidden rounded-3xl border bg-white shadow-sm ${module.status === 'archived' ? 'border-gray-200 opacity-70' : 'border-gray-100'}`}>
                 <div className="grid gap-3 border-b border-gray-100 bg-gray-50 p-4 md:grid-cols-[1fr_160px_auto] md:items-end">
                   <label className="space-y-1">
@@ -1081,7 +1322,9 @@ export function CourseEditorPanel({
                     <span className="text-xs font-black text-gray-500">الترتيب</span>
                     <input disabled={!canMutate || module.status === 'archived'} type="number" min={0} value={module.sortOrder} onChange={(event) => patchModule(module.id, { sortOrder: Number(event.target.value) || 0 })} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-bold disabled:bg-gray-100" />
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" disabled={!canMutate || mutating || moduleIndex === 0} onClick={() => void moveModule(moduleIndex, -1)} aria-label={`نقل القسم للأعلى: ${module.title}`} className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white p-2 text-xs font-black text-gray-700 disabled:opacity-40"><ArrowUp size={15} /></button>
+                    <button type="button" disabled={!canMutate || mutating || moduleIndex === sortedModules.length - 1} onClick={() => void moveModule(moduleIndex, 1)} aria-label={`نقل القسم للأسفل: ${module.title}`} className="inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white p-2 text-xs font-black text-gray-700 disabled:opacity-40"><ArrowDown size={15} /></button>
                     <button type="button" disabled={!canMutate || mutating || module.status === 'archived'} onClick={() => void saveModule(module)} className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-50"><Save size={15} />حفظ</button>
                     {isAdmin && module.status === 'active' ? (
                       <button type="button" disabled={!canMutate || mutating} onClick={() => void saveModule(module, 'archived')} className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-800 disabled:opacity-50"><Trash2 size={15} />أرشفة</button>
@@ -1095,7 +1338,7 @@ export function CourseEditorPanel({
                   ) : module.lessons
                     .slice()
                     .sort((a, b) => a.sortOrder - b.sortOrder || a.lessonId.localeCompare(b.lessonId))
-                    .map((placement) => (
+                    .map((placement, lessonIndex, sortedLessons) => (
                       <div key={placement.lessonId} className="flex flex-col gap-3 rounded-xl border border-gray-100 p-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <div className="font-black text-gray-800">{lessonName(placement.lessonId)}</div>
@@ -1117,10 +1360,18 @@ export function CourseEditorPanel({
                             </button>
                           </div>
                         </div>
-                        <button type="button" disabled={!canMutate || mutating || module.status === 'archived'} onClick={() => void removeLesson(module, placement.lessonId)} className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-800 disabled:opacity-50">
-                          <Trash2 size={14} />
-                          إزالة
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button type="button" disabled={!canMutate || mutating || module.status === 'archived' || lessonIndex === 0} onClick={() => void moveLesson(module, lessonIndex, -1)} aria-label={`نقل الدرس للأعلى: ${lessonName(placement.lessonId)}`} className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2 text-xs font-black text-gray-700 disabled:opacity-40">
+                            <ArrowUp size={14} />
+                          </button>
+                          <button type="button" disabled={!canMutate || mutating || module.status === 'archived' || lessonIndex === sortedLessons.length - 1} onClick={() => void moveLesson(module, lessonIndex, 1)} aria-label={`نقل الدرس للأسفل: ${lessonName(placement.lessonId)}`} className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2 text-xs font-black text-gray-700 disabled:opacity-40">
+                            <ArrowDown size={14} />
+                          </button>
+                          <button type="button" disabled={!canMutate || mutating || module.status === 'archived'} onClick={() => void removeLesson(module, placement.lessonId)} className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-800 disabled:opacity-50">
+                            <Trash2 size={14} />
+                            إزالة
+                          </button>
+                        </div>
                       </div>
                     ))}
 

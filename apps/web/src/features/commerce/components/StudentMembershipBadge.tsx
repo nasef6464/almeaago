@@ -280,16 +280,16 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
           {/* Action Upgrade Footer */}
           <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <Link
-              to="/pricing"
+              to="/courses"
               onClick={() => setIsOpen(false)}
               className="flex-1 flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 px-3.5 py-2 text-xs font-black text-white shadow-md shadow-indigo-600/20 transition-all text-center"
             >
               <Sparkles size={14} />
-              <span>{effective.effectiveTierId === 'diamond_vip' ? 'تفاصيل الباقات' : 'ترقية العضوية الآن'}</span>
+              <span>تصفح الدورات</span>
             </Link>
 
             <Link
-              to="/pricing#vouchers"
+              to="/redeem"
               onClick={() => setIsOpen(false)}
               className="rounded-2xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
             >

@@ -6,6 +6,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+	rewardsoutbox "github.com/nasef6464/almeaago/internal/rewards/outbox"
+	"strings"
 	"time"
 )
 
@@ -38,18 +40,19 @@ WHERE a.id=$1::uuid
 
 func (r *Repository) FindDirectStart(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, bool, error) {
 	var id, existingStudent, existingAssessment string
+	var direct bool
 	err := r.db.QueryRow(ctx, `
-SELECT id::text,student_id::text,assessment_id::text
+SELECT id::text,student_id::text,assessment_id::text,assignment_id IS NULL AND session_id IS NULL AND placement_id IS NULL
 FROM assessment_attempts
 WHERE start_key=$1
-`, startKey).Scan(&id, &existingStudent, &existingAssessment)
+`, startKey).Scan(&id, &existingStudent, &existingAssessment, &direct)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return assessment.Attempt{}, false, nil
 	}
 	if err != nil {
 		return assessment.Attempt{}, false, err
 	}
-	if existingStudent != student || existingAssessment != assessmentID {
+	if existingStudent != student || existingAssessment != assessmentID || !direct {
 		return assessment.Attempt{}, false, assessment.ErrConflict
 	}
 	out, err := r.GetAttempt(ctx, id)
@@ -59,16 +62,26 @@ WHERE start_key=$1
 	return out, true, nil
 }
 
+// Lock only one student's start stream, before the idempotency lookup and
+// attempt count. Shared locks on the target still coordinate with publication.
+func lockStudentStart(ctx context.Context, tx pgx.Tx, scope, target, student string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "assessment-start:"+scope+":"+strings.ToLower(target)+":"+strings.ToLower(student))
+	return err
+}
+
 func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
 	tx, e := r.db.Begin(ctx)
 	if e != nil {
 		return assessment.Attempt{}, e
 	}
 	defer tx.Rollback(ctx)
-	var existingID, existingStudent, existingAssessment string
-	e = tx.QueryRow(ctx, `SELECT id::text,student_id::text,assessment_id::text FROM assessment_attempts WHERE start_key=$1`, startKey).Scan(&existingID, &existingStudent, &existingAssessment)
+	if err := lockStudentStart(ctx, tx, "direct", assessmentID, student); err != nil {
+		return assessment.Attempt{}, err
+	}
+	var existingID, existingStudent, existingAssessment, existingAssignment, existingSession, existingPlacement string
+	e = tx.QueryRow(ctx, `SELECT id::text,student_id::text,assessment_id::text,COALESCE(assignment_id::text,''),COALESCE(session_id::text,''),COALESCE(placement_id::text,'') FROM assessment_attempts WHERE start_key=$1`, startKey).Scan(&existingID, &existingStudent, &existingAssessment, &existingAssignment, &existingSession, &existingPlacement)
 	if e == nil {
-		if existingStudent != student || existingAssessment != assessmentID {
+		if existingStudent != student || existingAssessment != assessmentID || existingAssignment != "" || existingSession != "" || existingPlacement != "" {
 			return assessment.Attempt{}, assessment.ErrConflict
 		}
 		if e = tx.Commit(ctx); e != nil {
@@ -81,7 +94,7 @@ func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey 
 	}
 	var version, maxAttempts int
 	var limit *int
-	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible FOR UPDATE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
+	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible FOR SHARE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
 	}
@@ -332,6 +345,25 @@ func (r *Repository) Submit(ctx context.Context, student, id, submissionKey stri
 		return assessment.Result{}, mapError(e)
 	}
 	if e = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: student, Action: "assessment.attempt.submit", ResourceType: "assessment_attempt", ResourceID: id, Metadata: map[string]any{"score": score}}); e != nil {
+		return assessment.Result{}, e
+	}
+	accuracyPct := int(score + 0.5)
+	if e = rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
+		EventID:     "attempt:" + id,
+		EventType:   "AttemptFinalized",
+		SubjectType: "student",
+		SubjectID:   student,
+		Payload: map[string]any{
+			"userId":      student,
+			"eventType":   "AttemptFinalized",
+			"eventId":     "attempt:" + id,
+			"accuracyPct": accuracyPct,
+			"metadata": map[string]any{
+				"attemptId":   id,
+				"accuracyPct": accuracyPct,
+			},
+		},
+	}); e != nil {
 		return assessment.Result{}, e
 	}
 	if e = tx.Commit(ctx); e != nil {
