@@ -11,14 +11,14 @@ jobs:
     timeout-minutes: 15
     env:
       CI: '1'
-      TARGET_SHA: c7fc47e9592d1e14b652fa93151048bb2ba47861
+      TARGET_SHA: c85e5ff59ffdc28b609e0cbfad3be4bb3971fbc9
     defaults:
       run:
         working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c7fc47e9592d1e14b652fa93151048bb2ba47861
+          ref: c85e5ff59ffdc28b609e0cbfad3be4bb3971fbc9
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -38,6 +38,6 @@ jobs:
           npm run typecheck
       - name: Install Chromium
         run: npx --no-install playwright install --with-deps chromium
-      - name: Run five affected browser spec files without retries
+      - name: Verify booking and student parity spec without retries
         run: |
-          npx --no-install playwright test tests/e2e/student-learning-http-errors.spec.ts tests/e2e/study-plan-scope-retry.spec.ts tests/e2e/learning-school-interventions.spec.ts tests/e2e/learning-study-plans.spec.ts tests/e2e/m2-student-parity.spec.ts --project=chromium --workers=2 --retries=0 --reporter=list
+          npx --no-install playwright test tests/e2e/m2-student-parity.spec.ts --project=chromium --workers=2 --retries=0 --reporter=list
