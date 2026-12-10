@@ -1,4 +1,4 @@
-name: CH lesson metadata real-stack acceptance
+name: CH canonical learning route acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -6,97 +6,171 @@ on:
 permissions:
   contents: read
 jobs:
-  course-meta:
+  learning-routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: modern
+            backend: c85e5ff59ffdc28b609e0cbfad3be4bb3971fbc9
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch433_test
+          POSTGRES_DB: almeaa_ch432_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch433_test"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch432_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: e92d23f932eebe7810c291c5334efed1a926fc9f
-      COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch433_test?sslmode=disable
-      COMMERCE_BROWSER_E2E: '1'
-      COMMERCE_PUBLIC_COURSE_ONLY: '1'
+      CH432_FRONTEND_SHA: c85e5ff59ffdc28b609e0cbfad3be4bb3971fbc9
+      CH432_BACKEND_SHA: ${{ matrix.backend }}
+      CH432_MODE: ${{ matrix.mode }}
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch432_test?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      APP_ENV: development
+      HTTP_ADDR: 127.0.0.1:8080
+      WEB_ORIGIN: http://127.0.0.1:5173
+      CLASSROOM_PIN_SECRET: synthetic-classroom-test-only
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+      REAL_STACK_URL: http://127.0.0.1:5173
+      REAL_STACK_API_URL: http://127.0.0.1:8080
+      REAL_STACK_DB_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch432_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      E2E_STUDENT_EMAIL: student@almeaa.com
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: e92d23f932eebe7810c291c5334efed1a926fc9f
+          ref: c85e5ff59ffdc28b609e0cbfad3be4bb3971fbc9
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.backend }}
+          path: backend
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
-          cache: true
+          cache-dependency-path: backend/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '24.11.1'
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - name: Verify source and prepare disposable local dependencies
+          cache-dependency-path: product/apps/web/package-lock.json
+      - name: Verify exact source, prepare isolated database and build API
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          test -z "$(git status --porcelain)"
-          test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
+          test "$(git -C product rev-parse HEAD)" = "$CH432_FRONTEND_SHA"
+          test "$(git -C backend rev-parse HEAD)" = "$CH432_BACKEND_SHA"
+          test -z "$(git -C product status --porcelain)"
+          test -z "$(git -C backend status --porcelain)"
+          test ! -e backend/.env && test ! -e product/apps/web/.env && test ! -e product/apps/web/.env.local
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client ffmpeg
-          test "$(psql -X -At "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'select current_database()')" = almeaa_ch433_test
-          psql -X -v ON_ERROR_STOP=1 "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public'
-          npm --prefix apps/web ci --no-audit --no-fund
-          (cd apps/web && node --experimental-strip-types --test src/features/learning/utils/lessonMeta.test.ts)
-          npm --prefix apps/web run build
-          (cd apps/web && npx --no-install playwright install --with-deps chromium)
-          mkdir -p apps/web/public
-          ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i color=c=blue:s=320x240:r=24 -t 30 -c:v libvpx -pix_fmt yuv420p -an apps/web/public/course-test-fixture.webm
-      - name: Extend the existing isolated browser harness without changing application files
+          sudo apt-get install -y -qq postgresql-client
+          test "$(psql -X -At "$DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch432_test
+          cd backend
+          go run ./cmd/migrate up
+          ALLOW_SEED=true go run ./cmd/seed
+          go test ./internal/learning/repository/postgres -run '^TestSessionBookingsIdempotencyCancelAndRBACPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch432-go.log"
+          grep -q '^--- PASS: TestSessionBookingsIdempotencyCancelAndRBACPostgres ' "$RUNNER_TEMP/ch432-go.log"
+          go build -o "$RUNNER_TEMP/ch432-api" ./cmd/api
+      - name: Build actual frontend and install Chromium
+        working-directory: product/apps/web
         run: |
           set -euo pipefail
-          cat >> apps/web/tests/e2e/commerce-live.spec.ts <<'TS'
-
-          test.describe('public course access — lesson metadata regression', () => {
-            test.skip(process.env.COMMERCE_LIVE !== '1', 'isolated Go and PostgreSQL live fixture required');
-            for (const width of [390,820,1440]) {
-              test('text lesson without duration and honest module heading at '+width, async ({page})=>{
-                await page.setViewportSize({width,height:900});
-                await page.goto('/login');
-                await page.locator('#smart-login-input').first().fill(env('COMMERCE_STUDENT1_EMAIL'));
-                await page.locator('input[type=password], input[name=password]').first().fill(env('COMMERCE_PASSWORD'));
-                await Promise.all([page.waitForURL(u=>!u.pathname.includes('/login'),{timeout:20000}),page.locator('button[type=submit]').first().click()]);
-                const me=await page.request.get('/api/v1/auth/me');
-                expect(me.status()).toBe(200);
-                expect((await me.json()).user.roles).toContain('student');
-                const course=env('COMMERCE_COURSE_ID');
-                await page.goto('/learning/courses/'+course+'?overview=1');
-                const module=page.getByRole('button',{name:/الوحدة الأولى/});
-                await expect(module).toBeVisible();
-                await expect(module).toContainText('2 درس');
-                await expect(module).not.toContainText(/دقيقة|ساعة/);
-                if(await module.getAttribute('aria-expanded')!=='true') await module.click();
-                const preview=page.getByRole('button',{name:/معاينة مجانية حية/});
-                const paid=page.getByRole('button',{name:/الدرس المدفوع الحي/});
-                await expect(preview).toContainText('درس نصي');
-                await expect(paid).toContainText('درس نصي');
-                await expect(preview).not.toContainText('درس مرئي');
-                await expect(paid).not.toContainText('درس مرئي');
-                expect((await page.request.get('/api/v1/learning-spaces/courses/'+course+'/lessons/'+env('COMMERCE_PAID_LESSON_ID'))).status()).toBe(403);
-                expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true);
-                console.log('CH433_META_PASS_'+width);
-              });
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          npx --no-install playwright install --with-deps chromium
+      - name: Verify actual student study plan and booking lifecycle at three widths
+        run: |
+          set -euo pipefail
+          export E2E_STUDENT_PASSWORD="$(sed -n 's/^[[:space:]]*defaultPassword := "\([^"]*\)"[[:space:]]*$/\1/p' backend/cmd/seed/main.go)"
+          test -n "$E2E_STUDENT_PASSWORD"
+          echo "::add-mask::$E2E_STUDENT_PASSWORD"
+          "$RUNNER_TEMP/ch432-api" > "$RUNNER_TEMP/ch432-api.log" 2>&1 &
+          api_pid=$!
+          (cd product/apps/web && exec npm run dev -- --host 127.0.0.1 --strictPort) > "$RUNNER_TEMP/ch432-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health/ready >/dev/null && curl -fsS http://127.0.0.1:5173/login >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:5173/login >/dev/null
+          cd product/apps/web
+          cat > tests/e2e/ch432-real-stack.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,expect} from '@playwright/test';
+          const origin='http://127.0.0.1:5173';
+          const pathId='018f0000-0000-7000-a000-000000000001';
+          const subjectId='018f0000-0000-7000-b000-000000000001';
+          const browser=await chromium.launch();
+          try{
+            for(const width of [390,820,1440]){
+              const ctx=await browser.newContext({baseURL:origin,viewport:{width,height:900},locale:'ar-SA',serviceWorkers:'block'});
+              try{
+                await ctx.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===origin||u.origin==='http://127.0.0.1:8080'||['data:','blob:','about:'].includes(u.protocol)?r.continue():r.abort('blockedbyclient');});
+                const page=await ctx.newPage();let errors=0, failures=0;const paths=[];
+                page.on('pageerror',()=>errors++);
+                page.on('response',r=>{if(r.url().includes('/api/')&&r.status()>=500)failures++;});
+                page.on('request',r=>{const p=new URL(r.url()).pathname;if(/^\/api\/v1\/(study-plans|session-bookings)(\/|$)/.test(p)) paths.push(p);});
+                const login=await page.request.post('/api/v1/auth/login',{data:{email:process.env.E2E_STUDENT_EMAIL,password:process.env.E2E_STUDENT_PASSWORD}});
+                assert.equal(login.status(),200);
+                const me=await page.request.get('/api/v1/auth/me');assert.equal(me.status(),200);assert.ok((await me.json()).user.roles.includes('student'));
+                const title='CH432 plan '+width;
+                await page.goto('/plan');
+                await page.getByRole('button',{name:'مسار القدرات العامة',exact:true}).click();
+                await expect(page.getByText('لا توجد خطة نشطة لهذا المسار بعد.')).toBeVisible();
+                await page.getByLabel('اسم الخطة').fill(title);
+                await page.getByLabel('اختر مادة الكمي').check();
+                const watch=(p,m)=>page.waitForResponse(r=>new URL(r.url()).pathname===p&&r.request().method()===m,{timeout:20000});
+                let pending=watch('/api/v1/study-plans','POST');
+                await page.getByRole('button',{name:'إنشاء الخطة الدراسية'}).click();
+                let res=await pending;assert.equal(res.status(),201);assert.ok(res.request().headers()['x-csrf-token']);
+                const {plan}=await res.json();assert.equal(plan.pathId,pathId);assert.ok(plan.subjectIds.includes(subjectId));
+                await page.reload();await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+                const list=await page.request.get('/api/v1/study-plans?'+new URLSearchParams({pathId,status:'active',page:'1',limit:'20'}));assert.equal(list.status(),200);assert.ok((await list.json()).items.some(x=>x.id===plan.id));
+                const details=page.locator('details').filter({has:page.getByRole('button',{name:'أرشفة الخطة'})});
+                if(await details.getAttribute('open')===null) await details.locator('summary').click();
+                pending=watch('/api/v1/study-plans/'+plan.id,'PATCH');
+                await page.getByRole('button',{name:'أرشفة الخطة'}).click();res=await pending;assert.equal(res.status(),200);
+                await expect(page.getByText('لا توجد خطة نشطة لهذا المسار بعد.')).toBeVisible();
+                const archived=await page.request.get('/api/v1/study-plans/'+plan.id);assert.equal(archived.status(),200);assert.equal((await archived.json()).plan.status,'archived');
+                const bookingTitle='CH432 booking '+width;
+                await page.goto('/book-session');
+                await page.locator('#booking-title').fill(bookingTitle);
+                await page.locator('#booking-date').fill(new Date(Date.now()+86400000*2).toISOString().slice(0,10));
+                pending=watch('/api/v1/session-bookings','POST');
+                await page.getByRole('button',{name:'تأكيد طلب حجز الحصة'}).click();res=await pending;assert.equal(res.status(),201);assert.ok(res.request().headers()['x-csrf-token']);
+                const {booking}=await res.json();assert.equal(booking.bookingStatus,'pending');
+                await expect(page.getByText('تم استلام طلب الحجز بنجاح')).toBeVisible();
+                await page.goto('/my-requests');await expect(page.getByText(bookingTitle,{exact:true})).toBeVisible();
+                pending=watch('/api/v1/session-bookings/'+booking.id+'/cancel','PATCH');
+                await page.getByRole('button',{name:'إلغاء الحجز'}).click();res=await pending;assert.equal(res.status(),200);assert.equal((await res.json()).booking.bookingStatus,'cancelled');
+                await page.reload();
+                const mine=await page.request.get('/api/v1/session-bookings/mine?limit=50');assert.equal(mine.status(),200);assert.equal((await mine.json()).bookings.find(x=>x.id===booking.id).bookingStatus,'cancelled');
+                assert.ok(paths.includes('/api/v1/study-plans'));assert.ok(paths.includes('/api/v1/session-bookings'));
+                assert.ok(paths.every(x=>!x.endsWith('/')));assert.equal(errors,0);assert.equal(failures,0);
+                console.log(JSON.stringify({width,status:'PASS',plan:'archived',booking:'cancelled',canonical:true,pageErrors:errors,unexpected5xx:failures}));
+              }finally{await ctx.close();}
             }
-          });
-          TS
-          git diff --check
-          test "$(git diff --name-only)" = apps/web/tests/e2e/commerce-live.spec.ts
-      - name: Verify actual course route, video playback and metadata on real PostgreSQL
-        run: |
-          set -euo pipefail
-          go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch433.log"
-          grep -q '^--- PASS: TestCommerceLiveBrowserJourneyPostgres ' "$RUNNER_TEMP/ch433.log"
-          for width in 390 820 1440; do grep -q "CH433_META_PASS_$width" "$RUNNER_TEMP/ch433.log"; done
+          }finally{await browser.close();}
+          JS
+          node --check tests/e2e/ch432-real-stack.mjs
+          node tests/e2e/ch432-real-stack.mjs | tee "$RUNNER_TEMP/ch432-browser.log"
+          test "$(grep -c '"status":"PASS"' "$RUNNER_TEMP/ch432-browser.log")" = 3
+          psql -X -At "$DATABASE_URL" -c "SELECT count(*) FROM study_plans WHERE name LIKE 'CH432 plan %' AND status='archived'" | grep -Fx 3
+          psql -X -At "$DATABASE_URL" -c "SELECT count(*) FROM session_bookings WHERE title LIKE 'CH432 booking %' AND booking_status='cancelled'" | grep -Fx 3
