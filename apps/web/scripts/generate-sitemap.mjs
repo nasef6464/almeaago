@@ -13,7 +13,6 @@ const staticPages = [
   ['/', 'weekly', '1.0'],
   ['/courses', 'daily', '0.9'],
   ['/mock-exams', 'weekly', '0.9'],
-  ['/pricing', 'monthly', '0.7'],
   ['/for-schools', 'monthly', '0.7'],
   ['/blog', 'weekly', '0.6'],
   ['/about', 'yearly', '0.4'],

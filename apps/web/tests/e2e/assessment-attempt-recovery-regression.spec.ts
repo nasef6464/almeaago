@@ -335,3 +335,36 @@ test('finishing final strict section submits the attempt', async ({page}) => {
  await page.getByRole('button',{name:'تأكيد الانتقال'}).click();
  await expect(page.getByRole('heading',{name:'تم تسليم الاختبار'})).toBeVisible();
 });
+
+test('a transient submit failure retries the same key and shows the saved result', async ({ page }) => {
+  await mock(page);
+  const keys: string[] = [];
+  await page.route('**/api/v1/assessment-attempts/attempt-1/submit', route => {
+    keys.push(route.request().postDataJSON().submissionKey);
+    return keys.length === 1
+      ? json(route, {message:'temporary handoff failure'}, 503)
+      : json(route, {result:{attemptId:'attempt-1',score:100,totalQuestions:1,correctAnswers:1,wrongAnswers:0,unanswered:0,passed:true}});
+  });
+  await page.goto('/assessments/assessment-1/start');
+  await page.getByRole('button', {name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button', {name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByRole('heading',{name:'تم تسليم الاختبار'})).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+test('a definitive submit conflict is not retried or shown as a success', async ({ page }) => {
+  await mock(page);
+  let requests = 0;
+  await page.route('**/api/v1/assessment-attempts/attempt-1/submit', route => {
+    requests++;
+    return json(route,{message:'Attempt already submitted'},409);
+  });
+  await page.goto('/assessments/assessment-1/start');
+  await page.getByRole('button', {name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button', {name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByText('تم تسليم هذا الاختبار من قبل.')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'تم تسليم الاختبار'})).toHaveCount(0);
+  expect(requests).toBe(1);
+});

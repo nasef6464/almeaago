@@ -53,7 +53,7 @@ const AchievementsPage = React.lazy(() => import('../features/learning/pages/Ach
 const StudentDashboardPage = React.lazy(() => import('../features/learning/pages/StudentDashboardPage').then(m => ({ default: m.StudentDashboardPage })));
 const SchoolsPitchPage = React.lazy(() => import('../features/public/pages/SchoolsPitchPage').then(m => ({ default: m.SchoolsPitchPage })));
 const BlogPage = React.lazy(() => import('../features/public/header/pages/BlogPage').then(m => ({ default: m.BlogPage })));
-const PricingPlansPage = React.lazy(() => import('../features/commerce/pages/PricingPlansPage').then(m => ({ default: m.PricingPlansPage })));
+const RedeemCodePage = React.lazy(() => import('../features/commerce/pages/RedeemCodePage').then(m => ({ default: m.RedeemCodePage })));
 const LegacyCategoryPage = React.lazy(() => import('../features/public/header/pages/LegacyCategoryPage').then(m => ({ default: m.LegacyCategoryPage })));
 const ForgotPasswordPage = React.lazy(() => import('../features/auth/pages/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = React.lazy(() => import('../features/auth/pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
@@ -200,11 +200,14 @@ function NotFoundPage() {
   );
 }
 
+function LegacyPricingRedirect() {
+  const { hash, search } = useLocation();
+  return <Navigate replace to={{ pathname: hash === '#vouchers' ? '/redeem' : '/courses', search }} />;
+}
+
 const PUBLIC_CANONICAL_PATHS = new Set([
   '/',
   '/courses',
-  '/pricing',
-  '/memberships',
   '/for-schools',
   '/schools',
   '/blog',
@@ -357,8 +360,10 @@ export function App() {
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/dashboard" element={<StudentDashboardPage />} />
         <Route path="/courses" element={<CoursesPage />} />
-        <Route path="/pricing" element={<PricingPlansPage />} />
-        <Route path="/memberships" element={<PricingPlansPage />} />
+        {/* Courses are bought from the course page. The old tier/membership pricing page is retired. */}
+        <Route path="/pricing" element={<LegacyPricingRedirect />} />
+        <Route path="/memberships" element={<LegacyPricingRedirect />} />
+        <Route path="/redeem" element={<RedeemCodePage />} />
         <Route path="/for-schools" element={<SchoolsPitchPage />} />
         <Route path="/schools" element={<SchoolsPitchPage />} />
         <Route path="/cart" element={<CartPage />} />

@@ -19,20 +19,19 @@ const levels=[{id:'level',pathId:'p0',name:'مرحلة'}];
 const subjects=Array.from({length:12},(_,i)=>({id:`s${i}`,pathId:'p0',levelId:i<10?'level':'',name:`مادة ${i}`,icon:'📘',color:'#123456'}));
 const settings={navigation:{moreLabel:'روابط أخرى',items:[{id:'home',label:'البداية',visible:true,order:0},{id:'p0',order:10},{id:'mock-exams',order:20},{id:'more',order:90}]}};
 function input(role='student',homepageSettings=settings){return {homepageSettings,paths,levels,subjects,user:{role},scope};}
-// The current product intentionally adds a B2B schools entry that the frozen
-// legacy baseline never had. Exclude only that known addition from the parity
-// comparison so every other item, label, link and child still must match.
-const INTENTIONAL_ADDITIONS=new Set(['schools']);
+// Exclude only the approved B2B addition and retired public membership link.
+const INTENTIONAL_DIFFERENCES=new Set(['schools','pricing']);
 function withoutIntentional(items){
  const kept=[];
  for(const item of items){
-  if(INTENTIONAL_ADDITIONS.has(item.id)||item.link==='/for-schools') continue;
+  if(INTENTIONAL_DIFFERENCES.has(item.id)||item.link==='/for-schools') continue;
   const copy={...item};
   if(item.children){
    const children=withoutIntentional(item.children);
    // A container that exists only to host the intentional entry disappears too.
    if(item.children.length>0&&children.length===0) continue;
    copy.children=children;
+   if(item.id==='more') copy.link=children.length===1?children[0].link:'#';
   }
   kept.push(copy);
  }
@@ -61,4 +60,15 @@ test('visibility/order/custom labels and privileged inactive paths match execute
  }
  const args=input();args.paths=[...paths,{id:'hidden',name:'مخفي',showInNavbar:false}];args.scope={navigationPathVisible:p=>p.id!=='p1'};
  assertNavigation(restored.buildHeaderNavigation(args),source.original(args));
+});
+
+test('public header does not advertise retired memberships, even when legacy settings enable them',()=>{
+ for (const navigation of [{},{items:[{id:'pricing',visible:true},{id:'schools',visible:false}]}]) {
+  const actual=restored.buildHeaderNavigation(input('student',{navigation}));
+  const more=actual.find(i=>i.id==='more');
+  assert.ok(more);
+  assert.ok(more.children.some(i=>i.link==='/blog'));
+  assert.equal(more.children.some(i=>i.id==='pricing'||i.link==='/pricing'||i.link==='/memberships'),false);
+  assert.equal(more.link,more.children.length===1?'/blog':'#');
+ }
 });

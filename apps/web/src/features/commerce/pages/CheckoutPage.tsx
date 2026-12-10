@@ -19,12 +19,6 @@ import { safeReturnPath, returnPathLabel } from '../../assessment/navigation/ret
 import { commerceClient } from '../api/commerce-client';
 import { clearCheckoutRecovery, readCheckoutRecovery, rememberCheckoutRecovery } from '../api/checkout-recovery';
 import { publicCommerceClient } from '../../public/header/commerce/commerce-public-client';
-import {
-  BILLING_CYCLES,
-  MEMBERSHIP_TIERS,
-  type BillingCycle,
-  type MembershipTierId,
-} from '../api/membership-types';
 import type {
   CommerceDiscountPreview,
   CommerceGatewayMode,
@@ -43,10 +37,8 @@ export function CheckoutPage() {
   const rawCourseId = params.get('courseId') || '';
   const rawRequestId = params.get('requestId') || '';
   const isPaymentReturn = params.get('paymentReturn') === '1';
-  const rawTier = (params.get('tier') || '') as MembershipTierId;
-  const rawCycle = (params.get('cycle') || 'annual') as BillingCycle;
   const returnTo = safeReturnPath(params.get('returnTo'));
-  const scope = JSON.stringify([user?.id || '', rawProductId, rawCourseId, rawRequestId, isPaymentReturn, rawTier, rawCycle]);
+  const scope = JSON.stringify([user?.id || '', rawProductId, rawCourseId, rawRequestId, isPaymentReturn]);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const [loadedScope, setLoadedScope] = useState('');
@@ -103,47 +95,6 @@ export function CheckoutPage() {
       setError('');
       try {
         let pId = rawProductId;
-        if (!pId && rawTier) {
-          try {
-            const memberships = await publicCommerceClient.memberships(c.signal);
-            const matchedOffer =
-              memberships.items.find((item) => item.tierId === rawTier && item.billingCycle === rawCycle);
-            if (matchedOffer) {
-              pId = matchedOffer.id;
-            }
-          } catch {
-            // Fall through to fail-closed tier fallback below when membership catalog is unavailable
-          }
-
-          if (!pId) {
-            const matchedTier = MEMBERSHIP_TIERS.find((t) => t.id === rawTier);
-            if (matchedTier) {
-              const cycleConfig = BILLING_CYCLES[rawCycle] || BILLING_CYCLES.annual;
-              const price = matchedTier.pricing[rawCycle] ?? matchedTier.pricing.annual;
-              const tierProduct: CommerceProduct = {
-                id: `tier-${matchedTier.id}-${rawCycle}`,
-                code: `PKG-${matchedTier.id.toUpperCase()}-${rawCycle.toUpperCase()}`,
-                productType: 'package',
-                name: `${matchedTier.name} (${cycleConfig.label})`,
-                description: matchedTier.description,
-                status: 'active',
-                accessMode: 'paid',
-                priceMinor: price * 100,
-                currency: 'SAR',
-                courseId: '',
-                isVisible: true,
-                revision: 1,
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-              };
-              setProduct(tierProduct);
-              setResolvedProductId(tierProduct.id);
-              setBusy(false);
-              return;
-            }
-          }
-        }
-
         if (!pId && rawCourseId) {
           try {
             const accessRes = await commerceClient.courseAccess(rawCourseId, c.signal);
@@ -192,7 +143,7 @@ export function CheckoutPage() {
 
     void resolveAndLoad();
     return () => c.abort();
-  }, [authLoading, rawProductId, rawCourseId, rawTier, rawCycle, user, scope]);
+  }, [authLoading, rawProductId, rawCourseId, user, scope]);
 
   const displayed = useMemo(
     () =>
@@ -270,15 +221,6 @@ export function CheckoutPage() {
     setSaving(true);
     setError('');
     setNotice('');
-    if (product.id.startsWith('tier-')) {
-      // Membership tiers are not yet backed by a server-side product. Fail closed
-      // instead of fabricating a local "pending" request that grants nothing.
-      setError(
-        'شراء العضوية إلكترونياً غير مفعّل بعد. فعّل باقتك برمز التفعيل من صفحة الباقات، أو تواصل مع الدعم لإتمام الاشتراك.'
-      );
-      setSaving(false);
-      return;
-    }
     try {
       const csrf = await getCsrfToken();
       if (scopeRef.current !== requestScope) return;

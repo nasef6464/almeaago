@@ -184,6 +184,13 @@ export interface ResultDetail {
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
+export class AttemptHttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = 'AttemptHttpError';
+  }
+}
+
 async function req<T>(path: string, init: RequestInit = {}) {
   const response = await fetch(BASE + path, {
     ...init,
@@ -192,7 +199,7 @@ async function req<T>(path: string, init: RequestInit = {}) {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: 'تعذر تنفيذ الطلب' }));
-    throw new Error(body.message || 'تعذر تنفيذ الطلب');
+    throw new AttemptHttpError(response.status, body.message || 'تعذر تنفيذ الطلب');
   }
   return response.json() as Promise<T>;
 }

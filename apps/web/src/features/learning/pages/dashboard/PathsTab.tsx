@@ -192,7 +192,7 @@ export const PathsTab: React.FC<PathsTabProps> = ({
               description="ابدأ بتسجيل مسار واحد فقط، ثم تابع التأسيس والتدريب والتقارير من نفس المكان."
               icon={<RouteIcon size={22} />}
               primaryAction={{ label: 'استكشف المسارات', href: '/dashboard?tab=paths#available-paths', icon: <Target size={15} /> }}
-              secondaryAction={{ label: 'راجع الباقات', href: '/pricing', icon: <ShoppingCart size={15} /> }}
+              secondaryAction={{ label: 'تصفح الدورات', href: '/courses', icon: <ShoppingCart size={15} /> }}
               tone="indigo"
               className="bg-white"
             />
