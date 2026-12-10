@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,6 +51,12 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	dsn := os.Getenv("COMMERCE_JOURNEY_TEST_DATABASE_URL")
 	if dsn == "" || os.Getenv("COMMERCE_BROWSER_E2E") != "1" {
 		t.Skip("COMMERCE_JOURNEY_TEST_DATABASE_URL and COMMERCE_BROWSER_E2E=1 required")
+	}
+	if os.Getenv("COMMERCE_RELEASE_HTTP_ONLY") == "1" {
+		cfg, err := pgxpool.ParseConfig(dsn)
+		if err != nil || cfg.ConnConfig.Host != "127.0.0.1" || cfg.ConnConfig.Database != "almeaa_restore_verify" || len(cfg.ConnConfig.Fallbacks) != 0 {
+			t.Fatal("release HTTP verification requires the isolated CI restore database on IPv4 loopback")
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
@@ -196,6 +204,45 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An ordinary non-preview lesson in a separate free product proves that
+	// guest viewing is not limited to explicit previews of paid courses.
+	var freeCourseID, freeModuleID, freeLessonID string
+	if err = db.QueryRow(ctx, `
+		INSERT INTO courses(path_id,subject_id,title,description,workflow_status,is_published,is_visible,owner_type,created_by,approved_by,approved_at,published_by,published_at)
+		VALUES($1::uuid,$2::uuid,'دورة مجانية حية','اختبار المشاهدة العامة','approved',true,true,'platform',$3::uuid,$3::uuid,now(),$3::uuid,now())
+		RETURNING id::text
+	`, p.ID, subj.ID, adminUser.ID).Scan(&freeCourseID); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow(ctx, `
+		INSERT INTO course_modules(course_id,title,description,sort_order,status)
+		VALUES($1::uuid,'الوحدة المجانية','أساسيات',1,'active') RETURNING id::text
+	`, freeCourseID).Scan(&freeModuleID); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow(ctx, `
+		INSERT INTO lessons(path_id,subject_id,title,description,lesson_type,content_text,workflow_status,is_visible,is_locked,owner_type,created_by,approved_by,approved_at)
+		VALUES($1::uuid,$2::uuid,'درس مجاني كامل','شرح عام','text','محتوى الدرس المجاني الكامل','approved',true,false,'platform',$3::uuid,$3::uuid,now()) RETURNING id::text
+	`, p.ID, subj.ID, adminUser.ID).Scan(&freeLessonID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO course_lessons(module_id,lesson_id,is_preview,sort_order) VALUES($1::uuid,$2::uuid,false,1)`, freeModuleID, freeLessonID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{
+		Code:        "FREE-LIVE-" + schema,
+		ProductType: commerce.ProductCourse,
+		Name:        "دورة مجانية حية",
+		Status:      commerce.ProductActive,
+		AccessMode:  commerce.AccessFree,
+		PriceMinor:  0,
+		Currency:    "SAR",
+		CourseID:    freeCourseID,
+		IsVisible:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	validityDays := 365
 	membershipProduct, err := commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{
 		Code:        "PKG-GOLDEN_EXCELLENCE-ANNUAL",
@@ -245,6 +292,58 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	})
 	server := httptest.NewServer(router.Handler)
 	t.Cleanup(server.Close)
+
+	if os.Getenv("COMMERCE_RELEASE_HTTP_ONLY") == "1" {
+		courseURL := func(course string) string {
+			return "/api/v1/learning-spaces/courses/" + course
+		}
+		lessonURL := func(course, lesson string) string {
+			return courseURL(course) + "/lessons/" + lesson
+		}
+		for _, tc := range []struct {
+			name, method, path, requestBody string
+			status                          int
+			present, absent                 string
+		}{
+			{"paid-denied", http.MethodGet, lessonURL(courseID, paidLessonID), "", http.StatusForbidden, "", "محتوى الدرس المدفوع الحي"},
+			{"paid-preview", http.MethodGet, lessonURL(courseID, previewLessonID), "", http.StatusOK, "محتوى المعاينة المجانية الحي", ""},
+			{"free-ordinary", http.MethodGet, lessonURL(freeCourseID, freeLessonID), "", http.StatusOK, "محتوى الدرس المجاني الكامل", ""},
+			{"wrong-placement", http.MethodGet, lessonURL(freeCourseID, paidLessonID), "", http.StatusNotFound, "", "محتوى الدرس المدفوع الحي"},
+			{"free-course", http.MethodGet, courseURL(freeCourseID), "", http.StatusOK, `"allowed":true`, ""},
+			{"paid-course", http.MethodGet, courseURL(courseID), "", http.StatusOK, `"allowed":false`, ""},
+			{"guest-progress", http.MethodPost, "/api/v1/learning-progress/lessons/" + freeLessonID + "/complete", `{"contextType":"course","courseId":"` + freeCourseID + `"}`, http.StatusUnauthorized, "", ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				req, err := http.NewRequestWithContext(ctx, tc.method, server.URL+tc.path, strings.NewReader(tc.requestBody))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Content-Type", "application/json")
+				resp, err := server.Client().Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer resp.Body.Close()
+				raw, err := io.ReadAll(resp.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resp.StatusCode != tc.status && !(tc.name == "guest-progress" && resp.StatusCode == http.StatusForbidden) {
+					t.Fatalf("expected %d, got %d: %s", tc.status, resp.StatusCode, raw)
+				}
+				if tc.present != "" && !strings.Contains(string(raw), tc.present) {
+					t.Fatalf("missing expected response content: %s", raw)
+				}
+				if tc.absent != "" && strings.Contains(string(raw), tc.absent) {
+					t.Fatal("protected response content leaked")
+				}
+				if tc.method == http.MethodGet && resp.Header.Get("Cache-Control") != "private, no-store" {
+					t.Fatal("course response is cacheable")
+				}
+			})
+		}
+		return
+	}
 
 	webDir, err := filepath.Abs("../../../../apps/web")
 	if err != nil {
