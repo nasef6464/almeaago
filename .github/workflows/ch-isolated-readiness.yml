@@ -1,4 +1,4 @@
-name: CH stacked commerce acceptance
+name: CH provisional goal coverage migration rehearsal
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  commerce:
+  migration-rehearsal:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -15,58 +15,72 @@ jobs:
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch_commerce_test
+          POSTGRES_DB: almeaa_ch_goal_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch_commerce_test"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch_goal_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: 5f5ee3bc7a1dedb0cdf87060e3f79ab1a032faef
-      COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_commerce_test?sslmode=disable
-      COMMERCE_BROWSER_E2E: '1'
-      CI: '1'
+      TARGET_SHA: 767fe2dfdc12349825c5819f1729b19c27c9b206
+      BASE_SHA: 21e8659cb14a523ebb5eecb1dd3e50d41880ae01
+      TEST_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_goal_test?sslmode=disable
+      RESTORE_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_goal_restore_test?sslmode=disable
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 5f5ee3bc7a1dedb0cdf87060e3f79ab1a032faef
+          ref: 767fe2dfdc12349825c5819f1729b19c27c9b206
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
           cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24.11.1'
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - name: Verify exact source and prepare isolated fixtures
+      - name: Verify exact source and populate baseline database
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test "$(git rev-parse HEAD^2)" = "$BASE_SHA"
           test -z "$(git status --porcelain)"
-          test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
-          test -z "$(gofmt -l internal/commerce/repository/postgres/commerce_live_browser_integration_test.go)"
+          test ! -e .env
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client
-          test "$(psql -X -At "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch_commerce_test
-          psql -X -v ON_ERROR_STOP=1 "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
-          npm --prefix apps/web ci --no-audit --no-fund
-          (cd apps/web && npx --no-install playwright install --with-deps chromium)
-      - name: Explicit price and enrollment PostgreSQL regression
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_test
+          go build -o "$RUNNER_TEMP/ch-migrate" ./cmd/migrate
+          mkdir -p "$RUNNER_TEMP/baseline"
+          git archive "$BASE_SHA" migrations | tar -xf - -C "$RUNNER_TEMP/baseline"
+          (cd "$RUNNER_TEMP/baseline" && DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up)
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000086_rewards_rw1_rw2_reliability
+          psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c "INSERT INTO paths(code,name) VALUES ('ch-goal-upgrade-fixture','Synthetic upgrade fixture')"
+          psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'" > "$RUNNER_TEMP/fixture-id"
+          test -s "$RUNNER_TEMP/fixture-id"
+          pg_dump --no-owner --no-acl "$TEST_DB" > "$RUNNER_TEMP/baseline.sql"
+      - name: Upgrade exact baseline and verify immutable goal authority
         run: |
           set -euo pipefail
-          ALMEAA_ISOLATED_POSTGRES=1 DATABASE_URL="$COMMERCE_JOURNEY_TEST_DATABASE_URL" go test ./internal/content/repository/postgres -run '^TestEnrollFreeCourseRefusesCourseWithEditorPriceAndNoProduct$' -count=1 -v | tee "$RUNNER_TEMP/ch-price.log"
-          grep -q '^--- PASS: TestEnrollFreeCourseRefusesCourseWithEditorPriceAndNoProduct ' "$RUNNER_TEMP/ch-price.log"
-      - name: Run actual purchase approval refund and code redemption browser journey
+          DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up | tee "$RUNNER_TEMP/upgrade.log"
+          grep -Fx 'up complete (1 migrations changed)' "$RUNNER_TEMP/upgrade.log"
+          DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000087_published_coverage_goals
+          test "$(psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
+          go test ./internal/learning/domain ./cmd/goal-coverage -count=1
+          DATABASE_URL="$TEST_DB" go test ./internal/learning/repository/postgres -run '^Test(GoalCoverageEvidence|PublishedCoverageGoal)Postgres$' -count=1 -v | tee "$RUNNER_TEMP/goals.log"
+          grep -q '^--- PASS: TestGoalCoverageEvidencePostgres ' "$RUNNER_TEMP/goals.log"
+          grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/goals.log"
+      - name: Restore upgraded backup and verify full rollback and reapply on disposable clone
         run: |
           set -euo pipefail
-          go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch-commerce.log"
-          grep -q '^--- PASS: TestCommerceLiveBrowserJourneyPostgres ' "$RUNNER_TEMP/ch-commerce.log"
-          grep -q 'purchase from course.*voucher redeem' "$RUNNER_TEMP/ch-commerce.log"
-      - name: Verify web build and affected assessment and commerce contracts
-        run: |
-          set -euo pipefail
-          npm --prefix apps/web run typecheck
-          npm --prefix apps/web run build
-          cd apps/web
-          npx --no-install playwright test tests/e2e/commerce-course-first.spec.ts tests/e2e/assessment-attempt-recovery-regression.spec.ts tests/e2e/student-attempt-save-serialization.spec.ts --project=chromium --workers=2 --retries=0
+          pg_dump --no-owner --no-acl "$TEST_DB" > "$RUNNER_TEMP/upgraded.sql"
+          psql -X -v ON_ERROR_STOP=1 "$TEST_DB" -c 'CREATE DATABASE almeaa_ch_goal_restore_test'
+          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT current_database()')" = almeaa_ch_goal_restore_test
+          psql -X -v ON_ERROR_STOP=1 "$RESTORE_DB" -f "$RUNNER_TEMP/upgraded.sql" > "$RUNNER_TEMP/restore.log"
+          test "$(psql -X -At "$RESTORE_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
+          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
+          DATABASE_URL="$RESTORE_DB" go test ./internal/learning/repository/postgres -run '^TestPublishedCoverageGoalPostgres$' -count=1 -v | tee "$RUNNER_TEMP/restored-goal.log"
+          grep -q '^--- PASS: TestPublishedCoverageGoalPostgres ' "$RUNNER_TEMP/restored-goal.log"
+          DATABASE_URL="$RESTORE_DB" MIGRATE_ALLOW_DOWN=1 "$RUNNER_TEMP/ch-migrate" down
+          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT count(*) FROM almeaa_local_migrations')" = 0
+          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up
+          DATABASE_URL="$RESTORE_DB" "$RUNNER_TEMP/ch-migrate" up | grep -Fx 'up complete (0 migrations changed)'
+          test "$(psql -X -At "$RESTORE_DB" -c 'SELECT max(name) FROM almeaa_local_migrations')" = 000087_published_coverage_goals
+          test "$(psql -X -At "$TEST_DB" -c "SELECT id FROM paths WHERE code='ch-goal-upgrade-fixture'")" = "$(cat "$RUNNER_TEMP/fixture-id")"
+          echo 'PASS populated upgrade, restore, disposable full rollback/reapply; original fixture preserved'
