@@ -20,7 +20,6 @@ jobs:
           --health-cmd "pg_isready -U almeaa -d almeaa_ch449_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      PG_CONTAINER: ${{ job.services.postgres.id }}
       TARGET_SHA: e80dbd9a2d3d085b598e35a0e9e94a0b1a87388d
     steps:
       - uses: actions/checkout@v7
@@ -28,6 +27,8 @@ jobs:
           ref: e80dbd9a2d3d085b598e35a0e9e94a0b1a87388d
           persist-credentials: false
       - name: Execute exact read-only wrapper against isolated representative fixtures
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
