@@ -1,0 +1,124 @@
+name: CH assessment start and submission acceptance
+on:
+  push:
+    branches: [validation/ch-execution-readiness-20261209]
+    paths: ['.github/workflows/ch-assessment-acceptance.yml']
+permissions:
+  contents: read
+jobs:
+  assessment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: almeaa
+          POSTGRES_PASSWORD: synthetic-local-only
+          POSTGRES_DB: almeaa_ch402_exam_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch402_exam_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      TARGET_SHA: ef9f61ef81401417f217a58256669f6e13dbee3f
+      DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch402_exam_test?sslmode=disable
+      E2E_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch402_exam_test?sslmode=disable
+      ASSESSMENT_ATTEMPT_TEST_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch402_exam_test?sslmode=disable
+      E2E_ISOLATED_STACK: '1'
+      AUTH_OTP_PEPPER: synthetic-otp-test-only
+      APP_ENV: development
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ef9f61ef81401417f217a58256669f6e13dbee3f
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Prepare exact isolated stack and execute previous optional section regression
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain)"
+          test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client redis-server
+          test "$(psql -X -At "$DATABASE_URL" -c 'select current_database()')" = almeaa_ch402_exam_test
+          go run ./cmd/migrate up
+          go test ./internal/assessment/repository/postgres -run '^TestMockAttemptSectionsAndOrderingPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch402-section.log"
+          grep -q '^--- PASS: TestMockAttemptSectionsAndOrderingPostgres ' "$RUNNER_TEMP/ch402-section.log"
+          go build -o "$RUNNER_TEMP/ch402-api" ./cmd/api
+          npm --prefix apps/web ci --no-audit --no-fund
+          (cd apps/web && npx --no-install playwright install --with-deps chromium)
+      - name: Extend the original reporting journey with actual learner start and idempotent retry
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('apps/web/tests/e2e/reporting-t1-real-stack.mjs')
+          s=p.read_text()
+          old="""  const started = await apiPost(studentPage, `/api/v1/assessment-placements/${placement.id}/start`, { startKey: `rep-start-${ts}` });
+            const attemptId = started.attempt.id;
+            await studentPage.goto(`${WEB_URL}/assessment-attempts/${encodeURIComponent(attemptId)}`, { waitUntil: 'domcontentloaded' });"""
+          old=old.replace('\n  \n','\n').replace('\n    const attemptId','\n  const attemptId').replace('\n    await studentPage.goto','\n  await studentPage.goto')
+          new="""  const {expect}=require('@playwright/test');
+            await studentPage.setViewportSize({width:390,height:900});
+            await studentPage.goto(WEB_URL+'/assessments',{waitUntil:'domcontentloaded'});
+            await studentPage.getByLabel('المسار',{exact:true}).selectOption(pathId);
+            await studentPage.getByLabel('المادة',{exact:true}).selectOption(subjectId);
+            await studentPage.getByLabel('نوع مكان التعلم').selectOption('training');
+            const card=studentPage.locator('article').filter({hasText:'+اختبار التقارير المهنية'});
+            const startPath='/api/v1/assessment-placements/'+placement.id+'/start';
+            const pending=studentPage.waitForResponse(r=>new URL(r.url()).pathname===startPath&&r.request().method()==='POST');
+            await card.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click();
+            const response=await pending;
+            if(!response.ok())throw Error('UI start failed '+response.status());
+            const started=await response.json();
+            const attemptId=started.attempt.id;
+            const startKey=response.request().postDataJSON().startKey;
+            if(!startKey||!response.request().headers()['x-csrf-token'])throw Error('Missing idempotency/CSRF');
+            await studentPage.waitForURL('**/assessment-attempts/'+attemptId,{timeout:15000});
+            const replay=await Promise.all([apiPost(studentPage,startPath,{startKey}),apiPost(studentPage,startPath,{startKey})]);
+            if(replay.some(r=>r.attempt.id!==attemptId))throw Error('Concurrent retries produced different attempts');
+            for(const width of [390,820,1440]){
+              await studentPage.setViewportSize({width,height:900});
+              await studentPage.reload({waitUntil:'domcontentloaded'});
+              await expect(studentPage.getByText('ما قيمة ٥٠٪ من ٢٠؟')).toBeVisible({timeout:15000});
+              const overflow=await studentPage.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+              if(overflow>2)throw Error('Exam overflow '+width+': '+overflow);
+            }
+            if(!/^[0-9a-f-]{36}$/i.test(attemptId))throw Error('Invalid attempt id');
+            const before=execFileSync(PSQL_BIN,[DB_URL,'-X','-At','-c',"SELECT count(*) FROM assessment_attempts WHERE assessment_id='"+assessment.id+"'::uuid AND student_id=(SELECT student_id FROM assessment_attempts WHERE id='"+attemptId+"'::uuid)"],{encoding:'utf8'}).trim();
+            if(before!=='1')throw Error('Duplicate stored attempts: '+before);"""
+          assert s.count(old)==1, 'start anchor not unique'
+          s=s.replace(old,new,1)
+          anchor="  await studentPage.waitForURL(/\\/assessment-results\\//, { timeout: 15000 });"
+          assert s.count(anchor)==1
+          check="""
+            const persisted=execFileSync(PSQL_BIN,[DB_URL,'-X','-At','-c',"SELECT a.status||':'||r.correct_answers||':'||r.total_questions FROM assessment_attempts a JOIN assessment_results r ON r.attempt_id=a.id WHERE a.id='"+attemptId+"'::uuid"],{encoding:'utf8'}).trim();
+            if(persisted!=='submitted:1:1')throw Error('Persisted result mismatch '+persisted);
+            await studentPage.reload({waitUntil:'domcontentloaded'});
+            const blocked=await teacherPage.request.get(WEB_URL+'/api/v1/assessment-attempts/'+attemptId);
+            if(![403,404].includes(blocked.status()))throw Error('Unscoped role read attempt '+blocked.status());
+            console.log('CH402_UI_EXAM_PASS start/retry/reload/submit/result persistence; widths 390/820/1440');"""
+          s=s.replace(anchor,anchor+check,1)
+          p.write_text(s)
+          PY
+          node --check apps/web/tests/e2e/reporting-t1-real-stack.mjs
+          git diff --check
+          test "$(git diff --name-only)" = apps/web/tests/e2e/reporting-t1-real-stack.mjs
+      - name: Execute authentic learner exam and existing reporting safety checks
+        run: |
+          set -euo pipefail
+          export E2E_API_BIN="$RUNNER_TEMP/ch402-api" E2E_REDIS_BIN="$(command -v redis-server)"
+          node apps/web/tests/e2e/reporting-t1-real-stack.mjs | tee "$RUNNER_TEMP/ch402-browser.log"
+          grep -q 'CH402_UI_EXAM_PASS' "$RUNNER_TEMP/ch402-browser.log"
+          grep -q '"ok": true' "$RUNNER_TEMP/ch402-browser.log"
