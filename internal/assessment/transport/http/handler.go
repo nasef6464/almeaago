@@ -162,11 +162,15 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
+	ownerSchoolID := strings.TrimSpace(query.Get("ownerSchoolId"))
+	if ownerSchoolID == "" {
+		ownerSchoolID = strings.TrimSpace(query.Get("schoolId"))
+	}
 	out, e := h.service.List(r.Context(), a.User, assessment.ListQuery{
 		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		WorkflowStatus: assessment.WorkflowStatus(query.Get("workflowStatus")), Search: query.Get("search"),
-		OwnerSchoolID: query.Get("schoolId"),
+		OwnerSchoolID: ownerSchoolID,
 	})
 	if e != nil {
 		writeError(w, e)

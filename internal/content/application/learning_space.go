@@ -217,10 +217,8 @@ func (s *Service) LearnerCourse(ctx context.Context, actor identity.User, course
 	if err != nil {
 		return content.LearnerCourse{}, err
 	}
-	if strings.TrimSpace(actor.ID) != "" {
-		if err := s.applyCourseAccess(ctx, actor, &row); err != nil {
-			return content.LearnerCourse{}, err
-		}
+	if err := s.applyCourseAccess(ctx, actor, &row); err != nil {
+		return content.LearnerCourse{}, err
 	}
 	return row, nil
 }
@@ -253,9 +251,6 @@ func (s *Service) LearnerTopic(ctx context.Context, actor identity.User, topicID
 }
 
 func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, courseID, lessonID string) (content.LearnerLessonDetail, error) {
-	if strings.TrimSpace(actor.ID) == "" {
-		return content.LearnerLessonDetail{}, ErrForbidden
-	}
 	courseID = strings.TrimSpace(courseID)
 	lessonID = strings.TrimSpace(lessonID)
 	if courseID == "" || lessonID == "" {
@@ -274,6 +269,9 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, 
 // ResolveCourseLessonProgressTarget applies the same entitlement and preview
 // rules to progress as to the learner's actual lesson read.
 func (s *Service) ResolveCourseLessonProgressTarget(ctx context.Context, actor identity.User, courseID, lessonID string) (bool, string, int, error) {
+	if strings.TrimSpace(actor.ID) == "" {
+		return false, "", 0, nil
+	}
 	row, err := s.LearnerCourseLesson(ctx, actor, courseID, lessonID)
 	if errors.Is(err, content.ErrNotFound) || errors.Is(err, ErrForbidden) {
 		return false, "", 0, nil

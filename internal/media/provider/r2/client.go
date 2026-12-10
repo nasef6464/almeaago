@@ -94,7 +94,7 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 		"content-type:" + canonicalHeaderValue(mimeType),
 		"host:" + c.host(),
 		"x-amz-meta-sha256:" + canonicalHeaderValue(sha256sum),
-	}, "\n")
+	}, "\n") + "\n"
 
 	query := url.Values{}
 	query.Set("X-Amz-Algorithm", algorithm)
@@ -192,7 +192,7 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 		"host:" + c.host(),
 		"x-amz-content-sha256:" + emptyPayloadSHA,
 		"x-amz-date:" + amzDate,
-	}, "\n")
+	}, "\n") + "\n"
 	uri, err := c.canonicalURI(objectKey)
 	if err != nil {
 		return media.ObjectInfo{}, err

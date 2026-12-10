@@ -156,10 +156,10 @@ async function installStudentFlowMocks(page: Page) {
     json(route, { items: [], page: 1, limit: 20, hasMore: false }),
   );
 
-  await page.route('**/api/v1/session-bookings/*', async (route) => {
+  await page.route(url => url.pathname === '/api/v1/session-bookings' || url.pathname === '/api/v1/session-bookings/mine' || /^\/api\/v1\/session-bookings\/[^/]+\/cancel$/.test(url.pathname), async (route) => {
     const req = route.request();
-    const url = req.url();
-    if (req.method() === 'POST' && url.endsWith('/api/v1/session-bookings/')) {
+    const url = new URL(req.url()).pathname;
+    if (req.method() === 'POST' && url === '/api/v1/session-bookings') {
       const payload = req.postDataJSON() as Record<string, unknown>;
       const row = {
         id: `0199aabb-ccdd-7eee-8fff-00112233990${bookings.length + 1}`,

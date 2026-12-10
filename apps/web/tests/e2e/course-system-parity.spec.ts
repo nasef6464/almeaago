@@ -1,7 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import path from 'path';
 
-const ARTIFACTS_DIR = 'C:/Users/nasef/.gemini/antigravity/brain/0ccfb08a-58bb-4c4b-b298-4bd5e2ebea66';
 
 const studentUser = {
   id: '018f0000-0000-7000-8000-000000000001',
@@ -353,6 +351,56 @@ async function setupCourseMocks(page: Page, asAdmin = false) {
 }
 
 test.describe('ALMEAA Course System Parity: Creation to Student Display', () => {
+  test('course overview keeps metrics visible, separates demo stats, and fits small screens', async ({ page }) => {
+    await setupCourseMocks(page, false);
+    let presentation: Record<string, number> = { studentCount: 12, rating: 4.2, fakeStudentsCount: 987, fakeRating: 5 };
+    await page.route('**/api/v1/learning-spaces/courses/course-101', route =>
+      json(route, { course: { ...mockCourseData.course, presentation } }),
+    );
+    await page.route('**/api/v1/learning-progress/courses/course-101/completed', route =>
+      json(route, { courseId: mockCourseId, completedLessonIds: ['les-1'] }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/course/course-101');
+    await expect(page.getByTestId('course-audience')).toHaveText('12 طالب');
+    await expect(page.getByTestId('course-rating')).toHaveText('4.2');
+    const demo = page.getByTestId('course-demo-stats');
+    if (await demo.count()) await expect(demo).toContainText('بيانات تجريبية');
+    const unit = page.getByRole('button', { name: /القسم الأول: أساسيات الحساب/ });
+    await expect(unit).toHaveAttribute('aria-expanded', 'true');
+    await unit.click();
+    await expect(unit).toHaveAttribute('aria-expanded', 'false');
+    await unit.click();
+    await expect(page.getByRole('button', { name: /مقدمة واستراتيجيات الحل السريع/ })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath('redesigned-course-mobile.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath('redesigned-course-desktop.png'), fullPage: true });
+    presentation = {};
+    await page.reload();
+    await expect(page.getByTestId('course-audience')).toHaveText('غير متاح');
+    await expect(page.getByTestId('course-rating')).toHaveText('لا تقييمات بعد');
+  });
+
+  test('course player displays server-confirmed completion in the syllabus on mobile', async ({ page }) => {
+    await setupCourseMocks(page, false);
+    await page.route('**/api/v1/learning-progress/courses/course-101/completed', route =>
+      json(route, { courseId: mockCourseId, completedLessonIds: ['les-1'] }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/course/course-101?learn=1&lesson=les-1');
+    await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+    const toggle = page.getByRole('button', { name: 'فتح قائمة الدروس' });
+    await toggle.click();
+    await expect(page.getByTestId('course-player-completion')).toContainText('33%');
+    await expect(page.getByRole('progressbar', { name: 'إنجاز الدورة' })).toHaveAttribute('aria-valuenow', '33');
+    await expect(page.getByRole('button', { name: /مقدمة واستراتيجيات الحل السريع/ }).first()).toHaveAttribute('aria-current', 'true');
+    await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
+    await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  });
+
   test('1. Student and Visitor Course View: Hero Showcase, 5 Tabs, Sticky Sidebar, and Player Transition', async ({ page }) => {
     await setupCourseMocks(page, false);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -378,7 +426,7 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
 
     // Take screenshot of Course Overview
     await page.screenshot({
-      path: path.join(ARTIFACTS_DIR, 'course-overview-desktop-1440.png'),
+      path: test.info().outputPath('course-overview-desktop-1440.png'),
       fullPage: true,
     });
 
@@ -411,7 +459,7 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
 
     // Take screenshot of Course Player
     await page.screenshot({
-      path: path.join(ARTIFACTS_DIR, 'course-player-desktop-1440.png'),
+      path: test.info().outputPath('course-player-desktop-1440.png'),
       fullPage: true,
     });
 
@@ -441,7 +489,7 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
 
     // Take screenshot of Courses Catalog
     await page.screenshot({
-      path: path.join(ARTIFACTS_DIR, 'courses-catalog-desktop-1440.png'),
+      path: test.info().outputPath('courses-catalog-desktop-1440.png'),
       fullPage: true,
     });
 
@@ -501,8 +549,89 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
 
     // Take screenshot of Admin Course Builder
     await page.screenshot({
-      path: path.join(ARTIFACTS_DIR, 'admin-course-builder-desktop-1440.png'),
+      path: test.info().outputPath('admin-course-builder-desktop-1440.png'),
       fullPage: true,
     });
   });
+});
+
+for (const viewer of ['guest', 'admin', 'teacher', 'parent', 'supervisor'] as const) {
+  test(`public player allows ${viewer} to watch preview without student progress`, async ({ page }) => {
+    await setupCourseMocks(page, false);
+    await page.route('**/api/v1/auth/me', route => viewer === 'guest'
+      ? json(route, { user: null })
+      : json(route, { user: { ...studentUser, id: viewer, role: viewer, roles: [viewer] } }));
+    const course = { ...mockCourseData.course, access: { allowed: false, configured: true, reason: 'paid_required', productId: 'product-1' },
+      modules: [{ ...mockCourseData.course.modules[0], lessons: [
+        { ...mockCourseData.course.modules[0].lessons[0], isPreview: true },
+        { ...mockCourseData.course.modules[0].lessons[1], isPreview: false, commerceLocked: true },
+      ] }] };
+    await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, { course }));
+    let progressRequests = 0, paidRequests = 0;
+    await page.route('**/api/v1/learning-progress/**', route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname.includes('/lessons/') || pathname.endsWith('/courses/course-101/completed')) progressRequests++;
+      return json(route, {});
+    });
+    await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-2', route => { paidRequests++; return route.fulfill({ status: 403 }); });
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/course/course-101?learn=1&lesson=les-1');
+    await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+    await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'فتح قائمة الدروس' }).click();
+    await expect(page.getByRole('button', { name: /قوانين الأسس والجذور/ })).toBeDisabled();
+    await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
+    await expect(page.getByRole('button', { name: 'فتح قائمة الدروس' })).toHaveAttribute('aria-expanded', 'false');
+    expect(progressRequests).toBe(0);
+    expect(paidRequests).toBe(0);
+    for (const width of [360, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+    }
+  });
+}
+
+test('guest opens a free non-preview lesson directly without signing in', async ({ page }) => {
+  await setupCourseMocks(page, false);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, {
+    course: { ...mockCourseData.course, access: { allowed: true, configured: true, reason: 'free_product' },
+      modules: [{ ...mockCourseData.course.modules[0], lessons: [{ ...mockCourseData.course.modules[0].lessons[0], isPreview: false }] }] }
+  }));
+  let lessonReads = 0;
+  await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-1', route => {
+    lessonReads++;
+    return json(route, { lesson: { ...mockLessonDetail, isPreview: false } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/course/course-101');
+  await page.getByRole('button', { name: /ابدأ التعلم الآن|متابعة التعلم/ }).click();
+  await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+  await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+  await expect.poll(() => lessonReads).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+  await expect(page.getByText('سجّل الدخول بحساب طالب لحفظ تقدمك.')).toBeVisible();
+});
+
+test('guest sees a paid course even when presentation price is zero and can open its preview', async ({ page }) => {
+  await setupCourseMocks(page, false);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, {
+    course: { ...mockCourseData.course, presentation: { price: 0 }, access: { allowed: false, configured: true, reason: 'paid_required' },
+      modules: [{ ...mockCourseData.course.modules[0], lessons: [
+        { ...mockCourseData.course.modules[0].lessons[0], isPreview: true },
+        { ...mockCourseData.course.modules[0].lessons[1], commerceLocked: true },
+      ] }] }
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/course/course-101');
+  await expect(page.getByTestId('course-access-label')).toHaveText('دورة مدفوعة');
+  await expect(page.getByTestId('course-price-label')).toHaveText('السعر عند الشراء');
+  await expect(page.getByRole('button', { name: 'شراء الدورة الآن' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ابدأ مجاناً الآن' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'مشاهدة المعاينة المجانية', exact: true }).click();
+  await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+  await expect(page.getByTestId('course-commerce-lock')).toContainText('هذه الدورة مدفوعة');
+  await expect(page.getByRole('link', { name: 'شراء الدورة' })).toHaveAttribute('href', '/checkout?courseId=course-101');
 });

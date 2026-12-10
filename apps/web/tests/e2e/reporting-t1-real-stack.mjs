@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,6 +21,7 @@ const WEB_URL = process.env.E2E_WEB_URL || 'http://127.0.0.1:14184';
 const DB_URL = process.env.E2E_DATABASE_URL || '';
 const API_BIN = process.env.E2E_API_BIN || '';
 const PSQL_BIN = process.env.E2E_PSQL_BIN || 'psql';
+const REDIS_BIN = process.env.E2E_REDIS_BIN || '';
 const REDIS_PORT = Number(process.env.E2E_REDIS_PORT || '16390');
 
 function assertLoopbackUrl(raw, label) {
@@ -33,53 +36,141 @@ assertLoopbackUrl(API_URL, 'E2E_API_URL');
 assertLoopbackUrl(WEB_URL, 'E2E_WEB_URL');
 const dbParsed = assertLoopbackUrl(DB_URL, 'E2E_DATABASE_URL');
 const dbName = dbParsed.pathname.replace(/^\//, '');
-if (!dbName || /prod|neon/i.test(dbName)) {
-  throw new Error(`Refusing to run against non-disposable database "${dbName}"`);
+if (!/^almeaa_[a-z0-9_]*_(test|e2e|p7|verify|t1)$/i.test(dbName) || /prod|neon/i.test(dbName)) {
+  throw new Error(`Refusing non-disposable database "${dbName}"`);
 }
 if (!API_BIN) {
   throw new Error('E2E_API_BIN is required');
+}
+if (!REDIS_BIN) {
+  throw new Error('E2E_REDIS_BIN is required so reporting-t1-real-stack runs against a real Redis instance');
 }
 
 const require = createRequire(path.join(WEB_DIR, 'package.json'));
 const { chromium } = require('@playwright/test');
 
-const redisKv = new Map();
-const redisServer = net.createServer((sock) => {
-  sock.on('error', () => {});
-  let buf = '';
-  sock.on('data', (chunk) => {
-    buf += chunk.toString('utf8');
-    while (buf.length > 0) {
-      if (!buf.startsWith('*')) {
-        const nl = buf.indexOf('\r\n');
-        if (nl < 0) break;
-        buf = buf.slice(nl + 2);
-        sock.write('+OK\r\n');
-        continue;
-      }
-      const lines = buf.split('\r\n');
-      const count = Number(lines[0].slice(1));
-      if (!Number.isFinite(count) || lines.length < 1 + count * 2 + 1) break;
-      const args = [];
-      let idx = 1;
-      for (let i = 0; i < count; i++) { idx++; args.push(lines[idx++]); }
-      buf = buf.slice(lines.slice(0, idx).join('\r\n').length + 2);
-      const cmd = (args[0] || '').toUpperCase();
-      if (cmd === 'PING') sock.write('+PONG\r\n');
-      else if (cmd === 'HELLO') sock.write('%1\r\n$5\r\nproto\r\n:2\r\n');
-      else if (cmd === 'GET') {
-        const val = redisKv.get(args[1]);
-        sock.write(val === undefined ? '$-1\r\n' : `$${Buffer.byteLength(val)}\r\n${val}\r\n`);
-      } else if (cmd === 'SET') { redisKv.set(args[1], args[2] ?? ''); sock.write('+OK\r\n'); }
-      else if (cmd === 'DEL') { let d = 0; for (const k of args.slice(1)) if (redisKv.delete(k)) d++; sock.write(`:${d}\r\n`); }
-      else if (cmd === 'INCR') { const n = (Number(redisKv.get(args[1]) || '0') || 0) + 1; redisKv.set(args[1], String(n)); sock.write(`:${n}\r\n`); }
-      else if (cmd === 'EXISTS') sock.write(`:${redisKv.has(args[1]) ? 1 : 0}\r\n`);
-      else if (cmd === 'PUBLISH') sock.write(':0\r\n');
-      else sock.write('+OK\r\n');
-    }
+function isPortListening(host, port) {
+  return new Promise((resolve) => {
+    const sock = net.createConnection({ host, port });
+    const done = (up) => { sock.destroy(); resolve(up); };
+    sock.setTimeout(500);
+    sock.on('connect', () => done(true));
+    sock.on('timeout', () => done(false));
+    sock.on('error', () => done(false));
   });
-});
-await new Promise((resolve) => redisServer.listen(REDIS_PORT, '127.0.0.1', resolve));
+}
+
+function redisCommand(port, ...args) {
+  return new Promise((resolve, reject) => {
+    const sock = net.createConnection({ host: '127.0.0.1', port });
+    let data = '';
+    let settled = false;
+    const finish = (err, val) => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      if (err) reject(err);
+      else resolve(val);
+    };
+    sock.setTimeout(3000);
+    sock.on('timeout', () => finish(new Error(`Redis ${args[0]} timed out`)));
+    sock.on('error', (err) => finish(err));
+    sock.on('connect', () => {
+      const payload = [`*${args.length}`, ...args.map((a) => `$${Buffer.byteLength(String(a))}\r\n${String(a)}`)].join('\r\n') + '\r\n';
+      sock.write(payload);
+    });
+    sock.on('data', (chunk) => {
+      data += chunk.toString('utf8');
+      if (data.startsWith('+') || data.startsWith(':') || data.startsWith('-')) {
+        if (data.includes('\r\n')) finish(null, data.trim());
+      } else if (data.startsWith('$')) {
+        const firstCr = data.indexOf('\r\n');
+        if (firstCr >= 0) {
+          const len = Number(data.slice(1, firstCr));
+          if (len === -1) return finish(null, null);
+          const rest = data.slice(firstCr + 2);
+          if (Buffer.byteLength(rest) >= len + 2) finish(null, rest.slice(0, len));
+        }
+      }
+    });
+  });
+}
+
+if (await isPortListening('127.0.0.1', REDIS_PORT)) {
+  throw new Error(`Refusing to share pre-existing Redis port 127.0.0.1:${REDIS_PORT}`);
+}
+
+const redisDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'almeaa-t1-redis-'));
+const redisProc = spawn(
+  REDIS_BIN,
+  ['--bind', '127.0.0.1', '--port', String(REDIS_PORT), '--dir', redisDataDir, '--save', '', '--appendonly', 'no'],
+  { stdio: ['ignore', 'pipe', 'pipe'] },
+);
+let redisExited = false;
+redisProc.on('exit', () => { redisExited = true; });
+let redisVersion = '';
+for (let i = 0; i < 40; i++) {
+  if (redisExited) throw new Error('Owned redis-server exited before becoming ready');
+  try {
+    const pong = await redisCommand(REDIS_PORT, 'PING');
+    if (pong === '+PONG') {
+      const info = await redisCommand(REDIS_PORT, 'INFO', 'server');
+      const m = String(info || '').match(/redis_version:([^\r\n]+)/);
+      redisVersion = m ? m[1] : 'unknown';
+      const probeKey = `t1:probe:${Date.now()}`;
+      await redisCommand(REDIS_PORT, 'SET', probeKey, 'ok');
+      const got = await redisCommand(REDIS_PORT, 'GET', probeKey);
+      await redisCommand(REDIS_PORT, 'DEL', probeKey);
+      if (got !== 'ok') throw new Error(`Redis roundtrip failed: ${got}`);
+      break;
+    }
+  } catch {}
+  await delay(150);
+}
+if (!redisVersion) throw new Error('Timed out waiting for owned redis-server');
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r' && text[i + 1] === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
 
 async function waitForOk(url, timeoutMs = 30000) {
   const start = Date.now();
@@ -124,13 +215,15 @@ const viteProc = spawn(
   ['node_modules/vite/bin/vite.js', '--host', webParsed.hostname, '--port', webParsed.port, '--strictPort'],
   { cwd: WEB_DIR, env: { ...process.env, E2E_API_TARGET: API_URL }, stdio: ['ignore', 'pipe', 'pipe'] },
 );
+viteProc.stdout.on('data', (d) => process.stdout.write(`[VITE] ${d}`));
+viteProc.stderr.on('data', (d) => process.stderr.write(`[VITE] ${d}`));
 
 async function freshCsrf(page) {
   return (await (await page.request.get(`${WEB_URL}/api/v1/auth/csrf`)).json()).csrfToken;
 }
 
 async function registerAndLoginUI(page, name, email, roleToGrant) {
-  await page.goto(`${WEB_URL}/login`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   const reg = await page.request.post(`${WEB_URL}/api/v1/auth/register`, {
     headers: { 'X-CSRF-Token': await freshCsrf(page) },
     data: { name, email, password: 'Password123!' },
@@ -138,17 +231,22 @@ async function registerAndLoginUI(page, name, email, roleToGrant) {
   if (!reg.ok()) throw new Error(`Register ${email} failed: ${reg.status()}`);
   const body = await reg.json();
   if (roleToGrant) {
-    execFileSync(PSQL_BIN, [
-      DB_URL, '-c',
-      `INSERT INTO user_roles(user_id, role) SELECT id, '${roleToGrant}' FROM users WHERE email='${email}' ON CONFLICT DO NOTHING;`,
-    ], { stdio: 'inherit' });
+    execFileSync(PSQL_BIN, [DB_URL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `INSERT INTO user_roles(user_id, role) SELECT id, '${roleToGrant}' FROM users WHERE email='${email}' ON CONFLICT DO NOTHING;\n`,
+      encoding: 'utf8',
+      env: { ...process.env, PGCLIENTENCODING: 'UTF8' },
+      stdio: ['pipe', 'inherit', 'inherit'],
+    });
   }
   const form = page.locator('#smart-login-form');
   await form.waitFor({ state: 'visible', timeout: 10000 });
   await form.locator('input').nth(0).fill(email);
   await form.locator('input[type="password"]').fill('Password123!');
+  const loginPromise = page.waitForResponse((r) => r.url().includes('/api/v1/auth/login') && r.request().method() === 'POST');
   await form.locator('button[type="submit"]').click();
-  await page.waitForTimeout(1000);
+  const loginRes = await loginPromise;
+  if (loginRes.status() !== 200) throw new Error(`Login ${email} failed: ${loginRes.status()}`);
+  await form.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
   return body.user.id;
 }
 
@@ -242,16 +340,29 @@ try {
   await studentPage.getByRole('button', { name: /إنهاء وتسليم|تسليم/ }).click();
   await studentPage.waitForURL(/\/assessment-results\//, { timeout: 15000 });
 
-  // 1. Admin CSV export includes UTF-8 BOM and neutralizes formula injection on student_name and title
+  // 1. Admin CSV export includes UTF-8 BOM and neutralizes formula injection on student_name and title (verified via CSV parser)
   const csvRes = await adminPage.request.get(`${WEB_URL}/api/v1/reports/results.csv`);
   if (!csvRes.ok()) throw new Error(`Expected 200 on admin CSV export, got ${csvRes.status()}`);
   const csvBuf = await csvRes.body();
   if (csvBuf[0] !== 0xEF || csvBuf[1] !== 0xBB || csvBuf[2] !== 0xBF) {
     throw new Error('Expected UTF-8 BOM on CSV export');
   }
-  const csvText = csvBuf.toString('utf8');
-  if (!csvText.includes("'=SUM(1,1)") || !csvText.includes("'+اختبار التقارير المهنية")) {
-    throw new Error(`Expected formula-neutralized cells in CSV:\n${csvText}`);
+  const csvText = csvBuf.subarray(3).toString('utf8');
+  const parsedCsv = parseCsv(csvText);
+  if (parsedCsv.length < 2) {
+    throw new Error(`Expected CSV header + at least 1 row, got ${parsedCsv.length}`);
+  }
+  const header = parsedCsv[0];
+  const studentIdx = header.indexOf('student_name');
+  const titleIdx = header.indexOf('title');
+  if (studentIdx < 0 || titleIdx < 0) {
+    throw new Error(`Expected student_name and title columns in CSV header: ${JSON.stringify(header)}`);
+  }
+  const matchedRow = parsedCsv.slice(1).find(
+    (r) => r[studentIdx] === "'=SUM(1,1)" && r[titleIdx] === "'+اختبار التقارير المهنية",
+  );
+  if (!matchedRow) {
+    throw new Error(`Expected formula-neutralized parsed CSV cells, got rows=${JSON.stringify(parsedCsv)}`);
   }
 
   // 2. Unscoped teacher cannot export platform results
@@ -272,20 +383,38 @@ try {
   await adminPage.getByTestId('report-print-preview-btn').click();
   const preview = adminPage.getByTestId('report-print-preview');
   await preview.waitFor({ state: 'visible', timeout: 5000 });
+  const dirAttr = await preview.getAttribute('dir');
+  if (dirAttr !== 'rtl') throw new Error(`Expected dir="rtl" on print preview, got ${dirAttr}`);
   await preview.getByText('تقرير التقييم والأداء المهني').waitFor({ state: 'visible', timeout: 5000 });
   await preview.getByText('+اختبار التقارير المهنية').waitFor({ state: 'visible', timeout: 5000 });
+  await preview.getByText(/النطاق:/).waitFor({ state: 'visible', timeout: 5000 });
+  await preview.getByText('النتائج الموثقة').waitFor({ state: 'visible', timeout: 5000 });
+
+  const pdfBuffer = await adminPage.pdf({ format: 'A4', printBackground: true });
+  const pdfLatin = pdfBuffer.toString('latin1');
+  if (!pdfBuffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    throw new Error('Generated PDF does not start with %PDF- signature');
+  }
+  if (!pdfLatin.includes('%%EOF') || !/\/Type\s*\/Page\b/.test(pdfLatin)) {
+    throw new Error('Generated PDF missing %%EOF or /Type /Page structure');
+  }
 
   console.log(JSON.stringify({
     ok: true,
+    redisMode: 'owned_real_redis_server',
+    redisVersion,
     csvUtf8BomVerified: true,
+    csvParsedCellsVerified: true,
     csvFormulaInjectionNeutralized: true,
     unscopedTeacherDeniedStatus: teacherCsvRes.status(),
     printPreviewVerified: true,
+    generatedPdfBytes: pdfBuffer.length,
     rtlViewportsVerified: [390, 1440],
   }, null, 2));
 } finally {
   if (browser) await browser.close();
   apiProc.kill();
   viteProc.kill();
-  redisServer.close();
+  if (!redisExited) redisProc.kill();
+  fs.rmSync(redisDataDir, { recursive: true, force: true });
 }

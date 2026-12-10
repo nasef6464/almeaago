@@ -240,11 +240,13 @@ test('teacher assessments load from server and learning evidence supports 5-stat
     ],
     pagination: { page: 1, limit: 100, total: 2, totalPages: 1 },
   }));
+  const assessmentRequests: string[] = [];
   await page.route('**/api/v1/assessments*', route => {
-    const query = new URL(route.request().url()).searchParams;
-    const ownerSchoolId = query.get('ownerSchoolId');
-    if (ownerSchoolId && ownerSchoolId !== 'school-a') {
-      return json(route, { items: [] });
+    const reqUrl = route.request().url();
+    assessmentRequests.push(reqUrl);
+    const query = new URL(reqUrl).searchParams;
+    if (query.get('limit') === '100') {
+      expect(query.get('ownerSchoolId')).toBe('school-a');
     }
     return json(route, {
       items: [
@@ -323,5 +325,52 @@ test('teacher assessments load from server and learning evidence supports 5-stat
   await page.getByRole('navigation', { name: 'تنقل لوحة معلم المدرسة' }).getByText('اختباراتي وتكليفاتي').click();
   await expect(page).toHaveURL(/tab=assessments/);
   await expect(page.getByText('اختبار خادمي موجه')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'معاينة', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'حالة اعتماد الاختبار' })).toBeDisabled();
   await expect(page.getByText('المسودات والتكليفات المحفوظة محلياً')).toHaveCount(0);
+  expect(assessmentRequests.some((u) => new URL(u).searchParams.get('ownerSchoolId') === 'school-a')).toBe(true);
+});
+
+test('teacher workspace A -> B -> A school switch discards delayed B assessment response', async ({ page }) => {
+  await auth(page);
+  await page.route('**/api/v1/schools/teacher-workspace', route => json(route, {
+    personas: { platformTrainer: false, schoolTeacher: true }, schools,
+  }));
+  await page.route('**/api/v1/schools/*/roster*', route => json(route, {
+    members: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 },
+  }));
+  await page.route('**/api/v1/learning/evidence*', route => json(route, {
+    source: 'school_assessment', subjectId: 'math-a', days: 30,
+    policy: { minimumAnswers: 5, supportBelow: 60, readyFrom: 80 },
+    coverage: 'school_scoped_students', total: 0, filteredTotal: 0, page: 1, limit: 30,
+    summary: { unmeasured: 0, insufficient: 0, support: 0, developing: 0, ready: 0 }, students: [],
+  }));
+  await page.route('**/api/v1/assessments*', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('limit') !== '100') {
+      return json(route, { items: [] });
+    }
+    const ownerSchoolId = query.get('ownerSchoolId');
+    expect(ownerSchoolId).toBeTruthy();
+    if (ownerSchoolId === 'school-b') {
+      await new Promise((r) => setTimeout(r, 450));
+      return json(route, {
+        items: [{ id: 'b-1', code: 'B-1', title: 'اختبار مدرسة باء المتأخر', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 5 }],
+      });
+    }
+    return json(route, {
+      items: [{ id: 'a-1', code: 'A-1', title: 'اختبار مدرسة ألف المعتمد', kind: 'normal', workflowStatus: 'draft', isPublished: false, totalQuestions: 8 }],
+    });
+  });
+
+  await page.goto('/school-teacher-dashboard?schoolId=school-a&tab=assessments');
+  await expect(page.getByText('اختبار مدرسة ألف المعتمد')).toBeVisible();
+
+  // Switch A -> B -> A rapidly while B is delayed
+  await page.getByLabel('المدرسة الحالية').selectOption('school-b');
+  await page.getByLabel('المدرسة الحالية').selectOption('school-a');
+  await page.waitForTimeout(600);
+
+  await expect(page.getByText('اختبار مدرسة ألف المعتمد')).toBeVisible();
+  await expect(page.getByText('اختبار مدرسة باء المتأخر')).toHaveCount(0);
 });
