@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - mode: legacy
-            backend: e5a142db5f01ad6f9de810207d6febc2abda2f8b
+            backend: 3215b95a3f2ec4972bf75ededbe6af4b49ed63d5
     services:
       postgres:
         image: postgres:18
@@ -33,7 +33,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      CH380_FRONTEND_SHA: d8262b98b296cd36b48fa608292da732c19653be
+      CH380_FRONTEND_SHA: 09eb0ff4d427128c267e18adcea3becb07270ddd
       CH380_BACKEND_SHA: ${{ matrix.backend }}
       CH380_MODE: ${{ matrix.mode }}
       DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch380_test?sslmode=disable
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: d8262b98b296cd36b48fa608292da732c19653be
+          ref: 09eb0ff4d427128c267e18adcea3becb07270ddd
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -128,6 +128,9 @@ jobs:
           for name in RequiresEffectiveFreeOffer PreservesPriorEntitlement RefusesCourseWithEditorPriceAndNoProduct ConcurrentPaidOffer AuditRollback; do
             grep -E -q "^--- PASS: TestEnrollFreeCourse${name}([[:space:]]|Postgres[[:space:]])" "$RUNNER_TEMP/ch380-enrollment.log"
           done
+          DOC25_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/content/repository/postgres -run '^TestDoc25LessonVideoAuthorityPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch380-media.log"
+          grep -q '^--- PASS: TestDoc25LessonVideoAuthorityPostgres ' "$RUNNER_TEMP/ch380-media.log"
+          go test ./internal/media/... ./internal/content/application -count=1
           go build -o "$RUNNER_TEMP/ch380-api" ./cmd/api
       - name: Build actual frontend and install Chromium
         working-directory: product/apps/web
