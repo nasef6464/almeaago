@@ -1,4 +1,4 @@
-name: CH signed WebM browser acceptance
+name: CH audit batch one isolated acceptance
 on:
   push:
     branches: [validation/ch-execution-readiness-20261209]
@@ -6,30 +6,27 @@ on:
 permissions:
   contents: read
 jobs:
-  signed-video:
+  audit-batch-one:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: almeaa
           POSTGRES_PASSWORD: synthetic-local-only
-          POSTGRES_DB: almeaa_ch_video_test
+          POSTGRES_DB: almeaa_ch_audit_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U almeaa -d almeaa_ch_video_test"
+          --health-cmd "pg_isready -U almeaa -d almeaa_ch_audit_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      TARGET_SHA: b2f9712b26ffb362048212df1192163c7687082c
-      COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_video_test?sslmode=disable
-      COMMERCE_BROWSER_E2E: '1'
-      COMMERCE_PUBLIC_COURSE_ONLY: '1'
-      CI: '1'
+      TARGET_SHA: ef9f61ef81401417f217a58256669f6e13dbee3f
+      TEST_DB: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch_audit_test?sslmode=disable
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: b2f9712b26ffb362048212df1192163c7687082c
+          ref: ef9f61ef81401417f217a58256669f6e13dbee3f
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
@@ -38,25 +35,81 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.11.1'
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - name: Verify exact source and prepare isolated fixtures
+      - name: Verify exact source and prepare disposable database
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain)"
           test ! -e .env && test ! -e apps/web/.env && test ! -e apps/web/.env.local
-          test -z "$(gofmt -l internal/commerce/repository/postgres/commerce_live_browser_integration_test.go)"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client ffmpeg
-          test "$(psql -X -At "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'SELECT current_database()')" = almeaa_ch_video_test
-          psql -X -v ON_ERROR_STOP=1 "$COMMERCE_JOURNEY_TEST_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
-          npm --prefix apps/web ci --no-audit --no-fund
-          (cd apps/web && npx --no-install playwright install --with-deps chromium)
-          mkdir -p apps/web/public
-          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=15 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 30 -c:v libvpx -b:v 350k -c:a libvorbis apps/web/public/course-test-fixture.webm
-      - name: Run original real course browser journey with signed private video
+          sudo apt-get install -y -qq postgresql-client redis-server
+          test "$(psql -X -At "$TEST_DB" -c 'SELECT current_database()')" = almeaa_ch_audit_test
+          go build -o "$RUNNER_TEMP/ch-migrate" ./cmd/migrate
+          go build -o "$RUNNER_TEMP/ch-api" ./cmd/api
+          env -i PATH="$PATH" HOME="$HOME" DATABASE_URL="$TEST_DB" "$RUNNER_TEMP/ch-migrate" up
+      - name: Verify limits and explicit concurrent PostgreSQL starts
         run: |
           set -euo pipefail
-          go test ./internal/commerce/repository/postgres -run '^TestCommerceLiveBrowserJourneyPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch-signed-video.log"
-          grep -q '^--- PASS: TestCommerceLiveBrowserJourneyPostgres ' "$RUNNER_TEMP/ch-signed-video.log"
+          go test ./internal/platform/... ./internal/ai/transport/http -count=1
+          ASSESSMENT_ATTEMPT_TEST_DATABASE_URL="$TEST_DB" go test ./internal/assessment/repository/postgres -run '^TestBatchStartConcurrencyPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch-concurrency.log"
+          grep -q '^--- PASS: TestBatchStartConcurrencyPostgres ' "$RUNNER_TEMP/ch-concurrency.log"
+      - name: Verify real API startup and readiness across owned Redis outage
+        run: |
+          set -euo pipefail
+          api_pid= redis_pid=
+          cleanup() {
+            if [ -n "$api_pid" ]; then kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; fi
+            if [ -n "$redis_pid" ]; then kill "$redis_pid" 2>/dev/null || true; wait "$redis_pid" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+          test -z "$(ss -H -ltn 'sport = :18093 or sport = :16399')"
+          env -i PATH="$PATH" HOME="$HOME" APP_ENV=local HTTP_ADDR=127.0.0.1:18093 DATABASE_URL="$TEST_DB" REDIS_URL=redis://127.0.0.1:16399/0 WEB_ORIGIN=http://127.0.0.1:14186 AUTH_COOKIE_SECURE=false CLASSROOM_PIN_SECRET="$(openssl rand -hex 32)" CSRF_SECRET="$(openssl rand -hex 32)" LOG_LEVEL=warn "$RUNNER_TEMP/ch-api" >"$RUNNER_TEMP/ch-api.log" 2>&1 &
+          api_pid=$!
+          expect_ready() {
+            local mode="$1"
+            for attempt in $(seq 1 30); do
+              kill -0 "$api_pid"
+              if curl --fail --silent --max-time 4 http://127.0.0.1:18093/health/ready | jq -e --arg mode "$mode" '.status == "ready" and (if $mode == "down" then .degraded == ["redis"] else ((.degraded // []) | length) == 0 end)' >/dev/null; then
+                echo "PASS readiness redis=$mode"
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          expect_ready down
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { randomUUID } from 'node:crypto';
+          const origin = 'http://127.0.0.1:18093';
+          const fixture = {email: 'audit-'+randomUUID()+'@example.invalid', password: randomUUID()+'Aa!9'};
+          const send = (name, body) => fetch(origin+'/api/v1/auth/'+name, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(10000)});
+          const created = await send('register', {...fixture, name:'Isolated audit fixture'});
+          assert.equal(created.status,201);
+          const initial = await created.json();
+          const login = await send('login', fixture);
+          assert.equal(login.status,200);
+          const user = await login.json();
+          assert.equal(user.user.id,initial.user.id);
+          assert.equal(user.user.email,fixture.email);
+          assert.ok(user.csrfToken);
+          console.log('PASS isolated registration and login with Redis unavailable');
+          JS
+          redis-server --port 16399 --bind 127.0.0.1 --save '' --appendonly no >"$RUNNER_TEMP/ch-redis.log" 2>&1 &
+          redis_pid=$!
+          expect_ready up
+          redis-cli -h 127.0.0.1 -p 16399 INFO server | tr -d '\r' | grep -Fx "process_id:$redis_pid"
+          kill "$redis_pid"
+          wait "$redis_pid"
+          redis_pid=
+          expect_ready down
+          echo 'PASS same API process survived Redis down-up-down'
+      - name: Verify React build and course route regressions
+        run: |
+          set -euo pipefail
+          npm --prefix apps/web ci --no-audit --no-fund
+          npm --prefix apps/web run typecheck
+          npm --prefix apps/web run build
+          cd apps/web
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install playwright test tests/e2e/student-course-route-failclosed.spec.ts tests/e2e/course-system-parity.spec.ts --project=chromium --workers=2 --retries=0
