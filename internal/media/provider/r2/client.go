@@ -247,20 +247,15 @@ func (c *Client) Head(ctx context.Context, objectKey string) (media.ObjectInfo, 
 	}, nil
 }
 
-func isPrivateDocumentKey(objectKey string) bool {
-	trimmed := strings.TrimLeft(objectKey, "/")
-	return strings.HasPrefix(trimmed, "library/documents/") || strings.HasPrefix(trimmed, "question-sources/")
-}
-
 func cacheControlForKey(objectKey string) string {
-	if isPrivateDocumentKey(objectKey) {
+	if media.IsPrivateObjectKey(objectKey) {
 		return privateCacheControl
 	}
 	return cacheControl
 }
 
 func (c *Client) bucketForKey(objectKey string) (string, error) {
-	if isPrivateDocumentKey(objectKey) {
+	if media.IsPrivateObjectKey(objectKey) {
 		if c.privateBucket == "" || strings.EqualFold(c.privateBucket, c.bucket) {
 			return "", media.ErrUnavailable
 		}
@@ -270,7 +265,7 @@ func (c *Client) bucketForKey(objectKey string) (string, error) {
 }
 
 func (c *Client) PublicURL(objectKey string) string {
-	if c == nil || c.publicBaseURL == "" || isPrivateDocumentKey(objectKey) {
+	if c == nil || c.publicBaseURL == "" || media.IsPrivateObjectKey(objectKey) {
 		return ""
 	}
 	return c.publicBaseURL + "/" + escapeKey(objectKey)

@@ -547,21 +547,13 @@ test.describe('Track 2: Schools Contracts, 11-Module Matrix, Quotas & Certificat
 
 test.describe('Track 3: Packages, Unified Hybrid Access & Interactive Video Checkpoints', () => {
   // Feature 15: Packages & Subscriptions Catalog
-  test('T3.1 - [Feature 15] packages catalog renders 4 tiers, discount cycles, and school voucher redemption', async ({ page }) => {
+  test('T3.1 - [Feature 15] activates a school voucher on its standalone page', async ({ page }) => {
     await setupBaselineMocks(page, b2cStudent);
-    await page.goto('/pricing');
-
-    await expect(page.getByRole('heading', { name: /استثمر في مستقبلك الأكاديمي|واختر خطتك للدرجة الكاملة|باقات العضوية/i })).toBeVisible();
-    await expect(page.getByText('باقة التأسيس الذكي')).toBeVisible();
-    await expect(page.getByText(/باقة التميز/)).toBeVisible();
-    await expect(page.getByText(/عضوية VIP الماسية|الباقة الماسية/).first()).toBeVisible();
-
-    // Toggle 35% annual discount
-    await page.getByRole('button', { name: /سنوياً/i }).click();
-    await expect(page.getByText('وفّر 35% 🔥').first()).toBeVisible();
+    await page.goto('/redeem');
+    await expect(page.getByRole('heading', { name: 'تفعيل كود' })).toBeVisible();
 
     // Redeem B2B School Voucher Code
-    await page.getByPlaceholder(/أدخل رمز التفعيل/i).fill('SCH-ALROWAAD-2026');
+    await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('SCH-ALROWAAD-2026');
     await page.getByRole('button', { name: /تفعيل الكود|تفعيل الرمز/i }).click();
     await expect(page.getByText(/تم تفعيل رمز الوصول بنجاح/i)).toBeVisible();
   });
@@ -1007,9 +999,9 @@ test.describe('Tier 4: Real-World Institutional Scenarios', () => {
 
     // Authenticate student session before redeeming voucher
     await setupBaselineMocks(page, b2cStudent);
-    await page.goto('/pricing');
-    await expect(page.getByRole('heading', { name: /استثمر في مستقبلك الأكاديمي|واختر خطتك للدرجة الكاملة|باقات العضوية/i })).toBeVisible();
-    await page.getByPlaceholder(/أدخل رمز التفعيل/i).fill('SCH-ALROWAAD-2026');
+    await page.goto('/redeem');
+    await expect(page.getByRole('heading', { name: 'تفعيل كود' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('SCH-ALROWAAD-2026');
     await page.getByRole('button', { name: /تفعيل الكود|تفعيل الرمز/i }).click();
     await expect(page.getByText(/تم تفعيل رمز الوصول بنجاح/i)).toBeVisible();
   });

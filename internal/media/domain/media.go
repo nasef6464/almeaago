@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type Status string
 
@@ -19,7 +22,20 @@ const (
 	UploadQuestionSourcePage  UploadKind = "question_source_page"
 	UploadExplanationAudio    UploadKind = "explanation_audio"
 	UploadLibraryDocument     UploadKind = "library_document"
+	UploadCourseThumbnail     UploadKind = "course_thumbnail"
+	UploadCourseDocument      UploadKind = "course_document"
+	UploadLessonVideo         UploadKind = "lesson_video"
 )
+
+// IsPrivateObjectKey is the single source of truth for private R2 bucket routing
+// and public URL suppression across media application and storage providers.
+func IsPrivateObjectKey(objectKey string) bool {
+	trimmed := strings.TrimLeft(strings.TrimSpace(objectKey), "/")
+	return strings.HasPrefix(trimmed, "library/documents/") ||
+		strings.HasPrefix(trimmed, "question-sources/") ||
+		strings.HasPrefix(trimmed, "courses/documents/") ||
+		strings.HasPrefix(trimmed, "courses/videos/")
+}
 
 type Asset struct {
 	ID              string

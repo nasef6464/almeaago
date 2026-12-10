@@ -72,7 +72,7 @@ test('student cannot submit while answer persistence is in flight', async ({ pag
   await expect(page.getByRole('button', { name: 'تسليم الاختبار', exact: true })).toBeEnabled();
 });
 
-test('student keeps submitted answers and the same submission key after HTTP 503', async ({ page }) => {
+test('student keeps saved answers and one submission key after exhausting HTTP 503 retries', async ({ page }) => {
   await setup(page);
   await page.route('**/api/v1/assessment-attempts/attempt-save-1/answers/q-1', route => json(route, { attempt: savedAttempt }));
   let submissions = 0;
@@ -82,7 +82,7 @@ test('student keeps submitted answers and the same submission key after HTTP 503
     const body = route.request().postDataJSON() as { submissionKey: string };
     keys.push(body.submissionKey);
     submissions += 1;
-    return submissions === 1
+    return submissions <= 3
       ? json(route, { message: 'تعذر تسليم الاختبار' }, 503)
       : json(route, { result: { attemptId: 'attempt-save-1', score: 50, totalQuestions: 2, correctAnswers: 1, wrongAnswers: 0, unanswered: 1, passed: true, timeSpentSeconds: 12, finalizedAt: '2026-10-29T10:02:00Z' } });
   });
@@ -94,13 +94,14 @@ test('student keeps submitted answers and the same submission key after HTTP 503
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByText('تعذر تسليم الاختبار')).toBeVisible();
+  expect(submissions).toBe(3);
   await expect(page.getByRole('heading', { name: 'السؤال الثاني' })).toBeVisible();
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'تم تسليم الاختبار' })).toBeVisible();
-  expect(submissions).toBe(2);
+  expect(submissions).toBe(4);
   expect(keys[0]).toBeTruthy();
-  expect(keys[1]).toBe(keys[0]);
+  expect(keys).toEqual(Array(4).fill(keys[0]));
 });
 
 test('reloading the attempt restores only server-confirmed answers', async ({ page }) => {

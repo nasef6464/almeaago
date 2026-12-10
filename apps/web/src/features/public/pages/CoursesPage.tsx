@@ -24,11 +24,18 @@ interface DisplayCourse {
 
 export function CoursesPage() {
   const { user, loading: authLoading } = useAuth();
+  // Only a signed-in student has enrollments. Guests and other roles browse the public catalog.
+  const isLearner = Boolean(user?.roles.includes('student'));
+  const [learnerSummaryAvailable, setLearnerSummaryAvailable] = useState(false);
+  const showEnrollments = isLearner && learnerSummaryAvailable;
   const [activeTab, setActiveTab] = useState<'enrolled' | 'active' | 'completed'>('enrolled');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [courses, setCourses] = useState<DisplayCourse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const actorKey = isLearner ? `student:${user?.id}` : 'public';
+  const [loadedActor, setLoadedActor] = useState('');
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,11 +45,15 @@ export function CoursesPage() {
 
     async function load() {
       setIsLoading(true);
+      setLoadError(false);
+      setLearnerSummaryAvailable(false);
+      setActiveTab('enrolled');
       try {
-        if (user && user.roles.includes('student')) {
+        if (isLearner) {
           try {
             const res = await lessonProgressSummaryClient.coursesSummary(controller.signal);
-            if (mounted && (res.courses?.length ?? 0) > 0) {
+            if (mounted && Array.isArray(res.courses)) {
+              setLearnerSummaryAvailable(true);
               setCourses(
                 res.courses.map((c) => ({
                   id: c.id,
@@ -82,9 +93,15 @@ export function CoursesPage() {
           );
         }
       } catch {
-        if (mounted) setCourses([]);
+        if (mounted) {
+          setCourses([]);
+          setLoadError(true);
+        }
       } finally {
-        if (mounted) setIsLoading(false);
+        if (mounted) {
+          setLoadedActor(actorKey);
+          setIsLoading(false);
+        }
       }
     }
 
@@ -93,7 +110,7 @@ export function CoursesPage() {
       mounted = false;
       controller.abort();
     };
-  }, [authLoading, user]);
+  }, [authLoading, isLearner, actorKey]);
 
   const categories = useMemo(
     () => Array.from(new Set(courses.map((c) => c.category).filter(Boolean) as string[])),
@@ -115,10 +132,10 @@ export function CoursesPage() {
 
   const enrolledBase = useMemo(
     () =>
-      user && user.roles.includes('student')
+      showEnrollments
         ? filteredCourses.filter((c) => c.isEnrolled)
         : filteredCourses,
-    [filteredCourses, user],
+    [filteredCourses, showEnrollments],
   );
   const activeCount = useMemo(
     () => enrolledBase.filter((c) => c.progress > 0 && c.progress < 100).length,
@@ -139,7 +156,7 @@ export function CoursesPage() {
     return enrolledBase;
   }, [activeTab, enrolledBase]);
 
-  if (isLoading) {
+  if (authLoading || isLoading || loadedActor !== actorKey) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <Loader2 className="w-10 h-10 animate-spin text-amber-500" />
@@ -155,8 +172,10 @@ export function CoursesPage() {
           <ArrowRight size={24} />
         </Link>
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-800 leading-tight">دوراتي</h1>
-          <p className="text-sm text-gray-500">متابعة تقدمك في الدورات المسجلة</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-800 leading-tight">{showEnrollments ? 'دوراتي' : 'الدورات المتاحة'}</h1>
+          <p className="text-sm text-gray-500">
+            {showEnrollments ? 'متابعة تقدمك في الدورات المسجلة' : (isLearner ? 'تعذر تحميل سجل دوراتك الآن. يمكنك تصفح الدورات المتاحة.' : 'تصفح دورات المنصة.')}
+          </p>
         </div>
       </header>
 
@@ -168,7 +187,7 @@ export function CoursesPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث في دوراتي..."
+            placeholder={showEnrollments ? 'ابحث في دوراتي...' : 'ابحث في الدورات...'}
             aria-label="البحث في الدورات"
             className="w-full pr-10 pl-4 py-3 rounded-xl border border-gray-200 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-all text-sm"
           />
@@ -210,8 +229,9 @@ export function CoursesPage() {
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
-          الدورات الملتحق بها ({enrolledBase.length})
+          {showEnrollments ? 'الدورات الملتحق بها' : 'كل الدورات'} ({enrolledBase.length})
         </button>
+        {showEnrollments && (
         <button
           type="button"
           onClick={() => setActiveTab('active')}
@@ -223,6 +243,8 @@ export function CoursesPage() {
         >
           الدورات النشطة ({activeCount})
         </button>
+        )}
+        {showEnrollments && (
         <button
           type="button"
           onClick={() => setActiveTab('completed')}
@@ -234,15 +256,16 @@ export function CoursesPage() {
         >
           الدورات المكتملة ({completedCount})
         </button>
+        )}
       </div>
 
       {/* Course List / Grid */}
       {displayedCourses.length === 0 ? (
         <div className="text-center py-16 bg-gray-50 rounded-2xl border border-gray-100 p-8 space-y-3">
           <BookOpen className="mx-auto text-gray-300" size={48} />
-          <h3 className="text-base font-bold text-gray-700">لا توجد دورات حالياً</h3>
+          <h3 className="text-base font-bold text-gray-700" role={loadError ? "alert" : undefined}>{loadError ? "تعذر تحميل الدورات حاليًا." : "لا توجد دورات حالياً"}</h3>
           <p className="text-sm text-gray-500 max-w-sm mx-auto">
-            {searchQuery ? 'لم يتم العثور على دورات تطابق كلمة البحث.' : 'لم تقم بالاشتراك في أي دورة بعد. يمكنك تصفح الدورات المتاحة على المنصة.'}
+            {loadError ? 'حدّث الصفحة وحاول مرة أخرى.' : searchQuery ? 'لم يتم العثور على دورات تطابق كلمة البحث.' : (showEnrollments ? 'لم تقم بالاشتراك في أي دورة بعد. يمكنك تصفح الدورات المتاحة على المنصة.' : 'لا توجد دورات منشورة حالياً.')}
           </p>
           <Link
             to="/"

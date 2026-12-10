@@ -29,6 +29,7 @@ func NewLearningSpaces(service *contentapp.Service, auth Authenticator) http.Han
 	r.Get("/live-sessions", h.listLearnerLiveSessions)
 	r.Get("/live-sessions/{lessonId}", h.getLearnerLiveLesson)
 	r.Get("/courses/{id}", h.getLearnerCourse)
+	r.Get("/courses/{courseId}/files/{assetId}/download", h.downloadLearnerCourseFile)
 	r.Get("/courses/{courseId}/lessons/{lessonId}", h.getLearnerCourseLesson)
 	r.Get("/courses/{courseId}/lessons/{lessonId}/discussion", h.getLessonDiscussion)
 	r.Post("/courses/{courseId}/lessons/{lessonId}/discussion", h.addLessonDiscussion)
@@ -252,6 +253,7 @@ func learnerCoursePresentation(raw json.RawMessage, allowPaid bool) json.RawMess
 				_ = json.Unmarshal(file["access"], &access)
 				if !allowPaid && access != "free_preview" {
 					delete(file, "url")
+					delete(file, "assetId")
 				}
 			}
 			presentation["files"], _ = json.Marshal(files)
@@ -343,6 +345,19 @@ func (h *Handler) downloadLearnerLibraryItem(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	url, err := h.service.LearnerLibraryDownloadURL(r.Context(), auth.User, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	http.Redirect(w, r, url, http.StatusFound)
+}
+
+func (h *Handler) downloadLearnerCourseFile(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	url, err := h.service.LearnerCourseFileDownloadURL(r.Context(), auth.User, chi.URLParam(r, "courseId"), chi.URLParam(r, "assetId"))
 	if err != nil {
 		writeError(w, err)
 		return

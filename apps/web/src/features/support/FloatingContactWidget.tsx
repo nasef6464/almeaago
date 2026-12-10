@@ -1,29 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Phone } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 
-interface ContactSettings {
-  enabled: boolean;
-  channel: string;
-  whatsappNumber: string;
-  whatsappMessage: string;
-  openInNewTab: boolean;
-  showOnPublicPages: boolean;
-  showOnDashboardPages: boolean;
-}
+import { getPublicWhatsAppDigits, usePublicContactSettings } from './usePublicWhatsAppNumber';
 
 export const FloatingContactWidget: React.FC = () => {
   const location = useLocation();
-  const [settings, setSettings] = useState<ContactSettings | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-    fetch(`${base}/api/v1/content/public-contact-widget`, { signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error('Contact settings unavailable'); return response.json() as Promise<ContactSettings>; })
-      .then(value => { if (!controller.signal.aborted) setSettings(value); })
-      .catch(() => { if (!controller.signal.aborted) setSettings(null); });
-    return () => controller.abort();
-  }, []);
+  const settings = usePublicContactSettings();
 
   const isDashboard = useMemo(() => {
     const path = location.pathname || '/';
@@ -45,7 +28,7 @@ export const FloatingContactWidget: React.FC = () => {
   const isVisible = settings?.enabled && settings.channel === 'whatsapp' && (isDashboard ? settings.showOnDashboardPages : settings.showOnPublicPages);
 
   const whatsappHref = useMemo(() => {
-    const cleanNumber = String(settings?.whatsappNumber || '').replace(/[^\d]/g, '');
+    const cleanNumber = getPublicWhatsAppDigits(settings?.whatsappNumber);
     if (!cleanNumber) return '';
     const text = encodeURIComponent(settings?.whatsappMessage || '');
     return `https://wa.me/${cleanNumber}?text=${text}`;

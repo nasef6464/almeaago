@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
@@ -17,6 +20,9 @@ func (r *Repository) CreateCourse(ctx context.Context, actorUserID string, write
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, []string{write.ThumbnailAssetID}); err != nil {
+		return content.Course{}, err
+	}
+	if err := validateCourseMediaRefsTx(ctx, tx, actorUserID, write.ThumbnailAssetID, write.Presentation); err != nil {
 		return content.Course{}, err
 	}
 	if err := validateOwnerTx(ctx, tx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.OwnerSchoolID, write.AssignedTeacherID); err != nil {
@@ -63,6 +69,9 @@ func (r *Repository) UpdateCourse(ctx context.Context, actorUserID, courseID str
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, []string{write.ThumbnailAssetID}); err != nil {
+		return content.Course{}, err
+	}
+	if err := validateCourseMediaRefsTx(ctx, tx, actorUserID, write.ThumbnailAssetID, write.Presentation); err != nil {
 		return content.Course{}, err
 	}
 	if err := validateOwnerTx(ctx, tx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.OwnerSchoolID, write.AssignedTeacherID); err != nil {
@@ -267,4 +276,66 @@ WHERE id=$1::uuid
 		return "", nil, true, nil
 	}
 	return ownerUserID, revenueSharePercentage, true, nil
+}
+
+func validateCourseMediaRefsTx(ctx context.Context, tx pgx.Tx, actorUserID, thumbnailAssetID string, presentation json.RawMessage) error {
+	if thumb := strings.TrimSpace(thumbnailAssetID); thumb != "" {
+		var ok bool
+		err := tx.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM assets a
+				WHERE a.id = $1::uuid
+				  AND a.status = 'active'
+				  AND a.mime_type IN ('image/jpeg', 'image/png', 'image/webp')
+				  AND NOT (
+					a.object_key LIKE 'library/documents/%'
+					OR a.object_key LIKE 'question-sources/%'
+					OR a.object_key LIKE 'courses/documents/%'
+					OR a.object_key LIKE 'courses/videos/%'
+				  )
+				  AND (a.created_by = $2::uuid OR EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = $2::uuid AND ur.role = 'admin'))
+			)
+		`, thumb, actorUserID).Scan(&ok)
+		if err != nil {
+			return mapError(err)
+		}
+		if !ok {
+			return content.ErrConflict
+		}
+	}
+	if len(presentation) == 0 {
+		return nil
+	}
+	var parsed struct {
+		Files []struct {
+			AssetID string `json:"assetId"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(presentation, &parsed); err != nil {
+		return nil
+	}
+	for _, f := range parsed.Files {
+		assetID := strings.TrimSpace(f.AssetID)
+		if assetID == "" {
+			continue
+		}
+		var ok bool
+		err := tx.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM assets a
+				WHERE a.id = $1::uuid
+				  AND a.status = 'active'
+				  AND a.mime_type = 'application/pdf'
+				  AND (a.object_key LIKE 'courses/documents/%' OR a.object_key LIKE 'library/documents/%')
+				  AND (a.created_by = $2::uuid OR EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = $2::uuid AND ur.role = 'admin'))
+			)
+		`, assetID, actorUserID).Scan(&ok)
+		if err != nil {
+			return mapError(err)
+		}
+		if !ok {
+			return content.ErrConflict
+		}
+	}
+	return nil
 }

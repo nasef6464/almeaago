@@ -12,7 +12,7 @@ const nonIndexablePages = [
   '/quiz', '/results', '/assessment-results/example/', '/assessment-attempts/example',
   '/assessment-assignments', '/assessments/example/start', '/my-quizzes', '/my-requests',
   '/reports', '/profile', '/favorites', '/review/practice', '/plan', '/notifications',
-  '/achievements', '/cart', '/checkout', '/live-assessment',
+  '/achievements', '/cart', '/checkout', '/redeem', '/live-assessment',
   '/barcode-test/example', '/b/example',
 ];
 

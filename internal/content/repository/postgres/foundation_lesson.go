@@ -36,5 +36,11 @@ func (r *Repository) GetLearnerFoundationLesson(ctx context.Context, topicID, le
 	} else if !ok {
 		return content.FoundationLessonDetail{}, content.ErrNotFound
 	}
+	if out.Lesson.VideoSource == "upload" {
+		out.Lesson.AssetIDs, err = r.loadLearnerLessonVideoAssetIDs(ctx, out.Lesson.ID)
+		if err != nil {
+			return content.FoundationLessonDetail{}, err
+		}
+	}
 	return out, nil
 }

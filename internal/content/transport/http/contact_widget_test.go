@@ -32,14 +32,15 @@ func TestPublicContactWidgetEndpoint(t *testing.T) {
 		t.Fatalf("failed to parse response JSON: %v", err)
 	}
 
-	if !resp.Enabled {
-		t.Errorf("expected enabled=true, got %v", resp.Enabled)
+	// The seeded default number is a placeholder, so the public view must hide it.
+	if resp.Enabled {
+		t.Errorf("expected enabled=false for the placeholder number, got %v", resp.Enabled)
 	}
 	if resp.Channel != "whatsapp" {
 		t.Errorf("expected channel='whatsapp', got %s", resp.Channel)
 	}
-	if resp.WhatsAppNumber != "+966500000000" {
-		t.Errorf("expected whatsappNumber='+966500000000', got %s", resp.WhatsAppNumber)
+	if resp.WhatsAppNumber != "" {
+		t.Errorf("expected the placeholder number to be hidden, got %s", resp.WhatsAppNumber)
 	}
 	if !resp.OpenInNewTab {
 		t.Errorf("expected openInNewTab=true")

@@ -163,11 +163,11 @@ export const MyRequestsTab: React.FC = () => {
             الدورات
           </Link>
           <Link
-            to="/pricing"
+            to="/courses"
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-bold text-white transition shadow-xs"
           >
             <ShoppingBag size={14} />
-            استعراض الباقات
+            استعراض الدورات
           </Link>
         </div>
       </div>
@@ -219,14 +219,14 @@ export const MyRequestsTab: React.FC = () => {
           </div>
           <h3 className="text-base font-black text-gray-900 dark:text-white">لا توجد طلبات في هذا القسم</h3>
           <p className="mt-1 text-xs font-bold text-gray-500 dark:text-slate-400 max-w-sm leading-6">
-            عند طلب تفعيل باقة أو حجز حصة فردية ستظهر حالتها هنا فوراً.
+            عند طلب شراء دورة أو حجز حصة فردية ستظهر حالتها هنا فوراً.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Link
-              to="/pricing"
+              to="/courses"
               className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white transition shadow-xs"
             >
-              تصفح الباقات
+              تصفح الدورات
             </Link>
             <Link
               to="/book-session?source=requests"

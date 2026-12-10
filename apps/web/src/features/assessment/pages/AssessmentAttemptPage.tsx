@@ -21,7 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
-import { attemptClient, type Attempt, type Result } from '../api/attempt-client';
+import { attemptClient, AttemptHttpError, type Attempt, type Result } from '../api/attempt-client';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { QuestionImageZoomModal } from '../components/QuestionImageZoomModal';
 import { AssessmentResultsPage } from './AssessmentResultsPage';
@@ -102,6 +102,11 @@ export function AssessmentAttemptPage() {
   const autoFinishedAttemptRef = useRef('');
   const deadlineRef = useRef<number | null>(null);
   const scopeKey = `${user?.id || ''}:${assessmentId}:${attemptId}`;
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
   const getCsrfRef = useRef(getCsrfToken);
@@ -138,8 +143,10 @@ export function AssessmentAttemptPage() {
             let submitted: { result: Result };
             try {
               const csrf = await getCsrfRef.current();
+              if (!active) return;
               submitted = await attemptClient.submit(attemptId, key('assessment-submit', `${user.id}:${attemptId}`), csrf);
             } catch {
+              if (!active) return;
               submitted = await attemptClient.result(attemptId);
             }
             if (active) {
@@ -443,33 +450,46 @@ export function AssessmentAttemptPage() {
   async function submit() {
     if (!attempt || busy || actionRef.current || draftChoice?.attemptId === attempt.id) return;
     const actionScope = scopeKey;
+    const inScope = () => mountedRef.current && scopeRef.current === actionScope;
     actionRef.current = actionScope;
     setBusy(true);
     setError('');
     setShowConfirmSubmit(false);
     try {
       const csrf = await getCsrfToken();
-      if (scopeRef.current !== actionScope) return;
+      if (!inScope()) return;
       try { await persistCurrentTime(csrf); } catch (cause) {
         if (!(cause instanceof Error && (cause.message === 'Attempt expired' || cause.message === 'Attempt already submitted'))) throw cause;
       }
-      if (scopeRef.current !== actionScope) return;
-      const response = await attemptClient.submit(
-        attempt.id,
-        key('assessment-submit', `${user?.id || ''}:${attempt.id}`),
-        csrf,
-      );
-      if (scopeRef.current === actionScope) {
-        if (user) removeAttemptBookmark(user.id, attempt.id);
-        finishAttempt(attempt, response.result);
+      if (!inScope()) return;
+      const submitKey = key('assessment-submit', `${user?.id || ''}:${attempt.id}`);
+      // The API may have finalized the result before a transient error. Reuse
+      // exactly the same submission key for both manual and timer-driven retries.
+      for (let retry = 0; inScope(); retry += 1) {
+        let response: { result: Result };
+        try {
+          response = await attemptClient.submit(attempt.id, submitKey, csrf);
+        } catch (cause) {
+          const retryable = cause instanceof AttemptHttpError
+            ? [500, 502, 503, 504].includes(cause.status)
+            : cause instanceof TypeError;
+          if (!retryable || retry === 2) throw cause;
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 350 * (retry + 1)));
+          continue;
+        }
+        if (inScope()) {
+          if (user) removeAttemptBookmark(user.id, attempt.id);
+          finishAttempt(attempt, response.result);
+        }
+        return;
       }
     } catch (cause) {
-      if (scopeRef.current === actionScope) {
+      if (inScope()) {
         setError(cause instanceof Error ? cause.message : 'تعذر تسليم الاختبار');
       }
     } finally {
       if (actionRef.current === actionScope) actionRef.current = '';
-      if (scopeRef.current === actionScope) setBusy(false);
+      if (inScope()) setBusy(false);
     }
   }
 

@@ -152,7 +152,7 @@ try {
   const page = await context.newPage();
 
   // 1. Public indexable routes: RTL, canonical, index/follow, and no horizontal overflow at 390/820/1440
-  const publicRoutes = ['/', '/courses', '/pricing', '/for-schools', '/blog', '/mock-exams', '/terms', '/privacy', '/about', '/contact', '/faq'];
+  const publicRoutes = ['/', '/courses', '/for-schools', '/blog', '/mock-exams', '/terms', '/privacy', '/about', '/contact', '/faq'];
   for (const route of publicRoutes) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${WEB_URL}${route}`, { waitUntil: 'domcontentloaded' });
