@@ -111,17 +111,25 @@ func TestEnrollFreeCourseConcurrentPaidOfferPostgres(t *testing.T) {
 				done <- result{response.Enrolled, err}
 			}()
 
-			// Do not use a sleep as evidence of contention. Observe the actual
-			// blocking relationship before committing the competing paid offer.
+			// Do not use a sleep as evidence of contention. For update_free_to_paid,
+			// observe the actual FOR UPDATE blocking relationship before committing.
+			// For create_paid, EnrollFreeCourse no longer synthesizes an implicit free
+			// product and may refuse immediately with ErrCoursePurchaseRequired.
 			deadline := time.NewTimer(10 * time.Second)
 			defer deadline.Stop()
 			ticker := time.NewTicker(25 * time.Millisecond)
 			defer ticker.Stop()
 			blocked := false
-			for !blocked {
+			var res result
+			haveRes := false
+			for !blocked && !haveRes {
 				select {
 				case early := <-done:
-					t.Fatalf("enrollment returned before observing contention: %+v", early)
+					if scenario == "update_free_to_paid" {
+						t.Fatalf("enrollment returned before observing contention: %+v", early)
+					}
+					res = early
+					haveRes = true
 				case <-deadline.C:
 					t.Fatal("never observed enrollment blocked by paid offer transaction")
 				case <-ticker.C:
@@ -133,13 +141,15 @@ func TestEnrollFreeCourseConcurrentPaidOfferPostgres(t *testing.T) {
 			if err = tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			select {
-			case res := <-done:
-				if res.enrolled || !errors.Is(res.err, ErrCoursePurchaseRequired) {
-					t.Fatalf("paid offer must win: %+v", res)
+			if !haveRes {
+				select {
+				case res = <-done:
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
 				}
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
+			}
+			if res.enrolled || !errors.Is(res.err, ErrCoursePurchaseRequired) {
+				t.Fatalf("paid offer must win: %+v", res)
 			}
 			var offers, grants int
 			var unchanged bool
@@ -169,12 +179,15 @@ func (enrollmentGuardFailAudit) WriteTx(ctx context.Context, tx pgx.Tx, event op
 
 func TestEnrollFreeCourseAuditRollbackPostgres(t *testing.T) {
 	db, ctx, _ := enrollmentGuardRacePool(t)
+	if _, err := db.Exec(ctx, `INSERT INTO commerce_products(code,product_type,name,status,access_mode,price_minor,currency,course_id,is_visible) VALUES ($1,'course','synthetic','active','free',0,'SAR',$2,true)`, "course_"+guardRaceCourse, guardRaceCourse); err != nil {
+		t.Fatal(err)
+	}
 	response, err := New(db, enrollmentGuardFailAudit{}).EnrollFreeCourse(ctx, guardRaceUser, guardRaceCourse)
 	if !errors.Is(err, errEnrollmentGuardAudit) || response.Success || response.Enrolled {
 		t.Fatalf("audit failure must abort enrollment: %+v %v", response, err)
 	}
 	var offers, grants, audit int
-	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM commerce_products),(SELECT count(*) FROM commerce_entitlements),(SELECT count(*) FROM audit_probe)`).Scan(&offers, &grants, &audit); err != nil || offers != 0 || grants != 0 || audit != 0 {
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM commerce_products),(SELECT count(*) FROM commerce_entitlements),(SELECT count(*) FROM audit_probe)`).Scan(&offers, &grants, &audit); err != nil || offers != 1 || grants != 0 || audit != 0 {
 		t.Fatalf("transaction leaked rows: offers=%d grants=%d audit=%d err=%v", offers, grants, audit, err)
 	}
 }
