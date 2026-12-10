@@ -2,6 +2,8 @@ package taxonomyhttp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -278,11 +280,34 @@ func (h *Handler) bootstrap(w http.ResponseWriter, r *http.Request) {
 	if phase == "" {
 		phase = "full"
 	}
-	// Admin visibility mutations must be reflected by the next public/learner read.
-	// A shared stale-while-revalidate cache can otherwise expose disabled paths.
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Taxonomy-Phase", phase)
-	writeJSON(w, http.StatusOK, presentBootstrap(result))
+	if phase != "full" {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, presentBootstrap(result))
+		return
+	}
+	// Admin visibility mutations must be reflected by the next public/learner read, so the
+	// response is never served from a cache without asking us first ("no-cache" = always
+	// revalidate). An ETag lets the browser get a tiny 304 instead of re-downloading the
+	// whole payload when nothing changed.
+	body, err := json.Marshal(presentBootstrap(result))
+	if err != nil {
+		http.Error(w, "taxonomy unavailable", http.StatusInternalServerError)
+		return
+	}
+	sum := sha256.Sum256(body)
+	// Weak validator remains valid across the HTTP compression layer.
+	etag := `W/"` + hex.EncodeToString(sum[:]) + `"`
+	w.Header().Set("Cache-Control", "private, no-cache, must-revalidate")
+	w.Header().Set("ETag", etag)
+	w.Header().Add("Vary", "Accept-Encoding")
+	if match := r.Header.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(append(body, '\n'))
 }
 
 type adminPathResponse struct {
@@ -561,4 +586,15 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+func etagMatches(header, etag string) bool {
+	etag = strings.TrimPrefix(etag, "W/")
+	for _, part := range strings.Split(header, ",") {
+		part = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(part), "W/"))
+		if part == etag || part == "*" {
+			return true
+		}
+	}
+	return false
 }

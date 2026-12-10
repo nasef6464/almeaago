@@ -12,43 +12,15 @@ import {
 
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { AuthModal } from '../features/auth/components/AuthModal';
-import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
-import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage';
-import { VerifyEmailPage } from '../features/auth/pages/VerifyEmailPage';
 import { useAuth } from '../features/auth/state/AuthProvider';
-import { AssessmentAttemptPage } from '../features/assessment/pages/AssessmentAttemptPage';
-import { AssessmentResultsPage } from '../features/assessment/pages/AssessmentResultsPage';
-import { AssessmentAvailabilityPage } from '../features/assessment/pages/AssessmentAvailabilityPage';
-import { SelfQuizPage } from '../features/assessment/pages/SelfQuizPage';
-import { AssessmentAssignmentsPage } from '../features/assessment/pages/AssessmentAssignmentsPage';
-import { ReviewLibraryPage } from '../features/learning/pages/ReviewLibraryPage';
-import { ReviewPracticePage } from '../features/learning/pages/ReviewPracticePage';
-import { CourseView } from '../features/learning/pages/CourseView';
-import { LearningSpacePage } from '../features/learning/pages/LearningSpacePage';
-import { StudyPlanPage } from '../features/learning/pages/StudyPlanPage';
-import { PublicBarcodeAssessmentPage } from '../features/assessment/pages/PublicBarcodeAssessmentPage';
-import { CheckoutPage } from '../features/commerce/pages/CheckoutPage';
-import { LiveAssessmentJoinPage } from '../features/assessment/pages/LiveAssessmentJoinPage';
-import { AdminDashboardShell } from '../features/content/components/AdminDashboardShell';
-import { NotificationInboxPage } from '../features/notifications/pages/NotificationInboxPage';
-import { CertificatePage } from '../features/organizations/pages/CertificatePage';
 import { SupervisorDashboardPage } from '../features/organizations/pages/SupervisorDashboardPage';
 import { ParentDashboardPage } from '../features/parents/pages/ParentDashboardPage';
-import { ProfilePage } from '../features/auth/pages/ProfilePage';
-import { AchievementsPage } from '../features/learning/pages/AchievementsPage';
 import { PwaInstallBanner } from '../features/presentation/PwaInstallBanner';
-import { StudentDashboardPage } from '../features/learning/pages/StudentDashboardPage';
 import { PublicLandingPage } from '../features/public/pages/PublicLandingPage';
 import { CoursesPage } from '../features/public/pages/CoursesPage';
-import { CartPage } from '../features/public/header/commerce/CartPage';
-import { PricingPlansPage } from '../features/commerce/pages/PricingPlansPage';
-import { BlogPage } from '../features/public/header/pages/BlogPage';
 import { MockExamsPage } from '../features/public/header/pages/MockExamsPage';
 import { LegacySiteFooter, showPublicFooter } from '../features/public/components/LegacySiteFooter';
 import { Header as OriginalHeader } from '../features/public/header/OriginalHeader';
-import { LegacyCategoryPage } from '../features/public/header/pages/LegacyCategoryPage';
-import { StaticInfoPage } from '../features/public/pages/StaticInfoPage';
-import { SchoolsPitchPage } from '../features/public/pages/SchoolsPitchPage';
 import { StudentNavigationProvider, StudentPathBar } from '../features/learning/navigation';
 import { isCoursePlayerRoute } from '../features/learning/utils/coursePlayerRoute';
 
@@ -58,7 +30,36 @@ import { isHomepageLocation, isPlatformFontsLocation } from '../features/present
 import { ChatWidget } from '../features/ai/components/ChatWidget';
 import { FloatingContactWidget } from '../features/support/FloatingContactWidget';
 
-// 28 Lazy-Loaded Role & Admin Modules (Safe Route Splitting per Issue #284)
+// Lazy-load route modules without changing the role and refresh contracts.
+// Parent and supervisor dashboards remain eager to preserve auth initialization order.
+const AssessmentAttemptPage = React.lazy(() => import('../features/assessment/pages/AssessmentAttemptPage').then(m => ({ default: m.AssessmentAttemptPage })));
+const AssessmentResultsPage = React.lazy(() => import('../features/assessment/pages/AssessmentResultsPage').then(m => ({ default: m.AssessmentResultsPage })));
+const AssessmentAvailabilityPage = React.lazy(() => import('../features/assessment/pages/AssessmentAvailabilityPage').then(m => ({ default: m.AssessmentAvailabilityPage })));
+const SelfQuizPage = React.lazy(() => import('../features/assessment/pages/SelfQuizPage').then(m => ({ default: m.SelfQuizPage })));
+const AssessmentAssignmentsPage = React.lazy(() => import('../features/assessment/pages/AssessmentAssignmentsPage').then(m => ({ default: m.AssessmentAssignmentsPage })));
+const ReviewLibraryPage = React.lazy(() => import('../features/learning/pages/ReviewLibraryPage').then(m => ({ default: m.ReviewLibraryPage })));
+const ReviewPracticePage = React.lazy(() => import('../features/learning/pages/ReviewPracticePage').then(m => ({ default: m.ReviewPracticePage })));
+const CourseView = React.lazy(() => import('../features/learning/pages/CourseView').then(m => ({ default: m.CourseView })));
+const LearningSpacePage = React.lazy(() => import('../features/learning/pages/LearningSpacePage').then(m => ({ default: m.LearningSpacePage })));
+const StudyPlanPage = React.lazy(() => import('../features/learning/pages/StudyPlanPage').then(m => ({ default: m.StudyPlanPage })));
+const PublicBarcodeAssessmentPage = React.lazy(() => import('../features/assessment/pages/PublicBarcodeAssessmentPage').then(m => ({ default: m.PublicBarcodeAssessmentPage })));
+const CheckoutPage = React.lazy(() => import('../features/commerce/pages/CheckoutPage').then(m => ({ default: m.CheckoutPage })));
+const LiveAssessmentJoinPage = React.lazy(() => import('../features/assessment/pages/LiveAssessmentJoinPage').then(m => ({ default: m.LiveAssessmentJoinPage })));
+const AdminDashboardShell = React.lazy(() => import('../features/content/components/AdminDashboardShell').then(m => ({ default: m.AdminDashboardShell })));
+const NotificationInboxPage = React.lazy(() => import('../features/notifications/pages/NotificationInboxPage').then(m => ({ default: m.NotificationInboxPage })));
+const CertificatePage = React.lazy(() => import('../features/organizations/pages/CertificatePage').then(m => ({ default: m.CertificatePage })));
+const ProfilePage = React.lazy(() => import('../features/auth/pages/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const AchievementsPage = React.lazy(() => import('../features/learning/pages/AchievementsPage').then(m => ({ default: m.AchievementsPage })));
+const StudentDashboardPage = React.lazy(() => import('../features/learning/pages/StudentDashboardPage').then(m => ({ default: m.StudentDashboardPage })));
+const SchoolsPitchPage = React.lazy(() => import('../features/public/pages/SchoolsPitchPage').then(m => ({ default: m.SchoolsPitchPage })));
+const BlogPage = React.lazy(() => import('../features/public/header/pages/BlogPage').then(m => ({ default: m.BlogPage })));
+const RedeemCodePage = React.lazy(() => import('../features/commerce/pages/RedeemCodePage').then(m => ({ default: m.RedeemCodePage })));
+const LegacyCategoryPage = React.lazy(() => import('../features/public/header/pages/LegacyCategoryPage').then(m => ({ default: m.LegacyCategoryPage })));
+const ForgotPasswordPage = React.lazy(() => import('../features/auth/pages/ForgotPasswordPage').then(m => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = React.lazy(() => import('../features/auth/pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
+const VerifyEmailPage = React.lazy(() => import('../features/auth/pages/VerifyEmailPage').then(m => ({ default: m.VerifyEmailPage })));
+const StaticInfoPage = React.lazy(() => import('../features/public/pages/StaticInfoPage').then(m => ({ default: m.StaticInfoPage })));
+const CartPage = React.lazy(() => import('../features/public/header/commerce/CartPage').then(m => ({ default: m.CartPage })));
 const ContentAdminPage = React.lazy(() => import('../features/content/pages/ContentAdminPage').then(m => ({ default: m.ContentAdminPage })));
 const AdminOverviewPage = React.lazy(() => import('../features/content/pages/AdminOverviewPage').then(m => ({ default: m.AdminOverviewPage })));
 const AssessmentAdminPage = React.lazy(() => import('../features/assessment/pages/AssessmentAdminPage').then(m => ({ default: m.AssessmentAdminPage })));
@@ -199,11 +200,14 @@ function NotFoundPage() {
   );
 }
 
+function LegacyPricingRedirect() {
+  const { hash, search } = useLocation();
+  return <Navigate replace to={{ pathname: hash === '#vouchers' ? '/redeem' : '/courses', search }} />;
+}
+
 const PUBLIC_CANONICAL_PATHS = new Set([
   '/',
   '/courses',
-  '/pricing',
-  '/memberships',
   '/for-schools',
   '/schools',
   '/blog',
@@ -356,8 +360,10 @@ export function App() {
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/dashboard" element={<StudentDashboardPage />} />
         <Route path="/courses" element={<CoursesPage />} />
-        <Route path="/pricing" element={<PricingPlansPage />} />
-        <Route path="/memberships" element={<PricingPlansPage />} />
+        {/* Courses are bought from the course page. The old tier/membership pricing page is retired. */}
+        <Route path="/pricing" element={<LegacyPricingRedirect />} />
+        <Route path="/memberships" element={<LegacyPricingRedirect />} />
+        <Route path="/redeem" element={<RedeemCodePage />} />
         <Route path="/for-schools" element={<SchoolsPitchPage />} />
         <Route path="/schools" element={<SchoolsPitchPage />} />
         <Route path="/cart" element={<CartPage />} />

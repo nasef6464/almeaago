@@ -71,7 +71,7 @@ async function openMockExams(page:Page){
 async function openMore(page:Page){
  const nav=visibleHeader(page).locator('nav');
  await nav.getByRole('link',{name:'أخرى',exact:true}).hover();
- await expect(nav.getByRole('link',{name:'العضويات',exact:true})).toHaveAttribute('href','/pricing');
+ await expect(nav.getByRole('link',{name:'العضويات',exact:true})).toHaveCount(0);
  await expect(nav.getByRole('link',{name:'المدونة',exact:true})).toHaveAttribute('href','/blog');
 }
 async function openAccount(page:Page,role:'admin'|'student'){

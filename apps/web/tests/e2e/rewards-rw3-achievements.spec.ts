@@ -4,6 +4,7 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
   test('renders server XP/AP balances, handles error retry, isolates account switch, and passes RTL 390/820/1440', async ({ page }) => {
     let activeUser = 'student-rw3-1';
     let rewardsAttempt = 0;
+    let allowRewardsSuccess = false;
 
     await page.route('**/api/v1/auth/me', (route) => {
       if (activeUser === 'logged-out') {
@@ -48,7 +49,9 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
 
     await page.route('**/api/v1/rewards/me*', async (route) => {
       rewardsAttempt += 1;
-      if (rewardsAttempt === 1) {
+      // Keep the outage active until the error is observed. Remounts and aborted
+      // requests must not consume the only failing response before the assertion.
+      if (!allowRewardsSuccess) {
         return route.fulfill({
           status: 500,
           contentType: 'application/json',
@@ -142,8 +145,12 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
 
     // 1. Error & Retry state
     const card = page.getByTestId('rewards-ledger-card');
-    await expect(card).toContainText('تعذر الاتصال بسجل المكافآت مؤقتاً');
-    await page.getByRole('button', { name: 'إعادة المحاولة' }).click();
+    await expect(card.getByRole('alert')).toContainText('تعذر الاتصال بسجل المكافآت مؤقتاً');
+    const attemptsBeforeRetry = rewardsAttempt;
+    expect(attemptsBeforeRetry).toBeGreaterThan(0);
+    allowRewardsSuccess = true;
+    await card.getByRole('button', { name: 'إعادة المحاولة' }).click();
+    await expect.poll(() => rewardsAttempt).toBeGreaterThan(attemptsBeforeRetry);
 
     // 2. Loaded Student 1 state: new rewards ledger is isolated from legacy 9999 learning points,
     // while legacy royal_hundred progress badge retains its approved 1000-point threshold.

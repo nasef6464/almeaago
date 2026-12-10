@@ -46,6 +46,12 @@ jobs:
           make migrate-up
           make migrate-up
 
+      - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ALMEAA_ISOLATED_POSTGRES: "1"
+        run: go test ./internal/content/repository/postgres -run '^TestEnrollFreeCourse(RequiresEffectiveFreeOffer|PreservesPriorEntitlement|RefusesCourseWithEditorPriceAndNoProduct|ConcurrentPaidOffer|AuditRollback)(Postgres)?$' -count=1 -v
+
       - name: Verify manager level visibility reaches learner taxonomy scopes
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable

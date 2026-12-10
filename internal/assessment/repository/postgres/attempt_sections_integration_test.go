@@ -40,15 +40,20 @@ func TestMockAttemptSectionsAndOrderingPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(ctx, `
-CREATE TABLE assessment_attempts(id uuid,assessment_id uuid,assessment_version int,student_id uuid,attempt_number int,status text,started_at timestamptz,expires_at timestamptz,submitted_at timestamptz,section_state jsonb NOT NULL DEFAULT '{}'::jsonb,updated_at timestamptz DEFAULT now());
-CREATE TABLE assessment_versions(assessment_id uuid,version int,title text,show_progress_bar boolean,require_answer_before_next boolean,allow_question_review boolean,randomize_options boolean,show_results_report boolean,randomize_questions boolean,assessment_kind text,mock_presentation_mode text,mock_strict_section_lock boolean);
+CREATE TABLE assessment_attempts(id uuid,assessment_id uuid,assessment_version int,student_id uuid,attempt_number int,status text,started_at timestamptz,expires_at timestamptz,submitted_at timestamptz,section_state jsonb NOT NULL DEFAULT '{}'::jsonb,updated_at timestamptz DEFAULT now(),assignment_id uuid,session_id uuid,placement_id uuid);
+CREATE TABLE assessment_versions(assessment_id uuid,version int,title text,show_progress_bar boolean,require_answer_before_next boolean,allow_question_review boolean,randomize_options boolean,show_results_report boolean,randomize_questions boolean,assessment_kind text,mock_presentation_mode text,mock_strict_section_lock boolean,option_layout text NOT NULL DEFAULT 'auto',path_id uuid,subject_id uuid,normal_mode text);
+CREATE TABLE assessments(id uuid PRIMARY KEY,owner_type text NOT NULL);
+CREATE TABLE assessment_learning_placements(id uuid,assessment_id uuid,assessment_version int,path_id uuid,subject_id uuid,slot text,is_visible boolean);
+-- No question banks are seeded in this section-ordering fixture.
+CREATE FUNCTION attempt_question_bank_labels(uuid,uuid,uuid,text) RETURNS jsonb LANGUAGE sql AS $$ SELECT '[]'::jsonb $$;
 CREATE TABLE assessment_sections(id uuid,assessment_id uuid,assessment_version int,title text,subject_id uuid,sort_order int,time_limit_seconds int,domain text,strict_lock boolean);
 CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,section_id uuid,sort_order int,points numeric);
 CREATE TABLE question_versions(question_id uuid,version int,question_type text,text_content text,image_asset_id uuid,image_alt text,options_embedded_in_image boolean,video_url text,source_meta jsonb,difficulty text);
 CREATE TABLE assets(id uuid,public_url text);
 CREATE TABLE question_options(question_id uuid,version int,option_index int,option_text text,asset_id uuid);
 CREATE TABLE assessment_answers(attempt_id uuid,assessment_id uuid,assessment_version int,question_id uuid,question_version int,selected_option_index int,text_answer text,time_spent_seconds int NOT NULL DEFAULT 0,marked_for_review boolean NOT NULL DEFAULT false,last_saved_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(attempt_id,question_id));
-INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000001',1,'Mock',true,false,true,false,true,true,'mock','flexible',false);
+INSERT INTO assessments(id,owner_type) VALUES ('00000000-0000-0000-0000-000000000001','platform');
+INSERT INTO assessment_versions(assessment_id,version,title,show_progress_bar,require_answer_before_next,allow_question_review,randomize_options,show_results_report,randomize_questions,assessment_kind,mock_presentation_mode,mock_strict_section_lock) VALUES ('00000000-0000-0000-0000-000000000001',1,'Mock',true,false,true,false,true,true,'mock','flexible',false);
 INSERT INTO assessment_attempts(id,assessment_id,assessment_version,student_id,attempt_number,status,started_at) VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000003',1,'in_progress',now());
 INSERT INTO assessment_sections VALUES
  ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000001',1,'First',NULL,1,60,'quantitative',false),

@@ -34,11 +34,12 @@ test('the reviewed legacy snapshot can be compared to the current Go App route t
   const diff = compareRoutes(legacy.paths, goRoutes);
   assert.equal(legacy.sourceFile, 'app/AppRouteTree.tsx');
   assert.equal(diff.legacyCount, 55);
-  // M2 Student, Reporting, Routes & Policy Parity: all 55 legacy routes are now mounted in App.tsx (99 total explicit routes).
-  assert.equal(diff.targetCount, 99);
+  // M2 Student, Reporting, Routes & Policy Parity: all 55 legacy routes are now mounted in App.tsx (100 total explicit routes).
+  assert.equal(diff.targetCount, 100);
   assert.equal(diff.sharedCount, 55);
   assert.equal(diff.legacyOnly.length, 0);
-  assert.equal(diff.targetOnly.length, 44);
+  assert.equal(diff.targetOnly.length, 45);
   assert.ok(diff.targetOnly.includes('/admin-dashboard/assessments'));
   assert.ok(diff.targetOnly.includes('/admin-dashboard/platform-fonts'));
+  assert.ok(diff.targetOnly.includes('/redeem'));
 });
