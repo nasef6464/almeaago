@@ -99,10 +99,14 @@ func main() {
 	}
 	defer db.Close()
 
-	redisClient, err := cache.Open(ctx, cfg.RedisURL)
+	// Start core HTTP flows during a Redis outage; realtime still needs Redis.
+	redisClient, err := cache.OpenOptional(cfg.RedisURL)
 	if err != nil {
-		logger.Error("redis_startup_failed", "error", err)
+		logger.Error("redis_config_invalid", "error", err)
 		os.Exit(1)
+	}
+	if pingErr := redisClient.Ping(ctx).Err(); pingErr != nil {
+		logger.Warn("redis_unavailable_at_startup_continuing")
 	}
 	defer redisClient.Close()
 

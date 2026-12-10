@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import { lessonProgressSummaryClient, type CourseCertificate } from '../api/learning-client';
+import { formatDurationSeconds, lessonMetaLabel } from '../utils/lessonMeta';
 import {
   Award,
   BarChart,
@@ -154,15 +155,6 @@ const DEFAULT_FEATURES = [
   'ملخصات ومذكرات قابلة للتحميل والمراجعة السريعة.',
   'اختبارات محاكية تقيس مستواك وتحدد نقاط القوة والضعف.',
 ];
-
-function formatDurationSeconds(seconds: number): string {
-  if (!seconds || seconds <= 0) return 'درس مرئي';
-  const mins = Math.round(seconds / 60);
-  if (mins < 60) return `${mins} دقيقة`;
-  const hours = Math.floor(mins / 60);
-  const remainingMins = mins % 60;
-  return remainingMins > 0 ? `${hours} ساعة و ${remainingMins} د` : `${hours} ساعة`;
-}
 
 export function CourseOverview({
   course,
@@ -547,7 +539,7 @@ export function CourseOverview({
                                 <div>
                                   <h3 className="text-base sm:text-lg font-bold leading-relaxed text-slate-900 dark:text-slate-100">{module.title}</h3>
                                   <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-                                    {module.lessons.length} درس • {moduleDurationLabel}{serverCompletedIds !== null ? ` • ${module.lessons.filter(l => completedLessonIds.has(l.id)).length} مكتمل` : ''}
+                                    {module.lessons.length} درس{moduleDurationLabel ? ` • ${moduleDurationLabel}` : ''}{serverCompletedIds !== null ? ` • ${module.lessons.filter(l => completedLessonIds.has(l.id)).length} مكتمل` : ''}
                                   </p>
                                 </div>
                               </div>
@@ -564,7 +556,7 @@ export function CourseOverview({
                                   const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview;
                                   const isQuiz = lesson.type === 'quiz' || lesson.type === 'assignment';
                                   const isFile = lesson.type === 'file';
-                                  const durationStr = lesson.durationLabel || formatDurationSeconds(lesson.durationSeconds || 0);
+                                  const durationStr = lessonMetaLabel(lesson);
 
                                   return (
                                     <button

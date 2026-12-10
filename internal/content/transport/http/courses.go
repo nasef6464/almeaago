@@ -51,6 +51,8 @@ func (h *Handler) publicCourses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// Anonymous, identical for every visitor: let the edge cache it briefly.
+	w.Header().Set("Cache-Control", "public, max-age=30, s-maxage=60")
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 

@@ -82,11 +82,12 @@ func New(service *application.Service, production bool, options ...Options) http
 	}
 
 	router := chi.NewRouter()
+	passwordLimit := newFailedLoginLimit()
 
 	router.Post("/register", handler.register)
-	router.Post("/login", handler.login)
-	router.Post("/login/national-id", handler.loginNationalID)
-	router.Post("/login/phone-password", handler.loginPhonePassword)
+	router.Post("/login", passwordLimit.wrap(handler.login))
+	router.Post("/login/national-id", passwordLimit.wrap(handler.loginNationalID))
+	router.Post("/login/phone-password", passwordLimit.wrap(handler.loginPhonePassword))
 	router.Post("/whatsapp/start", handler.startWhatsAppOTP)
 	router.Post("/whatsapp/verify", handler.verifyWhatsAppOTP)
 	router.Get("/google/start", handler.googleStart)

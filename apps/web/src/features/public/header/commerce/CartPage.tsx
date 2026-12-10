@@ -47,9 +47,9 @@ export const CartPage: React.FC = () => {
         <EmptyState
           eyebrow={isCheckoutPage ? 'الدفع' : 'السلة'}
           title="سلة المشتريات فارغة"
-          description="اختر باقة أو عضوية أولًا، ثم ارجع لإتمام الدفع من هنا."
+          description="اختر دورة من صفحتها أولًا، ثم ارجع لإتمام الدفع من هنا."
           icon={<ShoppingCart size={22} />}
-          primaryAction={{ label: 'تصفح الباقات', href: '/pricing', icon: <ShoppingCart size={15} /> }}
+          primaryAction={{ label: 'تصفح الدورات', href: '/courses', icon: <ShoppingCart size={15} /> }}
           secondaryAction={{ label: 'لوحة الطالب', href: '/dashboard', icon: <ShoppingCart size={15} /> }}
           tone="indigo"
           className="bg-white"
