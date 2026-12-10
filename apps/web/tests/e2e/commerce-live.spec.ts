@@ -208,3 +208,172 @@ test.describe('COM-01 Live Go/PostgreSQL Commerce Browser Journey (zero mocks)',
     }
   });
 });
+
+// No intercepted auth or content requests. Runs against the real Go handlers
+// and isolated PostgreSQL schema provisioned by TestCommerceLiveBrowserJourneyPostgres.
+test.describe('public course access (real stack)', () => {
+  test.skip(process.env.COMMERCE_LIVE !== '1', 'isolated Go and PostgreSQL live fixture required');
+
+  test('public course access — guest, paid preview, role isolation and responsive navigation', async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    const paidCourse = env('COMMERCE_COURSE_ID');
+    const paidLesson = env('COMMERCE_PAID_LESSON_ID');
+    const preview = env('COMMERCE_PREVIEW_LESSON_ID');
+    const freeCourse = env('COMMERCE_FREE_COURSE_ID');
+    const freeLesson = env('COMMERCE_FREE_LESSON_ID');
+    const lessonURL = (course: string, lesson: string) => '/api/v1/learning-spaces/courses/' + course + '/lessons/' + lesson;
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+
+    const guestPaid = await page.request.get(lessonURL(paidCourse, paidLesson));
+    expect(guestPaid.status()).toBe(403);
+    expect(await guestPaid.text()).not.toContain('محتوى الدرس المدفوع الحي');
+    const guestPreview = await page.request.get(lessonURL(paidCourse, preview));
+    expect(guestPreview.status()).toBe(200);
+    expect(guestPreview.headers()['cache-control']).toBe('private, no-store');
+    const guestFree = await page.request.get(lessonURL(freeCourse, freeLesson));
+    expect(guestFree.status()).toBe(200);
+    expect(await guestFree.text()).toContain('محتوى الدرس المجاني الكامل');
+    expect((await page.request.get(lessonURL(freeCourse, paidLesson))).status()).toBe(404);
+    const freeCourseResponse = await page.request.get('/api/v1/learning-spaces/courses/' + freeCourse);
+    expect(freeCourseResponse.status()).toBe(200);
+    const { course: freeProjection } = await freeCourseResponse.json();
+    const placementsQuery = new URLSearchParams({ slot: 'course', pathId: freeProjection.pathId, subjectId: freeProjection.subjectId, courseId: freeCourse, lessonId: freeLesson, page: '1', limit: '30' });
+    const placementsResponse = await page.request.get('/api/v1/assessment-placements/available?' + placementsQuery.toString());
+    expect(placementsResponse.status()).toBe(200);
+    expect((await placementsResponse.json()).items).toEqual([]);
+    const guestWrite = await page.request.post('/api/v1/learning-progress/lessons/' + freeLesson + '/complete', { data: { contextType: 'course', courseId: freeCourse } });
+    expect([401, 403]).toContain(guestWrite.status());
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/course/' + paidCourse);
+    await expect(page.getByTestId('course-access-label')).toHaveText('دورة مدفوعة');
+    await expect(page.getByRole('button', { name: 'شراء الدورة الآن' })).toBeVisible();
+    await page.getByRole('button', { name: 'مشاهدة المعاينة المجانية', exact: true }).click();
+    await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+    await expect(page.getByText('محتوى المعاينة المجانية الحي', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('course-commerce-lock')).toContainText('هذه الدورة مدفوعة');
+    await expect(page.getByText('تعذر تنفيذ الطلب', { exact: false })).toHaveCount(0);
+    await page.getByRole('button', { name: 'فتح قائمة الدروس' }).click();
+    await expect(page.getByRole('button', { name: /الدرس المدفوع الحي/ })).toBeDisabled();
+    await page.getByRole('button', { name: 'طي فهرس الدروس' }).click();
+    await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+    await expect.poll(overflow).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('guest-paid-preview-390.png'), fullPage: true });
+
+    await page.goto('/course/' + freeCourse);
+    await expect(page.getByTestId('course-access-label')).toHaveText('دورة مجانية');
+    await expect(page.getByTestId('course-price-label')).toHaveText('مجاناً');
+    await page.getByRole('button', { name: /ابدأ التعلم الآن|متابعة التعلم/ }).click();
+    await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
+    await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: width === 820 ? 1180 : 900 });
+      await page.reload();
+      await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
+      await expect.poll(overflow).toBe(true);
+      await expect(page.getByText('تعذر تنفيذ الطلب', { exact: false })).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath('guest-free-' + width + '.png'), fullPage: true });
+    }
+
+    // Authenticate via the actual login dialog, then open the same public course
+    // as a non-student. The admin role must not implicitly unlock paid lessons.
+    await page.goto('/login');
+    await page.locator('#smart-login-input').fill(env('COMMERCE_ADMIN_EMAIL'));
+    await page.locator('#smart-login-password').fill(env('COMMERCE_PASSWORD'));
+    const loginResponse = page.waitForResponse(response => response.url().includes('/api/v1/auth/login') && response.request().method() === 'POST');
+    await page.locator('#smart-login-submit').click();
+    expect((await loginResponse).status()).toBe(200);
+    await page.goto('/course/' + freeCourse + '?learn=1&lesson=' + freeLesson);
+    await expect(page.getByText('محتوى الدرس المجاني الكامل', { exact: true })).toBeVisible();
+    await expect(page.getByText('وضع المشاهدة', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'تحديد كمكتمل' })).toHaveCount(0);
+    expect((await page.request.get(lessonURL(paidCourse, paidLesson))).status()).toBe(403);
+  });
+});
+
+test.describe('public course access — real video controls', () => {
+  test.skip(process.env.COMMERCE_LIVE !== '1' || !process.env.COMMERCE_FREE_VIDEO_ID, 'requires deterministic local video fixture');
+  for (const width of [390, 820]) {
+    test('public course access — video playback and interactive question at ' + width, async ({ page }, testInfo) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1180 });
+      const courseId = env('COMMERCE_FREE_COURSE_ID');
+      const videoId = env('COMMERCE_FREE_VIDEO_ID');
+      let progressWrites = 0;
+      page.on('request', request => {
+        if (request.url().includes('/api/v1/learning-progress/') && request.method() !== 'GET') progressWrites++;
+      });
+      const playerRoute = width === 390 ? '/course/' + courseId + '?learn=1&lesson=' + videoId : '/learning/courses/' + courseId + '?lesson=' + videoId;
+      await page.goto(playerRoute);
+      await expect(page.getByTestId('legacy-course-player')).toBeVisible();
+      const siteHeader = page.locator('header').filter({ has: page.locator('[aria-label="فتح البحث"]') });
+      await expect(siteHeader).toHaveCount(0);
+      await expect(page.locator('footer')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'المساعد الذكي الصوتي' })).toHaveCount(0);
+      await expect(page.getByRole('complementary', { name: 'تواصل معنا عبر واتساب' })).toHaveCount(0);
+      const video = page.getByTestId('lesson-video');
+      await expect(video).toBeVisible();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+      const player = page.locator('.almeaa-video-player');
+      await player.hover();
+      const play = player.locator('.plyr__controls [data-plyr="play"]');
+      await expect(play).toBeVisible();
+      await play.click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.25);
+      await player.hover();
+      await play.click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+      for (const name of ['play', 'rewind', 'fast-forward', 'settings', 'fullscreen', 'mute']) {
+        // Plyr also uses data-plyr="settings" for nested menu items.
+        const control = player.locator('.plyr__controls button[data-plyr="' + name + '"]:not([role="menuitem"])');
+        await expect(control).toHaveCount(1);
+        await expect(control).toBeVisible();
+        const box = await control.boundingBox();
+        const outer = await player.boundingBox();
+        expect(box).not.toBeNull();
+        expect(outer).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(outer!.x - 1);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(outer!.x + outer!.width + 1);
+      }
+      await player.locator('.plyr__controls [data-plyr="mute"]').click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+      const settings = player.locator('.plyr__controls button[data-plyr="settings"]:not([role="menuitem"])');
+      await settings.click();
+      await expect(settings).toHaveAttribute('aria-expanded', 'true');
+      await player.getByRole('menuitem', { name: /Speed/ }).click();
+      await player.getByRole('menuitemradio', { name: /^1\.5/ }).click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+      // Reset speed to keep timing assertions deterministic.
+      await video.evaluate((v: HTMLVideoElement) => { v.playbackRate = 1; });
+      if (await settings.getAttribute('aria-expanded') === 'true') await settings.click();
+      await page.screenshot({ path: testInfo.outputPath('video-controls-' + width + '.png'), fullPage: true });
+      await player.locator('.plyr__controls [data-plyr="fast-forward"]').click();
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(9);
+      await play.click();
+      await expect(player.getByText('ما نتيجة اثنين زائد اثنين؟')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+      const dialog = player.getByRole('dialog', { name: 'سؤال تفاعلي أثناء الدرس' });
+      await expect(dialog).toBeVisible();
+      const options = dialog.getByRole('button');
+      await expect(options).toHaveCount(4);
+      for (const option of await options.all()) {
+        await expect(option).toBeInViewport({ ratio: 0.95 });
+      }
+      const answer = dialog.getByRole('button', { name: /أربعة/ });
+      await page.screenshot({ path: testInfo.outputPath('video-question-' + width + '.png'), fullPage: true });
+      await answer.click();
+      await expect(player.getByText('أحسنت! إجابة صحيحة وممتازة.')).toBeVisible();
+      await expect(player.getByText('ما نتيجة اثنين زائد اثنين؟')).toHaveCount(0);
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+      expect(progressWrites).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+      await page.getByRole('button', { name: 'الرجوع لتفاصيل الدورة' }).click();
+      await expect(page.getByTestId('course-access-label')).toHaveText('دورة مجانية');
+      await expect(siteHeader).toBeVisible();
+      await expect(page.locator('footer')).toBeAttached();
+      await page.goto('/learning/courses/' + courseId + '?overview=1');
+      await expect(page.getByTestId('course-access-label')).toHaveText('دورة مجانية');
+      await expect(siteHeader).toBeVisible();
+    });
+  }
+});
