@@ -1140,6 +1140,12 @@ function CourseLearningWorkspace() {
                               </div>
                               {file.access !== 'free_preview' && !course.access?.allowed ? (
                                 <span className="text-xs font-bold text-amber-700">ضمن شراء الدورة</span>
+                              ) : file.assetId && !user ? (
+                                <span className="text-xs font-bold text-gray-500">سجّل الدخول لتحميل الملف</span>
+                              ) : file.assetId ? (
+                                <a href={`/api/v1/learning-spaces/courses/${encodeURIComponent(courseId)}/files/${encodeURIComponent(String(file.assetId))}/download`} target="_blank" rel="noopener noreferrer" download className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                                  <Download size={14} /> تحميل
+                                </a>
                               ) : courseFileURL(file.url) ? (
                                 <a href={courseFileURL(file.url)} target="_blank" rel="noopener noreferrer" download className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
                                   <Download size={14} /> تحميل

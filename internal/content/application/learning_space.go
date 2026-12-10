@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -126,8 +127,18 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 	if !strings.EqualFold(row.TopicID, topicID) || !strings.EqualFold(row.Lesson.ID, lessonID) || strings.TrimSpace(row.PathID) == "" || strings.TrimSpace(row.SubjectID) == "" {
 		return content.LearnerLessonDetail{}, ErrForbidden
 	}
-	// Admins and teachers bypass lock
+	// Retain the existing staff view for legacy content. A new private
+	// uploaded video in a locked placement requires scoped teacher authority
+	// before the staff bypass can reach the signer.
 	if actor.HasRole(identity.RoleAdmin) || actor.HasRole(identity.RoleTeacher) {
+		if row.Lesson.VideoSource == "upload" && (row.TopicLocked || row.Lesson.IsLocked) && !actor.HasRole(identity.RoleAdmin) {
+			if err := s.requireAuthorScope(ctx, actor, row.PathID, row.SubjectID); err != nil {
+				return content.LearnerLessonDetail{}, err
+			}
+		}
+		if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
+			return content.LearnerLessonDetail{}, err
+		}
 		return row.Lesson, nil
 	}
 	// If the topic or lesson is locked, student must be authenticated and entitled
@@ -146,6 +157,9 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 		if !decision.Allowed {
 			return content.LearnerLessonDetail{}, ErrForbidden
 		}
+	}
+	if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
+		return content.LearnerLessonDetail{}, err
 	}
 	return row.Lesson, nil
 }
@@ -263,7 +277,76 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, 
 	if err := s.checkCourseLessonAccess(ctx, actor, courseID, row); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}
+	if err := s.resolveUploadedVideoURL(ctx, &row); err != nil {
+		return content.LearnerLessonDetail{}, err
+	}
 	return row, nil
+}
+
+func (s *Service) resolveUploadedVideoURL(ctx context.Context, detail *content.LearnerLessonDetail) error {
+	if detail == nil {
+		return nil
+	}
+	if detail.VideoSource != "upload" {
+		return nil
+	}
+	if detail.LessonType != content.LessonVideo || strings.TrimSpace(detail.VideoURL) != "" || len(detail.AssetIDs) != 1 || strings.TrimSpace(detail.AssetIDs[0]) == "" {
+		return content.ErrConflict
+	}
+	if s.mediaPresigner == nil {
+		return content.ErrConflict
+	}
+	signed, err := s.mediaPresigner.PresignGet(ctx, strings.TrimSpace(detail.AssetIDs[0]), 15*time.Minute)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(signed) == "" {
+		return content.ErrConflict
+	}
+	detail.VideoURL = signed
+	return nil
+}
+
+func (s *Service) LearnerCourseFileDownloadURL(ctx context.Context, actor identity.User, courseID, assetID string) (string, error) {
+	courseID = strings.TrimSpace(courseID)
+	assetID = strings.TrimSpace(assetID)
+	if courseID == "" || assetID == "" || strings.TrimSpace(actor.ID) == "" {
+		return "", ErrForbidden
+	}
+	course, err := s.LearnerCourse(ctx, actor, courseID)
+	if err != nil {
+		return "", err
+	}
+	if len(course.Course.Presentation) == 0 {
+		return "", content.ErrNotFound
+	}
+	var pres struct {
+		Files []struct {
+			AssetID string `json:"assetId"`
+			Access  string `json:"access"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(course.Course.Presentation, &pres); err != nil {
+		return "", content.ErrNotFound
+	}
+	for _, f := range pres.Files {
+		if strings.TrimSpace(f.AssetID) != assetID {
+			continue
+		}
+		if f.Access != "free_preview" && !course.AccessAllowed && !actor.HasRole(identity.RoleAdmin) {
+			if !actor.HasRole(identity.RoleTeacher) {
+				return "", ErrForbidden
+			}
+			if err := s.requireAuthorScope(ctx, actor, course.PathID, course.SubjectID); err != nil {
+				return "", err
+			}
+		}
+		if s.mediaPresigner == nil {
+			return "", content.ErrConflict
+		}
+		return s.mediaPresigner.PresignGet(ctx, assetID, 5*time.Minute)
+	}
+	return "", content.ErrNotFound
 }
 
 // ResolveCourseLessonProgressTarget applies the same entitlement and preview

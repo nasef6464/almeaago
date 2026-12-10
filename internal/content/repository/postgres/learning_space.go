@@ -427,6 +427,12 @@ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lesso
 	} else if !ok {
 		return content.LearnerLessonDetail{}, content.ErrNotFound
 	}
+	if row.VideoSource == "upload" {
+		row.AssetIDs, err = r.loadLearnerLessonVideoAssetIDs(ctx, row.ID)
+		if err != nil {
+			return content.LearnerLessonDetail{}, err
+		}
+	}
 	return row, nil
 }
 
