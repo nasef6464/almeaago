@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
 import { assessmentClient } from '../../assessment/api/assessment-client';
-import type { AssessmentWorkflowStatus, QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
+import type { QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
@@ -101,6 +101,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   roleMode = 'supervisor',
 }) => {
   const { user } = useAuth();
+  // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
+  const schoolListReadOnly = roleMode === 'teacher';
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -162,13 +164,22 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   }, []);
 
   useEffect(() => {
+    if (roleMode === 'teacher' && !schoolId) {
+      setAssessments([]);
+      setError('');
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     const fetchAssessments = async () => {
       setLoading(true);
       setError('');
+      setAssessments([]);
       try {
         const params = new URLSearchParams({ limit: '100' });
-        if (roleMode !== 'teacher' && schoolId) {
+        if (roleMode === 'teacher' && schoolId) {
+          params.set('ownerSchoolId', schoolId);
+        } else if (roleMode !== 'teacher' && schoolId) {
           params.set('schoolId', schoolId);
         }
         const res = await fetch(`/api/v1/assessments?${params.toString()}`, {
@@ -422,24 +433,15 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   const toggleWorkflowStatus = async (quiz: AssessmentItem) => {
     setFeedback('');
-    if (roleMode === 'teacher' && quiz.workflowStatus === 'approved') {
-      setFeedback('الاختبار معتمد من الإدارة ولا يمكن للمعلم تعديل اعتماده ذاتيًا.');
+    if (schoolListReadOnly) {
+      setFeedback('تعديل اعتماد اختبارات المدرسة من صلاحيات الإدارة.');
       return;
     }
     try {
       const csrf = await getCsrf();
       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
       let rev = quiz.revision || 1;
-      if (roleMode === 'teacher') {
-        const nextStatus: AssessmentWorkflowStatus =
-          quiz.workflowStatus === 'pending_review' ? 'draft' : 'pending_review';
-        await assessmentClient.workflow(quiz.id, rev, nextStatus, 'تحديث حالة اختبار المعلم', csrf);
-        setFeedback(
-          nextStatus === 'pending_review'
-            ? `✅ تم إرسال اختبار "${quiz.title}" للمراجعة.`
-            : `✅ تم سحب اختبار "${quiz.title}" إلى المسودة.`,
-        );
-      } else if (quiz.workflowStatus === 'approved') {
+      if (quiz.workflowStatus === 'approved') {
         await assessmentClient.workflow(quiz.id, rev, 'draft', 'إعادة للمسودة من لوحة الإدارة', csrf);
         setFeedback(`✅ تم تحويل "${quiz.title}" إلى مسودة وإيقاف نشره.`);
       } else {
@@ -459,6 +461,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   };
 
   const handleOpenPreview = async (quiz: AssessmentItem) => {
+    if (schoolListReadOnly) {
+      setFeedback('تفاصيل وأسئلة اختبار المدرسة من صلاحيات الإدارة.');
+      return;
+    }
     previewControllerRef.current?.abort();
     const controller = new AbortController();
     previewControllerRef.current = controller;
@@ -1342,6 +1348,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                       <td className="p-4 text-center whitespace-nowrap">
                         <button
                           onClick={() => void toggleWorkflowStatus(quiz)}
+                          disabled={schoolListReadOnly}
+                          aria-label="حالة اعتماد الاختبار"
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
                             quiz.workflowStatus === 'approved'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
@@ -1365,7 +1373,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => void handleOpenPreview(quiz)}
-                            disabled={previewLoading}
+                            disabled={previewLoading || schoolListReadOnly}
                             className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 cursor-pointer disabled:opacity-50"
                             title="معاينة"
                           >
@@ -1438,6 +1446,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => void toggleWorkflowStatus(quiz)}
+                        disabled={schoolListReadOnly}
+                        aria-label="حالة اعتماد الاختبار"
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
                           quiz.workflowStatus === 'approved'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
@@ -1522,7 +1532,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={() => void handleOpenPreview(quiz)}
-                      disabled={previewLoading}
+                      disabled={previewLoading || schoolListReadOnly}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs disabled:opacity-50"
                     >
                       <Eye size={14} className="text-slate-500" /> معاينة
