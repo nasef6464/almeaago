@@ -121,7 +121,10 @@ jobs:
           grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch380-go.log"
           grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch380-go.log"
           grep -q '^--- PASS: TestParseListQuestionImageFilter ' "$RUNNER_TEMP/ch380-go.log"
-          ALMEAA_ISOLATED_POSTGRES=1 go test ./internal/content/repository/postgres -run '^TestEnrollFreeCourse(RequiresEffectiveFreeOffer|PreservesPriorEntitlement|RefusesCourseWithEditorPriceAndNoProduct|ConcurrentPaidOffer|AuditRollback)(Postgres)?$' -count=1 -v | tee "$RUNNER_TEMP/ch380-enrollment.log"
+          # The unchanged enrollment concurrency harness requires DB name almeaa on 127.0.0.1.
+          PGPASSWORD=synthetic-local-only createdb -h 127.0.0.1 -U almeaa almeaa
+          test "$(psql -X -At 'postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa?sslmode=disable' -c 'SELECT current_database()')" = almeaa
+          DATABASE_URL='postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa?sslmode=disable' ALMEAA_ISOLATED_POSTGRES=1 go test ./internal/content/repository/postgres -run '^TestEnrollFreeCourse(RequiresEffectiveFreeOffer|PreservesPriorEntitlement|RefusesCourseWithEditorPriceAndNoProduct|ConcurrentPaidOffer|AuditRollback)(Postgres)?$' -count=1 -v | tee "$RUNNER_TEMP/ch380-enrollment.log"
           for name in RequiresEffectiveFreeOffer PreservesPriorEntitlement RefusesCourseWithEditorPriceAndNoProduct ConcurrentPaidOffer AuditRollback; do
             grep -E -q "^--- PASS: TestEnrollFreeCourse${name}([[:space:]]|Postgres[[:space:]])" "$RUNNER_TEMP/ch380-enrollment.log"
           done
