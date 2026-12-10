@@ -1,3 +1,5 @@
+import { normalizeApiPath, isGatewayNotFoundMessage } from './apiPath';
+
 export type ReviewTab = 'saved' | 'mistakes' | 'all';
 export type MasteryGoalHorizon = 'short' | 'long';
 export type MasteryGoalStatus = 'active' | 'achieved' | 'archived';
@@ -143,7 +145,7 @@ export interface ReviewAnswerResult {
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
 async function request<T>(path: string, init: RequestInit = {}) {
-  const response = await fetch(BASE + path, {
+  const response = await fetch(BASE + normalizeApiPath(path), {
     ...init,
     credentials: 'include',
     headers: { Accept: 'application/json', ...init.headers },
@@ -163,7 +165,7 @@ async function request<T>(path: string, init: RequestInit = {}) {
         const candidate = typeof nested === 'string' && nested.trim()
           ? nested
           : errorBody.message;
-        if (typeof candidate === 'string' && candidate.trim()) {
+        if (typeof candidate === 'string' && candidate.trim() && !isGatewayNotFoundMessage(candidate)) {
           message = candidate;
         }
       }
@@ -472,13 +474,13 @@ function normalizeStudyPlanResponse({plan}: {plan: StudyPlan}) {
 export const studyPlanClient={
   list(pathId:string,status:StudyPlanStatus='active',page=1,limit=20,signal?:AbortSignal){
     const p=new URLSearchParams({pathId,status,page:String(page),limit:String(limit)});
-    return request<StudyPlanPage>(`/api/v1/study-plans/?${p.toString()}`,{signal});
+    return request<StudyPlanPage>(`/api/v1/study-plans?${p.toString()}`,{signal});
   },
   get(id:string,signal?:AbortSignal){
     return request<{plan:StudyPlan}>(`/api/v1/study-plans/${encodeURIComponent(id)}`,{signal}).then(normalizeStudyPlanResponse);
   },
   create(input:StudyPlanWrite,csrfToken:string){
-    return request<{plan:StudyPlan}>('/api/v1/study-plans/',{
+    return request<{plan:StudyPlan}>('/api/v1/study-plans',{
       method:'POST',
       headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
       body:JSON.stringify(input),
@@ -621,7 +623,7 @@ export interface SessionBookingCreateInput {
 
 export const sessionBookingsClient = {
   create(input: SessionBookingCreateInput, csrfToken: string) {
-    return request<{ booking: SessionBooking }>('/api/v1/session-bookings/', {
+    return request<{ booking: SessionBooking }>('/api/v1/session-bookings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
       body: JSON.stringify(input),
