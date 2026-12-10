@@ -58,7 +58,7 @@ const AD_TEMPLATES = [
     title: 'مفاجأة سارة - خصم خاص على الاشتراكات',
     body: 'استفد من العرض الحصري لمنصة المئة واشترك الآن للوصول الكامل إلى بنك الأسئلة والشروحات التفاعلية.',
     ctaLabel: 'استفد من العرض الآن',
-    ctaUrl: '/pricing',
+    ctaUrl: '/courses',
     imageUrl: '/images/score-celebration.webp',
     audience: 'all' as AnnouncementAudience,
     displayMode: 'modal' as AnnouncementDisplayMode,
@@ -104,7 +104,7 @@ const QUICK_DESTINATIONS = [
   { label: 'مسار القدرات', url: '/category/018f0000-0000-7000-8000-000000000030', cta: 'ابدأ التدريب' },
   { label: 'مسار التحصيلي', url: '/category/d242dd63-2c42-54e1-81da-37322e5234a7', cta: 'استكشف التحصيلي' },
   { label: 'اختبارات نافس', url: '/category/a5d9b9ec-625e-5eb1-87b9-0cd8f6073a44', cta: 'خُض الاختبار' },
-  { label: 'باقات المنصة', url: '/pricing', cta: 'اشترك الآن' },
+  { label: 'الدورات', url: '/courses', cta: 'تصفح الدورات' },
   { label: 'تشغيل المدارس', url: '/admin-dashboard/schools', cta: 'إدارة المدارس' },
   { label: 'الرئيسية', url: '/', cta: 'الرئيسية' },
 ];

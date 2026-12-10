@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
+	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 )
 
 type Authenticator interface {
@@ -28,10 +30,11 @@ type Authenticator interface {
 type Handler struct {
 	service *aiapp.Service
 	auth    Authenticator
+	limits  chatLimits
 }
 
 func New(service *aiapp.Service, auth Authenticator) http.Handler {
-	h := &Handler{service: service, auth: auth}
+	h := &Handler{service: service, auth: auth, limits: newChatLimits(guestChatDailyCap())}
 	r := chi.NewRouter()
 	r.Get("/admin/providers", h.adminProviders)
 	r.Patch("/admin/providers/{provider}", h.adminUpdateProvider)
@@ -443,6 +446,33 @@ func (h *Handler) questionAssistant(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
+// Process-local guard; it resets on restart and is not a distributed quota.
+type chatLimits struct {
+	guestMinute, guestHour, guestDay, userMinute *ratelimit.Limiter
+}
+
+func newChatLimits(guestDaily int) chatLimits {
+	return chatLimits{
+		guestMinute: ratelimit.New(5, time.Minute),
+		guestHour:   ratelimit.New(30, time.Hour),
+		guestDay:    ratelimit.New(guestDaily, 24*time.Hour),
+		userMinute:  ratelimit.New(20, time.Minute),
+	}
+}
+
+func guestChatDailyCap() int {
+	if v, err := strconv.Atoi(os.Getenv("AI_GUEST_CHAT_DAILY_CAP")); err == nil && v > 0 {
+		return v
+	}
+	return 500
+}
+
+func tooManyChats(w http.ResponseWriter, wait time.Duration) {
+	secs := int(wait.Seconds()) + 1
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "Too many chat requests, try again later"})
+}
+
 func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	var studentID string
@@ -453,6 +483,24 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 			if err == nil {
 				studentID = auth.User.ID
 			}
+		}
+	}
+	if studentID != "" {
+		if ok, wait := h.limits.userMinute.Allow(studentID); !ok {
+			tooManyChats(w, wait)
+			return
+		}
+	} else {
+		ip := ratelimit.PeerIP(r)
+		for _, l := range []*ratelimit.Limiter{h.limits.guestMinute, h.limits.guestHour} {
+			if ok, wait := l.Allow(ip); !ok {
+				tooManyChats(w, wait)
+				return
+			}
+		}
+		if ok, wait := h.limits.guestDay.Allow("all-guests"); !ok {
+			tooManyChats(w, wait)
+			return
 		}
 	}
 

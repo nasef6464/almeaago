@@ -152,8 +152,8 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 
 	var courseID, moduleID, previewLessonID, paidLessonID string
 	if err = db.QueryRow(ctx, `
-		INSERT INTO courses(path_id,subject_id,title,description,workflow_status,is_published,is_visible,owner_type,created_by,approved_by,approved_at,published_by,published_at)
-		VALUES($1::uuid,$2::uuid,'دورة الكمي الحية','دورة اختبار التجارة الحي','approved',true,true,'platform',$3::uuid,$3::uuid,now(),$3::uuid,now())
+		INSERT INTO courses(path_id,subject_id,title,description,workflow_status,is_published,is_visible,owner_type,created_by,approved_by,approved_at,published_by,published_at,presentation)
+		VALUES($1::uuid,$2::uuid,'دورة الكمي الحية','دورة اختبار التجارة الحي','approved',true,true,'platform',$3::uuid,$3::uuid,now(),$3::uuid,now(),'{"price":120}'::jsonb)
 		RETURNING id::text
 	`, p.ID, subj.ID, adminUser.ID).Scan(&courseID); err != nil {
 		t.Fatal(err)

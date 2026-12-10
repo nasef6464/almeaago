@@ -127,7 +127,8 @@ func TestTaxonomyAdminWriteImmediatelyVisibleToFreshPublicRead(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("public read status %d: %s", rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") {
+		// "no-cache" still forces revalidation on every read (ETag/304), so it cannot serve stale data.
+		if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-cache") || !strings.Contains(cc, "must-revalidate") {
 			t.Fatalf("public taxonomy is mutable by admin: stale HTTP cache allowed: %q", rec.Header().Get("Cache-Control"))
 		}
 		var result struct {
@@ -193,5 +194,32 @@ func TestTaxonomyUpdateRejectsTrailingJSONWithoutWrite(t *testing.T) {
 	rec := taxonomyHTTPCall(handler, http.MethodPatch, "/admin/paths/path-1", `{"status":"inactive"}{"status":"active"}`, "valid-csrf")
 	if rec.Code != http.StatusBadRequest || repo.writes != 0 || repo.path.Status != taxonomy.StatusActive {
 		t.Fatalf("invalid PATCH must not change path: status=%d writes=%d path=%+v", rec.Code, repo.writes, repo.path)
+	}
+}
+
+func TestTaxonomyBootstrapETagRevalidation(t *testing.T) {
+	repo := &taxonomyHTTPRepo{}
+	handler := New(taxonomyapp.NewService(repo), taxonomyHTTPAuth{role: identity.RoleAdmin})
+	first := taxonomyHTTPCall(handler, http.MethodGet, "/bootstrap?phase=full", "", "")
+	etag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || etag == "" {
+		t.Fatalf("want 200 with ETag, got %d %q", first.Code, etag)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/bootstrap?phase=full", nil)
+	req.Header.Set("If-None-Match", etag)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		t.Fatalf("unchanged data must return an empty 304, got %d (%d bytes)", rec.Code, rec.Body.Len())
+	}
+	if rec := taxonomyHTTPCall(handler, http.MethodPost, "/admin/paths", `{"code":"quant","name":"قدرات"}`, "valid-csrf"); rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/bootstrap?phase=full", nil)
+	req.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == etag {
+		t.Fatalf("changed data must return 200 with a new ETag, got %d", rec.Code)
 	}
 }

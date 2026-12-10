@@ -23,7 +23,7 @@ export const DEFAULT_PLATFORM_FONT_SETTINGS: PlatformFontSettings = {
 };
 
 export const PLATFORM_FONT_OPTIONS: Array<{ id: PlatformFontFamily; label: string; cssFamily: string; googleFamily?: string; note: string }> = [
-    { id: 'tajawal', label: 'Tajawal', cssFamily: "'Tajawal'", googleFamily: 'Tajawal:wght@300;400;500;700;800;900', note: 'الافتراضي الحالي للمنصة.' },
+    { id: 'tajawal', label: 'Tajawal', cssFamily: "'Tajawal'", note: 'الافتراضي الحالي للمنصة.' },
     { id: 'cairo', label: 'Cairo', cssFamily: "'Cairo'", googleFamily: 'Cairo:wght@300;400;500;700;800;900', note: 'واضح ومناسب للوحات والإدارة.' },
     { id: 'almarai', label: 'Almarai', cssFamily: "'Almarai'", googleFamily: 'Almarai:wght@300;400;700;800', note: 'خفيف ومرتب للأزرار والقوائم.' },
     { id: 'readex-pro', label: 'Readex Pro', cssFamily: "'Readex Pro'", googleFamily: 'Readex+Pro:wght@300;400;500;600;700', note: 'مريح للطلاب وواضح على الجوال.' },
