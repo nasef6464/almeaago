@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - mode: modern
-            backend: 9cf5ad308fe659b37eac256762a1ac29f830c477
+            backend: 3e04b3011f3c54b226f7f090e05b8bc131d3b0bb
     services:
       postgres:
         image: postgres:18
@@ -33,7 +33,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      CH379_FRONTEND_SHA: 9cf5ad308fe659b37eac256762a1ac29f830c477
+      CH379_FRONTEND_SHA: 3e04b3011f3c54b226f7f090e05b8bc131d3b0bb
       CH379_BACKEND_SHA: ${{ matrix.backend }}
       CH379_MODE: ${{ matrix.mode }}
       DATABASE_URL: postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch379_test?sslmode=disable
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 9cf5ad308fe659b37eac256762a1ac29f830c477
+          ref: 3e04b3011f3c54b226f7f090e05b8bc131d3b0bb
           path: product
           persist-credentials: false
       - uses: actions/checkout@v7
@@ -117,10 +117,14 @@ jobs:
           COMMIT;
           SQL
           PGPASSWORD=synthetic-local-only createdb -h 127.0.0.1 -U almeaa almeaa_ch379_integration_test
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL='postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch379_integration_test?sslmode=disable' go test ./internal/questionbank/... -count=1 -v | tee "$RUNNER_TEMP/ch379-go.log"
+          psql -X -v ON_ERROR_STOP=1 'postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch379_integration_test?sslmode=disable' -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public'
+          test -z "$(gofmt -l internal/questionbank/repository/postgres/question_section_integration_test.go)"
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL='postgres://almeaa:synthetic-local-only@127.0.0.1:5432/almeaa_ch379_integration_test?sslmode=disable' go test -p 1 ./internal/questionbank/... -count=1 -v | tee "$RUNNER_TEMP/ch379-go.log"
           grep -q '^--- PASS: TestQuestionCollectionPostgresRoundTrip ' "$RUNNER_TEMP/ch379-go.log"
           grep -q '^--- PASS: TestQuestionMediaFilterComposesWithBankAndPagination ' "$RUNNER_TEMP/ch379-go.log"
           grep -q '^--- PASS: TestParseListQuestionImageFilter ' "$RUNNER_TEMP/ch379-go.log"
+          grep -q '^--- PASS: TestQuestionCreateSectionIsAtomic ' "$RUNNER_TEMP/ch379-go.log"
+          grep -q '^--- PASS: TestImportHTTPMediaEndToEndPostgres ' "$RUNNER_TEMP/ch379-go.log"
           go build -o "$RUNNER_TEMP/ch379-api" ./cmd/api
       - name: Build actual frontend and install Chromium
         working-directory: product/apps/web
