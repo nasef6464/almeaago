@@ -74,26 +74,12 @@ jobs:
           set -euo pipefail
           test -z "$(gofmt -l internal/content/application/course_media_access_test.go internal/content/application/learning_space.go internal/content/transport/http/learning_spaces.go)"
           go test ./internal/content/application ./internal/media/... -count=1
-          go test ./internal/content/application -run '^TestGuestUploadedCourseVideoPreservesPublicReadAndPrivateFileBoundary against isolated Go PostgreSQL Redis Chromium
-        run: |
-          set -euo pipefail
-          env -i PATH="$PATH" HOME="$HOME" CI=1 APP_ENV=local E2E_ISOLATED_STACK=1 \
-            E2E_API_BIN="$RUNNER_TEMP/ch-api" E2E_PSQL_BIN="$(command -v psql)" \
-            E2E_REDIS_BIN="$(command -v redis-server)" E2E_DATABASE_URL="$DOC25_DB" \
-            node apps/web/tests/e2e/courses-media-real-stack.mjs
- -count=1 -v | tee "$RUNNER_TEMP/ch-guest.log"
+          go test ./internal/content/application -run '^TestGuestUploadedCourseVideoPreservesPublicReadAndPrivateFileBoundary$' -count=1 -v | tee "$RUNNER_TEMP/ch-guest.log"
           grep -q '^--- PASS: TestGuestUploadedCourseVideoPreservesPublicReadAndPrivateFileBoundary ' "$RUNNER_TEMP/ch-guest.log"
       - name: Verify explicit PostgreSQL video authority regression
         run: |
           set -euo pipefail
-          DOC25_TEST_DATABASE_URL="$DOC25_DB" go test ./internal/content/repository/postgres -run '^TestDoc25LessonVideoAuthorityPostgres against isolated Go PostgreSQL Redis Chromium
-        run: |
-          set -euo pipefail
-          env -i PATH="$PATH" HOME="$HOME" CI=1 APP_ENV=local E2E_ISOLATED_STACK=1 \
-            E2E_API_BIN="$RUNNER_TEMP/ch-api" E2E_PSQL_BIN="$(command -v psql)" \
-            E2E_REDIS_BIN="$(command -v redis-server)" E2E_DATABASE_URL="$DOC25_DB" \
-            node apps/web/tests/e2e/courses-media-real-stack.mjs
- -count=1 -v | tee "$RUNNER_TEMP/ch-doc25.log"
+          DOC25_TEST_DATABASE_URL="$DOC25_DB" go test ./internal/content/repository/postgres -run '^TestDoc25LessonVideoAuthorityPostgres$' -count=1 -v | tee "$RUNNER_TEMP/ch-doc25.log"
           grep -q '^--- PASS: TestDoc25LessonVideoAuthorityPostgres ' "$RUNNER_TEMP/ch-doc25.log"
       - name: Run existing Doc25 media journey against isolated Go PostgreSQL Redis Chromium
         run: |
