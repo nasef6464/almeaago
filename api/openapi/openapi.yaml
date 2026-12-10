@@ -1761,6 +1761,17 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Role/school/class/assignment/report permission denied }
 
+  /api/v1/reports/trainer-overview:
+    get:
+      operationId: reportingTrainerOverview
+      description: >
+        Authenticated platform-trainer reporting overview scoped strictly to the caller's
+        canonical Content trainer assignments and platform training/self-study results.
+      responses:
+        "200": { description: Scoped platform-trainer overview metrics }
+        "401": { description: Authentication required }
+        "403": { description: Trainer or admin reporting role required }
+
   /api/v1/reports/results:
     get:
       operationId: reportingResults
@@ -4170,18 +4181,38 @@ paths:
     get:
       operationId: contentLearnerCourseProjection
       description: >
-        Authenticated learner-safe course structure for an approved, published and visible
-        course. Only active modules and approved+visible lesson metadata are returned.
-        Commerce resolves an explicit access decision. Preview Lessons remain available; non-preview
-        Lesson delivery fails closed when the Course is paid/unconfigured and no active entitlement applies.
+        Public course structure for an approved, published and visible course.
+        Only active modules and approved+visible lesson metadata are returned.
+        Commerce resolves explicit access for the current account, or public access
+        from an active visible free course product for guests. Paid or unconfigured
+        courses remain locked except for explicitly published preview lessons.
+        Responses are private, no-store.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
       responses:
         "200": { description: Learner-safe course metadata and module/lesson structure }
         "400": { description: Invalid course ID }
-        "401": { description: Authentication required }
         "404": { description: Course unavailable to learner catalog }
         "409": { description: Stored composition exceeds safety bounds }
+
+  /api/v1/learning-spaces/courses/{courseId}/lessons/{lessonId}:
+    get:
+      operationId: contentPublicCourseLessonRead
+      description: >
+        Read a published visible lesson in the exact active course module and taxonomy.
+        Authentication is optional for explicitly marked preview lessons and courses
+        with an active visible free commerce product. All other lesson reads require
+        the existing account entitlement. Paid/unconfigured non-preview lessons fail
+        closed; private learner progress, assessments and certificates retain their
+        separate authenticated student requirements. Responses are private, no-store.
+      parameters:
+        - { in: path, name: courseId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Authorized lesson content and media URL }
+        "400": { description: Invalid course or lesson ID }
+        "403": { description: Course access denied }
+        "404": { description: Course or lesson unavailable in this exact placement }
 
   /api/v1/learning-spaces/foundation/{id}:
     get:

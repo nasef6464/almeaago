@@ -162,7 +162,7 @@ func TestOverviewNormalizesDateRangeToUTC(t *testing.T) {
 func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	repo := &reportRepoStub{
 		scope:       reporting.ResolvedScope{Kind: reporting.ScopePlatform, CanExport: true},
-		exportTotal: 3,
+		exportTotal: 4,
 		exportRows: []reporting.ResultItem{
 			{
 				AttemptID:         "att-1",
@@ -203,6 +203,19 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 				Passed:            true,
 				FinalizedAt:       time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC),
 			},
+			{
+				AttemptID:         "att-4",
+				StudentID:         "stu-4",
+				StudentName:       "\r=CMD|' /C calc'!A0",
+				AssessmentID:      "ass-4",
+				AssessmentVersion: 1,
+				Title:             " \"اختبار\"، بالمحارف الخاصة",
+				PathID:            "p-1",
+				SubjectID:         "s-1",
+				Score:             95,
+				Passed:            true,
+				FinalizedAt:       time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+			},
 		},
 	}
 	s := NewService(repo)
@@ -211,8 +224,8 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 3 {
-		t.Fatalf("expected total 3, got %d", total)
+	if total != 4 {
+		t.Fatalf("expected total 4, got %d", total)
 	}
 	raw := out.String()
 	if !strings.HasPrefix(raw, "\xEF\xBB\xBF") {
@@ -222,8 +235,8 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	if err != nil {
 		t.Fatalf("csv.NewReader failed: %v", err)
 	}
-	if len(records) != 4 {
-		t.Fatalf("expected header + 3 rows, got %d", len(records))
+	if len(records) != 5 {
+		t.Fatalf("expected header + 4 rows, got %d", len(records))
 	}
 	if records[1][2] != "'=SUM(A1:A2)" || records[1][5] != "'  +cmd|' /C calc'!A0" {
 		t.Fatalf("unexpected row 1 parsed cells: %+v", records[1])
@@ -233,5 +246,8 @@ func TestExportCSVNeutralizesFormulaInjectionAndWritesUTF8BOM(t *testing.T) {
 	}
 	if records[3][2] != "'\t=HYPERLINK(\"http://evil\")" || records[3][5] != "اختبار القدرات — اللفظي, والكمي" {
 		t.Fatalf("unexpected row 3 parsed cells: %+v", records[3])
+	}
+	if records[4][2] != "'\r=CMD|' /C calc'!A0" || records[4][5] != " \"اختبار\"، بالمحارف الخاصة" {
+		t.Fatalf("unexpected row 4 parsed cells: %+v", records[4])
 	}
 }

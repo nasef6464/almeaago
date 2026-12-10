@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
+	assessmentpg "github.com/nasef6464/almeaago/internal/assessment/repository/postgres"
+	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
 	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
 	commercehttp "github.com/nasef6464/almeaago/internal/commerce/transport/http"
@@ -196,6 +199,61 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An ordinary non-preview lesson in a separate free product proves that
+	// guest viewing is not limited to explicit previews of paid courses.
+	var freeCourseID, freeModuleID, freeLessonID string
+	if err = db.QueryRow(ctx, `
+		INSERT INTO courses(path_id,subject_id,title,description,workflow_status,is_published,is_visible,owner_type,created_by,approved_by,approved_at,published_by,published_at)
+		VALUES($1::uuid,$2::uuid,'دورة مجانية حية','اختبار المشاهدة العامة','approved',true,true,'platform',$3::uuid,$3::uuid,now(),$3::uuid,now())
+		RETURNING id::text
+	`, p.ID, subj.ID, adminUser.ID).Scan(&freeCourseID); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow(ctx, `
+		INSERT INTO course_modules(course_id,title,description,sort_order,status)
+		VALUES($1::uuid,'الوحدة المجانية','أساسيات',1,'active') RETURNING id::text
+	`, freeCourseID).Scan(&freeModuleID); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow(ctx, `
+		INSERT INTO lessons(path_id,subject_id,title,description,lesson_type,content_text,workflow_status,is_visible,is_locked,owner_type,created_by,approved_by,approved_at)
+		VALUES($1::uuid,$2::uuid,'درس مجاني كامل','شرح عام','text','محتوى الدرس المجاني الكامل','approved',true,false,'platform',$3::uuid,$3::uuid,now()) RETURNING id::text
+	`, p.ID, subj.ID, adminUser.ID).Scan(&freeLessonID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO course_lessons(module_id,lesson_id,is_preview,sort_order) VALUES($1::uuid,$2::uuid,false,1)`, freeModuleID, freeLessonID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{
+		Code:        "FREE-LIVE-" + schema,
+		ProductType: commerce.ProductCourse,
+		Name:        "دورة مجانية حية",
+		Status:      commerce.ProductActive,
+		AccessMode:  commerce.AccessFree,
+		PriceMinor:  0,
+		Currency:    "SAR",
+		CourseID:    freeCourseID,
+		IsVisible:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var freeVideoID string
+	if os.Getenv("COMMERCE_PUBLIC_COURSE_ONLY") == "1" {
+		// The CI job generates a deterministic VP8 media file in Vite's public
+		// directory. No external provider, network or production asset is used.
+		question := `{"text":"فيديو الاختبار المحلي","interactiveQuestions":[{"id":"local-question","timestamp":12,"inlineQuestion":{"text":"ما نتيجة اثنين زائد اثنين؟","options":["ثلاثة","أربعة","خمسة","ستة"],"correctOptionIndex":1},"mustPass":true,"actionOnFail":"continue"}]}`
+		if err = db.QueryRow(ctx, `
+			INSERT INTO lessons(path_id,subject_id,title,description,lesson_type,content_text,video_source,video_url,duration_seconds,workflow_status,is_visible,is_locked,owner_type,created_by,approved_by,approved_at)
+			VALUES($1::uuid,$2::uuid,'فيديو مجاني حي','اختبار أدوات التحكم','video',$4,'upload','/course-test-fixture.webm',30,'approved',true,false,'platform',$3::uuid,$3::uuid,now()) RETURNING id::text
+		`, p.ID, subj.ID, adminUser.ID, question).Scan(&freeVideoID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO course_lessons(module_id,lesson_id,is_preview,sort_order) VALUES($1::uuid,$2::uuid,false,2)`, freeModuleID, freeVideoID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	validityDays := 365
 	membershipProduct, err := commerceService.CreateProduct(ctx, adminUser, commerce.ProductWrite{
 		Code:        "PKG-GOLDEN_EXCELLENCE-ANNUAL",
@@ -226,6 +284,9 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	commService := communicationapp.NewService(commRepo, identityRepo)
 	orgService := orgapp.NewService(orgRepo)
 
+	assessmentRepo := assessmentpg.New(db, audit)
+	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService)
+
 	router := httpserver.New("", httpserver.Dependencies{
 		Logger:                slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:                    db,
@@ -238,6 +299,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		Library:               contenthttp.NewLibrary(contentService, auth),
 		LearningSpaces:        contenthttp.NewLearningSpaces(contentService, auth),
 		LearningProgress:      learninghttp.NewLessonProgress(lessonProgressService, auth),
+		AssessmentPlacements:  assessmenthttp.NewPlacements(placements, auth),
 		NavigationPreferences: navigation.NewHandler(navigation.NewService(navigation.NewPostgres(db)), auth),
 		ContentManagement:     contenthttp.NewManagementWithPresentation(contentService, auth, contentapp.NewFontService(contentRepo), contentapp.NewHomepageService(contentRepo), contentapp.NewContactWidgetService(contentRepo)),
 		Notifications:         communicationhttp.New(commService, auth),
@@ -250,7 +312,11 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "node", "node_modules/@playwright/test/cli.js", "test", "tests/e2e/commerce-live.spec.ts", "--project=chromium", "--workers=1")
+	args := []string{"node_modules/@playwright/test/cli.js", "test", "tests/e2e/commerce-live.spec.ts", "--project=chromium", "--workers=1"}
+	if os.Getenv("COMMERCE_PUBLIC_COURSE_ONLY") == "1" {
+		args = append(args, "--grep", "public course access")
+	}
+	cmd := exec.CommandContext(ctx, "node", args...)
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = webDir
 	cmd.Env = append(
@@ -267,6 +333,9 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		"COMMERCE_MEMBERSHIP_PRODUCT_ID="+membershipProduct.ID,
 		"COMMERCE_PREVIEW_LESSON_ID="+previewLessonID,
 		"COMMERCE_PAID_LESSON_ID="+paidLessonID,
+		"COMMERCE_FREE_COURSE_ID="+freeCourseID,
+		"COMMERCE_FREE_LESSON_ID="+freeLessonID,
+		"COMMERCE_FREE_VIDEO_ID="+freeVideoID,
 	)
 	output, err := cmd.CombinedOutput()
 	t.Log(string(output))

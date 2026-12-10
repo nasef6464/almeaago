@@ -50,6 +50,7 @@ import { LegacyCategoryPage } from '../features/public/header/pages/LegacyCatego
 import { StaticInfoPage } from '../features/public/pages/StaticInfoPage';
 import { SchoolsPitchPage } from '../features/public/pages/SchoolsPitchPage';
 import { StudentNavigationProvider, StudentPathBar } from '../features/learning/navigation';
+import { isCoursePlayerRoute } from '../features/learning/utils/coursePlayerRoute';
 
 import { PlatformFontBootstrap } from '../features/presentation/PlatformFontBootstrap';
 import { AnnouncementAdsOverlay } from '../features/presentation/AnnouncementAdsOverlay';
@@ -320,7 +321,8 @@ export function App() {
 
   const inAdminWorkspace = location.pathname.startsWith('/admin-dashboard');
   const inAssessmentResult = /^\/assessment-results\/[^/]+\/?$/.test(location.pathname);
-  const hideSiteHeader = inAssessmentResult || inAdminWorkspace || location.pathname.endsWith('/projector') || location.pathname === '/quiz';
+  const inCoursePlayer = isCoursePlayerRoute(location.pathname, location.search);
+  const hideSiteHeader = inCoursePlayer || inAssessmentResult || inAdminWorkspace || location.pathname.endsWith('/projector') || location.pathname === '/quiz';
 
   return (
     <StudentNavigationProvider>
@@ -441,12 +443,12 @@ export function App() {
       </Routes>
         </Suspense>
 
-        {showPublicFooter(location.pathname) ? <LegacySiteFooter /> : null}
+        {!inCoursePlayer && showPublicFooter(location.pathname) ? <LegacySiteFooter /> : null}
 
-        <AnnouncementAdsOverlay />
-        <PwaInstallBanner />
+        {!inCoursePlayer && <AnnouncementAdsOverlay />}
+        {!inCoursePlayer && <PwaInstallBanner />}
 
-        {!inAssessmentResult && location.pathname !== '/quiz' ? (
+        {!inCoursePlayer && !inAssessmentResult && location.pathname !== '/quiz' ? (
           <>
             <ChatWidget publicHomepage={location.pathname === '/'} canPrepareBankDraft={user?.role === 'admin' || user?.roles?.includes('admin')} />
             <FloatingContactWidget />

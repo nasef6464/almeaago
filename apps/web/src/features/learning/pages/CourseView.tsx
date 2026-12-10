@@ -8,15 +8,22 @@ import type { LearnerCourse, CourseDetail, CourseModule } from '../../content/ap
 import { CourseOverview, type CourseOverviewData, type TabType } from '../components/CourseOverview';
 import { CourseLearningPage } from './CourseLearningPage';
 import { useCourseCompletion } from '../useCourseCompletion';
+import { isCoursePlayerRoute } from '../utils/coursePlayerRoute';
 
 export function CourseView() {
+  const { user, loading } = useAuth();
+  const { courseId = '' } = useParams();
+  return <CourseViewWorkspace key={JSON.stringify([courseId, loading, user?.id || '', user?.roles || []])} />;
+}
+
+function CourseViewWorkspace() {
   const { courseId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
 
   const location = useLocation();
-  const isPlaying = searchParams.get('learn') === '1' || (location.pathname.startsWith('/learning/courses/') && searchParams.get('overview') !== '1');
+  const isPlaying = isCoursePlayerRoute(location.pathname, searchParams);
   const requestedTab = (searchParams.get('tab') as TabType) || 'syllabus';
 
   const [courseData, setCourseData] = useState<CourseOverviewData | null>(null);
@@ -30,6 +37,7 @@ export function CourseView() {
   );
 
   useEffect(() => {
+    if (authLoading) return;
     if (isPlaying) {
       // If directly playing, we don't necessarily need to block on overview loading
       return;
@@ -81,8 +89,8 @@ export function CourseView() {
           price: presentation.price ?? 0,
           originalPrice: presentation.originalPrice ?? 0,
           currency: presentation.currency || 'ر.س',
-          rating: presentation.rating ?? 0,
-          studentsCount: presentation.studentsCount ?? 0,
+          rating: presentation.rating,
+          studentsCount: presentation.studentsCount ?? presentation.studentCount,
           fakeStudentsCount: presentation.fakeStudentsCount ?? 0,
           fakeRating: presentation.fakeRating,
           trailerVideoUrl: presentation.trailerVideoUrl || '',
@@ -150,8 +158,8 @@ export function CourseView() {
             price: presentation.price ?? 0,
             originalPrice: presentation.originalPrice ?? 0,
             currency: presentation.currency || 'ر.س',
-            rating: presentation.rating ?? 0,
-            studentsCount: presentation.studentsCount ?? 0,
+            rating: presentation.rating,
+            studentsCount: presentation.studentsCount ?? presentation.studentCount,
             fakeStudentsCount: presentation.fakeStudentsCount ?? 0,
             fakeRating: presentation.fakeRating,
             trailerVideoUrl: presentation.trailerVideoUrl || '',
@@ -196,7 +204,7 @@ export function CourseView() {
       mounted = false;
       controller.abort();
     };
-  }, [courseId, isPlaying, isStaffViewer]);
+  }, [courseId, isPlaying, isStaffViewer, authLoading]);
 
   // If in learning player mode (?learn=1), render player
   if (isPlaying) {
