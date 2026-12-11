@@ -34,6 +34,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
+import { commerceClient } from '../../commerce/api/commerce-client';
 import { contentClient } from '../api/content-client';
 import { uploadMediaFile } from '../api/media-upload-client';
 import type {
@@ -105,7 +106,8 @@ export function CourseEditorPanel({
   const [certificateEnabled, setCertificateEnabled] = useState(false);
 
   // Commercial & Pricing
-  const [price, setPrice] = useState(0);
+  const [price, setPrice] = useState('');
+  const [offerMode, setOfferMode] = useState<'' | 'free' | 'paid'>('');
   const [originalPrice, setOriginalPrice] = useState(0);
   const [currency, setCurrency] = useState('ر.س');
 
@@ -136,6 +138,12 @@ export function CourseEditorPanel({
   // Assessments
   const [courseAssessments, setCourseAssessments] = useState<Array<{ id: string; title: string; phase: 'pre_course' | 'during_course' | 'final_course'; durationMinutes: number; questionsCount: number; access: 'free_preview' | 'enrolled_paid'; quizId?: string }>>([]);
 
+  function applyOffer(offer: CourseDetail['commerceOffer']) {
+    setOfferMode(offer?.accessMode === 'free' || offer?.accessMode === 'paid' ? offer.accessMode : '');
+    setPrice(offer ? String(offer.priceMinor / 100) : '');
+    setCurrency(offer?.currency || 'SAR');
+  }
+
   function applyCourse(row: CourseDetail) {
     setCourse(row);
     setPathId(row.pathId);
@@ -159,9 +167,8 @@ export function CourseEditorPanel({
     } catch {
       // ignore
     }
-    setPrice(pres.price ?? 0);
+    applyOffer(row.commerceOffer);
     setOriginalPrice(pres.originalPrice ?? 0);
-    setCurrency(pres.currency || 'ر.س');
     setFakeStudentsCount(pres.fakeStudentsCount ?? 0);
     setFakeRating(pres.fakeRating ?? 5.0);
     setTrailerVideoUrl(pres.trailerVideoUrl || '');
@@ -278,9 +285,8 @@ export function CourseEditorPanel({
 
     const updatedPresentation = {
       ...existingPres,
-      price: Math.max(0, Number(price) || 0),
+      // Actual offer price and currency are owned by Commerce, never presentation.
       originalPrice: Math.max(0, Number(originalPrice) || 0),
-      currency: currency || 'ر.س',
       fakeStudentsCount: Math.max(0, Number(fakeStudentsCount) || 0),
       fakeRating: Math.min(5, Math.max(1, Number(fakeRating) || 5)),
       trailerVideoUrl: trailerVideoUrl.trim(),
@@ -322,6 +328,46 @@ export function CourseEditorPanel({
       onChanged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'تعذر حفظ الدورة.');
+    } finally {
+      setMutating(false);
+    }
+  }
+
+  async function saveOffer(event: FormEvent) {
+    event.preventDefault();
+    if (!course || !canMutate || !isAdmin || mutating) return;
+    const rawPrice = price.trim();
+    const minor = offerMode === 'free' ? 0 : Math.round(Number(rawPrice) * 100);
+    const currencyCode = currency === 'ر.س' ? 'SAR' : currency.trim().toUpperCase();
+    if (!offerMode || (offerMode === 'paid' && (!/^\d+(?:\.\d{1,2})?$/.test(rawPrice) || !Number.isSafeInteger(minor) || minor <= 0)) || !/^[A-Z]{3}$/.test(currencyCode)) {
+      setNotice('');
+      setError('حدد نوع العرض صراحة، وأدخل سعرًا صالحًا للدورة المدفوعة.');
+      return;
+    }
+    const previous = course.commerceOffer;
+    const status = previous ? (previous.status === 'active' || previous.status === 'archived' ? previous.status : 'inactive') : 'active';
+    setMutating(true);
+    setError('');
+    setNotice('');
+    try {
+      // Single authoritative CAS write. A stale price editor cannot first mutate the course.
+      const { product } = await commerceClient.upsertCourseOffer(courseId, {
+        accessMode: offerMode, priceMinor: minor, currency: currencyCode,
+        status, isVisible: previous ? previous.isVisible : true,
+        expectedOfferRevision: previous?.revision ?? 0,
+        expectedCourseRevision: course.revision,
+      }, await getCsrfToken());
+      const offer: NonNullable<CourseDetail['commerceOffer']> = {
+        productId: product.id, code: product.code, status: product.status,
+        accessMode: product.accessMode, priceMinor: product.priceMinor,
+        currency: product.currency, isVisible: product.isVisible, revision: product.revision,
+      };
+      setCourse(current => current ? { ...current, commerceOffer: offer } : current);
+      applyOffer(offer);
+      setNotice('تم حفظ عرض التجارة.');
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تعذر حفظ عرض التجارة.');
     } finally {
       setMutating(false);
     }
@@ -664,11 +710,11 @@ export function CourseEditorPanel({
             <button
               type="submit"
               form="course-settings-form"
-              disabled={!canMutate || mutating}
+              disabled={!canMutate || mutating || (activeTab === 'pricing' && !isAdmin)}
               className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >
               {mutating ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />}
-              <span className="hidden sm:inline">حفظ التغييرات</span>
+              <span className="hidden sm:inline">{activeTab === 'pricing' ? 'حفظ عرض التجارة' : 'حفظ التغييرات'}</span>
             </button>
           ) : null}
         </section>
@@ -726,7 +772,7 @@ export function CourseEditorPanel({
                 <span className="text-xs font-black text-indigo-700">معاينة منهج وتجربة الطالب</span>
                 <h2 className="text-base font-black text-gray-900">{title || course.title}</h2>
                 <p className="text-xs font-bold text-gray-600 mt-0.5">
-                  {instructorName || course.instructorName} • {price > 0 ? `${price} ${currency}` : 'مجانية'} • {modules.length} أقسام
+                  {instructorName || course.instructorName} • {course.commerceOffer?.status === 'active' && course.commerceOffer.isVisible ? (course.commerceOffer.accessMode === 'free' ? 'مجانية' : `${course.commerceOffer.priceMinor / 100} ${course.commerceOffer.currency}`) : 'عرض غير متاح'} • {modules.length} أقسام
                 </p>
               </div>
               <span className="rounded-lg bg-white px-3 py-1 text-xs font-black text-indigo-700 border border-indigo-100">
@@ -963,63 +1009,70 @@ export function CourseEditorPanel({
             </div>
           </form>
         ) : activeTab === 'pricing' ? (
-          <form id="course-settings-form" onSubmit={saveSettings} className="space-y-5 bg-gray-50 p-4 sm:p-6">
+          <div className="space-y-5 bg-gray-50 p-4 sm:p-6">
+          <form id="course-settings-form" onSubmit={saveOffer} noValidate className="space-y-5">
             <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 space-y-4">
               <div>
                 <h2 className="text-lg font-black text-gray-900">الأسعار والتجارة (Commerce & Pricing)</h2>
                 <p className="mt-1 text-xs text-gray-500 font-medium">
-                  حدد السعر الفعلي للدورة والسعر الأصلي قبل الخصم، أو اجعلها 0 لتكون متاحة مجانًا للجميع.
+                  حدد نوع العرض صراحةً. يحفظ سعر التجارة مستقلًا عن إعدادات العرض التسويقي.
                 </p>
               </div>
 
               <div className="grid gap-4 md:grid-cols-3">
                 <label className="space-y-1.5">
-                  <span className="text-xs font-black text-gray-700">السعر الفعلي الحالي *</span>
-                  <input
-                    disabled={!canMutate}
-                    type="number"
-                    min={0}
-                    value={price}
-                    onChange={(e) => setPrice(Number(e.target.value) || 0)}
-                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
-                  />
-                  <span className="text-[10px] text-gray-400">0 تعني دورة مجانية مفتوحة</span>
+                  <span className="text-xs font-black text-gray-700">نوع العرض *</span>
+                  <select data-testid="course-offer-mode" required disabled={!canMutate || !isAdmin} value={offerMode}
+                    onChange={e => { const mode = e.target.value as '' | 'free' | 'paid'; setOfferMode(mode); setPrice(mode === 'free' ? '0' : ''); }}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold">
+                    <option value="">اختر نوع العرض</option><option value="free">مجاني</option><option value="paid">مدفوع</option>
+                  </select>
                 </label>
-
                 <label className="space-y-1.5">
-                  <span className="text-xs font-black text-gray-700">السعر الأصلي (قبل الخصم)</span>
-                  <input
-                    disabled={!canMutate}
-                    type="number"
-                    min={0}
-                    value={originalPrice}
-                    onChange={(e) => setOriginalPrice(Number(e.target.value) || 0)}
-                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
-                  />
-                  <span className="text-[10px] text-gray-400">يظهر مشطوباً لإبراز نسبة التخفيض</span>
+                  <span className="text-xs font-black text-gray-700">السعر الفعلي الحالي *</span>
+                  <input data-testid="course-offer-price" disabled={!canMutate || !isAdmin || offerMode !== 'paid'} required={offerMode === 'paid'} type="text" inputMode="decimal"
+                    value={offerMode === 'free' ? '0' : price} onChange={e => setPrice(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold" />
                 </label>
-
                 <label className="space-y-1.5">
                   <span className="text-xs font-black text-gray-700">العملة</span>
-                  <select
-                    disabled={!canMutate}
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold"
-                  >
+                  <select disabled={!canMutate || !isAdmin} value={currency} onChange={e => setCurrency(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold">
+                    <option value="SAR">SAR (ريال سعودي)</option>
                     <option value="ر.س">ر.س (ريال سعودي)</option>
-                    <option value="SAR">SAR</option>
+                    {currency !== 'SAR' && currency !== 'ر.س' ? <option value={currency}>{currency}</option> : null}
                   </select>
                 </label>
               </div>
-
               <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-xs font-bold leading-6 text-indigo-900">
-                {price > 0
-                  ? `ستظهر الدورة للطالب بسعر ${price} ${currency} ${originalPrice > price ? `(مخفضة من ${originalPrice} ${currency})` : ''} مع زر شراء الدورة.`
-                  : 'الدورة مسعرة بـ 0، ستظهر كـ "دورة مجانية" مع زر "ابدأ مجاناً الآن" دون الحاجة لبوابة دفع.'}
+                {!offerMode ? 'لم يتم تحديد عرض التجارة.' : offerMode === 'free' ? 'عرض مجاني صريح.' : price.trim() && Number(price) > 0 ? 'سعر العرض المدفوع: ' + price + ' ' + currency : 'أدخل سعر العرض المدفوع.'}
+                {course.commerceOffer && (course.commerceOffer.status !== 'active' || !course.commerceOffer.isVisible) ? ' حالة العرض الحالية غير متاحة للطالب، ولن تتغير عند حفظ السعر.' : ''}
+              </div>
+
+              {course.commerceOffer ? (
+                <div data-testid="course-commerce-offer-status" className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs font-bold text-emerald-900">
+                  عرض التجارة المعتمد: {course.commerceOffer.code} —{' '}
+                  {course.commerceOffer.accessMode === 'paid'
+                    ? `${course.commerceOffer.priceMinor / 100} ${course.commerceOffer.currency}`
+                    : 'مجاني'}{' '}
+                  ({course.commerceOffer.status === 'active' && course.commerceOffer.isVisible ? 'نشط وظاهر' : 'غير نشط'})
+                </div>
+              ) : (
+                <div data-testid="course-commerce-offer-warning" className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs font-bold text-amber-900">
+                  {isAdmin
+                    ? 'لم يُنشأ منتج التجارة المعتمد لهذه الدورة بعد؛ اختر نوع العرض صراحةً ثم احفظه.'
+                    : 'هذه الدورة دون منتج تجارة نشط؛ لن تُعتمد أو تُنشر حتى يفعّل المشرف عرض التجارة.'}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button type="submit" disabled={!canMutate || !isAdmin || mutating}
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50">
+                  {mutating ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} حفظ الأسعار
+                </button>
               </div>
             </section>
-
+          </form>
+          <form onSubmit={saveSettings} className="space-y-5">
             {/* Social Proof & Marketing */}
             <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 space-y-4">
               <div>
@@ -1033,6 +1086,13 @@ export function CourseEditorPanel({
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <label className="space-y-1.5">
+                  <span className="text-xs font-black text-gray-700">السعر الأصلي (قبل الخصم)</span>
+                  <input disabled={!canMutate} type="number" min={0} step="0.01" value={originalPrice}
+                    onChange={e => setOriginalPrice(Number(e.target.value) || 0)}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold" />
+                  <span className="text-[10px] text-gray-400">للظهور التسويقي فقط، ولا يغير سعر الشراء</span>
+                </label>
                 <label className="space-y-1.5">
                   <span className="text-xs font-black text-gray-700">الطلاب المسجلون المعروضون (Fake Students)</span>
                   <input
@@ -1098,10 +1158,11 @@ export function CourseEditorPanel({
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white disabled:opacity-50 cursor-pointer"
               >
                 {mutating ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
-                حفظ الأسعار
+                حفظ إعدادات العرض التسويقي
               </button>
             </div>
           </form>
+          </div>
         ) : activeTab === 'files' ? (
           <form id="course-settings-form" onSubmit={saveSettings} className="space-y-5 bg-gray-50 p-4 sm:p-6">
             <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 space-y-4">

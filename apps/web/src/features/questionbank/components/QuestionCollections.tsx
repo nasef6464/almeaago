@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { questionBankClient, type QuestionCollection } from '../api/questionbank-client';
+import { collectionSavePayload, collectionSaveFailure } from '../utils/collectionSave';
 
 const inputStyle = 'w-full rounded-xl border bg-white p-2.5 text-sm';
 const buttonStyle = 'rounded-xl bg-indigo-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50';
@@ -73,11 +74,12 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
     if (busy || !form.name.trim() || invalidYear) return;
     setBusy(true); setStatus('');
     try {
-      const { item } = await questionBankClient.saveCollection({ ...form, rule }, await getCsrf());
+      const payload = collectionSavePayload({ ...form, rule }, collections.find(c => c.id === form.id));
+      const { item } = await questionBankClient.saveCollection(payload, await getCsrf());
       setForm(item);
       setStatus('تم حفظ البنك وإعدادات ظهوره.');
       onSaved();
-    } catch { setStatus('تعذر حفظ البنك. تأكد من أن الاسم غير مستخدم في هذه المادة.'); }
+    } catch (error) { setStatus(collectionSaveFailure(error, form.showLibrary === true)); }
     finally { setBusy(false); }
   }
   return <div className="space-y-3">
@@ -128,7 +130,7 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
       {Object.entries(visibility).map(([key, label]) => {
         const field = key as keyof typeof visibility;
         return <label key={key} className="flex items-center gap-2"><input type="checkbox" disabled={busy}
-          checked={form[field]} onChange={e => setForm({ ...form, [field]: e.target.checked })} />{label}</label>;
+          checked={form[field] ?? false} onChange={e => setForm({ ...form, [field]: e.target.checked })} />{label}</label>;
       })}
     </fieldset>
     <p className="text-xs text-slate-600">تُحفظ إعدادات الظهور، دون نشر أي سؤال أو اختبار تلقائيًا.</p>

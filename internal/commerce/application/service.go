@@ -24,6 +24,7 @@ type Repository interface {
 	GetProduct(context.Context, string) (commerce.Product, error)
 	CreateProduct(context.Context, string, commerce.ProductWrite) (commerce.Product, error)
 	UpdateProduct(context.Context, string, string, int, commerce.ProductWrite) (commerce.Product, error)
+	UpsertCourseOffer(context.Context, string, string, commerce.CourseOfferWrite) (commerce.Product, error)
 	ListEntitlements(context.Context, int, int, commerce.SubjectType, string) (commerce.EntitlementPage, error)
 	GrantEntitlement(context.Context, string, commerce.EntitlementGrant) (commerce.Entitlement, error)
 	RevokeEntitlement(context.Context, string, string, int, string) (commerce.Entitlement, error)
@@ -267,6 +268,33 @@ func (s *Service) UpdateProduct(ctx context.Context, actor identity.User, id str
 		return commerce.Product{}, err
 	}
 	return s.repo.UpdateProduct(ctx, actor.ID, id, expectedRevision, w)
+}
+
+func (s *Service) UpsertCourseOffer(ctx context.Context, actor identity.User, courseID string, w commerce.CourseOfferWrite) (commerce.Product, error) {
+	if !actor.HasRole(identity.RoleAdmin) {
+		return commerce.Product{}, ErrForbidden
+	}
+	courseID = strings.TrimSpace(courseID)
+	w.Currency = strings.ToUpper(strings.TrimSpace(w.Currency))
+	if w.Currency == "" {
+		w.Currency = "SAR"
+	}
+	if courseID == "" || !commerce.ValidAccessMode(w.AccessMode) || !commerce.ValidProductStatus(w.Status) || len(w.Currency) != 3 || w.PriceMinor < 0 {
+		return commerce.Product{}, ErrInvalidInput
+	}
+	if w.AccessMode == commerce.AccessFree && w.PriceMinor != 0 {
+		return commerce.Product{}, ErrInvalidInput
+	}
+	if w.AccessMode == commerce.AccessPaid && w.PriceMinor <= 0 {
+		return commerce.Product{}, ErrInvalidInput
+	}
+	if w.ExpectedOfferRevision == nil || *w.ExpectedOfferRevision < 0 {
+		return commerce.Product{}, ErrInvalidInput
+	}
+	if w.ExpectedCourseRevision != nil && *w.ExpectedCourseRevision < 1 {
+		return commerce.Product{}, ErrInvalidInput
+	}
+	return s.repo.UpsertCourseOffer(ctx, actor.ID, courseID, w)
 }
 
 func (s *Service) ListEntitlements(ctx context.Context, actor identity.User, page, limit int, subjectType commerce.SubjectType, subjectID string) (commerce.EntitlementPage, error) {

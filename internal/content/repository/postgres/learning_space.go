@@ -185,6 +185,10 @@ func (r *Repository) GetLearnerCourse(ctx context.Context, courseID string) (con
 	}
 	result.Course.ThumbnailAssetID = thumbnailAssetID
 	result.Course.Presentation = json.RawMessage(presentationBytes)
+	result.CommerceOffer, err = r.loadCourseOffer(ctx, courseID)
+	if err != nil {
+		return content.LearnerCourse{}, err
+	}
 	result.PathID = pathID
 	result.SubjectID = subjectID
 

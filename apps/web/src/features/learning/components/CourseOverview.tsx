@@ -69,6 +69,16 @@ export interface CourseOverviewData {
   price?: number;
   originalPrice?: number;
   currency?: string;
+  commerceOffer?: {
+    productId: string;
+    code: string;
+    status: string;
+    accessMode: string;
+    priceMinor: number;
+    currency: string;
+    isVisible: boolean;
+    revision: number;
+  };
   rating?: number;
   studentsCount?: number;
   fakeStudentsCount?: number;
@@ -284,7 +294,9 @@ export function CourseOverview({
 
   const videoLessonsCount = allLessons.filter((l) => l.type === 'video').length;
   const hasAccess = Boolean(course.access?.allowed ?? isStaffViewer);
-  const coursePrice = Number(course.price || 0);
+  const coursePrice = course.commerceOffer ? course.commerceOffer.priceMinor / 100 : Number(course.price || 0);
+  const rawCurrency = course.commerceOffer?.currency || course.currency || 'ر.س';
+  const displayCurrency = rawCurrency === 'SAR' ? 'ر.س' : rawCurrency;
   const courseOriginalPrice = Number(course.originalPrice || 0);
   const hasDiscount = courseOriginalPrice > coursePrice && coursePrice > 0;
   // Commerce, not optional presentation metadata, determines the access label.
@@ -292,7 +304,7 @@ export function CourseOverview({
   const isPaid = course.access?.configured === true && ['paid_required', 'user_entitlement', 'school_entitlement'].includes(course.access.reason);
   const accessLabel = isFree ? 'دورة مجانية' : isPaid ? 'دورة مدفوعة' : 'حالة الاشتراك غير محددة';
   const firstPreview = allLessons.find(lesson => lesson.isPreview);
-  const priceLabel = isFree ? 'مجاناً' : isPaid && Number.isFinite(coursePrice) && coursePrice > 0 ? `${coursePrice} ${course.currency || 'ر.س'}` : isPaid ? 'السعر عند الشراء' : 'غير متاح';
+  const priceLabel = isFree ? 'مجاناً' : isPaid && Number.isFinite(coursePrice) && coursePrice > 0 ? `${coursePrice} ${displayCurrency}` : isPaid ? 'السعر عند الشراء' : 'غير متاح';
   const audienceCount = Math.max(0, Math.floor(Number(course.studentsCount) || 0));
   const demoAudience = Math.max(0, Math.floor(Number(course.fakeStudentsCount) || 0));
   const displayRating = Math.max(0, Math.min(Number(course.rating) || 0, 5));
@@ -554,6 +566,7 @@ export function CourseOverview({
                                 {module.lessons.map((lesson, lIdx) => {
                                   const isCompleted = completedLessonIds.has(lesson.id);
                                   const isLocked = Boolean(lesson.isLocked || lesson.commerceLocked) && !lesson.isPreview;
+                                  const isSubscriptionUnavailable = isLocked && course.access?.configured !== true;
                                   const isQuiz = lesson.type === 'quiz' || lesson.type === 'assignment';
                                   const isFile = lesson.type === 'file';
                                   const durationStr = lessonMetaLabel(lesson);
@@ -562,14 +575,16 @@ export function CourseOverview({
                                     <button
                                       type="button"
                                       key={lesson.id}
+                                      disabled={isSubscriptionUnavailable}
                                       onClick={() => {
+                                        if (isSubscriptionUnavailable) return;
                                         if (isLocked) {
                                           navigate(`/checkout?courseId=${course.id}`);
                                         } else {
                                           onContinue(lesson.id);
                                         }
                                       }}
-                                      title={isLocked ? 'هذا الدرس يتطلب الاشتراك في الدورة - اضغط للشراء والتفعيل' : 'اضغط لمتابعة الدرس'}
+                                      title={isSubscriptionUnavailable ? 'الاشتراك في هذه الدورة غير متاح حالياً' : isLocked ? 'هذا الدرس يتطلب الاشتراك في الدورة - اضغط للشراء والتفعيل' : 'اضغط لمتابعة الدرس'}
                                       className={`w-full text-right flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-3 rounded-lg border transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                         isLocked
                                           ? 'bg-amber-50/40 border-amber-200/60 hover:bg-amber-100/60 opacity-90'
@@ -614,7 +629,7 @@ export function CourseOverview({
                                               </span>
                                             ) : isLocked ? (
                                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
-                                                <Lock size={10} /> يحتاج اشتراك
+                                                <Lock size={10} /> {isSubscriptionUnavailable ? 'الاشتراك غير متاح' : 'يحتاج اشتراك'}
                                               </span>
                                             ) : lesson.isPreview ? (
                                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 border border-blue-200">
@@ -633,7 +648,7 @@ export function CourseOverview({
                                       <div className="flex items-center gap-2 shrink-0">
                                         {isLocked ? (
                                           <span className="text-xs font-black text-amber-700 flex items-center gap-1 hover:underline">
-                                            <Lock size={14} className="text-amber-600" /> اشترك لفتح الدرس ←
+                                            <Lock size={14} className="text-amber-600" /> {isSubscriptionUnavailable ? 'غير متاح حالياً' : 'اشترك لفتح الدرس ←'}
                                           </span>
                                         ) : isCompleted ? (
                                           <span className="text-xs font-bold text-emerald-600">إعادة الدرس ←</span>
@@ -1026,7 +1041,7 @@ export function CourseOverview({
                     <div className="mt-1 flex flex-wrap items-baseline justify-end gap-2">
                       {isPaid && hasDiscount ? (
                         <span className="text-sm font-bold text-gray-400 line-through">
-                          {courseOriginalPrice} {course.currency || 'ر.س'}
+                          {courseOriginalPrice} {displayCurrency}
                         </span>
                       ) : null}
                       <span data-testid="course-price-label" className={`text-xl font-bold ${isFree ? 'text-emerald-700 dark:text-emerald-300' : isPaid ? 'text-amber-800 dark:text-amber-200' : 'text-slate-700 dark:text-slate-200'}`}>

@@ -20,22 +20,14 @@ func (r *Repository) EnrollFreeCourse(ctx context.Context, userID, courseID stri
 	}
 	defer tx.Rollback(ctx)
 
-	var title string
 	var isPublished, isVisible bool
 	var workflowStatus string
-	var editorHasPositivePrice bool
 	err = tx.QueryRow(ctx, `
-		SELECT title, is_published, is_visible, workflow_status,
-		       CASE jsonb_typeof(presentation->'price')
-		         WHEN 'number' THEN presentation->'price' > '0'::jsonb
-		         WHEN 'string' THEN (presentation->>'price') ~ '^[0-9]+(\.[0-9]+)?$'
-		                            AND (presentation->>'price') ~ '[1-9]'
-		         ELSE false
-		       END
+		SELECT is_published, is_visible, workflow_status
 		FROM courses
 		WHERE id = $1::uuid
 		FOR NO KEY UPDATE
-	`, courseID).Scan(&title, &isPublished, &isVisible, &workflowStatus, &editorHasPositivePrice)
+	`, courseID).Scan(&isPublished, &isVisible, &workflowStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return content.CourseEnrollmentResponse{}, content.ErrNotFound
 	}
@@ -49,40 +41,16 @@ func (r *Repository) EnrollFreeCourse(ctx context.Context, userID, courseID stri
 	var productID, accessMode, productStatus string
 	var priceMinor int64
 	var productVisible bool
-	// Do not hide inactive/archived offers from the lookup: they must not
-	// fall through to legacy free provisioning. Lock the canonical row until
-	// the entitlement is committed, including any concurrent price update.
-	readOffer := func() error {
-		return tx.QueryRow(ctx, `
-			SELECT id::text, access_mode, price_minor, status, is_visible
-			FROM commerce_products
-			WHERE course_id = $1::uuid AND product_type = 'course'
-			FOR UPDATE
-		`, courseID).Scan(&productID, &accessMode, &priceMinor, &productStatus, &productVisible)
-	}
-	err = readOffer()
+	// Commerce is the sole authority for course pricing and free enrollment.
+	// Never synthesize an implicit free commerce_products row on missing offer.
+	err = tx.QueryRow(ctx, `
+		SELECT id::text, access_mode, price_minor, status, is_visible
+		FROM commerce_products
+		WHERE course_id = $1::uuid AND product_type = 'course'
+		FOR UPDATE
+	`, courseID).Scan(&productID, &accessMode, &priceMinor, &productStatus, &productVisible)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if editorHasPositivePrice {
-			return content.CourseEnrollmentResponse{}, ErrCoursePurchaseRequired
-		}
-		// Interim compatibility only: retain #404's legacy unpriced path.
-		// The final Commerce-only pricing slice must replace this policy.
-		// Never update an offer on conflict or trust an inserted/conflicting ID
-		// before reading its current access mode, amount, status and visibility.
-		_, err = tx.Exec(ctx, `
-			INSERT INTO commerce_products (
-				code, product_type, name, description, status, access_mode, price_minor, currency, course_id, is_visible
-			)
-			VALUES ($1, 'course', $2, '', 'active', 'free', 0, 'SAR', $3::uuid, true)
-			ON CONFLICT DO NOTHING
-		`, "course_"+courseID, title, courseID)
-		if err != nil {
-			return content.CourseEnrollmentResponse{}, err
-		}
-		err = readOffer()
-		if errors.Is(err, pgx.ErrNoRows) {
-			return content.CourseEnrollmentResponse{}, ErrCoursePurchaseRequired
-		}
+		return content.CourseEnrollmentResponse{}, ErrCoursePurchaseRequired
 	}
 	if err != nil {
 		return content.CourseEnrollmentResponse{}, err

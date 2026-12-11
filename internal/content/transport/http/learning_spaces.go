@@ -210,6 +210,9 @@ func presentLearnerCourse(row content.LearnerCourse) map[string]any {
 	result["modules"] = modules
 	result["pathId"] = row.PathID
 	result["subjectId"] = row.SubjectID
+	if offer := presentCourseOffer(row.CommerceOffer); offer != nil {
+		result["commerceOffer"] = offer
+	}
 	result["access"] = map[string]any{
 		"allowed":    row.AccessAllowed,
 		"configured": row.AccessConfigured,
