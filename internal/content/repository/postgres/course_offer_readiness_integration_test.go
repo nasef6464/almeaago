@@ -2,13 +2,16 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	content "github.com/nasef6464/almeaago/internal/content/domain"
+	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
 )
 
 func TestCourseReadyForApprovalAndOfferProjectionPostgres(t *testing.T) {
@@ -53,7 +56,7 @@ func TestCourseReadyForApprovalAndOfferProjectionPostgres(t *testing.T) {
 		}
 	}
 
-	repo := New(db, nil)
+	repo := New(db, operationspg.NewAuditWriter())
 	pricedID := "00000000-0000-4000-8000-000000000c11"
 	freeID := "00000000-0000-4000-8000-000000000c12"
 
@@ -95,6 +98,21 @@ func TestCourseReadyForApprovalAndOfferProjectionPostgres(t *testing.T) {
 	}
 	if ready, err := repo.CourseReadyForApproval(ctx, pricedID); err != nil || !ready {
 		t.Fatalf("expected priced course with active visible paid offer ready=true, got ready=%v err=%v", ready, err)
+	}
+
+	// An offer withdrawn after the readiness read must block the write.
+	if _, err := db.Exec(ctx, `UPDATE commerce_products SET is_visible=false WHERE course_id=$1::uuid`, pricedID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetCourseWorkflow(ctx, "00000000-0000-4000-8000-000000000f11", pricedID, 1, content.WorkflowApproved, ""); !errors.Is(err, contentapp.ErrWorkflow) {
+		t.Fatalf("approval after offer withdrawal: got %v, want ErrWorkflow", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE commerce_products SET is_visible=true WHERE course_id=$1::uuid`, pricedID); err != nil {
+		t.Fatal(err)
+	}
+	approved, err := repo.SetCourseWorkflow(ctx, "00000000-0000-4000-8000-000000000f11", pricedID, 1, content.WorkflowApproved, "")
+	if err != nil || approved.Revision != 2 || approved.WorkflowStatus != content.WorkflowApproved {
+		t.Fatalf("approval with qualifying offer did not persist: revision=%d status=%q err=%v", approved.Revision, approved.WorkflowStatus, err)
 	}
 
 	course, err := repo.GetCourse(ctx, pricedID)

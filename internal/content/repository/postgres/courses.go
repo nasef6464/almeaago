@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
@@ -114,6 +115,26 @@ func (r *Repository) SetCourseWorkflow(ctx context.Context, actorUserID, courseI
 		return content.Course{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if status == content.WorkflowApproved {
+		// Lock the course before the qualifying rows, matching the offer writer's order.
+		var revision int
+		if err := tx.QueryRow(ctx, `SELECT revision FROM courses WHERE id=$1::uuid FOR NO KEY UPDATE`, courseID).Scan(&revision); err != nil {
+			return content.Course{}, mapError(err)
+		}
+		if revision != expectedRevision {
+			return content.Course{}, content.ErrVersionConflict
+		}
+
+		var ready bool
+		err := tx.QueryRow(ctx, "SELECT EXISTS("+courseApprovalCandidateSQL+" FOR SHARE OF cp, cm, cl, l)", courseID).Scan(&ready)
+		if err != nil {
+			return content.Course{}, err
+		}
+		if !ready {
+			return content.Course{}, contentapp.ErrWorkflow
+		}
+	}
 
 	var id string
 	err = tx.QueryRow(ctx, `
@@ -314,28 +335,28 @@ func (r *Repository) ListCourses(ctx context.Context, query content.ListQuery) (
 	return content.CoursePage{Items: items, Page: query.Page, Limit: query.Limit, HasMore: hasMore}, nil
 }
 
+const courseApprovalCandidateSQL = `
+	SELECT 1
+	FROM courses c
+	JOIN course_modules cm ON cm.course_id=c.id
+	JOIN course_lessons cl ON cl.module_id=cm.id
+	JOIN lessons l ON l.id=cl.lesson_id
+	JOIN commerce_products cp ON cp.course_id=c.id
+	WHERE c.id=$1::uuid
+	  AND cm.status='active'
+	  AND l.workflow_status='approved' AND l.is_visible=true
+	  AND cp.product_type='course'
+	  AND cp.status='active'
+	  AND cp.is_visible=true
+	  AND (
+		(cp.access_mode='paid' AND cp.price_minor > 0)
+		OR (cp.access_mode='free' AND cp.price_minor = 0)
+	  )
+`
+
 func (r *Repository) CourseReadyForApproval(ctx context.Context, courseID string) (bool, error) {
 	var ready bool
-	err := r.db.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1
-			FROM courses c
-			JOIN course_modules cm ON cm.course_id=c.id
-			JOIN course_lessons cl ON cl.module_id=cm.id
-			JOIN lessons l ON l.id=cl.lesson_id
-			JOIN commerce_products cp ON cp.course_id=c.id
-			WHERE c.id=$1::uuid
-			  AND cm.status='active'
-			  AND l.workflow_status='approved' AND l.is_visible=true
-			  AND cp.product_type='course'
-			  AND cp.status='active'
-			  AND cp.is_visible=true
-			  AND (
-				(cp.access_mode='paid' AND cp.price_minor > 0)
-				OR (cp.access_mode='free' AND cp.price_minor = 0)
-			  )
-		)
-	`, courseID).Scan(&ready)
+	err := r.db.QueryRow(ctx, "SELECT EXISTS("+courseApprovalCandidateSQL+")", courseID).Scan(&ready)
 	return ready, err
 }
 

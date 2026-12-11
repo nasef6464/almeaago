@@ -18,6 +18,7 @@ var (
 )
 
 var codePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,79}$`)
+var courseIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 type Repository interface {
 	ListProducts(context.Context, int, int, commerce.ProductType, commerce.ProductStatus, string) (commerce.ProductPage, error)
@@ -279,7 +280,7 @@ func (s *Service) UpsertCourseOffer(ctx context.Context, actor identity.User, co
 	if w.Currency == "" {
 		w.Currency = "SAR"
 	}
-	if courseID == "" || !commerce.ValidAccessMode(w.AccessMode) || !commerce.ValidProductStatus(w.Status) || len(w.Currency) != 3 || w.PriceMinor < 0 {
+	if !courseIDPattern.MatchString(courseID) || !commerce.ValidAccessMode(w.AccessMode) || !commerce.ValidProductStatus(w.Status) || len(w.Currency) != 3 || w.PriceMinor < 0 {
 		return commerce.Product{}, ErrInvalidInput
 	}
 	if w.AccessMode == commerce.AccessFree && w.PriceMinor != 0 {

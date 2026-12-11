@@ -29,7 +29,6 @@ type Repository interface {
 	SetCoursePublication(ctx context.Context, actorUserID, courseID string, expectedRevision int, published bool) (content.Course, error)
 	GetCourse(ctx context.Context, courseID string) (content.Course, error)
 	ListCourses(ctx context.Context, query content.ListQuery) (content.CoursePage, error)
-	CourseReadyForApproval(ctx context.Context, courseID string) (bool, error)
 	EnrollFreeCourse(ctx context.Context, userID, courseID string) (content.CourseEnrollmentResponse, error)
 	CreateCourseModule(ctx context.Context, actorUserID, courseID string, expectedRevision int, title, description string, sortOrder int) (content.CourseModule, int, error)
 	UpdateCourseModule(ctx context.Context, actorUserID, courseID, moduleID string, expectedRevision int, title, description, status string, sortOrder int) (content.CourseModule, int, error)
