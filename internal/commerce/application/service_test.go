@@ -36,6 +36,9 @@ func (r *repoStub) CreateProduct(context.Context, string, commerce.ProductWrite)
 func (r *repoStub) UpdateProduct(context.Context, string, string, int, commerce.ProductWrite) (commerce.Product, error) {
 	return r.product, nil
 }
+func (r *repoStub) UpsertCourseOffer(context.Context, string, string, commerce.CourseOfferWrite) (commerce.Product, error) {
+	return r.product, nil
+}
 func (r *repoStub) ListEntitlements(context.Context, int, int, commerce.SubjectType, string) (commerce.EntitlementPage, error) {
 	return r.entitlements, nil
 }
@@ -176,5 +179,44 @@ func TestFreeProductMustHaveZeroPrice(t *testing.T) {
 	_, err := s.CreateProduct(context.Background(), adminActor(), commerce.ProductWrite{Code: "COURSE-2", ProductType: commerce.ProductCourse, Name: "Free", Status: commerce.ProductActive, AccessMode: commerce.AccessFree, PriceMinor: 1, Currency: "SAR", CourseID: "course-2"})
 	if !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("expected invalid free price, got %v", err)
+	}
+}
+
+func TestUpsertCourseOfferAuthorizationAndValidation(t *testing.T) {
+	r := &repoStub{product: commerce.Product{ID: "prod-1", PriceMinor: 5000, Currency: "SAR", AccessMode: commerce.AccessPaid}}
+	s := NewService(r, catalogStub{}, taxonomyStub{}, schoolsStub{})
+	rev0 := 0
+	const courseID = "00000000-0000-4000-8000-000000000001"
+
+	if _, err := s.UpsertCourseOffer(context.Background(), studentActor(), courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0,
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for non-admin, got %v", err)
+	}
+	if _, err := s.UpsertCourseOffer(context.Background(), adminActor(), courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput when expectedOfferRevision is missing, got %v", err)
+	}
+	if _, err := s.UpsertCourseOffer(context.Background(), adminActor(), courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 0, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for zero paid price, got %v", err)
+	}
+	if _, err := s.UpsertCourseOffer(context.Background(), adminActor(), courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessFree, PriceMinor: 500, Currency: "SAR", Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for non-zero free price, got %v", err)
+	}
+	if _, err := s.UpsertCourseOffer(context.Background(), adminActor(), "invalid-course-id", commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Status: commerce.ProductActive, ExpectedOfferRevision: &rev0,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid course ID: got %v, want ErrInvalidInput", err)
+	}
+	out, err := s.UpsertCourseOffer(context.Background(), adminActor(), courseID, commerce.CourseOfferWrite{
+		AccessMode: commerce.AccessPaid, PriceMinor: 5000, Status: commerce.ProductActive, IsVisible: true, ExpectedOfferRevision: &rev0,
+	})
+	if err != nil || out.ID != "prod-1" {
+		t.Fatalf("expected valid UpsertCourseOffer, got %+v err=%v", out, err)
 	}
 }

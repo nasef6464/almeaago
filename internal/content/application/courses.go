@@ -75,15 +75,6 @@ func (s *Service) SetCourseWorkflow(ctx context.Context, actor identity.User, co
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
 		return content.Course{}, err
 	}
-	if input.Status == content.WorkflowApproved {
-		ready, err := s.repo.CourseReadyForApproval(ctx, current.ID)
-		if err != nil {
-			return content.Course{}, err
-		}
-		if !ready {
-			return content.Course{}, ErrWorkflow
-		}
-	}
 	return s.repo.SetCourseWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
 }
 

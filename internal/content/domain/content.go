@@ -106,6 +106,17 @@ func ValidTopicStatus(value TopicStatus) bool {
 	}
 }
 
+type CourseOffer struct {
+	ProductID  string
+	Code       string
+	Status     string
+	AccessMode string
+	PriceMinor int64
+	Currency   string
+	IsVisible  bool
+	Revision   int
+}
+
 type Course struct {
 	ID                     string
 	PathID                 string
@@ -133,6 +144,7 @@ type Course struct {
 	CertificateEnabled     bool
 	ThumbnailAssetID       string
 	Presentation           json.RawMessage
+	CommerceOffer          *CourseOffer
 	Revision               int
 	SkillIDs               []string
 	CreatedAt              time.Time
@@ -507,6 +519,7 @@ type LearnerCourse struct {
 	PathID           string
 	SubjectID        string
 	Modules          []LearnerCourseModule
+	CommerceOffer    *CourseOffer
 	AccessAllowed    bool
 	AccessConfigured bool
 	AccessReason     string

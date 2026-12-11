@@ -4,11 +4,12 @@ import { questionBankClient, type QuestionCollection, type QuestionFilters } fro
 type Preview = { matched: number; limit: number; token?: string };
 const button = 'rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50';
 
-export function MatchingCollectionMembers({ filters, banks, getCsrf, onApplied }: {
+export function MatchingCollectionMembers({ filters, banks, getCsrf, onStart, onApplied }: {
   filters: QuestionFilters;
   banks: QuestionCollection[];
   getCsrf: () => Promise<string>;
-  onApplied: () => void;
+  onStart: () => void;
+  onApplied: (changed: number) => void;
 }) {
   const [bank, setBank] = useState('');
   const [operation, setOperation] = useState<'add' | 'remove'>('add');
@@ -30,6 +31,7 @@ export function MatchingCollectionMembers({ filters, banks, getCsrf, onApplied }
     request.current = controller;
     setBusy(true);
     setMessage('');
+    onStart();
     try {
       const commit = confirm && preview?.token ? { token: preview.token, csrf: await getCsrf() } : undefined;
       if (controller.signal.aborted) return;
@@ -37,8 +39,7 @@ export function MatchingCollectionMembers({ filters, banks, getCsrf, onApplied }
       if (controller.signal.aborted) return;
       if (confirm) {
         setPreview(undefined);
-        setMessage(`تم تعديل عضوية ${result.changed} سؤالًا.`);
-        onApplied();
+        onApplied(result.changed);
       } else {
         setPreview(result);
       }

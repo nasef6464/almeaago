@@ -635,3 +635,35 @@ test('guest sees a paid course even when presentation price is zero and can open
   await expect(page.getByTestId('course-commerce-lock')).toContainText('هذه الدورة مدفوعة');
   await expect(page.getByRole('link', { name: 'شراء الدورة' })).toHaveAttribute('href', '/checkout?courseId=course-101');
 });
+
+for (const legacyPrice of [undefined, 175]) {
+  test(`published legacy course with no offer never advertises purchase from a locked lesson (${legacyPrice ?? 'blank'} price)`, async ({ page }) => {
+    await setupCourseMocks(page, false);
+    await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+    const firstModule = mockCourseData.course.modules[0];
+    await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, {
+      course: {
+        ...mockCourseData.course,
+        presentation: legacyPrice === undefined ? {} : { price: legacyPrice },
+        access: { allowed: false, configured: false, reason: 'commerce_unconfigured' },
+        modules: [{
+          ...firstModule,
+          lessons: [
+            firstModule.lessons[0],
+            { ...firstModule.lessons[1], commerceLocked: true },
+          ],
+        }],
+      },
+    }));
+    await page.goto('/course/course-101');
+    await expect(page.getByTestId('course-access-label')).toHaveText('حالة الاشتراك غير محددة');
+    await expect(page.getByTestId('course-price-label')).toHaveText('غير متاح');
+    await expect(page.getByRole('button', { name: 'شراء الدورة الآن' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'ابدأ مجاناً الآن' })).toHaveCount(0);
+    const lockedLesson = page.getByRole('button', { name: /قوانين الأسس والجذور وتطبيقاتها/ });
+    await expect(lockedLesson).toBeVisible();
+    await expect(lockedLesson).toBeDisabled();
+    await expect(lockedLesson).not.toContainText('اشترك لفتح الدرس');
+    await expect(page.getByRole('button', { name: 'مشاهدة المعاينة المجانية', exact: true })).toBeVisible();
+  });
+}

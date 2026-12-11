@@ -55,7 +55,6 @@ func (r *repoStub) ListCourses(_ context.Context, query content.ListQuery) (cont
 	r.listQuery = query
 	return content.CoursePage{Page: query.Page, Limit: query.Limit}, nil
 }
-func (r *repoStub) CourseReadyForApproval(context.Context, string) (bool, error) { return true, nil }
 func (r *repoStub) CreateCourseModule(context.Context, string, string, int, string, string, int) (content.CourseModule, int, error) {
 	return content.CourseModule{}, 2, nil
 }
