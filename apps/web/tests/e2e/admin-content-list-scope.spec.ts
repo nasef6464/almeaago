@@ -237,3 +237,32 @@ test('admin review advances each content source and reports partial failures', a
   await page.getByRole('button', { name: 'تحديث' }).click();
   await expect(page.getByText('دورة مراجعة 1', { exact: true })).toBeVisible();
 });
+
+test('browser history restores courses when the admin content URL has no tab', async ({ page }) => {
+  await setup(page);
+  const pendingCourse = {
+    ...course, id: 'review-history-course', title: 'دورة بانتظار الاعتماد', workflowStatus: 'pending_review',
+  };
+  const list = (items: unknown[]) => ({ items, page: 1, limit: 50, hasMore: false });
+  await page.route('**/api/v1/courses?**', route => {
+    const workflow = new URL(route.request().url()).searchParams.get('workflowStatus');
+    return json(route, list(workflow === 'pending_review' ? [pendingCourse] : [course]));
+  });
+  await page.route('**/api/v1/lessons?**', route => json(route, list([])));
+  await page.route('**/api/v1/library?**', route => json(route, list([])));
+
+  await page.goto('/admin-dashboard/content');
+  await expect(page.getByText(course.title, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'اعتماد المحتوى', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin-dashboard\/content\?tab=review$/);
+  await expect(page.getByText(pendingCourse.title, { exact: true })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin-dashboard\/content$/);
+  await expect(page.getByText(course.title, { exact: true })).toBeVisible();
+  await expect(page.getByText(pendingCourse.title, { exact: true })).toHaveCount(0);
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/admin-dashboard\/content\?tab=review$/);
+  await expect(page.getByText(pendingCourse.title, { exact: true })).toBeVisible();
+});

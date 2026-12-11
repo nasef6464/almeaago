@@ -91,15 +91,24 @@ function isFoundationRow(row: ContentRow): row is FoundationTopicSummary {
   return 'code' in row;
 }
 
+function parseContentTab(value: string | null): ContentTab {
+  switch (value) {
+    case 'lessons':
+    case 'foundation':
+    case 'library':
+    case 'review':
+      return value;
+    default:
+      return 'courses';
+  }
+}
+
 export function ContentAdminPage() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
   const isAdmin = user?.roles.includes('admin') ?? false;
   const isTeacher = user?.roles.includes('teacher') ?? false;
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') as ContentTab;
-  const [tab, setTabState] = useState<ContentTab>(
-    ['courses', 'lessons', 'foundation', 'library', 'review'].includes(initialTab) ? initialTab : 'courses'
-  );
+  const [tab, setTabState] = useState(() => parseContentTab(searchParams.get('tab')));
 
   const setTab = (nextTab: ContentTab) => {
     setTabState(nextTab);
@@ -111,8 +120,8 @@ export function ContentAdminPage() {
   };
 
   useEffect(() => {
-    const urlTab = searchParams.get('tab') as ContentTab;
-    if (urlTab && ['courses', 'lessons', 'foundation', 'library', 'review'].includes(urlTab) && urlTab !== tab) {
+    const urlTab = parseContentTab(searchParams.get('tab'));
+    if (urlTab !== tab) {
       setTabState(urlTab);
       setPage(1);
     }
