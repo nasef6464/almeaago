@@ -33,4 +33,12 @@ Record PASS + evidence, FAIL/UNVERIFIED + blocker, or N/A + reason the reviewer 
 
 - If decision logic changed, explain it in plain Arabic: input → reason → output, including one boundary example.
 
+## Independent review / المراجعة المستقلة
+Read CONTRIBUTING.md at the PR head. The author supplies reproduction steps. The reviewer records their own result in the PR review.
+
+- Author — entry point, role, isolated setup, steps and expected result:
+- Reviewer — base/head SHAs, independently repeated checks and observed results:
+- Findings by severity, location and impact / missing evidence / optional improvements:
+- Decision, scope, review link and next owner (leave pending until reviewed):
+
 ## Remaining risks / follow-up

@@ -2,6 +2,8 @@
 
 ## Start here — shared execution, not a new plan
 
+Before acting, read [CONTRIBUTING.md](CONTRIBUTING.md) for owner requests, onboarding and independent review. Run `node scripts/engineering/agent-toolchain.mjs resume` from the repository root and verify the live target. A review-only request is read-only. Report findings and evidence gaps separately. Never claim independent acceptance of your own changes.
+
 ### Real-Stack User Journey Acceptance — binding owner direction (2026-12-05)
 
 This is a mandatory completion gate for **all agents (Codex, Antigravity/Gemini, reviewers and other harnesses)**, alongside Local First / Cloud Last, not a new roadmap, separate skill catalog or demand to rerun the entire product per edit. The lead agent owns proof of usable delivery; the owner is not the QA operator. Preserve the existing engineering company model, A–H, 28 canonical skills, and plan03. A green build, isolated service test, mocked Playwright test, a visible button, HTTP 200, or merged PR is not sufficient functional acceptance.

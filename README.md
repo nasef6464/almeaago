@@ -2,6 +2,8 @@
 
 Clean rebuild of the ALMEAA education platform from a verified product blueprint.
 
+**ابدأ هنا للمساهمة أو المراجعة** — [دليل المساهمين والوكلاء](CONTRIBUTING.md) · [قواعد التنفيذ](AGENTS.md) · [الخطة الحالية](docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md)
+
 ## Approved stack
 React + TypeScript · Go · PostgreSQL · Redis · Cloudflare R2 · OpenAPI · WebSocket · Modular Monolith.
 
