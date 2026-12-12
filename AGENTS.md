@@ -2,7 +2,7 @@
 
 ## Start here — shared execution, not a new plan
 
-Before acting, read [CONTRIBUTING.md](CONTRIBUTING.md) for owner requests, onboarding and independent review. Run `node scripts/engineering/agent-toolchain.mjs resume` from the repository root and verify the live target. A review-only request is read-only. Report findings and evidence gaps separately. Never claim independent acceptance of your own changes.
+For functional reviews, use the [shared user journey and verdict definitions](docs/migration/OWNER_BATCH_DELIVERY_CONTRACT_AR.md#functional-review). Before acting, read [CONTRIBUTING.md](CONTRIBUTING.md) for owner requests, onboarding and independent review. Run `node scripts/engineering/agent-toolchain.mjs resume` from the repository root and verify the live target. A review-only request is read-only. Report findings and evidence gaps separately. Never claim independent acceptance of your own changes.
 
 ### Real-Stack User Journey Acceptance — binding owner direction (2026-12-05)
 

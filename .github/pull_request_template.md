@@ -36,7 +36,9 @@ Record PASS + evidence, FAIL/UNVERIFIED + blocker, or N/A + reason the reviewer 
 ## Independent review / المراجعة المستقلة
 Read CONTRIBUTING.md at the PR head. The author supplies reproduction steps. The reviewer records their own result in the PR review.
 
-- Author — entry point, role, isolated setup, steps and expected result:
+- User goal, role and expected outcome (review from normal navigation first, following OWNER_BATCH_DELIVERY_CONTRACT_AR.md, section functional-review):
+- Author — isolated setup and reproduction steps:
+- Reviewer — action, expected vs observed, status, evidence link and type, untested steps:
 - Reviewer — base/head SHAs, independently repeated checks and observed results:
 - Findings by severity, location and impact / missing evidence / optional improvements:
 - Decision, scope, review link and next owner (leave pending until reviewed):
