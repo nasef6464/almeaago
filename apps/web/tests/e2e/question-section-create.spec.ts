@@ -15,7 +15,7 @@ test('question creation clears a section when the subject changes and sends the 
   await page.route('**/api/v1/questions/coverage?**', r => json(r, {}));
   await page.route('**/api/v1/questions?**', r => json(r, { items: [], total: 0, page: 1, pageSize: 20 }));
   let payload: any;
-  await page.route('**/api/v1/questions/', r => { payload = r.request().postDataJSON(); return json(r, { question: { id: 'created', subjectId: 's2', currentVersion: 1, options: [], version: {} } }); });
+  await page.route('**/api/v1/questions', r => { payload = r.request().postDataJSON(); return json(r, { question: { id: 'created', subjectId: 's2', currentVersion: 1, options: [], version: {} } }); });
   await page.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'سؤال جديد' }).click();
   await page.getByLabel('كود السؤال الجديد').fill('TEST-SECTION');
