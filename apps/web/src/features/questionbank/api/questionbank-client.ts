@@ -348,7 +348,7 @@ export const questionBankClient={
     });
   },
   create(input:QuestionCreateWrite,csrf:string){
-    return request<{question:QuestionDetail}>('/api/v1/questions/',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
+    return request<{question:QuestionDetail}>('/api/v1/questions',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
   },
   appendVersion(id:string,expectedCurrentVersion:number,version:QuestionVersionWrite,csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/versions`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,version})});
