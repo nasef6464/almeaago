@@ -20,7 +20,7 @@ func (publicReaderStub) ListPublicCourses(_ context.Context, limit int) ([]conte
 }
 
 func (publicReaderStub) EnrollFreeCourse(_ context.Context, userID, courseID string) (content.CourseEnrollmentResponse, error) {
-	if courseID == "paid-course-1" {
+	if courseID == "00000000-0000-4000-8000-0000000000a1" {
 		return content.CourseEnrollmentResponse{}, contentapp.ErrCoursePurchaseRequired
 	}
 	return content.CourseEnrollmentResponse{
@@ -79,7 +79,7 @@ func TestEnrollFreeCourseEndpoint(t *testing.T) {
 	handler := NewCourses(contentapp.NewService(publicReaderStub{}), auth)
 
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/free-course-123/enroll", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/00000000-0000-4000-8000-0000000000f1/enroll", nil))
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
@@ -90,7 +90,7 @@ func TestEnrollFreeCourseEndpoint(t *testing.T) {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	if !resp.Success || !resp.Enrolled || resp.CourseID != "free-course-123" {
+	if !resp.Success || !resp.Enrolled || resp.CourseID != "00000000-0000-4000-8000-0000000000f1" {
 		t.Errorf("unexpected enrollment response: %+v", resp)
 	}
 }
@@ -101,7 +101,7 @@ func TestEnrollPaidCourseFails(t *testing.T) {
 	handler := NewCourses(contentapp.NewService(publicReaderStub{}), auth)
 
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/paid-course-1/enroll", nil))
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/00000000-0000-4000-8000-0000000000a1/enroll", nil))
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 Forbidden, got %d: %s", response.Code, response.Body.String())

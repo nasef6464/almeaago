@@ -120,7 +120,9 @@ const createDefaultPayload = (): AnnouncementAdCreatePayload => ({
   frequency: 'session',
   imageFit: 'cover',
   delaySeconds: 0,
-  isActive: true,
+  // New ads (including from templates) start as inactive drafts; publishing
+  // requires an explicit activation action by the admin.
+  isActive: false,
   priority: 10,
 });
 
@@ -220,7 +222,8 @@ export function AnnouncementAdsAdminPage() {
         frequency: draft.frequency || 'session',
         imageFit: draft.imageFit || 'cover',
         delaySeconds: draft.delaySeconds ?? 0,
-        isActive: draft.isActive,
+        // A copy starts as an inactive draft even if the source is active.
+        isActive: false,
         priority: draft.priority,
         startsAt: draft.startsAt,
         endsAt: draft.endsAt,

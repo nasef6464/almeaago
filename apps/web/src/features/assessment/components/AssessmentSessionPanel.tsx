@@ -65,8 +65,8 @@ export function AssessmentSessionPanel({ assessment, getCsrfToken, onBack }: Pro
     assessmentSessionClient
       .list(assessment.id, 1, 100, c.signal)
       .then((x) => {
-        setRows(x.items);
-        setHasMore(x.hasMore);
+        setRows(x.items ?? []);
+        setHasMore(x.hasMore ?? false);
       })
       .catch((e) => {
         if (!c.signal.aborted) {

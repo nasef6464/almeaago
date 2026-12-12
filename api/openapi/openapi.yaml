@@ -3852,6 +3852,95 @@ paths:
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
 
+  /api/v1/courses/{id}/enroll:
+    post:
+      operationId: contentEnrollFreeCourse
+      description: >
+        CSRF-protected free-course enrollment for the authenticated learner.
+        Idempotent: an already-active entitlement returns alreadyEnrolled=true.
+        A course without an effective free offer is refused; paid access must
+        come from a verified purchase or package entitlement.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Enrolled (or already enrolled) in the free course
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, enrolled, alreadyEnrolled, courseId, enrolledAt, message]
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  alreadyEnrolled: { type: boolean }
+                  courseId: { type: string, format: uuid }
+                  enrolledAt: { type: string, format: date-time }
+                  message: { type: string }
+        "400": { description: Invalid content request }
+        "401": { description: Authentication required }
+        "403":
+          description: >
+            Invalid CSRF token or enrollment forbidden (message only), or paid
+            course requires verified purchase or package access
+            (code COURSE_PURCHASE_REQUIRED)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  code: { type: string, enum: [COURSE_PURCHASE_REQUIRED] }
+                  courseId: { type: string, format: uuid }
+                  message: { type: string }
+        "404": { description: Course not found, or not approved, published and visible }
+
+  /api/v1/courses/{id}/join:
+    post:
+      operationId: contentJoinFreeCourse
+      description: >
+        Alias of POST /api/v1/courses/{id}/enroll with identical behavior:
+        CSRF-protected, idempotent free-course enrollment for the
+        authenticated learner.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Enrolled (or already enrolled) in the free course
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, enrolled, alreadyEnrolled, courseId, enrolledAt, message]
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  alreadyEnrolled: { type: boolean }
+                  courseId: { type: string, format: uuid }
+                  enrolledAt: { type: string, format: date-time }
+                  message: { type: string }
+        "400": { description: Invalid content request }
+        "401": { description: Authentication required }
+        "403":
+          description: >
+            Invalid CSRF token or enrollment forbidden (message only), or paid
+            course requires verified purchase or package access
+            (code COURSE_PURCHASE_REQUIRED)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  code: { type: string, enum: [COURSE_PURCHASE_REQUIRED] }
+                  courseId: { type: string, format: uuid }
+                  message: { type: string }
+        "404": { description: Course not found, or not approved, published and visible }
+
   /api/v1/lessons:
     get:
       operationId: contentListLessons

@@ -18,6 +18,7 @@ import (
 
 type Authenticator interface {
 	Authenticate(context.Context, string) (identityapp.Authenticated, error)
+	VerifyCSRF(identityapp.Authenticated, string) error
 }
 
 type Handler struct {
@@ -41,7 +42,7 @@ func New(service *parentapp.Service, auth Authenticator) http.Handler {
 	return r
 }
 
-func (h *Handler) authn(w http.ResponseWriter, r *http.Request) (identityapp.Authenticated, bool) {
+func (h *Handler) authn(w http.ResponseWriter, r *http.Request, csrf bool) (identityapp.Authenticated, bool) {
 	if h.auth == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "Authentication service unavailable"})
 		return identityapp.Authenticated{}, false
@@ -49,6 +50,10 @@ func (h *Handler) authn(w http.ResponseWriter, r *http.Request) (identityapp.Aut
 	authenticated, err := h.auth.Authenticate(r.Context(), identitysession.Token(r))
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Authentication required"})
+		return identityapp.Authenticated{}, false
+	}
+	if csrf && h.auth.VerifyCSRF(authenticated, r.Header.Get("X-CSRF-Token")) != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
 		return identityapp.Authenticated{}, false
 	}
 	return authenticated, true
@@ -66,7 +71,7 @@ func parsePositive(raw string) (int, error) {
 }
 
 func (h *Handler) authority(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -89,7 +94,7 @@ func (h *Handler) authority(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -112,7 +117,7 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) results(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -135,7 +140,7 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) weeklyReport(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -158,7 +163,7 @@ func (h *Handler) weeklyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sendWeeklyReport(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -171,7 +176,7 @@ func (h *Handler) sendWeeklyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) approvals(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -188,7 +193,7 @@ type approvalDecisionPayload struct {
 }
 
 func (h *Handler) decideApproval(w http.ResponseWriter, r *http.Request, decision string) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -224,7 +229,7 @@ func (h *Handler) rejectRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) linkStudentFailClosed(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -232,7 +237,7 @@ func (h *Handler) linkStudentFailClosed(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}

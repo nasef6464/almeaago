@@ -177,7 +177,7 @@ func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []
 		return assessment.AssignmentPage{}, mapError(e)
 	}
 	defer rows.Close()
-	out := assessment.AssignmentPage{Page: page, Limit: limit}
+	out := assessment.AssignmentPage{Items: make([]assessment.Assignment, 0, limit+1), Page: page, Limit: limit}
 	for rows.Next() {
 		var a assessment.Assignment
 		if e = rows.Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.SchoolID, &a.Status, &a.OpensAt, &a.ClosesAt, &a.MaxAttemptsOverride, &a.SupervisorMessage, &a.CreatedAt, &a.UpdatedAt); e != nil {

@@ -106,7 +106,7 @@ func (r *Repository) ListPlacements(ctx context.Context, assessmentID string, pa
 		return assessment.PlacementPage{}, err
 	}
 	defer rows.Close()
-	out := assessment.PlacementPage{Page: page, Limit: limit}
+	out := assessment.PlacementPage{Items: make([]assessment.Placement, 0, limit+1), Page: page, Limit: limit}
 	for rows.Next() {
 		var p assessment.Placement
 		if err = rows.Scan(
@@ -184,7 +184,7 @@ func (r *Repository) ListStaffTopicPlacements(ctx context.Context, q assessment.
 		return assessment.StaffPlacementPage{}, err
 	}
 	defer rows.Close()
-	out := assessment.StaffPlacementPage{Page: q.Page, Limit: q.Limit}
+	out := assessment.StaffPlacementPage{Items: make([]assessment.StaffPlacement, 0, q.Limit+1), Page: q.Page, Limit: q.Limit}
 	for rows.Next() {
 		var p assessment.StaffPlacement
 		if err = rows.Scan(
@@ -266,7 +266,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		return assessment.LearnerPlacementPage{}, err
 	}
 	defer rows.Close()
-	out := assessment.LearnerPlacementPage{Page: q.Page, Limit: q.Limit}
+	out := assessment.LearnerPlacementPage{Items: make([]assessment.LearnerPlacement, 0, q.Limit+1), Page: q.Page, Limit: q.Limit}
 	for rows.Next() {
 		var p assessment.LearnerPlacement
 		if err = rows.Scan(

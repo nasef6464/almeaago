@@ -161,7 +161,7 @@ func (h *Handler) coursePublication(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) enrollCourse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	auth, ok := h.authenticate(w, r, false)
+	auth, ok := h.authenticate(w, r, true)
 	if !ok {
 		return
 	}

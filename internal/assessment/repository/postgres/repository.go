@@ -360,7 +360,9 @@ func (r *Repository) Get(ctx context.Context, id string) (assessment.Assessment,
 	}
 	return a, qrows.Err()
 }
-func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessment.Page, error) {
+
+// listWhere builds the WHERE conditions and bind arguments for List.
+func listWhere(q assessment.ListQuery) ([]string, []any) {
 	parts := []string{"1=1"}
 	args := []any{}
 	add := func(expr string, v any) { args = append(args, v); parts = append(parts, fmt.Sprintf(expr, len(args))) }
@@ -378,7 +380,9 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		add("a.workflow_status=$%d", string(q.WorkflowStatus))
 	}
 	if q.Search != "" {
-		add("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", q.Search)
+		args = append(args, q.Search)
+		i := len(args)
+		parts = append(parts, fmt.Sprintf("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", i, i))
 	}
 	if q.TeacherScopeUserID != "" && q.OwnerSchoolID == "" {
 		args = append(args, q.TeacherScopeUserID)
@@ -425,6 +429,11 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		parts = append(parts, "a.owner_type='school'")
 		add("a.owner_school_id=$%d::uuid", q.OwnerSchoolID)
 	}
+	return parts, args
+}
+
+func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessment.Page, error) {
+	parts, args := listWhere(q)
 	subjectPlacement := "NULL::jsonb"
 	if q.NormalMode != "" && q.PathID != "" && q.SubjectID != "" {
 		subjectPlacement = `(

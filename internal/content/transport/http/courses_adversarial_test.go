@@ -33,7 +33,7 @@ func TestChallenge_PaidCourseEnrollmentMustReturn403(t *testing.T) {
 	handler := NewCourses(contentapp.NewService(repoReturningPostgresErrorStub{}), auth)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/paid-course-123/enroll", nil)
+	req := httptest.NewRequest(http.MethodPost, "/00000000-0000-4000-8000-0000000000a2/enroll", nil)
 	handler.ServeHTTP(rec, req)
 
 	t.Logf("Response Status Code: %d", rec.Code)

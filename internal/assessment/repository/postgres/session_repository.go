@@ -151,7 +151,7 @@ func (r *Repository) ListSessions(ctx context.Context, assessmentID, actor strin
 	}
 	defer rows.Close()
 
-	out := assessment.SessionPage{Page: page, Limit: limit}
+	out := assessment.SessionPage{Items: make([]assessment.Session, 0, limit+1), Page: page, Limit: limit}
 	for rows.Next() {
 		var s assessment.Session
 		if err = rows.Scan(

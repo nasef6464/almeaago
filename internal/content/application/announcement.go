@@ -10,7 +10,7 @@ import (
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
 
-var announcementUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 type AnnouncementRepository interface {
 	ListPublicAnnouncementAds(context.Context) ([]content.AnnouncementAd, error)
@@ -127,7 +127,7 @@ func (s *AnnouncementService) Create(ctx context.Context, actor identity.User, i
 		return content.AnnouncementAd{}, ErrInvalidInput
 	}
 
-	isActive := true
+	isActive := false
 	if input.IsActive != nil {
 		isActive = *input.IsActive
 	}
@@ -162,7 +162,7 @@ func (s *AnnouncementService) Update(ctx context.Context, actor identity.User, i
 		return content.AnnouncementAd{}, ErrForbidden
 	}
 	id = strings.TrimSpace(id)
-	if !announcementUUIDPattern.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return content.AnnouncementAd{}, ErrInvalidInput
 	}
 	if s == nil || s.repo == nil {
@@ -227,7 +227,7 @@ func (s *AnnouncementService) Delete(ctx context.Context, actor identity.User, i
 		return ErrForbidden
 	}
 	id = strings.TrimSpace(id)
-	if !announcementUUIDPattern.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return ErrInvalidInput
 	}
 	if s == nil || s.repo == nil {

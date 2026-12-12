@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { aiClient, type AiChatResult } from '../api/ai-client';
+import { useAuth } from '../../auth/state/AuthProvider';
 import {
   browserSpeechInputSupported,
   compressImageForAi,
@@ -55,6 +56,7 @@ const providerLabels: Record<string, string> = {
 };
 
 export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraft?: boolean }> = ({ publicHomepage = false, canPrepareBankDraft = false }) => {
+  const { user, getCsrfToken } = useAuth();
   const tutorSessionIdRef = useRef(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? `student:${crypto.randomUUID()}`
@@ -153,12 +155,15 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
     setIsLoading(true);
 
     try {
+      // Signed-in chats are attributed to the student and require CSRF
+      // proof server-side; guests send no token.
+      const csrf = user ? await getCsrfToken() : undefined;
       const resp: AiChatResult = await aiClient.chat({
         message: userMsg.text,
         image: currentImage || undefined,
         tutorSessionId: tutorSessionIdRef.current,
         history: messages.filter(m => !m.localDraftTurn).slice(-4).map((m) => ({ sender: m.sender, text: m.text })),
-      });
+      }, csrf);
 
       const replyText = resp.text || resp.reply || 'عذراً، لم أتمكن من استيعاب السؤال.';
       const botMsg: Message = {

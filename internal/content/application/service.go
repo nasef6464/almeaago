@@ -323,7 +323,7 @@ func (s *Service) EnrollFreeCourse(ctx context.Context, actor identity.User, cou
 		return content.CourseEnrollmentResponse{}, ErrForbidden
 	}
 	courseID = strings.TrimSpace(courseID)
-	if courseID == "" {
+	if !uuidPattern.MatchString(courseID) {
 		return content.CourseEnrollmentResponse{}, ErrInvalidInput
 	}
 	return s.repo.EnrollFreeCourse(ctx, actor.ID, courseID)

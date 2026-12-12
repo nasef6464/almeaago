@@ -358,9 +358,9 @@ export function CommerceAdminPage(){
         <option value="courses">الدورات</option>
         <option value="foundation">التأسيس</option>
         <option value="tests">الاختبارات</option>
+        <option value="banks">التدريبات (بنوك الأسئلة)</option>
         <option value="mock_exams">المحاكيات</option>
         <option value="library">المكتبة</option>
-        <option value="banks">بنوك الأسئلة</option>
       </select>
       <button type="button" disabled={saving==='package'} onClick={()=>void createPackage()} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 font-black text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer">
         <PackagePlus size={17}/>إنشاء الباقة
