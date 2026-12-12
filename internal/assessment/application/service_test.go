@@ -148,3 +148,29 @@ func TestStrictMockCannotPublishWithoutCompleteSections(t *testing.T) {
 		t.Fatalf("complete sections must publish: %v", err)
 	}
 }
+
+func TestWorkflowRequiresQuestionsOnlyForReviewAndApproval(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000010"
+	for _, tc := range []struct {
+		from, to            assessment.WorkflowStatus
+		hasQuestion, reject bool
+	}{
+		{assessment.WorkflowDraft, assessment.WorkflowPendingReview, false, true},
+		{assessment.WorkflowRejected, assessment.WorkflowPendingReview, false, true},
+		{assessment.WorkflowPendingReview, assessment.WorkflowApproved, false, true},
+		{assessment.WorkflowPendingReview, assessment.WorkflowDraft, false, false},
+		{assessment.WorkflowPendingReview, assessment.WorkflowRejected, false, false},
+		{assessment.WorkflowDraft, assessment.WorkflowArchived, false, false},
+		{assessment.WorkflowDraft, assessment.WorkflowPendingReview, true, false},
+		{assessment.WorkflowPendingReview, assessment.WorkflowApproved, true, false},
+	} {
+		item := assessment.Assessment{ID: id, WorkflowStatus: tc.from, Revision: 1}
+		if tc.hasQuestion {
+			item.Questions = []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}
+		}
+		_, err := NewService(&stubRepo{item: item}).SetWorkflow(context.Background(), admin(), id, 1, tc.to, "")
+		if (tc.reject && err != ErrQuestionsRequired) || (!tc.reject && err != nil) {
+			t.Errorf("%s to %s (question=%t): got %v, reject=%t", tc.from, tc.to, tc.hasQuestion, err, tc.reject)
+		}
+	}
+}
