@@ -13,6 +13,9 @@ var (
 	ErrInvalidInput = errors.New("invalid assessment input")
 	ErrForbidden    = errors.New("assessment operation forbidden")
 	ErrWorkflow     = errors.New("invalid assessment workflow transition")
+	// ErrEmptyAssessment blocks submitting, approving, or publishing an
+	// assessment that has no questions.
+	ErrEmptyAssessment = errors.New("assessment has no questions")
 )
 
 type Repository interface {
@@ -328,6 +331,9 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, id strin
 	if to == assessment.WorkflowApproved && !admin {
 		return assessment.Assessment{}, ErrForbidden
 	}
+	if (to == assessment.WorkflowPendingReview || to == assessment.WorkflowApproved) && len(a.Questions) == 0 {
+		return assessment.Assessment{}, ErrEmptyAssessment
+	}
 	return s.repo.SetWorkflow(ctx, actor.ID, id, rev, to, strings.TrimSpace(notes))
 }
 func (s *Service) SetPublication(ctx context.Context, actor identity.User, id string, rev int, published bool) (assessment.Assessment, error) {
@@ -350,7 +356,10 @@ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id st
 	if !allowed {
 		return assessment.Assessment{}, ErrForbidden
 	}
-	if published && (a.WorkflowStatus != assessment.WorkflowApproved || len(a.Questions) == 0) {
+	if published && len(a.Questions) == 0 {
+		return assessment.Assessment{}, ErrEmptyAssessment
+	}
+	if published && a.WorkflowStatus != assessment.WorkflowApproved {
 		return assessment.Assessment{}, ErrWorkflow
 	}
 	if published && a.Version.Kind == assessment.KindMock && a.Version.MockPresentationMode != "flexible" && a.Version.MockStrictSectionLock != nil && *a.Version.MockStrictSectionLock {

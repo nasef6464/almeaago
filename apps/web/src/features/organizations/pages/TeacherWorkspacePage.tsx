@@ -844,25 +844,24 @@ export function TeacherWorkspacePage() {
                   <p className="mt-1 text-xs text-slate-500">تقرأ من إسنادك المدرسي فقط؛ لا تظهر طلاب أي مدرسة أو فصل آخر.</p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {[
-                    { id: 'st-1', name: 'فيصل بن سعد', class: 'الصف الثالث الثانوي (أ)', status: 'نشط 🟢', lastScore: '94%' },
-                    { id: 'st-2', name: 'سارة خالد المنصور', class: 'الصف الثالث الثانوي (أ)', status: 'نشط 🟢', lastScore: '88%' },
-                    { id: 'st-3', name: 'محمد الدوسري', class: 'الصف الثالث الثانوي (ب)', status: 'بحاجة لدعم 🟡', lastScore: '52%' },
-                    { id: 'st-4', name: 'ريان الغامدي', class: 'الصف الثالث الثانوي (ب)', status: 'نشط 🟢', lastScore: '76%' },
-                  ].map((st) => (
-                    <div key={st.id} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3.5 flex items-center justify-between">
-                      <div>
-                        <h4 className="font-black text-xs text-slate-900">{st.name}</h4>
-                        <p className="text-[10px] text-slate-500 mt-0.5">{st.class}</p>
+                {studentsLoading ? (
+                  <p role="status" className="text-xs font-bold text-slate-500">جاري تحميل طلاب فصولك المسندة...</p>
+                ) : teacherStudents.length === 0 ? (
+                  <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-xs font-bold text-slate-500">
+                    لا يوجد طلاب مسجلون في فصولك المسندة بعد. عند إضافة طلاب إلى فصلك سيظهرون هنا تلقائيًا.
+                  </p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {teacherStudents.map((st) => (
+                      <div key={st.id} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3.5 flex items-center justify-between">
+                        <div>
+                          <h4 className="font-black text-xs text-slate-900">{st.name}</h4>
+                          <p className="text-[10px] text-slate-500 mt-0.5">{st.className}</p>
+                        </div>
                       </div>
-                      <div className="text-left">
-                        <span className="text-xs font-black text-indigo-700 block">{st.lastScore}</span>
-                        <span className="text-[10px] text-emerald-600 font-bold">{st.status}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

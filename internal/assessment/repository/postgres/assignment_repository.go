@@ -306,6 +306,14 @@ func (r *Repository) StartAssigned(ctx context.Context, student, assignmentID, s
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
 	}
+	if resumeID, ok, err := findResumableAttempt(ctx, tx, student, assignmentID, `assignment_id=$2::uuid`); err != nil {
+		return assessment.Attempt{}, err
+	} else if ok {
+		if e = tx.Commit(ctx); e != nil {
+			return assessment.Attempt{}, e
+		}
+		return r.GetAttempt(ctx, resumeID)
+	}
 	var used int
 	if e = tx.QueryRow(ctx, `SELECT count(*)::int FROM assessment_attempts WHERE assignment_id=$1::uuid AND student_id=$2::uuid`, assignmentID, student).Scan(&used); e != nil {
 		return assessment.Attempt{}, e

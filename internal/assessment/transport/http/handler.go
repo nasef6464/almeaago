@@ -300,6 +300,8 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, 404, map[string]string{"message": "Assessment not found"})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):
 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
+	case errors.Is(e, app.ErrEmptyAssessment):
+		writeJSON(w, 409, map[string]string{"message": "لا يمكن إرسال أو اعتماد أو نشر اختبار بلا أسئلة. أضف سؤالًا واحدًا على الأقل ثم حاول مرة أخرى."})
 	case errors.Is(e, app.ErrHasDependencies):
 		writeJSON(w, 409, map[string]string{"message": "لا يمكن حذف هذا الاختبار لارتباطه بمحاولات أو تعيينات نشطة"})
 	case errors.Is(e, app.ErrWorkflow), errors.Is(e, assessment.ErrConflict), errors.Is(e, assessment.ErrVersionConflict):

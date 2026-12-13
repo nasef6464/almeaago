@@ -9,6 +9,9 @@ var (
 	ErrNotFound        = errors.New("commerce record not found")
 	ErrConflict        = errors.New("commerce state conflict")
 	ErrVersionConflict = errors.New("commerce version conflict")
+	// ErrDuplicateEntitlement rejects a second overlapping active grant for
+	// the same subject and product.
+	ErrDuplicateEntitlement = errors.New("duplicate active entitlement")
 )
 
 type ProductType string

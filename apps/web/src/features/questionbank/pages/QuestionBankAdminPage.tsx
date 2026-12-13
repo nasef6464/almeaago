@@ -2036,18 +2036,19 @@ export function QuestionBankAdminPage() {
 
                       {/* 4. الاستخدام والأداء */}
                       <td className="px-6 py-4 align-top">
+                        {/* No per-question attempt/accuracy fields exist in the API yet; never invent stats. */}
                         <div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1 text-xs font-bold text-gray-600">
                           <div className="flex items-center justify-between">
                             <span className="text-gray-400 font-medium">المحاولات:</span>
-                            <span className="text-gray-900 font-black">١</span>
+                            <span className="text-gray-500 font-black">لا بيانات بعد</span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-gray-400 font-medium">الدقة:</span>
-                            <span className="text-gray-900 font-black">١٠٠٪</span>
+                            <span className="text-gray-500 font-black">—</span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-gray-400 font-medium">متوسط الوقت:</span>
-                            <span className="text-gray-900 font-black">٠ ث</span>
+                            <span className="text-gray-500 font-black">—</span>
                           </div>
                         </div>
                       </td>

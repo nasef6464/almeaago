@@ -358,6 +358,9 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		return assessment.Attempt{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockStudentStart(ctx, tx, "placement", placementID, student); err != nil {
+		return assessment.Attempt{}, err
+	}
 
 	var existingID, existingStudent, existingPlacement string
 	err = tx.QueryRow(ctx, `
@@ -391,10 +394,19 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
 		  AND d.is_visible=true
-		FOR UPDATE OF p
+		FOR SHARE OF p
 	`, placementID).Scan(&assessmentID, &version, &maxAttempts, &timeLimit)
 	if err != nil {
 		return assessment.Attempt{}, mapError(err)
+	}
+
+	if resumeID, ok, err := findResumableAttempt(ctx, tx, student, placementID, `placement_id=$2::uuid`); err != nil {
+		return assessment.Attempt{}, err
+	} else if ok {
+		if err = tx.Commit(ctx); err != nil {
+			return assessment.Attempt{}, err
+		}
+		return r.GetAttempt(ctx, resumeID)
 	}
 
 	var used int

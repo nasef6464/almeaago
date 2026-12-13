@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -405,13 +406,76 @@ func (r *Repository) GrantEntitlement(ctx context.Context, actor string, in comm
 		return commerce.Entitlement{}, err
 	}
 	defer tx.Rollback(ctx)
+	subjectID := in.UserID
+	if in.SubjectType == commerce.SubjectSchool {
+		subjectID = in.SchoolID
+	}
+	// Serialize grants for one subject and product so the duplicate check
+	// below cannot race a concurrent grant.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
+		"commerce-entitlement:"+string(in.SubjectType)+":"+strings.ToLower(subjectID)+":"+strings.ToLower(in.ProductID)); err != nil {
+		return commerce.Entitlement{}, err
+	}
+	var existingID, existingSubject, existingUser, existingSchool, existingProduct string
+	err = tx.QueryRow(ctx, `
+SELECT id::text,subject_type,COALESCE(user_id::text,''),COALESCE(school_id::text,''),product_id::text
+FROM commerce_entitlements WHERE idempotency_key=$1
+`, in.IdempotencyKey).Scan(&existingID, &existingSubject, &existingUser, &existingSchool, &existingProduct)
+	if err == nil {
+		if existingSubject != string(in.SubjectType) || existingUser != in.UserID || existingSchool != in.SchoolID || existingProduct != in.ProductID {
+			return commerce.Entitlement{}, commerce.ErrConflict
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return commerce.Entitlement{}, err
+		}
+		return scanEntitlement(r.db.QueryRow(ctx, entitlementSelect+` WHERE id=$1::uuid`, existingID))
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return commerce.Entitlement{}, err
+	}
+	startsAt := time.Now().UTC()
+	if in.StartsAt != nil {
+		startsAt = *in.StartsAt
+	}
+	expiresAt := in.ExpiresAt
+	if expiresAt == nil {
+		// A package grant without an explicit expiry lasts for the package
+		// validity period, matching payment and access-code grants.
+		var validityDays *int
+		if err := tx.QueryRow(ctx, `
+SELECT pk.validity_days
+FROM commerce_products cp
+LEFT JOIN commerce_packages pk ON pk.product_id=cp.id
+WHERE cp.id=$1::uuid
+`, in.ProductID).Scan(&validityDays); err != nil {
+			return commerce.Entitlement{}, mapError(err)
+		}
+		if validityDays != nil {
+			expiry := startsAt.AddDate(0, 0, *validityDays)
+			expiresAt = &expiry
+		}
+	}
+	var duplicate bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS(
+  SELECT 1 FROM commerce_entitlements
+  WHERE subject_type=$1 AND product_id=$3::uuid AND status='active'
+    AND (($1='user' AND user_id=$2::uuid) OR ($1='school' AND school_id=$2::uuid))
+    AND starts_at < COALESCE($5::timestamptz,'infinity'::timestamptz)
+    AND (expires_at IS NULL OR expires_at > $4::timestamptz)
+)
+`, string(in.SubjectType), subjectID, in.ProductID, startsAt, expiresAt).Scan(&duplicate); err != nil {
+		return commerce.Entitlement{}, err
+	}
+	if duplicate {
+		return commerce.Entitlement{}, commerce.ErrDuplicateEntitlement
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_entitlements(subject_type,user_id,school_id,product_id,source_type,source_id,status,granted_by_user_id,starts_at,expires_at,idempotency_key)
 VALUES($1,NULLIF($2,'')::uuid,NULLIF($3,'')::uuid,$4::uuid,'admin_manual',$5,'active',$6::uuid,$7,$8,$5)
-ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key
 RETURNING id::text
-`, string(in.SubjectType), in.UserID, in.SchoolID, in.ProductID, in.IdempotencyKey, actor, *in.StartsAt, in.ExpiresAt).Scan(&id)
+`, string(in.SubjectType), in.UserID, in.SchoolID, in.ProductID, in.IdempotencyKey, actor, startsAt, expiresAt).Scan(&id)
 	if err != nil {
 		return commerce.Entitlement{}, mapError(err)
 	}

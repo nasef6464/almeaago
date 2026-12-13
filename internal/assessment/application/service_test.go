@@ -85,8 +85,8 @@ func TestPublicationRequiresAdminApprovedAndQuestions(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000010"
 	r := &stubRepo{item: assessment.Assessment{ID: id, WorkflowStatus: assessment.WorkflowApproved, Revision: 1}}
 	s := NewService(r)
-	if _, err := s.SetPublication(context.Background(), admin(), id, 1, true); err != ErrWorkflow {
-		t.Fatalf("expected workflow failure, got %v", err)
+	if _, err := s.SetPublication(context.Background(), admin(), id, 1, true); err != ErrEmptyAssessment {
+		t.Fatalf("expected empty assessment failure, got %v", err)
 	}
 	r.item.Questions = []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}
 	if _, err := s.SetPublication(context.Background(), admin(), id, 1, true); err != nil {
@@ -146,5 +146,27 @@ func TestStrictMockCannotPublishWithoutCompleteSections(t *testing.T) {
 	repo.item.Questions[1].SectionID = "s2"
 	if _, err := service.SetPublication(context.Background(), admin(), id, 1, true); err != nil {
 		t.Fatalf("complete sections must publish: %v", err)
+	}
+}
+
+func TestEmptyAssessmentCannotBeSubmittedOrApproved(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000012"
+	r := &stubRepo{item: assessment.Assessment{ID: id, OwnerType: assessment.OwnerPlatform, WorkflowStatus: assessment.WorkflowDraft, Revision: 1}}
+	s := NewService(r)
+	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowPendingReview, ""); err != ErrEmptyAssessment {
+		t.Fatalf("submitting an empty assessment must fail with ErrEmptyAssessment, got %v", err)
+	}
+	r.item.WorkflowStatus = assessment.WorkflowPendingReview
+	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowApproved, ""); err != ErrEmptyAssessment {
+		t.Fatalf("approving an empty assessment must fail with ErrEmptyAssessment, got %v", err)
+	}
+	r.item.Questions = []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}
+	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowApproved, ""); err != nil {
+		t.Fatalf("approving an assessment with questions must succeed: %v", err)
+	}
+	// Returning to draft stays allowed even without questions.
+	r.item.Questions = nil
+	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowDraft, ""); err != nil {
+		t.Fatalf("returning an empty assessment to draft must succeed: %v", err)
 	}
 }

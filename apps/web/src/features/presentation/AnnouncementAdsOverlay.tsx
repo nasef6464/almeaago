@@ -48,21 +48,20 @@ export const AnnouncementAdsOverlay: React.FC = () => {
   const location = useLocation();
 
   const [closed, setClosed] = useState(false);
+  const [closedIds, setClosedIds] = useState<Set<string>>(new Set());
   const [index, setIndex] = useState(0);
   const [dismissedVersion, setDismissedVersion] = useState(0);
   const [canShowDelayed, setCanShowDelayed] = useState(false);
   const [previewAdId, setPreviewAdId] = useState<string | null>(null);
   const [previewAd, setPreviewAd] = useState<AnnouncementAd | null>(null);
 
+  // Active announcements must render for every visitor/student session,
+  // including automated real-stack acceptance browsers; do not suppress
+  // them based on navigator.webdriver.
   const isExcluded =
     location.pathname.startsWith('/admin-dashboard') ||
     location.pathname.startsWith('/login') ||
-    location.pathname.endsWith('/projector') ||
-    (typeof navigator !== 'undefined' &&
-      navigator.webdriver &&
-      !previewAdId &&
-      typeof window !== 'undefined' &&
-      window.sessionStorage?.getItem('almeaa-test-enable-ads') !== 'true');
+    location.pathname.endsWith('/projector');
 
   const matchesAudience = (ad: AnnouncementAd) => {
     if (ad.audience === 'all') return true;
@@ -79,10 +78,10 @@ export const AnnouncementAdsOverlay: React.FC = () => {
       .filter((ad) => {
         if (!ad.id) return false;
         if (previewAdId === ad.id) return true;
-        return !isDismissed(ad) && isLiveNow(ad) && matchesAudience(ad);
+        return !closedIds.has(ad.id) && !isDismissed(ad) && isLiveNow(ad) && matchesAudience(ad);
       })
       .sort((a, b) => a.priority - b.priority || b.createdAt - a.createdAt);
-  }, [ads, dismissedVersion, previewAd, previewAdId, user]);
+  }, [ads, closedIds, dismissedVersion, previewAd, previewAdId, user]);
 
   const activeIndex = Math.min(index, Math.max(visibleAds.length - 1, 0));
   const activeAd = visibleAds[activeIndex];
@@ -128,6 +127,9 @@ export const AnnouncementAdsOverlay: React.FC = () => {
   const skipActiveAd = () => {
     if (!previewAdId) {
       dismissIds([activeAd.id], activeAd.frequency);
+      // 'always' ads are never persisted as dismissed, so also hide the
+      // closed ad for this page view; otherwise إغلاق appears to do nothing.
+      setClosedIds((current) => new Set([...current, activeAd.id]));
     }
     if (previewAdId === activeAd.id) {
       setPreviewAdId(null);

@@ -92,8 +92,6 @@ function CourseViewWorkspace() {
           commerceOffer: lc.commerceOffer,
           rating: presentation.rating,
           studentsCount: presentation.studentsCount ?? presentation.studentCount,
-          fakeStudentsCount: presentation.fakeStudentsCount ?? 0,
-          fakeRating: presentation.fakeRating,
           trailerVideoUrl: presentation.trailerVideoUrl || '',
           reviews: presentation.reviews || [],
           modules: lc.modules.map((m) => ({
@@ -162,8 +160,6 @@ function CourseViewWorkspace() {
             commerceOffer: cd.commerceOffer,
             rating: presentation.rating,
             studentsCount: presentation.studentsCount ?? presentation.studentCount,
-            fakeStudentsCount: presentation.fakeStudentsCount ?? 0,
-            fakeRating: presentation.fakeRating,
             trailerVideoUrl: presentation.trailerVideoUrl || '',
             reviews: presentation.reviews || [],
             modules: mods.map((m) => ({

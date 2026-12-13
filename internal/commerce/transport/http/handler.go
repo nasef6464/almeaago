@@ -136,6 +136,8 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, 503, map[string]string{"message": "Payment provider unavailable"})
 	case errors.Is(err, commerce.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Commerce record not found"})
+	case errors.Is(err, commerce.ErrDuplicateEntitlement):
+		writeJSON(w, 409, map[string]string{"message": "يوجد استحقاق نشط لهذه الباقة بالفعل، فلا يمكن منح استحقاق ثانٍ متداخل معه. ألغِ الاستحقاق الحالي أولًا أو انتظر انتهاءه."})
 	case errors.Is(err, commerce.ErrConflict), errors.Is(err, commerce.ErrVersionConflict):
 		writeJSON(w, 409, map[string]string{"message": "Commerce state conflict"})
 	default:
