@@ -232,7 +232,7 @@ type httpQuestionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q httpQuestionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q httpQuestionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{}, nil
 }
 func (q httpQuestionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
@@ -267,7 +267,7 @@ func TestSafeStreamEventFiltering(t *testing.T) {
 	studentUser := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
 	teacherUser := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
 
-	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published"} {
+	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published", "batch.appended"} {
 		if _, ok := safeStreamEvent(studentUser, realtime.StreamEvent{Type: allowed}); !ok {
 			t.Fatalf("expected student to receive %s", allowed)
 		}

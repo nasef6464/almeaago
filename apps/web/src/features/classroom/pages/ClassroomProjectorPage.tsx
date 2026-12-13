@@ -385,7 +385,12 @@ export function ClassroomProjectorPage() {
           <section className="rounded-[2.5rem] border border-violet-400/30 bg-violet-950/30 p-8 text-center shadow-2xl sm:p-12">
             <Trophy className="mx-auto text-amber-400" size={52} />
             <h2 className="mt-4 text-3xl font-black text-white">منصة صدارة التحدي</h2>
-            {competition?.leaderboard && competition.leaderboard.length > 0 ? (
+            {competition && !competition.resultsRevealed ? (
+              <p className="mt-4 text-sm font-bold text-slate-300">
+                الصدارة مقفلة أثناء الحل — أجاب حتى الآن {competition.participantCount} طالب،
+                وتظهر الأسماء والنتائج بعد إنهاء المعلم للتحدي وكشفها.
+              </p>
+            ) : competition?.leaderboard && competition.leaderboard.length > 0 ? (
               <div className="mt-8 grid gap-4 sm:grid-cols-3">
                 {competition.leaderboard.slice(0, 3).map((item, idx) => (
                   <div

@@ -127,6 +127,8 @@ type Aggregate struct {
 
 type StudentQuestion struct {
 	Ordinal                int
+	BatchID                string
+	Active                 bool
 	QuestionID             string
 	QuestionVersion        int
 	Text                   string
@@ -247,7 +249,13 @@ type CompetitionStanding struct {
 type Competition struct {
 	State            CompetitionState
 	ParticipantCount int
-	Leaderboard      []CompetitionStanding
+	// ResultsRevealed is false while solving is still running: standings
+	// (names, correct counts, scores) stay locked and only the respondent
+	// count is exposed. It turns true when the teacher ends the
+	// competition, its timer expires, or every active-batch question is
+	// revealed.
+	ResultsRevealed bool
+	Leaderboard     []CompetitionStanding
 }
 
 type StreamEvent struct {

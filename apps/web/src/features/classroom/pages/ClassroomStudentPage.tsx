@@ -584,6 +584,8 @@ export function ClassroomStudentPage() {
               <div className="space-y-4">
                 {visibleState.questions.map((q) => {
                   const remaining = questionChallengeRemaining(q.challengeEndsAt);
+                  const isPreviousBatch =
+                    visibleState.publishedMode === 'batch' && q.active === false;
                   return (
                   <section
                     key={q.ordinal}
@@ -591,6 +593,17 @@ export function ClassroomStudentPage() {
                   >
                     <div className="flex items-center justify-between text-xs font-black text-indigo-600 dark:text-indigo-400">
                       <span>السؤال #{q.ordinal + 1}</span>
+                      {visibleState.publishedMode === 'batch' && (
+                        <span
+                          className={
+                            isPreviousBatch
+                              ? 'rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                              : 'rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+                          }
+                        >
+                          {isPreviousBatch ? 'دفعة سابقة' : 'الدفعة الحالية'}
+                        </span>
+                      )}
                       {remaining !== null && !q.revealed && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900"
                         data-testid={`question-challenge-${q.ordinal}`}>
                         {remaining > 0 ? `تحدي · ${remaining} ثانية` : 'انتهى وقت تحدي السؤال'}
@@ -618,7 +631,7 @@ export function ClassroomStudentPage() {
                             type="button"
                             aria-pressed={isSelected}
                             data-testid={`classroom-answer-${q.ordinal}-${o.index}`}
-                            disabled={q.revealed || challengeClosed || remaining === 0 || action !== ''}
+                            disabled={q.revealed || isPreviousBatch || challengeClosed || remaining === 0 || action !== ''}
                             onClick={() => void answer(q.ordinal, o.index)}
                             className={`flex items-center justify-between rounded-2xl border-2 p-4 text-right font-black transition disabled:cursor-default ${
                               isCorrect
@@ -664,9 +677,11 @@ export function ClassroomStudentPage() {
                       </div>
                     ) : (
                       <p className="mt-4 text-[11px] font-bold text-slate-400">
-                        {challengeClosed || remaining === 0
-                          ? 'انتهى وقت التحدي.'
-                          : 'يمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل.'}
+                        {isPreviousBatch
+                          ? 'سؤال من دفعة سابقة للمراجعة؛ الإجابة الآن على الدفعة الحالية.'
+                          : challengeClosed || remaining === 0
+                            ? 'انتهى وقت التحدي.'
+                            : 'يمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل.'}
                       </p>
                     )}
                   </section>

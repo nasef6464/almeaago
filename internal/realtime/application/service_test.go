@@ -298,7 +298,7 @@ type questionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q *questionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q *questionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{Items: []question.ClassroomQuestionSummary{}, Page: 1, Limit: 30}, nil
 }
 func (q *questionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {

@@ -9,24 +9,56 @@ import (
 
 func (r *Repository) ClassroomList(
 	ctx context.Context,
-	subjectID, search string,
+	subjectID, search, skillID string,
 	page, limit int,
 ) (question.ClassroomQuestionPage, error) {
-	pattern := literalLikePattern(search)
 	args := []any{subjectID, limit + 1, (page - 1) * limit}
-	searchClause := ""
+	clauses := ""
 	if search != "" {
-		args = append(args, pattern)
-		searchClause = ` AND (q.question_code ILIKE $4 ESCAPE '\\' OR qv.text_content ILIKE $4 ESCAPE '\\')`
+		args = append(args, literalLikePattern(search))
+		clauses += fmt.Sprintf(` AND (q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\')`, len(args), len(args))
+	}
+	if skillID != "" {
+		args = append(args, skillID)
+		clauses += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM question_skill_links filter_link
+			JOIN skills filter_skill
+			  ON filter_skill.id=filter_link.skill_id AND filter_skill.subject_id=q.subject_id
+			WHERE filter_link.question_id=q.id AND filter_link.skill_id=$%d::uuid
+		)`, len(args))
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT q.id::text,q.current_version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,'')
+		SELECT q.id::text,q.current_version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,''),
+			COALESCE((
+				SELECT array_agg(skill_row.id ORDER BY skill_row.relation_rank,skill_row.id)
+				FROM (
+					SELECT qsl.skill_id::text AS id,
+						CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END AS relation_rank
+					FROM question_skill_links qsl
+					JOIN skills sk ON sk.id=qsl.skill_id AND sk.subject_id=q.subject_id
+					WHERE qsl.question_id=q.id
+					ORDER BY relation_rank,qsl.skill_id
+					LIMIT 10
+				) skill_row
+			),'{}'::text[]),
+			COALESCE((
+				SELECT array_agg(skill_row.name ORDER BY skill_row.relation_rank,skill_row.id)
+				FROM (
+					SELECT qsl.skill_id::text AS id,sk.name AS name,
+						CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END AS relation_rank
+					FROM question_skill_links qsl
+					JOIN skills sk ON sk.id=qsl.skill_id AND sk.subject_id=q.subject_id
+					WHERE qsl.question_id=q.id
+					ORDER BY relation_rank,qsl.skill_id
+					LIMIT 10
+				) skill_row
+			),'{}'::text[])
 		FROM questions q
 		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
 		WHERE q.workflow_status='approved'
 		  AND q.subject_id=$1::uuid
 		  AND qv.question_type IN ('mcq','true_false')
-	`+searchClause+`
+	`+clauses+`
 		ORDER BY q.updated_at DESC,q.id DESC
 		LIMIT $2 OFFSET $3
 	`, args...)
@@ -41,8 +73,17 @@ func (r *Repository) ClassroomList(
 	}
 	for rows.Next() {
 		var item question.ClassroomQuestionSummary
-		if err = rows.Scan(&item.ID, &item.Version, &item.QuestionType, &item.TextContent, &item.Difficulty); err != nil {
+		var skillIDs, skillNames []string
+		if err = rows.Scan(&item.ID, &item.Version, &item.QuestionType, &item.TextContent, &item.Difficulty, &skillIDs, &skillNames); err != nil {
 			return out, err
+		}
+		item.Skills = make([]question.ClassroomQuestionSkill, 0, len(skillIDs))
+		for i, id := range skillIDs {
+			name := ""
+			if i < len(skillNames) {
+				name = skillNames[i]
+			}
+			item.Skills = append(item.Skills, question.ClassroomQuestionSkill{ID: id, Name: name})
 		}
 		out.Items = append(out.Items, item)
 	}
