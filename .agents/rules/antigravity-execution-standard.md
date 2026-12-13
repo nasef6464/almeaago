@@ -4,6 +4,8 @@ trigger: always_on
 
 # ALMEAA Permanent Multi-Agent Execution Rule
 
+عند التعاون أو التسليم، اتبع [مهارة ورشة الفريق](../skills/almeaa-team-workshop/SKILL.md) واقرأ [سجل الفريق](../../TEAM_STATUS.md) و[بطاقة التسليم](../../HANDOVER.md).
+
 ## المبدأ الحاكم الملزم
 المرجع الإلزامي لقواعد التنفيذ لجميع الوكلاء (Antigravity, Codex, DeepSeek) في مستودع `nasef6464/almeaago`:
 `docs/engineering/ANTIGRAVITY_EXECUTION_STANDARD_AR.md`

@@ -1,5 +1,7 @@
 # ALMEAA V2 — almeaago
 
+**[ابدأ من ورشة فريق المئة](TEAM_STATUS.md)** · [انتقال العمل بين الوكلاء](HANDOVER.md) · [المهارة المشتركة](.agents/skills/almeaa-team-workshop/SKILL.md)
+
 Clean rebuild of the ALMEAA education platform from a verified product blueprint.
 
 **ابدأ هنا للمساهمة أو المراجعة** — [دليل المساهمين والوكلاء](CONTRIBUTING.md) · [قواعد التنفيذ](AGENTS.md) · [الخطة الحالية](docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md)

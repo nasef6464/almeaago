@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const routes = Object.freeze({
-  resume: ['agent-context-evaluation','engineering-method'],
+  resume: ['agent-context-evaluation','engineering-method','team-workshop'],
+  workshop: ['team-workshop'],
   code: ['code-craft','engineering-method','test-debug-refactor'],
   bug: ['test-debug-refactor','code-craft'],
   architecture: ['system-design','engineering-method','api-contract-validator'],

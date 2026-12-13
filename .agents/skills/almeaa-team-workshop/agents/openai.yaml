@@ -1,0 +1,4 @@
+interface:
+  display_name: "ورشة فريق المئة"
+  short_description: "تنسيق قرار الفريق وتوزيع التنفيذ والمراجعة والتسليم"
+  default_prompt: "استخدم $almeaa-team-workshop لمراجعة سجل الفريق وجمع الآراء والاتفاق على منفذ ومراجع قبل العمل."
