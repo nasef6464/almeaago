@@ -31,20 +31,24 @@ func TestBuildAdminUserWhereAdminHasGlobalDirectory(t *testing.T) {
 	}
 }
 
-func TestBuildAdminUserWhereTeacherAndSupervisorKeepLegacySchoolAndClassScope(t *testing.T) {
-	for _, role := range []domain.Role{domain.RoleTeacher, domain.RoleSupervisor} {
+func TestBuildAdminUserWhereTeacherAndSupervisorScopedToStudents(t *testing.T) {
+	expected := map[domain.Role]string{
+		domain.RoleTeacher:    "teaching_assignments",
+		domain.RoleSupervisor: "school_supervisor_scopes",
+	}
+	for role, fragment := range expected {
 		where, args := BuildAdminUserWhere(domain.AdminUserQuery{
 			ActorUserID: "00000000-0000-0000-0000-000000000001",
 			ActorRoles:  []domain.Role{role},
 		})
-		for _, fragment := range []string{
-			"school_memberships actor_sm",
-			"class_memberships actor_cm",
-			"u.id = $1::uuid",
-		} {
-			if !strings.Contains(where, fragment) {
-				t.Fatalf("role %s missing %q in %q", role, fragment, where)
+		for _, want := range []string{fragment, "role = 'student'", "u.id = $1::uuid"} {
+			if !strings.Contains(where, want) {
+				t.Fatalf("role %s missing %q in %q", role, want, where)
 			}
+		}
+		if strings.Contains(where, "school_memberships actor_sm") ||
+			strings.Contains(where, "class_memberships actor_cm") {
+			t.Fatalf("role %s must not keep legacy membership scope in %q", role, where)
 		}
 		if len(args) != 1 {
 			t.Fatalf("role %s expected one actor arg, got %#v", role, args)
