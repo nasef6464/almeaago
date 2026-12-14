@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Printer, X } from 'lucide-react';
+import { summarizePrintImages, type PrintImageSummary } from './printImageReadiness';
 
 export type PrintVariant = 'student' | 'answer-key';
 
@@ -29,7 +30,8 @@ export const AssessmentPrintView: React.FC<{
 }> = ({ assessmentId, variant, onClose }) => {
   const [doc, setDoc] = useState<PrintDocument | null>(null);
   const [error, setError] = useState('');
-  const [imagesReady, setImagesReady] = useState(false);
+  const [imageSummary, setImageSummary] = useState<PrintImageSummary>({ ready: false, failedQuestionNumbers: [] });
+  const [imageRetry, setImageRetry] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,17 +51,29 @@ export const AssessmentPrintView: React.FC<{
     return () => { cancelled = true; };
   }, [assessmentId, variant]);
 
+  // Print stays blocked until every question image actually loaded; a
+  // failed image is named by question number instead of silently
+  // producing an incomplete PDF.
   useEffect(() => {
     if (!doc) return;
-    const images = Array.from(sheetRef.current?.querySelectorAll('img') ?? []);
-    if (images.length === 0) { setImagesReady(true); return; }
-    let remaining = images.length;
-    const done = () => { remaining -= 1; if (remaining <= 0) setImagesReady(true); };
-    images.forEach((img) => {
-      if (img.complete) done();
-      else { img.addEventListener('load', done); img.addEventListener('error', done); }
+    const images = Array.from(sheetRef.current?.querySelectorAll<HTMLImageElement>('img[data-question-number]') ?? []);
+    const failed = new Set<number>();
+    const update = () => setImageSummary(summarizePrintImages(images.map((img) => ({
+      questionNumber: Number(img.dataset.questionNumber),
+      complete: img.complete,
+      naturalWidth: img.naturalWidth,
+      failed: failed.has(Number(img.dataset.questionNumber)),
+    }))));
+    const cleanups = images.map((img) => {
+      const onLoad = () => update();
+      const onError = () => { failed.add(Number(img.dataset.questionNumber)); update(); };
+      img.addEventListener('load', onLoad);
+      img.addEventListener('error', onError);
+      return () => { img.removeEventListener('load', onLoad); img.removeEventListener('error', onError); };
     });
-  }, [doc]);
+    update();
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [doc, imageRetry]);
 
   const isKey = variant === 'answer-key';
   const today = new Date().toLocaleDateString('ar-EG');
@@ -85,7 +99,7 @@ export const AssessmentPrintView: React.FC<{
         <div className="flex gap-2">
           <button
             onClick={() => window.print()}
-            disabled={!doc || !imagesReady}
+            disabled={!doc || !imageSummary.ready}
             className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50"
           >
             <Printer size={16} /> طباعة / حفظ PDF
@@ -94,6 +108,12 @@ export const AssessmentPrintView: React.FC<{
         </div>
       </div>
       {error ? <p role="alert" className="mx-auto max-w-3xl rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{error}</p> : null}
+      {doc && imageSummary.failedQuestionNumbers.length > 0 ? (
+        <div role="alert" className="assessment-print-toolbar mx-auto mb-3 flex max-w-3xl items-center justify-between gap-2 rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">
+          <span>لم تُحمَّل صورة السؤال {imageSummary.failedQuestionNumbers.join('، ')}، فالطباعة موقوفة حتى لا تخرج نسخة ناقصة.</span>
+          <button onClick={() => setImageRetry((n) => n + 1)} className="shrink-0 rounded-lg bg-rose-600 px-3 py-1.5 text-white">إعادة تحميل الصور</button>
+        </div>
+      ) : null}
       {!doc && !error ? <p role="status" className="mx-auto max-w-3xl rounded-xl bg-white p-4 text-sm">جار تجهيز نسخة الطباعة…</p> : null}
       {doc ? (
         <div ref={sheetRef} className="assessment-print-sheet mx-auto max-w-3xl bg-white p-8 text-right shadow-2xl" data-testid="assessment-print-sheet">
@@ -142,7 +162,10 @@ export const AssessmentPrintView: React.FC<{
                     {showSection ? <li className="assessment-print-section list-none border-b pb-1 text-lg font-black">{title}</li> : null}
                     <li className="assessment-print-question list-none">
                       <p className="font-bold">{q.number}. {q.text} <span className="text-xs text-slate-500">({q.points} درجة)</span></p>
-                      {q.imageUrl ? <img src={q.imageUrl} alt={q.imageAlt || 'صورة السؤال'} className="mt-2 max-h-72 max-w-full object-contain" /> : null}
+                      {q.imageUrl ? <img key={`${q.number}-${imageRetry}`} data-question-number={q.number} src={q.imageUrl} alt={q.imageAlt || 'صورة السؤال'} className="mt-2 max-h-72 max-w-full object-contain" /> : null}
+                      {q.imageUrl && imageSummary.failedQuestionNumbers.includes(q.number) ? (
+                        <p className="mt-2 rounded-lg border border-dashed border-rose-400 p-3 text-sm font-bold text-rose-700">صورة السؤال {q.number} لم تُحمَّل — أعد تحميل الصور قبل الطباعة.</p>
+                      ) : null}
                       {q.options.length > 0 && !q.optionsInImage ? (
                         <ul className="mt-2 grid grid-cols-2 gap-2">
                           {q.options.map((o) => (

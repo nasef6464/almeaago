@@ -50,28 +50,28 @@ func TestPrintDocumentPostgres(t *testing.T) {
 		}
 	}
 	const (
-		schoolA   = "32000000-0000-4000-8000-000000000001"
-		schoolB   = "32000000-0000-4000-8000-000000000002"
-		classA    = "32000000-0000-4000-8000-000000000011"
-		classB    = "32000000-0000-4000-8000-000000000012"
-		supA      = "32000000-0000-4000-8000-000000000021"
-		supB      = "32000000-0000-4000-8000-000000000022"
-		directorA = "32000000-0000-4000-8000-000000000023"
-		directorB = "32000000-0000-4000-8000-000000000024"
-		teacherA  = "32000000-0000-4000-8000-000000000025"
+		schoolA    = "32000000-0000-4000-8000-000000000001"
+		schoolB    = "32000000-0000-4000-8000-000000000002"
+		classA     = "32000000-0000-4000-8000-000000000011"
+		classB     = "32000000-0000-4000-8000-000000000012"
+		supA       = "32000000-0000-4000-8000-000000000021"
+		supB       = "32000000-0000-4000-8000-000000000022"
+		directorA  = "32000000-0000-4000-8000-000000000023"
+		directorB  = "32000000-0000-4000-8000-000000000024"
+		teacherA   = "32000000-0000-4000-8000-000000000025"
 		teacherOff = "32000000-0000-4000-8000-000000000026"
-		student1  = "32000000-0000-4000-8000-000000000027"
-		parent1   = "32000000-0000-4000-8000-000000000028"
-		exam      = "32000000-0000-4000-8000-000000000041"
-		assignA   = "32000000-0000-4000-8000-000000000051"
-		pathID    = "32000000-0000-4000-8000-000000000061"
-		subjectS  = "32000000-0000-4000-8000-000000000062"
-		memberA   = "32000000-0000-4000-8000-000000000071"
-		memberB   = "32000000-0000-4000-8000-000000000072"
-		contractA = "32000000-0000-4000-8000-000000000073"
-		contractB = "32000000-0000-4000-8000-000000000074"
-		q1        = "32000000-0000-4000-8000-000000000081"
-		q2        = "32000000-0000-4000-8000-000000000082"
+		student1   = "32000000-0000-4000-8000-000000000027"
+		parent1    = "32000000-0000-4000-8000-000000000028"
+		exam       = "32000000-0000-4000-8000-000000000041"
+		assignA    = "32000000-0000-4000-8000-000000000051"
+		pathID     = "32000000-0000-4000-8000-000000000061"
+		subjectS   = "32000000-0000-4000-8000-000000000062"
+		memberA    = "32000000-0000-4000-8000-000000000071"
+		memberB    = "32000000-0000-4000-8000-000000000072"
+		contractA  = "32000000-0000-4000-8000-000000000073"
+		contractB  = "32000000-0000-4000-8000-000000000074"
+		q1         = "32000000-0000-4000-8000-000000000081"
+		q2         = "32000000-0000-4000-8000-000000000082"
 	)
 	stmts := []struct {
 		sql  string
@@ -151,5 +151,30 @@ func TestPrintDocumentPostgres(t *testing.T) {
 				t.Fatalf("actor %s variant %s err = %v, want ErrNotFound", actor, variant, err)
 			}
 		}
+	}
+	// Instinct defensive review 2026-12-14: every answer-key access leaves
+	// an audit row naming the actor, without answer material.
+	var keyAudits int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit_logs
+		WHERE action='assessment.answer_key_printed' AND resource_id=$1
+		  AND actor_user_id=$2::uuid AND metadata::text NOT LIKE '%لأن الجمع%'`, exam, supA).Scan(&keyAudits); err != nil || keyAudits < 1 {
+		t.Fatalf("answer-key audit rows = %d err=%v", keyAudits, err)
+	}
+	// A cancelled assignment no longer grants print access to the teacher
+	// whose only path was that assignment.
+	if _, err := db.Exec(ctx, `UPDATE assessment_assignments SET status='cancelled' WHERE id=$1::uuid`, assignA); err != nil {
+		t.Fatal(err)
+	}
+	for _, variant := range []assessment.PrintVariant{assessment.PrintStudent, assessment.PrintAnswerKey} {
+		if _, err := repo.PrintDocument(ctx, teacherA, []identity.Role{identity.RoleTeacher}, exam, variant); !errors.Is(err, assessment.ErrNotFound) {
+			t.Fatalf("cancelled assignment variant %s err = %v, want ErrNotFound", variant, err)
+		}
+	}
+	// A suspended owning school blocks its director's answer key.
+	if _, err := db.Exec(ctx, `UPDATE schools SET status='suspended' WHERE id=$1::uuid`, schoolA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.PrintDocument(ctx, directorA, []identity.Role{identity.RoleSchoolAdmin}, exam, assessment.PrintAnswerKey); !errors.Is(err, assessment.ErrNotFound) {
+		t.Fatalf("suspended school director key err = %v, want ErrNotFound", err)
 	}
 }

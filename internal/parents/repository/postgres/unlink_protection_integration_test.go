@@ -98,3 +98,89 @@ func TestParentUnlinkProtectionPostgresIntegration(t *testing.T) {
 		t.Fatalf("expired unlink must not list as undoable, got %+v err=%v", recent, err)
 	}
 }
+
+// Instinct review 2026-12-14: undoing an unlink must respect the school's
+// current authority. A school-scoped link cannot be restored while the
+// student is no longer an active member of that school, or while the
+// school itself is not active; it is not offered as undoable either.
+// Restoring works again once the school membership is active again.
+func TestParentRestoreRespectsCurrentSchoolMembershipPostgres(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL required for PostgreSQL integration")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	repo := NewRepository(pool)
+	parentID, studentID := unlinkTestUUID(), unlinkTestUUID()
+	schoolID, relID := unlinkTestUUID(), unlinkTestUUID()
+	stamp := time.Now().UnixNano()
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanCancel()
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM audit_logs WHERE resource_id=$1`, relID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM parent_student_relationships WHERE id=$1::uuid`, relID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_memberships WHERE school_id=$1::uuid`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id=$1::uuid`, schoolID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{parentID, studentID})
+	})
+	stmts := []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users(id,name,email,status) VALUES($1::uuid,'ولي أمر مدرسة',$3,'active'),($2::uuid,'ابن مدرسة',$4,'active')`,
+			[]any{parentID, studentID, fmt.Sprintf("unlink-school-parent-%d@example.invalid", stamp), fmt.Sprintf("unlink-school-child-%d@example.invalid", stamp)}},
+		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,$2,'مدرسة تراجع','active')`,
+			[]any{schoolID, fmt.Sprintf("UNDO-%d", stamp)}},
+		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'student','active')`,
+			[]any{schoolID, studentID}},
+		{`INSERT INTO parent_student_relationships(id,parent_user_id,student_user_id,school_id,status,source) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active','admin')`,
+			[]any{relID, parentID, studentID, schoolID}},
+	}
+	for _, s := range stmts {
+		if _, err = pool.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = repo.RevokeStudentLink(ctx, parentID, studentID, time.Now().UTC().Add(7*24*time.Hour)); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	// The school removes the student after the unlink: restore must fail
+	// and the link must not be offered as undoable.
+	if _, err = pool.Exec(ctx, `UPDATE school_memberships SET status='revoked' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolID, studentID); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.RestoreStudentLink(ctx, parentID, studentID); err == nil {
+		t.Fatal("restore must respect current school membership")
+	}
+	recent, err := repo.RecentlyUnlinkedStudents(ctx, parentID)
+	if err != nil || len(recent) != 0 {
+		t.Fatalf("non-restorable link must not list as undoable, got %+v err=%v", recent, err)
+	}
+	// Membership active again but school suspended: still blocked.
+	if _, err = pool.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolID, studentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE schools SET status='suspended' WHERE id=$1::uuid`, schoolID); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.RestoreStudentLink(ctx, parentID, studentID); err == nil {
+		t.Fatal("restore must be blocked while the school is not active")
+	}
+	// School active again: restore succeeds exactly as before.
+	if _, err = pool.Exec(ctx, `UPDATE schools SET status='active' WHERE id=$1::uuid`, schoolID); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.RestoreStudentLink(ctx, parentID, studentID); err != nil {
+		t.Fatalf("restore with active school membership: %v", err)
+	}
+	var status string
+	if err = pool.QueryRow(ctx, `SELECT status FROM parent_student_relationships WHERE id=$1::uuid`, relID).Scan(&status); err != nil || status != "active" {
+		t.Fatalf("expected active after restore, got %s err=%v", status, err)
+	}
+}

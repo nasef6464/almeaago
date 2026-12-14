@@ -47,6 +47,7 @@ import { ClassroomRosterDrawer } from '../components/session/ClassroomRosterDraw
 import { ClassroomSessionHeader } from '../components/session/ClassroomSessionHeader';
 import { ClassroomTeacherMobileRemote } from '../components/session/ClassroomTeacherMobileRemote';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
 
 type Scope = { school: TeacherWorkspaceSchool; assignment: TeacherWorkspaceAssignment };
 const attendanceLabel: Record<ClassroomAttendanceStatus, string> = {
@@ -333,6 +334,11 @@ export function ClassroomTeacherPage() {
     }
   }, [session?.id, session?.status]);
 
+  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(
+    refreshLive,
+    session?.status === 'live'
+  );
+
   useEffect(() => {
     socketRef.current?.close();
     socketRef.current = null;
@@ -351,9 +357,10 @@ export function ClassroomTeacherPage() {
       try {
         const ws = classroomClient.websocket(session.id);
         socketRef.current = ws;
-        ws.onmessage = () => void refreshLive();
-        ws.onopen = () => void refreshLive();
+        ws.onmessage = () => requestRefresh();
+        ws.onopen = () => setSocketOpen(true);
         ws.onclose = () => {
+          setSocketOpen(false);
           if (!closed) timer = window.setTimeout(connect, 1500);
         };
         ws.onerror = () => ws.close();
@@ -363,15 +370,14 @@ export function ClassroomTeacherPage() {
     };
     connect();
     void refreshLive();
-    const poll = window.setInterval(() => void refreshLive(), 5000);
     return () => {
       closed = true;
       if (timer) window.clearTimeout(timer);
-      window.clearInterval(poll);
       socketRef.current?.close();
       socketRef.current = null;
+      setSocketOpen(false);
     };
-  }, [session?.id, session?.status, refreshLive]);
+  }, [session?.id, session?.status, refreshLive, requestRefresh, setSocketOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockTick((x) => x + 1), 1000);

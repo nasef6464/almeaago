@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -16,7 +17,10 @@ import (
 // whose classes are targeted, or a teacher with an active teaching
 // assignment to a targeted class in the assessment subject. Anyone else
 // (including student and parent roles) gets ErrNotFound. The student
-// variant never selects the correct option or explanation.
+// variant never selects the correct option or explanation. Defensive
+// review (Instinct 2026-12-14): a cancelled assignment grants nothing, a
+// suspended owning or assigned school blocks non-admin printing, and
+// every answer-key access writes an audit row before the key is returned.
 func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant) (assessment.PrintDocument, error) {
 	if !assessment.ValidPrintVariant(variant) {
 		return assessment.PrintDocument{}, assessment.ErrInvalidInput
@@ -39,6 +43,11 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
 		LEFT JOIN schools school ON school.id = a.owner_school_id
 		LEFT JOIN subjects subject ON subject.id = v.subject_id
 		WHERE a.id = $1::uuid AND (
+		  $3::boolean
+		  OR a.owner_school_id IS NULL
+		  OR EXISTS (SELECT 1 FROM schools os
+		    WHERE os.id = a.owner_school_id AND os.status = 'active')
+		) AND (
 		  $3::boolean
 		  OR a.created_by = $2::uuid
 		  OR (a.owner_type = 'teacher' AND (a.owner_user_id = $2::uuid OR a.assigned_teacher_id = $2::uuid))
@@ -68,7 +77,10 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
 		        AND ss.status = 'active'))
 		  OR EXISTS (
 		    SELECT 1 FROM assessment_assignments aa
-		    WHERE aa.assessment_id = a.id AND aa.school_id IS NOT NULL AND (
+		    WHERE aa.assessment_id = a.id AND aa.school_id IS NOT NULL
+		      AND aa.status <> 'cancelled'
+		      AND EXISTS (SELECT 1 FROM schools asch
+		        WHERE asch.id = aa.school_id AND asch.status = 'active') AND (
 		      EXISTS (SELECT 1 FROM school_supervisor_scopes ss
 		        WHERE ss.school_id = aa.school_id AND ss.supervisor_user_id = $2::uuid
 		          AND ss.status = 'active' AND ss.scope_type = 'class' AND (
@@ -164,6 +176,21 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
 	}
 	if len(doc.Questions) > assessment.MaxPrintQuestions {
 		return assessment.PrintDocument{}, assessment.ErrPrintTooLarge
+	}
+	if variant == assessment.PrintAnswerKey {
+		// Fail closed: no answer key leaves without an audit trail naming
+		// the actor. Metadata carries counts only, never answer material.
+		metadata, _ := json.Marshal(map[string]any{
+			"variant":       string(variant),
+			"version":       version,
+			"questionCount": len(doc.Questions),
+		})
+		if _, err := r.db.Exec(ctx, `
+			INSERT INTO audit_logs(actor_user_id, action, resource_type, resource_id, status, metadata)
+			VALUES($1::uuid, 'assessment.answer_key_printed', 'assessment', $2, 'success', $3::jsonb)
+		`, actor, assessmentID, string(metadata)); err != nil {
+			return assessment.PrintDocument{}, fmt.Errorf("audit answer-key access: %w", err)
+		}
 	}
 	return doc, nil
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -359,7 +360,12 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	emailKey := security.DigestToken(strings.ToLower(strings.TrimSpace(payload.Email)))
 	if allowed, _ := h.forgotByEmail.Allow(emailKey); allowed {
 		if allowed, _ := h.forgotByIP.Allow(ratelimit.PeerIP(r)); allowed {
-			_ = h.service.ForgotPassword(r.Context(), payload.Email)
+			// The response below stays generic either way; a delivery
+			// failure is recorded for internal monitoring without the
+			// submitted address, so operators can see a broken provider.
+			if err := h.service.ForgotPassword(r.Context(), payload.Email); err != nil {
+				slog.WarnContext(r.Context(), "forgot_password_delivery_failed")
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{

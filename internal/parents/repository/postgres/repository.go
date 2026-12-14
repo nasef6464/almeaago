@@ -238,7 +238,10 @@ func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studen
 }
 
 // RestoreStudentLink undoes a revocation inside its undo window, restoring
-// the rows exactly as they were, with a matching audit entry.
+// the rows exactly as they were, with a matching audit entry. A
+// school-scoped link additionally respects the school's current authority:
+// the school must still be active and the student still an active member,
+// so undo never resurrects access the school has since withdrawn.
 func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, studentUserID string) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -257,6 +260,14 @@ func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, stude
 		  AND ps.status = 'revoked'
 		  AND ps.undo_until IS NOT NULL
 		  AND ps.undo_until > now()
+		  AND (ps.school_id IS NULL OR (
+			EXISTS (SELECT 1 FROM schools sc
+				WHERE sc.id = ps.school_id AND sc.status = 'active')
+			AND EXISTS (SELECT 1 FROM school_memberships sm
+				WHERE sm.school_id = ps.school_id
+				  AND sm.user_id = ps.student_user_id
+				  AND sm.role = 'student' AND sm.status = 'active')
+		  ))
 		  AND NOT EXISTS (
 			SELECT 1 FROM parent_student_relationships active
 			WHERE active.parent_user_id = ps.parent_user_id
@@ -310,6 +321,14 @@ func (r *Repository) RecentlyUnlinkedStudents(ctx context.Context, parentUserID 
 		  AND ps.status = 'revoked'
 		  AND ps.undo_until IS NOT NULL
 		  AND ps.undo_until > now()
+		  AND (ps.school_id IS NULL OR (
+			EXISTS (SELECT 1 FROM schools sc
+				WHERE sc.id = ps.school_id AND sc.status = 'active')
+			AND EXISTS (SELECT 1 FROM school_memberships sm
+				WHERE sm.school_id = ps.school_id
+				  AND sm.user_id = ps.student_user_id
+				  AND sm.role = 'student' AND sm.status = 'active')
+		  ))
 		GROUP BY ps.student_user_id, u.name, u.email
 		ORDER BY MAX(ps.revoked_at) DESC
 		LIMIT 50

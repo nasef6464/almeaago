@@ -10,7 +10,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
+	"regexp"
 	"strings"
 
 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
@@ -45,7 +47,7 @@ func (d *Delivery) SendPasswordReset(ctx context.Context, email, rawToken string
 	body := "طلبت إعادة تعيين كلمة المرور في منصة المئة.\n\n" +
 		"افتح الرابط التالي لتعيين كلمة مرور جديدة (صالح لمدة ساعة واحدة ولمرة واحدة فقط):\n" +
 		link + "\n\nإذا لم تطلب ذلك، تجاهل هذه الرسالة ولن يتغير حسابك."
-	return d.send(ctx, email, "إعادة تعيين كلمة المرور — منصة المئة", body)
+	return d.send(ctx, "password_reset", email, "إعادة تعيين كلمة المرور — منصة المئة", body)
 }
 
 func (d *Delivery) SendEmailVerification(ctx context.Context, email, rawToken string) error {
@@ -53,10 +55,10 @@ func (d *Delivery) SendEmailVerification(ctx context.Context, email, rawToken st
 	body := "أهلًا بك في منصة المئة.\n\n" +
 		"افتح الرابط التالي لتأكيد بريدك الإلكتروني (صالح لمدة 24 ساعة ولمرة واحدة فقط):\n" +
 		link + "\n\nإذا لم تنشئ حسابًا، تجاهل هذه الرسالة."
-	return d.send(ctx, email, "تأكيد البريد الإلكتروني — منصة المئة", body)
+	return d.send(ctx, "email_verification", email, "تأكيد البريد الإلكتروني — منصة المئة", body)
 }
 
-func (d *Delivery) send(ctx context.Context, email, subject, body string) error {
+func (d *Delivery) send(ctx context.Context, kind, email, subject, body string) error {
 	id, err := messageID()
 	if err != nil {
 		return err
@@ -70,15 +72,33 @@ func (d *Delivery) send(ctx context.Context, email, subject, body string) error 
 		Body:           body,
 	})
 	if !ok {
-		reason := strings.TrimSpace(result.FailureReason)
-		if reason == "" {
-			reason = "email_delivery_failed"
-		}
+		reason := safeFailureCode(result.FailureReason)
+		// Internal monitoring: the public recovery response stays generic
+		// and never reveals account existence, so this structured warning
+		// is how operators see a broken provider. It carries no recipient,
+		// token, link, or raw provider error text.
+		slog.WarnContext(ctx, "identity_email_delivery_failed",
+			"kind", kind,
+			"provider", safeFailureCode(result.Provider),
+			"reason", reason,
+		)
 		// Explicit failure: callers must never promise a message that the
 		// provider did not accept. The raw token is never included.
 		return fmt.Errorf("identity email delivery failed: %s", reason)
 	}
 	return nil
+}
+
+var failureCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,63}$`)
+
+// safeFailureCode keeps only short machine codes. Provider error strings
+// can embed URLs or credentials, so anything else collapses to one code.
+func safeFailureCode(raw string) string {
+	code := strings.ToLower(strings.TrimSpace(raw))
+	if failureCodePattern.MatchString(code) {
+		return code
+	}
+	return "email_provider_error"
 }
 
 func messageID() (string, error) {

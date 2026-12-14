@@ -25,6 +25,7 @@ import type {
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
 import { xapi } from '../api/classroom-xapi';
+import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
 
 type StudentTab = 'questions' | 'whiteboard' | 'step_solver';
 
@@ -187,6 +188,11 @@ export function ClassroomStudentPage() {
     }
   };
 
+  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(
+    refresh,
+    visibleState?.status === 'live'
+  );
+
   useEffect(() => {
     socketRef.current?.close();
     socketRef.current = null;
@@ -201,11 +207,12 @@ export function ClassroomStudentPage() {
         socketRef.current = ws;
         ws.onopen = () => {
           setConnected(true);
-          void refresh();
+          setSocketOpen(true);
         };
-        ws.onmessage = () => void refresh();
+        ws.onmessage = () => requestRefresh();
         ws.onclose = () => {
           setConnected(false);
+          setSocketOpen(false);
           if (!stopped) retryTimer = window.setTimeout(connect, 1500);
         };
         ws.onerror = () => ws.close();
@@ -215,15 +222,14 @@ export function ClassroomStudentPage() {
       }
     };
     connect();
-    const poll = window.setInterval(() => void refresh(), 5000);
     return () => {
       stopped = true;
       if (retryTimer) window.clearTimeout(retryTimer);
-      window.clearInterval(poll);
       socketRef.current?.close();
       setConnected(false);
+      setSocketOpen(false);
     };
-  }, [sessionId, user, visibleState?.status, refresh]);
+  }, [sessionId, user, visibleState?.status, requestRefresh, setSocketOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick((x) => x + 1), 1000);

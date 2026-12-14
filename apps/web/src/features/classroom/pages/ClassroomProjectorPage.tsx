@@ -21,6 +21,7 @@ import type {
 } from '../api/classroom-types';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
 
 type ProjectorMode = 'question' | 'whiteboard' | 'lobby' | 'podium';
 
@@ -126,6 +127,8 @@ export function ClassroomProjectorPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(refresh, Boolean(sessionId));
+
   useEffect(() => {
     if (!sessionId) return;
     let stopped = false;
@@ -136,9 +139,10 @@ export function ClassroomProjectorPage() {
       try {
         const ws = classroomClient.websocket(sessionId);
         socketRef.current = ws;
-        ws.onmessage = () => void refresh();
-        ws.onopen = () => void refresh();
+        ws.onmessage = () => requestRefresh();
+        ws.onopen = () => setSocketOpen(true);
         ws.onclose = () => {
+          setSocketOpen(false);
           if (!stopped) retry = window.setTimeout(connect, 1500);
         };
         ws.onerror = () => ws.close();
@@ -147,14 +151,13 @@ export function ClassroomProjectorPage() {
       }
     };
     connect();
-    const poll = window.setInterval(() => void refresh(), 5000);
     return () => {
       stopped = true;
       if (retry) window.clearTimeout(retry);
-      window.clearInterval(poll);
       socketRef.current?.close();
+      setSocketOpen(false);
     };
-  }, [sessionId, refresh]);
+  }, [sessionId, requestRefresh, setSocketOpen]);
 
   const active =
     presentation?.questions.find((q) => q.ordinal === presentation.activeQuestionOrdinal) ||

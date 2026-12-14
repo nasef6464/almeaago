@@ -706,7 +706,7 @@ export function AssessmentEditorPanel(p: Props) {
         setDetail(response.assessment);
         if (savedWrite.current) savedWrite.current.assessment = response.assessment;
         setReviewNotes('');
-        setSuccessNotice('رُفض الاختبار وأُرسلت ملاحظات المراجعة إلى المؤلف.');
+        setSuccessNotice('رُفض الاختبار وحُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار.');
       } else if (status === 'draft') {
         setDetail(response.assessment);
         if (savedWrite.current) savedWrite.current.assessment = response.assessment;

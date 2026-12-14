@@ -27,7 +27,9 @@ var (
 
 // UnlinkUndoWindow is the grace period during which a parent can undo an
 // unlink and restore the relationship exactly as it was. Seven days is a
-// product decision that can be tuned without schema changes.
+// provisional product decision awaiting Nasef's approval (Instinct review
+// 2026-12-14); it can be tuned here without schema changes because each
+// unlink stores its own deadline.
 const UnlinkUndoWindow = 7 * 24 * time.Hour
 
 type AuthorityResolver interface {
