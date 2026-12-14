@@ -63,7 +63,7 @@ async function openAnswerDraft(page:Page){
 
 test('question presentation stores label-only choices separately from their text', async ({page})=>{
   let payload:any;
-  await page.route('**/api/v1/questions/',r=>{payload=r.request().postDataJSON();return json(r,{question:detail()},201)});
+  await page.route('**/api/v1/questions',r=>{payload=r.request().postDataJSON();return json(r,{question:detail()},201)});
   await openAnswerDraft(page);
   await page.getByLabel('رقم السؤال الاختياري').fill('23');
   await page.getByLabel('حروف الاختيارات الافتراضية').selectOption('latin');
@@ -100,7 +100,7 @@ for(const width of [390,820,1440]){
   test(`authoring answer parity remaps sparse choices at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:width===390?844:1180});
     let payload:any=null;
-    await page.route('**/api/v1/questions/',r=>{
+    await page.route('**/api/v1/questions',r=>{
       payload=r.request().postDataJSON();return json(r,{question:detail()},201);
     });
     await openAnswerDraft(page);
@@ -117,7 +117,7 @@ for(const width of [390,820,1440]){
 
 test('authoring answer parity rejects a blank selected answer and preserves draft for retry',async({page})=>{
   const payloads:any[]=[];
-  await page.route('**/api/v1/questions/',r=>{
+  await page.route('**/api/v1/questions',r=>{
     payloads.push(r.request().postDataJSON());return json(r,{question:detail()},201);
   });
   await openAnswerDraft(page);
@@ -146,7 +146,7 @@ test(`authoring answer parity preserves embedded image answer positions for ${ty
   }));
   await page.route('https://upload.example.test/embedded',r=>r.fulfill({status:200,body:''}));
   await page.route(`**/api/v1/media/uploads/${asset.id}/complete`,r=>json(r,{asset}));
-  await page.route('**/api/v1/questions/',r=>{
+  await page.route('**/api/v1/questions',r=>{
     payload=r.request().postDataJSON();return json(r,{question:detail()},201);
   });
   await openAnswerDraft(page);
@@ -188,7 +188,7 @@ test('admin desktop creates a canonical question with direct media upload and no
     completeCsrf=r.request().headers()['x-csrf-token']||'';
     return json(r,{asset:{id:'asset-new',publicUrl:'https://cdn.example.test/q.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:verified?'active':'pending_upload',verifiedAt:verified?'2026-09-27T10:05:00Z':null}});
   });
-  await page.route('**/api/v1/questions/',async r=>{
+  await page.route('**/api/v1/questions',async r=>{
     createCsrf=r.request().headers()['x-csrf-token']||'';
     createBody=r.request().postDataJSON();
     return json(r,{question:{...detail(),id:'question-new',questionCode:'Q-NEW',version:{...detail().version,imageAssetId:'asset-new'}}},201);
