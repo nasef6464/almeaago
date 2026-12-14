@@ -81,3 +81,28 @@ export function createRefreshCoalescer(
     },
   };
 }
+
+/**
+ * Lifecycle-safe holder for a coalescer. React StrictMode (dev) runs
+ * effect setup -> cleanup -> setup without re-rendering, so a coalescer
+ * created during render and disposed in cleanup would stay dead and every
+ * later refresh request would silently no-op. The slot recreates the
+ * coalescer lazily on the first request after dispose.
+ */
+export function createRefreshCoalescerSlot(
+  refresh: () => void,
+  windowMs: number,
+  schedule: RefreshScheduler
+): RefreshCoalescer {
+  let inner: RefreshCoalescer | null = null;
+  return {
+    request() {
+      if (inner === null) inner = createRefreshCoalescer(refresh, windowMs, schedule);
+      inner.request();
+    },
+    dispose() {
+      inner?.dispose();
+      inner = null;
+    },
+  };
+}

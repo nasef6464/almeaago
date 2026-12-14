@@ -72,3 +72,22 @@ test('coalescer: first event refreshes immediately, a burst collapses to one tra
   assert.equal(refreshes, 2, 'exactly one trailing refresh after the burst');
   coalescer.dispose();
 });
+
+test('coalescer slot survives dispose then re-setup (React StrictMode remount)', async () => {
+  const mod = await import('./liveRefreshPolicy.ts');
+  assert.equal(typeof mod.createRefreshCoalescerSlot, 'function', 'slot factory exists');
+  let refreshes = 0;
+  const slot = mod.createRefreshCoalescerSlot(
+    () => { refreshes += 1; },
+    COALESCE_WINDOW_MS,
+    () => () => {}
+  );
+  slot.request();
+  assert.equal(refreshes, 1);
+  slot.dispose(); // StrictMode simulated unmount cleanup
+  slot.request(); // effect re-setup / next stream event must not be silent
+  assert.equal(refreshes, 2, 'refresh works again after dispose + re-setup');
+  slot.dispose();
+  slot.request();
+  assert.equal(refreshes, 3);
+});

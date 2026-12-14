@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import {
   COALESCE_WINDOW_MS,
   FALLBACK_POLL_MS,
-  createRefreshCoalescer,
+  createRefreshCoalescerSlot,
   shouldFallbackRefresh,
   type RefreshCoalescer,
 } from './liveRefreshPolicy';
@@ -24,7 +24,7 @@ export function useClassroomLiveRefresh(
   const lastRefreshAtRef = useRef(Date.now());
   const coalescerRef = useRef<RefreshCoalescer | null>(null);
   if (coalescerRef.current === null) {
-    coalescerRef.current = createRefreshCoalescer(
+    coalescerRef.current = createRefreshCoalescerSlot(
       () => {
         lastRefreshAtRef.current = Date.now();
         void refreshRef.current();
@@ -76,8 +76,10 @@ export function useClassroomLiveRefresh(
 
   useEffect(
     () => () => {
+      // Dispose only the inner coalescer; the slot stays and recreates it
+      // on the next request, so StrictMode's cleanup->setup cycle (no
+      // re-render) cannot leave refresh permanently silent.
       coalescerRef.current?.dispose();
-      coalescerRef.current = null;
     },
     []
   );
