@@ -24,6 +24,11 @@ type ListQuery struct {
 	OwnerSchoolID            string
 	TeacherScopeUserID       string
 	TeacherScopePrevalidated bool
+	// TeacherPicker is the assessment-picker intent: approved questions only,
+	// within the teacher exact path/subject author scope. TeacherPickerUserID
+	// is set server-side from the actor, never from the request.
+	TeacherPicker       bool
+	TeacherPickerUserID string
 }
 
 type QuestionSummary struct {

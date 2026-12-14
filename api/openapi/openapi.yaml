@@ -80,7 +80,8 @@ paths:
       operationId: questionBankStaffList
       description: >
         Bounded staff Question Bank list. Default limit 80, maximum 100. Teacher access
-        is forcibly scoped to owned/assigned questions. Platform-trainer scope is canonical
+        is forcibly scoped to owned/assigned questions, except picker=true which
+        returns the approved platform/own/own-school picker universe above. Platform-trainer scope is canonical
         in Content; an exact pathId+subjectId filter may also be authorized by an active
         Organizations teaching assignment. Exact coverage counts are not computed on this normal list path.
       parameters:
@@ -99,6 +100,7 @@ paths:
         - { in: query, name: source, schema: { type: string } }
         - { in: query, name: year, schema: { type: integer } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
+        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
         - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
         - { in: query, name: withVideo, schema: { type: boolean } }
         - { in: query, name: withExplanation, schema: { type: boolean } }
@@ -511,6 +513,7 @@ paths:
         - { in: query, name: normalMode, schema: { type: string, enum: [practice, exam] } }
         - { in: query, name: workflowStatus, schema: { type: string } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
+        - { in: query, name: skillId, schema: { type: string, format: uuid }, description: Optional exact skill filter within the subject }
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
@@ -532,6 +535,98 @@ paths:
         "201": { description: Assessment draft saved }
         "403": { description: Staff scope or CSRF denied }
         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
+
+  /api/v1/assessments/{id}/result-summary:
+    get:
+      operationId: assessmentDirectedResultSummary
+      description: >
+        One bounded aggregate row (target, submitted, participation rate,
+        average/highest/lowest of each submitted student's latest submitted
+        attempt, passed count) across the directed assignments of this
+        assessment visible to the caller. Director and whole-school
+        supervisor see the full audience; a class-scoped supervisor sees only
+        their classes; a teacher sees only classes they teach for the
+        assessment subject. Out-of-scope callers get 404. No per-student rows.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Scoped directed-assessment result summary }
+        "400": { description: Invalid assessment id }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: No directed assignment visible to the caller }
+
+  /api/v1/assessments/{id}/result-students:
+    get:
+      operationId: assessmentDirectedResultStudents
+      description: >
+        Bounded per-student reflection page across the directed assignments
+        of this assessment visible to the caller, with the same scoping as
+        the result summary. Each row carries student name, class, submission
+        status (submitted, in_progress, not_started), latest submitted score
+        and attempt count; never answers or keys. Out-of-scope callers get 404.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Scoped per-student result page }
+        "400": { description: Invalid assessment id or pagination }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: No directed assignment visible to the caller }
+
+  /api/v1/assessments/{id}/print:
+    get:
+      operationId: assessmentPrintDocument
+      description: >
+        One printable copy of the pinned assessment version, bounded to 200
+        questions. variant=student (default) never carries the correct
+        option or explanation in the payload; variant=answer-key is the
+        separate key. In-scope staff only (platform admin, creator,
+        owner/assigned teacher, authorized school director, supervisor in
+        scope, teacher assigned to a targeted class); student, parent and
+        guest are refused and out-of-scope staff get 404.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: variant, schema: { type: string, enum: [student, answer-key], default: student } }
+      responses:
+        "200": { description: Printable document }
+        "400": { description: Invalid assessment id or variant }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: Assessment not visible to the caller }
+        "409": { description: Assessment exceeds the 200-question print limit }
+
+  /api/v1/assessments/result-summaries:
+    get:
+      operationId: assessmentDirectedResultSummaries
+      description: >
+        Bounded batch form of the result summary for staff cards: one query
+        for up to 100 assessment IDs, omitting assessments with no directed
+        assignment visible to the caller.
+      parameters:
+        - { in: query, name: ids, required: true, schema: { type: string }, description: Comma-separated assessment UUIDs, at most 100 }
+      responses:
+        "200": { description: Scoped result summaries for visible assessments }
+        "400": { description: Invalid or oversized id list }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+
+  /api/v1/assessment-assignments/{id}/results:
+    get:
+      operationId: assessmentAssignmentResultSummary
+      description: >
+        Same scoped aggregate as the assessment result summary, for one
+        directed assignment. Out-of-scope callers get 404.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Scoped assignment result summary }
+        "400": { description: Invalid assignment id }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: Assignment not visible to the caller }
 
   /api/v1/assessments/{id}/placements:
     get:
@@ -2153,6 +2248,8 @@ paths:
       description: >
         Bounded approved MCQ/true-false picker from canonical Question Bank for an authorized
         school/class/subject teaching scope. Correct keys are never returned by this picker.
+        Each item carries its skills (id and name, at most 10); skillId narrows the page to
+        one skill of the same subject. Page size is bounded: default 30, maximum 50.
       parameters:
         - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: classId, required: true, schema: { type: string, format: uuid } }
@@ -2225,7 +2322,10 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/start:
     post:
       operationId: classroomStart
-      description: CSRF-protected assigned-teacher transition from draft/scheduled to live.
+      description: >-
+        CSRF-protected assigned-teacher transition from draft/scheduled to live. In batch
+        mode the first batch is published to students atomically with the start; single
+        mode keeps manual per-question publishing.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2359,7 +2459,11 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/batches:
     post:
       operationId: classroomAppendBatch
-      description: CSRF-protected append of up to 20 approved canonical questions to a classroom session.
+      description: >-
+        CSRF-protected append of up to 20 approved canonical questions to a classroom
+        session. Appending to a live batch session publishes the new batch to students
+        immediately and makes it active; earlier published batches stay visible to
+        students marked as previous. Draft/scheduled appends stay unpublished.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2469,7 +2573,12 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/competition:
     get:
       operationId: classroomCompetitionLeaderboard
-      description: Authorized staff deterministic competition leaderboard computed from persisted responses.
+      description: >-
+        Authorized staff competition standings computed from persisted responses. While
+        solving runs, resultsRevealed=false, the leaderboard is empty, and only the
+        respondent count (participantCount) is exposed; names and per-student results
+        appear after the teacher ends the competition, its timer expires, the session
+        ends, or every active-batch question is revealed.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:

@@ -132,7 +132,7 @@ export function AssessmentEditorPanel(p: Props) {
     });
   }
   const sourcePicker = (pathId:string,subjectId:string,search:string,difficulty:string,page:number,bank:string,signal:AbortSignal) =>
-    assessmentClient.questions(pathId,subjectId,search,difficulty,100,signal,page,bank);
+    assessmentClient.questions(pathId,subjectId,search,difficulty,50,signal,page,bank);
 
   const qPage = qPagination.scope === qScope ? qPagination.page : 1;
   const [loading, setLoading] = useState(Boolean(p.assessmentId));
@@ -1523,6 +1523,9 @@ export function AssessmentEditorPanel(p: Props) {
                             <span className="font-black text-xs text-gray-900">{q.questionCode}</span>
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
                               {q.difficulty || 'Medium'}
+                            </span>
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                              {q.ownerType === 'school' ? 'بنك المدرسة' : q.ownerType === 'teacher' ? 'أسئلتي' : 'بنك المنصة'}
                             </span>
                           </div>
 
