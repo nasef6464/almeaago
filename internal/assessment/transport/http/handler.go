@@ -89,6 +89,9 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Post("/{id}/submit", h.singleShotSubmit)
 	r.Get("/{id}/assignments", h.listAssignments)
 	r.Post("/{id}/assignments", h.createAssignment)
+	r.Get("/result-summaries", h.assignmentResultSummaries)
+	r.Get("/{id}/result-summary", h.assignmentResultSummary)
+	r.Get("/{id}/result-students", h.assignmentResultStudents)
 	r.Get("/{id}/placements", h.listPlacements)
 	r.Post("/{id}/placements", h.createPlacement)
 	return r
@@ -409,6 +412,73 @@ func (h *Handler) createAssignment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, map[string]any{"assignment": x})
 }
 
+func (h *Handler) assignmentResultSummary(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	x, e := h.assignments.AssessmentResults(r.Context(), a.User, chi.URLParam(r, "id"))
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"summary": x})
+}
+func (h *Handler) assignmentResultSummaries(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("ids"))
+	var ids []string
+	if raw != "" {
+		ids = strings.Split(raw, ",")
+	}
+	x, e := h.assignments.ResultSummaries(r.Context(), a.User, ids)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"items": x})
+}
+
+func (h *Handler) assignmentResultStudents(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	page, e := atoi(r.URL.Query().Get("page"))
+	if e != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	limit, e := atoi(r.URL.Query().Get("limit"))
+	if e != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	x, e := h.assignments.ResultStudents(r.Context(), a.User, chi.URLParam(r, "id"), page, limit)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, x)
+}
 func (h *Handler) listPlacements(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, false)
 	if !ok {

@@ -21,6 +21,7 @@ func NewAssignments(s *app.AssignmentService, a Authenticator) http.Handler {
 	r.Get("/mine", h.mine)
 	r.Post("/{id}/start", h.start)
 	r.Post("/{id}/status", h.status)
+	r.Get("/{id}/results", h.results)
 	return r
 }
 func (h *AssignmentHandler) authn(w http.ResponseWriter, r *http.Request, csrf bool) (identityapp.Authenticated, bool) {
@@ -96,4 +97,18 @@ func (h *AssignmentHandler) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"assignment": x})
+}
+
+func (h *AssignmentHandler) results(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	x, e := h.service.Results(r.Context(), a.User, chi.URLParam(r, "id"))
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"summary": x})
 }

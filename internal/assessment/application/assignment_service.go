@@ -14,6 +14,10 @@ type AssignmentRepository interface {
 	SetAssignmentStatus(context.Context, string, []identity.Role, string, assessment.AssignmentStatus) (assessment.Assignment, error)
 	ListLearnerAssignments(context.Context, string, int, int) ([]assessment.LearnerAssignment, bool, error)
 	StartAssigned(context.Context, string, string, string) (assessment.Attempt, error)
+	AssignmentResultSummary(context.Context, string, []identity.Role, string) (assessment.AssignmentResultSummary, error)
+	AssessmentResultSummary(context.Context, string, []identity.Role, string) (assessment.AssignmentResultSummary, error)
+	AssessmentResultSummaries(context.Context, string, []identity.Role, []string) ([]assessment.AssignmentResultSummary, error)
+	AssessmentResultStudents(context.Context, string, []identity.Role, string, int, int) (assessment.AssignmentResultStudentPage, error)
 }
 type AssignmentService struct{ repo AssignmentRepository }
 
@@ -107,4 +111,72 @@ func (s *AssignmentService) Start(ctx context.Context, a identity.User, id, star
 		return assessment.Attempt{}, ErrInvalidInput
 	}
 	return s.repo.StartAssigned(ctx, a.ID, id, startKey)
+}
+
+func (s *AssignmentService) Results(ctx context.Context, a identity.User, assignmentID string) (assessment.AssignmentResultSummary, error) {
+	if !staff(a) {
+		return assessment.AssignmentResultSummary{}, ErrForbidden
+	}
+	assignmentID = strings.TrimSpace(assignmentID)
+	if !validUUID(assignmentID) {
+		return assessment.AssignmentResultSummary{}, ErrInvalidInput
+	}
+	return s.repo.AssignmentResultSummary(ctx, a.ID, a.Roles, assignmentID)
+}
+
+func (s *AssignmentService) AssessmentResults(ctx context.Context, a identity.User, assessmentID string) (assessment.AssignmentResultSummary, error) {
+	if !staff(a) {
+		return assessment.AssignmentResultSummary{}, ErrForbidden
+	}
+	assessmentID = strings.TrimSpace(assessmentID)
+	if !validUUID(assessmentID) {
+		return assessment.AssignmentResultSummary{}, ErrInvalidInput
+	}
+	return s.repo.AssessmentResultSummary(ctx, a.ID, a.Roles, assessmentID)
+}
+
+// ResultSummaries is the bounded batch form behind staff cards: at most one
+// page of assessment IDs per request.
+func (s *AssignmentService) ResultSummaries(ctx context.Context, a identity.User, assessmentIDs []string) ([]assessment.AssignmentResultSummary, error) {
+	if !staff(a) {
+		return nil, ErrForbidden
+	}
+	if len(assessmentIDs) == 0 || len(assessmentIDs) > 100 {
+		return nil, ErrInvalidInput
+	}
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(assessmentIDs))
+	for _, id := range assessmentIDs {
+		id = strings.TrimSpace(id)
+		if !validUUID(id) {
+			return nil, ErrInvalidInput
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	return s.repo.AssessmentResultSummaries(ctx, a.ID, a.Roles, ids)
+}
+
+// ResultStudents is the bounded per-student reflection page behind the
+// staff analysis view, scoped in the repository to the actor's classes.
+func (s *AssignmentService) ResultStudents(ctx context.Context, a identity.User, assessmentID string, page, limit int) (assessment.AssignmentResultStudentPage, error) {
+	if !staff(a) {
+		return assessment.AssignmentResultStudentPage{}, ErrForbidden
+	}
+	assessmentID = strings.TrimSpace(assessmentID)
+	if !validUUID(assessmentID) {
+		return assessment.AssignmentResultStudentPage{}, ErrInvalidInput
+	}
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return s.repo.AssessmentResultStudents(ctx, a.ID, a.Roles, assessmentID, page, limit)
 }
