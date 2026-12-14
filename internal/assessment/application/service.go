@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	ErrInvalidInput = errors.New("invalid assessment input")
-	ErrForbidden    = errors.New("assessment operation forbidden")
-	ErrWorkflow     = errors.New("invalid assessment workflow transition")
+	ErrInvalidInput      = errors.New("invalid assessment input")
+	ErrForbidden         = errors.New("assessment operation forbidden")
+	ErrQuestionsRequired = errors.New("assessment requires at least one question")
+	ErrWorkflow          = errors.New("invalid assessment workflow transition")
 )
 
 type Repository interface {
@@ -327,6 +328,9 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, id strin
 	}
 	if to == assessment.WorkflowApproved && !admin {
 		return assessment.Assessment{}, ErrForbidden
+	}
+	if (to == assessment.WorkflowPendingReview || to == assessment.WorkflowApproved) && len(a.Questions) == 0 {
+		return assessment.Assessment{}, ErrQuestionsRequired
 	}
 	return s.repo.SetWorkflow(ctx, actor.ID, id, rev, to, strings.TrimSpace(notes))
 }

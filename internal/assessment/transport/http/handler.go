@@ -298,6 +298,8 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})
 	case errors.Is(e, assessment.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Assessment not found"})
+	case errors.Is(e, app.ErrQuestionsRequired):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):
 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
 	case errors.Is(e, app.ErrHasDependencies):
