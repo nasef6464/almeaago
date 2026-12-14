@@ -72,6 +72,7 @@ type Repository interface {
 	ListSchoolAdminRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
 	ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error)
 	SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error)
+	MonthlySessionRecord(context.Context, string, []string, string, time.Time, time.Time) (realtime.MonthlySessionRecord, error)
 }
 
 type OrganizationResolver interface {
@@ -1662,6 +1663,42 @@ func (s *Service) XAPIStatements(
 		return nil, err
 	}
 	return s.repo.SynthesizeXAPIStatements(ctx, session.ID)
+}
+
+// MonthlySessionRecord returns one calendar month (Asia/Riyadh) of the
+// student's ended smart-classroom work. Authorization and aggregation live
+// in the repository query; teacher-only actors are rejected here.
+func (s *Service) MonthlySessionRecord(
+	ctx context.Context,
+	actor identity.User,
+	studentID, month string,
+) (realtime.MonthlySessionRecord, error) {
+	studentID = strings.TrimSpace(studentID)
+	month = strings.TrimSpace(month)
+	if !sessionSchoolUUIDPattern.MatchString(studentID) {
+		return realtime.MonthlySessionRecord{}, ErrInvalidInput
+	}
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleStudent) &&
+		!actor.HasRole(identity.RoleParent) && !actor.HasRole(identity.RoleSupervisor) &&
+		!actor.HasRole(identity.RoleSchoolAdmin) {
+		return realtime.MonthlySessionRecord{}, ErrForbidden
+	}
+	location, err := time.LoadLocation("Asia/Riyadh")
+	if err != nil {
+		location = time.FixedZone("Asia/Riyadh", 3*60*60)
+	}
+	if month == "" {
+		month = s.now().In(location).Format("2006-01")
+	}
+	start, err := time.ParseInLocation("2006-01", month, location)
+	if err != nil || start.Format("2006-01") != month {
+		return realtime.MonthlySessionRecord{}, ErrInvalidInput
+	}
+	roles := make([]string, 0, len(actor.Roles))
+	for _, role := range actor.Roles {
+		roles = append(roles, string(role))
+	}
+	return s.repo.MonthlySessionRecord(ctx, actor.ID, roles, studentID, start.UTC(), start.AddDate(0, 1, 0).UTC())
 }
 
 func selectPublishedQuestions(

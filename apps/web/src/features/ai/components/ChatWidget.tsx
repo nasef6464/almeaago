@@ -77,6 +77,7 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
   const [isListening, setIsListening] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [mediaError, setMediaError] = useState('');
+  const [usage, setUsage] = useState<AiChatResult['usage']>();
   const sendingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -159,12 +160,14 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
       // proof server-side; guests send no token.
       const csrf = user ? await getCsrfToken() : undefined;
       const resp: AiChatResult = await aiClient.chat({
+        requestId: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         message: userMsg.text,
         image: currentImage || undefined,
         tutorSessionId: tutorSessionIdRef.current,
         history: messages.filter(m => !m.localDraftTurn).slice(-4).map((m) => ({ sender: m.sender, text: m.text })),
       }, csrf);
 
+      if (resp.usage) setUsage(resp.usage);
       const replyText = resp.text || resp.reply || 'عذراً، لم أتمكن من استيعاب السؤال.';
       const botMsg: Message = {
         id: (Date.now() + 1).toString(),
@@ -355,6 +358,13 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
             )}
             <div ref={messagesEndRef} />
           </div>
+
+          {usage && user && (
+            <div className="shrink-0 border-t border-slate-100 bg-slate-50/60 px-3 py-2 text-[11px] font-bold text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300" aria-live="polite">
+              طلبات المساعد المتبقية اليوم: {usage.userRequestsRemaining} من {usage.userDailyLimit}
+              {usage.schoolTokensRemaining !== undefined && <> · رصيد مدرستك المتبقي: {usage.schoolTokensRemaining.toLocaleString('ar-EG')} وحدة</>}
+            </div>
+          )}
 
           {/* Quick Prompts */}
           {messages.length <= 2 && (

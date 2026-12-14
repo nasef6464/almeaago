@@ -43,6 +43,8 @@ type Repository interface {
 	CacheEntry(context.Context, string, time.Time) (ai.CacheEntry, error)
 	PutCacheEntry(context.Context, ai.CacheEntry) error
 	InsertInteraction(context.Context, ai.Interaction) error
+	ReserveChatUsage(context.Context, ai.ChatUsageReservationRequest) (ai.ChatUsageReservation, error)
+	SettleChatUsage(context.Context, ai.ChatUsageReservation, ai.ChatUsageSettlement) (ai.ChatUsageReservation, error)
 	ListInteractions(context.Context, int, int) (ai.InteractionPage, error)
 	CountQuestionAssistSince(context.Context, string, time.Time) (int, error)
 	DailyUsage(context.Context, time.Time, string, string) (ai.DailyUsage, error)
@@ -933,6 +935,15 @@ func buildFallbackStoryboard(q question.ReviewProjection, input ai.QuestionAssis
 	}
 }
 
+func chatUsageSummary(reservation ai.ChatUsageReservation) *ai.ChatUsageSummary {
+	return &ai.ChatUsageSummary{
+		UserDailyLimit: reservation.UserDailyLimit, UserRequestsUsed: reservation.UserRequestsUsed,
+		UserRequestsRemaining: reservation.UserRequestsRemaining, SchoolTokenLimit: reservation.SchoolTokenLimit,
+		SchoolTokensUsed: reservation.SchoolTokensUsed, SchoolTokensRemaining: reservation.SchoolTokensRemaining,
+		BlockedScope: reservation.BlockedScope,
+	}
+}
+
 func (s *Service) StudentChat(
 	ctx context.Context,
 	studentID string,
@@ -945,50 +956,86 @@ func (s *Service) StudentChat(
 	if len([]rune(msg)) > 2000 {
 		msg = string([]rune(msg)[:2000])
 	}
+	requestID := strings.TrimSpace(input.RequestID)
+	if requestID == "" {
+		// Legacy clients without an idempotency key still get one server-side
+		// reservation for this HTTP request; the widget sends a stable key.
+		requestID = fmt.Sprintf("srv-%d", s.now().UnixNano())
+	}
+	prompt := fmt.Sprintf("أنت المعلم الذكي لمنصة المئة. أجب باللغة العربية بأسلوب تربوي مشجع وبخطوات واضحة.\nسؤال الطالب: %s", msg)
+	// Conservative pre-cost bound: prompt bytes plus the configured output cap.
+	estimated := len([]byte(prompt)) + s.cfg.MaxOutputTokens
+	reservation, err := s.repo.ReserveChatUsage(ctx, ai.ChatUsageReservationRequest{
+		UserID: studentID, RequestID: requestID, EstimatedTokens: estimated,
+		UserDailyLimit: s.cfg.UserDailyLimit, GlobalDailyLimit: s.cfg.GlobalDailyLimit,
+	})
+	if err != nil {
+		return ai.StudentChatResult{}, err
+	}
+	if reservation.Duplicate {
+		if !reservation.Completed {
+			return ai.StudentChatResult{}, ErrConflict
+		}
+		if reservation.ResponseText != "" {
+			return ai.StudentChatResult{
+				Text: reservation.ResponseText, Reply: reservation.ResponseText,
+				Suggestions: defaultChatSuggestions(msg), Personalized: studentID != "",
+				Provider: reservation.Provider, Model: reservation.Model,
+				UsedFallback: reservation.Status != ai.InteractionSuccess,
+				Usage:        chatUsageSummary(reservation),
+			}, nil
+		}
+	}
+	if !reservation.Allowed {
+		fallback := buildPersonalizedTutorFallback(msg, studentID != "")
+		fallback.Text = "تم الوصول إلى حد استخدام المساعد الذكي المتاح حاليًا، لذلك لم يُرسل سؤالك إلى مزود مدفوع.\n\n" + fallback.Text
+		fallback.Reply = fallback.Text
+		settled, settleErr := s.repo.SettleChatUsage(ctx, reservation, ai.ChatUsageSettlement{
+			Provider: ai.ProviderNone, Model: "trusted-fallback", Status: ai.InteractionFallback,
+			UsedFallback: true, ResponseText: fallback.Text, ResponseLength: len([]rune(fallback.Text)),
+			ErrorCategory: "quota_blocked:" + reservation.BlockedScope,
+		})
+		if settleErr != nil {
+			return ai.StudentChatResult{}, settleErr
+		}
+		// A blocked reservation was already completed without a charge;
+		// preserve its blocked scope in the honest remaining summary.
+		settled.BlockedScope = reservation.BlockedScope
+		fallback.Usage = chatUsageSummary(settled)
+		return fallback, nil
+	}
 
 	started := time.Now()
 	if s.providers != nil {
-		prompt := fmt.Sprintf("أنت المعلم الذكي لمنصة المئة. أجب باللغة العربية بأسلوب تربوي مشجع وبخطوات واضحة.\nسؤال الطالب: %s", msg)
-		providerResp, err := s.callProviderChain(ctx, prompt)
-		if err == nil && strings.TrimSpace(providerResp.Text) != "" {
-			_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-				UserID:         studentID,
-				Audience:       "student",
-				Endpoint:       "/ai/chat",
-				Capability:     "tutor_chat",
-				Provider:       providerResp.Provider,
-				Model:          providerResp.Model,
-				Status:         ai.InteractionSuccess,
-				LatencyMS:      int(time.Since(started).Milliseconds()),
-				InputTokens:    providerResp.Usage.InputTokens,
-				OutputTokens:   providerResp.Usage.OutputTokens,
-				TotalTokens:    providerResp.Usage.TotalTokens,
-				ResponseLength: len([]rune(providerResp.Text)),
+		providerResp, providerErr := s.callProviderChain(ctx, prompt)
+		if providerErr == nil && strings.TrimSpace(providerResp.Text) != "" {
+			settled, settleErr := s.repo.SettleChatUsage(ctx, reservation, ai.ChatUsageSettlement{
+				Provider: providerResp.Provider, Model: providerResp.Model, Status: ai.InteractionSuccess,
+				Usage: providerResp.Usage, ResponseText: providerResp.Text,
+				ResponseLength: len([]rune(providerResp.Text)), LatencyMS: int(time.Since(started).Milliseconds()),
 			})
+			if settleErr != nil {
+				return ai.StudentChatResult{}, settleErr
+			}
 			return ai.StudentChatResult{
-				Text:         providerResp.Text,
-				Reply:        providerResp.Text,
-				Suggestions:  defaultChatSuggestions(msg),
-				Personalized: studentID != "",
-				Provider:     providerResp.Provider,
-				Model:        providerResp.Model,
-				UsedFallback: false,
+				Text: providerResp.Text, Reply: providerResp.Text,
+				Suggestions: defaultChatSuggestions(msg), Personalized: studentID != "",
+				Provider: providerResp.Provider, Model: providerResp.Model, UsedFallback: false,
+				Usage: chatUsageSummary(settled),
 			}, nil
 		}
 	}
 
 	fallback := buildPersonalizedTutorFallback(msg, studentID != "")
-	_ = s.repo.InsertInteraction(ctx, ai.Interaction{
-		UserID:         studentID,
-		Audience:       "student",
-		Endpoint:       "/ai/chat",
-		Capability:     "tutor_chat",
-		Provider:       ai.ProviderNone,
-		Model:          "trusted-fallback",
-		Status:         ai.InteractionFallback,
-		UsedFallback:   true,
-		ResponseLength: len([]rune(fallback.Text)),
+	settled, err := s.repo.SettleChatUsage(ctx, reservation, ai.ChatUsageSettlement{
+		Provider: ai.ProviderNone, Model: "trusted-fallback", Status: ai.InteractionFallback,
+		UsedFallback: true, ResponseText: fallback.Text, ResponseLength: len([]rune(fallback.Text)),
+		LatencyMS: int(time.Since(started).Milliseconds()), ErrorCategory: "provider_unavailable",
 	})
+	if err != nil {
+		return ai.StudentChatResult{}, err
+	}
+	fallback.Usage = chatUsageSummary(settled)
 	return fallback, nil
 }
 

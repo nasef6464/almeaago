@@ -18,9 +18,14 @@ const schoolAssessmentLearnerScope = `
 WITH permitted_assessment AS (
   SELECT a.id
   FROM assessments a
-  JOIN schools s ON s.id=a.owner_school_id
-  WHERE a.id=$3::uuid AND a.owner_type='school'
-    AND a.owner_school_id=$1::uuid AND s.status='active'
+  JOIN schools s ON s.id=$1::uuid AND s.status='active'
+  WHERE a.id=$3::uuid
+    AND ((a.owner_type='school' AND a.owner_school_id=$1::uuid)
+      OR EXISTS (
+        SELECT 1 FROM assessment_assignments directed
+        WHERE directed.assessment_id=a.id AND directed.school_id=$1::uuid
+          AND directed.status IN ('active','closed')
+      ))
     AND EXISTS (
       SELECT 1 FROM school_memberships staff
       JOIN users staff_user ON staff_user.id=staff.user_id

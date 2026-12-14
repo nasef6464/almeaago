@@ -77,6 +77,7 @@ func New(
 	r.Post("/sessions/{sessionId}/competition/end", h.endCompetition)
 	r.Post("/sessions/{sessionId}/end", h.endSession)
 	r.Get("/sessions/{sessionId}/report", h.report)
+	r.Get("/students/{studentId}/monthly-record", h.monthlySessionRecord)
 	r.Get("/sessions/{sessionId}/whiteboard", h.getWhiteboard)
 	r.Put("/sessions/{sessionId}/whiteboard", h.saveWhiteboard)
 	r.Get("/sessions/{sessionId}/polls/active", h.activePoll)
@@ -576,6 +577,59 @@ func (h *Handler) report(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"report": json.RawMessage(out.Snapshot), "finalizedAt": out.FinalizedAt,
 	})
+}
+
+func (h *Handler) monthlySessionRecord(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	out, err := h.service.MonthlySessionRecord(
+		r.Context(), authenticated.User,
+		chi.URLParam(r, "studentId"), r.URL.Query().Get("month"),
+	)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"record": presentMonthlySessionRecord(out)})
+}
+
+func presentMonthlySessionRecord(item realtime.MonthlySessionRecord) map[string]any {
+	sessions := make([]map[string]any, 0, len(item.Sessions))
+	for _, row := range item.Sessions {
+		sessions = append(sessions, map[string]any{
+			"sessionId": row.SessionID, "startedAt": row.StartedAt, "endedAt": row.EndedAt,
+			"subjectName": row.SubjectName, "className": row.ClassName,
+			"attendanceStatus": row.AttendanceStatus,
+			"answered":         row.Answered, "correct": row.Correct, "accuracy": row.Accuracy,
+		})
+	}
+	skills := make([]map[string]any, 0, len(item.Skills))
+	for _, row := range item.Skills {
+		skills = append(skills, map[string]any{
+			"skillId": row.SkillID, "skillName": row.SkillName,
+			"answered": row.Answered, "correct": row.Correct, "accuracy": row.Accuracy,
+			"sessions": row.Sessions, "lastSeen": row.LastSeen,
+		})
+	}
+	trend := make([]map[string]any, 0, len(item.DailyTrend))
+	for _, row := range item.DailyTrend {
+		trend = append(trend, map[string]any{
+			"date": row.Date, "sessions": row.Sessions,
+			"answered": row.Answered, "correct": row.Correct, "accuracy": row.Accuracy,
+		})
+	}
+	return map[string]any{
+		"studentId": item.StudentID, "source": "smart_classroom_only",
+		"periodStart": item.PeriodStart, "periodEnd": item.PeriodEnd,
+		"sessionsAttended": item.SessionsAttended,
+		"presentCount":     item.PresentCount, "lateCount": item.LateCount,
+		"absentCount": item.AbsentCount, "excusedCount": item.ExcusedCount,
+		"questionsAnswered": item.QuestionsAnswered, "correctAnswers": item.CorrectAnswers,
+		"accuracy": item.Accuracy, "sessions": sessions, "skills": skills, "dailyTrend": trend,
+	}
 }
 
 func (h *Handler) getWhiteboard(w http.ResponseWriter, r *http.Request) {

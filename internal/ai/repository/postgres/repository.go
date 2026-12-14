@@ -309,14 +309,20 @@ func (r *Repository) InsertInteraction(ctx context.Context, item ai.Interaction)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if item.SchoolID == "" && item.UserID != "" {
+		item.SchoolID, err = r.schoolForStudentTx(ctx, tx, item.UserID)
+		if err != nil {
+			return mapError(err)
+		}
+	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO ai_interactions(
-			user_id,audience,endpoint,capability,provider,model,status,used_fallback,cache_hit,
+			user_id,school_id,audience,endpoint,capability,provider,model,status,used_fallback,cache_hit,
 			question_id,question_version,review_card_id,prompt_version,latency_ms,
 			input_tokens,output_tokens,total_tokens,cached_tokens,usage_estimated,response_length,
 			error_category,metadata,retention_until
 		) VALUES(
-			NULLIF($1,'')::uuid,$2,$3,$4,$5,$6,$7,$8,$9,
+			NULLIF($1,'')::uuid,NULLIF($24,'')::uuid,$2,$3,$4,$5,$6,$7,$8,$9,
 			NULLIF($10,'')::uuid,$11,NULLIF($12,'')::uuid,$13,$14,
 			$15,$16,$17,$18,$19,$20,$21,$22::jsonb,$23
 		)
@@ -344,6 +350,7 @@ func (r *Repository) InsertInteraction(ctx context.Context, item ai.Interaction)
 		item.ErrorCategory,
 		metadata,
 		item.RetentionUntil,
+		item.SchoolID,
 	)
 	if err != nil {
 		return mapError(err)
@@ -365,6 +372,9 @@ func (r *Repository) InsertInteraction(ctx context.Context, item ai.Interaction)
 		if item.Capability != "" {
 			scopes = append(scopes, [2]string{"capability", item.Capability})
 		}
+		if item.SchoolID != "" {
+			scopes = append(scopes, [2]string{"school", item.SchoolID})
+		}
 		for _, scope := range scopes {
 			if _, err = tx.Exec(ctx, `
 				INSERT INTO ai_usage_daily(
@@ -383,6 +393,11 @@ func (r *Repository) InsertInteraction(ctx context.Context, item ai.Interaction)
 					error_count=ai_usage_daily.error_count+EXCLUDED.error_count,
 					updated_at=now()
 			`, scope[0], scope[1], item.InputTokens, item.OutputTokens, item.TotalTokens, item.CachedTokens, fallback, errorCount); err != nil {
+				return mapError(err)
+			}
+		}
+		if item.SchoolID != "" && item.TotalTokens > 0 {
+			if _, err = tx.Exec(ctx, `INSERT INTO ai_school_quotas(school_id,tokens_used) VALUES($1::uuid,$2) ON CONFLICT(school_id) DO UPDATE SET tokens_used=ai_school_quotas.tokens_used+EXCLUDED.tokens_used,updated_at=now()`, item.SchoolID, item.TotalTokens); err != nil {
 				return mapError(err)
 			}
 		}

@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { notificationClient } from '../../notifications/api/notification-client';
 import type { NotificationPreferences } from '../../notifications/api/notification-types';
 import { parentsClient } from '../api/parents-client';
+import { MonthlySessionRecordPanel } from '../../classroom/components/MonthlySessionRecordPanel';
 import type {
   ParentChildSummary,
   ParentDashboard,
@@ -670,6 +671,9 @@ export function ParentDashboardPage() {
             )}
 
             {/* TAB 4: WEEKLY REPORT */}
+            {tab === 'report' && selected && (
+              <div className="mb-5"><MonthlySessionRecordPanel studentId={selected.studentId} studentName={selected.name} /></div>
+            )}
             {tab === 'report' && (
               <section className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs animate-fade-in">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-4">

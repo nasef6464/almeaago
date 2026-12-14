@@ -451,3 +451,54 @@ type XAPIStatement struct {
 	Object    XAPIObject  `json:"object"`
 	Result    *XAPIResult `json:"result,omitempty"`
 }
+
+// MonthlySessionRecord is the student's smart-classroom work for one month,
+// aggregated server-side from classroom participants/responses only. It is
+// deliberately separate from assessment reports and independent platform
+// work, and carries no other students, answers, or answer keys.
+type MonthlySessionRecord struct {
+	StudentID         string
+	PeriodStart       time.Time
+	PeriodEnd         time.Time
+	SessionsAttended  int
+	PresentCount      int
+	LateCount         int
+	AbsentCount       int
+	ExcusedCount      int
+	QuestionsAnswered int
+	CorrectAnswers    int
+	Accuracy          *float64
+	Sessions          []MonthlySessionEntry
+	Skills            []MonthlySessionSkill
+	DailyTrend        []MonthlySessionDay
+}
+
+type MonthlySessionEntry struct {
+	SessionID        string
+	StartedAt        *time.Time
+	EndedAt          *time.Time
+	SubjectName      string
+	ClassName        string
+	AttendanceStatus AttendanceStatus
+	Answered         int
+	Correct          int
+	Accuracy         *float64
+}
+
+type MonthlySessionSkill struct {
+	SkillID   string
+	SkillName string
+	Answered  int
+	Correct   int
+	Accuracy  *float64
+	Sessions  int
+	LastSeen  *time.Time
+}
+
+type MonthlySessionDay struct {
+	Date     string
+	Sessions int
+	Answered int
+	Correct  int
+	Accuracy *float64
+}

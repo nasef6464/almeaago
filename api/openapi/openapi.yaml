@@ -2138,7 +2138,7 @@ paths:
       operationId: aiAdminInteractions
       description: >
         Platform-admin bounded AI observability ledger. Stores provider/model/status/latency/token
-        metadata, cached-token usage and resource IDs but does not persist full prompts, learner messages or responses.
+        metadata, cached-token usage and resource IDs but does not persist full prompts or learner messages. Chat responses are retained for 30 days only to make request-id retries idempotent.
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -2202,6 +2202,32 @@ paths:
         "400": { description: Invalid JSON, unknown tool/field, or oversized request }
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
+
+  /api/v1/ai/chat:
+    post:
+      operationId: aiStudentChat
+      description: >-
+        Guest or signed-in student tutor chat. Signed-in requests require CSRF and reserve
+        student/global daily request quota plus the active school token quota before any
+        provider call; requestId makes retries idempotent. The response includes honest
+        remaining student and school usage. Fallback and quota-blocked replies do not
+        consume paid quota.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                requestId: { type: string, maxLength: 128 }
+                message: { type: string, maxLength: 2000 }
+      responses:
+        "200": { description: Tutor reply with usage remaining summary }
+        "400": { description: Invalid chat request }
+        "403": { description: Signed-in request with invalid CSRF token }
+        "409": { description: Same requestId is still being processed }
+        "429": { description: Short-window chat rate limit }
 
   /api/v1/ai/question-assistant:
     post:
@@ -2424,6 +2450,28 @@ paths:
         "200": { description: Final classroom report }
         "403": { description: Staff scope denied }
         "404": { description: Report not finalized }
+
+  /api/v1/classroom/students/{studentId}/monthly-record:
+    get:
+      operationId: classroomMonthlySessionRecord
+      description: >
+        One Asia/Riyadh calendar month of the student's ended smart-classroom
+        work only, aggregated server-side (sessions attended, attendance,
+        answered/correct/accuracy, main-skill totals, daily trend, up to 100
+        sessions and 50 skills). Separate from assessment reports and
+        independent platform work; no other students, answers, or keys.
+        Visible to the student, an actively linked parent, a supervisor
+        whose active scope covers the session, or a school director with
+        SCHOOL_SMART_CLASSROOM_VIEW; everyone else receives 404.
+      parameters:
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: month, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }, description: Calendar month YYYY-MM; defaults to the current Riyadh month }
+      responses:
+        "200": { description: Monthly smart-classroom record with source smart_classroom_only }
+        "400": { description: Invalid student identifier or month }
+        "401": { description: Authentication required }
+        "403": { description: Role cannot read monthly records }
+        "404": { description: Student record not found within caller scope }
 
   /api/v1/classroom/teacher/sessions:
     get:

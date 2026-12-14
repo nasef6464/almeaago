@@ -513,6 +513,7 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var payload struct {
+		RequestID      string            `json:"requestId"`
 		Message        string            `json:"message"`
 		TutorSessionID string            `json:"tutorSessionId"`
 		Image          *ai.ChatImageData `json:"image"`
@@ -525,6 +526,7 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.service.StudentChat(r.Context(), studentID, ai.StudentChatInput{
+		RequestID:      payload.RequestID,
 		Message:        payload.Message,
 		Image:          payload.Image,
 		TutorSessionID: payload.TutorSessionID,

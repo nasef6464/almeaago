@@ -30,6 +30,7 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath } from '../../content/api/content-types';
 import { lessonProgressSummaryClient } from '../api/learning-client';
 import { QiyasCalculatorModal } from '../components/QiyasCalculatorModal';
+import { MonthlySessionRecordPanel } from '../../classroom/components/MonthlySessionRecordPanel';
 import { ProgressBar } from '../components/ProgressBar';
 import { StudentNextActionStrip } from '../components/StudentNextActionStrip';
 import { useStudentExperience } from '../navigation';
@@ -374,6 +375,7 @@ export function StudentDashboardPage() {
           </div>
         ) : tab === 'reports' ? (
           <div className="max-w-7xl mx-auto w-full min-w-0">
+            {studentUser ? <div className="mb-5"><MonthlySessionRecordPanel studentId={studentUser.id} /></div> : null}
             <Suspense fallback={<div className="p-8 text-center text-slate-500">جاري تحميل التقارير...</div>}>
               <ReportsPage embedded={true} />
             </Suspense>
