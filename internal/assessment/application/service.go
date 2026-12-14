@@ -16,6 +16,9 @@ var (
 	// ErrEmptyAssessment blocks submitting, approving, or publishing an
 	// assessment that has no questions.
 	ErrEmptyAssessment = errors.New("assessment has no questions")
+	// ErrReviewNotesRequired blocks rejecting an assessment without telling
+	// its author what to fix.
+	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject an assessment")
 )
 
 type Repository interface {
@@ -330,6 +333,9 @@ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, id strin
 	}
 	if to == assessment.WorkflowApproved && !admin {
 		return assessment.Assessment{}, ErrForbidden
+	}
+	if to == assessment.WorkflowRejected && strings.TrimSpace(notes) == "" {
+		return assessment.Assessment{}, ErrReviewNotesRequired
 	}
 	if (to == assessment.WorkflowPendingReview || to == assessment.WorkflowApproved) && len(a.Questions) == 0 {
 		return assessment.Assessment{}, ErrEmptyAssessment

@@ -34,6 +34,19 @@ services:
       - key: AUTH_OTP_PEPPER
         generateValue: true
 
+      # Identity + notification email. Required in staging/production:
+      # the API refuses to start without a real provider (resend or http).
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_WEBHOOK_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_TOKEN
+        sync: false
+
       # Media provider: Cloudflare R2 for ALMEAA Go.
       # Credentials are server-only and must never be committed or exposed to Vite.
       - key: MEDIA_STORAGE_PROVIDER

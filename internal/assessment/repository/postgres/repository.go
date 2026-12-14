@@ -29,6 +29,16 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(SELECT 1 FROM content_trainer_path_scopes ps JOIN paths p ON p.id=ps.path_id WHERE ps.user_id=$1::uuid AND ps.path_id=$2::uuid AND p.status='active')
 		OR EXISTS(SELECT 1 FROM content_trainer_subject_scopes ss JOIN subjects s ON s.id=ss.subject_id WHERE ss.user_id=$1::uuid AND ss.subject_id=NULLIF($3,'')::uuid AND s.path_id=$2::uuid AND s.status='active')
+		OR EXISTS(
+			SELECT 1 FROM teaching_assignments ta
+			JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+			JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
+			JOIN schools school ON school.id=ta.school_id AND school.status='active'
+			JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
+			JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=$2::uuid AND subject.status='active'
+			WHERE ta.teacher_id=$1::uuid AND ta.subject_id=NULLIF($3,'')::uuid AND ta.status='active'
+		)
 	`, userID, pathID, subjectID).Scan(&ok)
 	return ok, mapError(err)
 }
@@ -129,6 +139,20 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 					  WHEN 'teacher' THEN (
 						(q.owner_type='platform' AND q.workflow_status='approved')
 						OR (q.owner_type='teacher' AND (q.owner_id=NULLIF($6,'')::uuid OR q.assigned_teacher_id=NULLIF($6,'')::uuid))
+						OR (q.owner_type='school' AND q.workflow_status='approved'
+						  AND q.path_id=$7::uuid
+						  AND q.subject_id=COALESCE(NULLIF($3,'')::uuid,NULLIF($8,'')::uuid)
+						  AND EXISTS(
+							SELECT 1 FROM teaching_assignments ta
+							JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+							JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+							JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
+							JOIN schools school ON school.id=ta.school_id AND school.status='active'
+							JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
+							JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=q.path_id AND subject.status='active'
+							WHERE ta.teacher_id=NULLIF($6,'')::uuid AND ta.school_id=q.owner_id
+							  AND ta.subject_id=q.subject_id AND ta.status='active'
+						  ))
 					  )
 					  ELSE (
 						q.owner_type='platform'
@@ -137,7 +161,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 					END
 				  )
 			)
-		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID).Scan(&ok); err != nil {
+		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {
@@ -249,7 +273,7 @@ func (r *Repository) SetWorkflow(ctx context.Context, actor, id string, rev int,
 	}
 	defer tx.Rollback(ctx)
 	var out string
-	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=$4,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
+	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=CASE WHEN $4='' THEN reviewer_notes ELSE $4 END,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
 	if err != nil {
 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
 	}

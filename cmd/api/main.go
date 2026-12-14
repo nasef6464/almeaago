@@ -27,6 +27,7 @@ import (
 	communicationapp "github.com/nasef6464/almeaago/internal/communication/application"
 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
 	communicationredis "github.com/nasef6464/almeaago/internal/communication/infrastructure/redis"
+	communicationprovider "github.com/nasef6464/almeaago/internal/communication/provider"
 	communicationrepo "github.com/nasef6464/almeaago/internal/communication/repository/postgres"
 	communicationhttp "github.com/nasef6464/almeaago/internal/communication/transport/http"
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
@@ -35,6 +36,7 @@ import (
 	discoveryapp "github.com/nasef6464/almeaago/internal/discovery/application"
 	discoveryhttp "github.com/nasef6464/almeaago/internal/discovery/transport/http"
 	"github.com/nasef6464/almeaago/internal/identity/application"
+	emaildelivery "github.com/nasef6464/almeaago/internal/identity/provider/emaildelivery"
 	googleprovider "github.com/nasef6464/almeaago/internal/identity/provider/google"
 	whatsappprovider "github.com/nasef6464/almeaago/internal/identity/provider/whatsapp"
 	identityrepo "github.com/nasef6464/almeaago/internal/identity/repository/postgres"
@@ -272,7 +274,24 @@ func main() {
 		cfg.WhatsAppOTPEndpoint,
 		cfg.WhatsAppOTPToken,
 	)
+	// Identity mail (password reset / verification) leaves through the same
+	// real provider as notifications. Config validation already failed
+	// closed in hosted environments without a provider; a construction
+	// error here is likewise fatal instead of silently discarding mail.
+	identityEmailSender := communicationprovider.New(communicationprovider.Config{
+		EmailProvider:     cfg.EmailProvider,
+		EmailFrom:         cfg.EmailFrom,
+		ResendAPIKey:      cfg.ResendAPIKey,
+		EmailWebhookURL:   cfg.EmailWebhookURL,
+		EmailWebhookToken: cfg.EmailWebhookToken,
+	})
+	identityEmailDelivery, err := emaildelivery.New(identityEmailSender, cfg.WebOrigin)
+	if err != nil {
+		logger.Error("identity_email_delivery_config_error", "error", err)
+		os.Exit(1)
+	}
 	identityService := application.NewServiceWithOptions(identityRepository, application.ServiceOptions{
+		EmailDelivery:    identityEmailDelivery,
 		WhatsAppDelivery: whatsAppDelivery,
 		OTPPepper:        cfg.OTPPepper,
 	})

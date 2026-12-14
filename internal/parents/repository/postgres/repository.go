@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -173,20 +175,156 @@ func (r *Repository) DecideApproval(
 	return out, err
 }
 
-func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studentUserID string) error {
-	tag, err := r.db.Exec(ctx, `
+// RevokeStudentLink revokes every active relationship row for the pair,
+// stamps who revoked and the undo deadline, and writes one audit row per
+// relationship in the same transaction: no unlink without an audit trail.
+func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studentUserID string, undoUntil time.Time) (time.Time, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `
 		UPDATE parent_student_relationships
 		SET status = 'revoked',
+			revoked_at = now(),
+			revoked_by_user_id = $1::uuid,
+			undo_until = $3,
 			updated_at = now()
 		WHERE parent_user_id::text = $1
 		  AND student_user_id::text = $2
 		  AND status = 'active'
+		RETURNING id::text, revoked_at
+	`, strings.TrimSpace(parentUserID), strings.TrimSpace(studentUserID), undoUntil)
+	if err != nil {
+		return time.Time{}, err
+	}
+	type revokedRow struct {
+		id string
+		at time.Time
+	}
+	var revoked []revokedRow
+	for rows.Next() {
+		var row revokedRow
+		if err = rows.Scan(&row.id, &row.at); err != nil {
+			rows.Close()
+			return time.Time{}, err
+		}
+		revoked = append(revoked, row)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return time.Time{}, err
+	}
+	if len(revoked) == 0 {
+		return time.Time{}, ErrNotFound
+	}
+	metadata, _ := json.Marshal(map[string]any{
+		"studentId": strings.TrimSpace(studentUserID),
+		"undoUntil": undoUntil.UTC().Format(time.RFC3339),
+	})
+	for _, row := range revoked {
+		if _, err = tx.Exec(ctx, `
+			INSERT INTO audit_logs(actor_user_id, action, resource_type, resource_id, status, metadata)
+			VALUES($1::uuid, 'parent.student_unlinked', 'parent_student_relationship', $2, 'success', $3::jsonb)
+		`, strings.TrimSpace(parentUserID), row.id, string(metadata)); err != nil {
+			return time.Time{}, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return time.Time{}, err
+	}
+	return revoked[0].at, nil
+}
+
+// RestoreStudentLink undoes a revocation inside its undo window, restoring
+// the rows exactly as they were, with a matching audit entry.
+func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, studentUserID string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `
+		UPDATE parent_student_relationships ps
+		SET status = 'active',
+			revoked_at = NULL,
+			revoked_by_user_id = NULL,
+			undo_until = NULL,
+			updated_at = now()
+		WHERE ps.parent_user_id::text = $1
+		  AND ps.student_user_id::text = $2
+		  AND ps.status = 'revoked'
+		  AND ps.undo_until IS NOT NULL
+		  AND ps.undo_until > now()
+		  AND NOT EXISTS (
+			SELECT 1 FROM parent_student_relationships active
+			WHERE active.parent_user_id = ps.parent_user_id
+			  AND active.student_user_id = ps.student_user_id
+			  AND COALESCE(active.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
+			    = COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
+			  AND active.status = 'active'
+		  )
+		RETURNING ps.id::text
 	`, strings.TrimSpace(parentUserID), strings.TrimSpace(studentUserID))
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if len(ids) == 0 {
 		return ErrNotFound
 	}
-	return nil
+	metadata, _ := json.Marshal(map[string]any{"studentId": strings.TrimSpace(studentUserID)})
+	for _, id := range ids {
+		if _, err = tx.Exec(ctx, `
+			INSERT INTO audit_logs(actor_user_id, action, resource_type, resource_id, status, metadata)
+			VALUES($1::uuid, 'parent.student_link_restored', 'parent_student_relationship', $2, 'success', $3::jsonb)
+		`, strings.TrimSpace(parentUserID), id, string(metadata)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *Repository) RecentlyUnlinkedStudents(ctx context.Context, parentUserID string) ([]parents.RecentlyUnlinkedStudent, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT ps.student_user_id::text,
+			COALESCE(NULLIF(btrim(u.name), ''), u.email),
+			MAX(ps.revoked_at),
+			MAX(ps.undo_until)
+		FROM parent_student_relationships ps
+		JOIN users u ON u.id = ps.student_user_id
+		WHERE ps.parent_user_id::text = $1
+		  AND ps.status = 'revoked'
+		  AND ps.undo_until IS NOT NULL
+		  AND ps.undo_until > now()
+		GROUP BY ps.student_user_id, u.name, u.email
+		ORDER BY MAX(ps.revoked_at) DESC
+		LIMIT 50
+	`, strings.TrimSpace(parentUserID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]parents.RecentlyUnlinkedStudent, 0)
+	for rows.Next() {
+		var item parents.RecentlyUnlinkedStudent
+		if err = rows.Scan(&item.StudentID, &item.Name, &item.UnlinkedAt, &item.UndoUntil); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }

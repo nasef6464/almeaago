@@ -146,6 +146,7 @@ export function AssessmentEditorPanel(p: Props) {
   const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [error, setError] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
+  const [reviewNotes, setReviewNotes] = useState('');
 
   // Zoom modal state
   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
@@ -694,13 +695,19 @@ export function AssessmentEditorPanel(p: Props) {
     }
   }
 
-  async function workflow(status: AssessmentWorkflowStatus) {
+  async function workflow(status: AssessmentWorkflowStatus, notes = '') {
     if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
+    if (status === 'rejected' && !notes.trim()) { setError('اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه.'); return; }
     savingRef.current = true; setSaving(true); setError('');
     try {
       const csrf = await p.getCsrfToken();
-      const response = await assessmentClient.workflow(effectiveId, detail.revision, status, '', csrf);
-      if (status === 'draft') {
+      const response = await assessmentClient.workflow(effectiveId, detail.revision, status, notes.trim(), csrf);
+      if (status === 'rejected') {
+        setDetail(response.assessment);
+        if (savedWrite.current) savedWrite.current.assessment = response.assessment;
+        setReviewNotes('');
+        setSuccessNotice('رُفض الاختبار وأُرسلت ملاحظات المراجعة إلى المؤلف.');
+      } else if (status === 'draft') {
         setDetail(response.assessment);
         if (savedWrite.current) savedWrite.current.assessment = response.assessment;
         setSuccessNotice('أُعيد الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.');
@@ -783,6 +790,16 @@ export function AssessmentEditorPanel(p: Props) {
               اعتماد
             </button>
           ) : null}
+          {p.isAdmin && detail?.workflowStatus === 'pending_review' ? (
+            <button
+              type="button"
+              disabled={!reviewNotes.trim() || saving}
+              onClick={() => void workflow('rejected', reviewNotes)}
+              className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50"
+            >
+              رفض بملاحظات
+            </button>
+          ) : null}
           {p.isAdmin && detail?.workflowStatus === 'approved' ? (
             <button
               type="button"
@@ -809,6 +826,29 @@ export function AssessmentEditorPanel(p: Props) {
           </button>
         </div>
       </div>
+
+      {detail?.workflowStatus === 'rejected' && detail.reviewerNotes ? (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4" role="status">
+          <h2 className="font-black text-rose-800">رُفض هذا الاختبار في المراجعة</h2>
+          <p className="mt-1 text-sm font-bold text-rose-700">ملاحظات المراجع: {detail.reviewerNotes}</p>
+          <p className="mt-1 text-xs text-rose-600">عدّل الاختبار بناءً على الملاحظات ثم أعد إرساله للمراجعة؛ تبقى الملاحظات ظاهرة حتى قرار مراجعة جديد.</p>
+        </section>
+      ) : null}
+      {p.isAdmin && detail?.workflowStatus === 'pending_review' ? (
+        <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <label className="block text-sm font-black text-amber-900" htmlFor="assessment-review-notes">ملاحظات المراجعة (إلزامية عند الرفض)</label>
+          <textarea
+            id="assessment-review-notes"
+            value={reviewNotes}
+            onChange={(e) => setReviewNotes(e.target.value)}
+            maxLength={4000}
+            rows={3}
+            placeholder="اكتب ما يجب على المؤلف إصلاحه قبل إعادة الإرسال…"
+            className="w-full rounded-xl border border-amber-300 bg-white p-3 text-sm"
+          />
+          <p className="text-xs font-bold text-amber-700">زر «رفض بملاحظات» لا يعمل قبل كتابة الملاحظات، ويرفض الخادم الرفض بلا ملاحظات أيضًا.</p>
+        </section>
+      ) : null}
 
       {command && <section className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
         <h2 className="text-lg font-bold">مسودة من بنك الأسئلة</h2>

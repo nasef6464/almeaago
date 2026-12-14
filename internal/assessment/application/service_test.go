@@ -170,3 +170,17 @@ func TestEmptyAssessmentCannotBeSubmittedOrApproved(t *testing.T) {
 		t.Fatalf("returning an empty assessment to draft must succeed: %v", err)
 	}
 }
+
+func TestRejectingAssessmentRequiresReviewerNotes(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000013"
+	r := &stubRepo{item: assessment.Assessment{ID: id, OwnerType: assessment.OwnerPlatform, WorkflowStatus: assessment.WorkflowPendingReview, Revision: 1, Questions: []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}}}
+	s := NewService(r)
+	for _, notes := range []string{"", "   "} {
+		if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, notes); err != ErrReviewNotesRequired {
+			t.Fatalf("rejecting without reviewer notes must fail with ErrReviewNotesRequired, got %v", err)
+		}
+	}
+	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, "راجع صياغة السؤال الثاني"); err != nil {
+		t.Fatalf("rejecting with reviewer notes must succeed: %v", err)
+	}
+}

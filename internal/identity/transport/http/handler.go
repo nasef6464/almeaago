@@ -15,6 +15,7 @@ import (
 	"github.com/nasef6464/almeaago/internal/identity/application"
 	"github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
+	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
@@ -46,6 +47,11 @@ type Handler struct {
 	account    *application.AccountService
 	webOrigin  string
 	webOrigins []string
+	// Recovery abuse bounds: mail-bombing one inbox and token guessing.
+	// Keys are digests/IPs only; responses stay non-enumerating.
+	forgotByEmail *ratelimit.Limiter
+	forgotByIP    *ratelimit.Limiter
+	resetByIP     *ratelimit.Limiter
 }
 
 type userResponse struct {
@@ -66,10 +72,13 @@ type userResponse struct {
 
 func New(service *application.Service, production bool, options ...Options) http.Handler {
 	handler := &Handler{
-		service:    service,
-		production: production,
-		webOrigin:  "http://localhost:5173",
-		webOrigins: []string{"http://localhost:5173"},
+		service:       service,
+		production:    production,
+		forgotByEmail: ratelimit.New(5, time.Hour),
+		forgotByIP:    ratelimit.New(20, time.Hour),
+		resetByIP:     ratelimit.New(20, 10*time.Minute),
+		webOrigin:     "http://localhost:5173",
+		webOrigins:    []string{"http://localhost:5173"},
 	}
 	if len(options) > 0 {
 		handler.google = options[0].Google
@@ -347,7 +356,12 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = h.service.ForgotPassword(r.Context(), payload.Email)
+	emailKey := security.DigestToken(strings.ToLower(strings.TrimSpace(payload.Email)))
+	if allowed, _ := h.forgotByEmail.Allow(emailKey); allowed {
+		if allowed, _ := h.forgotByIP.Allow(ratelimit.PeerIP(r)); allowed {
+			_ = h.service.ForgotPassword(r.Context(), payload.Email)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]string{
 		"message": "إذا كان البريد مسجلًا، ستصلك تعليمات الاستعادة. تحقق من البريد الوارد والرسائل غير المرغوب فيها.",
 	})
@@ -362,6 +376,12 @@ func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if allowed, _ := h.resetByIP.Allow(ratelimit.PeerIP(r)); !allowed {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{
+			"message": "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
+		})
+		return
+	}
 	if err := h.service.ResetPassword(r.Context(), payload.Token, payload.Password); err != nil {
 		writeApplicationError(w, err)
 		return

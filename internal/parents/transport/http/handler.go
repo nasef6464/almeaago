@@ -38,7 +38,9 @@ func New(service *parentapp.Service, auth Authenticator) http.Handler {
 	r.Post("/approvals/{requestId}/approve", h.approveRequest)
 	r.Post("/approvals/{requestId}/reject", h.rejectRequest)
 	r.Post("/linked-students", h.linkStudentFailClosed)
+	r.Get("/linked-students/recently-unlinked", h.recentlyUnlinked)
 	r.Delete("/linked-students/{studentId}", h.unlinkStudent)
+	r.Post("/linked-students/{studentId}/undo-unlink", h.undoUnlinkStudent)
 	return r
 }
 
@@ -236,12 +238,20 @@ func (h *Handler) linkStudentFailClosed(w http.ResponseWriter, r *http.Request) 
 	writeError(w, h.service.LinkStudentFailClosed(r.Context(), authenticated.User))
 }
 
+type unlinkPayload struct {
+	ConfirmName string `json:"confirmName"`
+}
+
 func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
 	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
-	out, err := h.service.UnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"))
+	var payload unlinkPayload
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+	}
+	out, err := h.service.UnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"), payload.ConfirmName)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -249,8 +259,36 @@ func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func (h *Handler) undoUnlinkStudent(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	out, err := h.service.UndoUnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) recentlyUnlinked(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	items, err := h.service.RecentlyUnlinked(r.Context(), authenticated.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, parentapp.ErrConfirmationMismatch):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط."})
 	case errors.Is(err, parentapp.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid parent request"})
 	case errors.Is(err, parentapp.ErrNoLinkedChildren):

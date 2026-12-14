@@ -16,6 +16,7 @@ import (
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 	parentapp "github.com/nasef6464/almeaago/internal/parents/application"
 	parents "github.com/nasef6464/almeaago/internal/parents/domain"
+	parentsdomain "github.com/nasef6464/almeaago/internal/parents/domain"
 )
 
 type csrfAuthStub struct{ validToken string }
@@ -89,9 +90,13 @@ func (s *approvalStoreStub) DecideApproval(
 
 type linkStoreStub struct{ revocations int }
 
-func (s *linkStoreStub) RevokeStudentLink(context.Context, string, string) error {
+func (s *linkStoreStub) RevokeStudentLink(_ context.Context, _, _ string, undoUntil time.Time) (time.Time, error) {
 	s.revocations++
-	return nil
+	return undoUntil.Add(-parentapp.UnlinkUndoWindow), nil
+}
+func (s *linkStoreStub) RestoreStudentLink(context.Context, string, string) error { return nil }
+func (s *linkStoreStub) RecentlyUnlinkedStudents(context.Context, string) ([]parentsdomain.RecentlyUnlinkedStudent, error) {
+	return nil, nil
 }
 
 type reportSenderStub struct{ sends int }

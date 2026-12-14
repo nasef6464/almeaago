@@ -306,6 +306,8 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
 	case errors.Is(e, assessment.ErrPrintTooLarge):
 		writeJSON(w, 409, map[string]string{"message": "الاختبار أكبر من حد الطباعة الفورية (200 سؤال). قسّمه أو اطبع أقسامه منفصلة."})
+	case errors.Is(e, app.ErrReviewNotesRequired):
+		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(e, app.ErrEmptyAssessment):
 		writeJSON(w, 409, map[string]string{"message": "لا يمكن إرسال أو اعتماد أو نشر اختبار بلا أسئلة. أضف سؤالًا واحدًا على الأقل ثم حاول مرة أخرى."})
 	case errors.Is(e, app.ErrHasDependencies):

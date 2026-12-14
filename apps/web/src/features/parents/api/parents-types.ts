@@ -105,3 +105,6 @@ export interface ParentWeeklyReportSendResult{
   studentsReported:number;
   message?:string;
 }
+
+export interface ParentUnlinkResult{studentId:string;message:string;unlinkedAt?:string;undoUntil?:string}
+export interface RecentlyUnlinkedStudent{studentId:string;name:string;unlinkedAt:string;undoUntil:string}
