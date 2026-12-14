@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -29,7 +29,7 @@ import { useAuth } from '../state/AuthProvider';
 import { authClient } from '../api/auth-client';
 import type { AdminUser, AdminUsersSummary, UserRole } from '../api/auth-types';
 import { organizationsClient, type RosterMember, type SchoolClass, type SchoolSummary } from '../../organizations/api/organizations-client';
-import { buildCreateUserPayload, buildUpdateUserPayload, isSchoolRole } from './usersAdminPayload';
+import { buildCreateUserPayload, buildUpdateUserPayload, isSchoolRole, schoolScopeSaveBlocker, type SchoolScopeListStatus } from './usersAdminPayload';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyCore, TrainerPermissions } from '../../content/api/content-types';
 
@@ -100,16 +100,67 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
   // Auxiliary metadata for scopes
   const [schools, setSchools] = useState<SchoolSummary[]>([]);
   // Classes/students per school, loaded on demand for supervisor/parent pickers.
-  const [schoolScopeData, setSchoolScopeData] = useState<Record<string, { classes: SchoolClass[]; students: RosterMember[] }>>({});
+  const [schoolScopeData, setSchoolScopeData] = useState<Record<string, {
+    classes: SchoolClass[];
+    students: RosterMember[];
+    classesStatus: SchoolScopeListStatus;
+    studentsStatus: SchoolScopeListStatus;
+  }>>({});
+  const schoolScopeRequestRef = useRef<Record<string, number>>({});
   const loadSchoolScopeData = (schoolId: string) => {
     if (!schoolId) return; // always refetch: classes/students may have just been created
-    Promise.all([
-      organizationsClient.classes(schoolId).then((res) => res.classes || []).catch(() => [] as SchoolClass[]),
-      organizationsClient.roster(schoolId, { role: 'student', isActive: true, limit: 100 }).then((res) => res.members || []).catch(() => [] as RosterMember[]),
-    ]).then(([classes, students]) => {
-      setSchoolScopeData((cur) => ({ ...cur, [schoolId]: { classes, students } }));
-    });
+    const requestId = (schoolScopeRequestRef.current[schoolId] || 0) + 1;
+    schoolScopeRequestRef.current[schoolId] = requestId;
+    const isCurrent = () => schoolScopeRequestRef.current[schoolId] === requestId;
+    setSchoolScopeData((cur) => ({
+      ...cur,
+      [schoolId]: {
+        classes: cur[schoolId]?.classes || [],
+        students: cur[schoolId]?.students || [],
+        classesStatus: 'loading',
+        studentsStatus: 'loading',
+      },
+    }));
+    // Each list keeps its own load state: a failed classes request must not
+    // look like an intentional whole-school scope, and a failed roster
+    // request must not look like intentionally unlinking a parent's children.
+    organizationsClient.classes(schoolId)
+      .then((res) => {
+        if (!isCurrent()) return;
+        setSchoolScopeData((cur) => ({
+          ...cur,
+          [schoolId]: { ...cur[schoolId], classes: res.classes || [], classesStatus: 'ready' },
+        }));
+      })
+      .catch(() => {
+        if (!isCurrent()) return;
+        setSchoolScopeData((cur) => ({
+          ...cur,
+          [schoolId]: { ...cur[schoolId], classesStatus: 'error' },
+        }));
+      });
+    organizationsClient.roster(schoolId, { role: 'student', isActive: true, limit: 100 })
+      .then((res) => {
+        if (!isCurrent()) return;
+        setSchoolScopeData((cur) => ({
+          ...cur,
+          [schoolId]: { ...cur[schoolId], students: res.members || [], studentsStatus: 'ready' },
+        }));
+      })
+      .catch(() => {
+        if (!isCurrent()) return;
+        setSchoolScopeData((cur) => ({
+          ...cur,
+          [schoolId]: { ...cur[schoolId], studentsStatus: 'error' },
+        }));
+      });
   };
+  const scopeBlockerFor = (role: string, schoolId: string) => schoolScopeSaveBlocker({
+    role,
+    schoolId,
+    classesStatus: schoolScopeData[schoolId]?.classesStatus || 'idle',
+    studentsStatus: schoolScopeData[schoolId]?.studentsStatus || 'idle',
+  });
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
 
   // Modal States
@@ -224,6 +275,11 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
       setError('يرجى ملء الاسم والبريد الإلكتروني وكلمة مرور لا تقل عن 6 أحرف.');
       return;
     }
+    const createScopeBlocker = scopeBlockerFor(createForm.role, createForm.schoolId);
+    if (createScopeBlocker) {
+      setError(createScopeBlocker);
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -271,6 +327,11 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
+    const editScopeBlocker = scopeBlockerFor(editForm.role, editForm.schoolId);
+    if (editScopeBlocker) {
+      setError(editScopeBlocker);
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -364,6 +425,28 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
         })
         .catch(() => {});
     }
+  };
+
+  const renderScopeListStatus = (schoolId: string, kind: 'classes' | 'students') => {
+    const status = kind === 'classes'
+      ? schoolScopeData[schoolId]?.classesStatus || 'idle'
+      : schoolScopeData[schoolId]?.studentsStatus || 'idle';
+    if (status === 'ready') return null;
+    const label = kind === 'classes' ? 'فصول الإشراف' : 'قائمة الأبناء';
+    return (
+      <div
+        role={status === 'error' ? 'alert' : 'status'}
+        data-testid={`school-scope-${kind}-${status}`}
+        className={`mb-1.5 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[11px] font-black ${status === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
+      >
+        <span>{status === 'error' ? `تعذر تحميل ${label}؛ الحفظ متوقف حتى تنجح إعادة المحاولة.` : `جاري تحميل ${label}؛ الحفظ متوقف حتى يكتمل التحميل.`}</span>
+        {status === 'error' && (
+          <button type="button" onClick={() => loadSchoolScopeData(schoolId)} className="shrink-0 rounded-lg bg-white px-2 py-1 text-rose-700 shadow-sm">
+            إعادة المحاولة
+          </button>
+        )}
+      </div>
+    );
   };
 
   const resolveBadge = (u: AdminUser) => {
@@ -719,7 +802,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                   <label className="block text-xs font-black text-slate-700 mb-1">الدور الأساسي</label>
                   <select
                     value={createForm.role}
-                    onChange={(e) => setCreateForm({ ...createForm, role: e.target.value as UserRole })}
+                    onChange={(e) => { if (createForm.schoolId) loadSchoolScopeData(createForm.schoolId); setCreateForm({ ...createForm, role: e.target.value as UserRole }); }}
                     className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-bold"
                   >
                     <option value="student">طالب</option>
@@ -766,20 +849,22 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                   {createForm.role === 'supervisor' && createForm.schoolId && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">فصول الإشراف</label>
-                      <p className="mb-1.5 text-[11px] font-bold text-indigo-700">اتركها دون اختيار = نطاق المدرسة كاملة</p>
+                      <p className="mb-1.5 text-[11px] font-bold text-indigo-700">اتركها دون اختيار بعد اكتمال التحميل = نطاق المدرسة كاملة</p>
+                      {renderScopeListStatus(createForm.schoolId, 'classes')}
                       <div className="grid max-h-36 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2.5">
                         {(schoolScopeData[createForm.schoolId]?.classes || []).map((c) => (
                           <label key={c.id} className="flex items-center gap-2 text-xs font-bold text-slate-700">
                             <input
                               type="checkbox"
                               checked={createForm.groupIds.includes(c.id)}
+                              disabled={schoolScopeData[createForm.schoolId]?.classesStatus !== 'ready'}
                               onChange={(e) => setCreateForm({ ...createForm, groupIds: e.target.checked ? [...createForm.groupIds, c.id] : createForm.groupIds.filter((id) => id !== c.id) })}
                               className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
                             />
                             <span>{c.name}</span>
                           </label>
                         ))}
-                        {(schoolScopeData[createForm.schoolId]?.classes || []).length === 0 && (
+                        {schoolScopeData[createForm.schoolId]?.classesStatus === 'ready' && (schoolScopeData[createForm.schoolId]?.classes || []).length === 0 && (
                           <span className="text-[11px] font-bold text-slate-400">لا توجد فصول في هذه المدرسة بعد.</span>
                         )}
                       </div>
@@ -788,19 +873,21 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                   {createForm.role === 'parent' && createForm.schoolId && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">الأبناء المرتبطون</label>
+                      {renderScopeListStatus(createForm.schoolId, 'students')}
                       <div className="grid max-h-36 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2.5">
                         {(schoolScopeData[createForm.schoolId]?.students || []).map((st) => (
                           <label key={st.userId} className="flex items-center gap-2 text-xs font-bold text-slate-700">
                             <input
                               type="checkbox"
                               checked={createForm.linkedStudentIds.includes(st.userId)}
+                              disabled={schoolScopeData[createForm.schoolId]?.studentsStatus !== 'ready'}
                               onChange={(e) => setCreateForm({ ...createForm, linkedStudentIds: e.target.checked ? [...createForm.linkedStudentIds, st.userId] : createForm.linkedStudentIds.filter((id) => id !== st.userId) })}
                               className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
                             />
                             <span>{st.name}</span>
                           </label>
                         ))}
-                        {(schoolScopeData[createForm.schoolId]?.students || []).length === 0 && (
+                        {schoolScopeData[createForm.schoolId]?.studentsStatus === 'ready' && (schoolScopeData[createForm.schoolId]?.students || []).length === 0 && (
                           <span className="text-[11px] font-bold text-slate-400">لا يوجد طلاب في هذه المدرسة بعد.</span>
                         )}
                       </div>
@@ -897,9 +984,12 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                 >
                   إلغاء
                 </button>
+                {scopeBlockerFor(createForm.role, createForm.schoolId) && (
+                  <span role="alert" className="text-[11px] font-black text-rose-700">{scopeBlockerFor(createForm.role, createForm.schoolId)}</span>
+                )}
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || Boolean(scopeBlockerFor(createForm.role, createForm.schoolId))}
                   className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
                   {isSubmitting ? 'جاري الحفظ...' : 'إنشاء المستخدم'}
@@ -936,7 +1026,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                   <label className="block text-xs font-black text-slate-700 mb-1">الدور</label>
                   <select
                     value={editForm.role}
-                    onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })}
+                    onChange={(e) => { if (editForm.schoolId) loadSchoolScopeData(editForm.schoolId); setEditForm({ ...editForm, role: e.target.value as UserRole }); }}
                     className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-bold"
                   >
                     <option value="student">طالب</option>
@@ -982,20 +1072,22 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                   {editForm.role === 'supervisor' && editForm.schoolId && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">فصول الإشراف</label>
-                      <p className="mb-1.5 text-[11px] font-bold text-indigo-700">اتركها دون اختيار = نطاق المدرسة كاملة</p>
+                      <p className="mb-1.5 text-[11px] font-bold text-indigo-700">اتركها دون اختيار بعد اكتمال التحميل = نطاق المدرسة كاملة</p>
+                      {renderScopeListStatus(editForm.schoolId, 'classes')}
                       <div className="grid max-h-36 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2.5">
                         {(schoolScopeData[editForm.schoolId]?.classes || []).map((c) => (
                           <label key={c.id} className="flex items-center gap-2 text-xs font-bold text-slate-700">
                             <input
                               type="checkbox"
                               checked={editForm.groupIds.includes(c.id)}
+                              disabled={schoolScopeData[editForm.schoolId]?.classesStatus !== 'ready'}
                               onChange={(e) => setEditForm({ ...editForm, groupIds: e.target.checked ? [...editForm.groupIds, c.id] : editForm.groupIds.filter((id) => id !== c.id) })}
                               className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
                             />
                             <span>{c.name}</span>
                           </label>
                         ))}
-                        {(schoolScopeData[editForm.schoolId]?.classes || []).length === 0 && (
+                        {schoolScopeData[editForm.schoolId]?.classesStatus === 'ready' && (schoolScopeData[editForm.schoolId]?.classes || []).length === 0 && (
                           <span className="text-[11px] font-bold text-slate-400">لا توجد فصول في هذه المدرسة بعد.</span>
                         )}
                       </div>
@@ -1004,19 +1096,21 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                   {editForm.role === 'parent' && editForm.schoolId && (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">الأبناء المرتبطون</label>
+                      {renderScopeListStatus(editForm.schoolId, 'students')}
                       <div className="grid max-h-36 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2.5">
                         {(schoolScopeData[editForm.schoolId]?.students || []).map((st) => (
                           <label key={st.userId} className="flex items-center gap-2 text-xs font-bold text-slate-700">
                             <input
                               type="checkbox"
                               checked={editForm.linkedStudentIds.includes(st.userId)}
+                              disabled={schoolScopeData[editForm.schoolId]?.studentsStatus !== 'ready'}
                               onChange={(e) => setEditForm({ ...editForm, linkedStudentIds: e.target.checked ? [...editForm.linkedStudentIds, st.userId] : editForm.linkedStudentIds.filter((id) => id !== st.userId) })}
                               className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
                             />
                             <span>{st.name}</span>
                           </label>
                         ))}
-                        {(schoolScopeData[editForm.schoolId]?.students || []).length === 0 && (
+                        {schoolScopeData[editForm.schoolId]?.studentsStatus === 'ready' && (schoolScopeData[editForm.schoolId]?.students || []).length === 0 && (
                           <span className="text-[11px] font-bold text-slate-400">لا يوجد طلاب في هذه المدرسة بعد.</span>
                         )}
                       </div>
@@ -1085,9 +1179,12 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                 >
                   إلغاء
                 </button>
+                {scopeBlockerFor(editForm.role, editForm.schoolId) && (
+                  <span role="alert" className="text-[11px] font-black text-rose-700">{scopeBlockerFor(editForm.role, editForm.schoolId)}</span>
+                )}
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || Boolean(scopeBlockerFor(editForm.role, editForm.schoolId))}
                   className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
                   {isSubmitting ? 'جاري الحفظ...' : 'حفظ التعديلات'}

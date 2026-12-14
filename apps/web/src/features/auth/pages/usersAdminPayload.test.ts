@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCreateUserPayload, buildUpdateUserPayload } from './usersAdminPayload.ts';
+import { buildCreateUserPayload, buildUpdateUserPayload, schoolScopeSaveBlocker } from './usersAdminPayload.ts';
 
 const baseCreate = {
   name: '  مستخدم تجريبي  ',
@@ -94,4 +94,39 @@ test('edit sends schoolId only when the school actually changes', () => {
   assert.deepEqual(moved.groupIds, []);
   const unlinked = buildUpdateUserPayload(supervisor, { ...editBase, schoolId: '', groupIds: [] });
   assert.equal(unlinked.schoolId, null);
+});
+
+test('save is blocked while supervisor class list is loading or failed, never treated as whole school', () => {
+  for (const classesStatus of ['idle', 'loading', 'error'] as const) {
+    assert.match(
+      schoolScopeSaveBlocker({ role: 'supervisor', schoolId: 'school-1', classesStatus, studentsStatus: 'ready' }) || '',
+      /فصول الإشراف/,
+      classesStatus,
+    );
+  }
+  assert.equal(
+    schoolScopeSaveBlocker({ role: 'supervisor', schoolId: 'school-1', classesStatus: 'ready', studentsStatus: 'error' }),
+    null,
+  );
+});
+
+test('save is blocked while parent student list is loading or failed, never treated as unlinking children', () => {
+  for (const studentsStatus of ['idle', 'loading', 'error'] as const) {
+    assert.match(
+      schoolScopeSaveBlocker({ role: 'parent', schoolId: 'school-1', classesStatus: 'ready', studentsStatus }) || '',
+      /الأبناء/,
+      studentsStatus,
+    );
+  }
+  assert.equal(
+    schoolScopeSaveBlocker({ role: 'parent', schoolId: 'school-1', classesStatus: 'error', studentsStatus: 'ready' }),
+    null,
+  );
+});
+
+test('ready empty lists remain an intentional choice and unrelated roles are not blocked', () => {
+  assert.equal(schoolScopeSaveBlocker({ role: 'supervisor', schoolId: 'school-1', classesStatus: 'ready', studentsStatus: 'ready' }), null);
+  assert.equal(schoolScopeSaveBlocker({ role: 'parent', schoolId: 'school-1', classesStatus: 'ready', studentsStatus: 'ready' }), null);
+  assert.equal(schoolScopeSaveBlocker({ role: 'student', schoolId: 'school-1', classesStatus: 'error', studentsStatus: 'error' }), null);
+  assert.equal(schoolScopeSaveBlocker({ role: 'supervisor', schoolId: '', classesStatus: 'idle', studentsStatus: 'idle' }), null);
 });

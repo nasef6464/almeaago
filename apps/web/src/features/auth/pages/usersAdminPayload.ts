@@ -40,6 +40,34 @@ export interface EditableUserSnapshot {
   managedSubjectIds?: string[];
 }
 
+export type SchoolScopeListStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+/**
+ * A supervisor's empty class list means whole-school scope and a parent's
+ * empty student list means no linked children, so neither list may be saved
+ * from an unloaded or failed state. Only a successfully loaded list makes
+ * an empty selection an intentional choice.
+ */
+export function schoolScopeSaveBlocker(input: {
+  role: string;
+  schoolId: string;
+  classesStatus: SchoolScopeListStatus;
+  studentsStatus: SchoolScopeListStatus;
+}): string | null {
+  if (!input.schoolId) return null;
+  if (input.role === 'supervisor' && input.classesStatus !== 'ready') {
+    return input.classesStatus === 'error'
+      ? 'تعذر تحميل فصول الإشراف؛ أعد المحاولة قبل الحفظ حتى لا يتحول النطاق إلى المدرسة كاملة بالخطأ.'
+      : 'انتظر تحميل فصول الإشراف قبل الحفظ حتى لا يتحول النطاق إلى المدرسة كاملة بالخطأ.';
+  }
+  if (input.role === 'parent' && input.studentsStatus !== 'ready') {
+    return input.studentsStatus === 'error'
+      ? 'تعذر تحميل قائمة الأبناء؛ أعد المحاولة قبل الحفظ حتى لا يُحذف ربط ولي الأمر بالخطأ.'
+      : 'انتظر تحميل قائمة الأبناء قبل الحفظ حتى لا يُحذف ربط ولي الأمر بالخطأ.';
+  }
+  return null;
+}
+
 /** Roles that belong to a school and therefore carry a schoolId. */
 export const SCHOOL_ROLES = ['student', 'supervisor', 'parent', 'school_admin'] as const;
 

@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
 import { questionBankClient } from '../../questionbank/api/questionbank-client';
+import { dedupeResultRows } from './supervisorResults';
 import {
   Activity, AlertTriangle, ArrowRight, Award, BarChart, BarChart3, Bell,
   CheckCircle, CheckCircle2, ClipboardList, Clock, Copy, Download, Dumbbell,
@@ -70,7 +71,7 @@ export interface AssessmentItem {
     participantsCount: number;
     totalTargetStudents: number;
     participationRate: number;
-    avgScore: number;
+    avgScore: number | null;
     highestScore?: number;
     lowestScore?: number;
   };
@@ -122,6 +123,11 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   // Modals
   const [assignQuiz, setAssignQuiz] = useState<AssessmentItem | null>(null);
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentItem | null>(null);
+  const [resultsQuiz, setResultsQuiz] = useState<AssessmentItem | null>(null);
+  const [resultRows, setResultRows] = useState<Array<{studentId:string;studentName:string;className:string;status:string;score:number|null;passed:boolean|null;attemptCount:number;submittedAt:string|null}>>([]);
+  const [resultSummary, setResultSummary] = useState<{targetCount:number;submittedCount:number;participationRate:number;averageScore:number|null}|null>(null);
+  const [resultsLoading, setResultsLoading] = useState(false);
+  const [resultsError, setResultsError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [composeModalOpen, setComposeModalOpen] = useState(false);
@@ -204,6 +210,37 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           totalQuestions: it.totalQuestions,
         }));
         setAssessments(items);
+        // One bounded batch request fills card participation/average for the
+        // whole page, scoped server-side to this role's classes.
+        if (items.length > 0) {
+          try {
+            const summaryRes = await fetch(
+              `/api/v1/assessments/result-summaries?ids=${items.map((it) => it.id).join(',')}`,
+              { credentials: 'include', headers: { Accept: 'application/json' }, signal: controller.signal },
+            );
+            if (summaryRes.ok && !controller.signal.aborted) {
+              const summaryData = await summaryRes.json();
+              const byId = new Map<string, any>((summaryData.items || []).map((row: any) => [row.assessmentId, row]));
+              setAssessments((prev) => prev.map((it) => {
+                const row = byId.get(it.id);
+                if (!row || !row.targetCount) return it;
+                return {
+                  ...it,
+                  stats: {
+                    participantsCount: row.submittedCount,
+                    totalTargetStudents: row.targetCount,
+                    participationRate: row.participationRate,
+                    avgScore: row.averageScore ?? null,
+                    highestScore: row.highestScore ?? undefined,
+                    lowestScore: row.lowestScore ?? undefined,
+                  },
+                };
+              }));
+            }
+          } catch {
+            // Cards keep their unavailable state if summaries cannot load.
+          }
+        }
       } catch (err: any) {
         if (controller.signal.aborted) return;
         setAssessments([]);
@@ -396,7 +433,22 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   }, [assessments, tabFilter, pathFilter, subjectFilter, gradeFilter, classFilter, scoreFilter, statusFilter, searchQuery, classes, taxonomyPaths, taxonomySubjects]);
 
   // Overall Stats
-  const stats = useMemo(() => ({ total: assessments.length }), [assessments]);
+  const stats = useMemo(() => {
+    const withStats = assessments.filter((a) => a.stats);
+    const target = withStats.reduce((sum, a) => sum + (a.stats?.totalTargetStudents || 0), 0);
+    const participants = withStats.reduce((sum, a) => sum + (a.stats?.participantsCount || 0), 0);
+    const scored = withStats.filter((a) => a.stats?.avgScore != null);
+    const scoredParticipants = scored.reduce((sum, a) => sum + (a.stats?.participantsCount || 0), 0);
+    return {
+      total: assessments.length,
+      participationRate: target > 0 ? Math.round((participants * 10000) / target) / 100 : null,
+      avgScore: scoredParticipants > 0
+        ? Math.round((scored.reduce((sum, a) => sum + (a.stats?.avgScore || 0) * (a.stats?.participantsCount || 0), 0) * 100) / scoredParticipants) / 100
+        : null,
+      needsIntervention: scored.filter((a) => (a.stats?.avgScore || 0) < 65).length,
+      hasStats: withStats.length > 0,
+    };
+  }, [assessments]);
 
   // Reset Filters
   const resetFilters = () => {
@@ -926,8 +978,42 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     }
   };
 
-  const exportQuizResultsCSV = (_quiz: AssessmentItem) => {
-    setFeedback('تصدير النتائج غير متاح حتى تُربط نتائج الطلاب الحقيقية.');
+  const openResults = async (quiz: AssessmentItem) => {
+    setResultsQuiz(quiz); setResultRows([]); setResultSummary(null); setResultsError(''); setResultsLoading(true);
+    try {
+      const [summaryRes, rowsRes] = await Promise.all([
+        fetch(`/api/v1/assessments/${quiz.id}/result-summary`, { credentials: 'include', headers: { Accept: 'application/json' } }),
+        fetch(`/api/v1/assessments/${quiz.id}/result-students?page=1&limit=100`, { credentials: 'include', headers: { Accept: 'application/json' } }),
+      ]);
+      if (!summaryRes.ok || !rowsRes.ok) throw new Error('لا توجد نتائج موجهة مرئية لنطاقك لهذا الاختبار بعد.');
+      const summaryData = await summaryRes.json();
+      const rowsData = await rowsRes.json();
+      setResultSummary(summaryData.summary || null);
+      setResultRows(dedupeResultRows(rowsData.items || []));
+    } catch (err: any) {
+      setResultsError(err instanceof Error ? err.message : 'تعذر تحميل النتائج.');
+    } finally { setResultsLoading(false); }
+  };
+
+  const exportQuizResultsCSV = async (quiz: AssessmentItem) => {
+    try {
+      const res = await fetch(`/api/v1/assessments/${quiz.id}/result-students?page=1&limit=100`, { credentials: 'include', headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('لا توجد نتائج موجهة مرئية لنطاقك لتصديرها.');
+      const data = await res.json();
+      const statusAr: Record<string,string> = { submitted: 'سلّم', in_progress: 'بدأ ولم يسلّم', not_started: 'لم يبدأ' };
+      const lines = ['الطالب,الفصل,الحالة,الدرجة,عدد المحاولات'];
+      for (const r of dedupeResultRows<any>(data.items || [])) {
+        lines.push([r.studentName, r.className || '', statusAr[r.status] || r.status, r.score ?? '', r.attemptCount]
+          .map((v: any) => `"${String(v).replaceAll('"', '""')}"`).join(','));
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `نتائج-${quiz.code || quiz.id}.csv`; a.click();
+      URL.revokeObjectURL(url);
+      if (data.hasMore) setFeedback('تم تصدير أول 100 طالب؛ القائمة أطول من صفحة واحدة.');
+    } catch (err: any) {
+      setFeedback(err instanceof Error ? err.message : 'تعذر تصدير النتائج.');
+    }
   };
 
   return (
@@ -1020,8 +1106,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             <span className="text-xs font-bold text-gray-500">نسبة المشاركة المدرسية</span>
             <div className="rounded-xl bg-blue-50 p-2 text-blue-600"><Users size={18} /></div>
           </div>
-          <p className="mt-2 text-2xl font-black text-gray-900">غير متاح</p>
-          <span className="text-[11px] font-bold text-blue-600">متوسط تفاعل الطلاب</span>
+          <p className="mt-2 text-2xl font-black text-gray-900">{stats.participationRate != null ? `${stats.participationRate}%` : 'غير متاح'}</p>
+          <span className="text-[11px] font-bold text-blue-600">من الطلاب المستهدفين ضمن نطاقك</span>
         </div>
 
         <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-xs hover:shadow-sm transition-all">
@@ -1029,8 +1115,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             <span className="text-xs font-bold text-gray-500">متوسط نتائج الاختبارات</span>
             <div className="rounded-xl bg-emerald-50 p-2 text-emerald-600"><Target size={18} /></div>
           </div>
-          <p className="mt-2 text-2xl font-black text-gray-900">غير متاح</p>
-          <span className="text-[11px] font-bold text-emerald-600">مستوى التحصيل العام</span>
+          <p className="mt-2 text-2xl font-black text-gray-900">{stats.avgScore != null ? `${stats.avgScore}%` : 'غير متاح'}</p>
+          <span className="text-[11px] font-bold text-emerald-600">متوسط آخر محاولة مسلّمة لكل طالب</span>
         </div>
 
         <div className="rounded-2xl border border-rose-100 bg-white p-4 shadow-xs hover:shadow-sm transition-all">
@@ -1038,7 +1124,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             <span className="text-xs font-bold text-gray-500">اختبارات تحتاج تدخلاً</span>
             <div className="rounded-xl bg-rose-50 p-2 text-rose-600"><AlertTriangle size={18} /></div>
           </div>
-          <p className="mt-2 text-2xl font-black text-gray-900">غير متاح</p>
+          <p className="mt-2 text-2xl font-black text-gray-900">{stats.hasStats ? stats.needsIntervention : 'غير متاح'}</p>
           <span className="text-[11px] font-bold text-rose-600">متوسطها أقل من 65%</span>
         </div>
       </div>
@@ -1306,7 +1392,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                   const isDrill = quiz.kind === 'drill' || quiz.title.includes('تدريب');
                   const partRate = quiz.stats?.participationRate || 0;
                   const avgScore = quiz.stats?.avgScore || 0;
-                  const scoreColor = !quiz.stats ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
+                  const scoreColor = !quiz.stats || quiz.stats.avgScore == null ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
 
                   return (
                     <tr key={quiz.id} className="hover:bg-indigo-50/30 transition-colors">
@@ -1342,7 +1428,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
                         <span className={`rounded-lg px-2 py-0.5 text-xs font-black border ${scoreColor}`}>
-                          {quiz.stats ? `${avgScore}%` : 'غير متاح'}
+                          {quiz.stats?.avgScore != null ? `${avgScore}%` : quiz.stats ? 'لا تسليم بعد' : 'غير متاح'}
                         </span>
                       </td>
                       <td className="p-4 text-center whitespace-nowrap">
@@ -1380,7 +1466,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                             <Eye size={13} />
                           </button>
                           <button
-                            onClick={() => setFeedback('تحليل النتائج غير متاح حتى يُربط بالبيانات الحقيقية.')}
+                            onClick={() => void openResults(quiz)}
                             className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
                             title="تحليل النتائج"
                           >
@@ -1419,7 +1505,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             const avgScore = quiz.stats?.avgScore || 0;
             const resolvedPathName = quiz.pathName || taxonomyPaths.find((p) => p.id === quiz.pathId)?.name || '';
             const resolvedSubjectName = quiz.subjectName || taxonomySubjects.find((s) => s.id === quiz.subjectId)?.name || '';
-            const scoreColor = !quiz.stats ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
+            const scoreColor = !quiz.stats || quiz.stats.avgScore == null ? 'text-gray-600 bg-gray-50 border-gray-200' : avgScore >= 75 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : avgScore >= 60 ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-rose-700 bg-rose-50 border-rose-200';
 
             return (
               <div
@@ -1521,7 +1607,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                     <div className="flex items-center justify-between pt-1 border-t border-gray-200/60 text-xs">
                       <span className="font-bold text-gray-500">المتوسط العام للدرجات:</span>
                       <span className={`rounded-lg px-2.5 py-0.5 text-xs font-black border ${scoreColor}`}>
-                        {quiz.stats ? `${avgScore}%` : 'غير متاح'}
+                        {quiz.stats?.avgScore != null ? `${avgScore}%` : quiz.stats ? 'لا تسليم بعد' : 'غير متاح'}
                       </span>
                     </div>
                   </div>
@@ -1538,7 +1624,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                       <Eye size={14} className="text-slate-500" /> معاينة
                     </button>
                     <button
-                      onClick={() => setFeedback('تحليل النتائج غير متاح حتى يُربط بالبيانات الحقيقية.')}
+                      onClick={() => void openResults(quiz)}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer shadow-2xs"
                     >
                       <BarChart3 size={14} className="text-indigo-600" /> تحليل النتائج
@@ -1569,6 +1655,40 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {resultsQuiz && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={`نتائج ${resultsQuiz.title}`}>
+          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto bg-white rounded-3xl shadow-2xl text-right">
+            <div className="flex items-center justify-between border-b p-5">
+              <div><h3 className="font-black text-slate-900">نتائج الطلاب المستهدفين</h3><p className="text-xs text-slate-500 mt-1">{resultsQuiz.title} · ضمن نطاقك فقط</p></div>
+              <button onClick={() => setResultsQuiz(null)} aria-label="إغلاق النتائج" className="rounded-xl border p-2"><X size={18} /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              {resultsLoading ? <p role="status" className="text-sm">جار تحميل النتائج…</p> : null}
+              {resultsError ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{resultsError}</p> : null}
+              {resultSummary && !resultsLoading ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                  {[['المستهدفون', resultSummary.targetCount], ['سلّموا', resultSummary.submittedCount], ['المشاركة', `${resultSummary.participationRate}%`], ['المتوسط', resultSummary.averageScore == null ? 'لا تسليم بعد' : `${resultSummary.averageScore}%`]].map(([label, value]) => (
+                    <div key={String(label)} className="rounded-xl bg-slate-50 border p-3"><p className="text-[11px] font-bold text-slate-500">{label}</p><p className="font-black">{value}</p></div>
+                  ))}
+                </div>
+              ) : null}
+              {!resultsLoading && !resultsError ? (
+                <div className="overflow-x-auto"><table className="w-full text-sm">
+                  <thead><tr className="border-b text-slate-500"><th className="p-2 text-right">الطالب</th><th className="p-2 text-right">الفصل</th><th className="p-2 text-center">الحالة</th><th className="p-2 text-center">الدرجة</th><th className="p-2 text-center">المحاولات</th></tr></thead>
+                  <tbody>{resultRows.map((r) => (
+                    <tr key={r.studentId} className="border-b last:border-0">
+                      <td className="p-2 font-bold">{r.studentName}</td><td className="p-2">{r.className || '—'}</td>
+                      <td className="p-2 text-center">{r.status === 'submitted' ? 'سلّم' : r.status === 'in_progress' ? 'بدأ ولم يسلّم' : 'لم يبدأ'}</td>
+                      <td className="p-2 text-center font-black">{r.score == null ? '—' : `${r.score}%`}</td>
+                      <td className="p-2 text-center">{r.attemptCount}</td>
+                    </tr>))}
+                  </tbody></table></div>
+              ) : null}
+            </div>
+          </div>
         </div>
       )}
 
