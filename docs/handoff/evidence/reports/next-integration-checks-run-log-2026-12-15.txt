@@ -1,0 +1,937 @@
+ALMEAA next integration batches checks run log
+date_utc: 2026-12-15T09:41:54Z
+worktree: ~/workspace/projects/almeaago-integration-next
+base_head_first_two: 11d2aa8f1788a002ac9a5ff46f4942bc3abf2d3b
+base_main: 82dd3aead3420bcf92cba76d74270d7291927848 (includes #459 and #460)
+order: video-rewards, parent-unlink, pdf, classroom; password-email deferred
+go: ~/workspace/tools/go1.27.5/bin/go; node: v24.22.1; web node_modules: symlink to main clone during checks, removed after
+
+================================================================
+BATCH: video-rewards
+patch: /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-video-rewards-2026-12-14.patch
+patch_sha256: d6bafe84d93dfab17909569626f8fed9a9ebf5404249b2cf66fda7a17f399024
+head_before: 11d2aa8f1788a002ac9a5ff46f4942bc3abf2d3b
+tree_before: eb25b98ec205fd03ac417bf149b6d4e75276ad27
+--- git apply patch
+command: git apply /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-video-rewards-2026-12-14.patch
+started_utc: 2026-12-15T09:41:55Z
+exit_code: 0
+finished_utc: 2026-12-15T09:41:55Z
+affected_go_packages: ./internal/content/... ./internal/operations/... ./internal/rewards/...
+--- git commit
+command: git commit -m feat(content,rewards): approved video lesson for entitled students and rewards payload
+started_utc: 2026-12-15T09:41:57Z
+Author identity unknown
+
+*** Please tell me who you are.
+
+Run
+
+  git config --global user.email "<redacted-email>"
+  git config --global user.name "Your Name"
+
+to set your account's default identity.
+Omit --global to set the identity only in this repository.
+
+fatal: unable to auto-detect email address (got 'root@htch-runtime.(none)')
+exit_code: 128
+finished_utc: 2026-12-15T09:41:57Z
+
+================================================================
+BATCH: video-rewards
+patch: /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-video-rewards-2026-12-14.patch
+patch_sha256: d6bafe84d93dfab17909569626f8fed9a9ebf5404249b2cf66fda7a17f399024
+head_before: 11d2aa8f1788a002ac9a5ff46f4942bc3abf2d3b
+tree_before: eb25b98ec205fd03ac417bf149b6d4e75276ad27
+--- git apply patch
+command: git apply /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-video-rewards-2026-12-14.patch
+started_utc: 2026-12-15T09:42:02Z
+exit_code: 0
+finished_utc: 2026-12-15T09:42:02Z
+affected_go_packages: ./internal/content/... ./internal/operations/... ./internal/rewards/...
+--- git commit
+command: git commit -m feat(content,rewards): approved video lesson for entitled students and rewards payload
+started_utc: 2026-12-15T09:42:02Z
+[detached HEAD f5496dea] feat(content,rewards): approved video lesson for entitled students and rewards payload
+ 16 files changed, 552 insertions(+), 68 deletions(-)
+ create mode 100644 internal/content/application/approved_video_lesson_access_test.go
+ create mode 100644 internal/content/repository/postgres/approved_video_lesson_integration_test.go
+ create mode 100644 internal/operations/repository/postgres/audit_status_test.go
+ create mode 100644 internal/rewards/transport/http/student_payload_test.go
+exit_code: 0
+finished_utc: 2026-12-15T09:42:02Z
+head_after: f5496deab8d569d70135526b86880e8ecee5e172
+tree_after: e749148474da5c2e9211987d093e653e53772730
+ internal/rewards/repository/postgres/repository.go |  11 +-
+ internal/rewards/transport/http/handler.go         |  82 +++++++++++-
+ internal/rewards/transport/http/handler_test.go    |   7 +-
+ .../rewards/transport/http/student_payload_test.go |  83 +++++++++++++
+ 16 files changed, 552 insertions(+), 68 deletions(-)
+--- gofmt check
+command: bash -c test -z "$(gofmt -l ./cmd ./internal)" && echo "gofmt -l ./cmd ./internal -> (empty)"
+started_utc: 2026-12-15T09:42:02Z
+gofmt -l ./cmd ./internal -> (empty)
+exit_code: 0
+finished_utc: 2026-12-15T09:42:03Z
+--- go vet all
+command: go vet ./...
+started_utc: 2026-12-15T09:42:03Z
+exit_code: 0
+finished_utc: 2026-12-15T09:42:30Z
+--- go test affected
+command: go test ./internal/content/... ./internal/operations/... ./internal/rewards/...
+started_utc: 2026-12-15T09:42:30Z
+ok  	github.com/nasef6464/almeaago/internal/content/application	0.009s
+ok  	github.com/nasef6464/almeaago/internal/content/domain	0.176s
+ok  	github.com/nasef6464/almeaago/internal/content/repository/postgres	5.330s
+ok  	github.com/nasef6464/almeaago/internal/content/transport/http	0.114s
+ok  	github.com/nasef6464/almeaago/internal/operations/application	0.006s
+?   	github.com/nasef6464/almeaago/internal/operations/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/operations/repository/postgres	0.006s
+ok  	github.com/nasef6464/almeaago/internal/operations/transport/http	0.008s
+ok  	github.com/nasef6464/almeaago/internal/rewards/application	0.006s
+?   	github.com/nasef6464/almeaago/internal/rewards/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/rewards/outbox	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/rewards/repository/postgres	0.006s
+ok  	github.com/nasef6464/almeaago/internal/rewards/transport/http	0.009s
+exit_code: 0
+finished_utc: 2026-12-15T09:42:45Z
+--- web typecheck
+command: npm --prefix apps/web run typecheck
+started_utc: 2026-12-15T09:42:45Z
+
+> @almeaa/web@0.1.0 typecheck
+> tsc -b --pretty false
+
+exit_code: 0
+finished_utc: 2026-12-15T09:43:13Z
+--- web tests
+command: npm --prefix apps/web test
+started_utc: 2026-12-15T09:43:13Z
+
+> @almeaa/web@0.1.0 test
+> node --experimental-strip-types --test "src/**/*.test.ts" scripts/generate-sitemap.test.mjs
+
+[sitemap] public courses unavailable; static pages only
+✔ default sitemap is deterministic and does not call a remote API (1.665335ms)
+✔ public course URLs are bounded, valid and unique; API failure preserves static URLs (7.438027ms)
+✔ phoneticArabicFromKatex converts fractions and powers to natural spoken Arabic words (1.744224ms)
+✔ phoneticArabicFromKatex cleans square roots and basic arithmetic signs (0.286109ms)
+✔ rejection notice claims notification only when the server sent one (59.187562ms)
+✔ saved rejection with failed notification is explicit and resendable (1.512346ms)
+✔ parseChalkboardSteps parses Arabic multi-step solution into ordered blackboard scenes (2.131264ms)
+✔ parseChalkboardSteps extracts embedded KaTeX formulas into latex field (0.309324ms)
+✔ normalizeApiPath strips a trailing slash before the query string (1.139568ms)
+✔ normalizeApiPath strips a bare trailing slash (0.196815ms)
+✔ normalizeApiPath leaves canonical paths untouched (0.136164ms)
+✔ normalizeApiPath leaves non-API paths untouched (0.1335ms)
+✔ isGatewayNotFoundMessage matches only the Vercel edge message (0.178307ms)
+✔ formatDurationSeconds formats minutes and hours (1.722842ms)
+✔ formatDurationSeconds returns empty for zero instead of a fake type label (0.308353ms)
+✔ lessonMetaLabel falls back to the lesson type when no duration exists (0.358738ms)
+✔ lessonMetaLabel prefers duration over type and label over duration (0.234802ms)
+✔ normalizeImportHeader strips BOM, diacritics, and spaces (1.199097ms)
+✔ normalizeArabicText normalizes Alef forms, Ta Marbuta, and whitespace (0.473259ms)
+✔ canonicalizeHeader correctly matches Arabic and English aliases (0.441782ms)
+✔ parseTextToRows parses CSV with quoted fields correctly (0.485497ms)
+✔ parseTextToRows handles Noor tab-delimited exports with BOM (0.263956ms)
+✔ parseImportRows auto-generates student email from Civil ID when email is missing (0.519398ms)
+✔ inspectImportData accurately detects duplicates and unique classes (1.218726ms)
+✔ header keeps every control reachable at tablet and desktop widths (6.480202ms)
+✔ new bank without library is compatible with the strict old DTO and does not mutate the form (1.462792ms)
+✔ explicit library enable is never silently dropped (0.229514ms)
+✔ modern update preserves an explicit library disable (0.195363ms)
+✔ legacy update omits unsupported false or absent library flag (0.181111ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (0.389353ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (7.807801ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.76118ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (0.831186ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (22.233721ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1725.414752
+exit_code: 0
+finished_utc: 2026-12-15T09:43:15Z
+git_status_after_checks: []
+BATCH video-rewards RESULT: PASS head=f5496deab8d569d70135526b86880e8ecee5e172 tree=e749148474da5c2e9211987d093e653e53772730
+
+================================================================
+BATCH: parent-unlink
+patch: /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-parent-unlink-2026-12-14.patch
+patch_sha256: 04d686d576c1914aaca5f229d050837bf7a7ef67853e312fa0447e3a80ed8795
+head_before: f5496deab8d569d70135526b86880e8ecee5e172
+tree_before: e749148474da5c2e9211987d093e653e53772730
+--- git apply patch
+command: git apply /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-parent-unlink-2026-12-14.patch
+started_utc: 2026-12-15T09:43:17Z
+exit_code: 0
+finished_utc: 2026-12-15T09:43:17Z
+affected_go_packages: ./internal/parents/...
+--- git commit
+command: git commit -m feat(parents): unlink confirmation, 7-day undo, audit and partial restore
+started_utc: 2026-12-15T09:43:17Z
+[detached HEAD 6050d3ee] feat(parents): unlink confirmation, 7-day undo, audit and partial restore
+ 14 files changed, 954 insertions(+), 32 deletions(-)
+ create mode 100644 internal/parents/application/unlink_protection_test.go
+ create mode 100644 internal/parents/repository/postgres/unlink_protection_integration_test.go
+ create mode 100644 internal/parents/transport/http/unlink_csrf_test.go
+ create mode 100644 migrations/000088_parent_unlink_protection.down.sql
+ create mode 100644 migrations/000088_parent_unlink_protection.up.sql
+exit_code: 0
+finished_utc: 2026-12-15T09:43:17Z
+head_after: 6050d3eeefb911c30c2b22b3cf03d97bd01d9a67
+tree_after: 58568460f83eba32a891fcdb0b7feeb43a4a4b2f
+ internal/parents/transport/http/handler.go         |  57 ++++-
+ .../parents/transport/http/unlink_csrf_test.go     |  38 +++
+ .../000088_parent_unlink_protection.down.sql       |   7 +
+ migrations/000088_parent_unlink_protection.up.sql  |   9 +
+ 14 files changed, 954 insertions(+), 32 deletions(-)
+--- gofmt check
+command: bash -c test -z "$(gofmt -l ./cmd ./internal)" && echo "gofmt -l ./cmd ./internal -> (empty)"
+started_utc: 2026-12-15T09:43:17Z
+gofmt -l ./cmd ./internal -> (empty)
+exit_code: 0
+finished_utc: 2026-12-15T09:43:18Z
+--- go vet all
+command: go vet ./...
+started_utc: 2026-12-15T09:43:18Z
+exit_code: 0
+finished_utc: 2026-12-15T09:43:20Z
+--- go test affected
+command: go test ./internal/parents/...
+started_utc: 2026-12-15T09:43:20Z
+ok  	github.com/nasef6464/almeaago/internal/parents/application	0.005s
+?   	github.com/nasef6464/almeaago/internal/parents/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/parents/repository/postgres	0.005s
+ok  	github.com/nasef6464/almeaago/internal/parents/transport/http	0.005s
+exit_code: 0
+finished_utc: 2026-12-15T09:43:22Z
+--- web typecheck
+command: npm --prefix apps/web run typecheck
+started_utc: 2026-12-15T09:43:22Z
+
+> @almeaa/web@0.1.0 typecheck
+> tsc -b --pretty false
+
+exit_code: 0
+finished_utc: 2026-12-15T09:43:49Z
+--- web tests
+command: npm --prefix apps/web test
+started_utc: 2026-12-15T09:43:49Z
+
+> @almeaa/web@0.1.0 test
+> node --experimental-strip-types --test "src/**/*.test.ts" scripts/generate-sitemap.test.mjs
+
+[sitemap] public courses unavailable; static pages only
+✔ default sitemap is deterministic and does not call a remote API (1.604395ms)
+✔ public course URLs are bounded, valid and unique; API failure preserves static URLs (6.34581ms)
+✔ phoneticArabicFromKatex converts fractions and powers to natural spoken Arabic words (3.473506ms)
+✔ phoneticArabicFromKatex cleans square roots and basic arithmetic signs (0.350755ms)
+✔ rejection notice claims notification only when the server sent one (2.160458ms)
+✔ saved rejection with failed notification is explicit and resendable (0.932788ms)
+✔ parseChalkboardSteps parses Arabic multi-step solution into ordered blackboard scenes (2.156151ms)
+✔ parseChalkboardSteps extracts embedded KaTeX formulas into latex field (0.274682ms)
+✔ normalizeApiPath strips a trailing slash before the query string (1.664755ms)
+✔ normalizeApiPath strips a bare trailing slash (0.299318ms)
+✔ normalizeApiPath leaves canonical paths untouched (0.244226ms)
+✔ normalizeApiPath leaves non-API paths untouched (0.239199ms)
+✔ isGatewayNotFoundMessage matches only the Vercel edge message (0.248102ms)
+✔ formatDurationSeconds formats minutes and hours (1.219688ms)
+✔ formatDurationSeconds returns empty for zero instead of a fake type label (0.214872ms)
+✔ lessonMetaLabel falls back to the lesson type when no duration exists (0.211137ms)
+✔ lessonMetaLabel prefers duration over type and label over duration (0.172879ms)
+✔ normalizeImportHeader strips BOM, diacritics, and spaces (1.246778ms)
+✔ normalizeArabicText normalizes Alef forms, Ta Marbuta, and whitespace (0.382183ms)
+✔ canonicalizeHeader correctly matches Arabic and English aliases (0.490535ms)
+✔ parseTextToRows parses CSV with quoted fields correctly (0.629003ms)
+✔ parseTextToRows handles Noor tab-delimited exports with BOM (0.254922ms)
+✔ parseImportRows auto-generates student email from Civil ID when email is missing (0.848021ms)
+✔ inspectImportData accurately detects duplicates and unique classes (1.298907ms)
+✔ header keeps every control reachable at tablet and desktop widths (6.234884ms)
+✔ new bank without library is compatible with the strict old DTO and does not mutate the form (2.064654ms)
+✔ explicit library enable is never silently dropped (0.258237ms)
+✔ modern update preserves an explicit library disable (0.328963ms)
+✔ legacy update omits unsupported false or absent library flag (0.378597ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (1.124044ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (4.574336ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.455282ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (0.588562ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (20.056928ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1780.157993
+exit_code: 0
+finished_utc: 2026-12-15T09:43:51Z
+git_status_after_checks: []
+BATCH parent-unlink RESULT: PASS head=6050d3eeefb911c30c2b22b3cf03d97bd01d9a67 tree=58568460f83eba32a891fcdb0b7feeb43a4a4b2f
+
+================================================================
+BATCH: pdf
+patch: /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-pdf-2026-12-14.patch
+patch_sha256: cb47bb1eb70f4887768467182dabdfdd492a68f7f954407cff3a1a4b5654f89c
+head_before: 6050d3eeefb911c30c2b22b3cf03d97bd01d9a67
+tree_before: 58568460f83eba32a891fcdb0b7feeb43a4a4b2f
+--- git apply patch
+command: git apply /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-pdf-2026-12-14.patch
+started_utc: 2026-12-15T09:43:52Z
+error: patch failed: api/openapi/openapi.yaml:533
+error: api/openapi/openapi.yaml: patch does not apply
+exit_code: 1
+finished_utc: 2026-12-15T09:43:52Z
+note: original pdf patch failed only on api/openapi/openapi.yaml context (school-question contracts); using samar-merge-para-pdf-on-stack patch which applies cleanly on this head, same 12 files.
+
+================================================================
+BATCH: pdf
+patch: /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-pdf-on-stack-2026-12-14.patch
+patch_sha256: 857bf8511b9e7c6c9d830dece1d765e05fd6502e2c0e2e1f094ef1185d7882e9
+head_before: 6050d3eeefb911c30c2b22b3cf03d97bd01d9a67
+tree_before: 58568460f83eba32a891fcdb0b7feeb43a4a4b2f
+--- git apply patch
+command: git apply /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-pdf-on-stack-2026-12-14.patch
+started_utc: 2026-12-15T09:43:57Z
+exit_code: 0
+finished_utc: 2026-12-15T09:43:57Z
+affected_go_packages: ./internal/assessment/...
+--- git commit
+command: git commit -m feat(assessment): printable student copy and separate audited answer key
+started_utc: 2026-12-15T09:43:57Z
+[detached HEAD 5ed80432] feat(assessment): printable student copy and separate audited answer key
+ 12 files changed, 970 insertions(+)
+ create mode 100644 apps/web/src/features/assessment/components/AssessmentPrintView.tsx
+ create mode 100644 apps/web/src/features/assessment/components/printImageReadiness.test.ts
+ create mode 100644 apps/web/src/features/assessment/components/printImageReadiness.ts
+ create mode 100644 apps/web/src/features/assessment/components/printOptionLabel.test.ts
+ create mode 100644 apps/web/src/features/assessment/components/printOptionLabel.ts
+ create mode 100644 internal/assessment/application/print_service.go
+ create mode 100644 internal/assessment/domain/print.go
+ create mode 100644 internal/assessment/repository/postgres/print_document.go
+ create mode 100644 internal/assessment/repository/postgres/print_document_integration_test.go
+exit_code: 0
+finished_utc: 2026-12-15T09:43:57Z
+head_after: 5ed804327f180d6d98b760fa74aad940991b2b91
+tree_after: 6b9eac2297931afa382c9665cebff135cc50e579
+ internal/assessment/domain/print.go                |  63 +++++
+ .../repository/postgres/print_document.go          | 203 +++++++++++++++
+ .../postgres/print_document_integration_test.go    | 216 ++++++++++++++++
+ internal/assessment/transport/http/handler.go      |  24 ++
+ 12 files changed, 970 insertions(+)
+--- gofmt check
+command: bash -c test -z "$(gofmt -l ./cmd ./internal)" && echo "gofmt -l ./cmd ./internal -> (empty)"
+started_utc: 2026-12-15T09:43:58Z
+gofmt -l ./cmd ./internal -> (empty)
+exit_code: 0
+finished_utc: 2026-12-15T09:43:58Z
+--- go vet all
+command: go vet ./...
+started_utc: 2026-12-15T09:43:58Z
+exit_code: 0
+finished_utc: 2026-12-15T09:44:05Z
+--- go test affected
+command: go test ./internal/assessment/...
+started_utc: 2026-12-15T09:44:05Z
+ok  	github.com/nasef6464/almeaago/internal/assessment/application	0.082s
+ok  	github.com/nasef6464/almeaago/internal/assessment/catalog	0.015s
+ok  	github.com/nasef6464/almeaago/internal/assessment/domain	0.013s
+ok  	github.com/nasef6464/almeaago/internal/assessment/repository/postgres	0.009s
+ok  	github.com/nasef6464/almeaago/internal/assessment/transport/http	0.041s
+exit_code: 0
+finished_utc: 2026-12-15T09:44:13Z
+--- web typecheck
+command: npm --prefix apps/web run typecheck
+started_utc: 2026-12-15T09:44:13Z
+
+> @almeaa/web@0.1.0 typecheck
+> tsc -b --pretty false
+
+exit_code: 0
+finished_utc: 2026-12-15T09:44:40Z
+--- web tests
+command: npm --prefix apps/web test
+started_utc: 2026-12-15T09:44:40Z
+
+> @almeaa/web@0.1.0 test
+> node --experimental-strip-types --test "src/**/*.test.ts" scripts/generate-sitemap.test.mjs
+
+[sitemap] public courses unavailable; static pages only
+✔ default sitemap is deterministic and does not call a remote API (1.936252ms)
+✔ public course URLs are bounded, valid and unique; API failure preserves static URLs (23.137805ms)
+✔ phoneticArabicFromKatex converts fractions and powers to natural spoken Arabic words (2.701358ms)
+✔ phoneticArabicFromKatex cleans square roots and basic arithmetic signs (0.505277ms)
+✔ failed question image blocks print and is named (2.80221ms)
+✔ broken image detected by zero natural width even without error event (0.331737ms)
+✔ all images loaded means ready; still-loading means not ready yet (0.353339ms)
+✔ first four options are A B C D, never Arabic letters (2.571374ms)
+✔ options beyond four continue E F G and past Z (0.455082ms)
+✔ rejection notice claims notification only when the server sent one (2.510533ms)
+✔ saved rejection with failed notification is explicit and resendable (0.870675ms)
+✔ parseChalkboardSteps parses Arabic multi-step solution into ordered blackboard scenes (2.132636ms)
+✔ parseChalkboardSteps extracts embedded KaTeX formulas into latex field (0.343565ms)
+✔ normalizeApiPath strips a trailing slash before the query string (1.182252ms)
+✔ normalizeApiPath strips a bare trailing slash (0.227561ms)
+✔ normalizeApiPath leaves canonical paths untouched (0.14646ms)
+✔ normalizeApiPath leaves non-API paths untouched (0.161432ms)
+✔ isGatewayNotFoundMessage matches only the Vercel edge message (0.440841ms)
+✔ formatDurationSeconds formats minutes and hours (1.62143ms)
+✔ formatDurationSeconds returns empty for zero instead of a fake type label (0.4471ms)
+✔ lessonMetaLabel falls back to the lesson type when no duration exists (0.471386ms)
+✔ lessonMetaLabel prefers duration over type and label over duration (0.281812ms)
+✔ normalizeImportHeader strips BOM, diacritics, and spaces (1.892165ms)
+✔ normalizeArabicText normalizes Alef forms, Ta Marbuta, and whitespace (0.478607ms)
+✔ canonicalizeHeader correctly matches Arabic and English aliases (0.463505ms)
+✔ parseTextToRows parses CSV with quoted fields correctly (55.352124ms)
+✔ parseTextToRows handles Noor tab-delimited exports with BOM (0.24691ms)
+✔ parseImportRows auto-generates student email from Civil ID when email is missing (0.912377ms)
+✔ inspectImportData accurately detects duplicates and unique classes (2.04808ms)
+✔ header keeps every control reachable at tablet and desktop widths (60.569262ms)
+✔ new bank without library is compatible with the strict old DTO and does not mutate the form (1.557123ms)
+✔ explicit library enable is never silently dropped (0.212398ms)
+✔ modern update preserves an explicit library disable (0.19319ms)
+✔ legacy update omits unsupported false or absent library flag (0.181151ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (0.384316ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (5.254174ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.437015ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (0.609373ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (17.727738ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2125.374253
+exit_code: 0
+finished_utc: 2026-12-15T09:44:42Z
+git_status_after_checks: []
+BATCH pdf RESULT: PASS head=5ed804327f180d6d98b760fa74aad940991b2b91 tree=6b9eac2297931afa382c9665cebff135cc50e579
+
+================================================================
+BATCH: classroom
+patch: /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-classroom-2026-12-14.patch
+patch_sha256: 05d67bb68c4aaa8f8afc06dcfbfdfc9ac5764627043016686860e3ab4d3c3a8e
+head_before: 5ed804327f180d6d98b760fa74aad940991b2b91
+tree_before: 6b9eac2297931afa382c9665cebff135cc50e579
+--- git apply patch
+command: git apply /home/hatch/workspace/goals/almeaa-v2-launch-readiness/files/samar-merge-para-classroom-2026-12-14.patch
+started_utc: 2026-12-15T09:44:44Z
+exit_code: 0
+finished_utc: 2026-12-15T09:44:44Z
+affected_go_packages: ./internal/questionbank/... ./internal/realtime/...
+--- git commit
+command: git commit -m feat(classroom): skill selection, instant batches, leaderboard lock, polling reduction
+started_utc: 2026-12-15T09:44:44Z
+[detached HEAD e1fe6d03] feat(classroom): skill selection, instant batches, leaderboard lock, polling reduction
+ 26 files changed, 1439 insertions(+), 73 deletions(-)
+ create mode 100644 apps/web/src/features/classroom/utils/liveRefreshPolicy.test.ts
+ create mode 100644 apps/web/src/features/classroom/utils/liveRefreshPolicy.ts
+ create mode 100644 apps/web/src/features/classroom/utils/useClassroomLiveRefresh.ts
+ create mode 100644 internal/questionbank/application/classroom_reader_test.go
+ create mode 100644 internal/questionbank/repository/postgres/classroom_reader_integration_test.go
+ create mode 100644 internal/realtime/application/smart_class_slice_test.go
+ create mode 100644 internal/realtime/repository/postgres/smart_class_slice_integration_test.go
+exit_code: 0
+finished_utc: 2026-12-15T09:44:45Z
+head_after: e1fe6d0364611ad12c6ff5f43d49b395558fe3a4
+tree_after: 650069f086f8e7b62412dde2d7dd602a08499bac
+ internal/realtime/repository/postgres/session.go   | 120 +++++++++-
+ .../postgres/smart_class_slice_integration_test.go | 243 +++++++++++++++++++++
+ internal/realtime/transport/http/handler.go        |  20 +-
+ internal/realtime/transport/http/handler_test.go   |  19 +-
+ 26 files changed, 1439 insertions(+), 73 deletions(-)
+--- gofmt check
+command: bash -c test -z "$(gofmt -l ./cmd ./internal)" && echo "gofmt -l ./cmd ./internal -> (empty)"
+started_utc: 2026-12-15T09:44:45Z
+gofmt -l ./cmd ./internal -> (empty)
+exit_code: 0
+finished_utc: 2026-12-15T09:44:45Z
+--- go vet all
+command: go vet ./...
+started_utc: 2026-12-15T09:44:45Z
+exit_code: 0
+finished_utc: 2026-12-15T09:44:57Z
+--- go test affected
+command: go test ./internal/questionbank/... ./internal/realtime/...
+started_utc: 2026-12-15T09:44:57Z
+ok  	github.com/nasef6464/almeaago/internal/questionbank/application	0.010s
+ok  	github.com/nasef6464/almeaago/internal/questionbank/domain	0.005s
+ok  	github.com/nasef6464/almeaago/internal/questionbank/repository/postgres	0.073s
+ok  	github.com/nasef6464/almeaago/internal/questionbank/transport/http	0.018s
+ok  	github.com/nasef6464/almeaago/internal/realtime/application	0.078s
+?   	github.com/nasef6464/almeaago/internal/realtime/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/realtime/infrastructure/redis	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/realtime/repository/postgres	0.007s
+ok  	github.com/nasef6464/almeaago/internal/realtime/transport/http	0.008s
+exit_code: 0
+finished_utc: 2026-12-15T09:45:03Z
+--- web typecheck
+command: npm --prefix apps/web run typecheck
+started_utc: 2026-12-15T09:45:03Z
+
+> @almeaa/web@0.1.0 typecheck
+> tsc -b --pretty false
+
+exit_code: 0
+finished_utc: 2026-12-15T09:45:30Z
+--- web tests
+command: npm --prefix apps/web test
+started_utc: 2026-12-15T09:45:30Z
+
+> @almeaa/web@0.1.0 test
+> node --experimental-strip-types --test "src/**/*.test.ts" scripts/generate-sitemap.test.mjs
+
+[sitemap] public courses unavailable; static pages only
+✔ default sitemap is deterministic and does not call a remote API (1.758035ms)
+✔ public course URLs are bounded, valid and unique; API failure preserves static URLs (5.339642ms)
+✔ phoneticArabicFromKatex converts fractions and powers to natural spoken Arabic words (1.804194ms)
+✔ phoneticArabicFromKatex cleans square roots and basic arithmetic signs (0.382713ms)
+✔ failed question image blocks print and is named (4.22357ms)
+✔ broken image detected by zero natural width even without error event (0.343264ms)
+✔ all images loaded means ready; still-loading means not ready yet (0.355222ms)
+✔ first four options are A B C D, never Arabic letters (63.782267ms)
+✔ options beyond four continue E F G and past Z (0.649914ms)
+✔ rejection notice claims notification only when the server sent one (2.806315ms)
+✔ saved rejection with failed notification is explicit and resendable (0.959608ms)
+✔ parseChalkboardSteps parses Arabic multi-step solution into ordered blackboard scenes (2.957402ms)
+✔ parseChalkboardSteps extracts embedded KaTeX formulas into latex field (0.449374ms)
+✔ connected socket: 5s polling is suppressed, only a 60s safety resync remains (2.092225ms)
+✔ disconnected socket: 5s fallback polling stays active (0.272739ms)
+✔ hidden tab never fallback-polls (0.207501ms)
+✔ requests per minute while connected drop by at least 90% for every role (0.577976ms)
+✔ coalescer: first event refreshes immediately, a burst collapses to one trailing refresh (0.571266ms)
+✔ coalescer slot survives dispose then re-setup (React StrictMode remount) (0.663224ms)
+✔ normalizeApiPath strips a trailing slash before the query string (1.229673ms)
+✔ normalizeApiPath strips a bare trailing slash (0.270646ms)
+✔ normalizeApiPath leaves canonical paths untouched (0.196775ms)
+✔ normalizeApiPath leaves non-API paths untouched (0.23413ms)
+✔ isGatewayNotFoundMessage matches only the Vercel edge message (0.186029ms)
+✔ formatDurationSeconds formats minutes and hours (1.426177ms)
+✔ formatDurationSeconds returns empty for zero instead of a fake type label (0.227871ms)
+✔ lessonMetaLabel falls back to the lesson type when no duration exists (0.200451ms)
+✔ lessonMetaLabel prefers duration over type and label over duration (0.155393ms)
+✔ normalizeImportHeader strips BOM, diacritics, and spaces (2.229351ms)
+✔ normalizeArabicText normalizes Alef forms, Ta Marbuta, and whitespace (0.49397ms)
+✔ canonicalizeHeader correctly matches Arabic and English aliases (0.697615ms)
+✔ parseTextToRows parses CSV with quoted fields correctly (1.191596ms)
+✔ parseTextToRows handles Noor tab-delimited exports with BOM (0.390975ms)
+✔ parseImportRows auto-generates student email from Civil ID when email is missing (0.836183ms)
+✔ inspectImportData accurately detects duplicates and unique classes (63.706364ms)
+✔ header keeps every control reachable at tablet and desktop widths (2.097253ms)
+✔ new bank without library is compatible with the strict old DTO and does not mutate the form (1.996212ms)
+✔ explicit library enable is never silently dropped (0.305688ms)
+✔ modern update preserves an explicit library disable (0.304366ms)
+✔ legacy update omits unsupported false or absent library flag (0.318717ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (0.706669ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (4.487905ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.475763ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (0.632088ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (17.090793ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2408.243216
+exit_code: 0
+finished_utc: 2026-12-15T09:45:33Z
+git_status_after_checks: []
+BATCH classroom RESULT: PASS head=e1fe6d0364611ad12c6ff5f43d49b395558fe3a4 tree=650069f086f8e7b62412dde2d7dd602a08499bac
+
+================================================================
+FINAL HEAD CHECKS
+head: e1fe6d0364611ad12c6ff5f43d49b395558fe3a4
+tree: 650069f086f8e7b62412dde2d7dd602a08499bac
+e1fe6d03 feat(classroom): skill selection, instant batches, leaderboard lock, polling reduction
+5ed80432 feat(assessment): printable student copy and separate audited answer key
+6050d3ee feat(parents): unlink confirmation, 7-day undo, audit and partial restore
+f5496dea feat(content,rewards): approved video lesson for entitled students and rewards payload
+11d2aa8f fix(web): keep header navigation reachable at tablet and desktop widths
+9f023af4 fix(assessment): school question picker, save, and review rejection notice
+--- go test all packages
+command: go test ./...
+started_utc: 2026-12-15T09:45:38Z
+ok  	github.com/nasef6464/almeaago/cmd/api	0.064s
+ok  	github.com/nasef6464/almeaago/cmd/migrate	0.008s
+ok  	github.com/nasef6464/almeaago/cmd/seed	25.107s
+?   	github.com/nasef6464/almeaago/cmd/worker	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/ai/application	0.009s
+?   	github.com/nasef6464/almeaago/internal/ai/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/ai/provider	0.080s
+ok  	github.com/nasef6464/almeaago/internal/ai/repository/postgres	0.009s
+ok  	github.com/nasef6464/almeaago/internal/ai/transport/http	0.106s
+ok  	github.com/nasef6464/almeaago/internal/assessment/application	(cached)
+ok  	github.com/nasef6464/almeaago/internal/assessment/catalog	(cached)
+ok  	github.com/nasef6464/almeaago/internal/assessment/domain	(cached)
+ok  	github.com/nasef6464/almeaago/internal/assessment/repository/postgres	0.090s
+ok  	github.com/nasef6464/almeaago/internal/assessment/transport/http	(cached)
+ok  	github.com/nasef6464/almeaago/internal/commerce/application	0.008s
+?   	github.com/nasef6464/almeaago/internal/commerce/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/commerce/provider/tap	0.018s
+ok  	github.com/nasef6464/almeaago/internal/commerce/repository/postgres	0.076s
+ok  	github.com/nasef6464/almeaago/internal/commerce/transport/http	0.084s
+ok  	github.com/nasef6464/almeaago/internal/communication/application	0.007s
+?   	github.com/nasef6464/almeaago/internal/communication/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/communication/infrastructure/redis	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/communication/provider	0.010s
+?   	github.com/nasef6464/almeaago/internal/communication/repository/postgres	[no test files]
+?   	github.com/nasef6464/almeaago/internal/communication/transport/http	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/content/application	(cached)
+ok  	github.com/nasef6464/almeaago/internal/content/domain	(cached)
+ok  	github.com/nasef6464/almeaago/internal/content/repository/postgres	(cached)
+ok  	github.com/nasef6464/almeaago/internal/content/transport/http	0.189s
+ok  	github.com/nasef6464/almeaago/internal/discovery/application	0.009s
+?   	github.com/nasef6464/almeaago/internal/discovery/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/discovery/transport/http	0.012s
+ok  	github.com/nasef6464/almeaago/internal/identity/application	2.282s
+ok  	github.com/nasef6464/almeaago/internal/identity/domain	0.005s
+ok  	github.com/nasef6464/almeaago/internal/identity/provider/google	0.076s
+ok  	github.com/nasef6464/almeaago/internal/identity/provider/whatsapp	0.086s
+?   	github.com/nasef6464/almeaago/internal/identity/repository/postgres	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/identity/transport/http	1.201s
+ok  	github.com/nasef6464/almeaago/internal/identity/transport/session	0.086s
+ok  	github.com/nasef6464/almeaago/internal/learning/application	0.096s
+ok  	github.com/nasef6464/almeaago/internal/learning/domain	0.025s
+ok  	github.com/nasef6464/almeaago/internal/learning/navigation	0.011s
+ok  	github.com/nasef6464/almeaago/internal/learning/repository/postgres	0.008s
+ok  	github.com/nasef6464/almeaago/internal/learning/transport/http	0.077s
+ok  	github.com/nasef6464/almeaago/internal/media/application	0.006s
+ok  	github.com/nasef6464/almeaago/internal/media/domain	0.062s
+ok  	github.com/nasef6464/almeaago/internal/media/provider/cloudinary	0.006s
+ok  	github.com/nasef6464/almeaago/internal/media/provider/r2	0.006s
+?   	github.com/nasef6464/almeaago/internal/media/repository/postgres	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/media/transport/http	0.017s
+ok  	github.com/nasef6464/almeaago/internal/operations/application	(cached)
+?   	github.com/nasef6464/almeaago/internal/operations/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/operations/repository/postgres	(cached)
+ok  	github.com/nasef6464/almeaago/internal/operations/transport/http	0.016s
+ok  	github.com/nasef6464/almeaago/internal/organizations/application	0.008s
+?   	github.com/nasef6464/almeaago/internal/organizations/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/organizations/repository/postgres	0.009s
+ok  	github.com/nasef6464/almeaago/internal/organizations/transport/http	0.048s
+ok  	github.com/nasef6464/almeaago/internal/parents/application	(cached)
+?   	github.com/nasef6464/almeaago/internal/parents/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/parents/repository/postgres	(cached)
+ok  	github.com/nasef6464/almeaago/internal/parents/transport/http	(cached)
+?   	github.com/nasef6464/almeaago/internal/platform/cache	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/platform/config	0.067s
+ok  	github.com/nasef6464/almeaago/internal/platform/database	0.071s
+ok  	github.com/nasef6464/almeaago/internal/platform/httpserver	0.013s
+ok  	github.com/nasef6464/almeaago/internal/platform/idempotency	0.004s
+ok  	github.com/nasef6464/almeaago/internal/platform/observability	0.006s
+ok  	github.com/nasef6464/almeaago/internal/platform/ratelimit	0.007s
+ok  	github.com/nasef6464/almeaago/internal/platform/security	0.914s
+ok  	github.com/nasef6464/almeaago/internal/questionbank/application	(cached)
+ok  	github.com/nasef6464/almeaago/internal/questionbank/domain	(cached)
+ok  	github.com/nasef6464/almeaago/internal/questionbank/repository/postgres	(cached)
+ok  	github.com/nasef6464/almeaago/internal/questionbank/transport/http	(cached)
+ok  	github.com/nasef6464/almeaago/internal/realtime/application	(cached)
+?   	github.com/nasef6464/almeaago/internal/realtime/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/realtime/infrastructure/redis	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/realtime/repository/postgres	(cached)
+ok  	github.com/nasef6464/almeaago/internal/realtime/transport/http	(cached)
+ok  	github.com/nasef6464/almeaago/internal/reporting/application	0.067s
+?   	github.com/nasef6464/almeaago/internal/reporting/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/reporting/repository/postgres	0.008s
+ok  	github.com/nasef6464/almeaago/internal/reporting/transport/http	0.061s
+ok  	github.com/nasef6464/almeaago/internal/rewards/application	(cached)
+?   	github.com/nasef6464/almeaago/internal/rewards/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/rewards/outbox	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/rewards/repository/postgres	(cached)
+ok  	github.com/nasef6464/almeaago/internal/rewards/transport/http	0.019s
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/application	0.005s
+?   	github.com/nasef6464/almeaago/internal/taxonomy/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres	6.923s
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/transport/http	0.010s
+exit_code: 0
+finished_utc: 2026-12-15T09:46:37Z
+--- web build
+command: npm --prefix apps/web run build
+started_utc: 2026-12-15T09:46:37Z
+
+> @almeaa/web@0.1.0 prebuild
+> node scripts/generate-sitemap.mjs
+
+
+> @almeaa/web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2006 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                            2.68 kB │ gzip:   0.99 kB
+dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff              4.42 kB
+dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2             4.92 kB
+dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2             5.20 kB
+dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2             5.46 kB
+dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff              5.98 kB
+dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff              6.18 kB
+dist/assets/KaTeX_Size1-Regular-C195tn64.woff              6.49 kB
+dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2       6.90 kB
+dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2          6.91 kB
+dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf               7.58 kB
+dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff        7.65 kB
+dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff           7.71 kB
+dist/assets/tajawal-arabic-300-normal-By07C9pa.woff2       8.29 kB
+dist/assets/tajawal-arabic-900-normal-MgmkhdPX.woff2       8.70 kB
+dist/assets/tajawal-arabic-400-normal-CyCXRvzh.woff2       8.93 kB
+dist/assets/tajawal-arabic-500-normal-BZ8ojJNu.woff2       8.94 kB
+dist/assets/tajawal-arabic-700-normal-D2-eand5.woff2       9.02 kB
+dist/assets/tajawal-arabic-800-normal-TQp-UTiE.woff2       9.44 kB
+dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2            9.64 kB
+dist/assets/tajawal-latin-300-normal-CeEKeOxZ.woff2        9.89 kB
+dist/assets/tajawal-latin-500-normal-CoYeBiSI.woff2        9.90 kB
+dist/assets/tajawal-latin-700-normal-BypgxfGb.woff2        9.99 kB
+dist/assets/tajawal-latin-900-normal-DURQZvFY.woff2       10.22 kB
+dist/assets/tajawal-latin-400-normal-BVNSOH3d.woff2       10.25 kB
+dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2        10.34 kB
+dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf              10.36 kB
+dist/assets/tajawal-latin-800-normal-CmI34b-g.woff2       10.58 kB
+dist/assets/KaTeX_Script-Regular-D5yQViql.woff            10.58 kB
+dist/assets/tajawal-arabic-300-normal-Bq0yWa0Z.woff       11.25 kB
+dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2          11.31 kB
+dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2             11.34 kB
+dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf              11.50 kB
+dist/assets/tajawal-arabic-900-normal-CHO_pm7-.woff       11.84 kB
+dist/assets/tajawal-arabic-500-normal-CbVEaYEW.woff       11.88 kB
+dist/assets/tajawal-arabic-400-normal-DCQxawbB.woff       12.01 kB
+dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2         12.02 kB
+dist/assets/tajawal-arabic-700-normal-9L7Zusdl.woff       12.16 kB
+dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2           12.21 kB
+dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf              12.22 kB
+dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff         12.31 kB
+dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf        12.34 kB
+dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf           12.36 kB
+dist/assets/tajawal-arabic-800-normal-Bp_4IW2m.woff       12.58 kB
+dist/assets/tajawal-latin-500-normal-DU9v6xgj.woff        13.02 kB
+dist/assets/tajawal-latin-300-normal-C0-xR3ms.woff        13.10 kB
+dist/assets/tajawal-latin-700-normal-CV3bxpHe.woff        13.16 kB
+dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff           13.20 kB
+dist/assets/tajawal-latin-900-normal-BsVXXeFR.woff        13.27 kB
+dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff              13.29 kB
+dist/assets/tajawal-latin-400-normal-BdYcZznU.woff        13.46 kB
+dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2       13.56 kB
+dist/assets/tajawal-latin-800-normal-Dm5jVIIh.woff        13.70 kB
+dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff          14.11 kB
+dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff            14.40 kB
+dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff        16.02 kB
+dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2          16.40 kB
+dist/assets/KaTeX_Math-Italic-t53AETM-.woff2              16.44 kB
+dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf             16.64 kB
+dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2          16.78 kB
+dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2              16.98 kB
+dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff           18.66 kB
+dist/assets/KaTeX_Math-Italic-DA0__PXp.woff               18.74 kB
+dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff           19.41 kB
+dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf          19.43 kB
+dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf            19.57 kB
+dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf               19.58 kB
+dist/assets/KaTeX_Main-Italic-BMLOBm91.woff               19.67 kB
+dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf           22.36 kB
+dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf             24.50 kB
+dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2                25.32 kB
+dist/assets/KaTeX_Main-Regular-B22Nviop.woff2             26.27 kB
+dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf         27.55 kB
+dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2              28.07 kB
+dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff                 29.91 kB
+dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff              30.77 kB
+dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf            31.19 kB
+dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf                31.30 kB
+dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf            32.96 kB
+dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff               33.51 kB
+dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf                33.58 kB
+dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf                  51.33 kB
+dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf               53.58 kB
+dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf                63.63 kB
+dist/assets/pdf.worker.min-CIqJB0yW.mjs                1,271.91 kB
+dist/assets/katex-Bv5fr4tV.css                            29.80 kB │ gzip:   7.97 kB
+dist/assets/SharedVideoPlayer-BV0mtPOj.css                31.95 kB │ gzip:   5.06 kB
+dist/assets/index-E7AJbLQw.css                           225.57 kB │ gzip:  36.47 kB
+dist/assets/circle-40_XzH_v.js                             0.13 kB │ gzip:   0.13 kB
+dist/assets/bookmark-tUeGUL75.js                           0.16 kB │ gzip:   0.16 kB
+dist/assets/play-BhvGGKx2.js                               0.19 kB │ gzip:   0.18 kB
+dist/assets/lock-97c-zk12.js                               0.20 kB │ gzip:   0.19 kB
+dist/assets/circle-plus-0WOtOW9l.js                        0.20 kB │ gzip:   0.17 kB
+dist/assets/credit-card-DtlXQs_f.js                        0.20 kB │ gzip:   0.18 kB
+dist/assets/square-ofzZ_Pg2.js                             0.21 kB │ gzip:   0.18 kB
+dist/assets/mail-Diam0lHP.js                               0.21 kB │ gzip:   0.20 kB
+dist/assets/type-CXZAllQt.js                               0.22 kB │ gzip:   0.18 kB
+dist/assets/presentation-DeeixVqc.js                       0.23 kB │ gzip:   0.19 kB
+dist/assets/pen-PpsIRTYQ.js                                0.23 kB │ gzip:   0.20 kB
+dist/assets/history-BAVWQCkt.js                            0.23 kB │ gzip:   0.19 kB
+dist/assets/maximize-2-GhZLLCtI.js                         0.23 kB │ gzip:   0.18 kB
+dist/assets/link-2-DNH5xGbX.js                             0.24 kB │ gzip:   0.20 kB
+dist/assets/database-DmtjNedw.js                           0.24 kB │ gzip:   0.20 kB
+dist/assets/user-check-38VK5hWL.js                         0.24 kB │ gzip:   0.20 kB
+dist/assets/archive-BH4Whreo.js                            0.25 kB │ gzip:   0.21 kB
+dist/assets/users-round-n0OHGxYQ.js                        0.25 kB │ gzip:   0.21 kB
+dist/assets/circle-play-B72Raa1R.js                        0.25 kB │ gzip:   0.21 kB
+dist/assets/key-CofPkImr.js                                0.26 kB │ gzip:   0.22 kB
+dist/assets/pencil-DWPiJpe7.js                             0.27 kB │ gzip:   0.22 kB
+dist/assets/eraser-Ciw5mhC6.js                             0.28 kB │ gzip:   0.22 kB
+dist/assets/save-DsUQLxS7.js                               0.32 kB │ gzip:   0.22 kB
+dist/assets/bot-DRztdS3F.js                                0.32 kB │ gzip:   0.22 kB
+dist/assets/book-open-check-D3-NWpRv.js                    0.33 kB │ gzip:   0.23 kB
+dist/assets/file-question-mark-CUNYntFr.js                 0.33 kB │ gzip:   0.24 kB
+dist/assets/megaphone-C48n0jgc.js                          0.34 kB │ gzip:   0.24 kB
+dist/assets/layout-dashboard-Ka42lcqq.js                   0.35 kB │ gzip:   0.20 kB
+dist/assets/shield-alert-B97InYlg.js                       0.35 kB │ gzip:   0.26 kB
+dist/assets/key-round-DPTjW_mF.js                          0.35 kB │ gzip:   0.26 kB
+dist/assets/share-2-DB6JlTSH.js                            0.35 kB │ gzip:   0.23 kB
+dist/assets/message-circle-question-mark-DbL2n_mb.js       0.35 kB │ gzip:   0.26 kB
+dist/assets/radio-XSnr0Edz.js                              0.37 kB │ gzip:   0.25 kB
+dist/assets/checkout-recovery-Dg6CVvQt.js                  0.40 kB │ gzip:   0.24 kB
+dist/assets/hand-v8oeJp0g.js                               0.40 kB │ gzip:   0.25 kB
+dist/assets/file-spreadsheet-BbvTjbW-.js                   0.42 kB │ gzip:   0.26 kB
+dist/assets/radio-tower-DWngtt8e.js                        0.45 kB │ gzip:   0.29 kB
+dist/assets/package-plus-ckeO2IXj.js                       0.45 kB │ gzip:   0.29 kB
+dist/assets/settings-PHKH6TdT.js                           0.48 kB │ gzip:   0.26 kB
+dist/assets/savedAttempts-CryyOig0.js                      0.54 kB │ gzip:   0.30 kB
+dist/assets/ClassroomJoinQR-DCAZq6Bo.js                    0.61 kB │ gzip:   0.43 kB
+dist/assets/qr-code-D1INrYVS.js                            0.65 kB │ gzip:   0.31 kB
+dist/assets/receipt-text-WKyd-WDo.js                       0.66 kB │ gzip:   0.28 kB
+dist/assets/returnPath-BjkefeGI.js                         0.70 kB │ gzip:   0.37 kB
+dist/assets/brain-circuit-DcKIKQxM.js                      0.80 kB │ gzip:   0.40 kB
+dist/assets/relativeDate-CjfWXpXe.js                       0.82 kB │ gzip:   0.44 kB
+dist/assets/boxes-DndSSE6G.js                              0.85 kB │ gzip:   0.39 kB
+dist/assets/createLucideIcon-BxVnhsGY.js                   1.18 kB │ gzip:   0.69 kB
+dist/assets/operations-client-DGEfbEls.js                  1.23 kB │ gzip:   0.62 kB
+dist/assets/MyRequestsPage-BzsIy3t3.js                     1.28 kB │ gzip:   0.71 kB
+dist/assets/BankFilters-BVo-RGxT.js                        1.41 kB │ gzip:   0.79 kB
+dist/assets/assessment-session-client-BRD1j0qS.js          1.44 kB │ gzip:   0.55 kB
+dist/assets/questionPresentation-BYc2vawS.js               1.50 kB │ gzip:   0.86 kB
+dist/assets/api-DXSCuyUI.js                                1.53 kB │ gzip:   0.62 kB
+dist/assets/PreparedQuizAdminPage-BO3qyx0L.js              1.59 kB │ gzip:   0.82 kB
+dist/assets/taxonomy-admin-client-Dvh9z0Fo.js              1.70 kB │ gzip:   0.69 kB
+dist/assets/assessment-placement-client-C_JP0zDq.js        2.10 kB │ gzip:   0.83 kB
+dist/assets/attempt-client-DJfKaWiy.js                     2.11 kB │ gzip:   0.77 kB
+dist/assets/QuestionAssetImage-Dmqj3m2y.js                 2.13 kB │ gzip:   1.13 kB
+dist/assets/EmptyState-D8KoyJit.js                         2.35 kB │ gzip:   0.88 kB
+dist/assets/RedeemCodePage-Ch1kwzdw.js                     2.69 kB │ gzip:   1.34 kB
+dist/assets/useHomepageSettings-DdNg817Z.js                2.89 kB │ gzip:   1.22 kB
+dist/assets/ForgotPasswordPage-VO6HYzCO.js                 3.33 kB │ gzip:   1.51 kB
+dist/assets/LiveAssessmentJoinPage-DAqdpZm_.js             3.36 kB │ gzip:   1.57 kB
+dist/assets/QuestionAssistantPanel-DjVoTy5i.js             3.37 kB │ gzip:   1.54 kB
+dist/assets/ClassroomJoinPage-XZhxVgKG.js                  3.40 kB │ gzip:   1.70 kB
+dist/assets/VerifyEmailPage-Nob25Pjr.js                    3.58 kB │ gzip:   1.46 kB
+dist/assets/ResetPasswordPage-CaFVJX8W.js                  3.60 kB │ gzip:   1.49 kB
+dist/assets/CartPage-BNHUjdbC.js                           4.50 kB │ gzip:   1.81 kB
+dist/assets/ClassroomContractsAdminPage-CV5XYhEa.js        4.61 kB │ gzip:   1.92 kB
+dist/assets/StaticInfoPage-BjMruMc6.js                     5.23 kB │ gzip:   2.00 kB
+dist/assets/AuthProvider-Bl-uSj8c.js                       5.47 kB │ gzip:   1.82 kB
+dist/assets/AdminOverviewPage-7TrKi4hE.js                  5.63 kB │ gzip:   2.29 kB
+dist/assets/CourseLessonDiscussion-CT5ssqFw.js             5.68 kB │ gzip:   2.35 kB
+dist/assets/LiveSessionLobbyPage-DslaVglS.js               5.72 kB │ gzip:   2.15 kB
+dist/assets/commerce-client-neWAp8eA.js                    6.25 kB │ gzip:   1.38 kB
+dist/assets/NotificationInboxPage-t8oAfpU2.js              7.22 kB │ gzip:   2.58 kB
+dist/assets/QuestionImageZoomModal-BzFvZCfk.js             7.43 kB │ gzip:   2.57 kB
+dist/assets/ReviewPracticePage-CvB8RGS8.js                 8.11 kB │ gzip:   2.82 kB
+dist/assets/Skeleton-DYjXxEfL.js                           8.52 kB │ gzip:   1.81 kB
+dist/assets/PublicBarcodeAssessmentPage-BeJ5PIk9.js        8.84 kB │ gzip:   3.39 kB
+dist/assets/jsx-runtime-BVQXJMCF.js                        8.91 kB │ gzip:   3.39 kB
+dist/assets/LiveSessionsPage-CZn4KOLY.js                   9.02 kB │ gzip:   2.72 kB
+dist/assets/CertificatePage--wMFaPko.js                    9.09 kB │ gzip:   3.00 kB
+dist/assets/QuestionCollections-DGSB5sfH.js                9.31 kB │ gzip:   3.23 kB
+dist/assets/QAPage-Dte5O_cz.js                             9.94 kB │ gzip:   3.11 kB
+dist/assets/QuizGeneratorPage-Cc90dOzt.js                 10.07 kB │ gzip:   3.54 kB
+dist/assets/StepSolutionPlayer-D_ePY6yk.js                10.17 kB │ gzip:   3.75 kB
+dist/assets/AssessmentAssignmentsPage-8MKeWvKQ.js         10.32 kB │ gzip:   3.49 kB
+dist/assets/AdminDashboardShell-Bp1GoDh3.js               10.79 kB │ gzip:   3.40 kB
+dist/assets/BookSessionPage-CPTFbMIy.js                   11.93 kB │ gzip:   3.82 kB
+dist/assets/MyRequestsTab-DqL9Nr9O.js                     12.08 kB │ gzip:   3.57 kB
+dist/assets/SchoolInterventionsPage-jw3tBiNr.js           13.13 kB │ gzip:   3.80 kB
+dist/assets/ClassroomProjectorPage-DHhQRi72.js            13.73 kB │ gzip:   4.20 kB
+dist/assets/BackupAdminPage-BubQjjPh.js                   13.93 kB │ gzip:   4.32 kB
+dist/assets/SelfQuizPage-DDnWOvnz.js                      14.45 kB │ gzip:   4.77 kB
+dist/assets/NotificationsAdminPage-l9UYwEe3.js            14.70 kB │ gzip:   4.49 kB
+dist/assets/PreparedQuizAdminPanel-yQslOmym.js            14.71 kB │ gzip:   4.26 kB
+dist/assets/PlatformFontsPage-C0V0KTuA.js                 15.08 kB │ gzip:   4.57 kB
+dist/assets/OperationsAdminPage-CVclvIXI.js               15.12 kB │ gzip:   4.42 kB
+dist/assets/esm-_kOP6GNb.js                               16.13 kB │ gzip:   5.98 kB
+dist/assets/importRowParsing-bYmxvZbm.js                  16.64 kB │ gzip:   4.98 kB
+dist/assets/AssessmentAvailabilityPage-CthOM01g.js        16.71 kB │ gzip:   4.64 kB
+dist/assets/ClassroomStudentPage-BsUF6fHM.js              17.86 kB │ gzip:   5.61 kB
+dist/assets/ReviewLibraryPage-EJQxP2jC.js                 21.71 kB │ gzip:   6.11 kB
+dist/assets/CheckoutPage-ctJj6R8t.js                      21.96 kB │ gzip:   6.55 kB
+dist/assets/AchievementsPage-D_B2ftLK.js                  22.30 kB │ gzip:   6.18 kB
+dist/assets/PaymentModal-BTobX_MH.js                      22.45 kB │ gzip:   6.76 kB
+dist/assets/AnnouncementAdsAdminPage-AhPFZRVs.js          22.78 kB │ gzip:   5.92 kB
+dist/assets/PlatformIntegrationsAdminPage-B1qG_4FC.js     24.08 kB │ gzip:   5.63 kB
+dist/assets/FoundationEditorPanel-qZm998Nr.js             25.72 kB │ gzip:   5.75 kB
+dist/assets/AiAdminPage-CfPci_uj.js                       25.74 kB │ gzip:   6.79 kB
+dist/assets/StudyPlanPage-C8ynilG9.js                     26.89 kB │ gzip:   7.37 kB
+dist/assets/ProfilePage-CWwJdJGx.js                       26.97 kB │ gzip:   6.51 kB
+dist/assets/SkillsAdminPage-CpKwtt5V.js                   28.26 kB │ gzip:   7.16 kB
+dist/assets/useClassroomLiveRefresh-DmsmtPAf.js           31.22 kB │ gzip:   8.78 kB
+dist/assets/UsersAdminPage-uUBj0xM8.js                    32.24 kB │ gzip:   6.65 kB
+dist/assets/AssessmentAttemptPage-C0bD6JJk.js             33.25 kB │ gzip:   9.51 kB
+dist/assets/LegacyCategoryPage-Ccuuath_.js                36.59 kB │ gzip:   9.24 kB
+dist/assets/chunk-YDNE64FV-Z6NUIS6Z.js                    39.12 kB │ gzip:  14.01 kB
+dist/assets/CommerceAdminPage-D4l1KlZm.js                 43.00 kB │ gzip:   9.96 kB
+dist/assets/BlogPage-DD2AL-L5.js                          45.35 kB │ gzip:  14.10 kB
+dist/assets/ReportsPage-BkUnhsFO.js                       47.00 kB │ gzip:  10.36 kB
+dist/assets/LessonEditorPanel-DxLMLnEA.js                 47.26 kB │ gzip:  12.00 kB
+dist/assets/HomepagePage-BWaGaF_8.js                      57.16 kB │ gzip:  13.12 kB
+dist/assets/SchoolsPitchPage-euYNlbP_.js                  57.76 kB │ gzip:  13.36 kB
+dist/assets/PlatformTrainerDashboardPage-BXXCSqV6.js      66.36 kB │ gzip:  13.09 kB
+dist/assets/LearningSpacePage-CD7I9kyk.js                 81.02 kB │ gzip:  18.01 kB
+dist/assets/CourseView-C0wh6sCX.js                        88.94 kB │ gzip:  22.42 kB
+dist/assets/SchoolsAdminPage-Bgk2_UwD.js                  93.13 kB │ gzip:  21.22 kB
+dist/assets/ClassroomTeacherPage-DIkwHkXH.js              93.58 kB │ gzip:  20.27 kB
+dist/assets/StudentDashboardPage-LPBx0omz.js              94.51 kB │ gzip:  21.08 kB
+dist/assets/AssessmentAdminPage-CvelV60F.js               99.55 kB │ gzip:  22.81 kB
+dist/assets/SchoolDirectorDashboardPage-CnRQyUPG.js      116.69 kB │ gzip:  26.55 kB
+dist/assets/TeacherWorkspacePage-DJ0BLsPE.js             118.37 kB │ gzip:  25.85 kB
+dist/assets/TaxonomyAdminPage-C9gLyEPI.js                119.93 kB │ gzip:  23.36 kB
+dist/assets/ContentAdminPage-DYOEygse.js                 120.43 kB │ gzip:  25.84 kB
+dist/assets/AssessmentResultsPage-CSkNXjXM.js            122.65 kB │ gzip:  33.09 kB
+dist/assets/SharedVideoPlayer-RM-FRZrL.js                124.96 kB │ gzip:  37.59 kB
+dist/assets/QuestionBankAdminPage-CQ6KzKfS.js            598.28 kB │ gzip: 171.12 kB
+dist/assets/index-De1z-7cK.js                          1,055.71 kB │ gzip: 293.87 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 8.52s
+[33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 6.8s of this 8.5s build (80%).
+The slowest callbacks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - plugin vite:asset-import-meta-url transform (31%, 2.6s, 1 call)
+Additional callback time came from the callbacks below and from callbacks under 1s.
+1 callback is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - plugin vite:css transform (15 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+
+exit_code: 0
+finished_utc: 2026-12-15T09:47:14Z
+--- openapi yaml parse
+command: python3 -c import yaml,sys; yaml.safe_load(open('api/openapi/openapi.yaml')); print('openapi.yaml parses OK')
+started_utc: 2026-12-15T09:47:14Z
+openapi.yaml parses OK
+exit_code: 0
+finished_utc: 2026-12-15T09:47:14Z
+--- secret pattern scan on stacked diff
+command: bash -c git diff 82dd3aea..HEAD | grep -E "(AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,})" && exit 1 || echo "no secret patterns in stacked diff"
+started_utc: 2026-12-15T09:47:14Z
+no secret patterns in stacked diff
+exit_code: 0
+finished_utc: 2026-12-15T09:47:15Z
+git_status_after_final: []
+FINAL RESULT: PASS head=e1fe6d0364611ad12c6ff5f43d49b395558fe3a4 tree=650069f086f8e7b62412dde2d7dd602a08499bac

@@ -1,0 +1,1096 @@
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index 0aab1e46..5cca66e4 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -584,6 +584,28 @@ paths:
+         "409": { description: Assessment is not rejected with reviewer notes }
+         "502": { description: Rejection saved but author notification could not be delivered }
+ 
++  /api/v1/assessments/{id}/print:
++    get:
++      operationId: assessmentPrintDocument
++      description: >
++        One printable copy of the pinned assessment version, bounded to 200
++        questions. variant=student (default) never carries the correct
++        option or explanation in the payload; variant=answer-key is the
++        separate key. In-scope staff only (platform admin, creator,
++        owner/assigned teacher, authorized school director, supervisor in
++        scope, teacher assigned to a targeted class); student, parent and
++        guest are refused and out-of-scope staff get 404.
++      parameters:
++        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
++        - { in: query, name: variant, schema: { type: string, enum: [student, answer-key], default: student } }
++      responses:
++        "200": { description: Printable document }
++        "400": { description: Invalid assessment id or variant }
++        "401": { description: Authentication required }
++        "403": { description: Staff role required }
++        "404": { description: Assessment not visible to the caller }
++        "409": { description: Assessment exceeds the 200-question print limit }
++
+   /api/v1/assessments/{id}/placements:
+     get:
+       operationId: assessmentStaffLearningPlacementList
+diff --git a/apps/web/src/features/assessment/components/AssessmentPrintView.tsx b/apps/web/src/features/assessment/components/AssessmentPrintView.tsx
+new file mode 100644
+index 00000000..f8f04cd8
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/AssessmentPrintView.tsx
+@@ -0,0 +1,283 @@
++import React, { useEffect, useRef, useState } from 'react';
++import { Printer, X } from 'lucide-react';
++import { summarizePrintImages, type PrintImageSummary } from './printImageReadiness';
++import { printOptionLabel } from './printOptionLabel';
++
++export type PrintVariant = 'student' | 'answer-key';
++
++interface PrintOption { index: number; text: string }
++interface PrintQuestion {
++  number: number; sectionId?: string; type: string; text: string;
++  imageUrl?: string; imageAlt?: string; optionsInImage?: boolean;
++  points: number; options: PrintOption[];
++  correctOptionIndex?: number; explanation?: string;
++}
++interface PrintDocument {
++  assessmentId: string; code: string; title: string; version: number;
++  variant: PrintVariant; schoolName?: string; subjectName?: string;
++  sections: Array<{ id: string; title: string; sortOrder: number }>;
++  questions: PrintQuestion[];
++}
++
++// Printable assessment copy. The student variant payload contains no answer
++// or explanation at all (server-side); the answer key is a separate request
++// and a separate sheet. Saving as PDF uses the browser print dialog.
++//
++// Design (owner direction 2026-12-14): every question is an organised card
++// with a numbered badge and a points pill, choices sit on a light tint with
++// a Latin letter badge (A B C D, then E F ...), and the answer key uses the
++// same letters. print-color-adjust: exact keeps the tints in the PDF, and
++// borders/text stay dark enough to read in grayscale printing.
++export const AssessmentPrintView: React.FC<{
++  assessmentId: string;
++  variant: PrintVariant;
++  onClose: () => void;
++}> = ({ assessmentId, variant, onClose }) => {
++  const [doc, setDoc] = useState<PrintDocument | null>(null);
++  const [error, setError] = useState('');
++  const [imageSummary, setImageSummary] = useState<PrintImageSummary>({ ready: false, failedQuestionNumbers: [] });
++  const [imageRetry, setImageRetry] = useState(0);
++  const sheetRef = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    let cancelled = false;
++    (async () => {
++      try {
++        const res = await fetch(`/api/v1/assessments/${assessmentId}/print?variant=${variant}`, {
++          credentials: 'include', headers: { Accept: 'application/json' },
++        });
++        const body = await res.json().catch(() => ({}));
++        if (!res.ok) throw new Error(body?.message || 'تعذر تجهيز نسخة الطباعة لنطاقك.');
++        if (!cancelled) setDoc(body.document as PrintDocument);
++      } catch (err) {
++        if (!cancelled) setError(err instanceof Error ? err.message : 'تعذر تجهيز نسخة الطباعة.');
++      }
++    })();
++    return () => { cancelled = true; };
++  }, [assessmentId, variant]);
++
++  // Print stays blocked until every question image actually loaded; a
++  // failed image is named by question number instead of silently
++  // producing an incomplete PDF.
++  useEffect(() => {
++    if (!doc) return;
++    const images = Array.from(sheetRef.current?.querySelectorAll<HTMLImageElement>('img[data-question-number]') ?? []);
++    const failed = new Set<number>();
++    const update = () => setImageSummary(summarizePrintImages(images.map((img) => ({
++      questionNumber: Number(img.dataset.questionNumber),
++      complete: img.complete,
++      naturalWidth: img.naturalWidth,
++      failed: failed.has(Number(img.dataset.questionNumber)),
++    }))));
++    const cleanups = images.map((img) => {
++      const onLoad = () => update();
++      const onError = () => { failed.add(Number(img.dataset.questionNumber)); update(); };
++      img.addEventListener('load', onLoad);
++      img.addEventListener('error', onError);
++      return () => { img.removeEventListener('load', onLoad); img.removeEventListener('error', onError); };
++    });
++    update();
++    return () => cleanups.forEach((cleanup) => cleanup());
++  }, [doc, imageRetry]);
++
++  const isKey = variant === 'answer-key';
++  const today = new Date().toLocaleDateString('ar-EG');
++  const sectionTitle = (id?: string) => doc?.sections.find((s) => s.id === id)?.title;
++
++  return (
++    <div className="assessment-print-overlay fixed inset-0 z-[70] overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={isKey ? 'مفتاح إجابة الاختبار' : 'نسخة طالب للطباعة'}>
++      <style>{`
++        @media print {
++          /* The app page background must not paint the tail of the last
++             printed page grey. */
++          html, body { background: #fff !important; }
++          /* Only the sheet prints, in normal flow so it paginates: an
++             absolutely positioned sheet inside the fixed scrolling
++             overlay clipped to a single page. */
++          body *:not(:has(.assessment-print-sheet)):not(.assessment-print-sheet):not(.assessment-print-sheet *) {
++            display: none !important;
++          }
++          .assessment-print-overlay {
++            position: static !important; overflow: visible !important;
++            height: auto !important; padding: 0 !important; background: none !important;
++          }
++          .assessment-print-sheet {
++            position: static; max-width: none; margin: 0; padding: 0;
++            box-shadow: none !important;
++          }
++        }
++        @page { size: A4; margin: 14mm 12mm 16mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font-size: 10pt; } }
++        .assessment-print-sheet { direction: rtl; color: #1e293b; }
++        .assessment-print-sheet, .assessment-print-sheet * {
++          -webkit-print-color-adjust: exact; print-color-adjust: exact;
++        }
++        .assessment-print-header { border-bottom: 3px solid #4f46e5; }
++        .assessment-print-school { color: #4338ca; }
++        .assessment-print-meta { color: #475569; }
++        .assessment-print-identity {
++          background: #eef2ff; border: 1px solid #a5b4fc; border-radius: 10px;
++        }
++        .assessment-print-section {
++          break-before: page; break-after: avoid;
++          background: #f0fdfa; border: 1px solid #5eead4;
++          border-inline-start: 5px solid #0d9488; border-radius: 10px;
++          color: #115e59; padding: 8px 14px;
++        }
++        .assessment-print-section:first-of-type { break-before: auto; }
++        .assessment-print-question {
++          break-inside: avoid;
++          background: #fbfbff; border: 1.5px solid #818cf8; border-radius: 14px;
++          padding: 14px 16px;
++        }
++        .assessment-print-qhead { display: flex; align-items: flex-start; gap: 10px; }
++        .assessment-print-qnumber {
++          flex: none; min-width: 32px; height: 32px; padding: 0 6px;
++          display: inline-flex; align-items: center; justify-content: center;
++          background: #4f46e5; color: #fff; border-radius: 999px;
++          font-weight: 900; font-size: 15px; line-height: 1;
++        }
++        .assessment-print-qtext { flex: 1; font-weight: 800; color: #0f172a; line-height: 1.9; }
++        .assessment-print-points {
++          flex: none; background: #f0fdfa; border: 1px solid #2dd4bf;
++          color: #0f766e; border-radius: 999px; padding: 2px 10px;
++          font-size: 12px; font-weight: 900; white-space: nowrap;
++        }
++        .assessment-print-image {
++          display: block; margin: 10px auto 2px; max-width: 100%; max-height: 288px;
++          object-fit: contain; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff;
++        }
++        .assessment-print-options {
++          display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
++          margin-top: 12px; list-style: none; padding: 0;
++        }
++        .assessment-print-options--stacked { grid-template-columns: 1fr; }
++        .assessment-print-option {
++          break-inside: avoid; display: flex; align-items: flex-start; gap: 9px;
++          background: #eef2ff; border: 1px solid #a5b4fc; border-radius: 10px;
++          padding: 8px 10px; line-height: 1.8;
++        }
++        .assessment-print-letter {
++          flex: none; width: 26px; height: 26px; margin-top: 1px;
++          display: inline-flex; align-items: center; justify-content: center;
++          background: #fff; border: 1.5px solid #4f46e5; color: #4338ca;
++          border-radius: 999px; font-weight: 900; font-size: 13px; line-height: 1;
++          direction: ltr; unicode-bidi: isolate;
++        }
++        .assessment-print-essay-line { border-bottom: 1.5px dotted #64748b; }
++        .assessment-print-key { width: 100%; border-collapse: collapse; font-size: 14px; }
++        .assessment-print-key th {
++          background: #4f46e5; color: #fff; border: 1px solid #4338ca; padding: 8px;
++        }
++        .assessment-print-key td { border: 1px solid #a5b4fc; padding: 8px; vertical-align: top; }
++        .assessment-print-key tbody tr:nth-child(even) td { background: #eef2ff; }
++        .assessment-print-key tr { break-inside: avoid; }
++        .assessment-print-key-answer { display: flex; align-items: flex-start; gap: 9px; line-height: 1.8; }
++      `}</style>
++      <div className="assessment-print-toolbar mx-auto mb-3 flex max-w-3xl items-center justify-between gap-2">
++        <p className="text-sm font-black text-white">{isKey ? 'مفتاح الإجابة — منفصل عن نسخة الطالب' : 'نسخة الطالب — بلا إجابات'}</p>
++        <div className="flex gap-2">
++          <button
++            onClick={() => window.print()}
++            disabled={!doc || !imageSummary.ready}
++            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50"
++          >
++            <Printer size={16} /> طباعة / حفظ PDF
++          </button>
++          <button onClick={onClose} aria-label="إغلاق الطباعة" className="rounded-xl bg-white p-2"><X size={18} /></button>
++        </div>
++      </div>
++      {error ? <p role="alert" className="mx-auto max-w-3xl rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{error}</p> : null}
++      {doc && imageSummary.failedQuestionNumbers.length > 0 ? (
++        <div role="alert" className="assessment-print-toolbar mx-auto mb-3 flex max-w-3xl items-center justify-between gap-2 rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-700">
++          <span>لم تُحمَّل صورة السؤال {imageSummary.failedQuestionNumbers.join('، ')}، فالطباعة موقوفة حتى لا تخرج نسخة ناقصة.</span>
++          <button onClick={() => setImageRetry((n) => n + 1)} className="shrink-0 rounded-lg bg-rose-600 px-3 py-1.5 text-white">إعادة تحميل الصور</button>
++        </div>
++      ) : null}
++      {!doc && !error ? <p role="status" className="mx-auto max-w-3xl rounded-xl bg-white p-4 text-sm">جار تجهيز نسخة الطباعة…</p> : null}
++      {doc ? (
++        <div ref={sheetRef} className="assessment-print-sheet mx-auto max-w-3xl bg-white p-8 text-right shadow-2xl" data-testid="assessment-print-sheet">
++          <header className="assessment-print-header pb-4 text-center">
++            {doc.schoolName ? <p className="assessment-print-school text-lg font-black">{doc.schoolName}</p> : null}
++            <h1 className="mt-1 text-2xl font-black">{doc.title}{isKey ? ' — مفتاح الإجابة' : ''}</h1>
++            <p className="assessment-print-meta mt-1 text-sm">
++              {doc.subjectName ? `${doc.subjectName} · ` : ''}رمز الاختبار: {doc.code} · الإصدار {doc.version} · {doc.questions.length} سؤالًا
++            </p>
++            {!isKey ? (
++              <div className="assessment-print-identity mt-4 grid grid-cols-3 gap-4 p-3 text-right text-sm font-bold">
++                <span>الاسم: ………………………</span>
++                <span>الفصل: ………………………</span>
++                <span>التاريخ: {today}</span>
++              </div>
++            ) : <p className="mt-2 text-sm font-bold text-rose-700">نسخة المعلم فقط — لا تُسلَّم للطالب</p>}
++          </header>
++          {isKey ? (
++            <table className="assessment-print-key mt-6">
++              <thead><tr>
++                <th>السؤال</th><th>الإجابة الصحيحة</th>
++                <th>الدرجة</th><th>الشرح</th>
++              </tr></thead>
++              <tbody>
++                {doc.questions.map((q) => (
++                  <tr key={q.number}>
++                    <td className="text-center font-black">{q.number}</td>
++                    <td>
++                      {q.correctOptionIndex != null ? (
++                        <span className="assessment-print-key-answer">
++                          <span className="assessment-print-letter">{printOptionLabel(q.correctOptionIndex)}</span>
++                          <span>{q.options.find((o) => o.index === q.correctOptionIndex)?.text ?? ''}</span>
++                        </span>
++                      ) : 'مقالي — يصحح يدويًا'}
++                    </td>
++                    <td className="text-center">{q.points}</td>
++                    <td>{q.explanation || '—'}</td>
++                  </tr>
++                ))}
++              </tbody>
++            </table>
++          ) : (
++            <ol className="mt-6 space-y-4">
++              {doc.questions.map((q, i) => {
++                const title = sectionTitle(q.sectionId);
++                const showSection = title && sectionTitle(doc.questions[i - 1]?.sectionId) !== title;
++                // Long choice text stacks in one column instead of
++                // squeezing into two narrow columns.
++                const stacked = q.options.some((o) => o.text.length > 60);
++                return (
++                  <React.Fragment key={q.number}>
++                    {showSection ? <li className="assessment-print-section list-none text-lg font-black">{title}</li> : null}
++                    <li className="assessment-print-question list-none">
++                      <div className="assessment-print-qhead">
++                        <span className="assessment-print-qnumber">{q.number}</span>
++                        <p className="assessment-print-qtext">{q.text}</p>
++                        <span className="assessment-print-points">{q.points} درجة</span>
++                      </div>
++                      {q.imageUrl ? <img key={`${q.number}-${imageRetry}`} data-question-number={q.number} src={q.imageUrl} alt={q.imageAlt || 'صورة السؤال'} className="assessment-print-image" /> : null}
++                      {q.imageUrl && imageSummary.failedQuestionNumbers.includes(q.number) ? (
++                        <p className="mt-2 rounded-lg border border-dashed border-rose-400 p-3 text-sm font-bold text-rose-700">صورة السؤال {q.number} لم تُحمَّل — أعد تحميل الصور قبل الطباعة.</p>
++                      ) : null}
++                      {q.options.length > 0 && !q.optionsInImage ? (
++                        <ul className={`assessment-print-options${stacked ? ' assessment-print-options--stacked' : ''}`}>
++                          {q.options.map((o) => (
++                            <li key={o.index} className="assessment-print-option">
++                              <span className="assessment-print-letter">{printOptionLabel(o.index)}</span>
++                              <span>{o.text}</span>
++                            </li>
++                          ))}
++                        </ul>
++                      ) : null}
++                      {q.type === 'essay' || q.options.length === 0 ? (
++                        <div className="mt-3 space-y-4" aria-label="مساحة الإجابة">
++                          {[0, 1, 2, 3].map((line) => <div key={line} className="assessment-print-essay-line">&nbsp;</div>)}
++                        </div>
++                      ) : null}
++                    </li>
++                  </React.Fragment>
++                );
++              })}
++            </ol>
++          )}
++        </div>
++      ) : null}
++    </div>
++  );
++};
+diff --git a/apps/web/src/features/assessment/components/printImageReadiness.test.ts b/apps/web/src/features/assessment/components/printImageReadiness.test.ts
+new file mode 100644
+index 00000000..5e3d26eb
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/printImageReadiness.test.ts
+@@ -0,0 +1,35 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { summarizePrintImages } from './printImageReadiness.ts';
++
++// Instinct review 2026-12-14: a question image that fails to load must not
++// silently produce an incomplete PDF. Print stays blocked and the failed
++// question numbers are named.
++test('failed question image blocks print and is named', () => {
++  const state = summarizePrintImages([
++    { questionNumber: 1, complete: true, naturalWidth: 640, failed: false },
++    { questionNumber: 3, complete: true, naturalWidth: 0, failed: true },
++  ]);
++  assert.equal(state.ready, false);
++  assert.deepEqual(state.failedQuestionNumbers, [3]);
++});
++
++test('broken image detected by zero natural width even without error event', () => {
++  const state = summarizePrintImages([
++    { questionNumber: 2, complete: true, naturalWidth: 0, failed: false },
++  ]);
++  assert.equal(state.ready, false);
++  assert.deepEqual(state.failedQuestionNumbers, [2]);
++});
++
++test('all images loaded means ready; still-loading means not ready yet', () => {
++  assert.deepEqual(
++    summarizePrintImages([{ questionNumber: 1, complete: true, naturalWidth: 10, failed: false }]),
++    { ready: true, failedQuestionNumbers: [] },
++  );
++  assert.equal(
++    summarizePrintImages([{ questionNumber: 1, complete: false, naturalWidth: 0, failed: false }]).ready,
++    false,
++  );
++  assert.deepEqual(summarizePrintImages([]), { ready: true, failedQuestionNumbers: [] });
++});
+diff --git a/apps/web/src/features/assessment/components/printImageReadiness.ts b/apps/web/src/features/assessment/components/printImageReadiness.ts
+new file mode 100644
+index 00000000..04abbcd8
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/printImageReadiness.ts
+@@ -0,0 +1,26 @@
++export interface PrintImageState {
++  questionNumber: number;
++  complete: boolean;
++  naturalWidth: number;
++  failed: boolean;
++}
++
++export interface PrintImageSummary {
++  ready: boolean;
++  failedQuestionNumbers: number[];
++}
++
++// A printable copy is ready only when every question image actually
++// loaded. A failed or broken (zero natural width) image blocks printing
++// and is named by question number, so a PDF never comes out silently
++// incomplete (Instinct review 2026-12-14).
++export function summarizePrintImages(images: PrintImageState[]): PrintImageSummary {
++  const failedQuestionNumbers = images
++    .filter((img) => img.failed || (img.complete && img.naturalWidth === 0))
++    .map((img) => img.questionNumber);
++  const pending = images.some((img) => !img.complete && !img.failed);
++  return {
++    ready: failedQuestionNumbers.length === 0 && !pending,
++    failedQuestionNumbers,
++  };
++}
+diff --git a/apps/web/src/features/assessment/components/printOptionLabel.test.ts b/apps/web/src/features/assessment/components/printOptionLabel.test.ts
+new file mode 100644
+index 00000000..f134901c
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/printOptionLabel.test.ts
+@@ -0,0 +1,19 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { printOptionLabel } from './printOptionLabel.ts';
++
++// Owner direction 2026-12-14: printed choices carry Latin letters
++// A B C D (not أ ب ج د), and the answer key uses the same letters.
++test('first four options are A B C D, never Arabic letters', () => {
++  assert.deepEqual([0, 1, 2, 3].map(printOptionLabel), ['A', 'B', 'C', 'D']);
++  for (const arabic of ['أ', 'ب', 'ج', 'د']) {
++    assert.ok(![0, 1, 2, 3, 4, 5].map(printOptionLabel).includes(arabic));
++  }
++});
++
++test('options beyond four continue E F G and past Z', () => {
++  assert.deepEqual([4, 5, 6].map(printOptionLabel), ['E', 'F', 'G']);
++  assert.equal(printOptionLabel(25), 'Z');
++  assert.equal(printOptionLabel(26), 'AA');
++  assert.equal(printOptionLabel(27), 'AB');
++});
+diff --git a/apps/web/src/features/assessment/components/printOptionLabel.ts b/apps/web/src/features/assessment/components/printOptionLabel.ts
+new file mode 100644
+index 00000000..ba816ce4
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/printOptionLabel.ts
+@@ -0,0 +1,13 @@
++// Printed choice letters are Latin (A B C D, then E F ...) per owner
++// direction 2026-12-14, in both the student copy and the answer key so
++// the two sheets always match. Past Z it continues AA, AB, ... so a
++// question with many options never falls back to bare numbers.
++export function printOptionLabel(index: number): string {
++  let n = index;
++  let label = '';
++  do {
++    label = String.fromCharCode(65 + (n % 26)) + label;
++    n = Math.floor(n / 26) - 1;
++  } while (n >= 0);
++  return label;
++}
+diff --git a/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx b/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
+index d2ac5c24..a3a854ef 100644
+--- a/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
++++ b/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
+@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/state/AuthProvider';
+ import { contentClient } from '../../content/api/content-client';
+ import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
+ import { questionBankClient } from '../../questionbank/api/questionbank-client';
++import { AssessmentPrintView, type PrintVariant } from '../../assessment/components/AssessmentPrintView';
+ import {
+   Activity, AlertTriangle, ArrowRight, Award, BarChart, BarChart3, Bell,
+   CheckCircle, CheckCircle2, ClipboardList, Clock, Copy, Download, Dumbbell,
+@@ -122,6 +123,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+   // Modals
+   const [assignQuiz, setAssignQuiz] = useState<AssessmentItem | null>(null);
+   const [previewQuiz, setPreviewQuiz] = useState<AssessmentItem | null>(null);
++  const [printQuiz, setPrintQuiz] = useState<{ quiz: AssessmentItem; variant: PrintVariant } | null>(null);
+   const [feedback, setFeedback] = useState('');
+   const [createModalOpen, setCreateModalOpen] = useState(false);
+   const [composeModalOpen, setComposeModalOpen] = useState(false);
+@@ -1400,6 +1402,20 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                           >
+                             <Download size={13} />
+                           </button>
++                          <button
++                            onClick={() => setPrintQuiz({ quiz, variant: 'student' })}
++                            className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
++                            title="طباعة نسخة الطالب PDF"
++                          >
++                            <FileText size={13} />
++                          </button>
++                          <button
++                            onClick={() => setPrintQuiz({ quiz, variant: 'answer-key' })}
++                            className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
++                            title="طباعة مفتاح الإجابة"
++                          >
++                            <FileText size={13} />
++                          </button>
+                         </div>
+                       </td>
+                     </tr>
+@@ -1560,6 +1576,21 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                     </button>
+                   </div>
+ 
++                  <div className="grid grid-cols-2 gap-2">
++                    <button
++                      onClick={() => setPrintQuiz({ quiz, variant: 'student' })}
++                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs"
++                    >
++                      <FileText size={13} className="text-slate-500" /> نسخة الطالب PDF
++                    </button>
++                    <button
++                      onClick={() => setPrintQuiz({ quiz, variant: 'answer-key' })}
++                      className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 transition-all cursor-pointer shadow-2xs"
++                    >
++                      <FileText size={13} className="text-rose-600" /> مفتاح الإجابة
++                    </button>
++                  </div>
++
+                   {quiz.stats && partRate < 100 && (
+                     <button onClick={() => handleRemindAbsent(quiz)} className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100">
+                       <Bell size={14} /> تذكير المتأخرين
+@@ -1572,6 +1603,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+         </div>
+       )}
+ 
++      {printQuiz && (
++        <AssessmentPrintView assessmentId={printQuiz.quiz.id} variant={printQuiz.variant} onClose={() => setPrintQuiz(null)} />
++      )}
++
+       {/* 1. PREVIEW MODAL */}
+       {previewQuiz && (
+         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+diff --git a/internal/assessment/application/print_service.go b/internal/assessment/application/print_service.go
+new file mode 100644
+index 00000000..1519a129
+--- /dev/null
++++ b/internal/assessment/application/print_service.go
+@@ -0,0 +1,31 @@
++package application
++
++import (
++	"context"
++	"strings"
++
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++)
++
++type PrintRepository interface {
++	PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant) (assessment.PrintDocument, error)
++}
++
++// PrintDocument serves one printable copy. Student, parent and guest never
++// reach the repository; scope for staff is decided in the repository query.
++func (s *Service) PrintDocument(ctx context.Context, actor identity.User, id string, variant assessment.PrintVariant) (assessment.PrintDocument, error) {
++	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) &&
++		!actor.HasRole(identity.RoleSupervisor) && !actor.HasRole(identity.RoleSchoolAdmin) {
++		return assessment.PrintDocument{}, ErrForbidden
++	}
++	id = strings.TrimSpace(id)
++	if !validUUID(id) || !assessment.ValidPrintVariant(variant) {
++		return assessment.PrintDocument{}, ErrInvalidInput
++	}
++	repo, ok := s.repo.(PrintRepository)
++	if !ok {
++		return assessment.PrintDocument{}, ErrForbidden
++	}
++	return repo.PrintDocument(ctx, actor.ID, actor.Roles, id, variant)
++}
+diff --git a/internal/assessment/domain/print.go b/internal/assessment/domain/print.go
+new file mode 100644
+index 00000000..874691c8
+--- /dev/null
++++ b/internal/assessment/domain/print.go
+@@ -0,0 +1,63 @@
++package domain
++
++import "errors"
++
++// ErrPrintTooLarge bounds one print request so a huge assessment cannot
++// produce an unbounded payload (bandwidth guard).
++var ErrPrintTooLarge = errors.New("assessment too large to print")
++
++// MaxPrintQuestions is the print slice limit; larger assessments are
++// refused with a clear Arabic message instead of a heavy payload.
++const MaxPrintQuestions = 200
++
++type PrintVariant string
++
++const (
++	PrintStudent   PrintVariant = "student"
++	PrintAnswerKey PrintVariant = "answer-key"
++)
++
++func ValidPrintVariant(v PrintVariant) bool {
++	return v == PrintStudent || v == PrintAnswerKey
++}
++
++// PrintDocument is one printable copy of a pinned assessment version.
++// The student variant never carries CorrectOptionIndex or Explanation:
++// the repository does not select them, so they are absent from the payload
++// rather than merely hidden in the UI.
++type PrintDocument struct {
++	AssessmentID string          `json:"assessmentId"`
++	Code         string          `json:"code"`
++	Title        string          `json:"title"`
++	Version      int             `json:"version"`
++	Variant      PrintVariant    `json:"variant"`
++	SchoolName   string          `json:"schoolName,omitempty"`
++	SubjectName  string          `json:"subjectName,omitempty"`
++	Sections     []PrintSection  `json:"sections"`
++	Questions    []PrintQuestion `json:"questions"`
++}
++
++type PrintSection struct {
++	ID        string `json:"id"`
++	Title     string `json:"title"`
++	SortOrder int    `json:"sortOrder"`
++}
++
++type PrintQuestion struct {
++	Number             int           `json:"number"`
++	SectionID          string        `json:"sectionId,omitempty"`
++	Type               string        `json:"type"`
++	Text               string        `json:"text"`
++	ImageURL           string        `json:"imageUrl,omitempty"`
++	ImageAlt           string        `json:"imageAlt,omitempty"`
++	OptionsInImage     bool          `json:"optionsInImage,omitempty"`
++	Points             float64       `json:"points"`
++	Options            []PrintOption `json:"options"`
++	CorrectOptionIndex *int          `json:"correctOptionIndex,omitempty"`
++	Explanation        string        `json:"explanation,omitempty"`
++}
++
++type PrintOption struct {
++	Index int    `json:"index"`
++	Text  string `json:"text"`
++}
+diff --git a/internal/assessment/repository/postgres/print_document.go b/internal/assessment/repository/postgres/print_document.go
+new file mode 100644
+index 00000000..cb609a10
+--- /dev/null
++++ b/internal/assessment/repository/postgres/print_document.go
+@@ -0,0 +1,203 @@
++package postgres
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++)
++
++// PrintDocument returns one printable copy of the pinned assessment version
++// (published version when present, otherwise current). Authorization is
++// decided in the same query as the document header: platform admin, the
++// assessment creator, its owner/assigned teacher, an authorized school
++// director, a whole-school or legacy supervisor, a class-scoped supervisor
++// whose classes are targeted, or a teacher with an active teaching
++// assignment to a targeted class in the assessment subject. Anyone else
++// (including student and parent roles) gets ErrNotFound. The student
++// variant never selects the correct option or explanation. Defensive
++// review (Instinct 2026-12-14): a cancelled assignment grants nothing, a
++// suspended owning or assigned school blocks non-admin printing, and
++// every answer-key access writes an audit row before the key is returned.
++func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant) (assessment.PrintDocument, error) {
++	if !assessment.ValidPrintVariant(variant) {
++		return assessment.PrintDocument{}, assessment.ErrInvalidInput
++	}
++	staff := has(roles, identity.RoleAdmin) || has(roles, identity.RoleTeacher) ||
++		has(roles, identity.RoleSupervisor) || has(roles, identity.RoleSchoolAdmin)
++	if !staff {
++		return assessment.PrintDocument{}, assessment.ErrNotFound
++	}
++	var doc assessment.PrintDocument
++	var version int
++	err := r.db.QueryRow(ctx, `
++		SELECT a.id::text, a.assessment_code, v.title,
++		       COALESCE(a.published_version, a.current_version),
++		       COALESCE(school.name, ''), COALESCE(subject.name, '')
++		FROM assessments a
++		JOIN assessment_versions v
++		  ON v.assessment_id = a.id
++		 AND v.version = COALESCE(a.published_version, a.current_version)
++		LEFT JOIN schools school ON school.id = a.owner_school_id
++		LEFT JOIN subjects subject ON subject.id = v.subject_id
++		WHERE a.id = $1::uuid AND (
++		  $3::boolean
++		  OR a.owner_school_id IS NULL
++		  OR EXISTS (SELECT 1 FROM schools os
++		    WHERE os.id = a.owner_school_id AND os.status = 'active')
++		) AND (
++		  $3::boolean
++		  OR a.created_by = $2::uuid
++		  OR (a.owner_type = 'teacher' AND (a.owner_user_id = $2::uuid OR a.assigned_teacher_id = $2::uuid))
++		  OR (a.owner_type = 'school' AND a.assigned_teacher_id = $2::uuid)
++		  OR (a.owner_type = 'school' AND EXISTS (
++		    SELECT 1 FROM school_memberships sm
++		    JOIN school_membership_permissions smp ON smp.membership_id = sm.id
++		    JOIN school_contracts sc ON sc.school_id = a.owner_school_id
++		    JOIN school_contract_modules scm ON scm.contract_id = sc.id
++		    WHERE sm.school_id = a.owner_school_id AND sm.user_id = $2::uuid
++		      AND sm.role = 'school_admin' AND sm.status = 'active'
++		      AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
++		      AND sc.status = 'active'
++		      AND (sc.valid_from IS NULL OR sc.valid_from <= now())
++		      AND (sc.valid_until IS NULL OR sc.valid_until >= now())
++		      AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true))
++		  OR (a.owner_type = 'school' AND EXISTS (
++		    SELECT 1 FROM school_supervisor_scopes ss
++		    WHERE ss.school_id = a.owner_school_id AND ss.supervisor_user_id = $2::uuid
++		      AND ss.status = 'active' AND ss.scope_type = 'school'))
++		  OR (a.owner_type = 'school'
++		    AND EXISTS (SELECT 1 FROM school_memberships sm
++		      WHERE sm.school_id = a.owner_school_id AND sm.user_id = $2::uuid
++		        AND sm.role = 'supervisor' AND sm.status = 'active')
++		    AND NOT EXISTS (SELECT 1 FROM school_supervisor_scopes ss
++		      WHERE ss.school_id = a.owner_school_id AND ss.supervisor_user_id = $2::uuid
++		        AND ss.status = 'active'))
++		  OR EXISTS (
++		    SELECT 1 FROM assessment_assignments aa
++		    WHERE aa.assessment_id = a.id AND aa.school_id IS NOT NULL
++		      AND aa.status <> 'cancelled'
++		      AND EXISTS (SELECT 1 FROM schools asch
++		        WHERE asch.id = aa.school_id AND asch.status = 'active') AND (
++		      EXISTS (SELECT 1 FROM school_supervisor_scopes ss
++		        WHERE ss.school_id = aa.school_id AND ss.supervisor_user_id = $2::uuid
++		          AND ss.status = 'active' AND ss.scope_type = 'class' AND (
++		            aa.targets_entire_school
++		            OR EXISTS (SELECT 1 FROM assessment_assignment_classes ac
++		              WHERE ac.assignment_id = aa.id AND ac.class_id = ss.class_id)
++		            OR EXISTS (SELECT 1 FROM assessment_assignment_users au
++		              JOIN class_memberships cm ON cm.user_id = au.user_id
++		                AND cm.class_id = ss.class_id AND cm.status = 'active'
++		              WHERE au.assignment_id = aa.id)))
++		      OR EXISTS (SELECT 1 FROM teaching_assignments ta
++		        WHERE ta.school_id = aa.school_id AND ta.teacher_id = $2::uuid
++		          AND ta.status = 'active'
++		          AND (v.subject_id IS NULL OR ta.subject_id IS NULL OR ta.subject_id = v.subject_id)
++		          AND (
++		            aa.targets_entire_school
++		            OR EXISTS (SELECT 1 FROM assessment_assignment_classes ac
++		              WHERE ac.assignment_id = aa.id AND ac.class_id = ta.class_id)
++		            OR EXISTS (SELECT 1 FROM assessment_assignment_users au
++		              JOIN class_memberships cm ON cm.user_id = au.user_id
++		                AND cm.class_id = ta.class_id AND cm.status = 'active'
++		              WHERE au.assignment_id = aa.id)))
++		    ))
++		)`, assessmentID, actor, has(roles, identity.RoleAdmin)).
++		Scan(&doc.AssessmentID, &doc.Code, &doc.Title, &version, &doc.SchoolName, &doc.SubjectName)
++	if err != nil {
++		return assessment.PrintDocument{}, mapError(err)
++	}
++	doc.Version = version
++	doc.Variant = variant
++	doc.Sections = []assessment.PrintSection{}
++	doc.Questions = []assessment.PrintQuestion{}
++
++	rows, err := r.db.Query(ctx, `SELECT id::text, title, sort_order FROM assessment_sections
++		WHERE assessment_id = $1::uuid AND assessment_version = $2 ORDER BY sort_order, id`, assessmentID, version)
++	if err != nil {
++		return assessment.PrintDocument{}, err
++	}
++	for rows.Next() {
++		var s assessment.PrintSection
++		if err := rows.Scan(&s.ID, &s.Title, &s.SortOrder); err != nil {
++			rows.Close()
++			return assessment.PrintDocument{}, err
++		}
++		doc.Sections = append(doc.Sections, s)
++	}
++	rows.Close()
++	if err := rows.Err(); err != nil {
++		return assessment.PrintDocument{}, err
++	}
++
++	// One bounded query: limit+1 detects an over-limit assessment without
++	// loading it. Key columns are selected only for the answer-key variant.
++	keyColumns := "NULL::int, ''"
++	if variant == assessment.PrintAnswerKey {
++		keyColumns = "qv.correct_option_index, COALESCE(qv.explanation, '')"
++	}
++	qrows, err := r.db.Query(ctx, `
++		SELECT COALESCE(aq.section_id::text, ''), qv.question_type, qv.text_content,
++		       COALESCE(asset.public_url, ''), COALESCE(qv.image_alt, ''),
++		       COALESCE(qv.options_embedded_in_image, false), aq.points,
++		       `+keyColumns+`,
++		       COALESCE((SELECT jsonb_agg(jsonb_build_object('index', qo.option_index, 'text', qo.option_text)
++		                   ORDER BY qo.option_index)
++		                 FROM question_options qo
++		                 WHERE qo.question_id = aq.question_id AND qo.version = aq.question_version), '[]'::jsonb)
++		FROM assessment_version_questions aq
++		JOIN question_versions qv ON qv.question_id = aq.question_id AND qv.version = aq.question_version
++		LEFT JOIN assets asset ON asset.id = qv.image_asset_id
++		WHERE aq.assessment_id = $1::uuid AND aq.assessment_version = $2
++		ORDER BY aq.sort_order, aq.question_id
++		LIMIT $3`, assessmentID, version, assessment.MaxPrintQuestions+1)
++	if err != nil {
++		return assessment.PrintDocument{}, err
++	}
++	defer qrows.Close()
++	for qrows.Next() {
++		var q assessment.PrintQuestion
++		var optionsJSON []byte
++		if err := qrows.Scan(&q.SectionID, &q.Type, &q.Text, &q.ImageURL, &q.ImageAlt,
++			&q.OptionsInImage, &q.Points, &q.CorrectOptionIndex, &q.Explanation, &optionsJSON); err != nil {
++			return assessment.PrintDocument{}, err
++		}
++		q.Number = len(doc.Questions) + 1
++		q.Options = []assessment.PrintOption{}
++		if err := decodePrintOptions(optionsJSON, &q.Options); err != nil {
++			return assessment.PrintDocument{}, err
++		}
++		doc.Questions = append(doc.Questions, q)
++	}
++	if err := qrows.Err(); err != nil {
++		return assessment.PrintDocument{}, err
++	}
++	if len(doc.Questions) > assessment.MaxPrintQuestions {
++		return assessment.PrintDocument{}, assessment.ErrPrintTooLarge
++	}
++	if variant == assessment.PrintAnswerKey {
++		// Fail closed: no answer key leaves without an audit trail naming
++		// the actor. Metadata carries counts only, never answer material.
++		metadata, _ := json.Marshal(map[string]any{
++			"variant":       string(variant),
++			"version":       version,
++			"questionCount": len(doc.Questions),
++		})
++		if _, err := r.db.Exec(ctx, `
++			INSERT INTO audit_logs(actor_user_id, action, resource_type, resource_id, status, metadata)
++			VALUES($1::uuid, 'assessment.answer_key_printed', 'assessment', $2, 'success', $3::jsonb)
++		`, actor, assessmentID, string(metadata)); err != nil {
++			return assessment.PrintDocument{}, fmt.Errorf("audit answer-key access: %w", err)
++		}
++	}
++	return doc, nil
++}
++
++func decodePrintOptions(raw []byte, out *[]assessment.PrintOption) error {
++	if len(raw) == 0 {
++		return nil
++	}
++	return json.Unmarshal(raw, out)
++}
+diff --git a/internal/assessment/repository/postgres/print_document_integration_test.go b/internal/assessment/repository/postgres/print_document_integration_test.go
+new file mode 100644
+index 00000000..4446a8fa
+--- /dev/null
++++ b/internal/assessment/repository/postgres/print_document_integration_test.go
+@@ -0,0 +1,216 @@
++package postgres
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"os"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
++)
++
++// Print slice (2026-12-14): student copy carries no answer or explanation in
++// the payload at all; the separate key reaches only in-scope staff.
++func TestPrintDocumentPostgres(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required; Database CI applies public migrations")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	cfg, err := pgxpool.ParseConfig(dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	cfg.MaxConns = 1
++	db, err := pgxpool.NewWithConfig(ctx, cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer db.Close()
++	for _, table := range []string{
++		"schools", "classes", "class_memberships", "users", "user_roles",
++		"school_memberships", "school_membership_permissions",
++		"school_contracts", "school_contract_modules", "school_supervisor_scopes",
++		"teaching_assignments", "assessments", "assessment_versions",
++		"assessment_sections", "assessment_version_questions", "paths",
++		"subjects", "assessment_assignments", "assessment_assignment_users",
++		"assessment_assignment_classes", "questions", "question_versions",
++		"question_options", "assets", "audit_logs",
++	} {
++		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE TEMP TABLE %s (LIKE public.%s INCLUDING ALL)", table, table)); err != nil {
++			t.Fatal(err)
++		}
++	}
++	const (
++		schoolA    = "32000000-0000-4000-8000-000000000001"
++		schoolB    = "32000000-0000-4000-8000-000000000002"
++		classA     = "32000000-0000-4000-8000-000000000011"
++		classB     = "32000000-0000-4000-8000-000000000012"
++		supA       = "32000000-0000-4000-8000-000000000021"
++		supB       = "32000000-0000-4000-8000-000000000022"
++		directorA  = "32000000-0000-4000-8000-000000000023"
++		directorB  = "32000000-0000-4000-8000-000000000024"
++		teacherA   = "32000000-0000-4000-8000-000000000025"
++		teacherOff = "32000000-0000-4000-8000-000000000026"
++		student1   = "32000000-0000-4000-8000-000000000027"
++		parent1    = "32000000-0000-4000-8000-000000000028"
++		exam       = "32000000-0000-4000-8000-000000000041"
++		assignA    = "32000000-0000-4000-8000-000000000051"
++		pathID     = "32000000-0000-4000-8000-000000000061"
++		subjectS   = "32000000-0000-4000-8000-000000000062"
++		memberA    = "32000000-0000-4000-8000-000000000071"
++		memberB    = "32000000-0000-4000-8000-000000000072"
++		contractA  = "32000000-0000-4000-8000-000000000073"
++		contractB  = "32000000-0000-4000-8000-000000000074"
++		q1         = "32000000-0000-4000-8000-000000000081"
++		q2         = "32000000-0000-4000-8000-000000000082"
++	)
++	stmts := []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,'PA','مدرسة أ','active'),($2::uuid,'PB','مدرسة ب','active')`, []any{schoolA, schoolB}},
++		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$3::uuid,'CA','فصل أ','active'),($2::uuid,$3::uuid,'CB','فصل ب','active')`, []any{classA, classB, schoolA}},
++		{`INSERT INTO users(id,email,password_hash,name,status) SELECT ('32000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'u'||n||'@example.invalid','x','U'||n,'active' FROM generate_series(21,28) n`, nil},
++		{`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active')`, []any{classA, student1}},
++		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'student','active')`, []any{schoolA, student1}},
++		{`INSERT INTO school_supervisor_scopes(school_id,supervisor_user_id,scope_type,class_id,status) VALUES($1::uuid,$2::uuid,'class',$3::uuid,'active'),($1::uuid,$4::uuid,'class',$5::uuid,'active')`, []any{schoolA, supA, classA, supB, classB}},
++		{`INSERT INTO school_memberships(id,school_id,user_id,role,status) VALUES($1::uuid,$3::uuid,$5::uuid,'school_admin','active'),($2::uuid,$4::uuid,$6::uuid,'school_admin','active')`, []any{memberA, memberB, schoolA, schoolB, directorA, directorB}},
++		{`INSERT INTO school_membership_permissions(membership_id,permission) VALUES($1::uuid,'SCHOOL_ASSESSMENTS_MANAGE'),($2::uuid,'SCHOOL_ASSESSMENTS_MANAGE')`, []any{memberA, memberB}},
++		{`INSERT INTO school_contracts(id,school_id,status) VALUES($1::uuid,$3::uuid,'active'),($2::uuid,$4::uuid,'active')`, []any{contractA, contractB, schoolA, schoolB}},
++		{`INSERT INTO school_contract_modules(contract_id,module_code,enabled) VALUES($1::uuid,'SCHOOL_ASSESSMENTS',true),($2::uuid,'SCHOOL_ASSESSMENTS',true)`, []any{contractA, contractB}},
++		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,'PP','P','active')`, []any{pathID}},
++		{`INSERT INTO subjects(id,path_id,code,name,status) VALUES($1::uuid,$2::uuid,'PS','رياضيات','active')`, []any{subjectS, pathID}},
++		{`INSERT INTO teaching_assignments(school_id,teacher_id,class_id,subject_id,status) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active')`, []any{schoolA, teacherA, classA, subjectS}},
++		{`INSERT INTO assessments(id,assessment_code,owner_type,owner_school_id,created_by,workflow_status,current_version,published_version,is_published,is_visible) VALUES($1::uuid,'PRINT-1','school',$2::uuid,$3::uuid,'approved',1,1,true,true)`, []any{exam, schoolA, supA}},
++		{`INSERT INTO assessment_versions(assessment_id,version,title,max_attempts,path_id,subject_id,assessment_kind,access_type) VALUES($1::uuid,1,'اختبار طباعة',3,$2::uuid,$3::uuid,'normal','private')`, []any{exam, pathID, subjectS}},
++		{`INSERT INTO assessment_assignments(id,assessment_id,assessment_version,school_id,status,created_by) VALUES($1::uuid,$2::uuid,1,$3::uuid,'active',$4::uuid)`, []any{assignA, exam, schoolA, supA}},
++		{`INSERT INTO assessment_assignment_classes(assignment_id,class_id) VALUES($1::uuid,$2::uuid)`, []any{assignA, classA}},
++		{`INSERT INTO questions(id,question_code,path_id,subject_id,owner_type,created_by,workflow_status,current_version) VALUES($1::uuid,'PQ1',$3::uuid,$4::uuid,'school',$5::uuid,'approved',1),($2::uuid,'PQ2',$3::uuid,$4::uuid,'school',$5::uuid,'approved',1)`, []any{q1, q2, pathID, subjectS, supA}},
++		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES($1::uuid,1,'mcq','كم ٢+٢؟',1,'لأن الجمع'),($2::uuid,1,'essay','اشرح خطوات الحل',NULL,'نموذج إجابة')`, []any{q1, q2}},
++		{`INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1::uuid,1,0,'ثلاثة'),($1::uuid,1,1,'أربعة')`, []any{q1}},
++		{`INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version,sort_order,points) VALUES($1::uuid,1,$2::uuid,1,0,2),($1::uuid,1,$3::uuid,1,1,3)`, []any{exam, q1, q2}},
++	}
++	for _, s := range stmts {
++		if _, err := db.Exec(ctx, s.sql, s.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++	repo := New(db, operationspg.NewAuditWriter())
++
++	// In-scope supervisor: student copy has questions/options, no key material.
++	doc, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(doc.Questions) != 2 || len(doc.Questions[0].Options) != 2 || doc.SchoolName != "مدرسة أ" {
++		t.Fatalf("student doc = %+v", doc)
++	}
++	raw, _ := json.Marshal(doc)
++	for _, leak := range []string{"correctOptionIndex", "explanation", "لأن الجمع", "نموذج إجابة"} {
++		if strings.Contains(string(raw), leak) {
++			t.Fatalf("student payload leaks %q: %s", leak, raw)
++		}
++	}
++	// Key variant carries the answer and explanation for the same supervisor.
++	key, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if key.Questions[0].CorrectOptionIndex == nil || *key.Questions[0].CorrectOptionIndex != 1 || key.Questions[0].Explanation == "" {
++		t.Fatalf("key doc = %+v", key.Questions[0])
++	}
++	// Director of owning school and assigned teacher may print the key.
++	for actor, roles := range map[string][]identity.Role{
++		directorA: {identity.RoleSchoolAdmin},
++		teacherA:  {identity.RoleTeacher},
++	} {
++		if _, err := repo.PrintDocument(ctx, actor, roles, exam, assessment.PrintAnswerKey); err != nil {
++			t.Fatalf("actor %s key: %v", actor, err)
++		}
++	}
++	// Out-of-scope supervisor, other school director, unassigned teacher,
++	// student and parent get ErrNotFound for both variants.
++	for actor, roles := range map[string][]identity.Role{
++		supB:       {identity.RoleSupervisor},
++		directorB:  {identity.RoleSchoolAdmin},
++		teacherOff: {identity.RoleTeacher},
++		student1:   {identity.RoleStudent},
++		parent1:    {identity.RoleParent},
++	} {
++		for _, variant := range []assessment.PrintVariant{assessment.PrintStudent, assessment.PrintAnswerKey} {
++			if _, err := repo.PrintDocument(ctx, actor, roles, exam, variant); !errors.Is(err, assessment.ErrNotFound) {
++				t.Fatalf("actor %s variant %s err = %v, want ErrNotFound", actor, variant, err)
++			}
++		}
++	}
++	// Instinct defensive review 2026-12-14: every answer-key access leaves
++	// an audit row naming the actor, without answer material.
++	var keyAudits int
++	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit_logs
++		WHERE action='assessment.answer_key_printed' AND resource_id=$1
++		  AND actor_user_id=$2::uuid AND metadata::text NOT LIKE '%لأن الجمع%'`, exam, supA).Scan(&keyAudits); err != nil || keyAudits < 1 {
++		t.Fatalf("answer-key audit rows = %d err=%v", keyAudits, err)
++	}
++	// A cancelled assignment no longer grants print access to the teacher
++	// whose only path was that assignment.
++	if _, err := db.Exec(ctx, `UPDATE assessment_assignments SET status='cancelled' WHERE id=$1::uuid`, assignA); err != nil {
++		t.Fatal(err)
++	}
++	for _, variant := range []assessment.PrintVariant{assessment.PrintStudent, assessment.PrintAnswerKey} {
++		if _, err := repo.PrintDocument(ctx, teacherA, []identity.Role{identity.RoleTeacher}, exam, variant); !errors.Is(err, assessment.ErrNotFound) {
++			t.Fatalf("cancelled assignment variant %s err = %v, want ErrNotFound", variant, err)
++		}
++	}
++	// A suspended owning school blocks its director's answer key.
++	if _, err := db.Exec(ctx, `UPDATE schools SET status='suspended' WHERE id=$1::uuid`, schoolA); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := repo.PrintDocument(ctx, directorA, []identity.Role{identity.RoleSchoolAdmin}, exam, assessment.PrintAnswerKey); !errors.Is(err, assessment.ErrNotFound) {
++		t.Fatalf("suspended school director key err = %v, want ErrNotFound", err)
++	}
++	// Fail closed: when the audit insert fails, no answer key is returned.
++	if _, err := db.Exec(ctx, `UPDATE schools SET status='active' WHERE id=$1::uuid`, schoolA); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := db.Exec(ctx, `CREATE FUNCTION pg_temp.fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit unavailable'; END $$`); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := db.Exec(ctx, `CREATE TRIGGER fail_audit_insert BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_audit()`); err != nil {
++		t.Fatal(err)
++	}
++	if doc, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey); err == nil || len(doc.Questions) != 0 {
++		t.Fatalf("answer key without audit: doc=%+v err=%v, want refusal", doc, err)
++	}
++	// Over the 200-question print limit the copy is refused, not truncated.
++	for _, sql := range []string{
++		`INSERT INTO questions(id,question_code,path_id,subject_id,owner_type,created_by,workflow_status,current_version)
++		 SELECT ('32000000-0000-4000-8000-'||lpad((1000+n)::text,12,'0'))::uuid,'PQL'||n,$1::uuid,$2::uuid,'school',$3::uuid,'approved',1 FROM generate_series(1,199) n`,
++		`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation)
++		 SELECT ('32000000-0000-4000-8000-'||lpad((1000+n)::text,12,'0'))::uuid,1,'mcq','سؤال حد '||n,0,'' FROM generate_series(1,199) n`,
++		`INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version,sort_order,points)
++		 SELECT $1::uuid,1,('32000000-0000-4000-8000-'||lpad((1000+n)::text,12,'0'))::uuid,1,n+1,1 FROM generate_series(1,199) n`,
++	} {
++		var args []any
++		switch {
++		case strings.Contains(sql, "INSERT INTO questions("):
++			args = []any{pathID, subjectS, supA}
++		case strings.Contains(sql, "assessment_version_questions"):
++			args = []any{exam}
++		}
++		if _, err := db.Exec(ctx, sql, args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if _, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent); !errors.Is(err, assessment.ErrPrintTooLarge) {
++		t.Fatalf("201-question print err = %v, want ErrPrintTooLarge", err)
++	}
++}
+diff --git a/internal/assessment/transport/http/handler.go b/internal/assessment/transport/http/handler.go
+index e4b460e9..2a376d41 100644
+--- a/internal/assessment/transport/http/handler.go
++++ b/internal/assessment/transport/http/handler.go
+@@ -90,6 +90,7 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
+ 	r.Post("/{id}/submit", h.singleShotSubmit)
+ 	r.Get("/{id}/assignments", h.listAssignments)
+ 	r.Post("/{id}/assignments", h.createAssignment)
++	r.Get("/{id}/print", h.printDocument)
+ 	r.Get("/{id}/placements", h.listPlacements)
+ 	r.Post("/{id}/placements", h.createPlacement)
+ 	return r
+@@ -335,6 +336,8 @@ func writeError(w http.ResponseWriter, e error) {
+ 		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
+ 	case errors.Is(e, assessment.ErrUnscorableQuestion):
+ 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
++	case errors.Is(e, assessment.ErrPrintTooLarge):
++		writeJSON(w, 409, map[string]string{"message": "الاختبار أكبر من حد الطباعة الفورية (200 سؤال). قسّمه أو اطبع أقسامه منفصلة."})
+ 	case errors.Is(e, app.ErrHasDependencies):
+ 		writeJSON(w, 409, map[string]string{"message": "لا يمكن حذف هذا الاختبار لارتباطه بمحاولات أو تعيينات نشطة"})
+ 	case errors.Is(e, app.ErrWorkflow), errors.Is(e, assessment.ErrConflict), errors.Is(e, assessment.ErrVersionConflict):
+@@ -520,3 +523,24 @@ func (h *Handler) bulkDeleteAssessments(w http.ResponseWriter, r *http.Request)
+ 	}
+ 	writeJSON(w, http.StatusOK, res)
+ }
++
++// printDocument serves one printable copy: ?variant=student (default, no
++// answer or explanation in the payload) or ?variant=answer-key (separate
++// key, in-scope staff only). Private, never cached.
++func (h *Handler) printDocument(w http.ResponseWriter, r *http.Request) {
++	w.Header().Set("Cache-Control", "private, no-store")
++	a, ok := h.authenticate(w, r, false)
++	if !ok {
++		return
++	}
++	variant := assessment.PrintVariant(r.URL.Query().Get("variant"))
++	if variant == "" {
++		variant = assessment.PrintStudent
++	}
++	doc, e := h.service.PrintDocument(r.Context(), a.User, chi.URLParam(r, "id"), variant)
++	if e != nil {
++		writeError(w, e)
++		return
++	}
++	writeJSON(w, http.StatusOK, map[string]any{"document": doc})
++}

@@ -1,0 +1,1057 @@
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index c2050fb6..969afed7 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -4584,7 +4584,7 @@ paths:
+                 ],
+                 "properties": {
+                   "account": {
+-                    "$ref": "#/components/schemas/RewardAccount"
++                    "$ref": "#/components/schemas/StudentRewardAccount"
+                   },
+                   "entries": {
+                     "type": [
+@@ -4592,7 +4592,7 @@ paths:
+                       "null"
+                     ],
+                     "items": {
+-                      "$ref": "#/components/schemas/RewardLedgerEntry"
++                      "$ref": "#/components/schemas/StudentRewardLedgerEntry"
+                     }
+                   }
+                 }
+@@ -4700,7 +4700,7 @@ paths:
+                       "null"
+                     ],
+                     "items": {
+-                      "$ref": "#/components/schemas/RewardAchievementItem"
++                      "$ref": "#/components/schemas/StudentRewardAchievementItem"
+                     }
+                   }
+                 }
+@@ -5962,6 +5962,50 @@ components:
+     RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
+     RewardsBearer: { type: http, scheme: bearer }
+   schemas:
++    StudentRewardAccount: {
++      "type": "object",
++      "additionalProperties": false,
++      "required": ["xpBalance", "apAvailable", "apPending", "apReserved", "apSpent", "apExpired", "apReversed", "levelCode"],
++      "properties": {
++        "xpBalance": {"type": "integer", "format": "int64"},
++        "apAvailable": {"type": "integer", "format": "int64"},
++        "apPending": {"type": "integer", "format": "int64"},
++        "apReserved": {"type": "integer", "format": "int64"},
++        "apSpent": {"type": "integer", "format": "int64"},
++        "apExpired": {"type": "integer", "format": "int64"},
++        "apReversed": {"type": "integer", "format": "int64"},
++        "levelCode": {"type": "string", "enum": ["bronze", "silver", "gold", "platinum", "diamond", "elite"]}
++      }
++    }
++    StudentRewardLedgerEntry: {
++      "type": "object",
++      "additionalProperties": false,
++      "required": ["id", "currency", "entryType", "signedDelta", "sourceEventType", "createdAt"],
++      "properties": {
++        "id": {"type": "string"},
++        "currency": {"type": "string", "enum": ["xp", "ap"]},
++        "entryType": {"type": "string", "enum": ["grant", "reserve", "release", "spend", "expire", "reversal", "adjustment"]},
++        "signedDelta": {"type": "integer", "format": "int64"},
++        "sourceEventType": {"type": "string"},
++        "reason": {"type": "string"},
++        "createdAt": {"type": "string", "format": "date-time"}
++      }
++    }
++    StudentRewardAchievementItem: {
++      "type": "object",
++      "additionalProperties": false,
++      "required": ["id", "code", "title", "description", "badgeIcon", "minXp", "unlocked"],
++      "properties": {
++        "id": {"type": "string"},
++        "code": {"type": "string"},
++        "title": {"type": "string"},
++        "description": {"type": "string"},
++        "badgeIcon": {"type": "string"},
++        "minXp": {"type": "integer", "format": "int64"},
++        "unlocked": {"type": "boolean"},
++        "unlockedAt": {"type": "string", "format": "date-time"}
++      }
++    }
+     RewardAccount: {
+       "type": "object",
+       "required": [
+diff --git a/apps/web/src/features/learning/pages/AchievementsPage.tsx b/apps/web/src/features/learning/pages/AchievementsPage.tsx
+index a74273e3..e74efc98 100644
+--- a/apps/web/src/features/learning/pages/AchievementsPage.tsx
++++ b/apps/web/src/features/learning/pages/AchievementsPage.tsx
+@@ -38,6 +38,7 @@ export const AchievementsPage: React.FC = () => {
+   const [summary, setSummary] = useState<LearnerAchievementsSummary | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
++  const [retryNonce, setRetryNonce] = useState(0);
+ 
+   const userId = user?.id ?? '';
+ 
+@@ -65,7 +66,7 @@ export const AchievementsPage: React.FC = () => {
+         if (!controller.signal.aborted) setLoading(false);
+       });
+     return () => controller.abort();
+-  }, [userId]);
++  }, [userId, retryNonce]);
+ 
+   const studentName = user?.name || 'طالب المئة';
+ 
+@@ -198,17 +199,17 @@ export const AchievementsPage: React.FC = () => {
+ 
+             <div className="flex flex-wrap items-center gap-3 shrink-0">
+               <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-4 text-center min-w-[90px]">
+-                <div className="text-2xl font-black text-amber-300">{unlockedCount} / {badges.length}</div>
++                <div className="text-2xl font-black text-amber-300">{summary ? `${unlockedCount} / ${badges.length}` : '—'}</div>
+                 <div className="text-[11px] font-bold text-indigo-200">أوسمة محققة</div>
+               </div>
+ 
+               <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-4 text-center min-w-[90px]">
+-                <div className="text-2xl font-black text-orange-400">{summary?.streakDays ?? 0} أيام</div>
++                <div className="text-2xl font-black text-orange-400">{summary ? `${summary.streakDays} أيام` : '—'}</div>
+                 <div className="text-[11px] font-bold text-indigo-200">استمرارية</div>
+               </div>
+ 
+               <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-4 text-center min-w-[90px]">
+-                <div className="text-2xl font-black text-emerald-400">{summary?.certificatesCount ?? 0}</div>
++                <div className="text-2xl font-black text-emerald-400">{summary ? summary.certificatesCount : '—'}</div>
+                 <div className="text-[11px] font-bold text-indigo-200">شهادات رسمية</div>
+               </div>
+             </div>
+@@ -216,11 +217,15 @@ export const AchievementsPage: React.FC = () => {
+         </header>
+ 
+         {error && (
+-          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">
+-            {error}
++          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 flex flex-wrap items-center justify-between gap-3">
++            <span>{error} لا نعرض أرقامًا بديلة حتى يصل رد الخادم.</span>
++            <button type="button" onClick={() => setRetryNonce((n) => n + 1)} className="rounded-xl bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-xs font-black text-white transition-colors">
++              إعادة المحاولة
++            </button>
+           </div>
+         )}
+ 
++        {summary && (
+         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs">
+           <div className="flex flex-wrap items-center gap-2">
+             <button
+@@ -260,13 +265,14 @@ export const AchievementsPage: React.FC = () => {
+             <ArrowRight size={14} className="rotate-180" />
+           </Link>
+         </div>
++        )}
+ 
+         {loading ? (
+           <div role="status" className="flex items-center justify-center gap-2 rounded-3xl border border-slate-200 bg-white p-12 text-sm font-bold text-slate-500">
+             <Loader2 size={18} className="animate-spin text-indigo-600" />
+             <span>جاري حساب إنجازاتك...</span>
+           </div>
+-        ) : (
++        ) : !summary ? null : (
+           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+             {filteredBadges.map((badge) => (
+               <div
+diff --git a/apps/web/src/features/rewards/api/rewards-client.ts b/apps/web/src/features/rewards/api/rewards-client.ts
+index 43736ed8..1c9cbaa6 100644
+--- a/apps/web/src/features/rewards/api/rewards-client.ts
++++ b/apps/web/src/features/rewards/api/rewards-client.ts
+@@ -15,11 +15,10 @@ export type RewardEntryType =
+   | 'reversal'
+   | 'adjustment';
+ 
++// Narrow student payload: the server sends only balances and level for the
++// account, and only display fields per ledger entry. Internal bookkeeping
++// (idempotency keys, metadata, campaign/rule linkage) never reaches here.
+ export interface RewardAccount {
+-  id: string;
+-  subjectType: 'user' | 'school';
+-  userId?: string;
+-  schoolId?: string;
+   xpBalance: number;
+   apAvailable: number;
+   apPending: number;
+@@ -28,20 +27,14 @@ export interface RewardAccount {
+   apExpired: number;
+   apReversed: number;
+   levelCode: RewardLevelCode;
+-  createdAt: string;
+-  updatedAt: string;
+ }
+ 
+ export interface RewardLedgerEntry {
+   id: string;
+-  accountId: string;
+   currency: 'xp' | 'ap';
+   entryType: RewardEntryType;
+-  amount: number;
+   signedDelta: number;
+-  fundingSource: 'platform' | 'school' | 'promo' | 'education';
+   sourceEventType: string;
+-  sourceEventId: string;
+   reason?: string;
+   createdAt: string;
+ }
+@@ -57,7 +50,6 @@ export interface RewardAchievementItem {
+   title: string;
+   description: string;
+   badgeIcon: string;
+-  ruleCode?: string;
+   minXp: number;
+   unlocked: boolean;
+   unlockedAt?: string;
+diff --git a/apps/web/src/features/rewards/components/RewardsLedgerCard.tsx b/apps/web/src/features/rewards/components/RewardsLedgerCard.tsx
+index 12f8fcfc..c94bb5cd 100644
+--- a/apps/web/src/features/rewards/components/RewardsLedgerCard.tsx
++++ b/apps/web/src/features/rewards/components/RewardsLedgerCard.tsx
+@@ -31,6 +31,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+   const [badges, setBadges] = useState<RewardAchievementItem[]>([]);
+   const [loading, setLoading] = useState(Boolean(userId));
+   const [error, setError] = useState('');
++  const [partialError, setPartialError] = useState('');
+   const [retryNonce, setRetryNonce] = useState(0);
+   const requestSeqRef = useRef(0);
+ 
+@@ -39,6 +40,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+     setSummary(null);
+     setBadges([]);
+     setError('');
++    setPartialError('');
+ 
+     if (!userId) {
+       setLoading(false);
+@@ -47,20 +49,26 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+ 
+     const controller = new AbortController();
+     setLoading(true);
+-    Promise.all([
++    // allSettled: a failed achievements call must not hide a real balance,
++    // and a failed summary must not hide real badges. Each part reports
++    // its own failure honestly instead of blanking the whole card.
++    Promise.allSettled([
+       rewardsClient.mySummary(10, controller.signal),
+       rewardsClient.myAchievements(controller.signal),
+     ])
+       .then(([sumRes, achRes]) => {
+         if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+-        setSummary(sumRes);
+-        setBadges(achRes.achievements ?? []);
+-      })
+-      .catch((err) => {
+-        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+-        setSummary(null);
+-        setBadges([]);
+-        setError(err instanceof Error ? err.message : 'تعذر تحميل سجل التميز والمكافآت.');
++        if (sumRes.status === 'fulfilled') setSummary(sumRes.value);
++        if (achRes.status === 'fulfilled') setBadges(achRes.value.achievements ?? []);
++        if (sumRes.status === 'rejected' && achRes.status === 'rejected') {
++          setError('تعذر تحميل سجل التميز والمكافآت.');
++        } else if (sumRes.status === 'rejected') {
++          const detail = sumRes.reason instanceof Error ? sumRes.reason.message : '';
++          setPartialError(`${detail} تعذر تحميل رصيد النقاط وسجل الحركات، والأوسمة المعروضة حقيقية من الخادم.`.trim());
++        } else if (achRes.status === 'rejected') {
++          const detail = achRes.reason instanceof Error ? achRes.reason.message : '';
++          setPartialError(`${detail} تعذر تحميل أوسمة التميز، والرصيد والحركات المعروضة حقيقية من الخادم.`.trim());
++        }
+       })
+       .finally(() => {
+         if (!controller.signal.aborted && seq === requestSeqRef.current) {
+@@ -111,8 +119,17 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+             إعادة المحاولة
+           </button>
+         </div>
+-      ) : summary ? (
++      ) : summary || badges.length > 0 || partialError ? (
+         <>
++          {partialError && (
++            <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800 flex flex-wrap items-center justify-between gap-3">
++              <span>{partialError}</span>
++              <button type="button" onClick={() => setRetryNonce((n) => n + 1)} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 px-3 py-1.5 text-white font-black transition-colors">
++                <RefreshCw size={13} /> إعادة المحاولة
++              </button>
++            </div>
++          )}
++          {summary && (
+           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3.5">
+               <div className="text-[11px] font-bold text-indigo-600">نقاط الخبرة (XP)</div>
+@@ -137,8 +154,9 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+               <div className="mt-1 text-xl font-black text-slate-800">{summary.account.apSpent}</div>
+             </div>
+           </div>
++          )}
+ 
+-          {badges.length > 0 && (
++          {badges.length > 0 ? (
+             <div className="space-y-2.5">
+               <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                 <Award size={16} className="text-amber-500" />
+@@ -163,17 +181,25 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+                         )}
+                       </div>
+                       <p className="mt-0.5 text-[11px] font-medium text-slate-500 line-clamp-2">{b.description}</p>
++                      {!b.unlocked && b.minXp > 0 && (
++                        <p className="mt-1 text-[11px] font-black text-indigo-600">يُفتح عند {b.minXp} XP</p>
++                      )}
+                     </div>
+                   </div>
+                 ))}
+               </div>
+             </div>
+-          )}
++          ) : !partialError ? (
++            <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs font-bold text-slate-500 text-center">
++              لا توجد أوسمة تميز معرّفة بعد على المنصة.
++            </p>
++          ) : null}
+ 
++          {summary && (
+           <div className="space-y-2">
+             <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
+               <History size={16} className="text-indigo-500" />
+-              سجل الحركات الموثق
++              سجل الحركات الموثق (آخر 10 حركات)
+             </h3>
+             {summary.entries.length === 0 ? (
+               <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs font-bold text-slate-500 text-center">
+@@ -209,6 +235,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
+               </div>
+             )}
+           </div>
++          )}
+         </>
+       ) : null}
+     </section>
+diff --git a/apps/web/tests/e2e/rewards-rw3-achievements.spec.ts b/apps/web/tests/e2e/rewards-rw3-achievements.spec.ts
+index 4d6dc79c..9f5cd099 100644
+--- a/apps/web/tests/e2e/rewards-rw3-achievements.spec.ts
++++ b/apps/web/tests/e2e/rewards-rw3-achievements.spec.ts
+@@ -64,9 +64,6 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
+           contentType: 'application/json',
+           body: JSON.stringify({
+             account: {
+-              id: 'acct-rw3-1',
+-              subjectType: 'user',
+-              userId: 'student-rw3-1',
+               xpBalance: 120,
+               apAvailable: 30,
+               apPending: 10,
+@@ -75,20 +72,14 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
+               apExpired: 0,
+               apReversed: 0,
+               levelCode: 'bronze',
+-              createdAt: '2026-12-09T06:00:00Z',
+-              updatedAt: '2026-12-09T06:00:00Z',
+             },
+             entries: [
+               {
+                 id: 'entry-1',
+-                accountId: 'acct-rw3-1',
+                 currency: 'xp',
+                 entryType: 'grant',
+-                amount: 100,
+                 signedDelta: 100,
+-                fundingSource: 'education',
+                 sourceEventType: 'SkillMasteryChanged',
+-                sourceEventId: 'sk-1',
+                 reason: 'إتقان مهارة التناسب',
+                 createdAt: '2026-12-09T06:00:00Z',
+               },
+@@ -101,9 +92,6 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
+         contentType: 'application/json',
+         body: JSON.stringify({
+           account: {
+-            id: 'acct-rw3-2',
+-            subjectType: 'user',
+-            userId: 'student-rw3-2',
+             xpBalance: 0,
+             apAvailable: 0,
+             apPending: 0,
+@@ -112,8 +100,6 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
+             apExpired: 0,
+             apReversed: 0,
+             levelCode: 'bronze',
+-            createdAt: '2026-12-09T06:00:00Z',
+-            updatedAt: '2026-12-09T06:00:00Z',
+           },
+           entries: [],
+         }),
+@@ -146,6 +132,8 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
+     // 1. Error & Retry state
+     const card = page.getByTestId('rewards-ledger-card');
+     await expect(card.getByRole('alert')).toContainText('تعذر الاتصال بسجل المكافآت مؤقتاً');
++    // Partial failure: real server badges stay visible while the balance is down.
++    await expect(card).toContainText('بداية التميز');
+     const attemptsBeforeRetry = rewardsAttempt;
+     expect(attemptsBeforeRetry).toBeGreaterThan(0);
+     allowRewardsSuccess = true;
+diff --git a/internal/content/application/approved_video_lesson_access_test.go b/internal/content/application/approved_video_lesson_access_test.go
+new file mode 100644
+index 00000000..5085d1c7
+--- /dev/null
++++ b/internal/content/application/approved_video_lesson_access_test.go
+@@ -0,0 +1,66 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	content "github.com/nasef6464/almeaago/internal/content/domain"
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++)
++
++// An approved, published video lesson locked by subscription must appear
++// unlocked and open for an entitled student, and must stay closed (with no
++// video URL) for a student without entitlement.
++func TestApprovedLockedVideoLessonOpensOnlyForEntitledStudent(t *testing.T) {
++	student := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
++	lockedVideo := content.LearnerLessonSummary{
++		ID: "lesson-video", Title: "Approved video", LessonType: content.LessonVideo, IsLocked: true,
++	}
++	newRepo := func() *commerceAccessRepo {
++		return &commerceAccessRepo{
++			course: content.LearnerCourse{
++				Course:  content.LearnerCourseSummary{ID: "course-1"},
++				Modules: []content.LearnerCourseModule{{ID: "module-1", Lessons: []content.LearnerLessonSummary{lockedVideo}}},
++			},
++			lesson: content.LearnerLessonDetail{
++				LearnerLessonSummary: lockedVideo,
++				VideoURL:             "https://example.test/approved-video",
++				VideoSource:          "youtube",
++			},
++		}
++	}
++
++	entitled := NewServiceWithAuthorScope(newRepo(), newRepo(), courseAccessStub{allowed: true, configured: true, reason: "user_entitlement"})
++	course, err := entitled.LearnerCourse(context.Background(), student, "course-1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	summary := course.Modules[0].Lessons[0]
++	if summary.IsLocked || summary.CommerceLocked {
++		t.Fatalf("entitled student must see the approved video lesson unlocked: %+v", summary)
++	}
++	detail, err := entitled.LearnerCourseLesson(context.Background(), student, "course-1", "lesson-video")
++	if err != nil {
++		t.Fatalf("entitled student must open the approved video lesson: %v", err)
++	}
++	if detail.VideoURL == "" || detail.IsLocked || detail.CommerceLocked {
++		t.Fatalf("opened lesson must carry its video URL unlocked: %+v", detail)
++	}
++	if ok, lessonType, _, err := entitled.ResolveCourseLessonProgressTarget(context.Background(), student, "course-1", "lesson-video"); err != nil || !ok || lessonType != string(content.LessonVideo) {
++		t.Fatalf("entitled progress target must resolve: ok=%v type=%q err=%v", ok, lessonType, err)
++	}
++
++	unentitled := NewServiceWithAuthorScope(newRepo(), newRepo(), courseAccessStub{allowed: false, configured: true, reason: "paid_required"})
++	course, err = unentitled.LearnerCourse(context.Background(), student, "course-1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if summary := course.Modules[0].Lessons[0]; !summary.CommerceLocked {
++		t.Fatalf("unentitled student must see the lesson commerce-locked: %+v", summary)
++	}
++	detail, err = unentitled.LearnerCourseLesson(context.Background(), student, "course-1", "lesson-video")
++	if !errors.Is(err, ErrForbidden) || detail.VideoURL != "" {
++		t.Fatalf("unentitled student must not receive the video URL: %+v err=%v", detail, err)
++	}
++}
+diff --git a/internal/content/application/commerce_access.go b/internal/content/application/commerce_access.go
+index 90a6055f..b761963c 100644
+--- a/internal/content/application/commerce_access.go
++++ b/internal/content/application/commerce_access.go
+@@ -54,12 +54,16 @@ func (s *Service) applyCourseAccess(ctx context.Context, actor identity.User, ro
+ 	row.AccessAllowed = allowed
+ 	row.AccessConfigured = configured
+ 	row.AccessReason = reason
+-	if !allowed {
+-		for mi := range row.Modules {
+-			for li := range row.Modules[mi].Lessons {
+-				if !row.Modules[mi].Lessons[li].IsPreview {
+-					row.Modules[mi].Lessons[li].CommerceLocked = true
+-				}
++	for mi := range row.Modules {
++		for li := range row.Modules[mi].Lessons {
++			lesson := &row.Modules[mi].Lessons[li]
++			if allowed {
++				// Entitlement opens subscription-locked lessons too; the
++				// learner projection must not keep showing them locked.
++				lesson.IsLocked = false
++				lesson.CommerceLocked = false
++			} else if !lesson.IsPreview {
++				lesson.CommerceLocked = true
+ 			}
+ 		}
+ 	}
+diff --git a/internal/content/application/learning_space.go b/internal/content/application/learning_space.go
+index e6db57f1..bc5a9651 100644
+--- a/internal/content/application/learning_space.go
++++ b/internal/content/application/learning_space.go
+@@ -161,6 +161,8 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
+ 	if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
+ 		return content.LearnerLessonDetail{}, err
+ 	}
++	row.Lesson.IsLocked = false
++	row.Lesson.CommerceLocked = false
+ 	return row.Lesson, nil
+ }
+ 
+@@ -247,7 +249,14 @@ func (s *Service) LearnerTopic(ctx context.Context, actor identity.User, topicID
+ 		return content.LearnerTopic{}, err
+ 	}
+ 	row.Topic.IsFree = !row.Topic.IsLocked
+-	if row.Topic.IsLocked && strings.TrimSpace(actor.ID) != "" && actor.HasRole(identity.RoleStudent) {
++	lockedLesson := false
++	for _, lesson := range row.Lessons {
++		if lesson.IsLocked {
++			lockedLesson = true
++			break
++		}
++	}
++	if (row.Topic.IsLocked || lockedLesson) && strings.TrimSpace(actor.ID) != "" && actor.HasRole(identity.RoleStudent) {
+ 		if access, ok := s.courseAccess.(foundationAccessResolver); ok {
+ 			decision, err := access.CheckFoundationAccess(ctx, actor.ID, row.PathID, row.SubjectID)
+ 			if err != nil {
+@@ -255,6 +264,10 @@ func (s *Service) LearnerTopic(ctx context.Context, actor identity.User, topicID
+ 			}
+ 			if decision.Allowed {
+ 				row.Topic.IsLocked = false
++				for i := range row.Lessons {
++					row.Lessons[i].IsLocked = false
++					row.Lessons[i].CommerceLocked = false
++				}
+ 			}
+ 		}
+ 	}
+@@ -277,6 +290,9 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User,
+ 	if err := s.checkCourseLessonAccess(ctx, actor, courseID, row); err != nil {
+ 		return content.LearnerLessonDetail{}, err
+ 	}
++	// Access granted (entitlement or preview): the opened lesson is unlocked.
++	row.IsLocked = false
++	row.CommerceLocked = false
+ 	if err := s.resolveUploadedVideoURL(ctx, &row); err != nil {
+ 		return content.LearnerLessonDetail{}, err
+ 	}
+diff --git a/internal/content/repository/postgres/approved_video_lesson_integration_test.go b/internal/content/repository/postgres/approved_video_lesson_integration_test.go
+new file mode 100644
+index 00000000..94a1be3c
+--- /dev/null
++++ b/internal/content/repository/postgres/approved_video_lesson_integration_test.go
+@@ -0,0 +1,138 @@
++package postgres
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++
++	content "github.com/nasef6464/almeaago/internal/content/domain"
++)
++
++// Approved+published placement is the learner visibility contract: a locked
++// (subscription) approved video lesson must be listed and readable so the
++// application layer can apply entitlement, while draft/hidden lessons and
++// lessons in an unpublished course must not reach the learner at all.
++func TestApprovedVideoLessonLearnerVisibilityPostgres(t *testing.T) {
++	if os.Getenv("CONTENT_SCOPE_DB_TEST") != "1" || os.Getenv("DATABASE_URL") == "" {
++		t.Skip("CONTENT_SCOPE_DB_TEST=1 and isolated DATABASE_URL required")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
++	defer cancel()
++
++	admin, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer admin.Close()
++	schema := fmt.Sprintf("approved_video_%d", time.Now().UnixNano())
++	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
++		t.Fatal(err)
++	}
++	defer func() {
++		_, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
++	}()
++	cfg, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	cfg.ConnConfig.RuntimeParams["search_path"] = schema
++	cfg.MaxConns = 2
++	db, err := pgxpool.NewWithConfig(ctx, cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer db.Close()
++
++	ddl := []string{
++		`CREATE TABLE paths (id uuid PRIMARY KEY,status text,parent_path_id uuid,presentation jsonb NOT NULL DEFAULT '{}')`,
++		`CREATE TABLE levels (id uuid PRIMARY KEY,path_id uuid,status text,presentation jsonb NOT NULL DEFAULT '{}')`,
++		`CREATE TABLE subjects (id uuid PRIMARY KEY,path_id uuid,status text,level_id uuid,presentation jsonb NOT NULL DEFAULT '{}')`,
++		`CREATE TABLE assets (id uuid PRIMARY KEY, status text)`,
++		`CREATE TABLE courses (
++			id uuid PRIMARY KEY, path_id uuid, subject_id uuid,
++			title text, description text, instructor_name text, duration_minutes int,
++			level text, thumbnail_asset_id uuid, drip_content_enabled bool,
++			certificate_enabled bool, workflow_status text, is_published bool, is_visible bool,
++			presentation jsonb NOT NULL DEFAULT '{}')`,
++		`CREATE TABLE course_modules (
++			id uuid PRIMARY KEY, course_id uuid, status text,
++			sort_order int, title text, description text)`,
++		`CREATE TABLE lessons (
++			id uuid PRIMARY KEY, path_id uuid, subject_id uuid,
++			title text, description text, lesson_type text, duration_seconds int,
++			is_locked bool, workflow_status text, is_visible bool,
++			content_text text, video_url text, video_source text)`,
++		`CREATE TABLE course_lessons (
++			module_id uuid, lesson_id uuid, is_preview bool, sort_order int)`,
++	}
++	for _, sql := range ddl {
++		if _, err := db.Exec(ctx, sql); err != nil {
++			t.Fatal(err)
++		}
++	}
++	const (
++		pathID        = "01900000-0000-7000-8000-000000011001"
++		subjectID     = "01900000-0000-7000-8000-000000012001"
++		courseID      = "01900000-0000-7000-8000-000000013001"
++		draftCourseID = "01900000-0000-7000-8000-000000013002"
++		moduleID      = "01900000-0000-7000-8000-000000013003"
++		draftModuleID = "01900000-0000-7000-8000-000000013004"
++		approvedVideo = "01900000-0000-7000-8000-000000014001"
++		draftVideo    = "01900000-0000-7000-8000-000000014002"
++		hiddenVideo   = "01900000-0000-7000-8000-000000014003"
++		unpublished   = "01900000-0000-7000-8000-000000014004"
++	)
++	inserts := []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO paths(id,status) VALUES($1,'active')`, []any{pathID}},
++		{`INSERT INTO subjects(id,path_id,status) VALUES($1,$2,'active')`, []any{subjectID, pathID}},
++		{`INSERT INTO courses VALUES($1,$2,$3,'published','','teacher',30,'beginner',NULL,false,false,'approved',true,true,'{}')`, []any{courseID, pathID, subjectID}},
++		{`INSERT INTO courses VALUES($1,$2,$3,'unpublished','','teacher',30,'beginner',NULL,false,false,'approved',false,true,'{}')`, []any{draftCourseID, pathID, subjectID}},
++		{`INSERT INTO course_modules VALUES($1,$2,'active',0,'module',''),($3,$4,'active',0,'module','')`, []any{moduleID, courseID, draftModuleID, draftCourseID}},
++		// Approved subscription-locked video lesson in the published course.
++		{`INSERT INTO lessons VALUES($1,$2,$3,'approved video','','video',60,true,'approved',true,'','https://example.test/v','youtube')`, []any{approvedVideo, pathID, subjectID}},
++		{`INSERT INTO lessons VALUES($1,$2,$3,'draft video','','video',60,false,'draft',true,'','https://example.test/d','youtube')`, []any{draftVideo, pathID, subjectID}},
++		{`INSERT INTO lessons VALUES($1,$2,$3,'hidden video','','video',60,false,'approved',false,'','https://example.test/h','youtube')`, []any{hiddenVideo, pathID, subjectID}},
++		{`INSERT INTO lessons VALUES($1,$2,$3,'unpublished course video','','video',60,false,'approved',true,'','https://example.test/u','youtube')`, []any{unpublished, pathID, subjectID}},
++		{`INSERT INTO course_lessons VALUES($1,$2,false,0),($1,$3,false,1),($1,$4,false,2),($5,$6,false,0)`, []any{moduleID, approvedVideo, draftVideo, hiddenVideo, draftModuleID, unpublished}},
++	}
++	for _, row := range inserts {
++		if _, err := db.Exec(ctx, row.sql, row.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++
++	repo := New(db, nil)
++	course, err := repo.GetLearnerCourse(ctx, courseID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(course.Modules) != 1 || len(course.Modules[0].Lessons) != 1 ||
++		course.Modules[0].Lessons[0].ID != approvedVideo {
++		t.Fatalf("only the approved visible video lesson may be listed: %+v", course.Modules)
++	}
++	detail, err := repo.GetLearnerCourseLesson(ctx, courseID, approvedVideo)
++	if err != nil {
++		t.Fatalf("approved locked video lesson must be readable for entitlement check: %v", err)
++	}
++	if detail.VideoURL != "https://example.test/v" || !detail.IsLocked {
++		t.Fatalf("detail must carry video URL and lock flag: %+v", detail)
++	}
++	for name, pair := range map[string][2]string{
++		"draft lesson":        {courseID, draftVideo},
++		"hidden lesson":       {courseID, hiddenVideo},
++		"unpublished course":  {draftCourseID, unpublished},
++		"cross-course lesson": {draftCourseID, approvedVideo},
++	} {
++		if _, err := repo.GetLearnerCourseLesson(ctx, pair[0], pair[1]); !errors.Is(err, content.ErrNotFound) {
++			t.Fatalf("%s must not be readable: %v", name, err)
++		}
++	}
++}
+diff --git a/internal/content/repository/postgres/learning_space.go b/internal/content/repository/postgres/learning_space.go
+index 9d52195b..dda7d984 100644
+--- a/internal/content/repository/postgres/learning_space.go
++++ b/internal/content/repository/postgres/learning_space.go
+@@ -400,6 +400,12 @@ func (r *Repository) learningTaxonomyExists(ctx context.Context, pathID, subject
+ 	return ok, nil
+ }
+ 
++// GetLearnerCourseLesson returns an approved, visible lesson placed in an
++// approved, published, visible course, including subscription-locked
++// lessons. The lock flag travels with the row; entitlement is enforced by
++// the application layer before any content reaches the learner, exactly as
++// on the foundation path. Filtering locked lessons here made an entitled
++// student unable to open an approved published video lesson at all.
+ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lessonID string) (content.LearnerLessonDetail, error) {
+ 	var row content.LearnerLessonDetail
+ 	var pathID, subjectID string
+@@ -415,7 +421,6 @@ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lesso
+ 		  AND c.workflow_status='approved' AND c.is_published=true AND c.is_visible=true
+ 		  AND l.path_id=c.path_id AND l.subject_id=c.subject_id
+ 		  AND l.workflow_status='approved' AND l.is_visible=true
+-		  AND (l.is_locked=false OR cl.is_preview=true)
+ 		ORDER BY cm.sort_order,cm.id,cl.sort_order
+ 		LIMIT 1
+ 	`, courseID, lessonID).Scan(
+diff --git a/internal/operations/repository/postgres/audit.go b/internal/operations/repository/postgres/audit.go
+index 12c5951a..fe59c4b5 100644
+--- a/internal/operations/repository/postgres/audit.go
++++ b/internal/operations/repository/postgres/audit.go
+@@ -15,6 +15,19 @@ func NewAuditWriter() *AuditWriter {
+ 	return &AuditWriter{}
+ }
+ 
++// normalizeAuditStatus maps caller statuses onto the audit_logs check
++// constraint (success/blocked/failed, migration 000007). "succeeded" is
++// accepted as a legacy synonym so an audited mutation never fails on audit
++// bookkeeping alone.
++func normalizeAuditStatus(status string) string {
++	switch status {
++	case "", "succeeded":
++		return "success"
++	default:
++		return status
++	}
++}
++
+ func (w *AuditWriter) WriteTx(
+ 	ctx context.Context,
+ 	tx pgx.Tx,
+@@ -24,10 +37,7 @@ func (w *AuditWriter) WriteTx(
+ 	if err != nil {
+ 		return err
+ 	}
+-	status := event.Status
+-	if status == "" {
+-		status = "success"
+-	}
++	status := normalizeAuditStatus(event.Status)
+ 	_, err = tx.Exec(ctx, `
+ 		INSERT INTO audit_logs (
+ 			actor_user_id,
+diff --git a/internal/operations/repository/postgres/audit_status_test.go b/internal/operations/repository/postgres/audit_status_test.go
+new file mode 100644
+index 00000000..143430c0
+--- /dev/null
++++ b/internal/operations/repository/postgres/audit_status_test.go
+@@ -0,0 +1,21 @@
++package postgres
++
++import "testing"
++
++// audit_logs.status only allows success/blocked/failed (migration 000007).
++// Rewards mutations historically wrote "succeeded", which made every audited
++// rewards write fail against a real database while stubbed tests stayed green.
++func TestNormalizeAuditStatus(t *testing.T) {
++	cases := map[string]string{
++		"":          "success",
++		"succeeded": "success",
++		"success":   "success",
++		"blocked":   "blocked",
++		"failed":    "failed",
++	}
++	for in, want := range cases {
++		if got := normalizeAuditStatus(in); got != want {
++			t.Fatalf("normalizeAuditStatus(%q) = %q, want %q", in, got, want)
++		}
++	}
++}
+diff --git a/internal/rewards/repository/postgres/repository.go b/internal/rewards/repository/postgres/repository.go
+index 0d0389d8..df065f67 100644
+--- a/internal/rewards/repository/postgres/repository.go
++++ b/internal/rewards/repository/postgres/repository.go
+@@ -317,7 +317,7 @@ RETURNING bool_value, reason, COALESCE(updated_by::text,''), updated_at
+ 		Action:       "rewards.kill_switch.update",
+ 		ResourceType: "reward_runtime_setting",
+ 		ResourceID:   "new_grants_enabled",
+-		Status:       "succeeded",
++		Status:       "success",
+ 		Metadata:     map[string]any{"enabled": enabled, "reason": reason},
+ 	}); err != nil {
+ 		return rewards.KillSwitchState{}, err
+@@ -429,7 +429,7 @@ RETURNING id::text, campaign_id::text, funding_source, COALESCE(school_id::text,
+ 		Action:       "rewards.campaign.create",
+ 		ResourceType: "reward_campaign",
+ 		ResourceID:   c.ID,
+-		Status:       "succeeded",
++		Status:       "success",
+ 		Metadata:     map[string]any{"code": c.Code, "apCap": b.APCap},
+ 	}); err != nil {
+ 		return rewards.Campaign{}, rewards.Budget{}, err
+@@ -977,7 +977,7 @@ RETURNING updated_at
+ 		Action:       "rewards.redemption.confirm",
+ 		ResourceType: "reward_redemption",
+ 		ResourceID:   red.ID,
+-		Status:       "succeeded",
++		Status:       "success",
+ 		Metadata:     map[string]any{"apAmount": red.APAmount},
+ 	}); err != nil {
+ 		return rewards.Redemption{}, err
+@@ -1214,7 +1214,7 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
+ 		Action:       "rewards.ledger.reversal",
+ 		ResourceType: "reward_ledger_entry",
+ 		ResourceID:   rev.ID,
+-		Status:       "succeeded",
++		Status:       "success",
+ 		Metadata:     map[string]any{"originalEntryId": orig.ID, "currency": orig.Currency, "amount": orig.Amount, "reason": reason},
+ 	}); err != nil {
+ 		return rewards.LedgerEntry{}, err
+@@ -1319,7 +1319,7 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
+ 		Action:       "rewards.ledger.adjustment",
+ 		ResourceType: "reward_ledger_entry",
+ 		ResourceID:   entry.ID,
+-		Status:       "succeeded",
++		Status:       "success",
+ 		Metadata:     map[string]any{"currency": in.Currency, "signedDelta": in.SignedDelta, "reason": in.Reason},
+ 	}); err != nil {
+ 		return rewards.LedgerEntry{}, err
+@@ -1400,6 +1400,7 @@ LEFT JOIN reward_student_achievements sa
+   ON sa.achievement_id = d.id AND sa.account_id = $1::uuid
+ WHERE d.status = 'active'
+ ORDER BY d.sort_order ASC, d.created_at ASC
++LIMIT 50
+ `, acct.ID)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/internal/rewards/transport/http/handler.go b/internal/rewards/transport/http/handler.go
+index 420a780f..20a453ea 100644
+--- a/internal/rewards/transport/http/handler.go
++++ b/internal/rewards/transport/http/handler.go
+@@ -6,6 +6,7 @@ import (
+ 	"errors"
+ 	"net/http"
+ 	"strconv"
++	"time"
+ 
+ 	"github.com/go-chi/chi/v5"
+ 
+@@ -73,7 +74,84 @@ func (h *Handler) getMySummary(w http.ResponseWriter, r *http.Request) {
+ 		writeDomainError(w, err)
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, out)
++	writeJSON(w, http.StatusOK, studentSummaryDTO(out))
++}
++
++// Student-facing DTOs carry only what the rewards UI renders. Internal
++// ledger bookkeeping (idempotency keys, metadata, actor ids, campaign and
++// rule linkage, funding source) stays server-side: narrower payload, less
++// bandwidth, nothing for a learner to probe.
++type studentAccountDTO struct {
++	XPBalance   int64             `json:"xpBalance"`
++	APAvailable int64             `json:"apAvailable"`
++	APPending   int64             `json:"apPending"`
++	APReserved  int64             `json:"apReserved"`
++	APSpent     int64             `json:"apSpent"`
++	APExpired   int64             `json:"apExpired"`
++	APReversed  int64             `json:"apReversed"`
++	LevelCode   rewards.LevelCode `json:"levelCode"`
++}
++
++type studentEntryDTO struct {
++	ID              string            `json:"id"`
++	Currency        rewards.Currency  `json:"currency"`
++	EntryType       rewards.EntryType `json:"entryType"`
++	SignedDelta     int64             `json:"signedDelta"`
++	SourceEventType string            `json:"sourceEventType"`
++	Reason          string            `json:"reason,omitempty"`
++	CreatedAt       string            `json:"createdAt"`
++}
++
++type studentSummaryResponse struct {
++	Account studentAccountDTO `json:"account"`
++	Entries []studentEntryDTO `json:"entries"`
++}
++
++func studentSummaryDTO(out rewards.AccountSummary) studentSummaryResponse {
++	entries := make([]studentEntryDTO, 0, len(out.Entries))
++	for _, e := range out.Entries {
++		entries = append(entries, studentEntryDTO{
++			ID: e.ID, Currency: e.Currency, EntryType: e.EntryType,
++			SignedDelta: e.SignedDelta, SourceEventType: e.SourceEventType,
++			Reason: e.Reason, CreatedAt: e.CreatedAt.Format(time.RFC3339),
++		})
++	}
++	a := out.Account
++	return studentSummaryResponse{
++		Account: studentAccountDTO{
++			XPBalance: a.XPBalance, APAvailable: a.APAvailable, APPending: a.APPending,
++			APReserved: a.APReserved, APSpent: a.APSpent, APExpired: a.APExpired,
++			APReversed: a.APReversed, LevelCode: a.LevelCode,
++		},
++		Entries: entries,
++	}
++}
++
++type studentAchievementDTO struct {
++	ID          string  `json:"id"`
++	Code        string  `json:"code"`
++	Title       string  `json:"title"`
++	Description string  `json:"description"`
++	BadgeIcon   string  `json:"badgeIcon"`
++	MinXP       int64   `json:"minXp"`
++	Unlocked    bool    `json:"unlocked"`
++	UnlockedAt  *string `json:"unlockedAt,omitempty"`
++}
++
++func studentAchievementsDTO(items []rewards.AchievementItem) []studentAchievementDTO {
++	out := make([]studentAchievementDTO, 0, len(items))
++	for _, item := range items {
++		dto := studentAchievementDTO{
++			ID: item.ID, Code: item.Code, Title: item.Title, Description: item.Description,
++			BadgeIcon: item.BadgeIcon, MinXP: item.MinXP, Unlocked: item.Unlocked,
++		}
++		if item.UnlockedAt != nil {
++			formatted := item.UnlockedAt.Format(time.RFC3339)
++			dto.UnlockedAt = &formatted
++		}
++		out = append(out, dto)
++	}
++	return out
+ }
+ 
+ func (h *Handler) listMyAchievements(w http.ResponseWriter, r *http.Request) {
+@@ -87,7 +165,7 @@ func (h *Handler) listMyAchievements(w http.ResponseWriter, r *http.Request) {
+ 		writeDomainError(w, err)
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, map[string]any{"achievements": items})
++	writeJSON(w, http.StatusOK, map[string]any{"achievements": studentAchievementsDTO(items)})
+ }
+ 
+ func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {
+diff --git a/internal/rewards/transport/http/handler_test.go b/internal/rewards/transport/http/handler_test.go
+index 2164b229..a9a83e8c 100644
+--- a/internal/rewards/transport/http/handler_test.go
++++ b/internal/rewards/transport/http/handler_test.go
+@@ -29,6 +29,8 @@ func (s stubAuth) VerifyCSRF(identityapp.Authenticated, string) error { return n
+ 
+ type stubRepo struct {
+ 	lastSubjectID string
++	summary       *rewards.AccountSummary
++	achievements  []rewards.AchievementItem
+ }
+ 
+ func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (rewards.Account, error) {
+@@ -36,6 +38,9 @@ func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (
+ }
+ func (s *stubRepo) GetAccountSummary(_ context.Context, _ rewards.SubjectType, subjectID string, _ int) (rewards.AccountSummary, error) {
+ 	s.lastSubjectID = subjectID
++	if s.summary != nil {
++		return *s.summary, nil
++	}
+ 	return rewards.AccountSummary{
+ 		Account: rewards.Account{ID: "acct-1", SubjectType: rewards.SubjectUser, UserID: subjectID, APAvailable: 50, LevelCode: rewards.LevelBronze},
+ 		Entries: []rewards.LedgerEntry{},
+@@ -79,7 +84,7 @@ func (s *stubRepo) SetKillSwitch(_ context.Context, enabled bool, actorUserID, r
+ 	return rewards.KillSwitchState{Enabled: enabled, UpdatedBy: actorUserID, Reason: reason}, nil
+ }
+ func (s *stubRepo) ListAchievements(context.Context, string) ([]rewards.AchievementItem, error) {
+-	return nil, nil
++	return s.achievements, nil
+ }
+ func (s *stubRepo) UnlockMatchingAchievements(context.Context, string, string, string, int64) error {
+ 	return nil
+diff --git a/internal/rewards/transport/http/student_payload_test.go b/internal/rewards/transport/http/student_payload_test.go
+new file mode 100644
+index 00000000..febe64cf
+--- /dev/null
++++ b/internal/rewards/transport/http/student_payload_test.go
+@@ -0,0 +1,83 @@
++package rewardshttp
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
++	rewardsapp "github.com/nasef6464/almeaago/internal/rewards/application"
++	rewards "github.com/nasef6464/almeaago/internal/rewards/domain"
++)
++
++// The student-facing payload must carry only what the rewards UI renders.
++// Internal ledger bookkeeping (idempotency keys, metadata, actor ids,
++// campaign/rule linkage) must never reach the learner, and a userId query
++// parameter must not widen the scope beyond the authenticated student.
++func TestStudentRewardsPayloadIsNarrowAndSelfScoped(t *testing.T) {
++	repo := &stubRepo{
++		summary: &rewards.AccountSummary{
++			Account: rewards.Account{
++				ID: "acct-secret", SubjectType: rewards.SubjectUser, UserID: "student-123",
++				XPBalance: 120, APAvailable: 30, LevelCode: rewards.LevelBronze,
++			},
++			Entries: []rewards.LedgerEntry{{
++				ID: "entry-1", AccountID: "acct-secret", Currency: rewards.CurrencyXP,
++				EntryType: rewards.EntryGrant, Amount: 120, SignedDelta: 120,
++				FundingSource: rewards.FundingPlatform, CampaignID: "camp-1",
++				RuleID: "rule-1", SourceEventType: "lesson_completed",
++				SourceEventID: "evt-secret", IdempotencyKey: "idem-secret",
++				Reason: "إتمام درس", Metadata: map[string]any{"internal": "note"},
++				CreatedBy: "admin-9", CreatedAt: time.Now(),
++			}},
++		},
++		achievements: []rewards.AchievementItem{{
++			ID: "ach-1", Code: "first_lesson", Title: "الانطلاقة", Description: "أول درس",
++			BadgeIcon: "🚀", RuleCode: "internal_rule", MinXP: 10, Unlocked: true,
++		}},
++	}
++	h := New(rewardsapp.NewService(repo), stubAuth{user: identity.User{ID: "student-123", Roles: []identity.Role{identity.RoleStudent}}})
++
++	req := httptest.NewRequest(http.MethodGet, "/me?limit=10&userId=other-student", nil)
++	req.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
++	rec := httptest.NewRecorder()
++	h.ServeHTTP(rec, req)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
++	}
++	if repo.lastSubjectID != "student-123" {
++		t.Fatalf("scope widened beyond actor: %q", repo.lastSubjectID)
++	}
++	body := rec.Body.String()
++	for _, leaked := range []string{
++		"idempotencyKey", "idem-secret", "metadata", "createdBy", "admin-9",
++		"accountId", "acct-secret", "sourceEventId", "evt-secret",
++		"campaignId", "ruleId", "fundingSource", "subjectType", "userId",
++	} {
++		if strings.Contains(body, leaked) {
++			t.Fatalf("student payload leaks %q: %s", leaked, body)
++		}
++	}
++	for _, want := range []string{`"xpBalance":120`, `"apAvailable":30`, `"signedDelta":120`, `"levelCode":"bronze"`} {
++		if !strings.Contains(body, want) {
++			t.Fatalf("student payload missing %q: %s", want, body)
++		}
++	}
++
++	reqAch := httptest.NewRequest(http.MethodGet, "/achievements", nil)
++	reqAch.AddCookie(&http.Cookie{Name: identitysession.CookieName, Value: "tok"})
++	recAch := httptest.NewRecorder()
++	h.ServeHTTP(recAch, reqAch)
++	if recAch.Code != http.StatusOK {
++		t.Fatalf("expected 200 achievements, got %d", recAch.Code)
++	}
++	if strings.Contains(recAch.Body.String(), "ruleCode") || strings.Contains(recAch.Body.String(), "internal_rule") {
++		t.Fatalf("achievements payload leaks ruleCode: %s", recAch.Body.String())
++	}
++	if !strings.Contains(recAch.Body.String(), `"unlocked":true`) {
++		t.Fatalf("achievements payload missing unlock state: %s", recAch.Body.String())
++	}
++}

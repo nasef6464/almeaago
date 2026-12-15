@@ -1,0 +1,546 @@
+ALMEAA live-journey fixes checks — exact version
+remote branch: samar/live-journey-fixes-2026-12-15 head c20e309bf6dd976efc59a6fd06fb62e8311a1adc
+remote main at check time: ccca0a907c64d4fddf55b706ee13858a8852a795 (parent of c20e309b)
+local twin checked: 580995449ba0ab64136154c056142ae3b9d55406 tree 9ce70eee034d64e907b01c3b7d21cd4380572a46 over base 11d2aa8f (content twin of ccca0a90)
+started: 2026-12-15T15:21:33+00:00 Asia/Riyadh
+go version go1.27.5 linux/amd64
+v24.22.1
+10.9.4
+worktree status before: [0 dirty entries]
+
+=== [diff-stat-vs-base] version c20e309b / local 58099544 ===
+$ git diff --stat 11d2aa8f..HEAD
+started: 2026-12-15T15:21:33+00:00
+ api/openapi/openapi.yaml                           |  28 +-
+ .../web/src/features/content/api/content-client.ts |  25 +-
+ .../features/content/pages/ContentAdminPage.tsx    | 265 ++++++++++++++++---
+ .../content/pages/contentReviewRejection.test.ts   |  53 ++++
+ .../components/SupervisorTestsManager.tsx          | 288 ++++++++++++++-------
+ .../components/supervisorTestsManagerLogic.test.ts | 141 ++++++++++
+ .../components/supervisorTestsManagerLogic.ts      | 183 +++++++++++++
+ .../pages/SupervisorDashboardPage.tsx              |  45 +++-
+ .../organizations/pages/TeacherWorkspacePage.tsx   |   1 +
+ .../src/features/public/header/OriginalHeader.tsx  |  36 ++-
+ .../features/public/header/headerOverflow.test.ts  |  28 +-
+ .../questionbank/api/questionbank-client.ts        |   4 +-
+ .../questionbank/pages/QuestionBankAdminPage.tsx   | 147 ++++++++++-
+ cmd/api/main.go                                    |  27 +-
+ internal/assessment/domain/assessment.go           |  17 ++
+ internal/assessment/domain/summary_test.go         |  42 +++
+ .../list_summary_fields_integration_test.go        | 113 ++++++++
+ .../assessment/repository/postgres/repository.go   |   9 +-
+ internal/content/application/courses.go            |  25 +-
+ internal/content/application/lessons.go            |  27 +-
+ internal/content/application/library.go            |  27 +-
+ .../review_rejection_notification_test.go          | 194 ++++++++++++++
+ internal/content/application/service.go            |  83 +++++-
+ internal/content/transport/http/courses.go         |  11 +-
+ internal/content/transport/http/handler.go         |   2 +
+ internal/content/transport/http/lessons.go         |  12 +-
+ internal/content/transport/http/library.go         |  12 +-
+ .../review_rejection_notification_test.go          | 197 ++++++++++++++
+ internal/questionbank/application/service.go       | 180 ++++++++++---
+ internal/questionbank/application/service_test.go  |   4 +-
+ internal/questionbank/transport/http/handler.go    |  14 +-
+ 31 files changed, 1988 insertions(+), 252 deletions(-)
+exit_code: 0  finished: 2026-12-15T15:21:33+00:00
+
+=== [diff-name-status-vs-base] version c20e309b / local 58099544 ===
+$ git diff --name-status 11d2aa8f..HEAD
+started: 2026-12-15T15:21:33+00:00
+M	api/openapi/openapi.yaml
+M	apps/web/src/features/content/api/content-client.ts
+M	apps/web/src/features/content/pages/ContentAdminPage.tsx
+A	apps/web/src/features/content/pages/contentReviewRejection.test.ts
+M	apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
+A	apps/web/src/features/organizations/components/supervisorTestsManagerLogic.test.ts
+A	apps/web/src/features/organizations/components/supervisorTestsManagerLogic.ts
+M	apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx
+M	apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx
+M	apps/web/src/features/public/header/OriginalHeader.tsx
+M	apps/web/src/features/public/header/headerOverflow.test.ts
+M	apps/web/src/features/questionbank/api/questionbank-client.ts
+M	apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx
+M	cmd/api/main.go
+M	internal/assessment/domain/assessment.go
+A	internal/assessment/domain/summary_test.go
+A	internal/assessment/repository/postgres/list_summary_fields_integration_test.go
+M	internal/assessment/repository/postgres/repository.go
+M	internal/content/application/courses.go
+M	internal/content/application/lessons.go
+M	internal/content/application/library.go
+A	internal/content/application/review_rejection_notification_test.go
+M	internal/content/application/service.go
+M	internal/content/transport/http/courses.go
+M	internal/content/transport/http/handler.go
+M	internal/content/transport/http/lessons.go
+M	internal/content/transport/http/library.go
+A	internal/questionbank/application/review_rejection_notification_test.go
+M	internal/questionbank/application/service.go
+M	internal/questionbank/application/service_test.go
+M	internal/questionbank/transport/http/handler.go
+exit_code: 0  finished: 2026-12-15T15:21:33+00:00
+
+=== [gofmt-changed-go-files] version c20e309b / local 58099544 ===
+$ gofmt -l cmd/api/main.go internal/assessment/domain/assessment.go internal/assessment/domain/summary_test.go internal/assessment/repository/postgres/list_summary_fields_integration_test.go internal/assessment/repository/postgres/repository.go internal/content/application/courses.go internal/content/application/lessons.go internal/content/application/library.go internal/content/application/review_rejection_notification_test.go internal/content/application/service.go internal/content/transport/http/courses.go internal/content/transport/http/handler.go internal/content/transport/http/lessons.go internal/content/transport/http/library.go internal/questionbank/application/review_rejection_notification_test.go internal/questionbank/application/service.go internal/questionbank/application/service_test.go internal/questionbank/transport/http/handler.go
+started: 2026-12-15T15:21:33+00:00
+internal/assessment/domain/assessment.go
+exit_code: 0  finished: 2026-12-15T15:21:33+00:00
+
+=== [go-vet-all] version c20e309b / local 58099544 ===
+$ go vet ./...
+started: 2026-12-15T15:21:33+00:00
+exit_code: 0  finished: 2026-12-15T15:21:57+00:00
+
+=== [go-test-all] version c20e309b / local 58099544 ===
+$ go test ./...
+started: 2026-12-15T15:21:57+00:00
+ok  	github.com/nasef6464/almeaago/cmd/api	0.065s
+ok  	github.com/nasef6464/almeaago/cmd/migrate	0.060s
+ok  	github.com/nasef6464/almeaago/cmd/seed	25.167s
+?   	github.com/nasef6464/almeaago/cmd/worker	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/ai/application	0.038s
+?   	github.com/nasef6464/almeaago/internal/ai/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/ai/provider	0.015s
+ok  	github.com/nasef6464/almeaago/internal/ai/repository/postgres	0.012s
+ok  	github.com/nasef6464/almeaago/internal/ai/transport/http	0.016s
+ok  	github.com/nasef6464/almeaago/internal/assessment/application	(cached)
+ok  	github.com/nasef6464/almeaago/internal/assessment/catalog	0.012s
+ok  	github.com/nasef6464/almeaago/internal/assessment/domain	(cached)
+ok  	github.com/nasef6464/almeaago/internal/assessment/repository/postgres	0.012s
+ok  	github.com/nasef6464/almeaago/internal/assessment/transport/http	0.091s
+ok  	github.com/nasef6464/almeaago/internal/commerce/application	0.012s
+?   	github.com/nasef6464/almeaago/internal/commerce/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/commerce/provider/tap	0.010s
+ok  	github.com/nasef6464/almeaago/internal/commerce/repository/postgres	0.010s
+ok  	github.com/nasef6464/almeaago/internal/commerce/transport/http	0.090s
+ok  	github.com/nasef6464/almeaago/internal/communication/application	0.080s
+?   	github.com/nasef6464/almeaago/internal/communication/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/communication/infrastructure/redis	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/communication/provider	0.013s
+?   	github.com/nasef6464/almeaago/internal/communication/repository/postgres	[no test files]
+?   	github.com/nasef6464/almeaago/internal/communication/transport/http	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/content/application	(cached)
+ok  	github.com/nasef6464/almeaago/internal/content/domain	(cached)
+ok  	github.com/nasef6464/almeaago/internal/content/repository/postgres	5.396s
+ok  	github.com/nasef6464/almeaago/internal/content/transport/http	0.109s
+ok  	github.com/nasef6464/almeaago/internal/discovery/application	0.004s
+?   	github.com/nasef6464/almeaago/internal/discovery/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/discovery/transport/http	0.012s
+ok  	github.com/nasef6464/almeaago/internal/identity/application	1.577s
+ok  	github.com/nasef6464/almeaago/internal/identity/domain	0.004s
+ok  	github.com/nasef6464/almeaago/internal/identity/provider/google	0.008s
+ok  	github.com/nasef6464/almeaago/internal/identity/provider/whatsapp	0.009s
+?   	github.com/nasef6464/almeaago/internal/identity/repository/postgres	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/identity/transport/http	1.263s
+ok  	github.com/nasef6464/almeaago/internal/identity/transport/session	0.013s
+ok  	github.com/nasef6464/almeaago/internal/learning/application	0.013s
+ok  	github.com/nasef6464/almeaago/internal/learning/domain	0.160s
+ok  	github.com/nasef6464/almeaago/internal/learning/navigation	0.069s
+ok  	github.com/nasef6464/almeaago/internal/learning/repository/postgres	0.010s
+ok  	github.com/nasef6464/almeaago/internal/learning/transport/http	0.013s
+ok  	github.com/nasef6464/almeaago/internal/media/application	0.066s
+ok  	github.com/nasef6464/almeaago/internal/media/domain	0.007s
+ok  	github.com/nasef6464/almeaago/internal/media/provider/cloudinary	0.006s
+ok  	github.com/nasef6464/almeaago/internal/media/provider/r2	0.009s
+?   	github.com/nasef6464/almeaago/internal/media/repository/postgres	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/media/transport/http	0.085s
+ok  	github.com/nasef6464/almeaago/internal/operations/application	0.017s
+?   	github.com/nasef6464/almeaago/internal/operations/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/operations/repository/postgres	0.019s
+ok  	github.com/nasef6464/almeaago/internal/operations/transport/http	0.025s
+ok  	github.com/nasef6464/almeaago/internal/organizations/application	0.018s
+?   	github.com/nasef6464/almeaago/internal/organizations/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/organizations/repository/postgres	0.013s
+ok  	github.com/nasef6464/almeaago/internal/organizations/transport/http	0.079s
+ok  	github.com/nasef6464/almeaago/internal/parents/application	0.010s
+?   	github.com/nasef6464/almeaago/internal/parents/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/parents/repository/postgres	[no test files]
+?   	github.com/nasef6464/almeaago/internal/parents/transport/http	[no test files]
+?   	github.com/nasef6464/almeaago/internal/platform/cache	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/platform/config	0.071s
+ok  	github.com/nasef6464/almeaago/internal/platform/database	0.009s
+ok  	github.com/nasef6464/almeaago/internal/platform/httpserver	0.016s
+ok  	github.com/nasef6464/almeaago/internal/platform/idempotency	0.005s
+ok  	github.com/nasef6464/almeaago/internal/platform/observability	0.052s
+ok  	github.com/nasef6464/almeaago/internal/platform/ratelimit	0.047s
+ok  	github.com/nasef6464/almeaago/internal/platform/security	1.013s
+ok  	github.com/nasef6464/almeaago/internal/questionbank/application	(cached)
+ok  	github.com/nasef6464/almeaago/internal/questionbank/domain	(cached)
+ok  	github.com/nasef6464/almeaago/internal/questionbank/repository/postgres	0.089s
+ok  	github.com/nasef6464/almeaago/internal/questionbank/transport/http	0.014s
+ok  	github.com/nasef6464/almeaago/internal/realtime/application	0.013s
+?   	github.com/nasef6464/almeaago/internal/realtime/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/realtime/infrastructure/redis	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/realtime/repository/postgres	0.071s
+ok  	github.com/nasef6464/almeaago/internal/realtime/transport/http	0.010s
+ok  	github.com/nasef6464/almeaago/internal/reporting/application	0.004s
+?   	github.com/nasef6464/almeaago/internal/reporting/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/reporting/repository/postgres	0.009s
+ok  	github.com/nasef6464/almeaago/internal/reporting/transport/http	0.087s
+ok  	github.com/nasef6464/almeaago/internal/rewards/application	0.005s
+?   	github.com/nasef6464/almeaago/internal/rewards/domain	[no test files]
+?   	github.com/nasef6464/almeaago/internal/rewards/outbox	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/rewards/repository/postgres	0.070s
+ok  	github.com/nasef6464/almeaago/internal/rewards/transport/http	0.011s
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/application	0.005s
+?   	github.com/nasef6464/almeaago/internal/taxonomy/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres	6.821s
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/transport/http	0.010s
+exit_code: 0  finished: 2026-12-15T15:23:07+00:00
+note: apps/web/node_modules symlinked from main clone for checks, removed after
+
+=== [frontend-typecheck] version c20e309b / local 58099544 ===
+$ npm --prefix apps/web run typecheck
+started: 2026-12-15T15:23:07+00:00
+
+> @almeaa/web@0.1.0 typecheck
+> tsc -b --pretty false
+
+exit_code: 0  finished: 2026-12-15T15:23:36+00:00
+
+=== [frontend-test] version c20e309b / local 58099544 ===
+$ npm --prefix apps/web test
+started: 2026-12-15T15:23:36+00:00
+
+> @almeaa/web@0.1.0 test
+> node --experimental-strip-types --test "src/**/*.test.ts" scripts/generate-sitemap.test.mjs
+
+[sitemap] public courses unavailable; static pages only
+✔ default sitemap is deterministic and does not call a remote API (2.75011ms)
+✔ public course URLs are bounded, valid and unique; API failure preserves static URLs (7.50284ms)
+✔ phoneticArabicFromKatex converts fractions and powers to natural spoken Arabic words (2.685774ms)
+✔ phoneticArabicFromKatex cleans square roots and basic arithmetic signs (0.546148ms)
+✔ rejection notice claims notification only when the server sent one (16.699917ms)
+✔ saved rejection with failed notification is explicit and resendable (2.070712ms)
+✔ parseChalkboardSteps parses Arabic multi-step solution into ordered blackboard scenes (4.179491ms)
+✔ parseChalkboardSteps extracts embedded KaTeX formulas into latex field (0.48782ms)
+✔ content rejection uses an in-page dialog with a required reason (4.206932ms)
+✔ approval queue includes bounded pending questions in separate state (0.937544ms)
+✔ question bank rejection collects notes for row, detail and bulk (1.897132ms)
+✔ workflow clients expose authorNotified (0.441251ms)
+✔ normalizeApiPath strips a trailing slash before the query string (1.502361ms)
+✔ normalizeApiPath strips a bare trailing slash (0.323265ms)
+✔ normalizeApiPath leaves canonical paths untouched (0.222763ms)
+✔ normalizeApiPath leaves non-API paths untouched (0.223105ms)
+✔ isGatewayNotFoundMessage matches only the Vercel edge message (0.306068ms)
+✔ formatDurationSeconds formats minutes and hours (2.039925ms)
+✔ formatDurationSeconds returns empty for zero instead of a fake type label (0.40736ms)
+✔ lessonMetaLabel falls back to the lesson type when no duration exists (0.296574ms)
+✔ lessonMetaLabel prefers duration over type and label over duration (45.840301ms)
+✔ teacher compose scope is limited to assigned subjects and defaults to first assignment (5.630635ms)
+✔ teacher with no assignment gets an empty scope (no picker request may be made) (0.376695ms)
+✔ teacher assignment whose subject is missing from taxonomy does not fall back to taxonomy first item (0.42046ms)
+✔ summary mapping carries question count, time limit and target classes from the list payload (0.47449ms)
+✔ summary mapping shows not-targeted instead of inventing all classes, and keeps zero questions honest (0.237876ms)
+✔ workflow action never jumps draft or rejected straight to approved/published (0.859308ms)
+✔ workflow action for pending review names approval and publication effect (0.394111ms)
+✔ workflow action for approved names unpublishing effect (0.42064ms)
+✔ manager wiring: teacher assignments prop, status badge is not a button, explicit confirmed action (47.122652ms)
+✔ supervisor dashboard has an explicit logout button with error handling (4.083988ms)
+✔ normalizeImportHeader strips BOM, diacritics, and spaces (5.926998ms)
+✔ normalizeArabicText normalizes Alef forms, Ta Marbuta, and whitespace (1.587799ms)
+✔ canonicalizeHeader correctly matches Arabic and English aliases (0.639929ms)
+✔ parseTextToRows parses CSV with quoted fields correctly (0.80061ms)
+✔ parseTextToRows handles Noor tab-delimited exports with BOM (0.423104ms)
+✔ parseImportRows auto-generates student email from Civil ID when email is missing (0.775482ms)
+✔ inspectImportData accurately detects duplicates and unique classes (1.903221ms)
+✔ header keeps every control reachable at tablet and desktop widths (56.309233ms)
+✔ header inline navigation and user name cannot overflow the container (3.138401ms)
+✔ header logout surfaces errors and navigates only after success (2.719624ms)
+✔ new bank without library is compatible with the strict old DTO and does not mutate the form (40.665068ms)
+✔ explicit library enable is never silently dropped (0.505928ms)
+✔ modern update preserves an explicit library disable (0.382574ms)
+✔ legacy update omits unsupported false or absent library flag (0.44721ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (0.832227ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (8.897108ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.852898ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (1.069472ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (18.174265ms)
+ℹ tests 50
+ℹ suites 0
+ℹ pass 50
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2838.164068
+exit_code: 0  finished: 2026-12-15T15:23:39+00:00
+
+=== [frontend-build] version c20e309b / local 58099544 ===
+$ npm --prefix apps/web run build
+started: 2026-12-15T15:23:39+00:00
+
+> @almeaa/web@0.1.0 prebuild
+> node scripts/generate-sitemap.mjs
+
+
+> @almeaa/web@0.1.0 build
+> tsc -b && vite build
+
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 2002 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                            2.68 kB │ gzip:   0.99 kB
+dist/assets/KaTeX_Size3-Regular-CTq5MqoE.woff              4.42 kB
+dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2             4.92 kB
+dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2             5.20 kB
+dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2             5.46 kB
+dist/assets/KaTeX_Size4-Regular-BF-4gkZK.woff              5.98 kB
+dist/assets/KaTeX_Size2-Regular-oD1tc_U0.woff              6.18 kB
+dist/assets/KaTeX_Size1-Regular-C195tn64.woff              6.49 kB
+dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2       6.90 kB
+dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2          6.91 kB
+dist/assets/KaTeX_Size3-Regular-DgpXs0kz.ttf               7.58 kB
+dist/assets/KaTeX_Caligraphic-Regular-CTRA-rTL.woff        7.65 kB
+dist/assets/KaTeX_Caligraphic-Bold-BEiXGLvX.woff           7.71 kB
+dist/assets/tajawal-arabic-300-normal-By07C9pa.woff2       8.29 kB
+dist/assets/tajawal-arabic-900-normal-MgmkhdPX.woff2       8.70 kB
+dist/assets/tajawal-arabic-400-normal-CyCXRvzh.woff2       8.93 kB
+dist/assets/tajawal-arabic-500-normal-BZ8ojJNu.woff2       8.94 kB
+dist/assets/tajawal-arabic-700-normal-D2-eand5.woff2       9.02 kB
+dist/assets/tajawal-arabic-800-normal-TQp-UTiE.woff2       9.44 kB
+dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2            9.64 kB
+dist/assets/tajawal-latin-300-normal-CeEKeOxZ.woff2        9.89 kB
+dist/assets/tajawal-latin-500-normal-CoYeBiSI.woff2        9.90 kB
+dist/assets/tajawal-latin-700-normal-BypgxfGb.woff2        9.99 kB
+dist/assets/tajawal-latin-900-normal-DURQZvFY.woff2       10.22 kB
+dist/assets/tajawal-latin-400-normal-BVNSOH3d.woff2       10.25 kB
+dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2        10.34 kB
+dist/assets/KaTeX_Size4-Regular-DWFBv043.ttf              10.36 kB
+dist/assets/tajawal-latin-800-normal-CmI34b-g.woff2       10.58 kB
+dist/assets/KaTeX_Script-Regular-D5yQViql.woff            10.58 kB
+dist/assets/tajawal-arabic-300-normal-Bq0yWa0Z.woff       11.25 kB
+dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2          11.31 kB
+dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2             11.34 kB
+dist/assets/KaTeX_Size2-Regular-B7gKUWhC.ttf              11.50 kB
+dist/assets/tajawal-arabic-900-normal-CHO_pm7-.woff       11.84 kB
+dist/assets/tajawal-arabic-500-normal-CbVEaYEW.woff       11.88 kB
+dist/assets/tajawal-arabic-400-normal-DCQxawbB.woff       12.01 kB
+dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2         12.02 kB
+dist/assets/tajawal-arabic-700-normal-9L7Zusdl.woff       12.16 kB
+dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2           12.21 kB
+dist/assets/KaTeX_Size1-Regular-Dbsnue_I.ttf              12.22 kB
+dist/assets/KaTeX_SansSerif-Regular-CS6fqUqJ.woff         12.31 kB
+dist/assets/KaTeX_Caligraphic-Regular-wX97UBjC.ttf        12.34 kB
+dist/assets/KaTeX_Caligraphic-Bold-ATXxdsX0.ttf           12.36 kB
+dist/assets/tajawal-arabic-800-normal-Bp_4IW2m.woff       12.58 kB
+dist/assets/tajawal-latin-500-normal-DU9v6xgj.woff        13.02 kB
+dist/assets/tajawal-latin-300-normal-C0-xR3ms.woff        13.10 kB
+dist/assets/tajawal-latin-700-normal-CV3bxpHe.woff        13.16 kB
+dist/assets/KaTeX_Fraktur-Regular-Dxdc4cR9.woff           13.20 kB
+dist/assets/tajawal-latin-900-normal-BsVXXeFR.woff        13.27 kB
+dist/assets/KaTeX_Fraktur-Bold-BsDP51OF.woff              13.29 kB
+dist/assets/tajawal-latin-400-normal-BdYcZznU.woff        13.46 kB
+dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2       13.56 kB
+dist/assets/tajawal-latin-800-normal-Dm5jVIIh.woff        13.70 kB
+dist/assets/KaTeX_SansSerif-Italic-DN2j7dab.woff          14.11 kB
+dist/assets/KaTeX_SansSerif-Bold-DbIhKOiC.woff            14.40 kB
+dist/assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff        16.02 kB
+dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2          16.40 kB
+dist/assets/KaTeX_Math-Italic-t53AETM-.woff2              16.44 kB
+dist/assets/KaTeX_Script-Regular-C5JkGWo-.ttf             16.64 kB
+dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2          16.78 kB
+dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2              16.98 kB
+dist/assets/KaTeX_Math-BoldItalic-iY-2wyZ7.woff           18.66 kB
+dist/assets/KaTeX_Math-Italic-DA0__PXp.woff               18.74 kB
+dist/assets/KaTeX_Main-BoldItalic-SpSLRI95.woff           19.41 kB
+dist/assets/KaTeX_SansSerif-Regular-BNo7hRIc.ttf          19.43 kB
+dist/assets/KaTeX_Fraktur-Regular-CB_wures.ttf            19.57 kB
+dist/assets/KaTeX_Fraktur-Bold-BdnERNNW.ttf               19.58 kB
+dist/assets/KaTeX_Main-Italic-BMLOBm91.woff               19.67 kB
+dist/assets/KaTeX_SansSerif-Italic-YYjJ1zSn.ttf           22.36 kB
+dist/assets/KaTeX_SansSerif-Bold-CFMepnvq.ttf             24.50 kB
+dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2                25.32 kB
+dist/assets/KaTeX_Main-Regular-B22Nviop.woff2             26.27 kB
+dist/assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf         27.55 kB
+dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2              28.07 kB
+dist/assets/KaTeX_Main-Bold-Jm3AIy58.woff                 29.91 kB
+dist/assets/KaTeX_Main-Regular-Dr94JaBh.woff              30.77 kB
+dist/assets/KaTeX_Math-BoldItalic-B3XSjfu4.ttf            31.19 kB
+dist/assets/KaTeX_Math-Italic-flOr_0UB.ttf                31.30 kB
+dist/assets/KaTeX_Main-BoldItalic-DzxPMmG6.ttf            32.96 kB
+dist/assets/KaTeX_AMS-Regular-DMm9YOAa.woff               33.51 kB
+dist/assets/KaTeX_Main-Italic-3WenGoN9.ttf                33.58 kB
+dist/assets/KaTeX_Main-Bold-waoOVXN0.ttf                  51.33 kB
+dist/assets/KaTeX_Main-Regular-ypZvNtVU.ttf               53.58 kB
+dist/assets/KaTeX_AMS-Regular-DRggAlZN.ttf                63.63 kB
+dist/assets/pdf.worker.min-CIqJB0yW.mjs                1,271.91 kB
+dist/assets/katex-Bv5fr4tV.css                            29.80 kB │ gzip:   7.97 kB
+dist/assets/SharedVideoPlayer-BV0mtPOj.css                31.95 kB │ gzip:   5.06 kB
+dist/assets/index-cOtZhH7M.css                           225.41 kB │ gzip:  36.46 kB
+dist/assets/circle-40_XzH_v.js                             0.13 kB │ gzip:   0.13 kB
+dist/assets/bookmark-tUeGUL75.js                           0.16 kB │ gzip:   0.16 kB
+dist/assets/play-BhvGGKx2.js                               0.19 kB │ gzip:   0.18 kB
+dist/assets/lock-97c-zk12.js                               0.20 kB │ gzip:   0.19 kB
+dist/assets/circle-plus-0WOtOW9l.js                        0.20 kB │ gzip:   0.17 kB
+dist/assets/credit-card-DtlXQs_f.js                        0.20 kB │ gzip:   0.18 kB
+dist/assets/square-ofzZ_Pg2.js                             0.21 kB │ gzip:   0.18 kB
+dist/assets/mail-Diam0lHP.js                               0.21 kB │ gzip:   0.20 kB
+dist/assets/type-CXZAllQt.js                               0.22 kB │ gzip:   0.18 kB
+dist/assets/presentation-DeeixVqc.js                       0.23 kB │ gzip:   0.19 kB
+dist/assets/pen-PpsIRTYQ.js                                0.23 kB │ gzip:   0.20 kB
+dist/assets/history-BAVWQCkt.js                            0.23 kB │ gzip:   0.19 kB
+dist/assets/maximize-2-GhZLLCtI.js                         0.23 kB │ gzip:   0.18 kB
+dist/assets/link-2-DNH5xGbX.js                             0.24 kB │ gzip:   0.20 kB
+dist/assets/database-DmtjNedw.js                           0.24 kB │ gzip:   0.20 kB
+dist/assets/user-check-38VK5hWL.js                         0.24 kB │ gzip:   0.20 kB
+dist/assets/archive-BH4Whreo.js                            0.25 kB │ gzip:   0.21 kB
+dist/assets/users-round-n0OHGxYQ.js                        0.25 kB │ gzip:   0.21 kB
+dist/assets/circle-play-B72Raa1R.js                        0.25 kB │ gzip:   0.21 kB
+dist/assets/key-CofPkImr.js                                0.26 kB │ gzip:   0.22 kB
+dist/assets/pencil-DWPiJpe7.js                             0.27 kB │ gzip:   0.22 kB
+dist/assets/eraser-Ciw5mhC6.js                             0.28 kB │ gzip:   0.22 kB
+dist/assets/save-DsUQLxS7.js                               0.32 kB │ gzip:   0.22 kB
+dist/assets/bot-DRztdS3F.js                                0.32 kB │ gzip:   0.22 kB
+dist/assets/book-open-check-D3-NWpRv.js                    0.33 kB │ gzip:   0.23 kB
+dist/assets/file-question-mark-CUNYntFr.js                 0.33 kB │ gzip:   0.24 kB
+dist/assets/megaphone-C48n0jgc.js                          0.34 kB │ gzip:   0.24 kB
+dist/assets/layout-dashboard-Ka42lcqq.js                   0.35 kB │ gzip:   0.20 kB
+dist/assets/shield-alert-B97InYlg.js                       0.35 kB │ gzip:   0.26 kB
+dist/assets/key-round-DPTjW_mF.js                          0.35 kB │ gzip:   0.26 kB
+dist/assets/share-2-DB6JlTSH.js                            0.35 kB │ gzip:   0.23 kB
+dist/assets/message-circle-question-mark-DbL2n_mb.js       0.35 kB │ gzip:   0.26 kB
+dist/assets/radio-XSnr0Edz.js                              0.37 kB │ gzip:   0.25 kB
+dist/assets/checkout-recovery-Dg6CVvQt.js                  0.40 kB │ gzip:   0.24 kB
+dist/assets/hand-v8oeJp0g.js                               0.40 kB │ gzip:   0.25 kB
+dist/assets/file-spreadsheet-BbvTjbW-.js                   0.42 kB │ gzip:   0.26 kB
+dist/assets/radio-tower-DWngtt8e.js                        0.45 kB │ gzip:   0.29 kB
+dist/assets/package-plus-ckeO2IXj.js                       0.45 kB │ gzip:   0.29 kB
+dist/assets/settings-PHKH6TdT.js                           0.48 kB │ gzip:   0.26 kB
+dist/assets/savedAttempts-CryyOig0.js                      0.54 kB │ gzip:   0.30 kB
+dist/assets/ClassroomJoinQR-DCAZq6Bo.js                    0.61 kB │ gzip:   0.43 kB
+dist/assets/qr-code-D1INrYVS.js                            0.65 kB │ gzip:   0.31 kB
+dist/assets/receipt-text-WKyd-WDo.js                       0.66 kB │ gzip:   0.28 kB
+dist/assets/returnPath-BjkefeGI.js                         0.70 kB │ gzip:   0.37 kB
+dist/assets/brain-circuit-DcKIKQxM.js                      0.80 kB │ gzip:   0.40 kB
+dist/assets/relativeDate-CjfWXpXe.js                       0.82 kB │ gzip:   0.44 kB
+dist/assets/boxes-DndSSE6G.js                              0.85 kB │ gzip:   0.39 kB
+dist/assets/createLucideIcon-BxVnhsGY.js                   1.18 kB │ gzip:   0.69 kB
+dist/assets/operations-client-DGEfbEls.js                  1.23 kB │ gzip:   0.62 kB
+dist/assets/MyRequestsPage-CicNfdY-.js                     1.28 kB │ gzip:   0.71 kB
+dist/assets/BankFilters-BDoTTWol.js                        1.41 kB │ gzip:   0.79 kB
+dist/assets/assessment-session-client-BRD1j0qS.js          1.44 kB │ gzip:   0.55 kB
+dist/assets/questionPresentation-CSoqnJYM.js               1.50 kB │ gzip:   0.86 kB
+dist/assets/api-DXSCuyUI.js                                1.53 kB │ gzip:   0.62 kB
+dist/assets/PreparedQuizAdminPage-BO3qyx0L.js              1.59 kB │ gzip:   0.82 kB
+dist/assets/taxonomy-admin-client-Dvh9z0Fo.js              1.70 kB │ gzip:   0.69 kB
+dist/assets/assessment-placement-client-C_JP0zDq.js        2.10 kB │ gzip:   0.83 kB
+dist/assets/attempt-client-DJfKaWiy.js                     2.11 kB │ gzip:   0.77 kB
+dist/assets/QuestionAssetImage-Dmqj3m2y.js                 2.13 kB │ gzip:   1.13 kB
+dist/assets/EmptyState-D2RSV7YC.js                         2.35 kB │ gzip:   0.88 kB
+dist/assets/RedeemCodePage-Ch1kwzdw.js                     2.69 kB │ gzip:   1.34 kB
+dist/assets/useHomepageSettings-DdNg817Z.js                2.89 kB │ gzip:   1.22 kB
+dist/assets/ForgotPasswordPage-fpVdkQmB.js                 3.33 kB │ gzip:   1.51 kB
+dist/assets/LiveAssessmentJoinPage-DiKkoydS.js             3.36 kB │ gzip:   1.57 kB
+dist/assets/QuestionAssistantPanel-liQrDaB6.js             3.37 kB │ gzip:   1.54 kB
+dist/assets/ClassroomJoinPage-CjUjHl26.js                  3.40 kB │ gzip:   1.70 kB
+dist/assets/VerifyEmailPage-Cq93XThI.js                    3.58 kB │ gzip:   1.46 kB
+dist/assets/ResetPasswordPage-BfDRdhLz.js                  3.60 kB │ gzip:   1.49 kB
+dist/assets/CartPage-CANnkDre.js                           4.50 kB │ gzip:   1.81 kB
+dist/assets/ClassroomContractsAdminPage-C9pH4ZLI.js        4.61 kB │ gzip:   1.92 kB
+dist/assets/StaticInfoPage-DShtCldk.js                     5.23 kB │ gzip:   2.00 kB
+dist/assets/AuthProvider-Bl-uSj8c.js                       5.47 kB │ gzip:   1.82 kB
+dist/assets/AdminOverviewPage-FAFL39Ea.js                  5.63 kB │ gzip:   2.29 kB
+dist/assets/CourseLessonDiscussion-CT5ssqFw.js             5.68 kB │ gzip:   2.35 kB
+dist/assets/LiveSessionLobbyPage-YbCv2HXX.js               5.72 kB │ gzip:   2.15 kB
+dist/assets/commerce-client-neWAp8eA.js                    6.25 kB │ gzip:   1.38 kB
+dist/assets/NotificationInboxPage-DcvhNaeO.js              7.22 kB │ gzip:   2.57 kB
+dist/assets/QuestionImageZoomModal-5XgCSeEC.js             7.43 kB │ gzip:   2.57 kB
+dist/assets/ReviewPracticePage-DGuvajQC.js                 8.11 kB │ gzip:   2.83 kB
+dist/assets/Skeleton-DYjXxEfL.js                           8.52 kB │ gzip:   1.81 kB
+dist/assets/PublicBarcodeAssessmentPage-DYkpOiVl.js        8.84 kB │ gzip:   3.39 kB
+dist/assets/jsx-runtime-BVQXJMCF.js                        8.91 kB │ gzip:   3.39 kB
+dist/assets/LiveSessionsPage-CDbBzekq.js                   9.02 kB │ gzip:   2.72 kB
+dist/assets/CertificatePage-B7wZkS4M.js                    9.09 kB │ gzip:   3.00 kB
+dist/assets/QuestionCollections-GtvdGhKl.js                9.31 kB │ gzip:   3.23 kB
+dist/assets/QAPage-JRUC2KRQ.js                             9.94 kB │ gzip:   3.11 kB
+dist/assets/QuizGeneratorPage-C67RWgDF.js                 10.07 kB │ gzip:   3.54 kB
+dist/assets/StepSolutionPlayer-CrsroC9M.js                10.17 kB │ gzip:   3.75 kB
+dist/assets/AssessmentAssignmentsPage-DgKJP55N.js         10.32 kB │ gzip:   3.49 kB
+dist/assets/AdminDashboardShell-anueOPqv.js               10.80 kB │ gzip:   3.41 kB
+dist/assets/BookSessionPage-CkLHenq9.js                   11.93 kB │ gzip:   3.82 kB
+dist/assets/MyRequestsTab-7-O9Zu_u.js                     12.08 kB │ gzip:   3.57 kB
+dist/assets/SchoolInterventionsPage-BxHWvJPY.js           13.13 kB │ gzip:   3.80 kB
+dist/assets/ClassroomProjectorPage-BxwZ1-9U.js            13.42 kB │ gzip:   4.02 kB
+dist/assets/BackupAdminPage-COAAa6X6.js                   13.93 kB │ gzip:   4.32 kB
+dist/assets/SelfQuizPage-BQ9QxNH-.js                      14.45 kB │ gzip:   4.77 kB
+dist/assets/NotificationsAdminPage-CD7yQwgH.js            14.70 kB │ gzip:   4.49 kB
+dist/assets/PreparedQuizAdminPanel-yQslOmym.js            14.71 kB │ gzip:   4.26 kB
+dist/assets/PlatformFontsPage-BUM-3pcl.js                 15.08 kB │ gzip:   4.57 kB
+dist/assets/OperationsAdminPage-BB1ln88G.js               15.12 kB │ gzip:   4.42 kB
+dist/assets/esm-_kOP6GNb.js                               16.13 kB │ gzip:   5.98 kB
+dist/assets/importRowParsing-xNaKwfJe.js                  16.64 kB │ gzip:   4.98 kB
+dist/assets/AssessmentAvailabilityPage-pqiLT7vK.js        16.71 kB │ gzip:   4.64 kB
+dist/assets/ClassroomStudentPage-KdVFx3fz.js              17.33 kB │ gzip:   5.44 kB
+dist/assets/AchievementsPage-CqDRY216.js                  20.45 kB │ gzip:   5.81 kB
+dist/assets/ReviewLibraryPage-Be9y8R4W.js                 21.71 kB │ gzip:   6.11 kB
+dist/assets/CheckoutPage-DGPND2fB.js                      21.96 kB │ gzip:   6.55 kB
+dist/assets/PaymentModal-61nd2F-J.js                      22.45 kB │ gzip:   6.76 kB
+dist/assets/AnnouncementAdsAdminPage-DI1vg6cO.js          22.78 kB │ gzip:   5.92 kB
+dist/assets/PlatformIntegrationsAdminPage-fpnGqs0J.js     24.08 kB │ gzip:   5.63 kB
+dist/assets/FoundationEditorPanel-D0cHgDaa.js             25.72 kB │ gzip:   5.76 kB
+dist/assets/AiAdminPage-Bi-2oySo.js                       25.74 kB │ gzip:   6.79 kB
+dist/assets/StudyPlanPage-BzrLtCmU.js                     26.89 kB │ gzip:   7.37 kB
+dist/assets/ProfilePage-CGHu0b0q.js                       26.97 kB │ gzip:   6.51 kB
+dist/assets/SkillsAdminPage-BFp6-A8k.js                   28.26 kB │ gzip:   7.16 kB
+dist/assets/SmartWhiteboardCanvas-Cyxx7tse.js             30.03 kB │ gzip:   8.36 kB
+dist/assets/UsersAdminPage-Byk36cWz.js                    32.24 kB │ gzip:   6.65 kB
+dist/assets/AssessmentAttemptPage-fob9D2oK.js             33.24 kB │ gzip:   9.50 kB
+dist/assets/LegacyCategoryPage-DRMNOufo.js                36.59 kB │ gzip:   9.24 kB
+dist/assets/chunk-YDNE64FV-Z6NUIS6Z.js                    39.12 kB │ gzip:  14.01 kB
+dist/assets/CommerceAdminPage-CRB-FZIQ.js                 43.00 kB │ gzip:   9.96 kB
+dist/assets/BlogPage-BBJVzsdK.js                          45.35 kB │ gzip:  14.09 kB
+dist/assets/ReportsPage-HRYlrkHy.js                       47.01 kB │ gzip:  10.37 kB
+dist/assets/LessonEditorPanel-pHaKfk4D.js                 47.27 kB │ gzip:  11.99 kB
+dist/assets/HomepagePage-46CCeFKW.js                      57.16 kB │ gzip:  13.12 kB
+dist/assets/SchoolsPitchPage-Cj8P5OYZ.js                  57.76 kB │ gzip:  13.36 kB
+dist/assets/PlatformTrainerDashboardPage-BoSSipRo.js      66.36 kB │ gzip:  13.09 kB
+dist/assets/LearningSpacePage-BAi94tr4.js                 81.02 kB │ gzip:  18.00 kB
+dist/assets/CourseView-DZ2d8Inl.js                        88.94 kB │ gzip:  22.42 kB
+dist/assets/ClassroomTeacherPage-24OXTvqE.js              91.42 kB │ gzip:  19.73 kB
+dist/assets/SchoolsAdminPage-6wh3wW7Q.js                  93.14 kB │ gzip:  21.23 kB
+dist/assets/StudentDashboardPage-0DeRfzJb.js              94.52 kB │ gzip:  21.08 kB
+dist/assets/AssessmentAdminPage-DVxFpNKk.js               99.55 kB │ gzip:  22.74 kB
+dist/assets/SchoolDirectorDashboardPage-C_z4W--X.js      116.69 kB │ gzip:  26.53 kB
+dist/assets/TeacherWorkspacePage-C4aq5ja5.js             118.41 kB │ gzip:  25.85 kB
+dist/assets/TaxonomyAdminPage-DzHlhPA5.js                119.94 kB │ gzip:  23.36 kB
+dist/assets/AssessmentResultsPage-YsXYY4x4.js            122.65 kB │ gzip:  33.07 kB
+dist/assets/SharedVideoPlayer-C2OmOmK-.js                124.96 kB │ gzip:  37.59 kB
+dist/assets/ContentAdminPage-BBmTqiKU.js                 125.69 kB │ gzip:  26.89 kB
+dist/assets/QuestionBankAdminPage-B1K19N8Q.js            601.86 kB │ gzip: 172.10 kB
+dist/assets/index-D9SLdJoB.js                          1,042.60 kB │ gzip: 291.21 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 6.82s
+exit_code: 0  finished: 2026-12-15T15:24:15+00:00
+
+=== [secret-pattern-scan-diff] version c20e309b / local 58099544 ===
+$ git diff 11d2aa8f..HEAD | grep -Eic '<secret patterns>'
+matches: 0
+exit_code: 0  finished: 2026-12-15T15:24:16+00:00
+
+worktree status after cleanup: [0 dirty entries]
+head after checks: 580995449ba0ab64136154c056142ae3b9d55406 tree 9ce70eee034d64e907b01c3b7d21cd4380572a46
+finished all: 2026-12-15T15:24:16+00:00
+
+=== [remote-identity-and-main-compatibility] version c20e309b ===
+read-only GitHub list_commits at 2026-12-15 ~18:21 Asia/Riyadh:
+  main head = ccca0a907c64d4fddf55b706ee13858a8852a795 (unchanged since merge/deploy of first two batches)
+  samar/live-journey-fixes-2026-12-15 head = c20e309bf6dd976efc59a6fd06fb62e8311a1adc
+  c20e309b parent chain: ccca0a90 -> fdc3a7ee -> 82dd3aea (direct child of current main, fast-forward compatible, no conflict possible)
+snapshot sync record: commit c20e309b, 31 paths = exactly the 31 diff files vs base
+sample blob identity remote@c20e309b vs local 58099544 (git hash-object):
+  SupervisorDashboardPage.tsx 16e56c633c8b82c2679b56ee4f466bae47d467c5 = remote SHA
+  internal/questionbank/application/service.go 3cd95c7b5b64b6b96650de0c02aaccc022362e5b = remote SHA
+  OriginalHeader.tsx 49b304dfb8bbb10b71441e9ceb09a0a820c69d31 = remote SHA
+local diff sha256 (11d2aa8f..58099544): 06065ee5d95e3a041e0f31ded0069b28a0b8950a9d0368473c776187844a6368
+diff scope: 31 files changed, 1988 insertions(+), 252 deletions(-), no deletions of files
+exit_code: 0

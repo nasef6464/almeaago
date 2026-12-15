@@ -1,0 +1,40 @@
+سجل فحوص تثبيت إصدار PDF على 124f0915
+========================================
+النسخة: 124f0915f6dcada1ad8554a557b4d7f861295749
+بصمة الشجرة: 09d5bd0298bc413de2be493c1df93e3d6103c75e
+الأساس: e1fe6d0364611ad12c6ff5f43d49b395558fe3a4
+
+تنبيه مصدر: لم يوجد ملف سجل تشغيل منفصل لهذه الشريحة؛ الأوامر والنتائج
+أدناه منقولة حرفيًا من تقرير الشريحة samar-pdf-version-pin-2026-12-15.md
+الذي وثّقها وقت التنفيذ، ولم تُعد أي اختبارات في جولة تجهيز هذا الدليل
+بطلب Instinct الصريح.
+
+1. خط أساس قبل التعديل (PostgreSQL محلي معزول، بيانات مصطنعة):
+   go test ./internal/assessment/repository/postgres/ -run TestPrintDocumentPostgres
+   النتيجة: PASS
+
+2. RED قبل الإصلاح: فشل بناء يثبت غياب الإمكانية
+   (undefined: parsePrintVersion، وtoo many arguments in call to repo.PrintDocument).
+   بصراحة: فشل بناء لا فشل سلوكي داخل اختبار يعمل.
+
+3. GREEN بعد الإصلاح (نفس الاختبارات، PostgreSQL محلي حقيقي):
+   - سيناريو إصدارين: ورقة v1 ثم نشر v2 بسؤال وإجابة مختلفين؛ بلا تثبيت
+     تتبع الطباعة v2، والمثبتة v1 تعيد ورقة v1 بلا تسرب إجابة/شرح،
+     ومفتاح v1 يطابق v1 مع سطر audit واحد يسجل version=1، ومفتاح v2 يطابق v2.
+   - خارج النطاق مثبتًا على v1: ErrNotFound للنسختين. إصدار 99 داخل النطاق
+     وخارجه: ErrNotFound بنفس الشكل. صفر وسالب: ErrInvalidInput.
+   - TestPrintDocumentPostgres PASS وTestParsePrintVersion PASS،
+     وأُعيد تشغيلهما على الرأس الملتزم نفسه فنجحا.
+
+4. حزم متأثرة:
+   go test ./internal/assessment/... -count=1 (مع DATABASE_URL المحلي)
+   النتيجة: كل الحزم الخمس PASS
+   go build ./... وgo vet ./internal/assessment/... : ناجحان
+
+5. الواجهة:
+   npm test -> 47/47 PASS (منها اختبارا رابط الطباعة المثبت/غير المثبت)
+   npm run typecheck -> ناجح
+   npm run build -> ناجح (تحذير حجم chunks قائم سابقًا)
+
+حدود: لا رحلة متصفح حية لزر التبديل، ولا طباعة PDF فعلية من المتصفح
+لهذه الشريحة، ولا CI، ولا مراجعة مستقلة، ولا تحقق مستضاف.

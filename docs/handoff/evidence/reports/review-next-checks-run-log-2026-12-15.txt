@@ -1,0 +1,55 @@
+ALMEAA review-next composition checks
+head: d394feb676cf2dc4a49b8d08f0341733f0cd1316
+tree: 150fdc26dd1af04ca9e61ab29506df614b251499
+base_live_fixes_local: 580995449ba0ab64136154c056142ae3b9d55406 (remote c20e309bf6dd976efc59a6fd06fb62e8311a1adc)
+date_utc: 2026-12-15T15:11:08Z
+--- gofmt -l changed go files
+exit:0
+--- go vet ./...
+go: downloading github.com/go-chi/chi/v5 v5.3.2
+go: downloading github.com/redis/go-redis/v9 v9.22.0
+go: downloading golang.org/x/crypto v0.59.0
+go: downloading github.com/coder/websocket v1.8.15
+go: downloading github.com/jackc/puddle/v2 v2.2.2
+go: downloading golang.org/x/sync v0.25.0
+go: downloading golang.org/x/sys v0.50.0
+go: downloading go.uber.org/atomic v1.11.0
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+exit:0
+--- go test ./...
+ok  	github.com/nasef6464/almeaago/internal/rewards/transport/http	0.073s
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/application	0.006s
+?   	github.com/nasef6464/almeaago/internal/taxonomy/domain	[no test files]
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres	6.966s
+ok  	github.com/nasef6464/almeaago/internal/taxonomy/transport/http	0.012s
+packages_ok: 72
+--- frontend typecheck
+
+> @almeaa/web@0.1.0 typecheck
+> tsc -b --pretty false
+
+exit:0
+--- frontend test
+✔ legacy update omits unsupported false or absent library flag (0.195934ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (0.430996ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (4.299461ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.418366ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (0.650785ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (16.574539ms)
+ℹ tests 64
+ℹ suites 0
+ℹ pass 64
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2655.631849
+--- frontend build
+  - plugin vite:build-html transform (34%, 2.2s, 1 call)
+Additional callback time came from the callbacks below and from callbacks under 1s.
+1 callback is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - plugin vite:css transform (15 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+
+build_done

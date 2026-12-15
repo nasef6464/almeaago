@@ -1,0 +1,49 @@
+base 124f0915f6dcada1ad8554a557b4d7f861295749
+date 2026-12-15T11:36:34+00:00
+$ ~/workspace/tools/go1.27.5/bin/gofmt -l internal/assessment
+exit=0
+$ ~/workspace/tools/go1.27.5/bin/go vet ./internal/assessment/...
+exit=0
+$ ~/workspace/tools/go1.27.5/bin/go test ./internal/assessment/... -count=1
+ok  	github.com/nasef6464/almeaago/internal/assessment/application	0.017s
+ok  	github.com/nasef6464/almeaago/internal/assessment/catalog	0.061s
+ok  	github.com/nasef6464/almeaago/internal/assessment/domain	0.061s
+ok  	github.com/nasef6464/almeaago/internal/assessment/repository/postgres	3.279s
+ok  	github.com/nasef6464/almeaago/internal/assessment/transport/http	0.043s
+exit=0
+$ npm test --silent
+✔ legacy update omits unsupported false or absent library flag (0.196224ms)
+✔ error text separates validation, permission, conflict and server failure without exposing internals (0.429103ms)
+Warning: Please use the `legacy` build in Node.js environments.
+✔ detectCandidateRegionsFromImageData splits two separated dark ink bands (4.669318ms)
+✔ hammingDistance and classifyVisualSimilarity distinguish exact, near, and distinct hashes (0.442443ms)
+✔ suggestSkillForText matches Arabic normalized skill tokens (0.624836ms)
+✔ benchmark: math multi-region scanned page precision/recall and latency (16.663914ms)
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2344.325556
+exit=0
+$ npm run typecheck --silent
+exit=0
+$ npm run build --silent
+dist/assets/SchoolDirectorDashboardPage-Dlz7xG73.js      116.69 kB │ gzip:  26.55 kB
+dist/assets/TeacherWorkspacePage-CuVqkUXN.js             118.37 kB │ gzip:  25.85 kB
+dist/assets/TaxonomyAdminPage-qUKqCfej.js                119.93 kB │ gzip:  23.36 kB
+dist/assets/ContentAdminPage-BAyGIm4y.js                 120.43 kB │ gzip:  25.84 kB
+dist/assets/AssessmentResultsPage-Df5f-kdx.js            122.65 kB │ gzip:  33.08 kB
+dist/assets/SharedVideoPlayer-DkBxSqbl.js                124.96 kB │ gzip:  37.59 kB
+dist/assets/QuestionBankAdminPage-D5vhIPjB.js            598.28 kB │ gzip: 171.12 kB
+dist/assets/index-DzlTCo29.js                          1,057.26 kB │ gzip: 294.28 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 5.97s
+exit=0

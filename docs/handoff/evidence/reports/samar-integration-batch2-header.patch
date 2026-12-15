@@ -1,0 +1,172 @@
+diff --git a/apps/web/src/features/public/header/OriginalHeader.tsx b/apps/web/src/features/public/header/OriginalHeader.tsx
+index 348e214c..f93f05f7 100644
+--- a/apps/web/src/features/public/header/OriginalHeader.tsx
++++ b/apps/web/src/features/public/header/OriginalHeader.tsx
+@@ -189,6 +189,12 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
+ 
+   useEffect(() => {
+     const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key === 'Escape') {
++        setIsMobileMenuOpen(false);
++        setIsUserMenuOpen(false);
++        setActiveDropdown(null);
++        setActiveStageId(null);
++      }
+       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+         event.preventDefault();
+         setIsSearchOpen(true);
+@@ -307,14 +313,15 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+   };
+ 
+   return (
+-    <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm font-sans dark:bg-gray-950 dark:border-gray-800">
++    <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm font-sans overflow-x-clip dark:bg-gray-950 dark:border-gray-800">
+       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+         <div className="flex justify-between items-center h-16 sm:h-20 gap-3">
+-          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
++          <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
+             <button
+-              className="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
++              className="xl:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+               onClick={() => setIsMobileMenuOpen((value) => !value)}
+               aria-label={isMobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
++              aria-expanded={isMobileMenuOpen}
+             >
+               {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+             </button>
+@@ -344,7 +351,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+             </Link>
+           </div>
+ 
+-          <nav aria-label="التنقل الرئيسي" className="hidden md:flex items-center gap-1">
++          <nav aria-label="التنقل الرئيسي" className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center">
+             {showNavigationLoading ? (
+               <div className="flex items-center gap-3 px-3 py-2" aria-label="جارٍ تجهيز قائمة المنصة">
+                 {Array.from({ length: 4 }).map((_, index) => (
+@@ -354,22 +361,29 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                   />
+                 ))}
+               </div>
+-            ) : navigationMenu.map((item, index) => {
++            ) : navigationMenu.slice(0, 6).map((item, index) => {
+               const icon = item.iconName ? NavIcons[item.iconName] : null;
+ 
+               return (
+                 <div
+                   key={`nav-${item.id}-${index}`}
+-                  className="relative group px-3 py-2"
++                  className="relative group px-2 py-2 shrink-0"
+                   onMouseEnter={() => setActiveDropdown(item.id)}
+                   onMouseLeave={() => {
+                     setActiveDropdown(null);
+                     setActiveStageId(null);
+                   }}
++                  onFocus={() => setActiveDropdown(item.id)}
++                  onBlur={(event) => {
++                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
++                      setActiveDropdown(null);
++                      setActiveStageId(null);
++                    }
++                  }}
+                 >
+                   <Link
+                     to={item.link || '#'}
+-                    className="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm"
++                    className="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm whitespace-nowrap"
+                   >
+                     {icon ? (
+                       <span className="text-gray-400 group-hover:text-amber-500 transition-colors">{icon}</span>
+@@ -531,6 +545,13 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                 </div>
+               );
+             })}
++            {navigationMenu.length > 6 ? (
++              <button type="button" onClick={() => setIsMobileMenuOpen(true)}
++                aria-expanded={isMobileMenuOpen} aria-haspopup="menu"
++                className="flex items-center gap-1 px-2 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
++                المزيد <ChevronDown size={14} />
++              </button>
++            ) : null}
+           </nav>
+ 
+           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+@@ -571,6 +592,8 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                       onClick={() => setIsUserMenuOpen((value) => !value)}
+                       className="flex items-center gap-2 hover:opacity-85 transition-opacity"
+                       aria-label="قائمة المستخدم"
++                      aria-expanded={isUserMenuOpen}
++                      aria-haspopup="menu"
+                     >
+                       <div className="hidden lg:block text-right">
+                         <span className="block text-[10px] text-gray-400 font-medium leading-none">{text.account}</span>
+@@ -651,7 +674,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+       </div>
+ 
+       {isMobileMenuOpen ? (
+-        <div role="navigation" aria-label="التنقل الرئيسي للجوال" className="md:hidden fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
++        <div role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
+           <div className="p-4 pt-20">
+             {navigationMenu.map((item, index) => {
+               const icon = item.iconName ? NavIcons[item.iconName] : null;
+diff --git a/apps/web/src/features/public/header/headerOverflow.test.ts b/apps/web/src/features/public/header/headerOverflow.test.ts
+new file mode 100644
+index 00000000..2653bf94
+--- /dev/null
++++ b/apps/web/src/features/public/header/headerOverflow.test.ts
+@@ -0,0 +1,20 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import test from 'node:test';
++
++// Tablet width (820) cannot fit brand + full nav + account actions, so the
++// full nav appears only on large screens and the menu button (with its
++// navigation panel) serves tablet and below. Clipping alone would hide
++// controls; every control must stay reachable, including by keyboard.
++test('header keeps every control reachable at tablet and desktop widths', () => {
++  const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
++  assert.match(source, /aria-label="التنقل الرئيسي" className="hidden xl:flex/);
++  assert.match(source, /className="xl:hidden[^"]*"[^>]*\n?\s*onClick=\{\(\) => setIsMobileMenuOpen/);
++  assert.match(source, /aria-label="قائمة التنقل الكاملة" className="fixed/);
++  assert.match(source, /aria-expanded=\{isMobileMenuOpen\}/);
++  assert.match(source, /aria-expanded=\{isUserMenuOpen\}/);
++  assert.match(source, /onFocus=\{\(\) => setActiveDropdown\(item\.id\)\}/);
++  assert.doesNotMatch(source, /aria-label="التنقل الرئيسي" className="[^"]*overflow-x-clip/);
++  assert.match(source, /navigationMenu\.slice\(0, 6\)/);
++  assert.match(source, /المزيد/);
++});
+diff --git a/scripts/parity/header-rendering.test.mjs b/scripts/parity/header-rendering.test.mjs
+index 827bfe63..2b05639b 100644
+--- a/scripts/parity/header-rendering.test.mjs
++++ b/scripts/parity/header-rendering.test.mjs
+@@ -108,11 +108,29 @@ function load(code, user, { includeSchools = false, includeBadge = false } = {})
+ const original = readFileSync(new URL('../../docs/migration/baselines/legacy-Header.tsx.txt', import.meta.url), 'utf8');
+ const target = () => readFileSync(new URL('header/OriginalHeader.tsx', base), 'utf8');
+ 
+-// Normalize only the intentional ARIA accessibility label on desktop <nav> and empty StudentMembershipBadge host wrapper when stubbed.
++// Normalize only intentional shell deviations from the frozen legacy markup:
++// the ARIA label on desktop <nav>, the empty StudentMembershipBadge host wrapper
++// when stubbed, and the approved responsive/accessibility header fix (full menu
++// below xl so tablet widths keep every control reachable, overflow clipping,
++// non-shrinking brand/nav items, and aria-expanded/aria-haspopup state).
+ const normalizeIntentionalShell = (html) =>
+   html
+     .replace('<nav aria-label="التنقل الرئيسي" ', '<nav ')
+-    .replace('<div class="hidden lg:inline-flex items-center"></div>', '');
++    .replace('<div class="hidden lg:inline-flex items-center"></div>', '')
++    .replace('font-sans overflow-x-clip dark:', 'font-sans dark:')
++    .replace('gap-2 sm:gap-4 min-w-0 shrink-0', 'gap-2 sm:gap-4 min-w-0')
++    .replace('class="xl:hidden p-2', 'class="md:hidden p-2')
++    .replace('aria-label="فتح القائمة" aria-expanded="false"', 'aria-label="فتح القائمة"')
++    .replace(
++      'class="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center"',
++      'class="hidden md:flex items-center gap-1"',
++    )
++    .replaceAll('class="relative group px-2 py-2 shrink-0"', 'class="relative group px-3 py-2"')
++    .replaceAll('text-sm whitespace-nowrap"', 'text-sm"')
++    .replace(
++      'aria-label="قائمة المستخدم" aria-expanded="false" aria-haspopup="menu"',
++      'aria-label="قائمة المستخدم"',
++    );
+ 
+ for (const role of ['guest', 'student', 'admin', 'teacher', 'supervisor', 'school_admin', 'parent']) {
+   test(`original complete header shell and controls for ${role}`, () => {
