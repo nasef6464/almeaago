@@ -80,9 +80,7 @@ paths:
       operationId: questionBankStaffList
       description: >
         Bounded staff Question Bank list. Default limit 80, maximum 100. Teacher access
-        is forcibly scoped to owned/assigned questions, except picker=true which
-        returns the approved platform/own/own-school picker universe below.
-        Platform-trainer scope is canonical
+        is forcibly scoped to owned/assigned questions. Platform-trainer scope is canonical
         in Content; an exact pathId+subjectId filter may also be authorized by an active
         Organizations teaching assignment. Exact coverage counts are not computed on this normal list path.
       parameters:
@@ -101,7 +99,6 @@ paths:
         - { in: query, name: source, schema: { type: string } }
         - { in: query, name: year, schema: { type: integer } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
-        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, schoolId switching is rejected, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
         - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
         - { in: query, name: withVideo, schema: { type: boolean } }
         - { in: query, name: withExplanation, schema: { type: boolean } }
@@ -409,15 +406,12 @@ paths:
       description: >
         Lifecycle transition for draft/pending_review/approved/rejected/archived using
         optimistic expectedCurrentVersion. Approval requires publishable answer metadata.
-        Rejection requires non-empty reviewerNotes for every reviewer role and notifies
-        the question author in-app; the response reports authorNotified.
       responses:
-        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Workflow state updated }
+        "400": { description: Invalid workflow payload }
         "403": { description: Role/scope or CSRF denied }
         "404": { description: Question not found }
         "409": { description: Invalid workflow or version conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved question with authorNotified false }
 
   /api/v1/questions/{id}/assignment:
     patch:
@@ -511,9 +505,6 @@ paths:
         The optional normalMode selects normal assessments by their current version.
         With pathId, subjectId and normalMode, a current published platform version
         may include subjectPlacement for its matching public training or tests slot.
-        Each summary also carries questionCount (current version), timeLimitSeconds
-        (nullable) and targetClassNames (distinct active-assignment class names
-        restricted to the owner school; empty when not targeted to a class).
       parameters:
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
@@ -537,58 +528,10 @@ paths:
         Integer percentages total 100. The draft must admit an exact allocation
         of distinct, current approved question versions across the weighted banks
         of one subject. Rejects shortages and does not publish the draft.
-        A teacher with an active teaching assignment may embed an approved
-        question owned by that assignment's school for the assigned path and
-        subject; another school's question or an unapproved school question
-        is rejected with 409.
       responses:
         "201": { description: Assessment draft saved }
         "403": { description: Staff scope or CSRF denied }
         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
-
-  /api/v1/assessments/{id}/workflow:
-    post:
-      operationId: assessmentSetWorkflow
-      description: >
-        CSRF-protected workflow transition with optimistic expectedRevision.
-        Rejecting (status rejected) requires non-empty reviewerNotes
-        (max 4000 characters); the notes are stored on the assessment and
-        remain visible to the author in the editor until a later review
-        decision replaces them. A rejection also sends one in-app
-        notification carrying the notes to the author only (creator, else
-        owning teacher, else assigned teacher), idempotent per assessment
-        revision; the response reports authorNotified. If the notification
-        cannot be delivered the rejection stays saved and the response is
-        502. Submitting or approving an assessment with no questions is
-        rejected with 409.
-      parameters:
-        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-      responses:
-        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
-        "403": { description: Role/scope or CSRF denied }
-        "404": { description: Assessment not found }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved assessment with authorNotified false so the editor can resend the notification alone }
-        "409": { description: Invalid transition, revision conflict, or empty assessment submitted/approved }
-
-  /api/v1/assessments/{id}/workflow/rejection-notification:
-    post:
-      operationId: assessmentResendRejectionNotification
-      description: >
-        CSRF-protected retry of only the in-app author notification for an
-        already-rejected assessment, without repeating the rejection. Reviewer
-        only (platform admin or school manager). Idempotent per assessment
-        revision, so a resend never duplicates a delivered notification.
-        The 502 response still returns the saved assessment state with
-        authorNotified false.
-      parameters:
-        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
-      responses:
-        "200": { description: Notification delivered or already delivered; authorNotified reports it }
-        "403": { description: Reviewer scope or CSRF denied }
-        "404": { description: Assessment not found }
-        "409": { description: Assessment is not rejected with reviewer notes }
-        "502": { description: Rejection saved but author notification could not be delivered }
 
   /api/v1/assessments/{id}/placements:
     get:
@@ -2210,11 +2153,14 @@ paths:
       description: >
         Bounded approved MCQ/true-false picker from canonical Question Bank for an authorized
         school/class/subject teaching scope. Correct keys are never returned by this picker.
+        Each item carries its skills (id and name, at most 10); skillId narrows the page to
+        one skill of the same subject. Page size is bounded: default 30, maximum 50.
       parameters:
         - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: classId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
+        - { in: query, name: skillId, schema: { type: string, format: uuid }, description: Optional exact skill filter within the subject }
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 30 } }
       responses:
@@ -2282,7 +2228,10 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/start:
     post:
       operationId: classroomStart
-      description: CSRF-protected assigned-teacher transition from draft/scheduled to live.
+      description: >-
+        CSRF-protected assigned-teacher transition from draft/scheduled to live. In batch
+        mode the first batch is published to students atomically with the start; single
+        mode keeps manual per-question publishing.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2416,7 +2365,11 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/batches:
     post:
       operationId: classroomAppendBatch
-      description: CSRF-protected append of up to 20 approved canonical questions to a classroom session.
+      description: >-
+        CSRF-protected append of up to 20 approved canonical questions to a classroom
+        session. Appending to a live batch session publishes the new batch to students
+        immediately and makes it active; earlier published batches stay visible to
+        students marked as previous. Draft/scheduled appends stay unpublished.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2526,7 +2479,12 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/competition:
     get:
       operationId: classroomCompetitionLeaderboard
-      description: Authorized staff deterministic competition leaderboard computed from persisted responses.
+      description: >-
+        Authorized staff competition standings computed from persisted responses. While
+        solving runs, resultsRevealed=false, the leaderboard is empty, and only the
+        respondent count (participantCount) is exposed; names and per-student results
+        appear after the teacher ends the competition, its timer expires, the session
+        ends, or every active-batch question is revealed.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -3903,13 +3861,11 @@ paths:
   /api/v1/courses/{id}/workflow:
     patch:
       operationId: contentSetCourseWorkflow
-      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition. Rejection requires non-empty reviewerNotes and notifies the course author in-app; the response reports authorNotified.
+      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition.
       responses:
-        "200": { description: Course workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Course workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved course with authorNotified false }
 
   /api/v1/lessons:
     get:
@@ -3954,13 +3910,11 @@ paths:
   /api/v1/lessons/{id}/workflow:
     patch:
       operationId: contentSetLessonWorkflow
-      description: Approval requires lesson-type-specific publishable content and active linked assets. Rejection requires non-empty reviewerNotes and notifies the lesson author in-app; the response reports authorNotified.
+      description: Approval requires lesson-type-specific publishable content and active linked assets.
       responses:
-        "200": { description: Lesson workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Lesson workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved lesson with authorNotified false }
 
   /api/v1/foundation/topics:
     get:
@@ -4067,13 +4021,11 @@ paths:
   /api/v1/library/{id}/workflow:
     patch:
       operationId: contentSetLibraryWorkflow
-      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset. Rejection requires non-empty reviewerNotes and notifies the item author in-app; the response reports authorNotified.
+      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset.
       responses:
-        "200": { description: Library workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Library workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved item with authorNotified false }
 
 
   /api/v1/content/trainer-scopes/{userId}:

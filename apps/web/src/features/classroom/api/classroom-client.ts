@@ -16,7 +16,7 @@ function query(values:Record<string,string|number|undefined>){
  const p=new URLSearchParams();Object.entries(values).forEach(([k,v])=>{if(v!==undefined&&v!=='')p.set(k,String(v))});return p.toString();
 }
 export const classroomClient={
- questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;page?:number;limit?:number},signal?:AbortSignal){
+ questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;skillId?:string;page?:number;limit?:number},signal?:AbortSignal){
   return request<ClassroomQuestionPage>('/api/v1/classroom/questions?'+query({...input,page:input.page||1,limit:input.limit||30}),{},signal);
  },
  teacherSessions(schoolIdOrSignal?:string|AbortSignal,signal?:AbortSignal){
