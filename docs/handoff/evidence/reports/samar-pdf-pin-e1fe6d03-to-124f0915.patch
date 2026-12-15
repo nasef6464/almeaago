@@ -1,0 +1,577 @@
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index 3305920b..16f38a26 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -588,19 +588,25 @@ paths:
+     get:
+       operationId: assessmentPrintDocument
+       description: >
+-        One printable copy of the pinned assessment version, bounded to 200
+-        questions. variant=student (default) never carries the correct
+-        option or explanation in the payload; variant=answer-key is the
+-        separate key. In-scope staff only (platform admin, creator,
+-        owner/assigned teacher, authorized school director, supervisor in
+-        scope, teacher assigned to a targeted class); student, parent and
+-        guest are refused and out-of-scope staff get 404.
++        One printable copy of one assessment version, bounded to 200
++        questions. Without version, the published version (otherwise
++        current) is served; version=N pins that exact version for both
++        variants, so an answer key printed after a republish still
++        matches the student sheet printed earlier. variant=student
++        (default) never carries the correct option or explanation in the
++        payload; variant=answer-key is the separate key and its audit row
++        records the version actually served. In-scope staff only
++        (platform admin, creator, owner/assigned teacher, authorized
++        school director, supervisor in scope, teacher assigned to a
++        targeted class); student, parent and guest are refused and
++        out-of-scope staff get 404, as does a nonexistent pinned version.
+       parameters:
+         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+         - { in: query, name: variant, schema: { type: string, enum: [student, answer-key], default: student } }
++        - { in: query, name: version, schema: { type: integer, minimum: 1 } }
+       responses:
+         "200": { description: Printable document }
+-        "400": { description: Invalid assessment id or variant }
++        "400": { description: Invalid assessment id, variant or version }
+         "401": { description: Authentication required }
+         "403": { description: Staff role required }
+         "404": { description: Assessment not visible to the caller }
+diff --git a/apps/web/src/features/assessment/components/AssessmentPrintView.tsx b/apps/web/src/features/assessment/components/AssessmentPrintView.tsx
+index f8f04cd8..81b2791c 100644
+--- a/apps/web/src/features/assessment/components/AssessmentPrintView.tsx
++++ b/apps/web/src/features/assessment/components/AssessmentPrintView.tsx
+@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
+ import { Printer, X } from 'lucide-react';
+ import { summarizePrintImages, type PrintImageSummary } from './printImageReadiness';
+ import { printOptionLabel } from './printOptionLabel';
++import { printDocumentUrl } from './printDocumentUrl';
+ 
+ export type PrintVariant = 'student' | 'answer-key';
+ 
+@@ -33,6 +34,11 @@ export const AssessmentPrintView: React.FC<{
+   variant: PrintVariant;
+   onClose: () => void;
+ }> = ({ assessmentId, variant, onClose }) => {
++  // Switching between the student sheet and the answer key pins the
++  // version already on screen (doc.version), so a republish between the
++  // two prints can never make the key disagree with the sheet.
++  const [activeVariant, setActiveVariant] = useState<PrintVariant>(variant);
++  const [pinnedVersion, setPinnedVersion] = useState<number | null>(null);
+   const [doc, setDoc] = useState<PrintDocument | null>(null);
+   const [error, setError] = useState('');
+   const [imageSummary, setImageSummary] = useState<PrintImageSummary>({ ready: false, failedQuestionNumbers: [] });
+@@ -43,7 +49,7 @@ export const AssessmentPrintView: React.FC<{
+     let cancelled = false;
+     (async () => {
+       try {
+-        const res = await fetch(`/api/v1/assessments/${assessmentId}/print?variant=${variant}`, {
++        const res = await fetch(printDocumentUrl(assessmentId, activeVariant, pinnedVersion), {
+           credentials: 'include', headers: { Accept: 'application/json' },
+         });
+         const body = await res.json().catch(() => ({}));
+@@ -54,7 +60,7 @@ export const AssessmentPrintView: React.FC<{
+       }
+     })();
+     return () => { cancelled = true; };
+-  }, [assessmentId, variant]);
++  }, [assessmentId, activeVariant, pinnedVersion]);
+ 
+   // Print stays blocked until every question image actually loaded; a
+   // failed image is named by question number instead of silently
+@@ -80,7 +86,15 @@ export const AssessmentPrintView: React.FC<{
+     return () => cleanups.forEach((cleanup) => cleanup());
+   }, [doc, imageRetry]);
+ 
+-  const isKey = variant === 'answer-key';
++  const isKey = activeVariant === 'answer-key';
++  const shownVersion = doc?.version ?? pinnedVersion;
++  const switchVariant = () => {
++    if (doc) setPinnedVersion(doc.version);
++    setActiveVariant(isKey ? 'student' : 'answer-key');
++    setDoc(null);
++    setError('');
++    setImageSummary({ ready: false, failedQuestionNumbers: [] });
++  };
+   const today = new Date().toLocaleDateString('ar-EG');
+   const sectionTitle = (id?: string) => doc?.sections.find((s) => s.id === id)?.title;
+ 
+@@ -174,8 +188,19 @@ export const AssessmentPrintView: React.FC<{
+         .assessment-print-key-answer { display: flex; align-items: flex-start; gap: 9px; line-height: 1.8; }
+       `}</style>
+       <div className="assessment-print-toolbar mx-auto mb-3 flex max-w-3xl items-center justify-between gap-2">
+-        <p className="text-sm font-black text-white">{isKey ? 'مفتاح الإجابة — منفصل عن نسخة الطالب' : 'نسخة الطالب — بلا إجابات'}</p>
++        <p className="text-sm font-black text-white">
++          {isKey ? 'مفتاح الإجابة — منفصل عن نسخة الطالب' : 'نسخة الطالب — بلا إجابات'}
++          {shownVersion != null ? ` · الإصدار ${shownVersion}` : ''}
++        </p>
+         <div className="flex gap-2">
++          {shownVersion != null ? (
++            <button
++              onClick={switchVariant}
++              className="rounded-xl bg-white px-4 py-2 text-sm font-black text-indigo-700"
++            >
++              {isKey ? `نسخة الطالب — نفس الإصدار ${shownVersion}` : `مفتاح الإجابة — نفس الإصدار ${shownVersion}`}
++            </button>
++          ) : null}
+           <button
+             onClick={() => window.print()}
+             disabled={!doc || !imageSummary.ready}
+diff --git a/apps/web/src/features/assessment/components/printDocumentUrl.test.ts b/apps/web/src/features/assessment/components/printDocumentUrl.test.ts
+new file mode 100644
+index 00000000..8644284c
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/printDocumentUrl.test.ts
+@@ -0,0 +1,23 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { printDocumentUrl } from './printDocumentUrl.ts';
++
++// The in-view switch between sheet and key must pin the displayed
++// version; the first open stays unpinned (published/current).
++test('unpinned print request carries only the variant', () => {
++  assert.equal(
++    printDocumentUrl('abc', 'student', null),
++    '/api/v1/assessments/abc/print?variant=student',
++  );
++});
++
++test('pinned print request carries the exact displayed version for both variants', () => {
++  assert.equal(
++    printDocumentUrl('abc', 'answer-key', 1),
++    '/api/v1/assessments/abc/print?variant=answer-key&version=1',
++  );
++  assert.equal(
++    printDocumentUrl('abc', 'student', 1),
++    '/api/v1/assessments/abc/print?variant=student&version=1',
++  );
++});
+diff --git a/apps/web/src/features/assessment/components/printDocumentUrl.ts b/apps/web/src/features/assessment/components/printDocumentUrl.ts
+new file mode 100644
+index 00000000..427438e0
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/printDocumentUrl.ts
+@@ -0,0 +1,14 @@
++// Print request URL. Without a pinned version the server serves the
++// published/current version; with one it serves that exact version, so
++// switching between the student sheet and the answer key inside the
++// print view always shows the same version the teacher is looking at,
++// even if the assessment was republished in between.
++export function printDocumentUrl(
++  assessmentId: string,
++  variant: 'student' | 'answer-key',
++  pinnedVersion: number | null,
++): string {
++  const params = new URLSearchParams({ variant });
++  if (pinnedVersion != null) params.set('version', String(pinnedVersion));
++  return `/api/v1/assessments/${assessmentId}/print?${params.toString()}`;
++}
+diff --git a/internal/assessment/application/print_service.go b/internal/assessment/application/print_service.go
+index 1519a129..163792d2 100644
+--- a/internal/assessment/application/print_service.go
++++ b/internal/assessment/application/print_service.go
+@@ -9,23 +9,27 @@ import (
+ )
+ 
+ type PrintRepository interface {
+-	PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant) (assessment.PrintDocument, error)
++	PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant, version *int) (assessment.PrintDocument, error)
+ }
+ 
+ // PrintDocument serves one printable copy. Student, parent and guest never
+ // reach the repository; scope for staff is decided in the repository query.
+-func (s *Service) PrintDocument(ctx context.Context, actor identity.User, id string, variant assessment.PrintVariant) (assessment.PrintDocument, error) {
++// A nil version keeps the published/current behaviour; a non-nil version
++// pins that exact assessment version for both the student sheet and the
++// answer key, so a key printed after a republish still matches the sheet
++// already handed out.
++func (s *Service) PrintDocument(ctx context.Context, actor identity.User, id string, variant assessment.PrintVariant, version *int) (assessment.PrintDocument, error) {
+ 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) &&
+ 		!actor.HasRole(identity.RoleSupervisor) && !actor.HasRole(identity.RoleSchoolAdmin) {
+ 		return assessment.PrintDocument{}, ErrForbidden
+ 	}
+ 	id = strings.TrimSpace(id)
+-	if !validUUID(id) || !assessment.ValidPrintVariant(variant) {
++	if !validUUID(id) || !assessment.ValidPrintVariant(variant) || (version != nil && *version < 1) {
+ 		return assessment.PrintDocument{}, ErrInvalidInput
+ 	}
+ 	repo, ok := s.repo.(PrintRepository)
+ 	if !ok {
+ 		return assessment.PrintDocument{}, ErrForbidden
+ 	}
+-	return repo.PrintDocument(ctx, actor.ID, actor.Roles, id, variant)
++	return repo.PrintDocument(ctx, actor.ID, actor.Roles, id, variant, version)
+ }
+diff --git a/internal/assessment/repository/postgres/print_document.go b/internal/assessment/repository/postgres/print_document.go
+index cb609a10..9aa7d26a 100644
+--- a/internal/assessment/repository/postgres/print_document.go
++++ b/internal/assessment/repository/postgres/print_document.go
+@@ -9,9 +9,11 @@ import (
+ 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+ )
+ 
+-// PrintDocument returns one printable copy of the pinned assessment version
+-// (published version when present, otherwise current). Authorization is
+-// decided in the same query as the document header: platform admin, the
++// PrintDocument returns one printable copy of one assessment version: the
++// explicitly pinned version when version is non-nil, otherwise the
++// published version when present, else current. A pinned version that does
++// not exist is ErrNotFound, hidden exactly like an out-of-scope assessment.
++// Authorization is decided in the same query as the document header: platform admin, the
+ // assessment creator, its owner/assigned teacher, an authorized school
+ // director, a whole-school or legacy supervisor, a class-scoped supervisor
+ // whose classes are targeted, or a teacher with an active teaching
+@@ -21,8 +23,8 @@ import (
+ // review (Instinct 2026-12-14): a cancelled assignment grants nothing, a
+ // suspended owning or assigned school blocks non-admin printing, and
+ // every answer-key access writes an audit row before the key is returned.
+-func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant) (assessment.PrintDocument, error) {
+-	if !assessment.ValidPrintVariant(variant) {
++func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []identity.Role, assessmentID string, variant assessment.PrintVariant, version *int) (assessment.PrintDocument, error) {
++	if !assessment.ValidPrintVariant(variant) || (version != nil && *version < 1) {
+ 		return assessment.PrintDocument{}, assessment.ErrInvalidInput
+ 	}
+ 	staff := has(roles, identity.RoleAdmin) || has(roles, identity.RoleTeacher) ||
+@@ -30,16 +32,20 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
+ 	if !staff {
+ 		return assessment.PrintDocument{}, assessment.ErrNotFound
+ 	}
++	var pinned any
++	if version != nil {
++		pinned = *version
++	}
+ 	var doc assessment.PrintDocument
+-	var version int
++	var resolvedVersion int
+ 	err := r.db.QueryRow(ctx, `
+ 		SELECT a.id::text, a.assessment_code, v.title,
+-		       COALESCE(a.published_version, a.current_version),
++		       COALESCE($4::int, a.published_version, a.current_version),
+ 		       COALESCE(school.name, ''), COALESCE(subject.name, '')
+ 		FROM assessments a
+ 		JOIN assessment_versions v
+ 		  ON v.assessment_id = a.id
+-		 AND v.version = COALESCE(a.published_version, a.current_version)
++		 AND v.version = COALESCE($4::int, a.published_version, a.current_version)
+ 		LEFT JOIN schools school ON school.id = a.owner_school_id
+ 		LEFT JOIN subjects subject ON subject.id = v.subject_id
+ 		WHERE a.id = $1::uuid AND (
+@@ -104,18 +110,19 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
+ 		                AND cm.class_id = ta.class_id AND cm.status = 'active'
+ 		              WHERE au.assignment_id = aa.id)))
+ 		    ))
+-		)`, assessmentID, actor, has(roles, identity.RoleAdmin)).
+-		Scan(&doc.AssessmentID, &doc.Code, &doc.Title, &version, &doc.SchoolName, &doc.SubjectName)
++		)`, assessmentID, actor, has(roles, identity.RoleAdmin), pinned).
++		Scan(&doc.AssessmentID, &doc.Code, &doc.Title, &resolvedVersion, &doc.SchoolName, &doc.SubjectName)
+ 	if err != nil {
+ 		return assessment.PrintDocument{}, mapError(err)
+ 	}
+-	doc.Version = version
++	doc.Version = resolvedVersion
+ 	doc.Variant = variant
+ 	doc.Sections = []assessment.PrintSection{}
+ 	doc.Questions = []assessment.PrintQuestion{}
+ 
+ 	rows, err := r.db.Query(ctx, `SELECT id::text, title, sort_order FROM assessment_sections
+-		WHERE assessment_id = $1::uuid AND assessment_version = $2 ORDER BY sort_order, id`, assessmentID, version)
++		WHERE assessment_id = $1::uuid AND assessment_version = $2 ORDER BY sort_order, id`,
++		assessmentID, resolvedVersion)
+ 	if err != nil {
+ 		return assessment.PrintDocument{}, err
+ 	}
+@@ -152,7 +159,7 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
+ 		LEFT JOIN assets asset ON asset.id = qv.image_asset_id
+ 		WHERE aq.assessment_id = $1::uuid AND aq.assessment_version = $2
+ 		ORDER BY aq.sort_order, aq.question_id
+-		LIMIT $3`, assessmentID, version, assessment.MaxPrintQuestions+1)
++		LIMIT $3`, assessmentID, resolvedVersion, assessment.MaxPrintQuestions+1)
+ 	if err != nil {
+ 		return assessment.PrintDocument{}, err
+ 	}
+@@ -182,7 +189,7 @@ func (r *Repository) PrintDocument(ctx context.Context, actor string, roles []id
+ 		// the actor. Metadata carries counts only, never answer material.
+ 		metadata, _ := json.Marshal(map[string]any{
+ 			"variant":       string(variant),
+-			"version":       version,
++			"version":       resolvedVersion,
+ 			"questionCount": len(doc.Questions),
+ 		})
+ 		if _, err := r.db.Exec(ctx, `
+diff --git a/internal/assessment/repository/postgres/print_document_integration_test.go b/internal/assessment/repository/postgres/print_document_integration_test.go
+index 4446a8fa..4172b867 100644
+--- a/internal/assessment/repository/postgres/print_document_integration_test.go
++++ b/internal/assessment/repository/postgres/print_document_integration_test.go
+@@ -107,7 +107,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 	repo := New(db, operationspg.NewAuditWriter())
+ 
+ 	// In-scope supervisor: student copy has questions/options, no key material.
+-	doc, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent)
++	doc, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent, nil)
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+@@ -121,7 +121,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 		}
+ 	}
+ 	// Key variant carries the answer and explanation for the same supervisor.
+-	key, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey)
++	key, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey, nil)
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+@@ -133,7 +133,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 		directorA: {identity.RoleSchoolAdmin},
+ 		teacherA:  {identity.RoleTeacher},
+ 	} {
+-		if _, err := repo.PrintDocument(ctx, actor, roles, exam, assessment.PrintAnswerKey); err != nil {
++		if _, err := repo.PrintDocument(ctx, actor, roles, exam, assessment.PrintAnswerKey, nil); err != nil {
+ 			t.Fatalf("actor %s key: %v", actor, err)
+ 		}
+ 	}
+@@ -147,7 +147,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 		parent1:    {identity.RoleParent},
+ 	} {
+ 		for _, variant := range []assessment.PrintVariant{assessment.PrintStudent, assessment.PrintAnswerKey} {
+-			if _, err := repo.PrintDocument(ctx, actor, roles, exam, variant); !errors.Is(err, assessment.ErrNotFound) {
++			if _, err := repo.PrintDocument(ctx, actor, roles, exam, variant, nil); !errors.Is(err, assessment.ErrNotFound) {
+ 				t.Fatalf("actor %s variant %s err = %v, want ErrNotFound", actor, variant, err)
+ 			}
+ 		}
+@@ -160,13 +160,121 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 		  AND actor_user_id=$2::uuid AND metadata::text NOT LIKE '%لأن الجمع%'`, exam, supA).Scan(&keyAudits); err != nil || keyAudits < 1 {
+ 		t.Fatalf("answer-key audit rows = %d err=%v", keyAudits, err)
+ 	}
++	// Version pin (2026-12-15): the student sheet was printed from v1, then
++	// v2 was published with a different question version and correct
++	// option. An unpinned print follows v2 (current behaviour), while a
++	// print pinned to v1 must reproduce the v1 sheet and the v1 key, so
++	// the key always matches the paper already handed out.
++	for _, stmt := range []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO assessment_versions(assessment_id,version,title,max_attempts,path_id,subject_id,assessment_kind,access_type) VALUES($1::uuid,2,'اختبار طباعة محدث',3,$2::uuid,$3::uuid,'normal','private')`, []any{exam, pathID, subjectS}},
++		{`UPDATE questions SET current_version=2 WHERE id=$1::uuid`, []any{q1}},
++		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES($1::uuid,2,'mcq','كم ٣+٣؟',0,'شرح الإصدار الثاني')`, []any{q1}},
++		{`INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1::uuid,2,0,'ستة'),($1::uuid,2,1,'سبعة')`, []any{q1}},
++		{`INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version,sort_order,points) VALUES($1::uuid,2,$2::uuid,2,0,2)`, []any{exam, q1}},
++		{`UPDATE assessments SET current_version=2, published_version=2 WHERE id=$1::uuid`, []any{exam}},
++	} {
++		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++	v1, v2, v99, v0, vNeg := 1, 2, 99, 0, -1
++	unpinned, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent, nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if unpinned.Version != 2 || len(unpinned.Questions) != 1 || unpinned.Questions[0].Text != "كم ٣+٣؟" {
++		t.Fatalf("unpinned doc after republish = %+v, want v2", unpinned)
++	}
++	pinnedSheet, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent, &v1)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if pinnedSheet.Version != 1 || len(pinnedSheet.Questions) != 2 || pinnedSheet.Questions[0].Text != "كم ٢+٢؟" {
++		t.Fatalf("pinned v1 sheet = %+v, want the original v1 sheet", pinnedSheet)
++	}
++	rawPinned, _ := json.Marshal(pinnedSheet)
++	for _, leak := range []string{"correctOptionIndex", "explanation", "لأن الجمع", "نموذج إجابة"} {
++		if strings.Contains(string(rawPinned), leak) {
++			t.Fatalf("pinned v1 student payload leaks %q: %s", leak, rawPinned)
++		}
++	}
++	var v1KeyAuditsBefore int
++	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit_logs
++		WHERE action='assessment.answer_key_printed' AND resource_id=$1
++		  AND actor_user_id=$2::uuid AND metadata->>'version'='1'`, exam, supA).Scan(&v1KeyAuditsBefore); err != nil {
++		t.Fatal(err)
++	}
++	pinnedKey, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey, &v1)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if pinnedKey.Version != 1 || len(pinnedKey.Questions) != 2 ||
++		pinnedKey.Questions[0].CorrectOptionIndex == nil || *pinnedKey.Questions[0].CorrectOptionIndex != 1 ||
++		pinnedKey.Questions[0].Explanation != "لأن الجمع" {
++		t.Fatalf("pinned v1 key = %+v, want v1 answers matching the v1 sheet", pinnedKey)
++	}
++	var v1KeyAuditsAfter int
++	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit_logs
++		WHERE action='assessment.answer_key_printed' AND resource_id=$1
++		  AND actor_user_id=$2::uuid AND metadata->>'version'='1'`, exam, supA).Scan(&v1KeyAuditsAfter); err != nil {
++		t.Fatal(err)
++	}
++	if v1KeyAuditsAfter != v1KeyAuditsBefore+1 {
++		t.Fatalf("pinned v1 key audit rows %d -> %d, want exactly one new row naming version 1", v1KeyAuditsBefore, v1KeyAuditsAfter)
++	}
++	keyV2, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey, &v2)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if keyV2.Version != 2 || len(keyV2.Questions) != 1 ||
++		keyV2.Questions[0].CorrectOptionIndex == nil || *keyV2.Questions[0].CorrectOptionIndex != 0 {
++		t.Fatalf("pinned v2 key = %+v, want v2 answers", keyV2)
++	}
++	// Pinning an old version grants nothing outside the caller's scope:
++	// out-of-scope staff, student and parent still get ErrNotFound, and a
++	// nonexistent version is hidden the same way in and out of scope.
++	for actor, roles := range map[string][]identity.Role{
++		supB:      {identity.RoleSupervisor},
++		directorB: {identity.RoleSchoolAdmin},
++		student1:  {identity.RoleStudent},
++		parent1:   {identity.RoleParent},
++	} {
++		for _, variant := range []assessment.PrintVariant{assessment.PrintStudent, assessment.PrintAnswerKey} {
++			if _, err := repo.PrintDocument(ctx, actor, roles, exam, variant, &v1); !errors.Is(err, assessment.ErrNotFound) {
++				t.Fatalf("pinned v1 actor %s variant %s err = %v, want ErrNotFound", actor, variant, err)
++			}
++		}
++	}
++	for _, actorRoles := range []struct {
++		actor string
++		roles []identity.Role
++	}{
++		{supA, []identity.Role{identity.RoleSupervisor}},
++		{supB, []identity.Role{identity.RoleSupervisor}},
++	} {
++		if _, err := repo.PrintDocument(ctx, actorRoles.actor, actorRoles.roles, exam, assessment.PrintAnswerKey, &v99); !errors.Is(err, assessment.ErrNotFound) {
++			t.Fatalf("pinned v99 actor %s err = %v, want ErrNotFound", actorRoles.actor, err)
++		}
++	}
++	for _, bad := range []*int{&v0, &vNeg} {
++		if _, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent, bad); !errors.Is(err, assessment.ErrInvalidInput) {
++			t.Fatalf("pinned version %d err = %v, want ErrInvalidInput", *bad, err)
++		}
++	}
++	// Restore v1 as published/current for the scenarios below.
++	if _, err := db.Exec(ctx, `UPDATE assessments SET current_version=1, published_version=1 WHERE id=$1::uuid`, exam); err != nil {
++		t.Fatal(err)
++	}
+ 	// A cancelled assignment no longer grants print access to the teacher
+ 	// whose only path was that assignment.
+ 	if _, err := db.Exec(ctx, `UPDATE assessment_assignments SET status='cancelled' WHERE id=$1::uuid`, assignA); err != nil {
+ 		t.Fatal(err)
+ 	}
+ 	for _, variant := range []assessment.PrintVariant{assessment.PrintStudent, assessment.PrintAnswerKey} {
+-		if _, err := repo.PrintDocument(ctx, teacherA, []identity.Role{identity.RoleTeacher}, exam, variant); !errors.Is(err, assessment.ErrNotFound) {
++		if _, err := repo.PrintDocument(ctx, teacherA, []identity.Role{identity.RoleTeacher}, exam, variant, nil); !errors.Is(err, assessment.ErrNotFound) {
+ 			t.Fatalf("cancelled assignment variant %s err = %v, want ErrNotFound", variant, err)
+ 		}
+ 	}
+@@ -174,7 +282,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 	if _, err := db.Exec(ctx, `UPDATE schools SET status='suspended' WHERE id=$1::uuid`, schoolA); err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if _, err := repo.PrintDocument(ctx, directorA, []identity.Role{identity.RoleSchoolAdmin}, exam, assessment.PrintAnswerKey); !errors.Is(err, assessment.ErrNotFound) {
++	if _, err := repo.PrintDocument(ctx, directorA, []identity.Role{identity.RoleSchoolAdmin}, exam, assessment.PrintAnswerKey, nil); !errors.Is(err, assessment.ErrNotFound) {
+ 		t.Fatalf("suspended school director key err = %v, want ErrNotFound", err)
+ 	}
+ 	// Fail closed: when the audit insert fails, no answer key is returned.
+@@ -187,7 +295,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 	if _, err := db.Exec(ctx, `CREATE TRIGGER fail_audit_insert BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_audit()`); err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if doc, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey); err == nil || len(doc.Questions) != 0 {
++	if doc, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintAnswerKey, nil); err == nil || len(doc.Questions) != 0 {
+ 		t.Fatalf("answer key without audit: doc=%+v err=%v, want refusal", doc, err)
+ 	}
+ 	// Over the 200-question print limit the copy is refused, not truncated.
+@@ -210,7 +318,7 @@ func TestPrintDocumentPostgres(t *testing.T) {
+ 			t.Fatal(err)
+ 		}
+ 	}
+-	if _, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent); !errors.Is(err, assessment.ErrPrintTooLarge) {
++	if _, err := repo.PrintDocument(ctx, supA, []identity.Role{identity.RoleSupervisor}, exam, assessment.PrintStudent, nil); !errors.Is(err, assessment.ErrPrintTooLarge) {
+ 		t.Fatalf("201-question print err = %v, want ErrPrintTooLarge", err)
+ 	}
+ }
+diff --git a/internal/assessment/transport/http/handler.go b/internal/assessment/transport/http/handler.go
+index 2a376d41..05c04a09 100644
+--- a/internal/assessment/transport/http/handler.go
++++ b/internal/assessment/transport/http/handler.go
+@@ -6,6 +6,7 @@ import (
+ 	"errors"
+ 	"io"
+ 	"net/http"
++	"net/url"
+ 	"strconv"
+ 	"strings"
+ 
+@@ -524,9 +525,29 @@ func (h *Handler) bulkDeleteAssessments(w http.ResponseWriter, r *http.Request)
+ 	writeJSON(w, http.StatusOK, res)
+ }
+ 
++// parsePrintVersion reads the optional ?version= pin: absent means the
++// published/current version, a positive integer pins that exact version
++// for the sheet and the key alike, and anything else is invalid input
++// rather than a silent fallback to a different version.
++func parsePrintVersion(query url.Values) (*int, error) {
++	values, present := query["version"]
++	if !present {
++		return nil, nil
++	}
++	if len(values) != 1 {
++		return nil, errors.New("invalid print version")
++	}
++	version, err := strconv.Atoi(values[0])
++	if err != nil || version < 1 {
++		return nil, errors.New("invalid print version")
++	}
++	return &version, nil
++}
++
+ // printDocument serves one printable copy: ?variant=student (default, no
+ // answer or explanation in the payload) or ?variant=answer-key (separate
+-// key, in-scope staff only). Private, never cached.
++// key, in-scope staff only). Optional ?version=N pins that exact
++// assessment version. Private, never cached.
+ func (h *Handler) printDocument(w http.ResponseWriter, r *http.Request) {
+ 	w.Header().Set("Cache-Control", "private, no-store")
+ 	a, ok := h.authenticate(w, r, false)
+@@ -537,7 +558,12 @@ func (h *Handler) printDocument(w http.ResponseWriter, r *http.Request) {
+ 	if variant == "" {
+ 		variant = assessment.PrintStudent
+ 	}
+-	doc, e := h.service.PrintDocument(r.Context(), a.User, chi.URLParam(r, "id"), variant)
++	version, err := parsePrintVersion(r.URL.Query())
++	if err != nil {
++		writeError(w, app.ErrInvalidInput)
++		return
++	}
++	doc, e := h.service.PrintDocument(r.Context(), a.User, chi.URLParam(r, "id"), variant, version)
+ 	if e != nil {
+ 		writeError(w, e)
+ 		return
+diff --git a/internal/assessment/transport/http/print_handler_test.go b/internal/assessment/transport/http/print_handler_test.go
+new file mode 100644
+index 00000000..755fcb82
+--- /dev/null
++++ b/internal/assessment/transport/http/print_handler_test.go
+@@ -0,0 +1,25 @@
++package assessmenthttp
++
++import (
++	"net/url"
++	"testing"
++)
++
++// The optional version pin: absent keeps the current published/current
++// behaviour, a positive integer pins that exact version, and anything
++// else is invalid input rather than a silent fallback.
++func TestParsePrintVersion(t *testing.T) {
++	version, err := parsePrintVersion(url.Values{})
++	if err != nil || version != nil {
++		t.Fatalf("absent version = %v err=%v, want nil, nil", version, err)
++	}
++	version, err = parsePrintVersion(url.Values{"version": {"3"}})
++	if err != nil || version == nil || *version != 3 {
++		t.Fatalf("version=3 = %v err=%v, want 3", version, err)
++	}
++	for _, raw := range []string{"", "0", "-1", "abc", "1.5", " 2", "2 "} {
++		if version, err := parsePrintVersion(url.Values{"version": {raw}}); err == nil || version != nil {
++			t.Fatalf("version=%q = %v err=%v, want invalid", raw, version, err)
++		}
++	}
++}

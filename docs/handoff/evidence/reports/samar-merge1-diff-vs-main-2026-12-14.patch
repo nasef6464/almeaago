@@ -1,0 +1,1549 @@
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index 37001279..c2050fb6 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -80,7 +80,9 @@ paths:
+       operationId: questionBankStaffList
+       description: >
+         Bounded staff Question Bank list. Default limit 80, maximum 100. Teacher access
+-        is forcibly scoped to owned/assigned questions. Platform-trainer scope is canonical
++        is forcibly scoped to owned/assigned questions, except picker=true which
++        returns the approved platform/own/own-school picker universe below.
++        Platform-trainer scope is canonical
+         in Content; an exact pathId+subjectId filter may also be authorized by an active
+         Organizations teaching assignment. Exact coverage counts are not computed on this normal list path.
+       parameters:
+@@ -99,6 +101,7 @@ paths:
+         - { in: query, name: source, schema: { type: string } }
+         - { in: query, name: year, schema: { type: integer } }
+         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
++        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, schoolId switching is rejected, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
+         - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
+         - { in: query, name: withVideo, schema: { type: boolean } }
+         - { in: query, name: withExplanation, schema: { type: boolean } }
+@@ -528,11 +531,59 @@ paths:
+         Integer percentages total 100. The draft must admit an exact allocation
+         of distinct, current approved question versions across the weighted banks
+         of one subject. Rejects shortages and does not publish the draft.
++        A teacher with an active teaching assignment may embed an approved
++        question owned by that assignment's school for the assigned path and
++        subject; another school's question or an unapproved school question
++        is rejected with 409.
+       responses:
+         "201": { description: Assessment draft saved }
+         "403": { description: Staff scope or CSRF denied }
+         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
+ 
++  /api/v1/assessments/{id}/workflow:
++    post:
++      operationId: assessmentSetWorkflow
++      description: >
++        CSRF-protected workflow transition with optimistic expectedRevision.
++        Rejecting (status rejected) requires non-empty reviewerNotes
++        (max 4000 characters); the notes are stored on the assessment and
++        remain visible to the author in the editor until a later review
++        decision replaces them. A rejection also sends one in-app
++        notification carrying the notes to the author only (creator, else
++        owning teacher, else assigned teacher), idempotent per assessment
++        revision; the response reports authorNotified. If the notification
++        cannot be delivered the rejection stays saved and the response is
++        502. Submitting or approving an assessment with no questions is
++        rejected with 409.
++      parameters:
++        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
++      responses:
++        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
++        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
++        "403": { description: Role/scope or CSRF denied }
++        "404": { description: Assessment not found }
++        "502": { description: Rejection saved but author notification could not be delivered; body returns saved assessment with authorNotified false so the editor can resend the notification alone }
++        "409": { description: Invalid transition, revision conflict, or empty assessment submitted/approved }
++
++  /api/v1/assessments/{id}/workflow/rejection-notification:
++    post:
++      operationId: assessmentResendRejectionNotification
++      description: >
++        CSRF-protected retry of only the in-app author notification for an
++        already-rejected assessment, without repeating the rejection. Reviewer
++        only (platform admin or school manager). Idempotent per assessment
++        revision, so a resend never duplicates a delivered notification.
++        The 502 response still returns the saved assessment state with
++        authorNotified false.
++      parameters:
++        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
++      responses:
++        "200": { description: Notification delivered or already delivered; authorNotified reports it }
++        "403": { description: Reviewer scope or CSRF denied }
++        "404": { description: Assessment not found }
++        "409": { description: Assessment is not rejected with reviewer notes }
++        "502": { description: Rejection saved but author notification could not be delivered }
++
+   /api/v1/assessments/{id}/placements:
+     get:
+       operationId: assessmentStaffLearningPlacementList
+diff --git a/apps/web/src/features/assessment/api/assessment-client.ts b/apps/web/src/features/assessment/api/assessment-client.ts
+index 0da9e004..93c3d443 100644
+--- a/apps/web/src/features/assessment/api/assessment-client.ts
++++ b/apps/web/src/features/assessment/api/assessment-client.ts
+@@ -1,8 +1,8 @@
+ import type {AssessmentDetail,AssessmentFilters,AssessmentPage,AssessmentSummary,AssessmentWorkflowStatus,AssessmentWriteInput,QuestionPage} from './assessment-types';
+ const API_BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
+-type ErrorBody={message?:string;error?:{message?:string}};
+-export class AssessmentHttpError extends Error { constructor(public readonly status:number,message:string){super(message);this.name='AssessmentHttpError'} }
+-async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch(`${API_BASE}${path}`,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!r.ok){let b:ErrorBody={};try{b=await r.json() as ErrorBody}catch{}throw new AssessmentHttpError(r.status,b.error?.message||b.message||'تعذر تنفيذ الطلب الآن.')}return await r.json() as T}
++type ErrorBody={message?:string;error?:{message?:string};assessment?:AssessmentDetail;authorNotified?:boolean};
++export class AssessmentHttpError extends Error { constructor(public readonly status:number,message:string,public readonly body?:ErrorBody){super(message);this.name='AssessmentHttpError'} }
++async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch(`${API_BASE}${path}`,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!r.ok){let b:ErrorBody={};try{b=await r.json() as ErrorBody}catch{}throw new AssessmentHttpError(r.status,b.error?.message||b.message||'تعذر تنفيذ الطلب الآن.',b)}return await r.json() as T}
+ function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
+ export const assessmentClient={
+  list:async(f:AssessmentFilters,s?:AbortSignal):Promise<AssessmentPage>=>{
+@@ -75,10 +75,11 @@ export const assessmentClient={
+  },
+  create:(input:AssessmentWriteInput,csrf:string)=>request<{assessment:AssessmentDetail}>('/api/v1/assessments',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),
+  update:(id:string,input:AssessmentWriteInput,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),
+- workflow:(id:string,expectedRevision:number,status:AssessmentWorkflowStatus,reviewerNotes:string,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/workflow`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,status,reviewerNotes})}),
++ workflow:(id:string,expectedRevision:number,status:AssessmentWorkflowStatus,reviewerNotes:string,csrf:string)=>request<{assessment:AssessmentDetail;authorNotified?:boolean}>(`/api/v1/assessments/${encodeURIComponent(id)}/workflow`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,status,reviewerNotes})}),
++ resendRejectionNotification:(id:string,csrf:string)=>request<{assessment:AssessmentDetail;authorNotified?:boolean}>(`/api/v1/assessments/${encodeURIComponent(id)}/workflow/rejection-notification`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:'{}'}),
+  publication:(id:string,expectedRevision:number,published:boolean,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/publication`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,published})}),
+  visibility:(id:string,expectedRevision:number,isVisible:boolean,csrf:string)=>request<{assessment:AssessmentDetail}>(`/api/v1/assessments/${encodeURIComponent(id)}/visibility`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision,isVisible})}),
+  deleteAssessment:(id:string,csrf:string)=>request<{deleted:boolean}>(`/api/v1/assessments/${encodeURIComponent(id)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}}),
+  bulkDelete:(ids:string[],csrf:string)=>request<{deletedIds:string[];blocked:Array<{id:string;reason:string}>}>('/api/v1/assessments/bulk-delete',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({ids})}),
+- questions:(pathId:string,subjectId:string,search:string,difficulty?:string,limit=50,s?:AbortSignal,page=1,collectionId?:string,schoolId?:string)=>{const p=new URLSearchParams({page:String(page),limit:String(limit),pathId,subjectId,workflowStatus:'approved'});if(collectionId)p.set('collectionId',collectionId);if(schoolId)p.set('schoolId',schoolId);if(search)p.set('search',search);if(difficulty&&difficulty!=='all')p.set('difficulty',difficulty);return request<QuestionPage>(`/api/v1/questions?${p}`,{signal:s})}
++ questions:(pathId:string,subjectId:string,search:string,difficulty?:string,limit=50,s?:AbortSignal,page=1,collectionId?:string,schoolId?:string)=>{const p=new URLSearchParams({page:String(page),limit:String(Math.min(limit,50)),pathId,subjectId,workflowStatus:'approved',picker:'true'});if(collectionId)p.set('collectionId',collectionId);if(schoolId)p.set('schoolId',schoolId);if(search)p.set('search',search);if(difficulty&&difficulty!=='all')p.set('difficulty',difficulty);return request<QuestionPage>(`/api/v1/questions?${p}`,{signal:s})}
+ };
+diff --git a/apps/web/src/features/assessment/components/AssessmentEditorPanel.tsx b/apps/web/src/features/assessment/components/AssessmentEditorPanel.tsx
+index c272849a..5453e7c3 100644
+--- a/apps/web/src/features/assessment/components/AssessmentEditorPanel.tsx
++++ b/apps/web/src/features/assessment/components/AssessmentEditorPanel.tsx
+@@ -146,6 +146,8 @@ export function AssessmentEditorPanel(p: Props) {
+   const [visibilitySaving, setVisibilitySaving] = useState(false);
+   const [error, setError] = useState('');
+   const [successNotice, setSuccessNotice] = useState('');
++  const [reviewNotes, setReviewNotes] = useState('');
++  const [rejectionNoticeFailed, setRejectionNoticeFailed] = useState(false);
+ 
+   // Zoom modal state
+   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
+@@ -694,19 +696,55 @@ export function AssessmentEditorPanel(p: Props) {
+     }
+   }
+ 
+-  async function workflow(status: AssessmentWorkflowStatus) {
++  async function workflow(status: AssessmentWorkflowStatus, notes = '') {
+     if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
++    if (status === 'rejected' && !notes.trim()) { setError('اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه.'); return; }
+     savingRef.current = true; setSaving(true); setError('');
+     try {
+       const csrf = await p.getCsrfToken();
+-      const response = await assessmentClient.workflow(effectiveId, detail.revision, status, '', csrf);
+-      if (status === 'draft') {
++      const response = await assessmentClient.workflow(effectiveId, detail.revision, status, notes.trim(), csrf);
++      if (status === 'rejected') {
++        setDetail(response.assessment);
++        if (savedWrite.current) savedWrite.current.assessment = response.assessment;
++        setReviewNotes('');
++        setSuccessNotice(response.authorNotified
++          ? 'رُفض الاختبار وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
++          : 'رُفض الاختبار وحُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار.');
++      } else if (status === 'draft') {
+         setDetail(response.assessment);
+         if (savedWrite.current) savedWrite.current.assessment = response.assessment;
+         setSuccessNotice('أُعيد الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.');
+       } else p.onSaved();
+     } catch (e) {
+-      setError(e instanceof Error ? e.message : 'تعذر تحديث الحالة');
++      // A 502 here means the rejection saved but its notification failed:
++      // adopt the saved state and offer resending the notification alone.
++      if (status === 'rejected' && e instanceof AssessmentHttpError && e.status === 502 && e.body?.assessment) {
++        setDetail(e.body.assessment);
++        if (savedWrite.current) savedWrite.current.assessment = e.body.assessment;
++        setReviewNotes('');
++        setRejectionNoticeFailed(true);
++        setError('الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.');
++      } else {
++        setError(e instanceof Error ? e.message : 'تعذر تحديث الحالة');
++      }
++    } finally { savingRef.current = false; setSaving(false); }
++  }
++
++  async function resendRejectionNotification() {
++    if (!effectiveId || savingRef.current) return;
++    savingRef.current = true; setSaving(true); setError('');
++    try {
++      const csrf = await p.getCsrfToken();
++      const response = await assessmentClient.resendRejectionNotification(effectiveId, csrf);
++      setDetail(response.assessment);
++      if (savedWrite.current) savedWrite.current.assessment = response.assessment;
++      setRejectionNoticeFailed(!response.authorNotified);
++      setSuccessNotice(response.authorNotified
++        ? 'أُرسل إشعار داخل المنصة إلى المؤلف بملاحظات الرفض.'
++        : 'رُفض الاختبار وحُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار.');
++    } catch (e) {
++      setRejectionNoticeFailed(true);
++      setError('الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.');
+     } finally { savingRef.current = false; setSaving(false); }
+   }
+ 
+@@ -783,6 +821,16 @@ export function AssessmentEditorPanel(p: Props) {
+               اعتماد
+             </button>
+           ) : null}
++          {p.isAdmin && detail?.workflowStatus === 'pending_review' ? (
++            <button
++              type="button"
++              disabled={!reviewNotes.trim() || saving}
++              onClick={() => void workflow('rejected', reviewNotes)}
++              className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50"
++            >
++              رفض بملاحظات
++            </button>
++          ) : null}
+           {p.isAdmin && detail?.workflowStatus === 'approved' ? (
+             <button
+               type="button"
+@@ -810,6 +858,36 @@ export function AssessmentEditorPanel(p: Props) {
+         </div>
+       </div>
+ 
++      {detail?.workflowStatus === 'rejected' && detail.reviewerNotes ? (
++        <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4" role="status">
++          <h2 className="font-black text-rose-800">رُفض هذا الاختبار في المراجعة</h2>
++          <p className="mt-1 text-sm font-bold text-rose-700">ملاحظات المراجع: {detail.reviewerNotes}</p>
++          <p className="mt-1 text-xs text-rose-600">عدّل الاختبار بناءً على الملاحظات ثم أعد إرساله للمراجعة؛ تبقى الملاحظات ظاهرة حتى قرار مراجعة جديد.</p>
++          {p.isAdmin ? (
++            <button type="button" disabled={saving} onClick={() => void resendRejectionNotification()}
++              className="mt-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50">
++              إعادة إرسال إشعار الرفض
++            </button>
++          ) : null}
++          {rejectionNoticeFailed ? <p className="mt-1 text-xs font-bold text-rose-700">الرفض اتحفظ، والإشعار ما اتبعتش.</p> : null}
++        </section>
++      ) : null}
++      {p.isAdmin && detail?.workflowStatus === 'pending_review' ? (
++        <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
++          <label className="block text-sm font-black text-amber-900" htmlFor="assessment-review-notes">ملاحظات المراجعة (إلزامية عند الرفض)</label>
++          <textarea
++            id="assessment-review-notes"
++            value={reviewNotes}
++            onChange={(e) => setReviewNotes(e.target.value)}
++            maxLength={4000}
++            rows={3}
++            placeholder="اكتب ما يجب على المؤلف إصلاحه قبل إعادة الإرسال…"
++            className="w-full rounded-xl border border-amber-300 bg-white p-3 text-sm"
++          />
++          <p className="text-xs font-bold text-amber-700">زر «رفض بملاحظات» لا يعمل قبل كتابة الملاحظات، ويرفض الخادم الرفض بلا ملاحظات أيضًا.</p>
++        </section>
++      ) : null}
++
+       {command && <section className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
+         <h2 className="text-lg font-bold">مسودة من بنك الأسئلة</h2>
+         <p>{command.forms===2?'اختباران':command.forms===1?'اختبار واحد':`${command.forms} اختبارات`}، {command.count} أسئلة لكل اختبار.</p>
+@@ -1524,6 +1602,9 @@ export function AssessmentEditorPanel(p: Props) {
+                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                               {q.difficulty || 'Medium'}
+                             </span>
++                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
++                              {q.ownerType === 'school' ? 'بنك المدرسة' : q.ownerType === 'teacher' ? 'أسئلتي' : 'بنك المنصة'}
++                            </span>
+                           </div>
+ 
+                           <div className="flex items-center gap-2">
+diff --git a/apps/web/src/features/assessment/components/reviewRejectionNotice.test.ts b/apps/web/src/features/assessment/components/reviewRejectionNotice.test.ts
+new file mode 100644
+index 00000000..fe653342
+--- /dev/null
++++ b/apps/web/src/features/assessment/components/reviewRejectionNotice.test.ts
+@@ -0,0 +1,22 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import test from 'node:test';
++
++// The rejection success notice may claim an author notification only when
++// the server reports one was actually delivered (authorNotified); without
++// it, the notice says the notes are saved and visible in the editor.
++test('rejection notice claims notification only when the server sent one', () => {
++  const source = readFileSync(new URL('./AssessmentEditorPanel.tsx', import.meta.url), 'utf8');
++  assert.match(source, /response\.authorNotified/);
++  assert.match(source, /أُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات/);
++  assert.match(source, /حُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار/);
++});
++
++// If the rejection saved but its notification failed, the editor must say
++// exactly that and offer resending the notification alone.
++test('saved rejection with failed notification is explicit and resendable', () => {
++  const source = readFileSync(new URL('./AssessmentEditorPanel.tsx', import.meta.url), 'utf8');
++  assert.match(source, /الرفض اتحفظ، والإشعار ما اتبعتش/);
++  assert.match(source, /إعادة إرسال إشعار الرفض/);
++  assert.match(source, /resendRejectionNotification/);
++});
+diff --git a/apps/web/src/features/public/header/OriginalHeader.tsx b/apps/web/src/features/public/header/OriginalHeader.tsx
+index 348e214c..f93f05f7 100644
+--- a/apps/web/src/features/public/header/OriginalHeader.tsx
++++ b/apps/web/src/features/public/header/OriginalHeader.tsx
+@@ -189,6 +189,12 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
+ 
+   useEffect(() => {
+     const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key === 'Escape') {
++        setIsMobileMenuOpen(false);
++        setIsUserMenuOpen(false);
++        setActiveDropdown(null);
++        setActiveStageId(null);
++      }
+       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+         event.preventDefault();
+         setIsSearchOpen(true);
+@@ -307,14 +313,15 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+   };
+ 
+   return (
+-    <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm font-sans dark:bg-gray-950 dark:border-gray-800">
++    <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm font-sans overflow-x-clip dark:bg-gray-950 dark:border-gray-800">
+       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+         <div className="flex justify-between items-center h-16 sm:h-20 gap-3">
+-          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
++          <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
+             <button
+-              className="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
++              className="xl:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+               onClick={() => setIsMobileMenuOpen((value) => !value)}
+               aria-label={isMobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
++              aria-expanded={isMobileMenuOpen}
+             >
+               {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+             </button>
+@@ -344,7 +351,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+             </Link>
+           </div>
+ 
+-          <nav aria-label="التنقل الرئيسي" className="hidden md:flex items-center gap-1">
++          <nav aria-label="التنقل الرئيسي" className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center">
+             {showNavigationLoading ? (
+               <div className="flex items-center gap-3 px-3 py-2" aria-label="جارٍ تجهيز قائمة المنصة">
+                 {Array.from({ length: 4 }).map((_, index) => (
+@@ -354,22 +361,29 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                   />
+                 ))}
+               </div>
+-            ) : navigationMenu.map((item, index) => {
++            ) : navigationMenu.slice(0, 6).map((item, index) => {
+               const icon = item.iconName ? NavIcons[item.iconName] : null;
+ 
+               return (
+                 <div
+                   key={`nav-${item.id}-${index}`}
+-                  className="relative group px-3 py-2"
++                  className="relative group px-2 py-2 shrink-0"
+                   onMouseEnter={() => setActiveDropdown(item.id)}
+                   onMouseLeave={() => {
+                     setActiveDropdown(null);
+                     setActiveStageId(null);
+                   }}
++                  onFocus={() => setActiveDropdown(item.id)}
++                  onBlur={(event) => {
++                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
++                      setActiveDropdown(null);
++                      setActiveStageId(null);
++                    }
++                  }}
+                 >
+                   <Link
+                     to={item.link || '#'}
+-                    className="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm"
++                    className="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm whitespace-nowrap"
+                   >
+                     {icon ? (
+                       <span className="text-gray-400 group-hover:text-amber-500 transition-colors">{icon}</span>
+@@ -531,6 +545,13 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                 </div>
+               );
+             })}
++            {navigationMenu.length > 6 ? (
++              <button type="button" onClick={() => setIsMobileMenuOpen(true)}
++                aria-expanded={isMobileMenuOpen} aria-haspopup="menu"
++                className="flex items-center gap-1 px-2 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
++                المزيد <ChevronDown size={14} />
++              </button>
++            ) : null}
+           </nav>
+ 
+           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+@@ -571,6 +592,8 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                       onClick={() => setIsUserMenuOpen((value) => !value)}
+                       className="flex items-center gap-2 hover:opacity-85 transition-opacity"
+                       aria-label="قائمة المستخدم"
++                      aria-expanded={isUserMenuOpen}
++                      aria-haspopup="menu"
+                     >
+                       <div className="hidden lg:block text-right">
+                         <span className="block text-[10px] text-gray-400 font-medium leading-none">{text.account}</span>
+@@ -651,7 +674,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+       </div>
+ 
+       {isMobileMenuOpen ? (
+-        <div role="navigation" aria-label="التنقل الرئيسي للجوال" className="md:hidden fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
++        <div role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
+           <div className="p-4 pt-20">
+             {navigationMenu.map((item, index) => {
+               const icon = item.iconName ? NavIcons[item.iconName] : null;
+diff --git a/apps/web/src/features/public/header/headerOverflow.test.ts b/apps/web/src/features/public/header/headerOverflow.test.ts
+new file mode 100644
+index 00000000..2653bf94
+--- /dev/null
++++ b/apps/web/src/features/public/header/headerOverflow.test.ts
+@@ -0,0 +1,20 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import test from 'node:test';
++
++// Tablet width (820) cannot fit brand + full nav + account actions, so the
++// full nav appears only on large screens and the menu button (with its
++// navigation panel) serves tablet and below. Clipping alone would hide
++// controls; every control must stay reachable, including by keyboard.
++test('header keeps every control reachable at tablet and desktop widths', () => {
++  const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
++  assert.match(source, /aria-label="التنقل الرئيسي" className="hidden xl:flex/);
++  assert.match(source, /className="xl:hidden[^"]*"[^>]*\n?\s*onClick=\{\(\) => setIsMobileMenuOpen/);
++  assert.match(source, /aria-label="قائمة التنقل الكاملة" className="fixed/);
++  assert.match(source, /aria-expanded=\{isMobileMenuOpen\}/);
++  assert.match(source, /aria-expanded=\{isUserMenuOpen\}/);
++  assert.match(source, /onFocus=\{\(\) => setActiveDropdown\(item\.id\)\}/);
++  assert.doesNotMatch(source, /aria-label="التنقل الرئيسي" className="[^"]*overflow-x-clip/);
++  assert.match(source, /navigationMenu\.slice\(0, 6\)/);
++  assert.match(source, /المزيد/);
++});
+diff --git a/cmd/api/main.go b/cmd/api/main.go
+index 7c7e0915..ece10466 100644
+--- a/cmd/api/main.go
++++ b/cmd/api/main.go
+@@ -235,7 +235,8 @@ func main() {
+ 	sessionBookingService := learningapp.NewSessionBookingService(learningRepository)
+ 	assessmentRepository := assessmentrepo.New(db, auditWriter)
+ 	aiService.SetResultReviewReader(assessmentRepository)
+-	assessmentService := assessmentapp.NewService(assessmentRepository)
++	assessmentService := assessmentapp.NewService(assessmentRepository).
++		WithAuthorNotifier(assessmentAuthorNotifier{comm: communicationService})
+ 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
+ 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
+ 	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
+@@ -461,6 +462,30 @@ func (p parentWeeklySender) SendParentWeeklySummary(
+ 	return res.CampaignID, res.Recipients, res.Created, nil
+ }
+ 
++// assessmentAuthorNotifier delivers a review-rejection notification to the
++// assessment author only, through the existing in-app notification system.
++// The idempotency key binds the assessment and the revision the rejection
++// produced, so a repeated delivery reuses the first notification.
++type assessmentAuthorNotifier struct {
++	comm *communicationapp.Service
++}
++
++func (n assessmentAuthorNotifier) NotifyAssessmentAuthor(
++	ctx context.Context,
++	authorUserID, idempotencyKey, title, body string,
++) (bool, error) {
++	res, err := n.comm.SendSystemCampaign(ctx, idempotencyKey, communication.CampaignWrite{
++		Title:    title,
++		Body:     body,
++		Channels: []communication.Channel{communication.ChannelInApp},
++		UserIDs:  []string{authorUserID},
++	})
++	if err != nil {
++		return false, err
++	}
++	return res.Recipients > 0, nil
++}
++
+ type rewardsProducerAdapter struct {
+ 	svc *rewardsapp.Service
+ }
+diff --git a/internal/assessment/application/review_rejection_notification_test.go b/internal/assessment/application/review_rejection_notification_test.go
+new file mode 100644
+index 00000000..4e294bf8
+--- /dev/null
++++ b/internal/assessment/application/review_rejection_notification_test.go
+@@ -0,0 +1,165 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"testing"
++
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++)
++
++type fakeRejectionNotifier struct {
++	calls []struct {
++		authorID, key, title, body string
++	}
++	err       error
++	delivered bool
++}
++
++func (f *fakeRejectionNotifier) NotifyAssessmentAuthor(
++	_ context.Context, authorUserID, idempotencyKey, title, body string,
++) (bool, error) {
++	f.calls = append(f.calls, struct{ authorID, key, title, body string }{authorUserID, idempotencyKey, title, body})
++	if f.err != nil {
++		return false, f.err
++	}
++	return f.delivered, nil
++}
++
++const (
++	rejectionExamID   = "00000000-0000-4000-8000-000000000013"
++	rejectionAuthorID = "00000000-0000-4000-8000-0000000000c1"
++)
++
++func rejectionService(notifier *fakeRejectionNotifier, item assessment.Assessment) *Service {
++	return NewService(&stubRepo{item: item}).WithAuthorNotifier(notifier)
++}
++
++func pendingExam() assessment.Assessment {
++	return assessment.Assessment{
++		ID: rejectionExamID, OwnerType: assessment.OwnerSchool,
++		OwnerSchoolID:  "00000000-0000-4000-8000-0000000000d1",
++		CreatedBy:      rejectionAuthorID,
++		WorkflowStatus: assessment.WorkflowPendingReview, Revision: 3,
++		Version:   assessment.Version{Title: "اختبار الكسور"},
++		Questions: []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}},
++	}
++}
++
++// Rejecting with notes must send exactly one in-app notification to the
++// author (created_by) carrying the notes, keyed idempotently by the
++// assessment and the revision the rejection produced.
++func TestRejectingAssessmentNotifiesAuthorOnly(t *testing.T) {
++	notifier := &fakeRejectionNotifier{delivered: true}
++	s := rejectionService(notifier, pendingExam())
++	result, err := s.SetWorkflowResult(context.Background(), admin(), rejectionExamID, 3, assessment.WorkflowRejected, "راجع صياغة السؤال الثاني")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !result.AuthorNotified {
++		t.Fatal("rejection must report the author was notified")
++	}
++	if len(notifier.calls) != 1 {
++		t.Fatalf("expected exactly one notification, got %d", len(notifier.calls))
++	}
++	call := notifier.calls[0]
++	if call.authorID != rejectionAuthorID {
++		t.Fatalf("notification must go to the author only, got %q", call.authorID)
++	}
++	if !strings.Contains(call.key, rejectionExamID) || !strings.HasSuffix(call.key, ":3") {
++		t.Fatalf("idempotency key must bind assessment and resulting revision, got %q", call.key)
++	}
++	if !strings.Contains(call.body, "راجع صياغة السؤال الثاني") || !strings.Contains(call.body, "اختبار الكسور") {
++		t.Fatalf("notification body must carry title and reviewer notes, got %q", call.body)
++	}
++	if len([]rune(call.body)) > 4000 || len([]rune(call.title)) > 220 {
++		t.Fatalf("notification exceeds stored limits: title=%d body=%d", len([]rune(call.title)), len([]rune(call.body)))
++	}
++}
++
++// Other transitions never notify, and a rejection with no identifiable
++// author succeeds without claiming a notification was sent.
++func TestNonRejectionAndAuthorlessRejectionDoNotNotify(t *testing.T) {
++	notifier := &fakeRejectionNotifier{delivered: true}
++	s := rejectionService(notifier, pendingExam())
++	if _, err := s.SetWorkflowResult(context.Background(), admin(), rejectionExamID, 3, assessment.WorkflowApproved, ""); err != nil {
++		t.Fatal(err)
++	}
++	if len(notifier.calls) != 0 {
++		t.Fatalf("approval must not notify, got %d calls", len(notifier.calls))
++	}
++
++	authorless := pendingExam()
++	authorless.CreatedBy = ""
++	s = rejectionService(notifier, authorless)
++	result, err := s.SetWorkflowResult(context.Background(), admin(), rejectionExamID, 3, assessment.WorkflowRejected, "ملاحظات")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if result.AuthorNotified || len(notifier.calls) != 0 {
++		t.Fatalf("authorless rejection must not claim notification: notified=%t calls=%d", result.AuthorNotified, len(notifier.calls))
++	}
++}
++
++// A notification failure is surfaced, never silently claimed as sent.
++func TestRejectionNotificationFailureIsSurfaced(t *testing.T) {
++	notifier := &fakeRejectionNotifier{err: errors.New("inbox unavailable")}
++	s := rejectionService(notifier, pendingExam())
++	result, err := s.SetWorkflowResult(context.Background(), admin(), rejectionExamID, 3, assessment.WorkflowRejected, "ملاحظات")
++	if !errors.Is(err, ErrAuthorNotification) {
++		t.Fatalf("expected ErrAuthorNotification, got %v", err)
++	}
++	if result.AuthorNotified {
++		t.Fatal("failed notification must not be reported as sent")
++	}
++}
++
++// A long Arabic reviewer note within the 4000-character limit must be
++// accepted and notified; byte counting would reject it before saving.
++func TestLongArabicRejectionNotesAcceptedAndNotified(t *testing.T) {
++	notifier := &fakeRejectionNotifier{delivered: true}
++	s := rejectionService(notifier, pendingExam())
++	notes := strings.Repeat("راجع صياغة السؤال ووضّح المطلوب للطالب. ", 60)
++	result, err := s.SetWorkflowResult(context.Background(), admin(), rejectionExamID, 3, assessment.WorkflowRejected, notes)
++	if err != nil {
++		t.Fatalf("long arabic notes within character limit rejected: %v", err)
++	}
++	if !result.AuthorNotified || len(notifier.calls) != 1 {
++		t.Fatalf("expected one delivered notification, notified=%t calls=%d", result.AuthorNotified, len(notifier.calls))
++	}
++	if len([]rune(notifier.calls[0].body)) > 4000 {
++		t.Fatalf("notification body over character limit: %d", len([]rune(notifier.calls[0].body)))
++	}
++}
++
++// When notification delivery failed after the rejection was saved, the
++// reviewer can resend the notification alone, without rejecting again,
++// and the resend reuses the same idempotency key.
++func TestResendRejectionNotificationWithoutRejectingAgain(t *testing.T) {
++	notifier := &fakeRejectionNotifier{err: errors.New("inbox unavailable")}
++	rejected := pendingExam()
++	rejected.WorkflowStatus = assessment.WorkflowRejected
++	rejected.ReviewerNotes = "راجع صياغة السؤال الثاني"
++	s := rejectionService(notifier, rejected)
++	if _, err := s.ResendRejectionNotification(context.Background(), admin(), rejectionExamID); !errors.Is(err, ErrAuthorNotification) {
++		t.Fatalf("failed resend must surface ErrAuthorNotification, got %v", err)
++	}
++	notifier.err = nil
++	notifier.delivered = true
++	result, err := s.ResendRejectionNotification(context.Background(), admin(), rejectionExamID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !result.AuthorNotified || len(notifier.calls) != 2 {
++		t.Fatalf("resend must deliver once more: notified=%t calls=%d", result.AuthorNotified, len(notifier.calls))
++	}
++	if notifier.calls[0].key != notifier.calls[1].key {
++		t.Fatalf("resend must reuse idempotency key: %q vs %q", notifier.calls[0].key, notifier.calls[1].key)
++	}
++	// A non-rejected assessment has nothing to resend.
++	s = rejectionService(notifier, pendingExam())
++	if _, err := s.ResendRejectionNotification(context.Background(), admin(), rejectionExamID); !errors.Is(err, ErrWorkflow) {
++		t.Fatalf("resend before rejection must be ErrWorkflow, got %v", err)
++	}
++}
+diff --git a/internal/assessment/application/service.go b/internal/assessment/application/service.go
+index f71f99dc..b8b511cc 100644
+--- a/internal/assessment/application/service.go
++++ b/internal/assessment/application/service.go
+@@ -3,7 +3,9 @@ package application
+ import (
+ 	"context"
+ 	"errors"
++	"fmt"
+ 	"strings"
++	"unicode/utf8"
+ 
+ 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+ 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+@@ -13,7 +15,13 @@ var (
+ 	ErrInvalidInput      = errors.New("invalid assessment input")
+ 	ErrForbidden         = errors.New("assessment operation forbidden")
+ 	ErrQuestionsRequired = errors.New("assessment requires at least one question")
+-	ErrWorkflow          = errors.New("invalid assessment workflow transition")
++	// ErrReviewNotesRequired blocks rejecting an assessment without telling
++	// its author what to fix.
++	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject an assessment")
++	// ErrAuthorNotification means the rejection was saved but the in-app
++	// notification to the author could not be delivered.
++	ErrAuthorNotification = errors.New("assessment author notification failed")
++	ErrWorkflow           = errors.New("invalid assessment workflow transition")
+ )
+ 
+ type Repository interface {
+@@ -31,10 +39,29 @@ type SchoolAuthorizer interface {
+ 	CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error)
+ }
+ 
+-type Service struct{ repo Repository }
++// AuthorNotifier delivers one in-app notification to a single user through
++// the platform notification system. The idempotency key makes a repeated
++// delivery of the same event reuse the first notification instead of
++// duplicating it. It reports whether a notification actually reached the
++// recipient (false when the account cannot receive one).
++type AuthorNotifier interface {
++	NotifyAssessmentAuthor(ctx context.Context, authorUserID, idempotencyKey, title, body string) (bool, error)
++}
++
++type Service struct {
++	repo     Repository
++	notifier AuthorNotifier
++}
+ 
+ func NewService(repo Repository) *Service { return &Service{repo: repo} }
+ 
++// WithAuthorNotifier wires the in-app notification port used when a review
++// rejection must reach the assessment author.
++func (s *Service) WithAuthorNotifier(notifier AuthorNotifier) *Service {
++	s.notifier = notifier
++	return s
++}
++
+ func (s *Service) canManageSchool(ctx context.Context, actor identity.User, schoolID string) (bool, error) {
+ 	if actor.HasRole(identity.RoleAdmin) {
+ 		return true, nil
+@@ -306,33 +333,135 @@ func validTransition(from, to assessment.WorkflowStatus, admin bool) bool {
+ 	}
+ 	return (from == assessment.WorkflowDraft || from == assessment.WorkflowRejected) && to == assessment.WorkflowPendingReview || from == assessment.WorkflowPendingReview && to == assessment.WorkflowDraft
+ }
++
++// WorkflowResult is the outcome of a workflow transition. AuthorNotified
++// is true only when a rejection notification actually reached the author,
++// so callers never claim a notification that did not happen.
++type WorkflowResult struct {
++	Assessment     assessment.Assessment
++	AuthorNotified bool
++}
++
+ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, id string, rev int, to assessment.WorkflowStatus, notes string) (assessment.Assessment, error) {
++	result, err := s.SetWorkflowResult(ctx, actor, id, rev, to, notes)
++	return result.Assessment, err
++}
++
++func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, id string, rev int, to assessment.WorkflowStatus, notes string) (WorkflowResult, error) {
+ 	id = strings.TrimSpace(id)
+-	if !validUUID(id) || rev < 1 || !assessment.ValidWorkflowStatus(to) || len(strings.TrimSpace(notes)) > 4000 {
+-		return assessment.Assessment{}, ErrInvalidInput
++	if !validUUID(id) || rev < 1 || !assessment.ValidWorkflowStatus(to) || utf8.RuneCountInString(strings.TrimSpace(notes)) > 4000 {
++		return WorkflowResult{}, ErrInvalidInput
+ 	}
+ 	a, err := s.Get(ctx, actor, id)
+ 	if err != nil {
+-		return assessment.Assessment{}, err
++		return WorkflowResult{}, err
+ 	}
+ 	admin := actor.HasRole(identity.RoleAdmin)
+ 	if !admin && a.OwnerType == assessment.OwnerSchool {
+ 		ok, err := s.canManageSchool(ctx, actor, a.OwnerSchoolID)
+ 		if err != nil {
+-			return assessment.Assessment{}, err
++			return WorkflowResult{}, err
+ 		}
+ 		admin = ok
+ 	}
+ 	if !validTransition(a.WorkflowStatus, to, admin) {
+-		return assessment.Assessment{}, ErrWorkflow
++		return WorkflowResult{}, ErrWorkflow
+ 	}
+ 	if to == assessment.WorkflowApproved && !admin {
+-		return assessment.Assessment{}, ErrForbidden
++		return WorkflowResult{}, ErrForbidden
++	}
++	if to == assessment.WorkflowRejected && strings.TrimSpace(notes) == "" {
++		return WorkflowResult{}, ErrReviewNotesRequired
+ 	}
+ 	if (to == assessment.WorkflowPendingReview || to == assessment.WorkflowApproved) && len(a.Questions) == 0 {
+-		return assessment.Assessment{}, ErrQuestionsRequired
++		return WorkflowResult{}, ErrQuestionsRequired
++	}
++	updated, err := s.repo.SetWorkflow(ctx, actor.ID, id, rev, to, strings.TrimSpace(notes))
++	if err != nil {
++		return WorkflowResult{}, err
++	}
++	result := WorkflowResult{Assessment: updated}
++	if to != assessment.WorkflowRejected {
++		return result, nil
++	}
++	return s.notifyRejectionAuthor(ctx, updated, strings.TrimSpace(notes))
++}
++
++// notifyRejectionAuthor sends the single in-app rejection notification to
++// the author only. The idempotency key binds assessment and revision, so
++// resending after a delivery failure reuses the first notification if one
++// was actually created and never duplicates it.
++func (s *Service) notifyRejectionAuthor(ctx context.Context, a assessment.Assessment, notes string) (WorkflowResult, error) {
++	result := WorkflowResult{Assessment: a}
++	if s.notifier == nil {
++		return result, nil
++	}
++	authorID := assessmentAuthorID(a)
++	if authorID == "" {
++		return result, nil
++	}
++	notified, err := s.notifier.NotifyAssessmentAuthor(
++		ctx, authorID,
++		fmt.Sprintf("assessment-review-rejected:%s:%d", a.ID, a.Revision),
++		"رُفض اختبارك في المراجعة",
++		rejectionNotificationBody(a.Version.Title, notes),
++	)
++	if err != nil {
++		return result, fmt.Errorf("%w: %v", ErrAuthorNotification, err)
+ 	}
+-	return s.repo.SetWorkflow(ctx, actor.ID, id, rev, to, strings.TrimSpace(notes))
++	result.AuthorNotified = notified
++	return result, nil
++}
++
++// ResendRejectionNotification retries only the author notification for an
++// already-rejected assessment, without repeating the rejection. Only a
++// reviewer who could reject (platform admin or school manager) may resend.
++func (s *Service) ResendRejectionNotification(ctx context.Context, actor identity.User, id string) (WorkflowResult, error) {
++	id = strings.TrimSpace(id)
++	if !validUUID(id) {
++		return WorkflowResult{}, ErrInvalidInput
++	}
++	a, err := s.Get(ctx, actor, id)
++	if err != nil {
++		return WorkflowResult{}, err
++	}
++	admin := actor.HasRole(identity.RoleAdmin)
++	if !admin && a.OwnerType == assessment.OwnerSchool {
++		ok, err := s.canManageSchool(ctx, actor, a.OwnerSchoolID)
++		if err != nil {
++			return WorkflowResult{}, err
++		}
++		admin = ok
++	}
++	if !admin {
++		return WorkflowResult{}, ErrForbidden
++	}
++	if a.WorkflowStatus != assessment.WorkflowRejected || strings.TrimSpace(a.ReviewerNotes) == "" {
++		return WorkflowResult{}, ErrWorkflow
++	}
++	return s.notifyRejectionAuthor(ctx, a, strings.TrimSpace(a.ReviewerNotes))
++}
++
++// assessmentAuthorID resolves the single author a rejection notification
++// belongs to: whoever created the assessment, falling back to the owning
++// teacher, then the assigned teacher. Nobody else receives the notes.
++func assessmentAuthorID(a assessment.Assessment) string {
++	for _, id := range []string{a.CreatedBy, a.OwnerUserID, a.AssignedTeacherID} {
++		if strings.TrimSpace(id) != "" {
++			return strings.TrimSpace(id)
++		}
++	}
++	return ""
++}
++
++// rejectionNotificationBody fits the stored notification body limit (4000
++// characters); the full notes always remain readable in the editor.
++func rejectionNotificationBody(title, notes string) string {
++	body := fmt.Sprintf("رُفض اختبار «%s» في المراجعة.\nملاحظات المراجع: %s\nعدّل الاختبار بناءً على الملاحظات ثم أعد إرساله للمراجعة.", title, notes)
++	if runes := []rune(body); len(runes) > 4000 {
++		body = string(runes[:3999]) + "…"
++	}
++	return body
+ }
+ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id string, rev int, published bool) (assessment.Assessment, error) {
+ 	id = strings.TrimSpace(id)
+diff --git a/internal/assessment/application/service_test.go b/internal/assessment/application/service_test.go
+index f953f5c3..77a03ab1 100644
+--- a/internal/assessment/application/service_test.go
++++ b/internal/assessment/application/service_test.go
+@@ -168,9 +168,27 @@ func TestWorkflowRequiresQuestionsOnlyForReviewAndApproval(t *testing.T) {
+ 		if tc.hasQuestion {
+ 			item.Questions = []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}
+ 		}
+-		_, err := NewService(&stubRepo{item: item}).SetWorkflow(context.Background(), admin(), id, 1, tc.to, "")
++		notes := ""
++		if tc.to == assessment.WorkflowRejected {
++			notes = "راجع صياغة الأسئلة"
++		}
++		_, err := NewService(&stubRepo{item: item}).SetWorkflow(context.Background(), admin(), id, 1, tc.to, notes)
+ 		if (tc.reject && err != ErrQuestionsRequired) || (!tc.reject && err != nil) {
+ 			t.Errorf("%s to %s (question=%t): got %v, reject=%t", tc.from, tc.to, tc.hasQuestion, err, tc.reject)
+ 		}
+ 	}
+ }
++
++func TestRejectingAssessmentRequiresReviewerNotes(t *testing.T) {
++	const id = "00000000-0000-4000-8000-000000000013"
++	r := &stubRepo{item: assessment.Assessment{ID: id, OwnerType: assessment.OwnerPlatform, WorkflowStatus: assessment.WorkflowPendingReview, Revision: 1, Questions: []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}}}
++	s := NewService(r)
++	for _, notes := range []string{"", "   "} {
++		if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, notes); err != ErrReviewNotesRequired {
++			t.Fatalf("rejecting without reviewer notes (%q) must fail with ErrReviewNotesRequired, got %v", notes, err)
++		}
++	}
++	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, "راجع صياغة السؤال الثاني"); err != nil {
++		t.Fatalf("rejecting with reviewer notes must succeed: %v", err)
++	}
++}
+diff --git a/internal/assessment/domain/assessment.go b/internal/assessment/domain/assessment.go
+index 62678da7..50a474b0 100644
+--- a/internal/assessment/domain/assessment.go
++++ b/internal/assessment/domain/assessment.go
+@@ -82,6 +82,9 @@ type Assessment struct {
+ 	Version           Version             `json:"version"`
+ 	Sections          []Section           `json:"sections"`
+ 	Questions         []QuestionPlacement `json:"questions"`
++	// CreatedBy is the author who created the assessment. It stays out of
++	// API payloads; the application layer uses it to notify the author.
++	CreatedBy string `json:"-"`
+ }
+ 
+ type Version struct {
+diff --git a/internal/assessment/repository/postgres/list_search_integration_test.go b/internal/assessment/repository/postgres/list_search_integration_test.go
+new file mode 100644
+index 00000000..b35232f9
+--- /dev/null
++++ b/internal/assessment/repository/postgres/list_search_integration_test.go
+@@ -0,0 +1,73 @@
++package postgres
++
++import (
++	"context"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
++)
++
++// Searching the assessment list by title or code must return matches
++// instead of a server error.
++func TestListSearchByTitleAndCode(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required; Database CI applies public migrations")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++
++	cfg, err := pgxpool.ParseConfig(dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	cfg.MaxConns = 1
++	db, err := pgxpool.NewWithConfig(ctx, cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer db.Close()
++
++	for _, table := range []string{"users", "paths", "subjects", "assessments", "assessment_versions"} {
++		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
++			t.Fatal(err)
++		}
++	}
++	const (
++		authorID = "22000000-0000-4000-8000-000000000001"
++		pathID   = "22000000-0000-4000-8000-000000000031"
++		examID   = "22000000-0000-4000-8000-000000000041"
++	)
++	for _, stmt := range []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO users(id, email, name, password_hash, status)
++			VALUES ($1::uuid, '<redacted-email>', 'Author', 'x', 'active')`, []any{authorID}},
++		{`INSERT INTO paths(id, code, name, status) VALUES ($1::uuid, 'SRCH-P', 'Path', 'active')`, []any{pathID}},
++		{`INSERT INTO assessments(id, assessment_code, owner_type, created_by)
++			VALUES ($1::uuid, 'SRCH-EXAM-1', 'platform', $2::uuid)`, []any{examID, authorID}},
++		{`INSERT INTO assessment_versions(assessment_id, version, title, path_id, assessment_kind, access_type, created_by)
++			VALUES ($1::uuid, 1, 'اختبار البحث بالعنوان', $2::uuid, 'normal', 'private', $3::uuid)`,
++			[]any{examID, pathID, authorID}},
++	} {
++		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++
++	repo := New(db, operationspg.NewAuditWriter())
++	for _, search := range []string{"البحث بالعنوان", "SRCH-EXAM"} {
++		page, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, Search: search})
++		if err != nil {
++			t.Fatalf("search %q must not fail: %v", search, err)
++		}
++		if len(page.Items) != 1 || page.Items[0].ID != examID {
++			t.Fatalf("search %q must return the matching assessment, got %+v", search, page.Items)
++		}
++	}
++}
+diff --git a/internal/assessment/repository/postgres/repository.go b/internal/assessment/repository/postgres/repository.go
+index 0bfd483a..6c24720e 100644
+--- a/internal/assessment/repository/postgres/repository.go
++++ b/internal/assessment/repository/postgres/repository.go
+@@ -29,6 +29,16 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
+ 	err := r.db.QueryRow(ctx, `
+ 		SELECT EXISTS(SELECT 1 FROM content_trainer_path_scopes ps JOIN paths p ON p.id=ps.path_id WHERE ps.user_id=$1::uuid AND ps.path_id=$2::uuid AND p.status='active')
+ 		OR EXISTS(SELECT 1 FROM content_trainer_subject_scopes ss JOIN subjects s ON s.id=ss.subject_id WHERE ss.user_id=$1::uuid AND ss.subject_id=NULLIF($3,'')::uuid AND s.path_id=$2::uuid AND s.status='active')
++		OR EXISTS(
++			SELECT 1 FROM teaching_assignments ta
++			JOIN users u ON u.id=ta.teacher_id AND u.status='active'
++			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
++			JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
++			JOIN schools school ON school.id=ta.school_id AND school.status='active'
++			JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
++			JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=$2::uuid AND subject.status='active'
++			WHERE ta.teacher_id=$1::uuid AND ta.subject_id=NULLIF($3,'')::uuid AND ta.status='active'
++		)
+ 	`, userID, pathID, subjectID).Scan(&ok)
+ 	return ok, mapError(err)
+ }
+@@ -129,6 +139,20 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
+ 					  WHEN 'teacher' THEN (
+ 						(q.owner_type='platform' AND q.workflow_status='approved')
+ 						OR (q.owner_type='teacher' AND (q.owner_id=NULLIF($6,'')::uuid OR q.assigned_teacher_id=NULLIF($6,'')::uuid))
++						OR (q.owner_type='school' AND q.workflow_status='approved'
++						  AND q.path_id=$7::uuid
++						  AND q.subject_id=COALESCE(NULLIF($3,'')::uuid,NULLIF($8,'')::uuid)
++						  AND EXISTS(
++							SELECT 1 FROM teaching_assignments ta
++							JOIN users u ON u.id=ta.teacher_id AND u.status='active'
++							JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
++							JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
++							JOIN schools school ON school.id=ta.school_id AND school.status='active'
++							JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
++							JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=q.path_id AND subject.status='active'
++							WHERE ta.teacher_id=NULLIF($6,'')::uuid AND ta.school_id=q.owner_id
++							  AND ta.subject_id=q.subject_id AND ta.status='active'
++						  ))
+ 					  )
+ 					  ELSE (
+ 						q.owner_type='platform'
+@@ -137,7 +161,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
+ 					END
+ 				  )
+ 			)
+-		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID).Scan(&ok); err != nil {
++		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID).Scan(&ok); err != nil {
+ 			return mapError(err)
+ 		}
+ 		if !ok {
+@@ -249,7 +273,7 @@ func (r *Repository) SetWorkflow(ctx context.Context, actor, id string, rev int,
+ 	}
+ 	defer tx.Rollback(ctx)
+ 	var out string
+-	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=$4,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
++	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=CASE WHEN $4='' THEN reviewer_notes ELSE $4 END,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
+ 	if err != nil {
+ 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
+ 	}
+@@ -322,7 +346,7 @@ func (r *Repository) Get(ctx context.Context, id string) (assessment.Assessment,
+ 	var a assessment.Assessment
+ 	var ownerUser, ownerSchool, assigned string
+ 	var published *int
+-	err := r.db.QueryRow(ctx, `SELECT a.id::text,a.assessment_code,a.owner_type,COALESCE(a.owner_user_id::text,''),COALESCE(a.owner_school_id::text,''),COALESCE(a.assigned_teacher_id::text,''),a.workflow_status,a.reviewer_notes,a.current_version,a.published_version,a.is_published,a.is_visible,a.revision,a.created_at,a.updated_at,v.title,v.description,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,v.access_type,COALESCE(v.normal_mode,''),v.max_attempts,v.passing_score,v.show_explanations,v.show_answers,v.show_results_report,v.return_to_source_on_finish,v.time_limit_seconds,v.randomize_questions,v.randomize_options,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.option_layout,COALESCE(v.mock_category,''),v.mock_target_score,v.mock_strict_section_lock,COALESCE(v.mock_presentation_mode,''),v.presentation,v.revision_note FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE a.id=$1::uuid`, id).Scan(&a.ID, &a.Code, &a.OwnerType, &ownerUser, &ownerSchool, &assigned, &a.WorkflowStatus, &a.ReviewerNotes, &a.CurrentVersion, &published, &a.IsPublished, &a.IsVisible, &a.Revision, &a.CreatedAt, &a.UpdatedAt, &a.Version.Title, &a.Version.Description, &a.Version.PathID, &a.Version.SubjectID, &a.Version.Kind, &a.Version.AccessType, &a.Version.NormalMode, &a.Version.MaxAttempts, &a.Version.PassingScore, &a.Version.ShowExplanations, &a.Version.ShowAnswers, &a.Version.ShowResultsReport, &a.Version.ReturnToSourceOnFinish, &a.Version.TimeLimitSeconds, &a.Version.RandomizeQuestions, &a.Version.RandomizeOptions, &a.Version.ShowProgressBar, &a.Version.RequireAnswerBeforeNext, &a.Version.AllowQuestionReview, &a.Version.OptionLayout, &a.Version.MockCategory, &a.Version.MockTargetScore, &a.Version.MockStrictSectionLock, &a.Version.MockPresentationMode, &a.Version.Presentation, &a.Version.RevisionNote)
++	err := r.db.QueryRow(ctx, `SELECT a.id::text,a.assessment_code,a.owner_type,COALESCE(a.owner_user_id::text,''),COALESCE(a.owner_school_id::text,''),COALESCE(a.assigned_teacher_id::text,''),COALESCE(a.created_by::text,''),a.workflow_status,a.reviewer_notes,a.current_version,a.published_version,a.is_published,a.is_visible,a.revision,a.created_at,a.updated_at,v.title,v.description,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,v.access_type,COALESCE(v.normal_mode,''),v.max_attempts,v.passing_score,v.show_explanations,v.show_answers,v.show_results_report,v.return_to_source_on_finish,v.time_limit_seconds,v.randomize_questions,v.randomize_options,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.option_layout,COALESCE(v.mock_category,''),v.mock_target_score,v.mock_strict_section_lock,COALESCE(v.mock_presentation_mode,''),v.presentation,v.revision_note FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE a.id=$1::uuid`, id).Scan(&a.ID, &a.Code, &a.OwnerType, &ownerUser, &ownerSchool, &assigned, &a.CreatedBy, &a.WorkflowStatus, &a.ReviewerNotes, &a.CurrentVersion, &published, &a.IsPublished, &a.IsVisible, &a.Revision, &a.CreatedAt, &a.UpdatedAt, &a.Version.Title, &a.Version.Description, &a.Version.PathID, &a.Version.SubjectID, &a.Version.Kind, &a.Version.AccessType, &a.Version.NormalMode, &a.Version.MaxAttempts, &a.Version.PassingScore, &a.Version.ShowExplanations, &a.Version.ShowAnswers, &a.Version.ShowResultsReport, &a.Version.ReturnToSourceOnFinish, &a.Version.TimeLimitSeconds, &a.Version.RandomizeQuestions, &a.Version.RandomizeOptions, &a.Version.ShowProgressBar, &a.Version.RequireAnswerBeforeNext, &a.Version.AllowQuestionReview, &a.Version.OptionLayout, &a.Version.MockCategory, &a.Version.MockTargetScore, &a.Version.MockStrictSectionLock, &a.Version.MockPresentationMode, &a.Version.Presentation, &a.Version.RevisionNote)
+ 	if err != nil {
+ 		return assessment.Assessment{}, mapError(err)
+ 	}
+@@ -378,7 +402,9 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
+ 		add("a.workflow_status=$%d", string(q.WorkflowStatus))
+ 	}
+ 	if q.Search != "" {
+-		add("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", q.Search)
++		args = append(args, q.Search)
++		i := len(args)
++		parts = append(parts, fmt.Sprintf("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", i, i))
+ 	}
+ 	if q.TeacherScopeUserID != "" && q.OwnerSchoolID == "" {
+ 		args = append(args, q.TeacherScopeUserID)
+diff --git a/internal/assessment/repository/postgres/teacher_school_question_integration_test.go b/internal/assessment/repository/postgres/teacher_school_question_integration_test.go
+new file mode 100644
+index 00000000..da5994ab
+--- /dev/null
++++ b/internal/assessment/repository/postgres/teacher_school_question_integration_test.go
+@@ -0,0 +1,168 @@
++package postgres
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
++)
++
++// A teacher with an active teaching assignment may save an assessment that
++// embeds an approved question owned by that same school for the assigned
++// subject and path. Another school's question and an unapproved school
++// question stay rejected, and reviewer notes survive a later transition
++// that carries no new notes (resubmission must not erase the rejection
++// reason the author still has to fix).
++func TestTeacherSavesApprovedSchoolQuestionAndReviewerNotesSurviveResubmission(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required; Database CI applies public migrations")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++
++	cfg, err := pgxpool.ParseConfig(dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	cfg.MaxConns = 1
++	db, err := pgxpool.NewWithConfig(ctx, cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer db.Close()
++
++	for _, table := range []string{
++		"users", "user_roles", "schools", "school_memberships", "classes",
++		"teaching_assignments", "paths", "subjects", "questions",
++		"question_versions", "assessments", "assessment_versions",
++		"assessment_sections", "assessment_version_questions", "audit_logs",
++		"content_trainer_path_scopes", "content_trainer_subject_scopes",
++	} {
++		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE TEMP TABLE %s (LIKE public.%s INCLUDING ALL)", table, table)); err != nil {
++			t.Fatal(err)
++		}
++	}
++
++	const (
++		teacherID   = "21000000-0000-4000-8000-000000000001"
++		adminID     = "21000000-0000-4000-8000-000000000002"
++		schoolA     = "21000000-0000-4000-8000-000000000011"
++		schoolB     = "21000000-0000-4000-8000-000000000012"
++		classA      = "21000000-0000-4000-8000-000000000021"
++		pathID      = "21000000-0000-4000-8000-000000000031"
++		subjectID   = "21000000-0000-4000-8000-000000000032"
++		otherSubjID = "21000000-0000-4000-8000-000000000033"
++		qSchoolA    = "21000000-0000-4000-8000-000000000041"
++		qSchoolB    = "21000000-0000-4000-8000-000000000042"
++		qSchoolADft = "21000000-0000-4000-8000-000000000043"
++		qOtherSubj  = "21000000-0000-4000-8000-000000000044"
++	)
++	for _, stmt := range []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO users(id, email, name, password_hash, status) VALUES
++			($1::uuid, '<redacted-email>', 'Teacher', 'x', 'active'),
++			($2::uuid, '<redacted-email>', 'Admin', 'x', 'active')`, []any{teacherID, adminID}},
++		{`INSERT INTO user_roles(user_id, role) VALUES ($1::uuid, 'teacher'), ($2::uuid, 'admin')`, []any{teacherID, adminID}},
++		{`INSERT INTO schools(id, code, name, status) VALUES
++			($1::uuid, 'M1-A', 'School A', 'active'), ($2::uuid, 'M1-B', 'School B', 'active')`, []any{schoolA, schoolB}},
++		{`INSERT INTO classes(id, school_id, code, name, status) VALUES ($1::uuid, $2::uuid, 'M1-C', 'Class', 'active')`, []any{classA, schoolA}},
++		{`INSERT INTO school_memberships(school_id, user_id, role, status) VALUES ($1::uuid, $2::uuid, 'teacher', 'active')`, []any{schoolA, teacherID}},
++		{`INSERT INTO paths(id, code, name, status) VALUES ($1::uuid, 'M1-P', 'Path', 'active')`, []any{pathID}},
++		{`INSERT INTO subjects(id, path_id, code, name, status) VALUES
++			($1::uuid, $3::uuid, 'M1-S', 'Subject', 'active'),
++			($2::uuid, $3::uuid, 'M1-S2', 'Other subject', 'active')`, []any{subjectID, otherSubjID, pathID}},
++		{`INSERT INTO teaching_assignments(school_id, teacher_id, class_id, subject_id, status)
++			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'active')`, []any{schoolA, teacherID, classA, subjectID}},
++		{`INSERT INTO questions(id, question_code, current_version, workflow_status, owner_type, owner_id, path_id, subject_id) VALUES
++			($1::uuid, 'M1-Q-A', 1, 'approved', 'school', $5::uuid, $7::uuid, $8::uuid),
++			($2::uuid, 'M1-Q-B', 1, 'approved', 'school', $6::uuid, $7::uuid, $8::uuid),
++			($3::uuid, 'M1-Q-DRAFT', 1, 'draft', 'school', $5::uuid, $7::uuid, $8::uuid),
++			($4::uuid, 'M1-Q-OTHER-SUBJ', 1, 'approved', 'school', $5::uuid, $7::uuid, $9::uuid)`,
++			[]any{qSchoolA, qSchoolB, qSchoolADft, qOtherSubj, schoolA, schoolB, pathID, subjectID, otherSubjID}},
++		{`INSERT INTO question_versions(question_id, version, question_type, text_content, correct_option_index) VALUES
++			($1::uuid, 1, 'mcq', 'a', 0), ($2::uuid, 1, 'mcq', 'b', 0),
++			($3::uuid, 1, 'mcq', 'draft', 0), ($4::uuid, 1, 'mcq', 'other', 0)`,
++			[]any{qSchoolA, qSchoolB, qSchoolADft, qOtherSubj}},
++	} {
++		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++
++	repo := New(db, operationspg.NewAuditWriter())
++
++	can, err := repo.CanAuthor(ctx, teacherID, pathID, subjectID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !can {
++		t.Fatal("teacher with an active assignment for the subject must be able to author")
++	}
++	canOther, err := repo.CanAuthor(ctx, teacherID, pathID, otherSubjID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if canOther {
++		t.Fatal("teacher must not author for a subject without an assignment or trainer scope")
++	}
++
++	makeWrite := func(code, questionID string) assessment.Write {
++		return assessment.Write{
++			Code:              code,
++			OwnerType:         assessment.OwnerTeacher,
++			OwnerUserID:       teacherID,
++			AssignedTeacherID: teacherID,
++			Version: assessment.Version{
++				Title: code, PathID: pathID, SubjectID: subjectID,
++				Kind: assessment.KindNormal, AccessType: assessment.AccessPrivate,
++				NormalMode: assessment.ModeExam, MaxAttempts: 1, PassingScore: 50,
++				OptionLayout: "auto", Presentation: []byte(`{}`),
++			},
++			Questions: []assessment.QuestionPlacement{{QuestionID: questionID, QuestionVersion: 1, SortOrder: 0, Points: 1}},
++		}
++	}
++
++	created, err := repo.Create(ctx, teacherID, makeWrite("M1-OK-SCHOOL-Q", qSchoolA))
++	if err != nil {
++		t.Fatalf("teacher must save an approved question from the assigned school: %v", err)
++	}
++	for code, questionID := range map[string]string{
++		"M1-BAD-OTHER-SCHOOL": qSchoolB,
++		"M1-BAD-DRAFT":        qSchoolADft,
++		"M1-BAD-OTHER-SUBJ":   qOtherSubj,
++	} {
++		if _, err := repo.Create(ctx, teacherID, makeWrite(code, questionID)); !errors.Is(err, assessment.ErrConflict) {
++			t.Fatalf("%s must be rejected with ErrConflict, got %v", code, err)
++		}
++	}
++
++	// Reviewer notes: rejection stores them, resubmission without new
++	// notes keeps them visible to the author.
++	pending, err := repo.SetWorkflow(ctx, teacherID, created.ID, created.Revision, assessment.WorkflowPendingReview, "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	rejected, err := repo.SetWorkflow(ctx, adminID, created.ID, pending.Revision, assessment.WorkflowRejected, "راجع صياغة السؤال")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if rejected.ReviewerNotes != "راجع صياغة السؤال" {
++		t.Fatalf("rejection notes not stored: %q", rejected.ReviewerNotes)
++	}
++	resubmitted, err := repo.SetWorkflow(ctx, teacherID, created.ID, rejected.Revision, assessment.WorkflowPendingReview, "")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if resubmitted.ReviewerNotes != "راجع صياغة السؤال" {
++		t.Fatalf("resubmission erased reviewer notes: %q", resubmitted.ReviewerNotes)
++	}
++}
+diff --git a/internal/assessment/transport/http/handler.go b/internal/assessment/transport/http/handler.go
+index a7e9d827..e4b460e9 100644
+--- a/internal/assessment/transport/http/handler.go
++++ b/internal/assessment/transport/http/handler.go
+@@ -79,6 +79,7 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
+ 	r.Delete("/{id}", h.deleteAssessment)
+ 	r.Post("/bulk-delete", h.bulkDeleteAssessments)
+ 	r.Post("/{id}/workflow", h.workflow)
++	r.Post("/{id}/workflow/rejection-notification", h.resendRejectionNotification)
+ 	r.Post("/{id}/publication", h.publication)
+ 	r.Post("/{id}/visibility", h.visibility)
+ 	r.Put("/{id}/prepared-staging", h.stagePreparedQuiz)
+@@ -244,12 +245,40 @@ func (h *Handler) workflow(w http.ResponseWriter, r *http.Request) {
+ 	if !decode(w, r, &i) {
+ 		return
+ 	}
+-	x, e := h.service.SetWorkflow(r.Context(), a.User, chi.URLParam(r, "id"), i.ExpectedRevision, i.Status, i.ReviewerNotes)
++	result, e := h.service.SetWorkflowResult(r.Context(), a.User, chi.URLParam(r, "id"), i.ExpectedRevision, i.Status, i.ReviewerNotes)
+ 	if e != nil {
++		if errors.Is(e, app.ErrAuthorNotification) {
++			// The rejection is saved; say so and return its state so the
++			// editor can offer resending the notification alone.
++			writeJSON(w, http.StatusBadGateway, map[string]any{
++				"assessment": result.Assessment, "authorNotified": false,
++				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.",
++			})
++			return
++		}
+ 		writeError(w, e)
+ 		return
+ 	}
+-	writeJSON(w, 200, map[string]any{"assessment": x})
++	writeJSON(w, 200, map[string]any{"assessment": result.Assessment, "authorNotified": result.AuthorNotified})
++}
++func (h *Handler) resendRejectionNotification(w http.ResponseWriter, r *http.Request) {
++	a, ok := h.authenticate(w, r, true)
++	if !ok {
++		return
++	}
++	result, e := h.service.ResendRejectionNotification(r.Context(), a.User, chi.URLParam(r, "id"))
++	if e != nil {
++		if errors.Is(e, app.ErrAuthorNotification) {
++			writeJSON(w, http.StatusBadGateway, map[string]any{
++				"assessment": result.Assessment, "authorNotified": false,
++				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.",
++			})
++			return
++		}
++		writeError(w, e)
++		return
++	}
++	writeJSON(w, 200, map[string]any{"assessment": result.Assessment, "authorNotified": result.AuthorNotified})
+ }
+ func (h *Handler) publication(w http.ResponseWriter, r *http.Request) {
+ 	a, ok := h.authenticate(w, r, true)
+@@ -298,6 +327,10 @@ func writeError(w http.ResponseWriter, e error) {
+ 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})
+ 	case errors.Is(e, assessment.ErrNotFound):
+ 		writeJSON(w, 404, map[string]string{"message": "Assessment not found"})
++	case errors.Is(e, app.ErrAuthorNotification):
++		writeJSON(w, http.StatusBadGateway, map[string]string{"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض."})
++	case errors.Is(e, app.ErrReviewNotesRequired):
++		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
+ 	case errors.Is(e, app.ErrQuestionsRequired):
+ 		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
+ 	case errors.Is(e, assessment.ErrUnscorableQuestion):
+diff --git a/internal/communication/application/service.go b/internal/communication/application/service.go
+index 04d58b32..323c0f0f 100644
+--- a/internal/communication/application/service.go
++++ b/internal/communication/application/service.go
+@@ -14,6 +14,7 @@ import (
+ 	"strconv"
+ 	"strings"
+ 	"time"
++	"unicode/utf8"
+ 
+ 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
+ 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+@@ -117,6 +118,10 @@ func normalizePage(page, limit, maxLimit int) (int, int, error) {
+ 	return page, limit, nil
+ }
+ 
++// charLen counts characters, matching the database char_length checks.
++// Byte counting would reject Arabic text well inside the stated limits.
++func charLen(value string) int { return utf8.RuneCountInString(value) }
++
+ func normalizeTemplateWrite(write communication.TemplateWrite) (communication.TemplateWrite, error) {
+ 	write.Key = strings.TrimSpace(write.Key)
+ 	write.Name = strings.TrimSpace(write.Name)
+@@ -124,11 +129,11 @@ func normalizeTemplateWrite(write communication.TemplateWrite) (communication.Te
+ 	write.Title = strings.TrimSpace(write.Title)
+ 	write.Body = strings.TrimSpace(write.Body)
+ 	if !templateKeyPattern.MatchString(write.Key) ||
+-		len(write.Name) < 2 || len(write.Name) > 160 ||
++		charLen(write.Name) < 2 || charLen(write.Name) > 160 ||
+ 		!communication.ValidChannel(write.Channel) ||
+-		len(write.Subject) > 220 ||
+-		len(write.Title) < 2 || len(write.Title) > 220 ||
+-		len(write.Body) < 2 || len(write.Body) > 4000 ||
++		charLen(write.Subject) > 220 ||
++		charLen(write.Title) < 2 || charLen(write.Title) > 220 ||
++		charLen(write.Body) < 2 || charLen(write.Body) > 4000 ||
+ 		write.ExpectedRevision < 0 {
+ 		return communication.TemplateWrite{}, ErrInvalidInput
+ 	}
+@@ -311,7 +316,7 @@ func (s *Service) resolveMessage(
+ 	if err != nil {
+ 		return communication.CampaignMessage{}, err
+ 	}
+-	if len(title) < 2 || len(title) > 220 || len(subject) > 220 || len(body) < 2 || len(body) > 4000 {
++	if charLen(title) < 2 || charLen(title) > 220 || charLen(subject) > 220 || charLen(body) < 2 || charLen(body) > 4000 {
+ 		return communication.CampaignMessage{}, ErrInvalidInput
+ 	}
+ 
+diff --git a/internal/communication/application/service_test.go b/internal/communication/application/service_test.go
+index 0472124f..9460ce02 100644
+--- a/internal/communication/application/service_test.go
++++ b/internal/communication/application/service_test.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"strings"
+ 	"testing"
+ 	"time"
+ 
+@@ -464,3 +465,26 @@ func TestPreviewTokenRejectsEqualCountAudienceReplacement(t *testing.T) {
+ 		t.Fatalf("expected ErrConflict when recipient set changes with same count, got %v", err)
+ 	}
+ }
++
++// Notification limits are character limits (the database checks
++// char_length), so a long Arabic body within 4000 characters must pass
++// even though its UTF-8 byte length is far larger.
++func TestNotificationLimitsCountCharactersNotBytes(t *testing.T) {
++	body := strings.Repeat("ملاحظة ", 400) // 2800 characters, >4000 bytes
++	if len(body) <= 4000 {
++		t.Fatalf("fixture must exceed byte limit: %d", len(body))
++	}
++	if _, err := normalizeTemplateWrite(communication.TemplateWrite{
++		Key: "review.rejected", Name: "رفض مراجعة", Channel: communication.ChannelInApp,
++		Title: strings.Repeat("عنوان ", 30), Body: body,
++	}); err != nil {
++		t.Fatalf("arabic template within character limits rejected: %v", err)
++	}
++	tooLong := strings.Repeat("أ", 4001)
++	if _, err := normalizeTemplateWrite(communication.TemplateWrite{
++		Key: "review.rejected", Name: "رفض مراجعة", Channel: communication.ChannelInApp,
++		Title: "عنوان صالح", Body: tooLong,
++	}); !errors.Is(err, ErrInvalidInput) {
++		t.Fatalf("body over 4000 characters must be rejected, got %v", err)
++	}
++}
+diff --git a/internal/questionbank/application/service.go b/internal/questionbank/application/service.go
+index 28e18628..245585a5 100644
+--- a/internal/questionbank/application/service.go
++++ b/internal/questionbank/application/service.go
+@@ -543,9 +543,29 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
+ 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !isSchoolStaff {
+ 		return question.QuestionPage{}, ErrForbidden
+ 	}
++	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) && query.Limit > 50 {
++		query.Limit = 50
++	}
+ 	if err := normalizeListQuery(&query); err != nil {
+ 		return question.QuestionPage{}, err
+ 	}
++	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
++		// Assessment picker: exact path+subject is mandatory, approval is
++		// forced server-side, and the page stays bounded for bandwidth.
++		if query.PathID == "" || query.SubjectID == "" || query.OwnerSchoolID != "" {
++			return question.QuestionPage{}, ErrForbidden
++		}
++		if err := s.requireAuthorScope(ctx, actor, query.PathID, query.SubjectID); err != nil {
++			return question.QuestionPage{}, err
++		}
++		query.WorkflowStatus = question.WorkflowApproved
++		query.TeacherPickerUserID = actor.ID
++		query.TeacherScopeUserID = ""
++		if query.Limit > 50 {
++			query.Limit = 50
++		}
++		return s.repo.List(ctx, query)
++	}
+ 	switch {
+ 	case actor.HasRole(identity.RoleAdmin):
+ 		// full access with optional filters including OwnerSchoolID
+diff --git a/internal/questionbank/application/service_test.go b/internal/questionbank/application/service_test.go
+index 465c8764..d9e64cda 100644
+--- a/internal/questionbank/application/service_test.go
++++ b/internal/questionbank/application/service_test.go
+@@ -449,3 +449,23 @@ func TestAcademicAuthorReviewerAssignmentAndWorkflow(t *testing.T) {
+ 		t.Fatalf("expected reviewer approve to succeed, got %v", err)
+ 	}
+ }
++
++func TestTeacherPickerForcesApprovedExactScope(t *testing.T) {
++	repo := &repoStub{}
++	service := NewServiceWithAuthorScope(repo, scopeStub{allowed: true})
++	teacher := identity.User{ID: "11111111-1111-7111-8111-111111111111", Roles: []identity.Role{identity.RoleTeacher}}
++	_, err := service.StaffList(context.Background(), teacher, question.ListQuery{
++		PathID: "22222222-2222-7222-8222-222222222222", SubjectID: "33333333-3333-7333-8333-333333333333",
++		WorkflowStatus: question.WorkflowDraft, TeacherPicker: true, Limit: 500,
++	})
++	if err != nil {
++		t.Fatalf("teacher picker list: %v", err)
++	}
++	got := repo.lastListQuery
++	if got.WorkflowStatus != question.WorkflowApproved || got.TeacherPickerUserID != teacher.ID || got.TeacherScopeUserID != "" || got.Limit != 50 {
++		t.Fatalf("picker scope not forced: %#v", got)
++	}
++	if _, err := service.StaffList(context.Background(), teacher, question.ListQuery{TeacherPicker: true}); !errors.Is(err, ErrForbidden) {
++		t.Fatalf("picker without exact path/subject must be forbidden, got %v", err)
++	}
++}
+diff --git a/internal/questionbank/domain/list.go b/internal/questionbank/domain/list.go
+index 2fb24896..9fb46f22 100644
+--- a/internal/questionbank/domain/list.go
++++ b/internal/questionbank/domain/list.go
+@@ -24,6 +24,11 @@ type ListQuery struct {
+ 	OwnerSchoolID            string
+ 	TeacherScopeUserID       string
+ 	TeacherScopePrevalidated bool
++	// TeacherPicker is the assessment-picker intent: approved questions only,
++	// within the teacher exact path/subject author scope. TeacherPickerUserID
++	// is set server-side from the actor, never from the request.
++	TeacherPicker       bool
++	TeacherPickerUserID string
+ }
+ 
+ type QuestionSummary struct {
+diff --git a/internal/questionbank/repository/postgres/list.go b/internal/questionbank/repository/postgres/list.go
+index 9d2d8b4b..e4937786 100644
+--- a/internal/questionbank/repository/postgres/list.go
++++ b/internal/questionbank/repository/postgres/list.go
+@@ -248,6 +248,31 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
+ 			index,
+ 		))
+ 	}
++	if query.TeacherPickerUserID != "" {
++		// Approved picker universe for a teacher: platform questions, the
++		// teacher own approved questions, and approved questions of a school
++		// where the teacher holds an active teaching assignment for this exact
++		// subject/path. Another school or another teacher never qualifies.
++		args = append(args, query.TeacherPickerUserID)
++		index := len(args)
++		clauses = append(clauses, fmt.Sprintf(`(
++			q.workflow_status='approved' AND (
++				q.owner_type='platform'
++				OR (q.owner_type='teacher' AND q.owner_id=$%d::uuid)
++				OR (q.owner_type='school' AND EXISTS(
++					SELECT 1 FROM teaching_assignments ta
++					JOIN users u ON u.id=ta.teacher_id AND u.status='active'
++					JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
++					JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
++					JOIN schools school ON school.id=ta.school_id AND school.status='active'
++					JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
++					JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=q.path_id AND subject.status='active'
++					WHERE ta.teacher_id=$%d::uuid AND ta.school_id=q.owner_id
++					  AND ta.subject_id=q.subject_id AND ta.status='active'
++				))
++			)
++		)`, index, index))
++	}
+ 	if query.TeacherScopeUserID != "" {
+ 		args = append(args, query.TeacherScopeUserID)
+ 		index := len(args)
+@@ -278,10 +303,19 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
+ 		pattern := literalLikePattern(query.Search)
+ 		args = append(args, pattern)
+ 		index := len(args)
+-		clauses = append(clauses, fmt.Sprintf(
+-			"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR qv.explanation ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
+-			index, index, index, index,
+-		))
++		if query.TeacherPickerUserID != "" {
++			// Picker summaries carry no explanation or key; search must not
++			// become an oracle into either.
++			clauses = append(clauses, fmt.Sprintf(
++				"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
++				index, index, index,
++			))
++		} else {
++			clauses = append(clauses, fmt.Sprintf(
++				"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR qv.explanation ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
++				index, index, index, index,
++			))
++		}
+ 	}
+ 	if query.PathID != "" {
+ 		add("q.path_id=$%d::uuid", query.PathID)
+diff --git a/internal/questionbank/repository/postgres/list_test.go b/internal/questionbank/repository/postgres/list_test.go
+index cd053f9d..2557fcec 100644
+--- a/internal/questionbank/repository/postgres/list_test.go
++++ b/internal/questionbank/repository/postgres/list_test.go
+@@ -37,3 +37,27 @@ func TestQuestionPrevalidatedTeacherScopeSkipsPlatformTaxonomyTables(t *testing.
+ 		t.Fatalf("unexpected args: %#v", args)
+ 	}
+ }
++
++func TestTeacherPickerFilterIsApprovedSchoolPlatformAndOwnOnly(t *testing.T) {
++	clauses, args := buildListFilters(question.ListQuery{
++		TeacherPickerUserID: "teacher-1", Search: "needle",
++		PathID: "path-1", SubjectID: "subject-1",
++	})
++	where := strings.Join(clauses, " AND ")
++	for _, want := range []string{
++		"q.workflow_status='approved'", "q.owner_type='platform'",
++		"q.owner_type='teacher'", "q.owner_type='school'",
++		"teaching_assignments", "ta.subject_id=q.subject_id",
++		"subject.path_id=q.path_id", "sm.role='teacher'",
++	} {
++		if !strings.Contains(where, want) {
++			t.Fatalf("picker filter missing %q: %s", want, where)
++		}
++	}
++	if strings.Contains(where, "qv.explanation ILIKE") {
++		t.Fatalf("picker search must not probe explanations: %s", where)
++	}
++	if len(args) != 4 {
++		t.Fatalf("unexpected picker args: %#v", args)
++	}
++}
+diff --git a/internal/questionbank/transport/http/list_handler.go b/internal/questionbank/transport/http/list_handler.go
+index 5d9d0b82..84167bef 100644
+--- a/internal/questionbank/transport/http/list_handler.go
++++ b/internal/questionbank/transport/http/list_handler.go
+@@ -135,6 +135,7 @@ func parseListQuery(r *http.Request) (question.ListQuery, bool) {
+ 		WithVideo:       withVideo,
+ 		WithExplanation: withExplanation,
+ 		OwnerSchoolID:   values.Get("schoolId"),
++		TeacherPicker:   values.Get("picker") == "true",
+ 	}, true
+ }
+ 

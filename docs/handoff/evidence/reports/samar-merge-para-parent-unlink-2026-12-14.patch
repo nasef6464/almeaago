@@ -1,0 +1,1313 @@
+# فقرة فك ربط ولي الأمر — أساس 82dd3aea (main بعد 459+460)، محلي فقط: لا دفع/دمج/نشر.
+#
+# قاعدة إعادة ترقيم الهجرات (2026-12-14):
+# - 000087 محجوز لمحاسبة الذكاء (000087_ai_chat_accounting) في فرع سمر الأوسع.
+# - فك الربط نُقل إلى 000088_parent_unlink_protection، وSQL مطابق بايتًا لنسخة
+#   الفرع الأوسع 000088 فلا يتغير checksum عند الاجتماع.
+# - أداة الهجرات (cmd/migrate) تقبل الفجوات وترفض تكرار الرقم
+#   (TestLoadMigrationsAllowsVersionsReservedByOtherBranches)، لذا تطبق هذه
+#   الفقرة وحدها على main بفجوة 000087، وعند الاجتماع يطبق 000087 ثم 000088.
+# - ترتيب الدمج إلزامي: محاسبة الذكاء قبل فك الربط، أو قاعدة جديدة للتسلسل
+#   المدمج؛ إدخال 000087 بعد تطبيق 000088 على قاعدة قائمة يرفضه سجل الهجرات
+#   (appliedCount يطابق البادئة بالاسم والبصمة).
+# - أدلة محلية: فقرة وحدها 84 هجرة حتى 000088، واجتماعهما 85 بالترتيب
+#   000087_ai_chat_accounting ثم 000088_parent_unlink_protection، ونسخة مكررة
+#   الرقم رُفضت: invalid or duplicate migration version 000087.
+#
+# الاسترجاع الجزئي: إن استُرجع بعض الصفوف وحُجب غيرها (سلطة مدرسة سُحبت)
+# فالرد partialRestore=true مع restoredLinks/blockedLinks ورسالة عربية صريحة
+# بسبب عام، والواجهة تعرضها أمبر بالأعداد، دون تسمية المدرسة الحاجبة.
+# إن حُجب الكل بقي الرد 404 عامًا بلا أعداد أو سبب.
+#
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index 37001279..a977097a 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -1650,17 +1650,50 @@ paths:
+         "403": { description: Parent role, link scope, or CSRF denied }
+         "404": { description: Approval request not found }
+ 
+-  /api/v1/parents/children/{studentId}:
++  /api/v1/parents/linked-students/{studentId}:
+     delete:
+       operationId: parentsUnlinkChild
+-      description: CSRF-protected revocation of an active parent-student link.
++      description: >-
++        CSRF-protected revocation of an active parent-student link. Requires
++        typing the child's exact name as confirmName; without it nothing
++        changes. The unlink can be undone for 7 days and is audit-logged
++        with actor and time.
+       parameters:
+         - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
++      requestBody:
++        required: true
++        content:
++          application/json:
++            schema:
++              type: object
++              required: [confirmName]
++              properties:
++                confirmName: { type: string, description: Child name exactly as displayed }
+       responses:
+-        "200": { description: Link revoked }
++        "200": { description: Link revoked with unlinkedAt and undoUntil }
++        "400": { description: Confirmation name missing or mismatched }
+         "403": { description: Parent role, link scope, or CSRF denied }
+         "404": { description: Link not found }
+ 
++  /api/v1/parents/linked-students/{studentId}/undo-unlink:
++    post:
++      operationId: parentsUndoUnlinkChild
++      description: CSRF-protected undo of an unlink inside its 7-day window, restoring the link exactly; audit-logged. A school-scoped link restores only while the school is active and the student is still an active member. When some rows restore and others stay blocked, the 200 response is explicitly partial (partialRestore=true with restoredLinks/blockedLinks counts and a generic reason; the blocking school is never identified).
++      parameters:
++        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
++      responses:
++        "200": { description: Link restored, or explicitly partial restore with restored/blocked counts }
++        "403": { description: Parent role or CSRF denied }
++        "404": { description: No undoable unlink inside the window }
++
++  /api/v1/parents/linked-students/recently-unlinked:
++    get:
++      operationId: parentsRecentlyUnlinked
++      description: Children unlinked inside the undo window for the authenticated parent only, bounded to 50.
++      responses:
++        "200": { description: Recently unlinked children with undo deadlines }
++        "403": { description: Parent role denied }
++
+   /api/v1/notifications/me:
+     get:
+       operationId: notificationsInbox
+diff --git a/apps/web/src/features/parents/api/parents-client.ts b/apps/web/src/features/parents/api/parents-client.ts
+index 0a506fd3..eaa1c486 100644
+--- a/apps/web/src/features/parents/api/parents-client.ts
++++ b/apps/web/src/features/parents/api/parents-client.ts
+@@ -1,4 +1,4 @@
+-import type{ParentDashboard,ParentPaymentApproval,ParentResultPage,ParentWeeklyReport,ParentWeeklyReportSendResult}from './parents-types';
++import type{ParentDashboard,ParentPaymentApproval,ParentResultPage,ParentUnlinkResult,ParentWeeklyReport,ParentWeeklyReportSendResult,RecentlyUnlinkedStudent}from './parents-types';
+ 
+ const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
+ async function request<T>(path:string,init:RequestInit={},signal?:AbortSignal):Promise<T>{
+@@ -17,5 +17,7 @@ export const parentsClient={
+  sendWeeklyReport:(csrf:string)=>request<ParentWeeklyReportSendResult>('/api/v1/parents/weekly-report/send',{method:'POST',headers:{'X-CSRF-Token':csrf}}),
+  approvals:(signal?:AbortSignal)=>request<{items:ParentPaymentApproval[]}>('/api/v1/parents/approvals',{},signal),
+  decideApproval:(requestId:string,decision:'approved'|'rejected',expectedRevision:number,csrf:string)=>request<{approval:ParentPaymentApproval;message:string}>(`/api/v1/parents/approvals/${encodeURIComponent(requestId)}/${decision==='approved'?'approve':'reject'}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision})}),
+- unlinkStudent:(studentId:string,csrf:string)=>request<{studentId:string;message:string}>(`/api/v1/parents/linked-students/${encodeURIComponent(studentId)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}}),
++ unlinkStudent:(studentId:string,confirmName:string,csrf:string)=>request<ParentUnlinkResult>(`/api/v1/parents/linked-students/${encodeURIComponent(studentId)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({confirmName})}),
++ undoUnlinkStudent:(studentId:string,csrf:string)=>request<ParentUnlinkResult>(`/api/v1/parents/linked-students/${encodeURIComponent(studentId)}/undo-unlink`,{method:'POST',headers:{'X-CSRF-Token':csrf}}),
++ recentlyUnlinked:(signal?:AbortSignal)=>request<{items:RecentlyUnlinkedStudent[]}>('/api/v1/parents/linked-students/recently-unlinked',{},signal),
+ };
+diff --git a/apps/web/src/features/parents/api/parents-types.ts b/apps/web/src/features/parents/api/parents-types.ts
+index 6057fed0..2b9c424d 100644
+--- a/apps/web/src/features/parents/api/parents-types.ts
++++ b/apps/web/src/features/parents/api/parents-types.ts
+@@ -105,3 +105,6 @@ export interface ParentWeeklyReportSendResult{
+   studentsReported:number;
+   message?:string;
+ }
++
++export interface ParentUnlinkResult{studentId:string;message:string;unlinkedAt?:string;undoUntil?:string;partialRestore?:boolean;restoredLinks?:number;blockedLinks?:number}
++export interface RecentlyUnlinkedStudent{studentId:string;name:string;unlinkedAt:string;undoUntil:string}
+diff --git a/apps/web/src/features/parents/pages/ParentDashboardPage.tsx b/apps/web/src/features/parents/pages/ParentDashboardPage.tsx
+index 173b6ace..cfe652f2 100644
+--- a/apps/web/src/features/parents/pages/ParentDashboardPage.tsx
++++ b/apps/web/src/features/parents/pages/ParentDashboardPage.tsx
+@@ -15,6 +15,7 @@ import type {
+   ParentPaymentApproval,
+   ParentResultPage,
+   ParentWeeklyReport,
++  RecentlyUnlinkedStudent,
+ } from '../api/parents-types';
+ 
+ type Tab = 'overview' | 'results' | 'skills' | 'report' | 'link' | 'approvals';
+@@ -49,6 +50,7 @@ export function ParentDashboardPage() {
+   const [prefError, setPrefError] = useState('');
+   const [requestReportLoading, setRequestReportLoading] = useState(false);
+   const [feedback, setFeedback] = useState('');
++  const [feedbackPartial, setFeedbackPartial] = useState(false);
+ 
+   // Parent Approvals State (populated from GET /api/v1/parents/approvals)
+   const [approvals, setApprovals] = useState<ParentPaymentApproval[]>([]);
+@@ -57,6 +59,9 @@ export function ParentDashboardPage() {
+   const [approvalBusyId, setApprovalBusyId] = useState('');
+   const [unlinkBusyId, setUnlinkBusyId] = useState('');
+   const [linkError, setLinkError] = useState('');
++  const [unlinkTarget, setUnlinkTarget] = useState<{ studentId: string; name: string } | null>(null);
++  const [unlinkConfirmName, setUnlinkConfirmName] = useState('');
++  const [recentlyUnlinked, setRecentlyUnlinked] = useState<RecentlyUnlinkedStudent[]>([]);
+ 
+   useEffect(() => {
+     if (authLoading || !user || !user.roles.includes('parent')) return;
+@@ -67,6 +72,9 @@ export function ParentDashboardPage() {
+     setResults(null);
+     setResultsStudentId('');
+     setWeekly(null);
++    parentsClient.recentlyUnlinked(controller.signal)
++      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
++      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
+     parentsClient.dashboard(1, 20, controller.signal)
+       .then((row) => {
+         if (!controller.signal.aborted) {
+@@ -238,6 +246,7 @@ export function ParentDashboardPage() {
+         csrf,
+       );
+       setPreferences(out.preferences);
++      setFeedbackPartial(false);
+       setFeedback(
+         out.preferences.parentWhatsAppDigestEnabled
+           ? '✅ تم حفظ تفعيل ملخصات واتساب الأسبوعية (يتطلب رقم هاتف ومزود واتساب مهيأ).'
+@@ -260,6 +269,7 @@ export function ParentDashboardPage() {
+       const rep = await parentsClient.weeklyReport(1, 20);
+       setWeekly(rep);
+       setTab('report');
++      setFeedbackPartial(false);
+       setFeedback(sent.message || '✅ تم إرسال التقرير الأسبوعي إلى صندوق الإشعارات بنجاح.');
+     } catch (e) {
+       setError(e instanceof Error ? e.message : 'تعذر إرسال التقرير الأسبوعي حالياً.');
+@@ -277,6 +287,7 @@ export function ParentDashboardPage() {
+       const csrf = await getCsrfToken();
+       const res = await parentsClient.decideApproval(item.id, decision, item.revision, csrf);
+       setApprovals((prev) => prev.filter((row) => row.id !== item.id));
++      setFeedbackPartial(false);
+       setFeedback(res.message || (decision === 'approved' ? 'تم اعتماد الطلب بنجاح.' : 'تم رفض الطلب بنجاح.'));
+       setTimeout(() => setFeedback(''), 3500);
+     } catch (e) {
+@@ -286,18 +297,48 @@ export function ParentDashboardPage() {
+     }
+   };
+ 
+-  const handleUnlinkStudent = async (studentId: string) => {
++  const handleUnlinkStudent = async () => {
++    if (!unlinkTarget || unlinkBusyId) return;
++    if (unlinkConfirmName.trim() !== unlinkTarget.name.trim()) {
++      setLinkError('اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط.');
++      return;
++    }
++    setUnlinkBusyId(unlinkTarget.studentId);
++    setLinkError('');
++    try {
++      const csrf = await getCsrfToken();
++      const res = await parentsClient.unlinkStudent(unlinkTarget.studentId, unlinkConfirmName.trim(), csrf);
++      setFeedbackPartial(false);
++      setFeedback(res.message || 'تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.');
++      setUnlinkTarget(null);
++      setUnlinkConfirmName('');
++      setReload((x) => x + 1);
++    } catch (e) {
++      setLinkError(e instanceof Error ? e.message : 'تعذر إلغاء ربط الطالب');
++    } finally {
++      setUnlinkBusyId('');
++    }
++  };
++
++  const handleUndoUnlink = async (studentId: string) => {
+     if (unlinkBusyId) return;
+     setUnlinkBusyId(studentId);
+     setLinkError('');
+     try {
+       const csrf = await getCsrfToken();
+-      const res = await parentsClient.unlinkStudent(studentId, csrf);
+-      setFeedback(res.message || 'تم إلغاء ربط الطالب');
++      const res = await parentsClient.undoUnlinkStudent(studentId, csrf);
++      if (res.partialRestore) {
++        // Explicit partial outcome with counts; the server never names
++        // which school withheld a link.
++        setFeedbackPartial(true);
++        setFeedback(`تمت استعادة ربط الطالب جزئيًا: عدد الروابط المستعادة ${res.restoredLinks ?? 0}، وعدد الروابط التي تعذّرت استعادتها ${res.blockedLinks ?? 0} لأن بعض روابط المدارس لم تعد متاحة للاستعادة حاليًا. تواصل مع إدارة المدرسة إن احتجت إعادة ربطها.`);
++      } else {
++        setFeedbackPartial(false);
++        setFeedback(res.message || 'تمت استعادة ربط الطالب كما كان.');
++      }
+       setReload((x) => x + 1);
+-      setTimeout(() => setFeedback(''), 3500);
+     } catch (e) {
+-      setLinkError(e instanceof Error ? e.message : 'تعذر إلغاء ربط الطالب');
++      setLinkError(e instanceof Error ? e.message : 'تعذر التراجع عن إلغاء الربط');
+     } finally {
+       setUnlinkBusyId('');
+     }
+@@ -347,9 +388,9 @@ export function ParentDashboardPage() {
+ 
+         {/* Global Feedback Banner */}
+         {feedback && (
+-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-black text-emerald-800 animate-fade-in flex items-center justify-between">
++          <div role={feedbackPartial ? 'alert' : undefined} className={`rounded-2xl border p-4 text-xs font-black animate-fade-in flex items-center justify-between ${feedbackPartial ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+             <span>{feedback}</span>
+-            <button type="button" onClick={() => setFeedback('')} className="text-emerald-600 hover:text-emerald-800">
++            <button type="button" onClick={() => { setFeedback(''); setFeedbackPartial(false); }} className="text-emerald-600 hover:text-emerald-800">
+               <X size={16} />
+             </button>
+           </div>
+@@ -401,6 +442,27 @@ export function ParentDashboardPage() {
+             <p className="mt-2 text-sm leading-7 text-gray-500">
+               لا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية. يمكنك مراجعة تبويب <b>«ربط ابن جديد»</b> للاطلاع على إجراءات التوثيق النظامية.
+             </p>
++            {recentlyUnlinked.length > 0 ? (
++              <div className="mx-auto mt-6 max-w-md space-y-3 text-right">
++                <h3 className="text-xs font-black text-amber-900">أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع خلال 7 أيام:</h3>
++                {recentlyUnlinked.map((child) => (
++                  <div key={child.studentId} className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
++                    <div>
++                      <div className="text-xs font-black text-slate-900">{child.name}</div>
++                      <div className="text-[11px] font-bold text-slate-500">يمكن التراجع حتى {date(child.undoUntil)}</div>
++                    </div>
++                    <button
++                      type="button"
++                      disabled={unlinkBusyId === child.studentId}
++                      onClick={() => void handleUndoUnlink(child.studentId)}
++                      className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
++                    >
++                      {unlinkBusyId === child.studentId ? 'جاري الاستعادة...' : 'التراجع واستعادة الربط'}
++                    </button>
++                  </div>
++                ))}
++              </div>
++            ) : null}
+           </section>
+         ) : (
+           <>
+@@ -780,7 +842,7 @@ export function ParentDashboardPage() {
+                           <button
+                             type="button"
+                             disabled={unlinkBusyId === child.studentId}
+-                            onClick={() => void handleUnlinkStudent(child.studentId)}
++                            onClick={() => { setUnlinkTarget({ studentId: child.studentId, name: child.name }); setUnlinkConfirmName(''); setLinkError(''); }}
+                             className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                           >
+                             {unlinkBusyId === child.studentId ? 'جاري الإلغاء...' : 'إلغاء الربط'}
+@@ -790,6 +852,64 @@ export function ParentDashboardPage() {
+                     </div>
+                   </div>
+ 
++                  {unlinkTarget ? (
++                    <div role="alertdialog" aria-label="تأكيد إلغاء الربط" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 space-y-3">
++                      <h3 className="text-xs font-black text-rose-800">تأكيد إلغاء ربط {unlinkTarget.name}</h3>
++                      <p className="text-xs font-bold text-rose-700 leading-relaxed">
++                        لن يتم إلغاء الربط إلا بعد كتابة اسم الابن كما هو ظاهر: <strong>{unlinkTarget.name}</strong>.
++                        وبعد الإلغاء يمكنك التراجع واستعادة الربط كما كان خلال 7 أيام.
++                      </p>
++                      <input
++                        value={unlinkConfirmName}
++                        onChange={(e) => setUnlinkConfirmName(e.target.value)}
++                        placeholder="اكتب اسم الابن للتأكيد"
++                        aria-label="اسم الابن للتأكيد"
++                        className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-bold text-slate-900"
++                      />
++                      <div className="flex gap-2">
++                        <button
++                          type="button"
++                          disabled={unlinkBusyId === unlinkTarget.studentId || unlinkConfirmName.trim() !== unlinkTarget.name.trim()}
++                          onClick={() => void handleUnlinkStudent()}
++                          className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
++                        >
++                          {unlinkBusyId === unlinkTarget.studentId ? 'جاري الإلغاء...' : 'تأكيد إلغاء الربط'}
++                        </button>
++                        <button
++                          type="button"
++                          onClick={() => { setUnlinkTarget(null); setUnlinkConfirmName(''); }}
++                          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700"
++                        >
++                          تراجع عن الإجراء
++                        </button>
++                      </div>
++                    </div>
++                  ) : null}
++
++                  {recentlyUnlinked.length > 0 ? (
++                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
++                      <h3 className="text-xs font-black text-amber-900">أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع:</h3>
++                      <div className="divide-y divide-amber-200/70 rounded-xl border border-amber-200 bg-white">
++                        {recentlyUnlinked.map((child) => (
++                          <div key={child.studentId} className="flex items-center justify-between gap-3 p-3">
++                            <div>
++                              <div className="text-xs font-black text-slate-900">{child.name}</div>
++                              <div className="text-[11px] font-bold text-slate-500">يمكن التراجع حتى {date(child.undoUntil)}</div>
++                            </div>
++                            <button
++                              type="button"
++                              disabled={unlinkBusyId === child.studentId}
++                              onClick={() => void handleUndoUnlink(child.studentId)}
++                              className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
++                            >
++                              {unlinkBusyId === child.studentId ? 'جاري الاستعادة...' : 'التراجع واستعادة الربط'}
++                            </button>
++                          </div>
++                        ))}
++                      </div>
++                    </div>
++                  ) : null}
++
+                   <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200/80 space-y-3">
+                     <h3 className="text-xs font-black text-slate-900">خطوات إضافة ابن غير ظاهر في حسابك:</h3>
+                     <ol className="list-decimal list-inside space-y-2 text-xs font-medium text-slate-700 leading-relaxed">
+diff --git a/internal/parents/application/m3_parent_test.go b/internal/parents/application/m3_parent_test.go
+index eec6b872..8064bd06 100644
+--- a/internal/parents/application/m3_parent_test.go
++++ b/internal/parents/application/m3_parent_test.go
+@@ -71,9 +71,15 @@ func (s *stubApprovals) DecideApproval(_ context.Context, id, _, decision string
+ 
+ type stubLinks struct{ revokedStudent string }
+ 
+-func (s *stubLinks) RevokeStudentLink(_ context.Context, _, studentID string) error {
++func (s *stubLinks) RevokeStudentLink(_ context.Context, _, studentID string, undoUntil time.Time) (time.Time, error) {
+ 	s.revokedStudent = studentID
+-	return nil
++	return undoUntil.Add(-UnlinkUndoWindow), nil
++}
++func (s *stubLinks) RestoreStudentLink(context.Context, string, string) (parents.RestoreStudentLinkResult, error) {
++	return parents.RestoreStudentLinkResult{RestoredLinks: 1}, nil
++}
++func (s *stubLinks) RecentlyUnlinkedStudents(context.Context, string) ([]parents.RecentlyUnlinkedStudent, error) {
++	return nil, nil
+ }
+ 
+ type stubSender struct {
+@@ -137,10 +143,10 @@ func TestParentM3Actions(t *testing.T) {
+ 	if err := svc.LinkStudentFailClosed(context.Background(), parentActor); !errors.Is(err, ErrSelfLinkRequiresVerification) {
+ 		t.Fatalf("expected ErrSelfLinkRequiresVerification, got %v", err)
+ 	}
+-	if _, err := svc.UnlinkStudent(context.Background(), parentActor, "other-child"); !errors.Is(err, ErrForbidden) {
++	if _, err := svc.UnlinkStudent(context.Background(), parentActor, "other-child", "سارة"); !errors.Is(err, ErrForbidden) {
+ 		t.Fatalf("expected ErrForbidden unlinking non-child, got %v", err)
+ 	}
+-	unlinkOut, err := svc.UnlinkStudent(context.Background(), parentActor, "child-1")
++	unlinkOut, err := svc.UnlinkStudent(context.Background(), parentActor, "child-1", "سارة")
+ 	if err != nil || links.revokedStudent != "child-1" || unlinkOut.StudentID != "child-1" {
+ 		t.Fatalf("expected unlink success, got %+v err=%v", unlinkOut, err)
+ 	}
+diff --git a/internal/parents/application/service.go b/internal/parents/application/service.go
+index a1e4acb8..ab646514 100644
+--- a/internal/parents/application/service.go
++++ b/internal/parents/application/service.go
+@@ -22,8 +22,15 @@ var (
+ 	ErrConflict                     = errors.New("parent resource conflict")
+ 	ErrNoLinkedChildren             = errors.New("no linked children for parent account")
+ 	ErrSelfLinkRequiresVerification = errors.New("parent self-link requires verified school or student approval")
++	ErrConfirmationMismatch         = errors.New("parent unlink confirmation name mismatch")
+ )
+ 
++// UnlinkUndoWindow is the grace period during which a parent can undo an
++// unlink and restore the relationship exactly as it was. Seven days is a
++// product decision approved by Nasef on 2026-12-14; it can be tuned here without schema changes because each
++// unlink stores its own deadline.
++const UnlinkUndoWindow = 7 * 24 * time.Hour
++
+ type AuthorityResolver interface {
+ 	ParentAuthority(context.Context, identity.User) (org.ParentAuthority, error)
+ }
+@@ -51,8 +58,14 @@ type ApprovalStore interface {
+ 	DecideApproval(context.Context, string, string, string, int) (parents.PaymentApproval, error)
+ }
+ 
++// LinkStore owns persistence of the link lifecycle only: revocation with an
++// undo deadline, restoration inside the window, and the recently-unlinked
++// read model. Confirmation policy lives in the service, audit in the store
++// transaction.
+ type LinkStore interface {
+-	RevokeStudentLink(context.Context, string, string) error
++	RevokeStudentLink(ctx context.Context, parentUserID, studentUserID string, undoUntil time.Time) (unlinkedAt time.Time, err error)
++	RestoreStudentLink(ctx context.Context, parentUserID, studentUserID string) (parents.RestoreStudentLinkResult, error)
++	RecentlyUnlinkedStudents(ctx context.Context, parentUserID string) ([]parents.RecentlyUnlinkedStudent, error)
+ }
+ 
+ type WeeklyReportSender interface {
+@@ -542,7 +555,7 @@ func (s *Service) LinkStudentFailClosed(ctx context.Context, actor identity.User
+ 	return ErrSelfLinkRequiresVerification
+ }
+ 
+-func (s *Service) UnlinkStudent(ctx context.Context, actor identity.User, studentID string) (parents.UnlinkStudentResult, error) {
++func (s *Service) UnlinkStudent(ctx context.Context, actor identity.User, studentID, confirmName string) (parents.UnlinkStudentResult, error) {
+ 	authority, err := s.authorityFor(ctx, actor)
+ 	if err != nil {
+ 		return parents.UnlinkStudentResult{}, err
+@@ -554,14 +567,78 @@ func (s *Service) UnlinkStudent(ctx context.Context, actor identity.User, studen
+ 	if !hasActiveChild(authority, studentID) {
+ 		return parents.UnlinkStudentResult{}, ErrForbidden
+ 	}
++	// Explicit confirmation: the parent must type the child's exact name.
++	// Checked server-side against the directory profile so a stray click or
++	// a forged request without the name can never revoke the link.
++	if s.students == nil {
++		return parents.UnlinkStudentResult{}, errors.New("parent student directory is not configured")
++	}
++	profiles, err := s.students.ParentStudentProfiles(ctx, []string{studentID})
++	if err != nil || len(profiles) == 0 {
++		return parents.UnlinkStudentResult{}, ErrNotFound
++	}
++	if strings.TrimSpace(confirmName) == "" || strings.TrimSpace(confirmName) != strings.TrimSpace(profiles[0].Name) {
++		return parents.UnlinkStudentResult{}, ErrConfirmationMismatch
++	}
+ 	if s.links == nil {
+ 		return parents.UnlinkStudentResult{}, errors.New("parent link store is not configured")
+ 	}
+-	if err := s.links.RevokeStudentLink(ctx, actor.ID, studentID); err != nil {
++	undoUntil := s.now().UTC().Add(UnlinkUndoWindow)
++	unlinkedAt, err := s.links.RevokeStudentLink(ctx, actor.ID, studentID, undoUntil)
++	if err != nil {
+ 		return parents.UnlinkStudentResult{}, ErrNotFound
+ 	}
+ 	return parents.UnlinkStudentResult{
+-		StudentID: studentID,
+-		Message:   "تم إلغاء ربط الطالب",
++		StudentID:  studentID,
++		Message:    "تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.",
++		UnlinkedAt: unlinkedAt,
++		UndoUntil:  undoUntil,
+ 	}, nil
+ }
++
++func (s *Service) UndoUnlinkStudent(ctx context.Context, actor identity.User, studentID string) (parents.UnlinkStudentResult, error) {
++	if _, err := s.authorityFor(ctx, actor); err != nil {
++		return parents.UnlinkStudentResult{}, err
++	}
++	studentID = strings.TrimSpace(studentID)
++	if studentID == "" {
++		return parents.UnlinkStudentResult{}, ErrInvalidInput
++	}
++	if s.links == nil {
++		return parents.UnlinkStudentResult{}, errors.New("parent link store is not configured")
++	}
++	restored, err := s.links.RestoreStudentLink(ctx, actor.ID, studentID)
++	if err != nil {
++		return parents.UnlinkStudentResult{}, ErrNotFound
++	}
++	out := parents.UnlinkStudentResult{
++		StudentID:      studentID,
++		Message:        "تمت استعادة ربط الطالب كما كان.",
++		PartialRestore: restored.Partial(),
++		RestoredLinks:  restored.RestoredLinks,
++		BlockedLinks:   restored.BlockedLinks,
++	}
++	if restored.Partial() {
++		// Explicit partial outcome: counts and a generic reason only.
++		// Which school withheld a row is never disclosed.
++		out.Message = fmt.Sprintf("تمت استعادة ربط الطالب جزئيًا: عدد الروابط المستعادة %d، وعدد الروابط التي تعذّرت استعادتها %d لأن بعض روابط المدارس لم تعد متاحة للاستعادة حاليًا. تواصل مع إدارة المدرسة إن احتجت إعادة ربطها.", restored.RestoredLinks, restored.BlockedLinks)
++	}
++	return out, nil
++}
++
++func (s *Service) RecentlyUnlinked(ctx context.Context, actor identity.User) ([]parents.RecentlyUnlinkedStudent, error) {
++	if _, err := s.authorityFor(ctx, actor); err != nil {
++		return nil, err
++	}
++	if s.links == nil {
++		return nil, errors.New("parent link store is not configured")
++	}
++	items, err := s.links.RecentlyUnlinkedStudents(ctx, actor.ID)
++	if err != nil {
++		return nil, err
++	}
++	if items == nil {
++		items = []parents.RecentlyUnlinkedStudent{}
++	}
++	return items, nil
++}
+diff --git a/internal/parents/application/unlink_protection_test.go b/internal/parents/application/unlink_protection_test.go
+new file mode 100644
+index 00000000..671d19ad
+--- /dev/null
++++ b/internal/parents/application/unlink_protection_test.go
+@@ -0,0 +1,97 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"testing"
++	"time"
++
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++	org "github.com/nasef6464/almeaago/internal/organizations/domain"
++	parents "github.com/nasef6464/almeaago/internal/parents/domain"
++)
++
++type stubProtectedLinks struct {
++	revoked       bool
++	restored      bool
++	restoreResult parents.RestoreStudentLinkResult
++	undoUntil     time.Time
++	recent        []parents.RecentlyUnlinkedStudent
++}
++
++func (s *stubProtectedLinks) RevokeStudentLink(_ context.Context, _, _ string, undoUntil time.Time) (time.Time, error) {
++	s.revoked = true
++	s.undoUntil = undoUntil
++	return undoUntil.Add(-UnlinkUndoWindow), nil
++}
++func (s *stubProtectedLinks) RestoreStudentLink(context.Context, string, string) (parents.RestoreStudentLinkResult, error) {
++	s.restored = true
++	if s.restoreResult.RestoredLinks == 0 && s.restoreResult.BlockedLinks == 0 {
++		return parents.RestoreStudentLinkResult{RestoredLinks: 1}, nil
++	}
++	return s.restoreResult, nil
++}
++func (s *stubProtectedLinks) RecentlyUnlinkedStudents(context.Context, string) ([]parents.RecentlyUnlinkedStudent, error) {
++	return s.recent, nil
++}
++
++func TestUnlinkRequiresChildNameAndUndoRestores(t *testing.T) {
++	links := &stubProtectedLinks{}
++	svc := NewService(
++		stubAuthority{out: org.ParentAuthority{Relationships: []org.ParentStudentRelationship{{ID: "rel-1", ParentID: "parent-1", StudentID: "child-1", Status: "active"}}}},
++		stubStudents{items: []identity.ParentStudentProfile{{ID: "child-1", Name: "سارة التجريبية"}}},
++		stubAssess{}, stubLearning{},
++	).WithExtras(&stubApprovals{}, links, &stubSender{})
++	actor := identity.User{ID: "parent-1", Roles: []identity.Role{identity.RoleParent}}
++
++	if _, err := svc.UnlinkStudent(context.Background(), actor, "child-1", ""); !errors.Is(err, ErrConfirmationMismatch) {
++		t.Fatalf("expected confirmation mismatch without name, got %v", err)
++	}
++	if _, err := svc.UnlinkStudent(context.Background(), actor, "child-1", "اسم آخر"); !errors.Is(err, ErrConfirmationMismatch) {
++		t.Fatalf("expected confirmation mismatch with wrong name, got %v", err)
++	}
++	if links.revoked {
++		t.Fatal("link must not be revoked without exact child name")
++	}
++	out, err := svc.UnlinkStudent(context.Background(), actor, "child-1", "  سارة التجريبية  ")
++	if err != nil || !links.revoked || out.UndoUntil.IsZero() || out.UnlinkedAt.IsZero() {
++		t.Fatalf("expected unlink with undo window, got %+v err=%v", out, err)
++	}
++	if got := out.UndoUntil.Sub(out.UnlinkedAt); got != UnlinkUndoWindow {
++		t.Fatalf("undo window = %v, want %v", got, UnlinkUndoWindow)
++	}
++	if _, err := svc.UndoUnlinkStudent(context.Background(), actor, "child-1"); err != nil || !links.restored {
++		t.Fatalf("expected undo restore, err=%v restored=%v", err, links.restored)
++	}
++}
++
++// Partial restore: when some school rows are restored and others stay
++// blocked (school authority withdrawn), the result must say so explicitly
++// with counts and a generic reason, never claim "restored as it was", and
++// never leak which school blocked it.
++func TestUndoUnlinkPartialRestoreIsExplicit(t *testing.T) {
++	links := &stubProtectedLinks{restoreResult: parents.RestoreStudentLinkResult{RestoredLinks: 1, BlockedLinks: 2}}
++	svc := NewService(
++		stubAuthority{out: org.ParentAuthority{Relationships: []org.ParentStudentRelationship{{ID: "rel-1", ParentID: "parent-1", StudentID: "child-1", Status: "active"}}}},
++		stubStudents{items: []identity.ParentStudentProfile{{ID: "child-1", Name: "سارة التجريبية"}}},
++		stubAssess{}, stubLearning{},
++	).WithExtras(&stubApprovals{}, links, &stubSender{})
++	actor := identity.User{ID: "parent-1", Roles: []identity.Role{identity.RoleParent}}
++
++	out, err := svc.UndoUnlinkStudent(context.Background(), actor, "child-1")
++	if err != nil {
++		t.Fatalf("partial undo: %v", err)
++	}
++	if !out.PartialRestore || out.RestoredLinks != 1 || out.BlockedLinks != 2 {
++		t.Fatalf("expected explicit partial counts, got %+v", out)
++	}
++	for _, want := range []string{"جزئي", "1", "2"} {
++		if !strings.Contains(out.Message, want) {
++			t.Fatalf("partial message %q must contain %q", out.Message, want)
++		}
++	}
++	if strings.Contains(out.Message, "كما كان") {
++		t.Fatalf("partial message must not claim full restore: %q", out.Message)
++	}
++}
+diff --git a/internal/parents/domain/parent.go b/internal/parents/domain/parent.go
+index 01bd550e..c80d5141 100644
+--- a/internal/parents/domain/parent.go
++++ b/internal/parents/domain/parent.go
+@@ -83,6 +83,33 @@ type WeeklyReportSendResult struct {
+ }
+ 
+ type UnlinkStudentResult struct {
+-	StudentID string `json:"studentId"`
+-	Message   string `json:"message"`
++	StudentID  string    `json:"studentId"`
++	Message    string    `json:"message"`
++	UnlinkedAt time.Time `json:"unlinkedAt"`
++	UndoUntil  time.Time `json:"undoUntil"`
++	// Undo outcome counts. PartialRestore is true when some relationship
++	// rows were restored and others stayed blocked (for example a school
++	// link whose school authority was withdrawn). Counts only: which
++	// school blocked a row is never disclosed to the parent.
++	PartialRestore bool `json:"partialRestore,omitempty"`
++	RestoredLinks  int  `json:"restoredLinks,omitempty"`
++	BlockedLinks   int  `json:"blockedLinks,omitempty"`
++}
++
++// RestoreStudentLinkResult reports how many revoked relationship rows an
++// undo restored and how many remained blocked inside the undo window.
++type RestoreStudentLinkResult struct {
++	RestoredLinks int
++	BlockedLinks  int
++}
++
++func (r RestoreStudentLinkResult) Partial() bool {
++	return r.RestoredLinks > 0 && r.BlockedLinks > 0
++}
++
++type RecentlyUnlinkedStudent struct {
++	StudentID  string    `json:"studentId"`
++	Name       string    `json:"name"`
++	UnlinkedAt time.Time `json:"unlinkedAt"`
++	UndoUntil  time.Time `json:"undoUntil"`
+ }
+diff --git a/internal/parents/repository/postgres/repository.go b/internal/parents/repository/postgres/repository.go
+index a411493c..b2785f94 100644
+--- a/internal/parents/repository/postgres/repository.go
++++ b/internal/parents/repository/postgres/repository.go
+@@ -2,8 +2,10 @@ package postgres
+ 
+ import (
+ 	"context"
++	"encoding/json"
+ 	"errors"
+ 	"strings"
++	"time"
+ 
+ 	"github.com/jackc/pgx/v5"
+ 	"github.com/jackc/pgx/v5/pgxpool"
+@@ -173,20 +175,195 @@ func (r *Repository) DecideApproval(
+ 	return out, err
+ }
+ 
+-func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studentUserID string) error {
+-	tag, err := r.db.Exec(ctx, `
++// RevokeStudentLink revokes every active relationship row for the pair,
++// stamps who revoked and the undo deadline, and writes one audit row per
++// relationship in the same transaction: no unlink without an audit trail.
++func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studentUserID string, undoUntil time.Time) (time.Time, error) {
++	tx, err := r.db.Begin(ctx)
++	if err != nil {
++		return time.Time{}, err
++	}
++	defer tx.Rollback(ctx)
++	rows, err := tx.Query(ctx, `
+ 		UPDATE parent_student_relationships
+ 		SET status = 'revoked',
++			revoked_at = now(),
++			revoked_by_user_id = $1::uuid,
++			undo_until = $3,
+ 			updated_at = now()
+ 		WHERE parent_user_id::text = $1
+ 		  AND student_user_id::text = $2
+ 		  AND status = 'active'
++		RETURNING id::text, revoked_at
++	`, strings.TrimSpace(parentUserID), strings.TrimSpace(studentUserID), undoUntil)
++	if err != nil {
++		return time.Time{}, err
++	}
++	type revokedRow struct {
++		id string
++		at time.Time
++	}
++	var revoked []revokedRow
++	for rows.Next() {
++		var row revokedRow
++		if err = rows.Scan(&row.id, &row.at); err != nil {
++			rows.Close()
++			return time.Time{}, err
++		}
++		revoked = append(revoked, row)
++	}
++	rows.Close()
++	if err = rows.Err(); err != nil {
++		return time.Time{}, err
++	}
++	if len(revoked) == 0 {
++		return time.Time{}, ErrNotFound
++	}
++	metadata, _ := json.Marshal(map[string]any{
++		"studentId": strings.TrimSpace(studentUserID),
++		"undoUntil": undoUntil.UTC().Format(time.RFC3339),
++	})
++	for _, row := range revoked {
++		if _, err = tx.Exec(ctx, `
++			INSERT INTO audit_logs(actor_user_id, action, resource_type, resource_id, status, metadata)
++			VALUES($1::uuid, 'parent.student_unlinked', 'parent_student_relationship', $2, 'success', $3::jsonb)
++		`, strings.TrimSpace(parentUserID), row.id, string(metadata)); err != nil {
++			return time.Time{}, err
++		}
++	}
++	if err = tx.Commit(ctx); err != nil {
++		return time.Time{}, err
++	}
++	return revoked[0].at, nil
++}
++
++// RestoreStudentLink undoes a revocation inside its undo window, restoring
++// the rows exactly as they were, with a matching audit entry. A
++// school-scoped link additionally respects the school's current authority:
++// the school must still be active and the student still an active member,
++// so undo never resurrects access the school has since withdrawn. Rows
++// that stay blocked are counted (never identified) so the caller can
++// report an explicit partial restore instead of claiming full success.
++func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, studentUserID string) (parents.RestoreStudentLinkResult, error) {
++	tx, err := r.db.Begin(ctx)
++	if err != nil {
++		return parents.RestoreStudentLinkResult{}, err
++	}
++	defer tx.Rollback(ctx)
++	rows, err := tx.Query(ctx, `
++		WITH candidates AS (
++			SELECT ps.id,
++				(ps.school_id IS NULL OR (
++					EXISTS (SELECT 1 FROM schools sc
++						WHERE sc.id = ps.school_id AND sc.status = 'active')
++					AND EXISTS (SELECT 1 FROM school_memberships sm
++						WHERE sm.school_id = ps.school_id
++						  AND sm.user_id = ps.student_user_id
++						  AND sm.role = 'student' AND sm.status = 'active')
++				))
++				AND NOT EXISTS (
++					SELECT 1 FROM parent_student_relationships active
++					WHERE active.parent_user_id = ps.parent_user_id
++					  AND active.student_user_id = ps.student_user_id
++					  AND COALESCE(active.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
++					    = COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
++					  AND active.status = 'active'
++				) AS restorable
++			FROM parent_student_relationships ps
++			WHERE ps.parent_user_id::text = $1
++			  AND ps.student_user_id::text = $2
++			  AND ps.status = 'revoked'
++			  AND ps.undo_until IS NOT NULL
++			  AND ps.undo_until > now()
++		), updated AS (
++			UPDATE parent_student_relationships ps
++			SET status = 'active',
++				revoked_at = NULL,
++				revoked_by_user_id = NULL,
++				undo_until = NULL,
++				updated_at = now()
++			WHERE ps.id IN (SELECT id FROM candidates WHERE restorable)
++			RETURNING ps.id::text AS id
++		)
++		SELECT u.id,
++			(SELECT count(*) FROM candidates WHERE NOT restorable) AS blocked
++		FROM updated u
+ 	`, strings.TrimSpace(parentUserID), strings.TrimSpace(studentUserID))
+ 	if err != nil {
+-		return err
++		return parents.RestoreStudentLinkResult{}, err
++	}
++	var ids []string
++	blocked := 0
++	for rows.Next() {
++		var id string
++		if err = rows.Scan(&id, &blocked); err != nil {
++			rows.Close()
++			return parents.RestoreStudentLinkResult{}, err
++		}
++		ids = append(ids, id)
++	}
++	rows.Close()
++	if err = rows.Err(); err != nil {
++		return parents.RestoreStudentLinkResult{}, err
++	}
++	if len(ids) == 0 {
++		// Nothing restorable: generic not-found, no count or reason leaks
++		// about rows the parent cannot currently undo.
++		return parents.RestoreStudentLinkResult{}, ErrNotFound
++	}
++	metadata, _ := json.Marshal(map[string]any{
++		"studentId":    strings.TrimSpace(studentUserID),
++		"blockedLinks": blocked,
++	})
++	for _, id := range ids {
++		if _, err = tx.Exec(ctx, `
++			INSERT INTO audit_logs(actor_user_id, action, resource_type, resource_id, status, metadata)
++			VALUES($1::uuid, 'parent.student_link_restored', 'parent_student_relationship', $2, 'success', $3::jsonb)
++		`, strings.TrimSpace(parentUserID), id, string(metadata)); err != nil {
++			return parents.RestoreStudentLinkResult{}, err
++		}
++	}
++	if err = tx.Commit(ctx); err != nil {
++		return parents.RestoreStudentLinkResult{}, err
++	}
++	return parents.RestoreStudentLinkResult{RestoredLinks: len(ids), BlockedLinks: blocked}, nil
++}
++
++func (r *Repository) RecentlyUnlinkedStudents(ctx context.Context, parentUserID string) ([]parents.RecentlyUnlinkedStudent, error) {
++	rows, err := r.db.Query(ctx, `
++		SELECT ps.student_user_id::text,
++			COALESCE(NULLIF(btrim(u.name), ''), u.email),
++			MAX(ps.revoked_at),
++			MAX(ps.undo_until)
++		FROM parent_student_relationships ps
++		JOIN users u ON u.id = ps.student_user_id
++		WHERE ps.parent_user_id::text = $1
++		  AND ps.status = 'revoked'
++		  AND ps.undo_until IS NOT NULL
++		  AND ps.undo_until > now()
++		  AND (ps.school_id IS NULL OR (
++			EXISTS (SELECT 1 FROM schools sc
++				WHERE sc.id = ps.school_id AND sc.status = 'active')
++			AND EXISTS (SELECT 1 FROM school_memberships sm
++				WHERE sm.school_id = ps.school_id
++				  AND sm.user_id = ps.student_user_id
++				  AND sm.role = 'student' AND sm.status = 'active')
++		  ))
++		GROUP BY ps.student_user_id, u.name, u.email
++		ORDER BY MAX(ps.revoked_at) DESC
++		LIMIT 50
++	`, strings.TrimSpace(parentUserID))
++	if err != nil {
++		return nil, err
+ 	}
+-	if tag.RowsAffected() == 0 {
+-		return ErrNotFound
++	defer rows.Close()
++	items := make([]parents.RecentlyUnlinkedStudent, 0)
++	for rows.Next() {
++		var item parents.RecentlyUnlinkedStudent
++		if err = rows.Scan(&item.StudentID, &item.Name, &item.UnlinkedAt, &item.UndoUntil); err != nil {
++			return nil, err
++		}
++		items = append(items, item)
+ 	}
+-	return nil
++	return items, rows.Err()
+ }
+diff --git a/internal/parents/repository/postgres/unlink_protection_integration_test.go b/internal/parents/repository/postgres/unlink_protection_integration_test.go
+new file mode 100644
+index 00000000..594aec27
+--- /dev/null
++++ b/internal/parents/repository/postgres/unlink_protection_integration_test.go
+@@ -0,0 +1,273 @@
++package postgres
++
++import (
++	"context"
++	"crypto/rand"
++	"fmt"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++)
++
++func unlinkTestUUID() string {
++	var b [16]byte
++	_, _ = rand.Read(b[:])
++	b[6] = (b[6] & 0x0f) | 0x40
++	b[8] = (b[8] & 0x3f) | 0x80
++	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
++}
++
++// Unlink protection: revocation stamps who/when and an undo deadline, writes
++// an audit row in the same transaction, appears in recently-unlinked, and
++// undo inside the window restores the link exactly with its own audit row.
++// An expired window cannot be undone.
++func TestParentUnlinkProtectionPostgresIntegration(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required for PostgreSQL integration")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++	repo := NewRepository(pool)
++	parentID, studentID, relID := unlinkTestUUID(), unlinkTestUUID(), unlinkTestUUID()
++	stamp := time.Now().UnixNano()
++	t.Cleanup(func() {
++		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
++		defer cleanCancel()
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM audit_logs WHERE resource_id=$1`, relID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM parent_student_relationships WHERE id=$1::uuid`, relID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{parentID, studentID})
++	})
++	for _, u := range []struct{ id, name, email string }{
++		{parentID, "ولي أمر تجريبي", fmt.Sprintf("<redacted-email>", stamp)},
++		{studentID, "ابن تجريبي", fmt.Sprintf("<redacted-email>", stamp)},
++	} {
++		if _, err = pool.Exec(ctx, `INSERT INTO users(id,name,email,status) VALUES($1::uuid,$2,$3,'active')`, u.id, u.name, u.email); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if _, err = pool.Exec(ctx, `INSERT INTO parent_student_relationships(id,parent_user_id,student_user_id,status,source) VALUES($1::uuid,$2::uuid,$3::uuid,'active','admin')`, relID, parentID, studentID); err != nil {
++		t.Fatal(err)
++	}
++
++	undoUntil := time.Now().UTC().Add(7 * 24 * time.Hour)
++	unlinkedAt, err := repo.RevokeStudentLink(ctx, parentID, studentID, undoUntil)
++	if err != nil || unlinkedAt.IsZero() {
++		t.Fatalf("revoke: at=%v err=%v", unlinkedAt, err)
++	}
++	var status, revokedBy string
++	var auditCount int
++	if err = pool.QueryRow(ctx, `SELECT status, COALESCE(revoked_by_user_id::text,'') FROM parent_student_relationships WHERE id=$1::uuid`, relID).Scan(&status, &revokedBy); err != nil {
++		t.Fatal(err)
++	}
++	if status != "revoked" || revokedBy != parentID {
++		t.Fatalf("expected revoked by parent, got status=%s by=%s", status, revokedBy)
++	}
++	if err = pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE resource_id=$1 AND action='parent.student_unlinked' AND actor_user_id=$2::uuid`, relID, parentID).Scan(&auditCount); err != nil || auditCount != 1 {
++		t.Fatalf("expected 1 unlink audit row by parent, got %d err=%v", auditCount, err)
++	}
++	recent, err := repo.RecentlyUnlinkedStudents(ctx, parentID)
++	if err != nil || len(recent) != 1 || recent[0].StudentID != studentID || recent[0].Name != "ابن تجريبي" {
++		t.Fatalf("recently unlinked = %+v err=%v", recent, err)
++	}
++	if _, err = repo.RestoreStudentLink(ctx, parentID, studentID); err != nil {
++		t.Fatalf("restore inside window: %v", err)
++	}
++	if err = pool.QueryRow(ctx, `SELECT status FROM parent_student_relationships WHERE id=$1::uuid`, relID).Scan(&status); err != nil || status != "active" {
++		t.Fatalf("expected active after undo, got %s err=%v", status, err)
++	}
++	if err = pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE resource_id=$1 AND action='parent.student_link_restored' AND actor_user_id=$2::uuid`, relID, parentID).Scan(&auditCount); err != nil || auditCount != 1 {
++		t.Fatalf("expected 1 restore audit row, got %d err=%v", auditCount, err)
++	}
++	// Expired window: revoke again with a past deadline, undo must fail.
++	if _, err = repo.RevokeStudentLink(ctx, parentID, studentID, time.Now().UTC().Add(-time.Hour)); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.RestoreStudentLink(ctx, parentID, studentID); err == nil {
++		t.Fatal("expected expired undo window to be rejected")
++	}
++	recent, err = repo.RecentlyUnlinkedStudents(ctx, parentID)
++	if err != nil || len(recent) != 0 {
++		t.Fatalf("expired unlink must not list as undoable, got %+v err=%v", recent, err)
++	}
++}
++
++// Instinct review 2026-12-14: undoing an unlink must respect the school's
++// current authority. A school-scoped link cannot be restored while the
++// student is no longer an active member of that school, or while the
++// school itself is not active; it is not offered as undoable either.
++// Restoring works again once the school membership is active again.
++func TestParentRestoreRespectsCurrentSchoolMembershipPostgres(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required for PostgreSQL integration")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++	repo := NewRepository(pool)
++	parentID, studentID := unlinkTestUUID(), unlinkTestUUID()
++	schoolID, relID := unlinkTestUUID(), unlinkTestUUID()
++	stamp := time.Now().UnixNano()
++	t.Cleanup(func() {
++		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
++		defer cleanCancel()
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM audit_logs WHERE resource_id=$1`, relID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM parent_student_relationships WHERE id=$1::uuid`, relID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_memberships WHERE school_id=$1::uuid`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id=$1::uuid`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{parentID, studentID})
++	})
++	stmts := []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO users(id,name,email,status) VALUES($1::uuid,'ولي أمر مدرسة',$3,'active'),($2::uuid,'ابن مدرسة',$4,'active')`,
++			[]any{parentID, studentID, fmt.Sprintf("<redacted-email>", stamp), fmt.Sprintf("<redacted-email>", stamp)}},
++		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,$2,'مدرسة تراجع','active')`,
++			[]any{schoolID, fmt.Sprintf("UNDO-%d", stamp)}},
++		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$2::uuid,'student','active')`,
++			[]any{schoolID, studentID}},
++		{`INSERT INTO parent_student_relationships(id,parent_user_id,student_user_id,school_id,status,source) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active','admin')`,
++			[]any{relID, parentID, studentID, schoolID}},
++	}
++	for _, s := range stmts {
++		if _, err = pool.Exec(ctx, s.sql, s.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if _, err = repo.RevokeStudentLink(ctx, parentID, studentID, time.Now().UTC().Add(7*24*time.Hour)); err != nil {
++		t.Fatalf("revoke: %v", err)
++	}
++	// The school removes the student after the unlink: restore must fail
++	// and the link must not be offered as undoable.
++	if _, err = pool.Exec(ctx, `UPDATE school_memberships SET status='revoked' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolID, studentID); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.RestoreStudentLink(ctx, parentID, studentID); err == nil {
++		t.Fatal("restore must respect current school membership")
++	}
++	recent, err := repo.RecentlyUnlinkedStudents(ctx, parentID)
++	if err != nil || len(recent) != 0 {
++		t.Fatalf("non-restorable link must not list as undoable, got %+v err=%v", recent, err)
++	}
++	// Membership active again but school suspended: still blocked.
++	if _, err = pool.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolID, studentID); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = pool.Exec(ctx, `UPDATE schools SET status='suspended' WHERE id=$1::uuid`, schoolID); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.RestoreStudentLink(ctx, parentID, studentID); err == nil {
++		t.Fatal("restore must be blocked while the school is not active")
++	}
++	// School active again: restore succeeds exactly as before.
++	if _, err = pool.Exec(ctx, `UPDATE schools SET status='active' WHERE id=$1::uuid`, schoolID); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.RestoreStudentLink(ctx, parentID, studentID); err != nil {
++		t.Fatalf("restore with active school membership: %v", err)
++	}
++	var status string
++	if err = pool.QueryRow(ctx, `SELECT status FROM parent_student_relationships WHERE id=$1::uuid`, relID).Scan(&status); err != nil || status != "active" {
++		t.Fatalf("expected active after restore, got %s err=%v", status, err)
++	}
++}
++
++// Partial restore: a child linked both directly and through two schools,
++// where one school has since withdrawn the student's membership. Undo must
++// restore the restorable rows, leave the blocked row revoked inside its
++// window, and report exact restored/blocked counts without identifying
++// the blocking school.
++func TestParentRestorePartialCountsPostgres(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required for PostgreSQL integration")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++	repo := NewRepository(pool)
++	parentID, studentID := unlinkTestUUID(), unlinkTestUUID()
++	schoolOK, schoolBlocked := unlinkTestUUID(), unlinkTestUUID()
++	relDirect, relOK, relBlocked := unlinkTestUUID(), unlinkTestUUID(), unlinkTestUUID()
++	stamp := time.Now().UnixNano()
++	t.Cleanup(func() {
++		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
++		defer cleanCancel()
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM audit_logs WHERE resource_id=ANY($1)`, []string{relDirect, relOK, relBlocked})
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM parent_student_relationships WHERE id=ANY($1::uuid[])`, []string{relDirect, relOK, relBlocked})
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_memberships WHERE school_id=ANY($1::uuid[])`, []string{schoolOK, schoolBlocked})
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id=ANY($1::uuid[])`, []string{schoolOK, schoolBlocked})
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{parentID, studentID})
++	})
++	stmts := []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO users(id,name,email,status) VALUES($1::uuid,'ولي أمر جزئي',$3,'active'),($2::uuid,'ابن جزئي',$4,'active')`,
++			[]any{parentID, studentID, fmt.Sprintf("<redacted-email>", stamp), fmt.Sprintf("<redacted-email>", stamp)}},
++		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,$3,'مدرسة متاحة','active'),($2::uuid,$4,'مدرسة محجوبة','active')`,
++			[]any{schoolOK, schoolBlocked, fmt.Sprintf("UNDO-OK-%d", stamp), fmt.Sprintf("UNDO-BLOCKED-%d", stamp)}},
++		{`INSERT INTO school_memberships(school_id,user_id,role,status) VALUES($1::uuid,$3::uuid,'student','active'),($2::uuid,$3::uuid,'student','active')`,
++			[]any{schoolOK, schoolBlocked, studentID}},
++		{`INSERT INTO parent_student_relationships(id,parent_user_id,student_user_id,school_id,status,source) VALUES
++			($1::uuid,$4::uuid,$5::uuid,NULL,'active','admin'),
++			($2::uuid,$4::uuid,$5::uuid,$6::uuid,'active','admin'),
++			($3::uuid,$4::uuid,$5::uuid,$7::uuid,'active','admin')`,
++			[]any{relDirect, relOK, relBlocked, parentID, studentID, schoolOK, schoolBlocked}},
++	}
++	for _, s := range stmts {
++		if _, err = pool.Exec(ctx, s.sql, s.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if _, err = repo.RevokeStudentLink(ctx, parentID, studentID, time.Now().UTC().Add(7*24*time.Hour)); err != nil {
++		t.Fatalf("revoke all rows: %v", err)
++	}
++	if _, err = pool.Exec(ctx, `UPDATE school_memberships SET status='revoked' WHERE school_id=$1::uuid AND user_id=$2::uuid`, schoolBlocked, studentID); err != nil {
++		t.Fatal(err)
++	}
++	out, err := repo.RestoreStudentLink(ctx, parentID, studentID)
++	if err != nil {
++		t.Fatalf("partial restore: %v", err)
++	}
++	if out.RestoredLinks != 2 || out.BlockedLinks != 1 || !out.Partial() {
++		t.Fatalf("expected restored=2 blocked=1 partial, got %+v", out)
++	}
++	statuses := map[string]string{}
++	rows, err := pool.Query(ctx, `SELECT id::text, status FROM parent_student_relationships WHERE id=ANY($1::uuid[])`, []string{relDirect, relOK, relBlocked})
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer rows.Close()
++	for rows.Next() {
++		var id, status string
++		if err = rows.Scan(&id, &status); err != nil {
++			t.Fatal(err)
++		}
++		statuses[id] = status
++	}
++	if statuses[relDirect] != "active" || statuses[relOK] != "active" || statuses[relBlocked] != "revoked" {
++		t.Fatalf("unexpected statuses after partial restore: %v", statuses)
++	}
++	var auditCount int
++	if err = pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE resource_id=ANY($1) AND action='parent.student_link_restored'`, []string{relDirect, relOK, relBlocked}).Scan(&auditCount); err != nil || auditCount != 2 {
++		t.Fatalf("expected 2 restore audit rows, got %d err=%v", auditCount, err)
++	}
++}
+diff --git a/internal/parents/transport/http/handler.go b/internal/parents/transport/http/handler.go
+index e8130fed..0afa5db2 100644
+--- a/internal/parents/transport/http/handler.go
++++ b/internal/parents/transport/http/handler.go
+@@ -18,6 +18,7 @@ import (
+ 
+ type Authenticator interface {
+ 	Authenticate(context.Context, string) (identityapp.Authenticated, error)
++	VerifyCSRF(identityapp.Authenticated, string) error
+ }
+ 
+ type Handler struct {
+@@ -37,10 +38,26 @@ func New(service *parentapp.Service, auth Authenticator) http.Handler {
+ 	r.Post("/approvals/{requestId}/approve", h.approveRequest)
+ 	r.Post("/approvals/{requestId}/reject", h.rejectRequest)
+ 	r.Post("/linked-students", h.linkStudentFailClosed)
++	r.Get("/linked-students/recently-unlinked", h.recentlyUnlinked)
+ 	r.Delete("/linked-students/{studentId}", h.unlinkStudent)
++	r.Post("/linked-students/{studentId}/undo-unlink", h.undoUnlinkStudent)
+ 	return r
+ }
+ 
++// authnCSRF additionally verifies the CSRF token; used only by the
++// destructive unlink/undo writes in this slice.
++func (h *Handler) authnCSRF(w http.ResponseWriter, r *http.Request) (identityapp.Authenticated, bool) {
++	authenticated, ok := h.authn(w, r)
++	if !ok {
++		return authenticated, false
++	}
++	if h.auth.VerifyCSRF(authenticated, r.Header.Get("X-CSRF-Token")) != nil {
++		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
++		return identityapp.Authenticated{}, false
++	}
++	return authenticated, true
++}
++
+ func (h *Handler) authn(w http.ResponseWriter, r *http.Request) (identityapp.Authenticated, bool) {
+ 	if h.auth == nil {
+ 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "Authentication service unavailable"})
+@@ -231,12 +248,20 @@ func (h *Handler) linkStudentFailClosed(w http.ResponseWriter, r *http.Request)
+ 	writeError(w, h.service.LinkStudentFailClosed(r.Context(), authenticated.User))
+ }
+ 
++type unlinkPayload struct {
++	ConfirmName string `json:"confirmName"`
++}
++
+ func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
+-	authenticated, ok := h.authn(w, r)
++	authenticated, ok := h.authnCSRF(w, r)
+ 	if !ok {
+ 		return
+ 	}
+-	out, err := h.service.UnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"))
++	var payload unlinkPayload
++	if r.Body != nil {
++		_ = json.NewDecoder(r.Body).Decode(&payload)
++	}
++	out, err := h.service.UnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"), payload.ConfirmName)
+ 	if err != nil {
+ 		writeError(w, err)
+ 		return
+@@ -244,8 +269,36 @@ func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
+ 	writeJSON(w, http.StatusOK, out)
+ }
+ 
++func (h *Handler) undoUnlinkStudent(w http.ResponseWriter, r *http.Request) {
++	authenticated, ok := h.authnCSRF(w, r)
++	if !ok {
++		return
++	}
++	out, err := h.service.UndoUnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"))
++	if err != nil {
++		writeError(w, err)
++		return
++	}
++	writeJSON(w, http.StatusOK, out)
++}
++
++func (h *Handler) recentlyUnlinked(w http.ResponseWriter, r *http.Request) {
++	authenticated, ok := h.authn(w, r)
++	if !ok {
++		return
++	}
++	items, err := h.service.RecentlyUnlinked(r.Context(), authenticated.User)
++	if err != nil {
++		writeError(w, err)
++		return
++	}
++	writeJSON(w, http.StatusOK, map[string]any{"items": items})
++}
++
+ func writeError(w http.ResponseWriter, err error) {
+ 	switch {
++	case errors.Is(err, parentapp.ErrConfirmationMismatch):
++		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط."})
+ 	case errors.Is(err, parentapp.ErrInvalidInput):
+ 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid parent request"})
+ 	case errors.Is(err, parentapp.ErrNoLinkedChildren):
+diff --git a/internal/parents/transport/http/unlink_csrf_test.go b/internal/parents/transport/http/unlink_csrf_test.go
+new file mode 100644
+index 00000000..2776c1c8
+--- /dev/null
++++ b/internal/parents/transport/http/unlink_csrf_test.go
+@@ -0,0 +1,38 @@
++package parentshttp
++
++import (
++	"context"
++	"errors"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++
++	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
++)
++
++type csrfRejectingAuth struct{}
++
++func (csrfRejectingAuth) Authenticate(context.Context, string) (identityapp.Authenticated, error) {
++	return identityapp.Authenticated{}, nil
++}
++func (csrfRejectingAuth) VerifyCSRF(identityapp.Authenticated, string) error {
++	return errors.New("invalid csrf")
++}
++
++// The destructive unlink/undo writes must reject a bad CSRF token before
++// reaching the service (nil service here proves the handler never calls it).
++func TestUnlinkAndUndoRequireCSRF(t *testing.T) {
++	h := New(nil, csrfRejectingAuth{})
++	for _, tc := range []struct{ method, path, body string }{
++		{http.MethodDelete, "/linked-students/child-1", `{"confirmName":"سارة"}`},
++		{http.MethodPost, "/linked-students/child-1/undo-unlink", ""},
++	} {
++		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
++		rec := httptest.NewRecorder()
++		h.ServeHTTP(rec, req)
++		if rec.Code != http.StatusForbidden {
++			t.Fatalf("%s %s: expected 403 without valid CSRF, got %d", tc.method, tc.path, rec.Code)
++		}
++	}
++}
+diff --git a/migrations/000088_parent_unlink_protection.down.sql b/migrations/000088_parent_unlink_protection.down.sql
+new file mode 100644
+index 00000000..bae5c96b
+--- /dev/null
++++ b/migrations/000088_parent_unlink_protection.down.sql
+@@ -0,0 +1,7 @@
++BEGIN;
++DROP INDEX IF EXISTS parent_student_recently_unlinked_idx;
++ALTER TABLE parent_student_relationships
++  DROP COLUMN IF EXISTS undo_until,
++  DROP COLUMN IF EXISTS revoked_by_user_id,
++  DROP COLUMN IF EXISTS revoked_at;
++COMMIT;
+diff --git a/migrations/000088_parent_unlink_protection.up.sql b/migrations/000088_parent_unlink_protection.up.sql
+new file mode 100644
+index 00000000..0b92bec5
+--- /dev/null
++++ b/migrations/000088_parent_unlink_protection.up.sql
+@@ -0,0 +1,9 @@
++BEGIN;
++ALTER TABLE parent_student_relationships
++  ADD COLUMN IF NOT EXISTS revoked_at timestamptz,
++  ADD COLUMN IF NOT EXISTS revoked_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
++  ADD COLUMN IF NOT EXISTS undo_until timestamptz;
++CREATE INDEX IF NOT EXISTS parent_student_recently_unlinked_idx
++  ON parent_student_relationships(parent_user_id, undo_until DESC)
++  WHERE status = 'revoked' AND undo_until IS NOT NULL;
++COMMIT;

@@ -1,0 +1,2285 @@
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index 37001279..a5586c6d 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -2153,11 +2153,14 @@ paths:
+       description: >
+         Bounded approved MCQ/true-false picker from canonical Question Bank for an authorized
+         school/class/subject teaching scope. Correct keys are never returned by this picker.
++        Each item carries its skills (id and name, at most 10); skillId narrows the page to
++        one skill of the same subject. Page size is bounded: default 30, maximum 50.
+       parameters:
+         - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
+         - { in: query, name: classId, required: true, schema: { type: string, format: uuid } }
+         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
+         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
++        - { in: query, name: skillId, schema: { type: string, format: uuid }, description: Optional exact skill filter within the subject }
+         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 30 } }
+       responses:
+@@ -2225,7 +2228,10 @@ paths:
+   /api/v1/classroom/sessions/{sessionId}/start:
+     post:
+       operationId: classroomStart
+-      description: CSRF-protected assigned-teacher transition from draft/scheduled to live.
++      description: >-
++        CSRF-protected assigned-teacher transition from draft/scheduled to live. In batch
++        mode the first batch is published to students atomically with the start; single
++        mode keeps manual per-question publishing.
+       parameters:
+         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+       responses:
+@@ -2359,7 +2365,11 @@ paths:
+   /api/v1/classroom/sessions/{sessionId}/batches:
+     post:
+       operationId: classroomAppendBatch
+-      description: CSRF-protected append of up to 20 approved canonical questions to a classroom session.
++      description: >-
++        CSRF-protected append of up to 20 approved canonical questions to a classroom
++        session. Appending to a live batch session publishes the new batch to students
++        immediately and makes it active; earlier published batches stay visible to
++        students marked as previous. Draft/scheduled appends stay unpublished.
+       parameters:
+         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+       responses:
+@@ -2469,7 +2479,12 @@ paths:
+   /api/v1/classroom/sessions/{sessionId}/competition:
+     get:
+       operationId: classroomCompetitionLeaderboard
+-      description: Authorized staff deterministic competition leaderboard computed from persisted responses.
++      description: >-
++        Authorized staff competition standings computed from persisted responses. While
++        solving runs, resultsRevealed=false, the leaderboard is empty, and only the
++        respondent count (participantCount) is exposed; names and per-student results
++        appear after the teacher ends the competition, its timer expires, the session
++        ends, or every active-batch question is revealed.
+       parameters:
+         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
+       responses:
+diff --git a/apps/web/src/features/classroom/api/classroom-client.ts b/apps/web/src/features/classroom/api/classroom-client.ts
+index 9394d4db..4b528ead 100644
+--- a/apps/web/src/features/classroom/api/classroom-client.ts
++++ b/apps/web/src/features/classroom/api/classroom-client.ts
+@@ -16,7 +16,7 @@ function query(values:Record<string,string|number|undefined>){
+  const p=new URLSearchParams();Object.entries(values).forEach(([k,v])=>{if(v!==undefined&&v!=='')p.set(k,String(v))});return p.toString();
+ }
+ export const classroomClient={
+- questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;page?:number;limit?:number},signal?:AbortSignal){
++ questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;skillId?:string;page?:number;limit?:number},signal?:AbortSignal){
+   return request<ClassroomQuestionPage>('/api/v1/classroom/questions?'+query({...input,page:input.page||1,limit:input.limit||30}),{},signal);
+  },
+  teacherSessions(schoolIdOrSignal?:string|AbortSignal,signal?:AbortSignal){
+diff --git a/apps/web/src/features/classroom/api/classroom-types.ts b/apps/web/src/features/classroom/api/classroom-types.ts
+index 088893fc..bf90a2cf 100644
+--- a/apps/web/src/features/classroom/api/classroom-types.ts
++++ b/apps/web/src/features/classroom/api/classroom-types.ts
+@@ -8,11 +8,12 @@ export interface ClassroomSession{
+  activeBatchId:string;activeQuestionOrdinal:number|null;pinExpiresAt:string;revision:number;
+  startedAt:string|null;endedAt:string|null;createdAt:string;updatedAt:string;
+ }
+-export interface ClassroomQuestionSummary{id:string;version:number;questionType:'mcq'|'true_false';text:string;difficulty:string}
++export interface ClassroomQuestionSkill{id:string;name:string}
++export interface ClassroomQuestionSummary{id:string;version:number;questionType:'mcq'|'true_false';text:string;difficulty:string;skills?:ClassroomQuestionSkill[]}
+ export interface ClassroomQuestionPage{items:ClassroomQuestionSummary[];page:number;limit:number;hasMore:boolean}
+ export interface ClassroomOption{index:number;text:string;assetId:string}
+ export interface ClassroomLiveQuestion{
+- ordinal:number;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
++ ordinal:number;batchId?:string;active?:boolean;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
+  optionsEmbeddedInImage:boolean;options:ClassroomOption[];difficulty:string;revealed:boolean;
+  correctOptionIndex:number|null;explanation:string;selectedOptionIndex:number|null;
+  challengeEndsAt?:string|null;
+@@ -70,7 +71,7 @@ export interface ClassroomCompetitionStanding{
+  rank:number;studentId:string;studentName?:string;answered:number;correct:number;accuracy:number;score:number;lastSubmittedAt:string|null;
+ }
+ export interface ClassroomCompetition{
+- state:ClassroomChallenge;participantCount:number;leaderboard:ClassroomCompetitionStanding[];podium:ClassroomCompetitionStanding[];
++ state:ClassroomChallenge;participantCount:number;resultsRevealed?:boolean;leaderboard:ClassroomCompetitionStanding[];podium:ClassroomCompetitionStanding[];
+  scoring:{correctAnswerPoints:number;speedBonus:boolean};
+ }
+ 
+diff --git a/apps/web/src/features/classroom/components/session/ClassroomChallengeController.tsx b/apps/web/src/features/classroom/components/session/ClassroomChallengeController.tsx
+index 18a24f86..baf44869 100644
+--- a/apps/web/src/features/classroom/components/session/ClassroomChallengeController.tsx
++++ b/apps/web/src/features/classroom/components/session/ClassroomChallengeController.tsx
+@@ -106,8 +106,14 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
+         )}
+       </div>
+ 
+-      {/* Live Podium & Leaderboard if available */}
+-      {competition?.leaderboard && competition.leaderboard.length > 0 && (
++      {/* Standings stay locked while solving runs: respondent count only. */}
++      {competition && !competition.resultsRevealed && challenge?.competitionEnabled && (
++        <div className="mt-5 border-t border-violet-200/60 pt-4 text-xs font-black text-violet-900 dark:border-violet-900/40 dark:text-violet-300">
++          الصدارة مقفلة أثناء الحل حتى لا تظهر أسماء الطلاب ونتائجهم — أجاب حتى الآن{' '}
++          {competition.participantCount} طالب. تظهر النتائج بعد إنهاء التحدي وكشفها.
++        </div>
++      )}
++      {competition?.resultsRevealed && competition.leaderboard.length > 0 && (
+         <div className="mt-5 border-t border-violet-200/60 pt-4 dark:border-violet-900/40">
+           <div className="text-xs font-black text-violet-900 dark:text-violet-300 mb-3 flex items-center gap-1.5">
+             <Award size={16} />
+diff --git a/apps/web/src/features/classroom/components/session/ClassroomPushQuestionsDrawer.tsx b/apps/web/src/features/classroom/components/session/ClassroomPushQuestionsDrawer.tsx
+index 5fc92d7b..c34cde99 100644
+--- a/apps/web/src/features/classroom/components/session/ClassroomPushQuestionsDrawer.tsx
++++ b/apps/web/src/features/classroom/components/session/ClassroomPushQuestionsDrawer.tsx
+@@ -21,6 +21,9 @@ interface ClassroomPushQuestionsDrawerProps {
+   onSelectCount: (count: number) => void;
+   onClearSelection: () => void;
+   onSubmitBatch: (batchLabel: string) => void;
++  skillId?: string;
++  skillOptions?: Array<{ id: string; name: string }>;
++  onSkillChange?: (skillId: string) => void;
+   busy?: boolean;
+ }
+ 
+@@ -33,6 +36,9 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
+   onSelectCount,
+   onClearSelection,
+   onSubmitBatch,
++  skillId = '',
++  skillOptions = [],
++  onSkillChange,
+   busy = false,
+ }) => {
+   const [search, setSearch] = useState('');
+@@ -134,7 +140,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
+           </div>
+ 
+           {/* Filters */}
+-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
++          <div className="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-2">
+             <div className="relative">
+               <Search className="absolute right-3 top-2.5 text-slate-400" size={15} />
+               <input
+@@ -146,6 +152,20 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
+               />
+             </div>
+ 
++            <select
++              aria-label="تصفية حسب المهارة"
++              value={skillId}
++              onChange={(e) => onSkillChange?.(e.target.value)}
++              className="rounded-xl border border-slate-200 bg-white p-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
++            >
++              <option value="">كل المهارات</option>
++              {skillOptions.map((skill) => (
++                <option key={skill.id} value={skill.id}>
++                  {skill.name}
++                </option>
++              ))}
++            </select>
++
+             <select
+               aria-label="تصفية حسب الصعوبة"
+               value={filterDifficulty}
+@@ -213,6 +233,14 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
+                     <span>{q.questionType === 'mcq' ? 'اختيار من متعدد' : 'صح/خطأ'}</span>
+                     <span>·</span>
+                     <span>صعوبة: {q.difficulty || 'متوسط'}</span>
++                    {(q.skills || []).map((skill) => (
++                      <span
++                        key={skill.id}
++                        className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300"
++                      >
++                        {skill.name}
++                      </span>
++                    ))}
+                   </div>
+                 </button>
+               );
+diff --git a/apps/web/src/features/classroom/pages/ClassroomProjectorPage.tsx b/apps/web/src/features/classroom/pages/ClassroomProjectorPage.tsx
+index ab36125f..a201969a 100644
+--- a/apps/web/src/features/classroom/pages/ClassroomProjectorPage.tsx
++++ b/apps/web/src/features/classroom/pages/ClassroomProjectorPage.tsx
+@@ -21,6 +21,7 @@ import type {
+ } from '../api/classroom-types';
+ import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
+ import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
++import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
+ 
+ type ProjectorMode = 'question' | 'whiteboard' | 'lobby' | 'podium';
+ 
+@@ -126,6 +127,8 @@ export function ClassroomProjectorPage() {
+     return () => window.clearInterval(timer);
+   }, []);
+ 
++  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(refresh, Boolean(sessionId));
++
+   useEffect(() => {
+     if (!sessionId) return;
+     let stopped = false;
+@@ -136,9 +139,10 @@ export function ClassroomProjectorPage() {
+       try {
+         const ws = classroomClient.websocket(sessionId);
+         socketRef.current = ws;
+-        ws.onmessage = () => void refresh();
+-        ws.onopen = () => void refresh();
++        ws.onmessage = () => requestRefresh();
++        ws.onopen = () => setSocketOpen(true);
+         ws.onclose = () => {
++          setSocketOpen(false);
+           if (!stopped) retry = window.setTimeout(connect, 1500);
+         };
+         ws.onerror = () => ws.close();
+@@ -147,14 +151,13 @@ export function ClassroomProjectorPage() {
+       }
+     };
+     connect();
+-    const poll = window.setInterval(() => void refresh(), 5000);
+     return () => {
+       stopped = true;
+       if (retry) window.clearTimeout(retry);
+-      window.clearInterval(poll);
+       socketRef.current?.close();
++      setSocketOpen(false);
+     };
+-  }, [sessionId, refresh]);
++  }, [sessionId, requestRefresh, setSocketOpen]);
+ 
+   const active =
+     presentation?.questions.find((q) => q.ordinal === presentation.activeQuestionOrdinal) ||
+@@ -385,7 +388,12 @@ export function ClassroomProjectorPage() {
+           <section className="rounded-[2.5rem] border border-violet-400/30 bg-violet-950/30 p-8 text-center shadow-2xl sm:p-12">
+             <Trophy className="mx-auto text-amber-400" size={52} />
+             <h2 className="mt-4 text-3xl font-black text-white">منصة صدارة التحدي</h2>
+-            {competition?.leaderboard && competition.leaderboard.length > 0 ? (
++            {competition && !competition.resultsRevealed ? (
++              <p className="mt-4 text-sm font-bold text-slate-300">
++                الصدارة مقفلة أثناء الحل — أجاب حتى الآن {competition.participantCount} طالب،
++                وتظهر الأسماء والنتائج بعد إنهاء المعلم للتحدي وكشفها.
++              </p>
++            ) : competition?.leaderboard && competition.leaderboard.length > 0 ? (
+               <div className="mt-8 grid gap-4 sm:grid-cols-3">
+                 {competition.leaderboard.slice(0, 3).map((item, idx) => (
+                   <div
+diff --git a/apps/web/src/features/classroom/pages/ClassroomStudentPage.tsx b/apps/web/src/features/classroom/pages/ClassroomStudentPage.tsx
+index d6cc35cf..c24aa0f2 100644
+--- a/apps/web/src/features/classroom/pages/ClassroomStudentPage.tsx
++++ b/apps/web/src/features/classroom/pages/ClassroomStudentPage.tsx
+@@ -25,6 +25,7 @@ import type {
+ import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+ import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
+ import { xapi } from '../api/classroom-xapi';
++import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
+ 
+ type StudentTab = 'questions' | 'whiteboard' | 'step_solver';
+ 
+@@ -187,6 +188,11 @@ export function ClassroomStudentPage() {
+     }
+   };
+ 
++  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(
++    refresh,
++    visibleState?.status === 'live'
++  );
++
+   useEffect(() => {
+     socketRef.current?.close();
+     socketRef.current = null;
+@@ -201,11 +207,12 @@ export function ClassroomStudentPage() {
+         socketRef.current = ws;
+         ws.onopen = () => {
+           setConnected(true);
+-          void refresh();
++          setSocketOpen(true);
+         };
+-        ws.onmessage = () => void refresh();
++        ws.onmessage = () => requestRefresh();
+         ws.onclose = () => {
+           setConnected(false);
++          setSocketOpen(false);
+           if (!stopped) retryTimer = window.setTimeout(connect, 1500);
+         };
+         ws.onerror = () => ws.close();
+@@ -215,15 +222,14 @@ export function ClassroomStudentPage() {
+       }
+     };
+     connect();
+-    const poll = window.setInterval(() => void refresh(), 5000);
+     return () => {
+       stopped = true;
+       if (retryTimer) window.clearTimeout(retryTimer);
+-      window.clearInterval(poll);
+       socketRef.current?.close();
+       setConnected(false);
++      setSocketOpen(false);
+     };
+-  }, [sessionId, user, visibleState?.status, refresh]);
++  }, [sessionId, user, visibleState?.status, requestRefresh, setSocketOpen]);
+ 
+   useEffect(() => {
+     const timer = window.setInterval(() => setTick((x) => x + 1), 1000);
+@@ -584,6 +590,8 @@ export function ClassroomStudentPage() {
+               <div className="space-y-4">
+                 {visibleState.questions.map((q) => {
+                   const remaining = questionChallengeRemaining(q.challengeEndsAt);
++                  const isPreviousBatch =
++                    visibleState.publishedMode === 'batch' && q.active === false;
+                   return (
+                   <section
+                     key={q.ordinal}
+@@ -591,6 +599,17 @@ export function ClassroomStudentPage() {
+                   >
+                     <div className="flex items-center justify-between text-xs font-black text-indigo-600 dark:text-indigo-400">
+                       <span>السؤال #{q.ordinal + 1}</span>
++                      {visibleState.publishedMode === 'batch' && (
++                        <span
++                          className={
++                            isPreviousBatch
++                              ? 'rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'
++                              : 'rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
++                          }
++                        >
++                          {isPreviousBatch ? 'دفعة سابقة' : 'الدفعة الحالية'}
++                        </span>
++                      )}
+                       {remaining !== null && !q.revealed && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900"
+                         data-testid={`question-challenge-${q.ordinal}`}>
+                         {remaining > 0 ? `تحدي · ${remaining} ثانية` : 'انتهى وقت تحدي السؤال'}
+@@ -618,7 +637,7 @@ export function ClassroomStudentPage() {
+                             type="button"
+                             aria-pressed={isSelected}
+                             data-testid={`classroom-answer-${q.ordinal}-${o.index}`}
+-                            disabled={q.revealed || challengeClosed || remaining === 0 || action !== ''}
++                            disabled={q.revealed || isPreviousBatch || challengeClosed || remaining === 0 || action !== ''}
+                             onClick={() => void answer(q.ordinal, o.index)}
+                             className={`flex items-center justify-between rounded-2xl border-2 p-4 text-right font-black transition disabled:cursor-default ${
+                               isCorrect
+@@ -664,9 +683,11 @@ export function ClassroomStudentPage() {
+                       </div>
+                     ) : (
+                       <p className="mt-4 text-[11px] font-bold text-slate-400">
+-                        {challengeClosed || remaining === 0
+-                          ? 'انتهى وقت التحدي.'
+-                          : 'يمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل.'}
++                        {isPreviousBatch
++                          ? 'سؤال من دفعة سابقة للمراجعة؛ الإجابة الآن على الدفعة الحالية.'
++                          : challengeClosed || remaining === 0
++                            ? 'انتهى وقت التحدي.'
++                            : 'يمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل.'}
+                       </p>
+                     )}
+                   </section>
+diff --git a/apps/web/src/features/classroom/pages/ClassroomTeacherPage.tsx b/apps/web/src/features/classroom/pages/ClassroomTeacherPage.tsx
+index 6fb4c292..e1fa9dbf 100644
+--- a/apps/web/src/features/classroom/pages/ClassroomTeacherPage.tsx
++++ b/apps/web/src/features/classroom/pages/ClassroomTeacherPage.tsx
+@@ -47,6 +47,7 @@ import { ClassroomRosterDrawer } from '../components/session/ClassroomRosterDraw
+ import { ClassroomSessionHeader } from '../components/session/ClassroomSessionHeader';
+ import { ClassroomTeacherMobileRemote } from '../components/session/ClassroomTeacherMobileRemote';
+ import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
++import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
+ 
+ type Scope = { school: TeacherWorkspaceSchool; assignment: TeacherWorkspaceAssignment };
+ const attendanceLabel: Record<ClassroomAttendanceStatus, string> = {
+@@ -65,6 +66,8 @@ export function ClassroomTeacherPage() {
+   const [workspace, setWorkspace] = useState<TeacherWorkspace | null>(null);
+   const [subjectNames, setSubjectNames] = useState<Record<string, string>>({});
+   const [skillNames, setSkillNames] = useState<Record<string, string>>({});
++  const [subjectSkills, setSubjectSkills] = useState<Array<{ id: string; subjectId: string; name: string }>>([]);
++  const [skillId, setSkillId] = useState('');
+   const [scope, setScope] = useState<Scope | null>(null);
+   const [questions, setQuestions] = useState<ClassroomQuestionSummary[]>([]);
+   const [selected, setSelected] = useState<string[]>([]);
+@@ -144,6 +147,7 @@ export function ClassroomTeacherPage() {
+         .then((full) => {
+           if (epoch === scopeEpoch.current) {
+             setSkillNames(Object.fromEntries((full.skills || []).map((s) => [s.id, s.name])));
++            setSubjectSkills((full.skills || []).map((s) => ({ id: s.id, subjectId: s.subjectId, name: s.name })));
+           }
+         })
+         .catch(() => {});
+@@ -205,6 +209,7 @@ export function ClassroomTeacherPage() {
+             classId: scope.assignment.classId,
+             subjectId: scope.assignment.subjectId,
+             search,
++            skillId: skillId || undefined,
+             limit: 30,
+           },
+           signal
+@@ -217,7 +222,7 @@ export function ClassroomTeacherPage() {
+         }
+       }
+     },
+-    [scope, search]
++    [scope, search, skillId]
+   );
+ 
+   useEffect(() => {
+@@ -329,6 +334,11 @@ export function ClassroomTeacherPage() {
+     }
+   }, [session?.id, session?.status]);
+ 
++  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(
++    refreshLive,
++    session?.status === 'live'
++  );
++
+   useEffect(() => {
+     socketRef.current?.close();
+     socketRef.current = null;
+@@ -347,9 +357,10 @@ export function ClassroomTeacherPage() {
+       try {
+         const ws = classroomClient.websocket(session.id);
+         socketRef.current = ws;
+-        ws.onmessage = () => void refreshLive();
+-        ws.onopen = () => void refreshLive();
++        ws.onmessage = () => requestRefresh();
++        ws.onopen = () => setSocketOpen(true);
+         ws.onclose = () => {
++          setSocketOpen(false);
+           if (!closed) timer = window.setTimeout(connect, 1500);
+         };
+         ws.onerror = () => ws.close();
+@@ -359,15 +370,14 @@ export function ClassroomTeacherPage() {
+     };
+     connect();
+     void refreshLive();
+-    const poll = window.setInterval(() => void refreshLive(), 5000);
+     return () => {
+       closed = true;
+       if (timer) window.clearTimeout(timer);
+-      window.clearInterval(poll);
+       socketRef.current?.close();
+       socketRef.current = null;
++      setSocketOpen(false);
+     };
+-  }, [session?.id, session?.status, refreshLive]);
++  }, [session?.id, session?.status, refreshLive, requestRefresh, setSocketOpen]);
+ 
+   useEffect(() => {
+     const timer = window.setInterval(() => setClockTick((x) => x + 1), 1000);
+@@ -484,7 +494,11 @@ export function ClassroomTeacherPage() {
+       const csrf = await getCsrfToken();
+       const out = await classroomClient.start(session.id, session.revision, csrf);
+       setSession(out.session);
+-      setNotice('الحصة مباشرة الآن. يمكن للطلاب الانضمام بالرمز أو QR.');
++      setNotice(
++        out.session.publishedMode === 'batch'
++          ? 'الحصة مباشرة والدفعة الأولى ظاهرة عند الطلاب الآن.'
++          : 'الحصة مباشرة الآن. يمكن للطلاب الانضمام بالرمز أو QR.'
++      );
+     } catch (e) {
+       setError(e instanceof Error ? e.message : 'تعذر بدء الحصة');
+     } finally {
+@@ -618,8 +632,12 @@ export function ClassroomTeacherPage() {
+       );
+       setSelected([]);
+       setShowPushDrawer(false);
+-      setNotice('تمت إضافة الدفعة.');
+-      if (out.batch.questions[0]) await publish(out.batch.questions[0].ordinal);
++      setNotice(
++        out.batch.questions[0]?.publishedAt
++          ? 'نُشرت الدفعة عند الطلاب فورًا، والأسئلة السابقة باقية عندهم.'
++          : 'تمت إضافة الدفعة.'
++      );
++      await refreshLive();
+     } catch (e) {
+       setError(e instanceof Error ? e.message : 'تعذر إضافة الدفعة');
+     } finally {
+@@ -1193,6 +1211,21 @@ export function ClassroomTeacherPage() {
+                       اختر حتى 30 سؤالًا معتمدًا من المادة المعيّنة.
+                     </p>
+                   </div>
++                  <select
++                    aria-label="تصفية أسئلة الحصة حسب المهارة"
++                    value={skillId}
++                    onChange={(e) => setSkillId(e.target.value)}
++                    className="w-full rounded-xl border p-2.5 font-bold sm:w-64"
++                  >
++                    <option value="">كل المهارات</option>
++                    {subjectSkills
++                      .filter((s) => s.subjectId === scope.assignment.subjectId)
++                      .map((s) => (
++                        <option key={s.id} value={s.id}>
++                          {s.name}
++                        </option>
++                      ))}
++                  </select>
+                   <div className="relative w-full sm:w-80">
+                     <Search className="absolute right-3 top-3 text-gray-400" size={17} />
+                     <input
+@@ -1221,8 +1254,18 @@ export function ClassroomTeacherPage() {
+                           v{q.version}
+                         </span>
+                       </div>
+-                      <div className="mt-1 text-[11px] font-bold text-gray-400">
+-                        {q.questionType} · {q.difficulty || '—'}
++                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-400">
++                        <span>
++                          {q.questionType} · {q.difficulty || '—'}
++                        </span>
++                        {(q.skills || []).map((skill) => (
++                          <span
++                            key={skill.id}
++                            className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700"
++                          >
++                            {skill.name}
++                          </span>
++                        ))}
+                       </div>
+                     </button>
+                   ))}
+@@ -1298,6 +1341,9 @@ export function ClassroomTeacherPage() {
+           }
+           onClearSelection={() => setSelected([])}
+           onSubmitBatch={(label) => void appendBatch(label)}
++          skillId={skillId}
++          skillOptions={subjectSkills.filter((s) => s.subjectId === scope?.assignment.subjectId)}
++          onSkillChange={setSkillId}
+           busy={busy === 'append' || busy === 'publish'}
+         />
+ 
+diff --git a/apps/web/src/features/classroom/utils/liveRefreshPolicy.test.ts b/apps/web/src/features/classroom/utils/liveRefreshPolicy.test.ts
+new file mode 100644
+index 00000000..b20d12da
+--- /dev/null
++++ b/apps/web/src/features/classroom/utils/liveRefreshPolicy.test.ts
+@@ -0,0 +1,93 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {
++  COALESCE_WINDOW_MS,
++  FALLBACK_POLL_MS,
++  SAFETY_RESYNC_MS,
++  createRefreshCoalescer,
++  shouldFallbackRefresh,
++} from './liveRefreshPolicy.ts';
++
++test('connected socket: 5s polling is suppressed, only a 60s safety resync remains', () => {
++  const last = 1_000_000;
++  for (let elapsed = FALLBACK_POLL_MS; elapsed < SAFETY_RESYNC_MS; elapsed += FALLBACK_POLL_MS) {
++    assert.equal(
++      shouldFallbackRefresh({ socketOpen: true, hidden: false, lastRefreshAt: last, now: last + elapsed }),
++      false,
++      `elapsed=${elapsed}`
++    );
++  }
++  assert.equal(
++    shouldFallbackRefresh({ socketOpen: true, hidden: false, lastRefreshAt: last, now: last + SAFETY_RESYNC_MS }),
++    true
++  );
++});
++
++test('disconnected socket: 5s fallback polling stays active', () => {
++  assert.equal(
++    shouldFallbackRefresh({ socketOpen: false, hidden: false, lastRefreshAt: 1000, now: 1000 + FALLBACK_POLL_MS }),
++    true
++  );
++});
++
++test('hidden tab never fallback-polls', () => {
++  assert.equal(
++    shouldFallbackRefresh({ socketOpen: false, hidden: true, lastRefreshAt: 0, now: 10 * SAFETY_RESYNC_MS }),
++    false
++  );
++});
++
++test('requests per minute while connected drop by at least 90% for every role', () => {
++  // Resources fetched per refresh, measured in the three live pages.
++  const resources = { student: 4, teacher: 6, projector: 4 };
++  for (const [role, count] of Object.entries(resources)) {
++    const before = count * (60_000 / FALLBACK_POLL_MS);
++    const after = count * (60_000 / SAFETY_RESYNC_MS);
++    assert.ok(after <= before * 0.1, `${role}: ${before}/min -> ${after}/min`);
++  }
++});
++
++test('coalescer: first event refreshes immediately, a burst collapses to one trailing refresh', () => {
++  let refreshes = 0;
++  const timers: Array<{ fn: () => void; ms: number; cancelled: boolean }> = [];
++  const coalescer = createRefreshCoalescer(
++    () => {
++      refreshes += 1;
++    },
++    COALESCE_WINDOW_MS,
++    (fn, ms) => {
++      const timer = { fn, ms, cancelled: false };
++      timers.push(timer);
++      return () => {
++        timer.cancelled = true;
++      };
++    }
++  );
++  coalescer.request();
++  assert.equal(refreshes, 1, 'leading refresh is immediate (push stays instant)');
++  for (let i = 0; i < 29; i += 1) coalescer.request();
++  assert.equal(refreshes, 1, 'burst inside the window does not refresh again');
++  assert.equal(timers.length, 1);
++  timers[0].fn();
++  assert.equal(refreshes, 2, 'exactly one trailing refresh after the burst');
++  coalescer.dispose();
++});
++
++test('coalescer slot survives dispose then re-setup (React StrictMode remount)', async () => {
++  const mod = await import('./liveRefreshPolicy.ts');
++  assert.equal(typeof mod.createRefreshCoalescerSlot, 'function', 'slot factory exists');
++  let refreshes = 0;
++  const slot = mod.createRefreshCoalescerSlot(
++    () => { refreshes += 1; },
++    COALESCE_WINDOW_MS,
++    () => () => {}
++  );
++  slot.request();
++  assert.equal(refreshes, 1);
++  slot.dispose(); // StrictMode simulated unmount cleanup
++  slot.request(); // effect re-setup / next stream event must not be silent
++  assert.equal(refreshes, 2, 'refresh works again after dispose + re-setup');
++  slot.dispose();
++  slot.request();
++  assert.equal(refreshes, 3);
++});
+diff --git a/apps/web/src/features/classroom/utils/liveRefreshPolicy.ts b/apps/web/src/features/classroom/utils/liveRefreshPolicy.ts
+new file mode 100644
+index 00000000..60b7fa03
+--- /dev/null
++++ b/apps/web/src/features/classroom/utils/liveRefreshPolicy.ts
+@@ -0,0 +1,108 @@
++// Live-classroom refresh policy: the WebSocket stream is the primary channel
++// (every classroom mutation emits a stream event server-side), so periodic
++// HTTP polling is only a fallback for a disconnected socket plus a slow
++// safety resync. Polling at full rate over a healthy socket re-fetched
++// 4-6 resources per client every 5 seconds for no new information.
++
++/** Fallback poll cadence while the socket is down (unchanged legacy rate). */
++export const FALLBACK_POLL_MS = 5_000;
++
++/** Safety resync cadence while the socket is open. */
++export const SAFETY_RESYNC_MS = 60_000;
++
++/** Window that collapses a burst of stream events into one trailing refresh. */
++export const COALESCE_WINDOW_MS = 1_000;
++
++export interface FallbackRefreshInput {
++  socketOpen: boolean;
++  hidden: boolean;
++  lastRefreshAt: number;
++  now: number;
++}
++
++export function shouldFallbackRefresh({
++  socketOpen,
++  hidden,
++  lastRefreshAt,
++  now,
++}: FallbackRefreshInput): boolean {
++  if (hidden) return false;
++  if (!socketOpen) return true;
++  return now - lastRefreshAt >= SAFETY_RESYNC_MS;
++}
++
++export type RefreshScheduler = (fn: () => void, ms: number) => () => void;
++
++export interface RefreshCoalescer {
++  request: () => void;
++  dispose: () => void;
++}
++
++/**
++ * Leading + trailing throttle: the first request refreshes immediately (a
++ * pushed batch stays instant), requests inside the window collapse into a
++ * single trailing refresh (30 simultaneous answers no longer fan out into
++ * 30 full refreshes on the teacher page).
++ */
++export function createRefreshCoalescer(
++  refresh: () => void,
++  windowMs: number,
++  schedule: RefreshScheduler
++): RefreshCoalescer {
++  let cancelTimer: (() => void) | null = null;
++  let pending = false;
++  let disposed = false;
++
++  const startWindow = () => {
++    cancelTimer = schedule(() => {
++      cancelTimer = null;
++      if (disposed || !pending) return;
++      pending = false;
++      refresh();
++      startWindow();
++    }, windowMs);
++  };
++
++  return {
++    request() {
++      if (disposed) return;
++      if (cancelTimer === null) {
++        refresh();
++        startWindow();
++      } else {
++        pending = true;
++      }
++    },
++    dispose() {
++      disposed = true;
++      pending = false;
++      cancelTimer?.();
++      cancelTimer = null;
++    },
++  };
++}
++
++/**
++ * Lifecycle-safe holder for a coalescer. React StrictMode (dev) runs
++ * effect setup -> cleanup -> setup without re-rendering, so a coalescer
++ * created during render and disposed in cleanup would stay dead and every
++ * later refresh request would silently no-op. The slot recreates the
++ * coalescer lazily on the first request after dispose.
++ */
++export function createRefreshCoalescerSlot(
++  refresh: () => void,
++  windowMs: number,
++  schedule: RefreshScheduler
++): RefreshCoalescer {
++  let inner: RefreshCoalescer | null = null;
++  return {
++    request() {
++      if (inner === null) inner = createRefreshCoalescer(refresh, windowMs, schedule);
++      inner.request();
++    },
++    dispose() {
++      inner?.dispose();
++      inner = null;
++    },
++  };
++}
+diff --git a/apps/web/src/features/classroom/utils/useClassroomLiveRefresh.ts b/apps/web/src/features/classroom/utils/useClassroomLiveRefresh.ts
+new file mode 100644
+index 00000000..81cf3659
+--- /dev/null
++++ b/apps/web/src/features/classroom/utils/useClassroomLiveRefresh.ts
+@@ -0,0 +1,88 @@
++import { useCallback, useEffect, useRef } from 'react';
++import {
++  COALESCE_WINDOW_MS,
++  FALLBACK_POLL_MS,
++  createRefreshCoalescerSlot,
++  shouldFallbackRefresh,
++  type RefreshCoalescer,
++} from './liveRefreshPolicy';
++
++/**
++ * Owns the refresh cadence for a live classroom page: stream events refresh
++ * immediately (coalesced under bursts), HTTP polling only runs as a fallback
++ * while the socket is disconnected, plus a slow safety resync while it is
++ * open. Pages report socket state through setSocketOpen and route stream
++ * messages through requestRefresh.
++ */
++export function useClassroomLiveRefresh(
++  refresh: () => Promise<void> | void,
++  enabled: boolean
++): { requestRefresh: () => void; setSocketOpen: (open: boolean) => void } {
++  const refreshRef = useRef(refresh);
++  refreshRef.current = refresh;
++  const socketOpenRef = useRef(false);
++  const lastRefreshAtRef = useRef(Date.now());
++  const coalescerRef = useRef<RefreshCoalescer | null>(null);
++  if (coalescerRef.current === null) {
++    coalescerRef.current = createRefreshCoalescerSlot(
++      () => {
++        lastRefreshAtRef.current = Date.now();
++        void refreshRef.current();
++      },
++      COALESCE_WINDOW_MS,
++      (fn, ms) => {
++        const id = window.setTimeout(fn, ms);
++        return () => window.clearTimeout(id);
++      }
++    );
++  }
++
++  const requestRefresh = useCallback(() => {
++    coalescerRef.current?.request();
++  }, []);
++
++  const setSocketOpen = useCallback(
++    (open: boolean) => {
++      socketOpenRef.current = open;
++      // Resync once on (re)connect to cover anything missed while down.
++      if (open) requestRefresh();
++    },
++    [requestRefresh]
++  );
++
++  useEffect(() => {
++    if (!enabled) return;
++    const timer = window.setInterval(() => {
++      if (
++        shouldFallbackRefresh({
++          socketOpen: socketOpenRef.current,
++          hidden: document.hidden,
++          lastRefreshAt: lastRefreshAtRef.current,
++          now: Date.now(),
++        })
++      ) {
++        requestRefresh();
++      }
++    }, FALLBACK_POLL_MS);
++    const onVisible = () => {
++      if (!document.hidden) requestRefresh();
++    };
++    document.addEventListener('visibilitychange', onVisible);
++    return () => {
++      window.clearInterval(timer);
++      document.removeEventListener('visibilitychange', onVisible);
++    };
++  }, [enabled, requestRefresh]);
++
++  useEffect(
++    () => () => {
++      // Dispose only the inner coalescer; the slot stays and recreates it
++      // on the next request, so StrictMode's cleanup->setup cycle (no
++      // re-render) cannot leave refresh permanently silent.
++      coalescerRef.current?.dispose();
++    },
++    []
++  );
++
++  return { requestRefresh, setSocketOpen };
++}
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+index f0192cbf..61f5b094 100644
+--- a/apps/web/vite.config.ts
++++ b/apps/web/vite.config.ts
+@@ -9,6 +9,9 @@ export default defineConfig({
+       '/api': {
+         target: process.env.E2E_API_TARGET || 'http://127.0.0.1:8080',
+         changeOrigin: true,
++        // Classroom live stream is a WebSocket under /api; without ws:true
++        // the dev proxy never upgrades and pages fall back to polling.
++        ws: true,
+         configure: (proxy) => {
+           proxy.on('error', (err, _req, res) => {
+             if ('writeHead' in res && !res.headersSent) {
+diff --git a/internal/questionbank/application/classroom_reader.go b/internal/questionbank/application/classroom_reader.go
+index 0d7dddd6..3d60708a 100644
+--- a/internal/questionbank/application/classroom_reader.go
++++ b/internal/questionbank/application/classroom_reader.go
+@@ -7,12 +7,13 @@ import (
+ 	"strings"
+ 
+ 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
++	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
+ )
+ 
+ var ErrClassroomQuestionUnavailable = errors.New("classroom question unavailable")
+ 
+ type ClassroomQuestionRepository interface {
+-	ClassroomList(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
++	ClassroomList(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error)
+ 	ClassroomBatch(context.Context, []string, string) ([]question.ClassroomQuestion, error)
+ 	ClassroomBatchByRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
+ }
+@@ -25,14 +26,18 @@ func NewClassroomReader(repo ClassroomQuestionRepository) *ClassroomReader {
+ 	return &ClassroomReader{repo: repo}
+ }
+ 
++// List returns one bounded page (default 30, hard maximum 50) of approved
++// classroom questions for a subject, optionally narrowed to one skill so
++// the teacher picker never pulls an unbounded bank listing.
+ func (r *ClassroomReader) List(
+ 	ctx context.Context,
+-	subjectID, search string,
++	subjectID, search, skillID string,
+ 	page, limit int,
+ ) (question.ClassroomQuestionPage, error) {
+ 	subjectID = strings.TrimSpace(subjectID)
+ 	search = strings.TrimSpace(search)
+-	if !validUUID(subjectID) || len(search) > 160 {
++	skillID = strings.TrimSpace(skillID)
++	if !validUUID(subjectID) || len(search) > 160 || (skillID != "" && !validUUID(skillID)) {
+ 		return question.ClassroomQuestionPage{}, ErrInvalidInput
+ 	}
+ 	if page < 1 {
+@@ -44,7 +49,7 @@ func (r *ClassroomReader) List(
+ 	if page > 10000 || limit > 50 {
+ 		return question.ClassroomQuestionPage{}, ErrInvalidInput
+ 	}
+-	return r.repo.ClassroomList(ctx, subjectID, search, page, limit)
++	return r.repo.ClassroomList(ctx, subjectID, search, skillID, page, limit)
+ }
+ 
+ func (r *ClassroomReader) Resolve(
+@@ -103,7 +108,12 @@ func (r *ClassroomReader) ResolveRefs(
+ 	if len(refs) == 0 {
+ 		return []question.ClassroomQuestion{}, nil
+ 	}
+-	if len(refs) > 50 {
++	// Bounded by the session cap: a batch session keeps every published
++	// question visible to students (30 at creation plus appended batches
++	// of 20), so the old 50 cap would break long sessions. Appends enforce
++	// the same MaxSessionQuestions total, so a writable session is always
++	// readable here; the bound still caps one state read's payload.
++	if len(refs) > realtime.MaxSessionQuestions {
+ 		return nil, ErrInvalidInput
+ 	}
+ 	seen := make(map[string]struct{}, len(refs))
+diff --git a/internal/questionbank/application/classroom_reader_test.go b/internal/questionbank/application/classroom_reader_test.go
+new file mode 100644
+index 00000000..57a394e8
+--- /dev/null
++++ b/internal/questionbank/application/classroom_reader_test.go
+@@ -0,0 +1,101 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"testing"
++
++	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
++	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
++)
++
++type classroomListStub struct {
++	subjectID string
++	search    string
++	skillID   string
++	page      int
++	limit     int
++}
++
++func (s *classroomListStub) ClassroomList(
++	_ context.Context, subjectID, search, skillID string, page, limit int,
++) (question.ClassroomQuestionPage, error) {
++	s.subjectID, s.search, s.skillID, s.page, s.limit = subjectID, search, skillID, page, limit
++	return question.ClassroomQuestionPage{Items: []question.ClassroomQuestionSummary{}, Page: page, Limit: limit}, nil
++}
++func (s *classroomListStub) ClassroomBatch(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
++	return nil, nil
++}
++func (s *classroomListStub) ClassroomBatchByRefs(_ context.Context, refs []question.ReviewRef) ([]question.ClassroomQuestion, error) {
++	out := make([]question.ClassroomQuestion, 0, len(refs))
++	correct := 0
++	for _, ref := range refs {
++		out = append(out, question.ClassroomQuestion{
++			ID: ref.QuestionID, Version: ref.Version, QuestionType: question.QuestionMCQ,
++			CorrectOptionIndex: &correct,
++			Options:            []question.Option{{Index: 0, Text: "a"}},
++		})
++	}
++	return out, nil
++}
++
++func TestClassroomReaderListPassesSkillFilterWithBoundedLimit(t *testing.T) {
++	stub := &classroomListStub{}
++	reader := NewClassroomReader(stub)
++	subjectID := "11111111-1111-4111-8111-111111111111"
++	skillID := "22222222-2222-4222-8222-222222222222"
++
++	if _, err := reader.List(context.Background(), subjectID, "", skillID, 1, 30); err != nil {
++		t.Fatal(err)
++	}
++	if stub.skillID != skillID || stub.subjectID != subjectID || stub.limit != 30 {
++		t.Fatalf("filter not passed through: %+v", stub)
++	}
++	if _, err := reader.List(context.Background(), subjectID, "", "not-a-uuid", 1, 30); !errors.Is(err, ErrInvalidInput) {
++		t.Fatalf("invalid skill id error = %v, want ErrInvalidInput", err)
++	}
++	if _, err := reader.List(context.Background(), subjectID, "", skillID, 1, 500); !errors.Is(err, ErrInvalidInput) {
++		t.Fatalf("oversized limit error = %v, want ErrInvalidInput (bounded picker)", err)
++	}
++	if _, err := reader.List(context.Background(), subjectID, "", "", 0, 0); err != nil {
++		t.Fatal(err)
++	}
++	if stub.page != 1 || stub.limit != 30 {
++		t.Fatalf("defaults page/limit = %d/%d, want 1/30", stub.page, stub.limit)
++	}
++}
++
++// A long batch session keeps all published questions visible, so resolving
++// more than the old 50 refs must work while staying bounded.
++func TestClassroomReaderResolveRefsAllowsLongBatchSession(t *testing.T) {
++	reader := NewClassroomReader(&classroomListStub{})
++	refs := make([]question.ReviewRef, 0, 70)
++	for i := 0; i < 70; i++ {
++		refs = append(refs, question.ReviewRef{
++			QuestionID: fmt.Sprintf("33333333-3333-4333-8333-%012d", i), Version: 1,
++		})
++	}
++	rows, err := reader.ResolveRefs(context.Background(), refs)
++	if err != nil || len(rows) != 70 {
++		t.Fatalf("ResolveRefs(70) = %d rows, err %v", len(rows), err)
++	}
++	// Exact compatibility with the append cap: a session filled to
++	// MaxSessionQuestions still resolves; one ref more fails.
++	atCap := make([]question.ReviewRef, 0, realtime.MaxSessionQuestions)
++	for i := 0; i < realtime.MaxSessionQuestions; i++ {
++		atCap = append(atCap, question.ReviewRef{
++			QuestionID: fmt.Sprintf("33333333-3333-4333-8333-%012d", i), Version: 1,
++		})
++	}
++	rows, err = reader.ResolveRefs(context.Background(), atCap)
++	if err != nil || len(rows) != realtime.MaxSessionQuestions {
++		t.Fatalf("ResolveRefs(at cap %d) = %d rows, err %v", realtime.MaxSessionQuestions, len(rows), err)
++	}
++	tooMany := append(append([]question.ReviewRef{}, atCap...), question.ReviewRef{
++		QuestionID: "33333333-3333-4333-8333-000000000999", Version: 1,
++	})
++	if _, err := reader.ResolveRefs(context.Background(), tooMany); err == nil {
++		t.Fatal("ResolveRefs above the session cap must fail")
++	}
++}
+diff --git a/internal/questionbank/domain/classroom.go b/internal/questionbank/domain/classroom.go
+index f633d53a..0c0e73e2 100644
+--- a/internal/questionbank/domain/classroom.go
++++ b/internal/questionbank/domain/classroom.go
+@@ -15,12 +15,18 @@ type ClassroomQuestion struct {
+ 	Options                []Option
+ }
+ 
++type ClassroomQuestionSkill struct {
++	ID   string
++	Name string
++}
++
+ type ClassroomQuestionSummary struct {
+ 	ID           string
+ 	Version      int
+ 	QuestionType QuestionType
+ 	TextContent  string
+ 	Difficulty   string
++	Skills       []ClassroomQuestionSkill
+ }
+ 
+ type ClassroomQuestionPage struct {
+diff --git a/internal/questionbank/repository/postgres/classroom_reader.go b/internal/questionbank/repository/postgres/classroom_reader.go
+index ccb817b6..63f5d6e7 100644
+--- a/internal/questionbank/repository/postgres/classroom_reader.go
++++ b/internal/questionbank/repository/postgres/classroom_reader.go
+@@ -9,24 +9,56 @@ import (
+ 
+ func (r *Repository) ClassroomList(
+ 	ctx context.Context,
+-	subjectID, search string,
++	subjectID, search, skillID string,
+ 	page, limit int,
+ ) (question.ClassroomQuestionPage, error) {
+-	pattern := literalLikePattern(search)
+ 	args := []any{subjectID, limit + 1, (page - 1) * limit}
+-	searchClause := ""
++	clauses := ""
+ 	if search != "" {
+-		args = append(args, pattern)
+-		searchClause = ` AND (q.question_code ILIKE $4 ESCAPE '\\' OR qv.text_content ILIKE $4 ESCAPE '\\')`
++		args = append(args, literalLikePattern(search))
++		clauses += fmt.Sprintf(` AND (q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\')`, len(args), len(args))
++	}
++	if skillID != "" {
++		args = append(args, skillID)
++		clauses += fmt.Sprintf(` AND EXISTS (
++			SELECT 1 FROM question_skill_links filter_link
++			JOIN skills filter_skill
++			  ON filter_skill.id=filter_link.skill_id AND filter_skill.subject_id=q.subject_id
++			WHERE filter_link.question_id=q.id AND filter_link.skill_id=$%d::uuid
++		)`, len(args))
+ 	}
+ 	rows, err := r.db.Query(ctx, `
+-		SELECT q.id::text,q.current_version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,'')
++		SELECT q.id::text,q.current_version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,''),
++			COALESCE((
++				SELECT array_agg(skill_row.id ORDER BY skill_row.relation_rank,skill_row.id)
++				FROM (
++					SELECT qsl.skill_id::text AS id,
++						CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END AS relation_rank
++					FROM question_skill_links qsl
++					JOIN skills sk ON sk.id=qsl.skill_id AND sk.subject_id=q.subject_id
++					WHERE qsl.question_id=q.id
++					ORDER BY relation_rank,qsl.skill_id
++					LIMIT 10
++				) skill_row
++			),'{}'::text[]),
++			COALESCE((
++				SELECT array_agg(skill_row.name ORDER BY skill_row.relation_rank,skill_row.id)
++				FROM (
++					SELECT qsl.skill_id::text AS id,sk.name AS name,
++						CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END AS relation_rank
++					FROM question_skill_links qsl
++					JOIN skills sk ON sk.id=qsl.skill_id AND sk.subject_id=q.subject_id
++					WHERE qsl.question_id=q.id
++					ORDER BY relation_rank,qsl.skill_id
++					LIMIT 10
++				) skill_row
++			),'{}'::text[])
+ 		FROM questions q
+ 		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
+ 		WHERE q.workflow_status='approved'
+ 		  AND q.subject_id=$1::uuid
+ 		  AND qv.question_type IN ('mcq','true_false')
+-	`+searchClause+`
++	`+clauses+`
+ 		ORDER BY q.updated_at DESC,q.id DESC
+ 		LIMIT $2 OFFSET $3
+ 	`, args...)
+@@ -41,9 +73,18 @@ func (r *Repository) ClassroomList(
+ 	}
+ 	for rows.Next() {
+ 		var item question.ClassroomQuestionSummary
+-		if err = rows.Scan(&item.ID, &item.Version, &item.QuestionType, &item.TextContent, &item.Difficulty); err != nil {
++		var skillIDs, skillNames []string
++		if err = rows.Scan(&item.ID, &item.Version, &item.QuestionType, &item.TextContent, &item.Difficulty, &skillIDs, &skillNames); err != nil {
+ 			return out, err
+ 		}
++		item.Skills = make([]question.ClassroomQuestionSkill, 0, len(skillIDs))
++		for i, id := range skillIDs {
++			name := ""
++			if i < len(skillNames) {
++				name = skillNames[i]
++			}
++			item.Skills = append(item.Skills, question.ClassroomQuestionSkill{ID: id, Name: name})
++		}
+ 		out.Items = append(out.Items, item)
+ 	}
+ 	if err = rows.Err(); err != nil {
+diff --git a/internal/questionbank/repository/postgres/classroom_reader_integration_test.go b/internal/questionbank/repository/postgres/classroom_reader_integration_test.go
+new file mode 100644
+index 00000000..8488b108
+--- /dev/null
++++ b/internal/questionbank/repository/postgres/classroom_reader_integration_test.go
+@@ -0,0 +1,130 @@
++package postgres
++
++import (
++	"context"
++	"crypto/rand"
++	"fmt"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++)
++
++func classroomReaderUUID() string {
++	var b [16]byte
++	_, _ = rand.Read(b[:])
++	b[6] = (b[6] & 0x0f) | 0x40
++	b[8] = (b[8] & 0x3f) | 0x80
++	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
++}
++
++// The classroom picker returns each question's skills and can be narrowed
++// to one skill, staying inside the subject and approved workflow.
++func TestClassroomListSkillFilterPostgresIntegration(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required for PostgreSQL integration")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++
++	pathID, subjectID := classroomReaderUUID(), classroomReaderUUID()
++	skillA, skillB := classroomReaderUUID(), classroomReaderUUID()
++	qA1, qA2, qB, qDraft := classroomReaderUUID(), classroomReaderUUID(), classroomReaderUUID(), classroomReaderUUID()
++	questionIDs := []string{qA1, qA2, qB, qDraft}
++
++	t.Cleanup(func() {
++		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
++		defer cleanCancel()
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM question_skill_links WHERE question_id=ANY($1::uuid[])`, questionIDs)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM question_options WHERE question_id=ANY($1::uuid[])`, questionIDs)
++		if cleanTx, err := pool.Begin(cleanCtx); err == nil {
++			_, _ = cleanTx.Exec(cleanCtx, `DELETE FROM question_versions WHERE question_id=ANY($1::uuid[])`, questionIDs)
++			_, _ = cleanTx.Exec(cleanCtx, `DELETE FROM questions WHERE id=ANY($1::uuid[])`, questionIDs)
++			_ = cleanTx.Commit(cleanCtx)
++		}
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM skills WHERE id IN ($1::uuid,$2::uuid)`, skillA, skillB)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM subjects WHERE id=$1::uuid`, subjectID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM paths WHERE id=$1::uuid`, pathID)
++	})
++
++	seed := []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,$2,'مسار','active')`, []any{pathID, "CRP-" + pathID[:8]}},
++		{`INSERT INTO subjects(id,path_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'رياضيات','active')`, []any{subjectID, pathID, "CRS-" + subjectID[:8]}},
++		{`INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1::uuid,$2::uuid,$3,'الأعداد والعمليات','main',1)`, []any{skillA, subjectID, "CRA-" + skillA[:8]}},
++		{`INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1::uuid,$2::uuid,$3,'الهندسة','main',2)`, []any{skillB, subjectID, "CRB-" + skillB[:8]}},
++	}
++	for i, spec := range []struct {
++		id     string
++		status string
++		skill  string
++	}{{qA1, "approved", skillA}, {qA2, "approved", skillA}, {qB, "approved", skillB}, {qDraft, "draft", skillA}} {
++		seed = append(seed,
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO questions(id,question_code,current_version,workflow_status,subject_id) VALUES($1::uuid,$2,1,$3,$4::uuid)`,
++				[]any{spec.id, fmt.Sprintf("CRQ-%s-%d", spec.id[:8], i), spec.status, subjectID}},
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES($1::uuid,1,'mcq','سؤال',1,'شرح')`,
++				[]any{spec.id}},
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES($1::uuid,$2::uuid,'main')`,
++				[]any{spec.id, spec.skill}},
++		)
++	}
++	tx, err := pool.Begin(ctx)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, step := range seed {
++		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
++			_ = tx.Rollback(ctx)
++			t.Fatalf("seed failed (%s): %v", step.sql, err)
++		}
++	}
++	if err := tx.Commit(ctx); err != nil {
++		t.Fatal(err)
++	}
++
++	repo := New(pool, nil)
++	page, err := repo.ClassroomList(ctx, subjectID, "", skillA, 1, 50)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(page.Items) != 2 {
++		t.Fatalf("skill-filtered items = %d, want 2 approved skill-A questions: %+v", len(page.Items), page.Items)
++	}
++	for _, item := range page.Items {
++		if len(item.Skills) != 1 || item.Skills[0].ID != skillA || item.Skills[0].Name != "الأعداد والعمليات" {
++			t.Fatalf("item skills not returned: %+v", item)
++		}
++	}
++	all, err := repo.ClassroomList(ctx, subjectID, "", "", 1, 50)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(all.Items) != 3 {
++		t.Fatalf("unfiltered items = %d, want 3 approved", len(all.Items))
++	}
++	limited, err := repo.ClassroomList(ctx, subjectID, "", "", 1, 2)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(limited.Items) != 2 || !limited.HasMore {
++		t.Fatalf("bounded page = %d hasMore=%v, want 2/true", len(limited.Items), limited.HasMore)
++	}
++}
+diff --git a/internal/realtime/application/service.go b/internal/realtime/application/service.go
+index 098232bf..8a6b7400 100644
+--- a/internal/realtime/application/service.go
++++ b/internal/realtime/application/service.go
+@@ -84,7 +84,7 @@ type OrganizationResolver interface {
+ }
+ 
+ type QuestionResolver interface {
+-	List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
++	List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error)
+ 	Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error)
+ 	ResolveOne(context.Context, string, int) (question.ClassroomQuestion, error)
+ 	ResolveRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
+@@ -244,12 +244,13 @@ func (s *Service) canView(ctx context.Context, actor identity.User, session real
+ func (s *Service) Questions(
+ 	ctx context.Context,
+ 	actor identity.User,
+-	schoolID, classID, subjectID, search string,
++	schoolID, classID, subjectID, search, skillID string,
+ 	page, limit int,
+ ) (question.ClassroomQuestionPage, error) {
+ 	schoolID = strings.TrimSpace(schoolID)
+ 	classID = strings.TrimSpace(classID)
+ 	subjectID = strings.TrimSpace(subjectID)
++	skillID = strings.TrimSpace(skillID)
+ 	if schoolID == "" || classID == "" || subjectID == "" {
+ 		return question.ClassroomQuestionPage{}, ErrInvalidInput
+ 	}
+@@ -271,7 +272,7 @@ func (s *Service) Questions(
+ 	if s.questions == nil {
+ 		return question.ClassroomQuestionPage{}, ErrUnavailable
+ 	}
+-	return s.questions.List(ctx, subjectID, search, page, limit)
++	return s.questions.List(ctx, subjectID, search, skillID, page, limit)
+ }
+ 
+ func (s *Service) Create(
+@@ -497,6 +498,17 @@ func (s *Service) AppendBatch(
+ 	if len(input.Label) > 160 || len(input.QuestionIDs) < 1 || len(input.QuestionIDs) > 20 {
+ 		return realtime.Batch{}, ErrInvalidInput
+ 	}
++	// Reject before resolving questions (bandwidth) when the append would
++	// push the session past the total state reads can resolve. The
++	// repository re-checks inside its transaction, which serializes
++	// concurrent appends on the session row lock.
++	pinned, err := s.repo.SessionQuestions(ctx, session.ID)
++	if err != nil {
++		return realtime.Batch{}, err
++	}
++	if len(pinned)+len(input.QuestionIDs) > realtime.MaxSessionQuestions {
++		return realtime.Batch{}, realtime.ErrSessionQuestionLimit
++	}
+ 	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, session.SubjectID)
+ 	if err != nil {
+ 		return realtime.Batch{}, err
+@@ -510,6 +522,11 @@ func (s *Service) AppendBatch(
+ 	})
+ 	if err == nil {
+ 		s.emit(ctx, "batch.appended", session.ID, map[string]any{"batchId": out.ID, "batchNumber": out.BatchNumber})
++		if len(out.Questions) > 0 && out.Questions[0].PublishedAt != nil {
++			s.emit(ctx, "question.published", session.ID, map[string]any{
++				"ordinal": out.Questions[0].Ordinal, "mode": session.PublishedMode, "batchId": out.ID,
++			})
++		}
+ 	}
+ 	return out, err
+ }
+@@ -719,6 +736,8 @@ func (s *Service) StudentState(
+ 		}
+ 		studentQuestion := realtime.StudentQuestion{
+ 			Ordinal:                item.Ordinal,
++			BatchID:                item.BatchID,
++			Active:                 session.ActiveBatchID != "" && item.BatchID == session.ActiveBatchID,
+ 			QuestionID:             item.QuestionID,
+ 			QuestionVersion:        item.QuestionVersion,
+ 			Text:                   row.TextContent,
+@@ -833,6 +852,8 @@ func (s *Service) Presentation(
+ 		}
+ 		presented := realtime.StudentQuestion{
+ 			Ordinal:                item.Ordinal,
++			BatchID:                item.BatchID,
++			Active:                 session.ActiveBatchID != "" && item.BatchID == session.ActiveBatchID,
+ 			QuestionID:             item.QuestionID,
+ 			QuestionVersion:        item.QuestionVersion,
+ 			Text:                   row.TextContent,
+@@ -1041,7 +1062,17 @@ func (s *Service) Competition(
+ 	if err = s.canView(ctx, actor, session); err != nil {
+ 		return realtime.Competition{}, err
+ 	}
+-	return s.repo.Competition(ctx, session.ID)
++	out, err := s.repo.Competition(ctx, session.ID)
++	if err != nil {
++		return realtime.Competition{}, err
++	}
++	if !out.ResultsRevealed && !out.State.Expired {
++		// Solving is still running: names and per-student results stay
++		// locked for students and the projector; only the respondent
++		// count is visible until the teacher ends/reveals.
++		out.Leaderboard = []realtime.CompetitionStanding{}
++	}
++	return out, nil
+ }
+ 
+ func (s *Service) ChallengeState(
+@@ -1659,9 +1690,12 @@ func selectPublishedQuestions(
+ 			}
+ 			continue
+ 		}
+-		if session.ActiveBatchID != "" && item.BatchID == session.ActiveBatchID {
+-			selected = append(selected, item)
+-		}
++		// Batch mode: every published question stays visible so earlier
++		// batches remain readable (and revealed keys stay on screen) when
++		// a new batch is pushed; StudentQuestion.Active marks the current
++		// batch. Answering is still restricted to the active batch by the
++		// repository.
++		selected = append(selected, item)
+ 	}
+ 	return selected
+ }
+diff --git a/internal/realtime/application/service_test.go b/internal/realtime/application/service_test.go
+index 3d0efcc8..b5cd5c76 100644
+--- a/internal/realtime/application/service_test.go
++++ b/internal/realtime/application/service_test.go
+@@ -23,6 +23,7 @@ type repoStub struct {
+ 	answerCorrect   bool
+ 	answerSelection int
+ 	answerCalls     int
++	appendCalls     int
+ 	finalizeRoster  []string
+ 	participants    []realtime.Participant
+ 	competition     realtime.Competition
+@@ -82,6 +83,7 @@ func (r *repoStub) QuestionByOrdinal(_ context.Context, _ string, ordinal int) (
+ 	return realtime.PinnedQuestion{}, realtime.ErrNotFound
+ }
+ func (r *repoStub) AppendBatch(context.Context, realtime.AppendBatchRecord) (realtime.Batch, error) {
++	r.appendCalls++
+ 	return realtime.Batch{ID: "batch-2", SessionID: r.session.ID, BatchNumber: 2}, nil
+ }
+ func (r *repoStub) StartSession(context.Context, string, string, int) (realtime.Session, error) {
+@@ -298,7 +300,7 @@ type questionStub struct {
+ 	rows []question.ClassroomQuestion
+ }
+ 
+-func (q *questionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
++func (q *questionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
+ 	return question.ClassroomQuestionPage{Items: []question.ClassroomQuestionSummary{}, Page: 1, Limit: 30}, nil
+ }
+ func (q *questionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
+diff --git a/internal/realtime/application/smart_class_slice_test.go b/internal/realtime/application/smart_class_slice_test.go
+new file mode 100644
+index 00000000..7467bd52
+--- /dev/null
++++ b/internal/realtime/application/smart_class_slice_test.go
+@@ -0,0 +1,182 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"testing"
++	"time"
++
++	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
++	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
++)
++
++// Batch mode: a newly published batch must not hide earlier published
++// questions from the student; revealed earlier questions stay readable.
++func TestStudentStateBatchKeepsPreviousPublishedQuestions(t *testing.T) {
++	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
++	active := 5
++	repo := &repoStub{
++		session: realtime.Session{
++			ID: "session-1", SchoolID: "school-1", ClassID: "class-1", SubjectID: "subject-1",
++			TeacherID: "teacher-1", Status: realtime.SessionLive, PublishedMode: realtime.PublishedBatch,
++			ActiveBatchID: "batch-2", ActiveQuestionOrdinal: &active,
++		},
++		participant: realtime.Participant{SessionID: "session-1", StudentID: "student-1", JoinedAt: &now},
++	}
++	rows := make([]question.ClassroomQuestion, 0, 8)
++	for ordinal := 0; ordinal < 8; ordinal++ {
++		batchID := "batch-1"
++		if ordinal >= 5 {
++			batchID = "batch-2"
++		}
++		pinned := realtime.PinnedQuestion{
++			Ordinal: ordinal, BatchID: batchID,
++			QuestionID: fmt.Sprintf("question-%d", ordinal), QuestionVersion: 1,
++		}
++		if ordinal < 7 {
++			pinned.PublishedAt = &now
++		}
++		if ordinal == 0 {
++			pinned.RevealedAt = &now
++		}
++		repo.pinned = append(repo.pinned, pinned)
++		correct := 1
++		rows = append(rows, question.ClassroomQuestion{
++			ID: pinned.QuestionID, Version: 1, QuestionType: question.QuestionMCQ,
++			TextContent: "q", CorrectOptionIndex: &correct, Explanation: "why",
++			Options: []question.Option{{Index: 0, Text: "a"}, {Index: 1, Text: "b"}},
++		})
++	}
++	service := NewService(repo, &orgStub{moduleEnabled: true, scopeOK: true, teacherOK: true, studentOK: true},
++		&questionStub{rows: rows}, &eventStub{}, "pin-secret")
++
++	state, err := service.StudentState(context.Background(), student(), "session-1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(state.Questions) != 7 {
++		t.Fatalf("student sees %d questions, want 7 (previous batch kept, unpublished hidden): %+v",
++			len(state.Questions), state.Questions)
++	}
++	for i, item := range state.Questions {
++		if item.Ordinal != i {
++			t.Fatalf("question %d has ordinal %d", i, item.Ordinal)
++		}
++		if item.Ordinal == 0 {
++			if !item.Revealed || item.CorrectOptionIndex == nil {
++				t.Fatalf("revealed previous question lost its key: %+v", item)
++			}
++		} else if item.CorrectOptionIndex != nil || item.Explanation != "" {
++			t.Fatalf("unrevealed question %d leaked key/explanation", item.Ordinal)
++		}
++		wantActive := item.Ordinal >= 5
++		if item.Active != wantActive || item.BatchID == "" {
++			t.Fatalf("question %d active=%v batch=%q, want active=%v with batch id",
++				item.Ordinal, item.Active, item.BatchID, wantActive)
++		}
++	}
++}
++
++// While a competition is still running, standings with names/results must
++// not leave the service; only the respondent count is visible.
++func TestCompetitionLeaderboardLockedWhileRunning(t *testing.T) {
++	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
++	ends := now.Add(time.Minute)
++	repo := &repoStub{
++		session: liveSession(),
++		competition: realtime.Competition{
++			State: realtime.CompetitionState{
++				SessionID: "session-1", ActiveBatchID: "batch-1", CompetitionEnabled: true,
++				TimerStartedAt: &now, TimerEndsAt: &ends, Expired: false, ServerNow: now,
++			},
++			ParticipantCount: 2,
++			Leaderboard: []realtime.CompetitionStanding{
++				{StudentID: "student-1", StudentName: "طالب أول", Answered: 5, Correct: 5, Accuracy: 100, Score: 500},
++				{StudentID: "student-2", StudentName: "طالب ثان", Answered: 5, Correct: 3, Accuracy: 60, Score: 300},
++			},
++		},
++	}
++	service := NewService(repo, &orgStub{moduleEnabled: true, scopeOK: true, teacherOK: true},
++		&questionStub{}, &eventStub{}, "pin-secret")
++
++	out, err := service.Competition(context.Background(), teacher(), "session-1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(out.Leaderboard) != 0 {
++		t.Fatalf("leaderboard leaked while competition running: %+v", out.Leaderboard)
++	}
++	if out.ParticipantCount != 2 {
++		t.Fatalf("respondent count = %d, want 2", out.ParticipantCount)
++	}
++
++	// After the teacher ends the competition (timer expired) standings show.
++	repo.competition.State.Expired = true
++	out, err = service.Competition(context.Background(), teacher(), "session-1")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(out.Leaderboard) != 2 || out.Leaderboard[0].StudentName == "" {
++		t.Fatalf("leaderboard hidden after competition ended: %+v", out.Leaderboard)
++	}
++}
++
++// State reads resolve at most realtime.MaxSessionQuestions refs, so appends
++// (30 at creation + batches of 20) must never push a session past that total:
++// a session above the read bound would become unreadable for every role.
++func TestAppendBatchNeverExceedsSessionQuestionReadBound(t *testing.T) {
++	makeService := func(existing, batch int) (*Service, *repoStub, []string) {
++		repo := &repoStub{session: liveSession()}
++		for i := 0; i < existing; i++ {
++			repo.pinned = append(repo.pinned, realtime.PinnedQuestion{
++				Ordinal: i, BatchID: "batch-1",
++				QuestionID: fmt.Sprintf("question-%d", i), QuestionVersion: 1,
++			})
++		}
++		rows := make([]question.ClassroomQuestion, 0, batch)
++		ids := make([]string, 0, batch)
++		for i := 0; i < batch; i++ {
++			id := fmt.Sprintf("new-question-%d", i)
++			ids = append(ids, id)
++			correct := 0
++			rows = append(rows, question.ClassroomQuestion{
++				ID: id, Version: 1, QuestionType: question.QuestionMCQ,
++				CorrectOptionIndex: &correct,
++				Options:            []question.Option{{Index: 0, Text: "a"}},
++			})
++		}
++		service := NewService(repo, &orgStub{moduleEnabled: true, scopeOK: true, teacherOK: true},
++			&questionStub{rows: rows}, &eventStub{}, "pin-secret")
++		return service, repo, ids
++	}
++
++	// 190 existing + 20 new = 210 > 200 read bound: reject, write nothing.
++	service, repo, ids := makeService(190, 20)
++	_, err := service.AppendBatch(context.Background(), teacher(), "session-1",
++		AppendBatchInput{Label: "دفعة", QuestionIDs: ids})
++	if !errors.Is(err, realtime.ErrSessionQuestionLimit) {
++		t.Fatalf("append past read bound err = %v, want ErrSessionQuestionLimit", err)
++	}
++	if repo.appendCalls != 0 {
++		t.Fatalf("rejected append reached repository %d times", repo.appendCalls)
++	}
++
++	// 181 + 20 = 201 also exceeds; 180 + 20 = 200 exactly fits the read bound.
++	service, repo, ids = makeService(181, 20)
++	if _, err := service.AppendBatch(context.Background(), teacher(), "session-1",
++		AppendBatchInput{QuestionIDs: ids}); !errors.Is(err, realtime.ErrSessionQuestionLimit) {
++		t.Fatalf("append to 201 err = %v, want ErrSessionQuestionLimit", err)
++	}
++	if repo.appendCalls != 0 {
++		t.Fatalf("rejected append reached repository %d times", repo.appendCalls)
++	}
++	service, repo, ids = makeService(180, 20)
++	if _, err := service.AppendBatch(context.Background(), teacher(), "session-1",
++		AppendBatchInput{QuestionIDs: ids}); err != nil {
++		t.Fatalf("append to exactly %d must succeed: %v", realtime.MaxSessionQuestions, err)
++	}
++	if repo.appendCalls != 1 {
++		t.Fatalf("accepted append reached repository %d times, want 1", repo.appendCalls)
++	}
++}
+diff --git a/internal/realtime/domain/classroom.go b/internal/realtime/domain/classroom.go
+index 1f88b8ed..7533b93e 100644
+--- a/internal/realtime/domain/classroom.go
++++ b/internal/realtime/domain/classroom.go
+@@ -3,6 +3,7 @@ package domain
+ import (
+ 	"encoding/json"
+ 	"errors"
++	"fmt"
+ 	"time"
+ )
+ 
+@@ -10,8 +11,18 @@ var (
+ 	ErrNotFound     = errors.New("classroom resource not found")
+ 	ErrConflict     = errors.New("classroom state conflict")
+ 	ErrInvalidInput = errors.New("invalid classroom input")
++	// ErrSessionQuestionLimit rejects an append that would push a session
++	// past MaxSessionQuestions; it wraps ErrInvalidInput so generic
++	// validation handling still applies where the specific case is unknown.
++	ErrSessionQuestionLimit = fmt.Errorf("classroom session question limit exceeded: %w", ErrInvalidInput)
+ )
+ 
++// MaxSessionQuestions bounds the total questions pinned to one session
++// (30 at creation plus appended batches of 20). It is also the bound state
++// reads resolve in one call, so appends must never exceed it: a session
++// above the read bound would fail every staff/student/projector state read.
++const MaxSessionQuestions = 200
++
+ type SessionStatus string
+ 
+ const (
+@@ -127,6 +138,8 @@ type Aggregate struct {
+ 
+ type StudentQuestion struct {
+ 	Ordinal                int
++	BatchID                string
++	Active                 bool
+ 	QuestionID             string
+ 	QuestionVersion        int
+ 	Text                   string
+@@ -247,7 +260,13 @@ type CompetitionStanding struct {
+ type Competition struct {
+ 	State            CompetitionState
+ 	ParticipantCount int
+-	Leaderboard      []CompetitionStanding
++	// ResultsRevealed is false while solving is still running: standings
++	// (names, correct counts, scores) stay locked and only the respondent
++	// count is exposed. It turns true when the teacher ends the
++	// competition, its timer expires, or every active-batch question is
++	// revealed.
++	ResultsRevealed bool
++	Leaderboard     []CompetitionStanding
+ }
+ 
+ type StreamEvent struct {
+diff --git a/internal/realtime/repository/postgres/competition.go b/internal/realtime/repository/postgres/competition.go
+index ba0e397f..96a9883a 100644
+--- a/internal/realtime/repository/postgres/competition.go
++++ b/internal/realtime/repository/postgres/competition.go
+@@ -191,7 +191,51 @@ func (r *Repository) Competition(
+ 		return realtime.Competition{}, err
+ 	}
+ 	if state == nil {
+-		return realtime.Competition{State: realtime.CompetitionState{SessionID: sessionID}}, nil
++		return realtime.Competition{
++			State:       realtime.CompetitionState{SessionID: sessionID},
++			Leaderboard: []realtime.CompetitionStanding{},
++		}, nil
++	}
++
++	// Standings stay locked while solving runs: no names, correct counts
++	// or scores leave the repository until the teacher ends the
++	// competition, its timer expires, the session ends, or every question
++	// in the active batch has been explicitly revealed.
++	var sessionStatus realtime.SessionStatus
++	var batchQuestions, revealedQuestions int
++	if err = r.db.QueryRow(ctx, `
++		SELECT s.status,
++			count(q.ordinal)::int,
++			count(q.ordinal) FILTER (WHERE q.revealed_at IS NOT NULL)::int
++		FROM classroom_sessions s
++		LEFT JOIN classroom_questions q
++		  ON q.session_id=s.id AND q.batch_id=$2::uuid
++		WHERE s.id=$1::uuid
++		GROUP BY s.status
++	`, sessionID, state.ActiveBatchID).Scan(&sessionStatus, &batchQuestions, &revealedQuestions); err != nil {
++		return realtime.Competition{}, mapError(err)
++	}
++	revealed := state.Expired ||
++		sessionStatus == realtime.SessionEnded ||
++		sessionStatus == realtime.SessionArchived ||
++		(batchQuestions > 0 && revealedQuestions == batchQuestions)
++	if !revealed {
++		var respondents int
++		if err = r.db.QueryRow(ctx, `
++			SELECT count(DISTINCT r.student_id)::int
++			FROM classroom_responses r
++			JOIN classroom_questions q
++			  ON q.session_id=r.session_id AND q.ordinal=r.question_ordinal
++			WHERE r.session_id=$1::uuid AND q.batch_id=$2::uuid
++		`, sessionID, state.ActiveBatchID).Scan(&respondents); err != nil {
++			return realtime.Competition{}, err
++		}
++		return realtime.Competition{
++			State:            *state,
++			ParticipantCount: respondents,
++			ResultsRevealed:  false,
++			Leaderboard:      []realtime.CompetitionStanding{},
++		}, nil
+ 	}
+ 
+ 	rows, err := r.db.Query(ctx, `
+@@ -221,7 +265,11 @@ func (r *Repository) Competition(
+ 	}
+ 	defer rows.Close()
+ 
+-	out := realtime.Competition{State: *state, Leaderboard: []realtime.CompetitionStanding{}}
++	out := realtime.Competition{
++		State:           *state,
++		ResultsRevealed: true,
++		Leaderboard:     []realtime.CompetitionStanding{},
++	}
+ 	for rows.Next() {
+ 		var item realtime.CompetitionStanding
+ 		if err = rows.Scan(
+diff --git a/internal/realtime/repository/postgres/session.go b/internal/realtime/repository/postgres/session.go
+index 6be99ed4..e3c551a6 100644
+--- a/internal/realtime/repository/postgres/session.go
++++ b/internal/realtime/repository/postgres/session.go
+@@ -304,17 +304,30 @@ func (r *Repository) AppendBatch(
+ 	defer func() { _ = tx.Rollback(ctx) }()
+ 
+ 	var status realtime.SessionStatus
++	var mode realtime.PublishedMode
+ 	if err = tx.QueryRow(ctx, `
+-		SELECT status
++		SELECT status,published_mode
+ 		FROM classroom_sessions
+ 		WHERE id=$1::uuid
+ 		FOR UPDATE
+-	`, record.SessionID).Scan(&status); err != nil {
++	`, record.SessionID).Scan(&status, &mode); err != nil {
+ 		return realtime.Batch{}, mapError(err)
+ 	}
+ 	if status != realtime.SessionDraft && status != realtime.SessionScheduled && status != realtime.SessionLive {
+ 		return realtime.Batch{}, realtime.ErrConflict
+ 	}
++	// Authoritative total cap, checked under the session row lock above so
++	// concurrent appends cannot both pass and exceed what state reads
++	// resolve (MaxSessionQuestions).
++	var existing int
++	if err = tx.QueryRow(ctx, `
++		SELECT count(*) FROM classroom_questions WHERE session_id=$1::uuid
++	`, record.SessionID).Scan(&existing); err != nil {
++		return realtime.Batch{}, err
++	}
++	if existing+len(record.Questions) > realtime.MaxSessionQuestions {
++		return realtime.Batch{}, realtime.ErrSessionQuestionLimit
++	}
+ 
+ 	var nextBatch, nextOrdinal int
+ 	if err = tx.QueryRow(ctx, `
+@@ -349,15 +362,42 @@ func (r *Repository) AppendBatch(
+ 			return realtime.Batch{}, mapError(err)
+ 		}
+ 	}
++	// Pushing a batch into a live batch session sends it to students at
++	// once; no separate manual publish step. Draft/scheduled appends stay
++	// unpublished preparation, and single mode keeps manual stepping.
++	publishNow := status == realtime.SessionLive && mode == realtime.PublishedBatch
++	if publishNow {
++		now := time.Now().UTC()
++		if _, err = tx.Exec(ctx, `
++			UPDATE classroom_batches SET started_at=$3
++			WHERE id=$1::uuid AND session_id=$2::uuid
++		`, batchID, record.SessionID, now); err != nil {
++			return realtime.Batch{}, err
++		}
++		if _, err = tx.Exec(ctx, `
++			UPDATE classroom_questions SET published_at=$3
++			WHERE session_id=$1::uuid AND batch_id=$2::uuid
++		`, record.SessionID, batchID, now); err != nil {
++			return realtime.Batch{}, err
++		}
++		if _, err = tx.Exec(ctx, `
++			UPDATE classroom_sessions
++			SET active_batch_id=$2::uuid,active_question_ordinal=$3,revision=revision+1,updated_at=$4
++			WHERE id=$1::uuid
++		`, record.SessionID, batchID, nextOrdinal, now); err != nil {
++			return realtime.Batch{}, mapError(err)
++		}
++	}
+ 	if err = r.auditTx(ctx, tx, operations.AuditEvent{
+ 		ActorUserID:  record.ActorUserID,
+ 		Action:       "realtime.classroom.batch.append",
+ 		ResourceType: "classroom_session",
+ 		ResourceID:   record.SessionID,
+ 		Metadata: map[string]any{
+-			"batchId":       batchID,
+-			"batchNumber":   nextBatch,
+-			"questionCount": len(record.Questions),
++			"batchId":              batchID,
++			"batchNumber":          nextBatch,
++			"questionCount":        len(record.Questions),
++			"publishedImmediately": publishNow,
+ 		},
+ 	}); err != nil {
+ 		return realtime.Batch{}, err
+@@ -437,15 +477,24 @@ func (r *Repository) StartSession(
+ 
+ 	var status realtime.SessionStatus
+ 	var revision int
++	var mode realtime.PublishedMode
++	var activeBatchID string
+ 	if err = tx.QueryRow(ctx, `
+-		SELECT status,revision
++		SELECT status,revision,published_mode,COALESCE(active_batch_id::text,'')
+ 		FROM classroom_sessions
+ 		WHERE id=$1::uuid
+ 		FOR UPDATE
+-	`, sessionID).Scan(&status, &revision); err != nil {
++	`, sessionID).Scan(&status, &revision, &mode, &activeBatchID); err != nil {
+ 		return realtime.Session{}, mapError(err)
+ 	}
+ 	if status == realtime.SessionLive {
++		// Idempotent re-start also repairs a live batch session that was
++		// started before instant publish existed and shows nothing yet.
++		if mode == realtime.PublishedBatch && activeBatchID == "" {
++			if err = publishFirstBatchTx(ctx, tx, sessionID, time.Now().UTC(), true); err != nil {
++				return realtime.Session{}, err
++			}
++		}
+ 		if err = tx.Commit(ctx); err != nil {
+ 			return realtime.Session{}, err
+ 		}
+@@ -466,6 +515,13 @@ func (r *Repository) StartSession(
+ 	if err != nil {
+ 		return realtime.Session{}, mapError(err)
+ 	}
++	if mode == realtime.PublishedBatch {
++		// Starting a batch session sends the first batch to students
++		// immediately; single mode keeps teacher-paced stepping.
++		if err = publishFirstBatchTx(ctx, tx, sessionID, now, false); err != nil {
++			return realtime.Session{}, err
++		}
++	}
+ 	if err = r.auditTx(ctx, tx, operations.AuditEvent{
+ 		ActorUserID:  actorID,
+ 		Action:       "realtime.classroom.start",
+@@ -480,6 +536,56 @@ func (r *Repository) StartSession(
+ 	return r.GetSession(ctx, sessionID)
+ }
+ 
++// publishFirstBatchTx publishes the earliest non-ended batch that has
++// questions and makes it the active batch, inside the caller's transaction.
++func publishFirstBatchTx(
++	ctx context.Context,
++	tx pgx.Tx,
++	sessionID string,
++	now time.Time,
++	bumpRevision bool,
++) error {
++	var batchID string
++	var firstOrdinal int
++	err := tx.QueryRow(ctx, `
++		SELECT b.id::text,min(q.ordinal)
++		FROM classroom_batches b
++		JOIN classroom_questions q ON q.batch_id=b.id AND q.session_id=b.session_id
++		WHERE b.session_id=$1::uuid AND b.ended_at IS NULL
++		GROUP BY b.id,b.batch_number
++		ORDER BY b.batch_number
++		LIMIT 1
++	`, sessionID).Scan(&batchID, &firstOrdinal)
++	if err != nil {
++		if mapError(err) == realtime.ErrNotFound {
++			return nil
++		}
++		return err
++	}
++	if _, err = tx.Exec(ctx, `
++		UPDATE classroom_batches SET started_at=COALESCE(started_at,$3)
++		WHERE id=$1::uuid AND session_id=$2::uuid
++	`, batchID, sessionID, now); err != nil {
++		return err
++	}
++	if _, err = tx.Exec(ctx, `
++		UPDATE classroom_questions SET published_at=COALESCE(published_at,$3)
++		WHERE session_id=$1::uuid AND batch_id=$2::uuid
++	`, sessionID, batchID, now); err != nil {
++		return err
++	}
++	revisionClause := ""
++	if bumpRevision {
++		revisionClause = ",revision=revision+1"
++	}
++	_, err = tx.Exec(ctx, `
++		UPDATE classroom_sessions
++		SET active_batch_id=$2::uuid,active_question_ordinal=$3,updated_at=$4`+revisionClause+`
++		WHERE id=$1::uuid
++	`, sessionID, batchID, firstOrdinal, now)
++	return mapError(err)
++}
++
+ func (r *Repository) PublishQuestion(
+ 	ctx context.Context,
+ 	sessionID, actorID string,
+diff --git a/internal/realtime/repository/postgres/smart_class_slice_integration_test.go b/internal/realtime/repository/postgres/smart_class_slice_integration_test.go
+new file mode 100644
+index 00000000..af652700
+--- /dev/null
++++ b/internal/realtime/repository/postgres/smart_class_slice_integration_test.go
+@@ -0,0 +1,243 @@
++package postgres
++
++import (
++	"context"
++	"fmt"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++
++	operationsrepo "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
++	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
++)
++
++// Smart-class slice: starting a batch session publishes the first batch,
++// appending a batch during a live batch session publishes it immediately,
++// and competition standings stay locked until the teacher ends it.
++func TestSmartClassBatchPublishAndCompetitionLockPostgresIntegration(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required for PostgreSQL integration")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++	pool, err := pgxpool.New(ctx, dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer pool.Close()
++
++	teacherID, studentID := newTestUUID(), newTestUUID()
++	schoolID, classID := newTestUUID(), newTestUUID()
++	pathID, subjectID, skillID := newTestUUID(), newTestUUID(), newTestUUID()
++	questionIDs := make([]string, 6)
++	for i := range questionIDs {
++		questionIDs[i] = newTestUUID()
++	}
++
++	t.Cleanup(func() {
++		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 10*time.Second)
++		defer cleanCancel()
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_responses WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_participants WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `UPDATE classroom_sessions SET active_batch_id=NULL,active_question_ordinal=NULL WHERE school_id=$1::uuid`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_questions WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_batches WHERE session_id IN (SELECT id FROM classroom_sessions WHERE school_id=$1::uuid)`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM classroom_sessions WHERE school_id=$1::uuid`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM question_skill_links WHERE question_id=ANY($1::uuid[])`, questionIDs)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM question_options WHERE question_id=ANY($1::uuid[])`, questionIDs)
++		if cleanTx, err := pool.Begin(cleanCtx); err == nil {
++			_, _ = cleanTx.Exec(cleanCtx, `DELETE FROM question_versions WHERE question_id=ANY($1::uuid[])`, questionIDs)
++			_, _ = cleanTx.Exec(cleanCtx, `DELETE FROM questions WHERE id=ANY($1::uuid[])`, questionIDs)
++			_ = cleanTx.Commit(cleanCtx)
++		}
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM skills WHERE id=$1::uuid`, skillID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM subjects WHERE id=$1::uuid`, subjectID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM paths WHERE id=$1::uuid`, pathID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM class_memberships WHERE class_id=$1::uuid`, classID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM school_memberships WHERE school_id=$1::uuid`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM classes WHERE id=$1::uuid`, classID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM schools WHERE id=$1::uuid`, schoolID)
++		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id IN ($1::uuid,$2::uuid)`, teacherID, studentID)
++	})
++
++	seed := []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'معلم الحصة','hash','active')`, []any{teacherID, "sc-t-" + teacherID + "@test.local"}},
++		{`INSERT INTO users(id,email,name,password_hash,status) VALUES($1::uuid,$2,'طالب الحصة','hash','active')`, []any{studentID, "sc-s-" + studentID + "@test.local"}},
++		{`INSERT INTO schools(id,code,name,status) VALUES($1::uuid,$2,'مدرسة الحصة','active')`, []any{schoolID, "SC-" + schoolID[:8]}},
++		{`INSERT INTO classes(id,school_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'فصل الحصة','active')`, []any{classID, schoolID, "SCC-" + classID[:8]}},
++		{`INSERT INTO paths(id,code,name,status) VALUES($1::uuid,$2,'مسار','active')`, []any{pathID, "SCP-" + pathID[:8]}},
++		{`INSERT INTO subjects(id,path_id,code,name,status) VALUES($1::uuid,$2::uuid,$3,'رياضيات','active')`, []any{subjectID, pathID, "SCS-" + subjectID[:8]}},
++		{`INSERT INTO skills(id,subject_id,code,name,kind,sort_order) VALUES($1::uuid,$2::uuid,$3,'الأعداد والعمليات','main',1)`, []any{skillID, subjectID, "SCK-" + skillID[:8]}},
++	}
++	for i, questionID := range questionIDs {
++		seed = append(seed,
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO questions(id,question_code,current_version,workflow_status,subject_id) VALUES($1::uuid,$2,1,'approved',$3::uuid)`,
++				[]any{questionID, fmt.Sprintf("SCQ-%s-%d", questionID[:8], i), subjectID}},
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES($1::uuid,1,'mcq',$2,1,'شرح')`,
++				[]any{questionID, fmt.Sprintf("سؤال %d", i+1)}},
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1::uuid,1,0,'أ'),($1::uuid,1,1,'ب')`,
++				[]any{questionID}},
++			struct {
++				sql  string
++				args []any
++			}{`INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES($1::uuid,$2::uuid,'main')`,
++				[]any{questionID, skillID}},
++		)
++	}
++	seedTx, err := pool.Begin(ctx)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, step := range seed {
++		if _, err := seedTx.Exec(ctx, step.sql, step.args...); err != nil {
++			_ = seedTx.Rollback(ctx)
++			t.Fatalf("seed failed (%s): %v", step.sql, err)
++		}
++	}
++	if err := seedTx.Commit(ctx); err != nil {
++		t.Fatal(err)
++	}
++
++	repo := New(pool, operationsrepo.NewAuditWriter())
++	pinHash := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
++	refs := func(ids []string) []realtime.QuestionRef {
++		out := make([]realtime.QuestionRef, 0, len(ids))
++		for _, id := range ids {
++			out = append(out, realtime.QuestionRef{ID: id, Version: 1})
++		}
++		return out
++	}
++
++	// Batch session: start publishes the first batch with no extra publish.
++	sess, err := repo.CreateSession(ctx, realtime.CreateRecord{
++		ActorUserID: teacherID, SchoolID: schoolID, ClassID: classID, SubjectID: subjectID,
++		TeacherID: teacherID, PublishedMode: realtime.PublishedBatch, PINHash: pinHash,
++		PINExpiresAt: time.Now().UTC().Add(30 * time.Minute), Questions: refs(questionIDs[:3]),
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	started, err := repo.StartSession(ctx, sess.ID, teacherID, sess.Revision)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if started.ActiveBatchID == "" || started.ActiveQuestionOrdinal == nil || *started.ActiveQuestionOrdinal != 0 {
++		t.Fatalf("start did not activate first batch: %+v", started)
++	}
++	pinned, err := repo.SessionQuestions(ctx, sess.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, item := range pinned {
++		if item.PublishedAt == nil {
++			t.Fatalf("question %d unpublished after batch start", item.Ordinal)
++		}
++	}
++
++	// Append during the live batch session: published immediately, active
++	// batch moves, earlier questions stay published.
++	batch, err := repo.AppendBatch(ctx, realtime.AppendBatchRecord{
++		ActorUserID: teacherID, SessionID: sess.ID, Label: "دفعة ثانية",
++		Questions: refs(questionIDs[3:5]),
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(batch.Questions) != 2 {
++		t.Fatalf("appended batch questions = %d, want 2", len(batch.Questions))
++	}
++	for _, item := range batch.Questions {
++		if item.PublishedAt == nil {
++			t.Fatalf("appended question %d not published immediately", item.Ordinal)
++		}
++	}
++	after, err := repo.GetSession(ctx, sess.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if after.ActiveBatchID != batch.ID {
++		t.Fatalf("active batch = %q, want appended %q", after.ActiveBatchID, batch.ID)
++	}
++	pinned, err = repo.SessionQuestions(ctx, sess.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(pinned) != 5 {
++		t.Fatalf("pinned = %d, want 5", len(pinned))
++	}
++	for _, item := range pinned {
++		if item.PublishedAt == nil {
++			t.Fatalf("question %d lost publication after append", item.Ordinal)
++		}
++	}
++
++	// Competition standings locked while running, revealed after teacher ends it.
++	if _, err = repo.JoinSession(ctx, sess.ID, studentID, "pin"); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.ConfigureCompetition(ctx, sess.ID, teacherID, 120); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.UpsertAnswer(ctx, sess.ID, studentID, 3, 1, true); err != nil {
++		t.Fatal(err)
++	}
++	comp, err := repo.Competition(ctx, sess.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(comp.Leaderboard) != 0 {
++		t.Fatalf("leaderboard leaked while running: %+v", comp.Leaderboard)
++	}
++	if comp.ParticipantCount != 1 {
++		t.Fatalf("respondent count = %d, want 1", comp.ParticipantCount)
++	}
++	if _, err = repo.EndCompetition(ctx, sess.ID, teacherID); err != nil {
++		t.Fatal(err)
++	}
++	comp, err = repo.Competition(ctx, sess.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(comp.Leaderboard) != 1 || comp.Leaderboard[0].StudentName != "طالب الحصة" {
++		t.Fatalf("leaderboard not revealed after end: %+v", comp.Leaderboard)
++	}
++
++	if _, err = repo.FinalizeSession(ctx, sess.ID, teacherID, []string{studentID}); err != nil {
++		t.Fatal(err)
++	}
++
++	// Single mode keeps manual stepping: start alone publishes nothing.
++	single, err := repo.CreateSession(ctx, realtime.CreateRecord{
++		ActorUserID: teacherID, SchoolID: schoolID, ClassID: classID, SubjectID: subjectID,
++		TeacherID: teacherID, PublishedMode: realtime.PublishedSingle, PINHash: pinHash,
++		PINExpiresAt: time.Now().UTC().Add(30 * time.Minute), Questions: refs(questionIDs[5:]),
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err = repo.StartSession(ctx, single.ID, teacherID, single.Revision); err != nil {
++		t.Fatal(err)
++	}
++	pinned, err = repo.SessionQuestions(ctx, single.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(pinned) != 1 || pinned[0].PublishedAt != nil {
++		t.Fatalf("single mode auto-published on start: %+v", pinned)
++	}
++}
+diff --git a/internal/realtime/transport/http/handler.go b/internal/realtime/transport/http/handler.go
+index e69e689b..913f4bb8 100644
+--- a/internal/realtime/transport/http/handler.go
++++ b/internal/realtime/transport/http/handler.go
+@@ -146,6 +146,7 @@ func (h *Handler) questions(w http.ResponseWriter, r *http.Request) {
+ 		r.URL.Query().Get("classId"),
+ 		r.URL.Query().Get("subjectId"),
+ 		r.URL.Query().Get("search"),
++		r.URL.Query().Get("skillId"),
+ 		page, limit,
+ 	)
+ 	if err != nil {
+@@ -154,9 +155,13 @@ func (h *Handler) questions(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 	items := make([]map[string]any, 0, len(out.Items))
+ 	for _, item := range out.Items {
++		skills := make([]map[string]any, 0, len(item.Skills))
++		for _, skill := range item.Skills {
++			skills = append(skills, map[string]any{"id": skill.ID, "name": skill.Name})
++		}
+ 		items = append(items, map[string]any{
+ 			"id": item.ID, "version": item.Version, "questionType": item.QuestionType,
+-			"text": item.TextContent, "difficulty": item.Difficulty,
++			"text": item.TextContent, "difficulty": item.Difficulty, "skills": skills,
+ 		})
+ 	}
+ 	writeJSON(w, http.StatusOK, map[string]any{
+@@ -1003,7 +1008,7 @@ func safeStreamEvent(user identity.User, event realtime.StreamEvent) (realtime.S
+ 		return event, true
+ 	}
+ 	switch event.Type {
+-	case "session.started", "question.published", "question.revealed", "batch.ended", "session.ended",
++	case "session.started", "question.published", "question.revealed", "batch.appended", "batch.ended", "session.ended",
+ 		"presence.count", "competition.updated", "whiteboard.updated", "poll.opened", "poll.updated", "poll.closed":
+ 		return event, true
+ 	case "hand.lowered":
+@@ -1096,7 +1101,8 @@ func presentStudentState(item realtime.StudentState) map[string]any {
+ 			})
+ 		}
+ 		row := map[string]any{
+-			"ordinal": item.Ordinal, "questionId": item.QuestionID,
++			"ordinal": item.Ordinal, "batchId": item.BatchID, "active": item.Active,
++			"questionId":      item.QuestionID,
+ 			"questionVersion": item.QuestionVersion, "text": item.Text,
+ 			"imageAssetId": item.ImageAssetID, "imageAlt": item.ImageAlt,
+ 			"optionsEmbeddedInImage": item.OptionsEmbeddedInImage,
+@@ -1128,7 +1134,8 @@ func presentPresentation(item realtime.Presentation) map[string]any {
+ 			})
+ 		}
+ 		questionRow := map[string]any{
+-			"ordinal": row.Ordinal, "questionId": row.QuestionID, "questionVersion": row.QuestionVersion,
++			"ordinal": row.Ordinal, "batchId": row.BatchID, "active": row.Active,
++			"questionId": row.QuestionID, "questionVersion": row.QuestionVersion,
+ 			"text": row.Text, "imageAssetId": row.ImageAssetID, "imageAlt": row.ImageAlt,
+ 			"optionsEmbeddedInImage": row.OptionsEmbeddedInImage, "options": options,
+ 			"difficulty": row.Difficulty, "revealed": row.Revealed,
+@@ -1190,6 +1197,7 @@ func presentCompetition(item realtime.Competition) map[string]any {
+ 	return map[string]any{
+ 		"state":            presentCompetitionState(item.State),
+ 		"participantCount": item.ParticipantCount,
++		"resultsRevealed":  item.ResultsRevealed || item.State.Expired,
+ 		"leaderboard":      leaderboard,
+ 		"podium":           leaderboard[:minInt(3, len(leaderboard))],
+ 		"scoring":          map[string]any{"correctAnswerPoints": 100, "speedBonus": false},
+@@ -1316,6 +1324,10 @@ func writeIdentityError(w http.ResponseWriter, err error) {
+ 
+ func writeError(w http.ResponseWriter, err error) {
+ 	switch {
++	case errors.Is(err, realtime.ErrSessionQuestionLimit):
++		writeJSON(w, http.StatusBadRequest, map[string]string{
++			"message": "لا يمكن إضافة هذه الدفعة: الحد الأقصى لأسئلة الحصة الواحدة 200 سؤال. ابدأ حصة جديدة لإضافة أسئلة أخرى.",
++		})
+ 	case errors.Is(err, realtimeapp.ErrInvalidInput), errors.Is(err, questionapp.ErrInvalidInput),
+ 		errors.Is(err, questionapp.ErrClassroomQuestionUnavailable):
+ 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid classroom request"})
+diff --git a/internal/realtime/transport/http/handler_test.go b/internal/realtime/transport/http/handler_test.go
+index 3a720bf3..8ea17d9e 100644
+--- a/internal/realtime/transport/http/handler_test.go
++++ b/internal/realtime/transport/http/handler_test.go
+@@ -6,6 +6,7 @@ import (
+ 	"encoding/json"
+ 	"net/http"
+ 	"net/http/httptest"
++	"strings"
+ 	"testing"
+ 	"time"
+ 
+@@ -232,7 +233,7 @@ type httpQuestionStub struct {
+ 	rows []question.ClassroomQuestion
+ }
+ 
+-func (q httpQuestionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
++func (q httpQuestionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
+ 	return question.ClassroomQuestionPage{}, nil
+ }
+ func (q httpQuestionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
+@@ -267,7 +268,7 @@ func TestSafeStreamEventFiltering(t *testing.T) {
+ 	studentUser := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
+ 	teacherUser := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
+ 
+-	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published"} {
++	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published", "batch.appended"} {
+ 		if _, ok := safeStreamEvent(studentUser, realtime.StreamEvent{Type: allowed}); !ok {
+ 			t.Fatalf("expected student to receive %s", allowed)
+ 		}
+@@ -427,3 +428,17 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
+ 		t.Fatalf("expected 200 teacher xAPI, got %d", rec.Code)
+ 	}
+ }
++
++// The session-total cap must reach the teacher as an actionable Arabic
++// message (the web client surfaces body.message), not a generic error.
++func TestWriteErrorSessionQuestionLimitIsArabic(t *testing.T) {
++	rec := httptest.NewRecorder()
++	writeError(rec, realtime.ErrSessionQuestionLimit)
++	if rec.Code != http.StatusBadRequest {
++		t.Fatalf("status = %d, want 400", rec.Code)
++	}
++	body := rec.Body.String()
++	if !strings.Contains(body, "الحد الأقصى لأسئلة الحصة") || !strings.Contains(body, "200") {
++		t.Fatalf("body = %s, want Arabic limit message naming the 200 cap", body)
++	}
++}

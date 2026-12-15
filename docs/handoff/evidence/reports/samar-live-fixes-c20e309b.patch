@@ -1,0 +1,3346 @@
+diff --git a/api/openapi/openapi.yaml b/api/openapi/openapi.yaml
+index c2050fb6..173f94df 100644
+--- a/api/openapi/openapi.yaml
++++ b/api/openapi/openapi.yaml
+@@ -409,12 +409,15 @@ paths:
+       description: >
+         Lifecycle transition for draft/pending_review/approved/rejected/archived using
+         optimistic expectedCurrentVersion. Approval requires publishable answer metadata.
++        Rejection requires non-empty reviewerNotes for every reviewer role and notifies
++        the question author in-app; the response reports authorNotified.
+       responses:
+-        "200": { description: Workflow state updated }
+-        "400": { description: Invalid workflow payload }
++        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
++        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+         "403": { description: Role/scope or CSRF denied }
+         "404": { description: Question not found }
+         "409": { description: Invalid workflow or version conflict }
++        "502": { description: Rejection saved but author notification could not be delivered; body returns saved question with authorNotified false }
+ 
+   /api/v1/questions/{id}/assignment:
+     patch:
+@@ -508,6 +511,9 @@ paths:
+         The optional normalMode selects normal assessments by their current version.
+         With pathId, subjectId and normalMode, a current published platform version
+         may include subjectPlacement for its matching public training or tests slot.
++        Each summary also carries questionCount (current version), timeLimitSeconds
++        (nullable) and targetClassNames (distinct active-assignment class names
++        restricted to the owner school; empty when not targeted to a class).
+       parameters:
+         - { in: query, name: pathId, schema: { type: string, format: uuid } }
+         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
+@@ -3897,11 +3903,13 @@ paths:
+   /api/v1/courses/{id}/workflow:
+     patch:
+       operationId: contentSetCourseWorkflow
+-      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition.
++      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition. Rejection requires non-empty reviewerNotes and notifies the course author in-app; the response reports authorNotified.
+       responses:
+-        "200": { description: Course workflow updated }
++        "200": { description: Course workflow updated; authorNotified reports a delivered rejection notification }
++        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+         "403": { description: Role/scope or CSRF denied }
+         "409": { description: Invalid transition or revision conflict }
++        "502": { description: Rejection saved but author notification could not be delivered; body returns saved course with authorNotified false }
+ 
+   /api/v1/lessons:
+     get:
+@@ -3946,11 +3954,13 @@ paths:
+   /api/v1/lessons/{id}/workflow:
+     patch:
+       operationId: contentSetLessonWorkflow
+-      description: Approval requires lesson-type-specific publishable content and active linked assets.
++      description: Approval requires lesson-type-specific publishable content and active linked assets. Rejection requires non-empty reviewerNotes and notifies the lesson author in-app; the response reports authorNotified.
+       responses:
+-        "200": { description: Lesson workflow updated }
++        "200": { description: Lesson workflow updated; authorNotified reports a delivered rejection notification }
++        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+         "403": { description: Role/scope or CSRF denied }
+         "409": { description: Invalid transition or revision conflict }
++        "502": { description: Rejection saved but author notification could not be delivered; body returns saved lesson with authorNotified false }
+ 
+   /api/v1/foundation/topics:
+     get:
+@@ -4057,11 +4067,13 @@ paths:
+   /api/v1/library/{id}/workflow:
+     patch:
+       operationId: contentSetLibraryWorkflow
+-      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset.
++      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset. Rejection requires non-empty reviewerNotes and notifies the item author in-app; the response reports authorNotified.
+       responses:
+-        "200": { description: Library workflow updated }
++        "200": { description: Library workflow updated; authorNotified reports a delivered rejection notification }
++        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+         "403": { description: Role/scope or CSRF denied }
+         "409": { description: Invalid transition or revision conflict }
++        "502": { description: Rejection saved but author notification could not be delivered; body returns saved item with authorNotified false }
+ 
+ 
+   /api/v1/content/trainer-scopes/{userId}:
+diff --git a/apps/web/src/features/content/api/content-client.ts b/apps/web/src/features/content/api/content-client.ts
+index 8770f6d5..9186ae25 100644
+--- a/apps/web/src/features/content/api/content-client.ts
++++ b/apps/web/src/features/content/api/content-client.ts
+@@ -35,6 +35,21 @@ const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/,
+ interface ErrorBody {
+   message?: string;
+   error?: { message?: string };
++  authorNotified?: boolean;
++  course?: CourseSummary;
++  lesson?: LessonDetail;
++  item?: LibraryDetail;
++}
++
++export class ContentRequestError extends Error {
++  constructor(
++    message: string,
++    readonly status: number,
++    readonly body: ErrorBody,
++  ) {
++    super(message);
++    this.name = 'ContentRequestError';
++  }
+ }
+ 
+ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+@@ -55,7 +70,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+       body = {};
+     }
+ 
+-    throw new Error(
++    throw new ContentRequestError(
+       body.error?.message ||
+         body.message ||
+         (response.status === 401
+@@ -65,6 +80,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+             : response.status === 409
+               ? 'تعارضت العملية مع حالة المحتوى الحالية. حدّث الصفحة وحاول مرة أخرى.'
+               : 'تعذر تنفيذ الطلب الآن.'),
++      response.status,
++      body,
+     );
+   }
+ 
+@@ -197,7 +214,7 @@ export const contentClient = {
+     reviewerNotes: string,
+     csrfToken: string,
+   ) {
+-    return request<{ lesson: LessonDetail }>(
++    return request<{ lesson: LessonDetail; authorNotified?: boolean }>(
+       `/api/v1/lessons/${encodeURIComponent(lessonId)}/workflow`,
+       {
+         method: 'PATCH',
+@@ -293,7 +310,7 @@ export const contentClient = {
+     reviewerNotes: string,
+     csrfToken: string,
+   ) {
+-    return request<{ item: LibraryDetail }>(
++    return request<{ item: LibraryDetail; authorNotified?: boolean }>(
+       `/api/v1/library/${encodeURIComponent(itemId)}/workflow`,
+       {
+         method: 'PATCH',
+@@ -563,7 +580,7 @@ export const contentClient = {
+     reviewerNotes: string,
+     csrfToken: string,
+   ) {
+-    return request<{ course: CourseSummary }>(
++    return request<{ course: CourseSummary; authorNotified?: boolean }>(
+       `/api/v1/courses/${encodeURIComponent(courseId)}/workflow`,
+       {
+         method: 'PATCH',
+diff --git a/apps/web/src/features/content/pages/ContentAdminPage.tsx b/apps/web/src/features/content/pages/ContentAdminPage.tsx
+index e6ae5b42..5bf4da63 100644
+--- a/apps/web/src/features/content/pages/ContentAdminPage.tsx
++++ b/apps/web/src/features/content/pages/ContentAdminPage.tsx
+@@ -19,7 +19,9 @@ import { useEffect, useMemo, useState } from 'react';
+ import { useSearchParams } from 'react-router-dom';
+ 
+ import { useAuth } from '../../auth/state/AuthProvider';
+-import { contentClient } from '../api/content-client';
++import { contentClient, ContentRequestError } from '../api/content-client';
++import { questionBankClient, QuestionBankRequestError } from '../../questionbank/api/questionbank-client';
++import type { QuestionSummary } from '../../questionbank/api/questionbank-client';
+ import { CourseCreatePanel } from '../components/CourseCreatePanel';
+ import { CourseEditorPanel } from '../components/CourseEditorPanel';
+ import { LessonEditorPanel } from '../components/LessonEditorPanel';
+@@ -39,6 +41,14 @@ import { AdminTablePageSkeleton, SkeletonTable } from '../../../components/ui/Sk
+ 
+ type ContentTab = 'courses' | 'lessons' | 'foundation' | 'library' | 'review';
+ type ContentRow = CourseSummary | LessonSummary | FoundationTopicSummary | LibrarySummary;
++// One rejection dialog serves every reviewable kind. Questions stay in
++// their own state (never in ContentRow[]) so isLibraryRow can never
++// mistake a question row for a library row; they merge only for display.
++type RejectionTarget =
++  | { kind: 'course'; row: CourseSummary }
++  | { kind: 'lesson'; row: LessonSummary }
++  | { kind: 'library'; row: LibrarySummary }
++  | { kind: 'question'; row: QuestionSummary };
+ 
+ const workflowLabels: Record<ContentWorkflowStatus, string> = {
+   draft: 'مسودة',
+@@ -160,7 +170,13 @@ export function ContentAdminPage() {
+   const [mutatingCourseId, setMutatingCourseId] = useState('');
+   const [mutatingLessonId, setMutatingLessonId] = useState('');
+   const [mutatingLibraryId, setMutatingLibraryId] = useState('');
++  const [mutatingQuestionId, setMutatingQuestionId] = useState('');
++  const [reviewQuestions, setReviewQuestions] = useState<QuestionSummary[]>([]);
++  const [rejectionTarget, setRejectionTarget] = useState<RejectionTarget | null>(null);
++  const [rejectionNotes, setRejectionNotes] = useState('');
++  const [rejectionSubmitting, setRejectionSubmitting] = useState(false);
+   const [actionError, setActionError] = useState('');
++  const [actionNotice, setActionNotice] = useState('');
+   const [previewCourse, setPreviewCourse] = useState<CourseSummary | null>(null);
+   const [actionErrorScope, setActionErrorScope] = useState('');
+   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+@@ -219,6 +235,7 @@ export function ContentAdminPage() {
+   // Otherwise an old row can still be edited/published for 280ms under a new query.
+   const searchPending = search.trim() !== debouncedSearch;
+   const scopedRows = !searchPending && loadedListScope === listScope ? rows : [];
++  const scopedReviewQuestions = !searchPending && loadedListScope === listScope ? reviewQuestions : [];
+   const scopedHasMore = !searchPending && loadedListScope === listScope && hasMore;
+   const scopedLoading = searchPending || loading || loadedListScope !== listScope;
+ 
+@@ -269,6 +286,7 @@ export function ContentAdminPage() {
+   useEffect(() => {
+     if (authLoading || !user || (!isAdmin && !isTeacher) || waitingForTeacherScope) {
+       setRows([]);
++      setReviewQuestions([]);
+       setHasMore(false);
+       setLoadedListScope('');
+       setLoading(false);
+@@ -290,39 +308,45 @@ export function ContentAdminPage() {
+     // A new path/subject/tab must never display rows from the previous scope.
+     // Keep the filter selection visible, but clear the previous response immediately.
+     setRows([]);
++    setReviewQuestions([]);
+     setHasMore(false);
+     setLoading(true);
+     setActionError('');
+     setError('');
+ 
+-    const pending =
++    const pending: Promise<{ items: ContentRow[]; hasMore: boolean; questions: QuestionSummary[] }> =
+       tab === 'review'
+         ? Promise.all([
+             contentClient.courses({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
+             contentClient.lessons({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
+             contentClient.library({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
+-          ]).then(([courseResult, lessonResult, libraryResult]) => ({
++            questionBankClient.list({ page, limit: 50, pathId, subjectId, search: debouncedSearch, workflowStatus: 'pending_review' }, controller.signal),
++          ]).then(([courseResult, lessonResult, libraryResult, questionResult]) => ({
+             items: [...courseResult.items, ...lessonResult.items, ...libraryResult.items] as ContentRow[],
+-            hasMore: courseResult.hasMore || lessonResult.hasMore || libraryResult.hasMore,
++            hasMore: courseResult.hasMore || lessonResult.hasMore || libraryResult.hasMore || questionResult.hasMore,
++            questions: questionResult.items,
+           }))
+-        : tab === 'courses'
+-          ? contentClient.courses(filters, controller.signal)
+-          : tab === 'lessons'
+-            ? contentClient.lessons(filters, controller.signal)
+-            : tab === 'library'
+-              ? contentClient.library(filters, controller.signal)
+-              : contentClient.foundation(filters, controller.signal);
++        : (tab === 'courses'
++            ? contentClient.courses(filters, controller.signal)
++            : tab === 'lessons'
++              ? contentClient.lessons(filters, controller.signal)
++              : tab === 'library'
++                ? contentClient.library(filters, controller.signal)
++                : contentClient.foundation(filters, controller.signal)
++          ).then((result) => ({ items: result.items as ContentRow[], hasMore: result.hasMore, questions: [] as QuestionSummary[] }));
+ 
+     pending
+       .then((result) => {
+         if (controller.signal.aborted) return;
+         setRows(result.items);
++        setReviewQuestions(result.questions);
+         setHasMore(result.hasMore);
+         setLoadedListScope(listScope);
+       })
+       .catch((cause: unknown) => {
+         if (controller.signal.aborted) return;
+         setRows([]);
++        setReviewQuestions([]);
+         setHasMore(false);
+         setLoadedListScope(listScope);
+         setError(cause instanceof Error ? cause.message : 'تعذر تحميل المحتوى.');
+@@ -349,27 +373,42 @@ export function ContentAdminPage() {
+     workflowStatus,
+   ]);
+ 
++  // Returns true when the transition was saved (including a saved
++  // rejection whose author notification failed with 502).
+   async function setCourseWorkflow(
+     course: CourseSummary,
+     status: ContentWorkflowStatus,
+     reviewerNotes = '',
+-  ) {
++  ): Promise<boolean> {
+     setMutatingCourseId(course.id);
+     setActionError('');
++    setActionNotice('');
+     try {
+       const csrfToken = await getCsrfToken();
+-      await contentClient.courseWorkflow(
++      const response = await contentClient.courseWorkflow(
+         course.id,
+         course.revision,
+         status,
+         reviewerNotes.trim(),
+         csrfToken,
+       );
++      if (status === 'rejected') {
++        setActionNotice(response.authorNotified
++          ? 'رُفضت الدورة وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
++          : 'رُفضت الدورة وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح الدورة.');
++      }
+       if (tab === 'review') setPage(1);
+       setReloadKey((value) => value + 1);
++      return true;
+     } catch (cause) {
+       setActionErrorScope(listScope);
+       setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة الدورة.');
++      if (cause instanceof ContentRequestError && cause.status === 502) {
++        if (tab === 'review') setPage(1);
++        setReloadKey((value) => value + 1);
++        return true;
++      }
++      return false;
+     } finally {
+       setMutatingCourseId('');
+     }
+@@ -396,9 +435,8 @@ export function ContentAdminPage() {
+   }
+ 
+   function rejectCourse(course: CourseSummary) {
+-    const notes = window.prompt('اشرح المطلوب تعديله للمدرب:', '');
+-    if (notes === null) return;
+-    void setCourseWorkflow(course, 'rejected', notes);
++    setRejectionNotes('');
++    setRejectionTarget({ kind: 'course', row: course });
+   }
+ 
+   function getCourseReadinessMeta(row: CourseSummary) {
+@@ -438,64 +476,154 @@ export function ContentAdminPage() {
+     lesson: LessonSummary,
+     status: ContentWorkflowStatus,
+     reviewerNotes = '',
+-  ) {
++  ): Promise<boolean> {
+     setMutatingLessonId(lesson.id);
+     setActionError('');
++    setActionNotice('');
+     try {
+       const csrfToken = await getCsrfToken();
+-      await contentClient.lessonWorkflow(
++      const response = await contentClient.lessonWorkflow(
+         lesson.id,
+         lesson.revision,
+         status,
+         reviewerNotes.trim(),
+         csrfToken,
+       );
++      if (status === 'rejected') {
++        setActionNotice(response.authorNotified
++          ? 'رُفض الدرس وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
++          : 'رُفض الدرس وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح الدرس.');
++      }
+       if (tab === 'review') setPage(1);
+       setReloadKey((value) => value + 1);
++      return true;
+     } catch (cause) {
+       setActionErrorScope(listScope);
+       setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة الدرس.');
++      if (cause instanceof ContentRequestError && cause.status === 502) {
++        if (tab === 'review') setPage(1);
++        setReloadKey((value) => value + 1);
++        return true;
++      }
++      return false;
+     } finally {
+       setMutatingLessonId('');
+     }
+   }
+ 
+   function rejectLesson(lesson: LessonSummary) {
+-    const notes = window.prompt('اشرح المطلوب تعديله للمدرب:', '');
+-    if (notes === null) return;
+-    void setLessonWorkflow(lesson, 'rejected', notes);
++    setRejectionNotes('');
++    setRejectionTarget({ kind: 'lesson', row: lesson });
+   }
+ 
+   async function setLibraryWorkflow(
+     item: LibrarySummary,
+     status: ContentWorkflowStatus,
+     reviewerNotes = '',
+-  ) {
++  ): Promise<boolean> {
+     setMutatingLibraryId(item.id);
+     setActionError('');
++    setActionNotice('');
+     try {
+       const csrfToken = await getCsrfToken();
+-      await contentClient.libraryWorkflow(
++      const response = await contentClient.libraryWorkflow(
+         item.id,
+         item.revision,
+         status,
+         reviewerNotes.trim(),
+         csrfToken,
+       );
++      if (status === 'rejected') {
++        setActionNotice(response.authorNotified
++          ? 'رُفض عنصر المكتبة وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
++          : 'رُفض عنصر المكتبة وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح العنصر.');
++      }
+       if (tab === 'review') setPage(1);
+       setReloadKey((value) => value + 1);
++      return true;
+     } catch (cause) {
+       setActionErrorScope(listScope);
+       setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة عنصر المكتبة.');
++      if (cause instanceof ContentRequestError && cause.status === 502) {
++        if (tab === 'review') setPage(1);
++        setReloadKey((value) => value + 1);
++        return true;
++      }
++      return false;
+     } finally {
+       setMutatingLibraryId('');
+     }
+   }
+ 
+   function rejectLibraryItem(item: LibrarySummary) {
+-    const notes = window.prompt('اشرح المطلوب تعديله للمدرب:', '');
+-    if (notes === null) return;
+-    void setLibraryWorkflow(item, 'rejected', notes);
++    setRejectionNotes('');
++    setRejectionTarget({ kind: 'library', row: item });
++  }
++
++  async function setQuestionWorkflow(
++    questionRow: QuestionSummary,
++    status: 'approved' | 'rejected',
++    reviewerNotes = '',
++  ): Promise<boolean> {
++    setMutatingQuestionId(questionRow.id);
++    setActionError('');
++    setActionNotice('');
++    try {
++      const csrfToken = await getCsrfToken();
++      const response = await questionBankClient.workflow(
++        questionRow.id,
++        questionRow.currentVersion,
++        status,
++        reviewerNotes.trim(),
++        csrfToken,
++      );
++      if (status === 'rejected') {
++        setActionNotice(response.authorNotified
++          ? 'رُفض السؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
++          : 'رُفض السؤال وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح السؤال.');
++      }
++      setPage(1);
++      setReloadKey((value) => value + 1);
++      return true;
++    } catch (cause) {
++      setActionErrorScope(listScope);
++      setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة السؤال.');
++      if (cause instanceof QuestionBankRequestError && cause.status === 502) {
++        setPage(1);
++        setReloadKey((value) => value + 1);
++        return true;
++      }
++      return false;
++    } finally {
++      setMutatingQuestionId('');
++    }
++  }
++
++  function rejectQuestion(questionRow: QuestionSummary) {
++    setRejectionNotes('');
++    setRejectionTarget({ kind: 'question', row: questionRow });
++  }
++
++  async function submitRejection() {
++    const notes = rejectionNotes.trim();
++    if (!rejectionTarget || !notes || rejectionSubmitting) return;
++    setRejectionSubmitting(true);
++    try {
++      const saved =
++        rejectionTarget.kind === 'course'
++          ? await setCourseWorkflow(rejectionTarget.row, 'rejected', notes)
++          : rejectionTarget.kind === 'lesson'
++            ? await setLessonWorkflow(rejectionTarget.row, 'rejected', notes)
++            : rejectionTarget.kind === 'library'
++              ? await setLibraryWorkflow(rejectionTarget.row, 'rejected', notes)
++              : await setQuestionWorkflow(rejectionTarget.row, 'rejected', notes);
++      if (saved) {
++        setRejectionTarget(null);
++        setRejectionNotes('');
++      }
++    } finally {
++      setRejectionSubmitting(false);
++    }
+   }
+ 
+   if (authLoading) {
+@@ -878,6 +1006,7 @@ export function ContentAdminPage() {
+           <>
+             {error && !searchPending && loadedListScope === listScope ? <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-bold text-rose-800">{error}</div> : null}
+             {actionError && !searchPending && actionErrorScope === listScope ? <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-bold text-rose-800">{actionError}</div> : null}
++            {actionNotice && !searchPending ? <div role="status" className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{actionNotice}</div> : null}
+ 
+             <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+               <div className="flex items-center justify-between border-b border-gray-100 px-4 py-4">
+@@ -911,31 +1040,42 @@ export function ContentAdminPage() {
+                     columns={4}
+                     columnWidths={['w-40', 'w-20', 'w-24', 'w-32']}
+                   />
+-                ) : scopedRows.length === 0 ? (
++                ) : scopedRows.length === 0 && scopedReviewQuestions.length === 0 ? (
+                   <div className="p-10 text-center text-sm font-black text-gray-500">{error ? 'تعذر تحميل قائمة المراجعة بالكامل. استخدم تحديث لإعادة المحاولة.' : 'لا توجد عناصر بانتظار المراجعة.'}</div>
+                 ) : (
+                   <div className="divide-y divide-gray-100">
+-                    {scopedRows.map((row) => {
+-                      const kind = isCourseRow(row) ? 'course' : isLessonRow(row) ? 'lesson' : 'library';
+-                      const kindLabel = kind === 'course' ? 'دورة' : kind === 'lesson' ? 'درس' : 'مكتبة';
++                    {[
++                      ...scopedRows.map((row) => ({
++                        kind: (isCourseRow(row) ? 'course' : isLessonRow(row) ? 'lesson' : 'library') as 'course' | 'lesson' | 'library',
++                        row: row as ContentRow,
++                      })),
++                      ...scopedReviewQuestions.map((row) => ({ kind: 'question' as const, row })),
++                    ]
++                      .sort((a, b) => new Date(b.row.updatedAt).getTime() - new Date(a.row.updatedAt).getTime())
++                      .map(({ kind, row }) => {
++                      const kindLabel = kind === 'course' ? 'دورة' : kind === 'lesson' ? 'درس' : kind === 'library' ? 'مكتبة' : 'سؤال';
++                      const title = kind === 'question' ? ((row as QuestionSummary).text || (row as QuestionSummary).questionCode) : (row as ContentRow).title;
+                       const mutating =
+                         kind === 'course' ? mutatingCourseId === row.id
+                         : kind === 'lesson' ? mutatingLessonId === row.id
+-                        : mutatingLibraryId === row.id;
++                        : kind === 'library' ? mutatingLibraryId === row.id
++                        : mutatingQuestionId === row.id;
+                       const approve = () => {
+                         if (kind === 'course') return setCourseWorkflow(row as CourseSummary, 'approved');
+                         if (kind === 'lesson') return setLessonWorkflow(row as LessonSummary, 'approved');
+-                        return setLibraryWorkflow(row as LibrarySummary, 'approved');
++                        if (kind === 'library') return setLibraryWorkflow(row as LibrarySummary, 'approved');
++                        return setQuestionWorkflow(row as QuestionSummary, 'approved');
+                       };
+                       const reject = () => {
+                         if (kind === 'course') return rejectCourse(row as CourseSummary);
+                         if (kind === 'lesson') return rejectLesson(row as LessonSummary);
+-                        return rejectLibraryItem(row as LibrarySummary);
++                        if (kind === 'library') return rejectLibraryItem(row as LibrarySummary);
++                        return rejectQuestion(row as QuestionSummary);
+                       };
+                       return (
+                         <div key={`${kind}-${row.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                           <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-black text-indigo-700">{kindLabel}</span>
+-                          <span className="min-w-0 flex-1 truncate font-bold text-gray-800">{row.title}</span>
++                          <span className="min-w-0 flex-1 truncate font-bold text-gray-800">{title}</span>
+                           <span className="text-xs font-bold text-gray-400">{new Date(row.updatedAt).toLocaleString('ar-SA')}</span>
+                           {isAdmin ? (
+                             <span className="flex items-center gap-2">
+@@ -1386,6 +1526,63 @@ export function ContentAdminPage() {
+           </div>
+         </div>
+       ) : null}
++      {rejectionTarget ? (
++        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="رفض مع ملاحظات المراجعة">
++          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
++            <div className="flex items-start justify-between gap-3">
++              <div>
++                <h3 className="text-lg font-black text-gray-900">رفض مع ملاحظات المراجعة</h3>
++                <p className="mt-1 text-sm font-bold text-gray-500">
++                  {rejectionTarget.kind === 'question'
++                    ? (rejectionTarget.row.text || rejectionTarget.row.questionCode)
++                    : rejectionTarget.row.title}
++                </p>
++              </div>
++              <button
++                type="button"
++                disabled={rejectionSubmitting}
++                onClick={() => setRejectionTarget(null)}
++                className="rounded-full bg-gray-100 p-2 text-gray-500 hover:bg-gray-200 disabled:opacity-50"
++                aria-label="إغلاق حوار الرفض"
++              >
++                <X size={18} />
++              </button>
++            </div>
++            <label className="mt-4 block text-sm font-black text-gray-800" htmlFor="content-rejection-notes">
++              اشرح المطلوب تعديله للمؤلف
++            </label>
++            <textarea
++              id="content-rejection-notes"
++              value={rejectionNotes}
++              onChange={(event) => setRejectionNotes(event.target.value)}
++              rows={5}
++              maxLength={4000}
++              autoFocus
++              placeholder="مثال: راجع صياغة العنوان وأضف الأهداف التعليمية قبل إعادة الإرسال."
++              className="mt-2 w-full rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
++            />
++            <p className="mt-2 text-xs font-bold text-gray-400">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح العنصر.</p>
++            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
++              <button
++                type="button"
++                disabled={rejectionSubmitting}
++                onClick={() => setRejectionTarget(null)}
++                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-black text-gray-700 hover:bg-gray-50 disabled:opacity-50"
++              >
++                إلغاء
++              </button>
++              <button
++                type="button"
++                disabled={rejectionSubmitting || !rejectionNotes.trim()}
++                onClick={() => void submitRejection()}
++                className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
++              >
++                {rejectionSubmitting ? 'جاري الرفض...' : 'تأكيد الرفض'}
++              </button>
++            </div>
++          </div>
++        </div>
++      ) : null}
+     </main>
+   );
+ }
+diff --git a/apps/web/src/features/content/pages/contentReviewRejection.test.ts b/apps/web/src/features/content/pages/contentReviewRejection.test.ts
+new file mode 100644
+index 00000000..2db3bc63
+--- /dev/null
++++ b/apps/web/src/features/content/pages/contentReviewRejection.test.ts
+@@ -0,0 +1,53 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import test from 'node:test';
++
++const contentPage = readFileSync(new URL('./ContentAdminPage.tsx', import.meta.url), 'utf8');
++const questionPage = readFileSync(
++  new URL('../../questionbank/pages/QuestionBankAdminPage.tsx', import.meta.url),
++  'utf8',
++);
++const contentClient = readFileSync(new URL('../api/content-client.ts', import.meta.url), 'utf8');
++const questionClient = readFileSync(
++  new URL('../../questionbank/api/questionbank-client.ts', import.meta.url),
++  'utf8',
++);
++
++// Rejection reasons are collected in an in-page dialog, never window.prompt,
++// and confirming stays disabled until a non-empty reason is written.
++test('content rejection uses an in-page dialog with a required reason', () => {
++  assert.doesNotMatch(contentPage, /window\.prompt/);
++  assert.match(contentPage, /rejectionTarget/);
++  assert.match(contentPage, /<textarea[^>]*value=\{rejectionNotes\}/s);
++  assert.match(contentPage, /disabled=\{[^}]*!rejectionNotes\.trim\(\)/);
++});
++
++// The content approval queue also lists pending-review questions (bounded),
++// kept in separate state so question rows are never mistaken for library rows,
++// with approve/reject through the same dialog.
++test('approval queue includes bounded pending questions in separate state', () => {
++  assert.match(contentPage, /reviewQuestions/);
++  assert.match(
++    contentPage,
++    /questionBankClient\.list\(\{(?=[^}]*workflowStatus: 'pending_review')(?=[^}]*limit: 50)[^}]*\}/s,
++  );
++  assert.match(contentPage, /kind: 'question'/);
++});
++
++// Question-bank row, detail and bulk rejection all open the same dialog and
++// send the written notes instead of an empty reviewerNotes.
++test('question bank rejection collects notes for row, detail and bulk', () => {
++  assert.match(questionPage, /rejectionTarget/);
++  assert.match(questionPage, /<textarea[^>]*value=\{rejectionNotes\}/s);
++  assert.match(questionPage, /disabled=\{[^}]*!rejectionNotes\.trim\(\)/);
++  assert.doesNotMatch(questionPage, /workflow\('rejected', id\)/);
++  assert.doesNotMatch(questionPage, /workflow\('rejected', row\.id\)/);
++  assert.doesNotMatch(questionPage, /workflow\('rejected'\)/);
++  assert.doesNotMatch(questionPage, /nextStatus, '', csrf/);
++});
++
++// Clients surface the honest authorNotified flag from workflow responses.
++test('workflow clients expose authorNotified', () => {
++  assert.match(questionClient, /authorNotified\?:boolean/);
++  assert.match(contentClient, /authorNotified\?: boolean/);
++});
+diff --git a/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx b/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
+index d2ac5c24..4bb14289 100644
+--- a/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
++++ b/apps/web/src/features/organizations/components/SupervisorTestsManager.tsx
+@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/state/AuthProvider';
+ import { contentClient } from '../../content/api/content-client';
+ import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
+ import { questionBankClient } from '../../questionbank/api/questionbank-client';
++import { mapAssessmentSummary, resolveTeacherComposeScope, workflowActionFor } from './supervisorTestsManagerLogic';
+ import {
+   Activity, AlertTriangle, ArrowRight, Award, BarChart, BarChart3, Bell,
+   CheckCircle, CheckCircle2, ClipboardList, Clock, Copy, Download, Dumbbell,
+@@ -63,6 +64,7 @@ export interface AssessmentItem {
+   isPublished: boolean;
+   durationMinutes?: number;
+   totalQuestions?: number;
++  targetClassNames?: string[];
+   targetGroupIds?: string[];
+   targetUserIds?: string[];
+   dueDate?: string;
+@@ -91,6 +93,9 @@ interface SupervisorTestsManagerProps {
+   students?: Array<{ id: string; name: string; className: string }>;
+   onAssignToStudent?: (studentId: string, testId: string) => void;
+   roleMode?: 'supervisor' | 'teacher' | 'director';
++  // Teacher mode only: teaching assignments whose subjectId bounds every
++  // path/subject option and picker request. The server still enforces scope.
++  teacherAssignments?: Array<{ subjectId?: string | null }>;
+ }
+ 
+ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+@@ -99,6 +104,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+   students = [],
+   onAssignToStudent,
+   roleMode = 'supervisor',
++  teacherAssignments = [],
+ }) => {
+   const { user } = useAuth();
+   // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
+@@ -148,6 +154,19 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+   const [composeError, setComposeError] = useState('');
+   const [savingCompose, setSavingCompose] = useState(false);
+   const [previewLoading, setPreviewLoading] = useState(false);
++  const [workflowBusyId, setWorkflowBusyId] = useState('');
++  const [workflowConfirm, setWorkflowConfirm] = useState<AssessmentItem | null>(null);
++
++  // Teacher mode: options/defaults come from the teaching assignments only,
++  // never from the first taxonomy entry (which the server rightly rejects).
++  const teacherScope = useMemo(
++    () => resolveTeacherComposeScope(teacherAssignments, taxonomyPaths, taxonomySubjects),
++    [teacherAssignments, taxonomyPaths, taxonomySubjects],
++  );
++  const pathOptions = roleMode === 'teacher' ? teacherScope.pathOptions : taxonomyPaths;
++  const subjectOptions = roleMode === 'teacher' ? teacherScope.subjectOptions : taxonomySubjects;
++  const teacherHasNoAssignment =
++    roleMode === 'teacher' && taxonomySubjects.length > 0 && !teacherScope.hasAssignment;
+ 
+   // Assignment Modal Form State
+   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+@@ -190,19 +209,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+         if (!res.ok) throw new Error('تعذر تحميل قائمة الاختبارات');
+         const data = await res.json();
+         if (controller.signal.aborted) return;
+-        const items: AssessmentItem[] = (data.items || []).map((it: any) => ({
+-          id: it.id,
+-          code: it.code || '',
+-          title: it.title ?? it.version?.title ?? '',
+-          kind: it.kind ?? it.version?.kind ?? 'normal',
+-          workflowStatus: it.workflowStatus || '',
+-          revision: Number(it.revision ?? 1),
+-          isPublished: Boolean(it.isPublished),
+-          pathId: it.pathId ?? it.version?.pathId,
+-          subjectId: it.subjectId ?? it.version?.subjectId,
+-          durationMinutes: it.durationMinutes ?? (it.version?.timeLimitSeconds != null ? Math.ceil(it.version.timeLimitSeconds / 60) : undefined),
+-          totalQuestions: it.totalQuestions,
+-        }));
++        const items: AssessmentItem[] = (data.items || []).map((it: any) => mapAssessmentSummary(it));
+         setAssessments(items);
+       } catch (err: any) {
+         if (controller.signal.aborted) return;
+@@ -225,13 +232,15 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+         if (controller.signal.aborted) return;
+         setTaxonomyPaths(core.paths || []);
+         setTaxonomySubjects(core.subjects || []);
+-        setComposePathId((prev) => prev || core.paths?.[0]?.id || '');
++        if (roleMode !== 'teacher') {
++          setComposePathId((prev) => prev || core.paths?.[0]?.id || '');
++        }
+       })
+       .catch(() => {
+         // filter dropdowns remain usable with empty taxonomy
+       });
+     return () => controller.abort();
+-  }, []);
++  }, [roleMode]);
+ 
+   useEffect(() => {
+     if (!composeModalOpen && !aiModalOpen) return;
+@@ -245,7 +254,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+         setTaxonomyPaths(res.paths || []);
+         setTaxonomySubjects(res.subjects || []);
+         setTaxonomySkills(res.skills || []);
+-        if (!composePathId && res.paths?.[0]?.id) {
++        if (roleMode !== 'teacher' && !composePathId && res.paths?.[0]?.id) {
+           setComposePathId(res.paths[0].id);
+         }
+       })
+@@ -256,7 +265,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+           if (controller.signal.aborted) return;
+           setTaxonomyPaths(core.paths || []);
+           setTaxonomySubjects(core.subjects || []);
+-          if (!composePathId && core.paths?.[0]?.id) {
++          if (roleMode !== 'teacher' && !composePathId && core.paths?.[0]?.id) {
+             setComposePathId(core.paths[0].id);
+           }
+         } catch {
+@@ -267,13 +276,26 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+         if (!controller.signal.aborted) setTaxonomyLoading(false);
+       });
+     return () => controller.abort();
+-  }, [composeModalOpen, aiModalOpen, taxonomyPaths.length, taxonomySubjects.length, taxonomySkills.length, composePathId]);
++  }, [composeModalOpen, aiModalOpen, taxonomyPaths.length, taxonomySubjects.length, taxonomySkills.length, composePathId, roleMode]);
+ 
+   const composeFilteredSubjects = useMemo(
+-    () => taxonomySubjects.filter((s) => !composePathId || s.pathId === composePathId),
+-    [taxonomySubjects, composePathId],
++    () => subjectOptions.filter((s) => !composePathId || s.pathId === composePathId),
++    [subjectOptions, composePathId],
+   );
+ 
++  // Teacher default is the first assignment; correct any stale selection
++  // (e.g. after switching school) back inside the assigned scope.
++  useEffect(() => {
++    if (roleMode !== 'teacher' || !teacherScope.hasAssignment) return;
++    const valid = teacherScope.subjectOptions.some(
++      (subject) => subject.id === composeSubjectId && subject.pathId === composePathId,
++    );
++    if (!valid) {
++      setComposePathId(teacherScope.defaultPathId);
++      setComposeSubjectId(teacherScope.defaultSubjectId);
++    }
++  }, [roleMode, teacherScope, composePathId, composeSubjectId]);
++
+   useEffect(() => {
+     if (composeFilteredSubjects.length > 0 && !composeFilteredSubjects.some((s) => s.id === composeSubjectId)) {
+       setComposeSubjectId(composeFilteredSubjects[0].id);
+@@ -286,6 +308,15 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+       setSelectedComposeQuestionIds([]);
+       return;
+     }
++    if (
++      roleMode === 'teacher' &&
++      !teacherScope.subjectOptions.some((subject) => subject.id === composeSubjectId && subject.pathId === composePathId)
++    ) {
++      // Never ask the picker for a subject outside the assignment.
++      setAvailableComposeQuestions([]);
++      setSelectedComposeQuestionIds([]);
++      return;
++    }
+     const controller = new AbortController();
+     setComposeQuestionsLoading(true);
+     setComposeError('');
+@@ -317,7 +348,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+         if (!controller.signal.aborted) setComposeQuestionsLoading(false);
+       });
+     return () => controller.abort();
+-  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId]);
++  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId, teacherScope]);
+ 
+   const gradeOptions = useMemo(
+     () => Array.from(new Set(assessments.map((a) => a.gradeName).filter((g): g is string => Boolean(g)))),
+@@ -431,35 +462,80 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+     return '';
+   };
+ 
+-  const toggleWorkflowStatus = async (quiz: AssessmentItem) => {
+-    setFeedback('');
++  // Explicit, confirmed workflow step: the status badge is display-only,
++  // draft/rejected only rise to pending review, and approving publishes.
++  const runWorkflowAction = async (quiz: AssessmentItem) => {
++    const action = workflowActionFor(quiz.workflowStatus);
++    if (!action || workflowBusyId) return;
+     if (schoolListReadOnly) {
+       setFeedback('تعديل اعتماد اختبارات المدرسة من صلاحيات الإدارة.');
++      setWorkflowConfirm(null);
+       return;
+     }
++    setWorkflowBusyId(quiz.id);
++    setFeedback('');
+     try {
+       const csrf = await getCsrf();
+       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
+-      let rev = quiz.revision || 1;
+-      if (quiz.workflowStatus === 'approved') {
+-        await assessmentClient.workflow(quiz.id, rev, 'draft', 'إعادة للمسودة من لوحة الإدارة', csrf);
+-        setFeedback(`✅ تم تحويل "${quiz.title}" إلى مسودة وإيقاف نشره.`);
+-      } else {
+-        if (quiz.workflowStatus === 'draft' || quiz.workflowStatus === 'rejected') {
+-          const pendingRes = await assessmentClient.workflow(quiz.id, rev, 'pending_review', 'رفع للاعتماد المدرسي', csrf);
+-          rev = pendingRes.assessment.revision || rev + 1;
+-        }
+-        const approvedRes = await assessmentClient.workflow(quiz.id, rev, 'approved', 'اعتماد الاختبار بالمدرسة', csrf);
+-        rev = approvedRes.assessment.revision || rev + 1;
+-        await assessmentClient.publication(quiz.id, rev, true, csrf);
+-        setFeedback(`✅ تم اعتماد ونشر "${quiz.title}" بنجاح.`);
++      const rev = quiz.revision || 1;
++      const result = await assessmentClient.workflow(
++        quiz.id,
++        rev,
++        action.nextStatus,
++        action.buttonLabel,
++        csrf,
++      );
++      if (action.publish) {
++        await assessmentClient.publication(quiz.id, result.assessment.revision || rev + 1, true, csrf);
+       }
++      setFeedback(`✅ ${action.successText(quiz.title)}`);
++      setWorkflowConfirm(null);
+       setReloadTick((t) => t + 1);
+     } catch (err) {
+       setFeedback(err instanceof Error ? err.message : 'تعذر تحديث حالة الاعتماد.');
++    } finally {
++      setWorkflowBusyId('');
+     }
+   };
+ 
++  const workflowStatusBadge = (quiz: AssessmentItem) => (
++    <span
++      data-testid="workflow-status-badge"
++      className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-black border ${
++        quiz.workflowStatus === 'approved'
++          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
++          : quiz.workflowStatus === 'pending_review'
++            ? 'bg-amber-50 text-amber-700 border-amber-200'
++            : quiz.workflowStatus === 'draft'
++              ? 'bg-slate-50 text-slate-700 border-slate-200'
++              : 'bg-rose-50 text-rose-700 border-rose-200'
++      }`}
++    >
++      {quiz.workflowStatus === 'approved'
++        ? 'معتمد'
++        : quiz.workflowStatus === 'pending_review'
++          ? 'قيد المراجعة'
++          : quiz.workflowStatus === 'draft'
++            ? 'مسودة'
++            : 'مرفوض'}
++    </span>
++  );
++
++  const workflowActionButton = (quiz: AssessmentItem) => {
++    const action = workflowActionFor(quiz.workflowStatus);
++    if (!action || schoolListReadOnly) return null;
++    return (
++      <button
++        type="button"
++        onClick={() => setWorkflowConfirm(quiz)}
++        disabled={workflowBusyId === quiz.id}
++        className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-black text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
++      >
++        {workflowBusyId === quiz.id ? 'جارٍ التنفيذ…' : action.buttonLabel}
++      </button>
++    );
++  };
++
+   const handleOpenPreview = async (quiz: AssessmentItem) => {
+     if (schoolListReadOnly) {
+       setFeedback('تفاصيل وأسئلة اختبار المدرسة من صلاحيات الإدارة.');
+@@ -550,10 +626,21 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+       setComposeError('يرجى تحديد المدرسة أولاً.');
+       return;
+     }
++    if (teacherHasNoAssignment) {
++      setComposeError('لا يوجد إسناد مادة لحسابك في هذه المدرسة؛ تواصل مع إدارة المدرسة لإسناد مادة إليك أولًا.');
++      return;
++    }
+     if (!composePathId || !composeSubjectId) {
+       setComposeError('اختر المسار والمادة الدراسية.');
+       return;
+     }
++    if (
++      roleMode === 'teacher' &&
++      !teacherScope.subjectOptions.some((subject) => subject.id === composeSubjectId && subject.pathId === composePathId)
++    ) {
++      setComposeError('المادة المختارة خارج إسنادك في هذه المدرسة؛ اختر مادة مسندة إليك.');
++      return;
++    }
+     if (selectedComposeQuestionIds.length === 0) {
+       setComposeError('اختر سؤالًا معتمدًا واحدًا على الأقل من بنك الأسئلة.');
+       return;
+@@ -713,14 +800,26 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+     if (!matchedPath) {
+       throw new Error('لا توجد مسارات تعليمية مفعلة في التصنيف لربط الأسئلة بها.');
+     }
+-    const matchedSubject = full.subjects.find((s) => s.pathId === matchedPath.id) || full.subjects[0];
++    let matchedSubject = full.subjects.find((s) => s.pathId === matchedPath.id) || full.subjects[0];
++    if (roleMode === 'teacher') {
++      // A teacher may only author inside an assigned subject; never fall
++      // back to the first taxonomy subject (the server would reject it).
++      const scope = resolveTeacherComposeScope(teacherAssignments, full.paths, full.subjects);
++      if (!scope.hasAssignment) {
++        throw new Error('لا يوجد إسناد مادة لحسابك في هذه المدرسة؛ تواصل مع إدارة المدرسة لإسناد مادة إليك أولًا.');
++      }
++      matchedSubject =
++        scope.subjectOptions.find((subject) => subject.pathId === matchedPath.id) || scope.subjectOptions[0];
++    }
+     if (!matchedSubject) {
+       throw new Error('لا توجد مواد مفعلة لربط الأسئلة بها.');
+     }
++    const effectivePath = full.paths.find((path) => path.id === matchedSubject.pathId) || matchedPath;
+     const matchedSkill =
+       full.skills.find((sk) => sk.subjectId === matchedSubject.id && sk.kind === 'main') ||
+-      full.skills.find((sk) => sk.kind === 'main') ||
+-      full.skills[0];
++      (roleMode === 'teacher'
++        ? undefined
++        : full.skills.find((sk) => sk.kind === 'main') || full.skills[0]);
+     if (!matchedSkill) {
+       throw new Error('لا توجد مهارة رئيسية مفعلة لربط أسئلة الذكاء الاصطناعي بها.');
+     }
+@@ -738,7 +837,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+           ownerId: roleMode === 'teacher' ? (user?.id || '') : (schoolId || ''),
+           assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
+           version: {
+-            pathId: matchedPath.id,
++            pathId: effectivePath.id,
+             subjectId: matchedSubject.id,
+             type: 'mcq',
+             text: q.text.trim() || `سؤال مستخرج #${idx + 1}`,
+@@ -791,7 +890,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+             accessType: 'private',
+             title,
+             description: '',
+-            pathId: matchedPath.id,
++            pathId: effectivePath.id,
+             subjectId: isMock ? '' : matchedSubject.id,
+             kind: isMock ? 'mock' : 'normal',
+             normalMode: isMock ? '' : 'exam',
+@@ -1088,7 +1187,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+             >
+               <option value="all">كل المسارات</option>
+-              {taxonomyPaths.map((p) => (
++              {pathOptions.map((p) => (
+                 <option key={p.id} value={p.id}>{p.name}</option>
+               ))}
+             </select>
+@@ -1103,7 +1202,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+             >
+               <option value="all">كل المواد</option>
+-              {taxonomySubjects
++              {subjectOptions
+                 .filter((s) => pathFilter === 'all' || s.pathId === pathFilter)
+                 .map((s) => (
+                   <option key={s.id} value={s.id}>{s.name}</option>
+@@ -1330,7 +1429,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                         </span>
+                       </td>
+                       <td className="p-4 whitespace-nowrap">
+-                        <span className="font-bold text-gray-700 block">{quiz.className || 'جميع الفصول'}</span>
++                        <span className="font-bold text-gray-700 block">{quiz.className || 'غير مستهدف لفصل'}</span>
+                         <span className="text-[10px] text-gray-400 block">{quiz.gradeName || '—'}</span>
+                       </td>
+                       <td className="p-4 whitespace-nowrap text-gray-600">
+@@ -1346,28 +1445,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                         </span>
+                       </td>
+                       <td className="p-4 text-center whitespace-nowrap">
+-                        <button
+-                          onClick={() => void toggleWorkflowStatus(quiz)}
+-                          disabled={schoolListReadOnly}
+-                          aria-label="حالة اعتماد الاختبار"
+-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
+-                            quiz.workflowStatus === 'approved'
+-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+-                              : quiz.workflowStatus === 'pending_review'
+-                                ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+-                                : quiz.workflowStatus === 'draft'
+-                                  ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+-                                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+-                          }`}
+-                        >
+-                          {quiz.workflowStatus === 'approved'
+-                            ? 'معتمد'
+-                            : quiz.workflowStatus === 'pending_review'
+-                              ? 'قيد المراجعة'
+-                              : quiz.workflowStatus === 'draft'
+-                                ? 'مسودة'
+-                                : 'مرفوض'}
+-                        </button>
++                        <div className="flex flex-col items-center gap-1.5">
++                          {workflowStatusBadge(quiz)}
++                          {workflowActionButton(quiz)}
++                        </div>
+                       </td>
+                       <td className="p-4 text-center whitespace-nowrap">
+                         <div className="flex items-center justify-center gap-1.5">
+@@ -1443,30 +1524,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                       )}
+                     </div>
+ 
+-                    <div className="flex items-center gap-1">
+-                      <button
+-                        onClick={() => void toggleWorkflowStatus(quiz)}
+-                        disabled={schoolListReadOnly}
+-                        aria-label="حالة اعتماد الاختبار"
+-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border transition-colors cursor-pointer ${
+-                          quiz.workflowStatus === 'approved'
+-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+-                            : quiz.workflowStatus === 'pending_review'
+-                              ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+-                              : quiz.workflowStatus === 'draft'
+-                                ? 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+-                                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+-                        }`}
+-                        title="انقر لتعديل حالة الاعتماد"
+-                      >
+-                        {quiz.workflowStatus === 'approved'
+-                          ? 'معتمد'
+-                          : quiz.workflowStatus === 'pending_review'
+-                            ? 'قيد المراجعة'
+-                            : quiz.workflowStatus === 'draft'
+-                              ? 'مسودة'
+-                              : 'مرفوض'}
+-                      </button>
++                    <div className="flex flex-wrap items-center justify-end gap-1.5">
++                      {workflowStatusBadge(quiz)}
++                      {workflowActionButton(quiz)}
+                     </div>
+                   </div>
+ 
+@@ -1493,7 +1553,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                     </span>
+                     <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50/80 border border-indigo-100 px-2 py-1 text-indigo-700">
+                       <Users size={12} />
+-                      {quiz.className || 'كل الفصول'}
++                      {quiz.className || 'غير مستهدف لفصل'}
+                     </span>
+                     {quiz.gradeName && (
+                       <span className="inline-flex items-center gap-1 rounded-lg bg-purple-50/80 border border-purple-100 px-2 py-1 text-purple-700">
+@@ -1581,7 +1641,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                 <span className="text-[10px] font-bold text-indigo-300">معاينة بنية الاختبار والأسئلة</span>
+                 <h3 className="text-base font-black truncate max-w-md">{previewQuiz.title}</h3>
+                 <p className="text-xs text-slate-300 mt-0.5">
+-                  رمز: {previewQuiz.code} · المدة: {previewQuiz.durationMinutes ?? 'غير محددة'} دقيقة · {previewQuiz.totalQuestions ?? 'غير متاح'} سؤالاً · الفصل: {previewQuiz.className || 'الكل'}
++                  رمز: {previewQuiz.code} · المدة: {previewQuiz.durationMinutes ?? 'غير محددة'} دقيقة · {previewQuiz.totalQuestions ?? 'غير متاح'} سؤالاً · الفصل: {previewQuiz.className || 'غير مستهدف لفصل'}
+                 </p>
+               </div>
+               <button onClick={() => setPreviewQuiz(null)} className="rounded-xl p-2 hover:bg-white/10 transition-colors cursor-pointer">
+@@ -1851,6 +1911,12 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                 </div>
+               ) : null}
+ 
++              {teacherHasNoAssignment ? (
++                <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">
++                  لا يوجد إسناد مادة لحسابك في هذه المدرسة، فلا يمكن إنشاء اختبار أو اختيار أسئلة من بنك الأسئلة. تواصل مع إدارة المدرسة لإسناد مادة وفصل إليك أولًا.
++                </div>
++              ) : null}
++
+               <div>
+                 <label className="text-xs font-black text-gray-700 mb-1.5 block">عنوان الاختبار</label>
+                 <input
+@@ -1876,7 +1942,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold focus:border-indigo-500 focus:outline-none"
+                   >
+                     <option value="">{taxonomyLoading ? 'جارٍ تحميل المسارات...' : 'اختر المسار'}</option>
+-                    {taxonomyPaths.map((p) => (
++                    {pathOptions.map((p) => (
+                       <option key={p.id} value={p.id}>{p.name}</option>
+                     ))}
+                   </select>
+@@ -2010,7 +2076,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+               <button
+                 type="button"
+                 onClick={() => void handleComposeSave()}
+-                disabled={savingCompose || selectedComposeQuestionIds.length === 0}
++                disabled={savingCompose || teacherHasNoAssignment || selectedComposeQuestionIds.length === 0}
+                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+               >
+                 {savingCompose ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+@@ -2020,6 +2086,40 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
+           </div>
+         </div>
+       )}
++      {/* Workflow confirmation: names the exact effect before it happens */}
++      {workflowConfirm && workflowActionFor(workflowConfirm.workflowStatus) ? (
++        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
++          <div role="alertdialog" aria-modal="true" aria-label="تأكيد تغيير حالة الاختبار" className="w-full max-w-md rounded-3xl bg-white p-6 text-right shadow-2xl">
++            <h3 className="text-base font-black text-gray-900">
++              {workflowActionFor(workflowConfirm.workflowStatus)?.buttonLabel}: {workflowConfirm.title}
++            </h3>
++            <p className="mt-2 text-sm font-bold leading-relaxed text-gray-600">
++              {workflowActionFor(workflowConfirm.workflowStatus)?.confirmText}
++            </p>
++            <div className="mt-5 flex justify-end gap-2">
++              <button
++                type="button"
++                onClick={() => setWorkflowConfirm(null)}
++                disabled={workflowBusyId === workflowConfirm.id}
++                className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-50"
++              >
++                إلغاء
++              </button>
++              <button
++                type="button"
++                onClick={() => void runWorkflowAction(workflowConfirm)}
++                disabled={workflowBusyId === workflowConfirm.id}
++                className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
++              >
++                {workflowBusyId === workflowConfirm.id
++                  ? 'جارٍ التنفيذ…'
++                  : `تأكيد ${workflowActionFor(workflowConfirm.workflowStatus)?.buttonLabel}`}
++              </button>
++            </div>
++          </div>
++        </div>
++      ) : null}
++
+       {/* AI PDF/Image Exam Generator Modal */}
+       <AiExamGeneratorModal
+         isOpen={aiModalOpen}
+diff --git a/apps/web/src/features/organizations/components/supervisorTestsManagerLogic.test.ts b/apps/web/src/features/organizations/components/supervisorTestsManagerLogic.test.ts
+new file mode 100644
+index 00000000..a7d734d7
+--- /dev/null
++++ b/apps/web/src/features/organizations/components/supervisorTestsManagerLogic.test.ts
+@@ -0,0 +1,141 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import test from 'node:test';
++
++import {
++  mapAssessmentSummary,
++  resolveTeacherComposeScope,
++  workflowActionFor,
++} from './supervisorTestsManagerLogic.ts';
++
++const paths = [
++  { id: 'path-other', name: 'مسار آخر' },
++  { id: 'path-mine', name: 'مساري' },
++  { id: 'path-mine-2', name: 'مساري الثاني' },
++];
++const subjects = [
++  { id: 'subject-other', pathId: 'path-other', name: 'مادة غير مسندة' },
++  { id: 'subject-mine', pathId: 'path-mine', name: 'مادتي' },
++  { id: 'subject-mine-2', pathId: 'path-mine-2', name: 'مادتي الثانية' },
++  { id: 'subject-same-path-unassigned', pathId: 'path-mine', name: 'مادة بنفس المسار غير مسندة' },
++];
++
++test('teacher compose scope is limited to assigned subjects and defaults to first assignment', () => {
++  const scope = resolveTeacherComposeScope(
++    [{ subjectId: 'subject-mine-2' }, { subjectId: 'subject-mine' }, { subjectId: 'subject-mine-2' }],
++    paths,
++    subjects,
++  );
++  assert.equal(scope.hasAssignment, true);
++  assert.deepEqual(scope.pathOptions.map((p) => p.id), ['path-mine-2', 'path-mine']);
++  assert.deepEqual(scope.subjectOptions.map((s) => s.id), ['subject-mine-2', 'subject-mine']);
++  assert.equal(scope.defaultPathId, 'path-mine-2');
++  assert.equal(scope.defaultSubjectId, 'subject-mine-2');
++});
++
++test('teacher with no assignment gets an empty scope (no picker request may be made)', () => {
++  const scope = resolveTeacherComposeScope([], paths, subjects);
++  assert.equal(scope.hasAssignment, false);
++  assert.deepEqual(scope.pathOptions, []);
++  assert.deepEqual(scope.subjectOptions, []);
++  assert.equal(scope.defaultPathId, '');
++  assert.equal(scope.defaultSubjectId, '');
++});
++
++test('teacher assignment whose subject is missing from taxonomy does not fall back to taxonomy first item', () => {
++  const scope = resolveTeacherComposeScope([{ subjectId: 'subject-unknown' }], paths, subjects);
++  assert.equal(scope.hasAssignment, false);
++  assert.equal(scope.defaultPathId, '');
++  assert.equal(scope.defaultSubjectId, '');
++});
++
++test('summary mapping carries question count, time limit and target classes from the list payload', () => {
++  const item = mapAssessmentSummary({
++    id: 'a1',
++    code: 'C1',
++    title: 'اختبار',
++    kind: 'normal',
++    workflowStatus: 'approved',
++    revision: 3,
++    isPublished: true,
++    pathId: 'path-mine',
++    subjectId: 'subject-mine',
++    questionCount: 12,
++    timeLimitSeconds: 2700,
++    targetClassNames: ['أول ثانوي أ', 'أول ثانوي ب'],
++  });
++  assert.equal(item.totalQuestions, 12);
++  assert.equal(item.durationMinutes, 45);
++  assert.deepEqual(item.targetClassNames, ['أول ثانوي أ', 'أول ثانوي ب']);
++  assert.equal(item.className, 'أول ثانوي أ، أول ثانوي ب');
++});
++
++test('summary mapping shows not-targeted instead of inventing all classes, and keeps zero questions honest', () => {
++  const item = mapAssessmentSummary({
++    id: 'a2',
++    code: 'C2',
++    title: 'مسودة',
++    kind: 'normal',
++    workflowStatus: 'draft',
++    isPublished: false,
++    questionCount: 0,
++    timeLimitSeconds: null,
++    targetClassNames: [],
++  });
++  assert.equal(item.totalQuestions, 0);
++  assert.equal(item.durationMinutes, undefined);
++  assert.equal(item.className, 'غير مستهدف لفصل');
++});
++
++test('workflow action never jumps draft or rejected straight to approved/published', () => {
++  for (const status of ['draft', 'rejected']) {
++    const action = workflowActionFor(status);
++    assert.ok(action);
++    assert.equal(action.nextStatus, 'pending_review');
++    assert.equal(action.publish, false);
++    assert.match(action.confirmText, /قيد المراجعة/);
++    assert.match(action.confirmText, /لن يُنشر/);
++  }
++});
++
++test('workflow action for pending review names approval and publication effect', () => {
++  const action = workflowActionFor('pending_review');
++  assert.ok(action);
++  assert.equal(action.nextStatus, 'approved');
++  assert.equal(action.publish, true);
++  assert.match(action.confirmText, /اعتماد/);
++  assert.match(action.confirmText, /نشر/);
++});
++
++test('workflow action for approved names unpublishing effect', () => {
++  const action = workflowActionFor('approved');
++  assert.ok(action);
++  assert.equal(action.nextStatus, 'draft');
++  assert.equal(action.publish, false);
++  assert.match(action.confirmText, /إيقاف نشره|إلغاء نشره/);
++});
++
++test('manager wiring: teacher assignments prop, status badge is not a button, explicit confirmed action', () => {
++  const manager = readFileSync(new URL('./SupervisorTestsManager.tsx', import.meta.url), 'utf8');
++  const teacherPage = readFileSync(new URL('../pages/TeacherWorkspacePage.tsx', import.meta.url), 'utf8');
++  assert.match(manager, /teacherAssignments/);
++  assert.match(teacherPage, /teacherAssignments=\{selectedSchool\?\.assignments/);
++  // No badge-button toggling workflow on click.
++  assert.doesNotMatch(manager, /onClick=\{\(\) => void toggleWorkflowStatus\(quiz\)\}/);
++  assert.match(manager, /data-testid="workflow-status-badge"/);
++  assert.match(manager, /workflowConfirm/);
++  assert.match(manager, /disabled=\{workflowBusyId === quiz\.id\}/);
++  // Card must not invent "all classes" for an untargeted test.
++  assert.doesNotMatch(manager, /quiz\.className \|\| 'كل الفصول'/);
++  assert.doesNotMatch(manager, /quiz\.className \|\| 'جميع الفصول'/);
++  // Teacher with no assignment sees a clear Arabic message.
++  assert.match(manager, /لا يوجد إسناد مادة/);
++});
++
++test('supervisor dashboard has an explicit logout button with error handling', () => {
++  const page = readFileSync(new URL('../pages/SupervisorDashboardPage.tsx', import.meta.url), 'utf8');
++  assert.match(page, /تسجيل الخروج/);
++  assert.match(page, /signOut/);
++  assert.match(page, /logoutError/);
++  assert.match(page, /disabled=\{logoutBusy\}/);
++});
+diff --git a/apps/web/src/features/organizations/components/supervisorTestsManagerLogic.ts b/apps/web/src/features/organizations/components/supervisorTestsManagerLogic.ts
+new file mode 100644
+index 00000000..ef92dc56
+--- /dev/null
++++ b/apps/web/src/features/organizations/components/supervisorTestsManagerLogic.ts
+@@ -0,0 +1,183 @@
++// Pure decisions for SupervisorTestsManager, kept separate so the teacher
++// scope, list-card mapping and workflow transitions are unit-testable
++// without rendering. The server remains the authority on scope: this only
++// stops the UI from offering/requesting subjects outside the assignment.
++
++export interface TeacherAssignmentScope {
++  subjectId?: string | null;
++}
++
++export interface TaxonomyPathOption {
++  id: string;
++  name: string;
++}
++
++export interface TaxonomySubjectOption {
++  id: string;
++  pathId: string;
++  name: string;
++}
++
++export interface TeacherComposeScope<
++  P extends TaxonomyPathOption = TaxonomyPathOption,
++  S extends TaxonomySubjectOption = TaxonomySubjectOption,
++> {
++  hasAssignment: boolean;
++  pathOptions: P[];
++  subjectOptions: S[];
++  defaultPathId: string;
++  defaultSubjectId: string;
++}
++
++/**
++ * Restrict compose path/subject options to the teacher's assigned subjects.
++ * Order follows the assignments (first assignment is the default); taxonomy
++ * order never leaks an unassigned subject in as a default. An assigned
++ * subject missing from taxonomy yields no scope rather than a fallback.
++ */
++export function resolveTeacherComposeScope<
++  P extends TaxonomyPathOption,
++  S extends TaxonomySubjectOption,
++>(
++  assignments: TeacherAssignmentScope[],
++  paths: P[],
++  subjects: S[],
++): TeacherComposeScope<P, S> {
++  const subjectById = new Map(subjects.map((subject) => [subject.id, subject]));
++  const pathById = new Map(paths.map((path) => [path.id, path]));
++  const subjectOptions: S[] = [];
++  const pathOptions: P[] = [];
++  const seenSubjects = new Set<string>();
++  const seenPaths = new Set<string>();
++
++  for (const assignment of assignments) {
++    const subjectId = assignment.subjectId?.trim();
++    if (!subjectId || seenSubjects.has(subjectId)) continue;
++    const subject = subjectById.get(subjectId);
++    if (!subject) continue;
++    const path = pathById.get(subject.pathId);
++    if (!path) continue;
++    seenSubjects.add(subjectId);
++    subjectOptions.push(subject);
++    if (!seenPaths.has(path.id)) {
++      seenPaths.add(path.id);
++      pathOptions.push(path);
++    }
++  }
++
++  return {
++    hasAssignment: subjectOptions.length > 0,
++    pathOptions,
++    subjectOptions,
++    defaultPathId: subjectOptions[0]?.pathId ?? '',
++    defaultSubjectId: subjectOptions[0]?.id ?? '',
++  };
++}
++
++export interface AssessmentSummaryPayload {
++  id: string;
++  code?: string;
++  title?: string;
++  kind?: string;
++  workflowStatus?: string;
++  revision?: number;
++  isPublished?: boolean;
++  pathId?: string;
++  subjectId?: string;
++  questionCount?: number | null;
++  timeLimitSeconds?: number | null;
++  targetClassNames?: string[] | null;
++  version?: {
++    title?: string;
++    kind?: string;
++    pathId?: string;
++    subjectId?: string;
++    timeLimitSeconds?: number | null;
++  };
++}
++
++export interface MappedAssessmentSummary {
++  id: string;
++  code: string;
++  title: string;
++  kind: string;
++  workflowStatus: string;
++  revision: number;
++  isPublished: boolean;
++  pathId?: string;
++  subjectId?: string;
++  durationMinutes?: number;
++  totalQuestions?: number;
++  targetClassNames: string[];
++  className: string;
++}
++
++/**
++ * Map one list Summary to the card fields. The card must agree with the
++ * preview, so counts/duration/classes come from the payload itself; an
++ * untargeted test says so instead of claiming every class.
++ */
++export function mapAssessmentSummary(item: AssessmentSummaryPayload): MappedAssessmentSummary {
++  const targetClassNames = (item.targetClassNames ?? []).filter((name) => name.trim() !== '');
++  const timeLimitSeconds = item.timeLimitSeconds ?? item.version?.timeLimitSeconds;
++  return {
++    id: item.id,
++    code: item.code || '',
++    title: item.title ?? item.version?.title ?? '',
++    kind: item.kind ?? item.version?.kind ?? 'normal',
++    workflowStatus: item.workflowStatus || '',
++    revision: Number(item.revision ?? 1),
++    isPublished: Boolean(item.isPublished),
++    pathId: item.pathId ?? item.version?.pathId,
++    subjectId: item.subjectId ?? item.version?.subjectId,
++    durationMinutes: timeLimitSeconds != null ? Math.ceil(timeLimitSeconds / 60) : undefined,
++    totalQuestions: item.questionCount ?? undefined,
++    targetClassNames,
++    className: targetClassNames.length > 0 ? targetClassNames.join('، ') : 'غير مستهدف لفصل',
++  };
++}
++
++export interface WorkflowAction {
++  nextStatus: 'pending_review' | 'approved' | 'draft';
++  publish: boolean;
++  buttonLabel: string;
++  confirmText: string;
++  successText: (title: string) => string;
++}
++
++/**
++ * One explicit step per action. Draft/rejected only move to pending review
++ * (never straight to approved+published in a single click); approving a
++ * pending test also publishes it, and the confirmation says so.
++ */
++export function workflowActionFor(status: string): WorkflowAction | null {
++  switch (status) {
++    case 'draft':
++    case 'rejected':
++      return {
++        nextStatus: 'pending_review',
++        publish: false,
++        buttonLabel: 'رفع للمراجعة',
++        confirmText: 'سيتحول الاختبار إلى «قيد المراجعة» فقط، ولن يُعتمد ولن يُنشر في هذه الخطوة.',
++        successText: (title) => `تم رفع "${title}" إلى قيد المراجعة. لم يُعتمد ولم يُنشر بعد.`,
++      };
++    case 'pending_review':
++      return {
++        nextStatus: 'approved',
++        publish: true,
++        buttonLabel: 'اعتماد ونشر',
++        confirmText: 'سيتم اعتماد الاختبار ونشره، فيصبح متاحًا للطلاب المستهدفين بحسب توجيهه.',
++        successText: (title) => `تم اعتماد ونشر "${title}" بنجاح.`,
++      };
++    case 'approved':
++      return {
++        nextStatus: 'draft',
++        publish: false,
++        buttonLabel: 'إرجاع لمسودة',
++        confirmText: 'سيتحول الاختبار إلى مسودة مع إيقاف نشره، فلن يبقى متاحًا للطلاب.',
++        successText: (title) => `تم تحويل "${title}" إلى مسودة وإيقاف نشره.`,
++      };
++    default:
++      return null;
++  }
++}
+diff --git a/apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx b/apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx
+index 28eaa05e..16e56c63 100644
+--- a/apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx
++++ b/apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx
+@@ -1,6 +1,6 @@
+-import { Activity, BarChart3, ChevronDown, ChevronLeft, ClipboardList, Loader2, Target, Users, Video } from 'lucide-react';
++import { Activity, BarChart3, ChevronDown, ChevronLeft, ClipboardList, Loader2, LogOut, Target, Users, Video } from 'lucide-react';
+ import { useEffect, useMemo, useState } from 'react';
+-import { useSearchParams } from 'react-router-dom';
++import { useNavigate, useSearchParams } from 'react-router-dom';
+ 
+ import { useAuth } from '../../auth/state/AuthProvider';
+ import { reportingClient } from '../../reporting/api/reporting-client';
+@@ -44,7 +44,24 @@ const groups = [
+ const PAGE_SIZE = 20;
+ 
+ export function SupervisorDashboardPage() {
+-  const { user, loading: authLoading, getCsrfToken } = useAuth();
++  const { user, loading: authLoading, getCsrfToken, signOut } = useAuth();
++  const navigate = useNavigate();
++  const [logoutBusy, setLogoutBusy] = useState(false);
++  const [logoutError, setLogoutError] = useState('');
++
++  async function handleLogout() {
++    if (logoutBusy) return;
++    setLogoutBusy(true);
++    setLogoutError('');
++    try {
++      await signOut();
++      navigate('/?auth=login', { replace: true });
++    } catch {
++      setLogoutError('تعذر تسجيل الخروج؛ لم يتم إنهاء جلستك. حاول مرة أخرى.');
++    } finally {
++      setLogoutBusy(false);
++    }
++  }
+   const [params, setParams] = useSearchParams();
+   const requested = params.get('tab');
+   const tab: SupervisorTab = tabs.some((item) => item.id === requested && enabledTabs.has(item.id))
+@@ -441,8 +458,26 @@ export function SupervisorDashboardPage() {
+     <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6 sm:py-7">
+       <div className="mx-auto max-w-6xl space-y-5">
+         <header className="rounded-2xl border bg-white p-5 sm:p-7">
+-          <h1 className="text-xl font-bold text-gray-900">لوحة الإشراف</h1>
+-          <p className="mt-1 text-xs text-gray-500">متابعة الفصول والمهارات والتقارير</p>
++          <div className="flex flex-wrap items-start justify-between gap-3">
++            <div>
++              <h1 className="text-xl font-bold text-gray-900">لوحة الإشراف</h1>
++              <p className="mt-1 text-xs text-gray-500">متابعة الفصول والمهارات والتقارير</p>
++            </div>
++            <button
++              type="button"
++              onClick={() => void handleLogout()}
++              disabled={logoutBusy}
++              className="flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-black text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
++            >
++              {logoutBusy ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />}
++              {logoutBusy ? 'جارٍ تسجيل الخروج…' : 'تسجيل الخروج'}
++            </button>
++          </div>
++          {logoutError ? (
++            <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
++              {logoutError}
++            </p>
++          ) : null}
+         </header>
+ 
+         <nav aria-label="أقسام لوحة المشرف" dir="rtl" className="space-y-3 rounded-2xl border bg-white p-3">
+diff --git a/apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx b/apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx
+index 88d48a9c..4ef0a001 100644
+--- a/apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx
++++ b/apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx
+@@ -1566,6 +1566,7 @@ export function TeacherWorkspacePage() {
+                 classes={teacherClasses}
+                 students={teacherStudents}
+                 roleMode="teacher"
++                teacherAssignments={selectedSchool?.assignments ?? []}
+                 onAssignToStudent={(stId, testId) => {
+                   setFeedback(`✅ تم توجيه الاختبار بنجاح للطلاب المحددين وإرسال إشعار لحظي.`);
+                   setTimeout(() => setFeedback(''), 4000);
+diff --git a/apps/web/src/features/public/header/OriginalHeader.tsx b/apps/web/src/features/public/header/OriginalHeader.tsx
+index f93f05f7..49b304df 100644
+--- a/apps/web/src/features/public/header/OriginalHeader.tsx
++++ b/apps/web/src/features/public/header/OriginalHeader.tsx
+@@ -104,6 +104,8 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
+   const [showPassword, setShowPassword] = useState(false);
+   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+   const [smartLoginLoading, setSmartLoginLoading] = useState(false);
++  const [logoutBusy, setLogoutBusy] = useState(false);
++  const [logoutError, setLogoutError] = useState('');
+ 
+   const toAsciiDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
+ 
+@@ -361,7 +363,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                   />
+                 ))}
+               </div>
+-            ) : navigationMenu.slice(0, 6).map((item, index) => {
++            ) : navigationMenu.slice(0, 4).map((item, index) => {
+               const icon = item.iconName ? NavIcons[item.iconName] : null;
+ 
+               return (
+@@ -545,7 +547,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                 </div>
+               );
+             })}
+-            {navigationMenu.length > 6 ? (
++            {navigationMenu.length > 4 ? (
+               <button type="button" onClick={() => setIsMobileMenuOpen(true)}
+                 aria-expanded={isMobileMenuOpen} aria-haspopup="menu"
+                 className="flex items-center gap-1 px-2 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
+@@ -595,9 +597,9 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                       aria-expanded={isUserMenuOpen}
+                       aria-haspopup="menu"
+                     >
+-                      <div className="hidden lg:block text-right">
++                      <div className="hidden 2xl:block text-right">
+                         <span className="block text-[10px] text-gray-400 font-medium leading-none">{text.account}</span>
+-                        <span className="block text-xs font-black text-gray-800 dark:text-gray-100 leading-tight mt-0.5 max-w-[200px] xl:max-w-[260px] truncate" title={user.displayName || text.guest}>
++                        <span className="block text-xs font-black text-gray-800 dark:text-gray-100 leading-tight mt-0.5 max-w-[120px] truncate" title={user.displayName || text.guest}>
+                           {user.displayName || text.guest}
+                         </span>
+                       </div>
+@@ -643,17 +645,33 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
+                       ) : null}
+ 
+                       <div className="border-t border-gray-100 dark:border-slate-800 mt-2 pt-2">
++                        {logoutError ? (
++                          <p role="alert" className="mx-4 mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-rose-950/40 dark:text-rose-300">
++                            {logoutError}
++                          </p>
++                        ) : null}
+                         <button
++                          type="button"
+                           data-logout-explicit="true"
++                          disabled={logoutBusy}
+                           onClick={async () => {
+-                            await logout();
+-                            setIsUserMenuOpen(false);
+-                            navigate('/?auth=login', { replace: true });
++                            if (logoutBusy) return;
++                            setLogoutBusy(true);
++                            setLogoutError('');
++                            try {
++                              await logout();
++                              setIsUserMenuOpen(false);
++                              navigate('/?auth=login', { replace: true });
++                            } catch {
++                              setLogoutError('تعذر تسجيل الخروج؛ لم يتم إنهاء جلستك. حاول مرة أخرى.');
++                            } finally {
++                              setLogoutBusy(false);
++                            }
+                           }}
+-                          className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 font-medium transition-colors"
++                          className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                         >
+                           <LogOut size={18} />
+-                          {text.logout}
++                          {logoutBusy ? 'جارٍ تسجيل الخروج…' : text.logout}
+                         </button>
+                       </div>
+                     </div>
+diff --git a/apps/web/src/features/public/header/headerOverflow.test.ts b/apps/web/src/features/public/header/headerOverflow.test.ts
+index 2653bf94..fe75651f 100644
+--- a/apps/web/src/features/public/header/headerOverflow.test.ts
++++ b/apps/web/src/features/public/header/headerOverflow.test.ts
+@@ -15,6 +15,32 @@ test('header keeps every control reachable at tablet and desktop widths', () =>
+   assert.match(source, /aria-expanded=\{isUserMenuOpen\}/);
+   assert.match(source, /onFocus=\{\(\) => setActiveDropdown\(item\.id\)\}/);
+   assert.doesNotMatch(source, /aria-label="التنقل الرئيسي" className="[^"]*overflow-x-clip/);
+-  assert.match(source, /navigationMenu\.slice\(0, 6\)/);
+   assert.match(source, /المزيد/);
+ });
++
++// Brand + account are shrink-0, so six shrink-0 nav items plus a 260px user
++// name overflow the max-w-7xl container at desktop widths. At most four nav
++// items stay inline; the rest remain reachable from "المزيد" (which opens the
++// full navigation panel), and the user name is shortened and deferred.
++test('header inline navigation and user name cannot overflow the container', () => {
++  const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
++  assert.match(source, /navigationMenu\.slice\(0, 4\)/);
++  assert.doesNotMatch(source, /navigationMenu\.slice\(0, 6\)/);
++  assert.match(source, /navigationMenu\.length > 4/);
++  assert.doesNotMatch(source, /max-w-\[260px\]/);
++  assert.doesNotMatch(source, /max-w-\[200px\]/);
++  assert.match(source, /hidden 2xl:block text-right/);
++  assert.match(source, /max-w-\[120px\] truncate/);
++});
++
++// Logout must not fail silently: an error is shown and navigation happens
++// only after the logout request succeeds.
++test('header logout surfaces errors and navigates only after success', () => {
++  const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
++  assert.match(source, /logoutError/);
++  assert.match(source, /role="alert"[^>]*>\s*\{logoutError\}/);
++  const handler = source.slice(source.indexOf('data-logout-explicit'));
++  assert.match(handler, /try \{[\s\S]*await logout\(\);[\s\S]*navigate\('\/\?auth=login'/);
++  assert.match(handler, /catch/);
++  assert.match(handler, /disabled=\{logoutBusy\}/);
++});
+diff --git a/apps/web/src/features/questionbank/api/questionbank-client.ts b/apps/web/src/features/questionbank/api/questionbank-client.ts
+index f4103f21..6d554930 100644
+--- a/apps/web/src/features/questionbank/api/questionbank-client.ts
++++ b/apps/web/src/features/questionbank/api/questionbank-client.ts
+@@ -230,7 +230,7 @@ async function convertQuestionImageToWebP(file:File,failClosed=false):Promise<Fi
+     URL.revokeObjectURL(objectUrl);
+   }
+ }
+-class QuestionBankRequestError extends Error {
++export class QuestionBankRequestError extends Error {
+   constructor(message:string, readonly status:number, readonly body:unknown) {
+     super(message);
+   }
+@@ -354,7 +354,7 @@ export const questionBankClient={
+     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/versions`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,version})});
+   },
+   workflow(id:string,expectedCurrentVersion:number,status:QuestionWorkflowStatus,reviewerNotes:string,csrf:string){
+-    return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/workflow`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,status,reviewerNotes})});
++    return request<{question:QuestionDetail;authorNotified?:boolean}>(`/api/v1/questions/${encodeURIComponent(id)}/workflow`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,status,reviewerNotes})});
+   },
+   assignQuestion(id:string,input:{assignedTeacherId:string;assignedReviewerId:string},csrf:string){
+     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/assignment`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
+diff --git a/apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx b/apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx
+index 5f2194c9..3606bfff 100644
+--- a/apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx
++++ b/apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx
+@@ -51,6 +51,7 @@ import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
+ import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
+ import {
+   questionBankClient,
++  QuestionBankRequestError,
+   type MediaAsset,
+   type QuestionCreateWrite,
+   type QuestionDetail,
+@@ -147,6 +148,9 @@ export function QuestionBankAdminPage() {
+   const [detail, setDetail] = useState<QuestionDetail | null>(null);
+   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+   const [bulkBankId,setBulkBankId]=useState('');
++  const [rejectionTarget, setRejectionTarget] = useState<{ ids: string[]; label: string } | null>(null);
++  const [rejectionNotes, setRejectionNotes] = useState('');
++  const [rejectionSubmitting, setRejectionSubmitting] = useState(false);
+   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
+   const allVisibleSelected = hasCurrentResults && rows.length > 0 && rows.every(row => selectedQuestionIds.has(row.id));
+ 
+@@ -350,12 +354,20 @@ export function QuestionBankAdminPage() {
+     }
+   }
+ 
+-  async function workflow(nextStatus: QuestionWorkflowStatus, targetId?: string) {
++  async function workflow(
++    nextStatus: QuestionWorkflowStatus,
++    targetId?: string,
++    reviewerNotes = '',
++    options?: { suppressNotice?: boolean },
++  ): Promise<{ authorNotified: boolean } | null> {
+     const qId = targetId || detail?.id;
+-    if (!qId) return;
++    if (!qId) return null;
+     const targetRow = targetId ? rows.find((r) => r.id === targetId) : detail;
+     const version = targetRow ? targetRow.currentVersion : 1;
+-    await run('workflow-' + qId, async (csrf) => {
++    setPending('workflow-' + qId);
++    setError('');
++    try {
++      const csrf = await getCsrfToken();
+       let curVer = version;
+       if (
+         nextStatus === 'approved' &&
+@@ -365,7 +377,7 @@ export function QuestionBankAdminPage() {
+         const pr = await questionBankClient.workflow(qId, curVer, 'pending_review', 'تقديم للمراجعة للاعتماد', csrf);
+         curVer = pr.question.currentVersion;
+       }
+-      const res = await questionBankClient.workflow(qId, curVer, nextStatus, '', csrf);
++      const res = await questionBankClient.workflow(qId, curVer, nextStatus, reviewerNotes.trim(), csrf);
+       if (detail && detail.id === qId) setDetail(res.question);
+       setRows((prev) =>
+         prev.map((r) =>
+@@ -374,9 +386,68 @@ export function QuestionBankAdminPage() {
+             : r
+         )
+       );
+-      setNotice(`تم تحديث حالة السؤال إلى «${statusLabel[nextStatus]}».`);
++      if (!options?.suppressNotice) {
++        setNotice(nextStatus === 'rejected'
++          ? (res.authorNotified
++            ? 'رُفض السؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
++            : 'رُفض السؤال وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح السؤال.')
++          : `تم تحديث حالة السؤال إلى «${statusLabel[nextStatus]}».`);
++      }
+       setReload((x) => x + 1);
+-    });
++      return { authorNotified: Boolean(res.authorNotified) };
++    } catch (e) {
++      // A 502 means the rejection saved but its notification failed:
++      // adopt the saved state instead of pretending nothing happened.
++      if (nextStatus === 'rejected' && e instanceof QuestionBankRequestError && e.status === 502) {
++        const saved = (e.body as { question?: QuestionDetail } | null)?.question;
++        if (saved) {
++          if (detail && detail.id === qId) setDetail(saved);
++          setRows((prev) => prev.map((r) => (r.id === qId
++            ? { ...r, workflowStatus: saved.workflowStatus, currentVersion: saved.currentVersion }
++            : r)));
++        }
++        setError(e.message);
++        setReload((x) => x + 1);
++        return { authorNotified: false };
++      }
++      setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
++      return null;
++    } finally {
++      setPending('');
++    }
++  }
++
++  function openRejectionDialog(ids: string[], label: string) {
++    if (ids.length === 0) return;
++    setRejectionNotes('');
++    setRejectionTarget({ ids, label });
++  }
++
++  async function submitRejection() {
++    const notes = rejectionNotes.trim();
++    if (!rejectionTarget || !notes || rejectionSubmitting) return;
++    setRejectionSubmitting(true);
++    try {
++      let saved = 0;
++      let notified = 0;
++      for (const id of rejectionTarget.ids) {
++        const result = await workflow('rejected', id, notes, { suppressNotice: rejectionTarget.ids.length > 1 });
++        if (result) {
++          saved += 1;
++          if (result.authorNotified) notified += 1;
++        }
++      }
++      if (rejectionTarget.ids.length > 1 && saved > 0) {
++        setNotice(`رُفض ${saved} سؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار إلى مؤلفي ${notified} منها.`);
++      }
++      if (saved === rejectionTarget.ids.length) {
++        setSelectedQuestionIds(new Set());
++        setRejectionTarget(null);
++        setRejectionNotes('');
++      }
++    } finally {
++      setRejectionSubmitting(false);
++    }
+   }
+ 
+   async function duplicateQuestion(row: QuestionSummary) {
+@@ -1746,12 +1817,7 @@ export function QuestionBankAdminPage() {
+                 </button>
+                 <button
+                   type="button"
+-                  onClick={async () => {
+-                    for (const id of Array.from(selectedQuestionIds)) {
+-                      await workflow('rejected', id);
+-                    }
+-                    setSelectedQuestionIds(new Set());
+-                  }}
++                  onClick={() => openRejectionDialog(Array.from(selectedQuestionIds), `${selectedQuestionIds.size} سؤال محدد`)}
+                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-xs cursor-pointer"
+                 >
+                   <AlertCircle size={15} /> رفض جماعي ({selectedQuestionIds.size})
+@@ -2078,7 +2144,7 @@ export function QuestionBankAdminPage() {
+                               row.workflowStatus === 'approved' ? (
+                                 <button
+                                   type="button"
+-                                  onClick={() => void workflow('rejected', row.id)}
++                                  onClick={() => openRejectionDialog([row.id], row.questionCode)}
+                                   aria-label={`رفض ${row.questionCode}`}
+                                   className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer border border-rose-200/60"
+                                   title="رفض السؤال"
+@@ -2373,7 +2439,7 @@ export function QuestionBankAdminPage() {
+                   </button>
+                   <button
+                     type="button"
+-                    onClick={() => void workflow('rejected')}
++                    onClick={() => openRejectionDialog([detail.id], detail.questionCode)}
+                     className="rounded-xl bg-rose-700 px-3 py-2 text-xs font-black text-white hover:bg-rose-600 cursor-pointer"
+                   >
+                     رفض
+@@ -2400,6 +2466,59 @@ export function QuestionBankAdminPage() {
+         <b>حدود الملكية:</b> Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ
+         بالمعرفات والعلاقات والإصدارات فقط.
+       </section>
++      {rejectionTarget ? (
++        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="رفض سؤال مع ملاحظات المراجعة">
++          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
++            <div className="flex items-start justify-between gap-3">
++              <div>
++                <h3 className="text-lg font-black text-gray-900">رفض مع ملاحظات المراجعة</h3>
++                <p className="mt-1 text-sm font-bold text-gray-500">{rejectionTarget.label}</p>
++              </div>
++              <button
++                type="button"
++                disabled={rejectionSubmitting}
++                onClick={() => setRejectionTarget(null)}
++                className="rounded-full bg-gray-100 p-2 text-gray-500 hover:bg-gray-200 disabled:opacity-50"
++                aria-label="إغلاق حوار الرفض"
++              >
++                <X size={18} />
++              </button>
++            </div>
++            <label className="mt-4 block text-sm font-black text-gray-800" htmlFor="question-rejection-notes">
++              اشرح المطلوب تعديله للمؤلف
++            </label>
++            <textarea
++              id="question-rejection-notes"
++              value={rejectionNotes}
++              onChange={(event) => setRejectionNotes(event.target.value)}
++              rows={5}
++              maxLength={4000}
++              autoFocus
++              placeholder="مثال: راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإرسال."
++              className="mt-2 w-full rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
++            />
++            <p className="mt-2 text-xs font-bold text-gray-400">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح السؤال.</p>
++            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
++              <button
++                type="button"
++                disabled={rejectionSubmitting}
++                onClick={() => setRejectionTarget(null)}
++                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-black text-gray-700 hover:bg-gray-50 disabled:opacity-50"
++              >
++                إلغاء
++              </button>
++              <button
++                type="button"
++                disabled={rejectionSubmitting || !rejectionNotes.trim()}
++                onClick={() => void submitRejection()}
++                className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
++              >
++                {rejectionSubmitting ? 'جاري الرفض...' : 'تأكيد الرفض'}
++              </button>
++            </div>
++          </div>
++        </div>
++      ) : null}
+     </main>
+   );
+ }
+diff --git a/cmd/api/main.go b/cmd/api/main.go
+index ece10466..e26d5eb7 100644
+--- a/cmd/api/main.go
++++ b/cmd/api/main.go
+@@ -176,14 +176,16 @@ func main() {
+ 		GatewayMode:  checkoutMode,
+ 		ProviderCode: strings.TrimSpace(os.Getenv("COMMERCE_PAYMENT_PROVIDER_CODE")),
+ 	}, contentRepository, tapClient)
+-	contentService := contentapp.NewServiceWithAuthorScope(contentRepository, authorScope, commerceService)
++	contentService := contentapp.NewServiceWithAuthorScope(contentRepository, authorScope, commerceService).
++		WithAuthorNotifier(authorNotifier{comm: communicationService})
+ 	organizationsService := orgapp.NewServiceWithOptions(organizationsRepository, orgapp.ServiceOptions{
+ 		DirectorDirectory:       directorDirectory,
+ 		PlatformTrainerResolver: contentRepository,
+ 	})
+ 	taxonomyService := taxonomyapp.NewService(taxonomyRepository)
+ 	questionRepository := questionrepo.New(db, auditWriter)
+-	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository)
++	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
++		WithAuthorNotifier(authorNotifier{comm: communicationService})
+ 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
+ 
+ 	// Public discovery is a read-only composition over Content, Question Bank and
+@@ -236,7 +238,7 @@ func main() {
+ 	assessmentRepository := assessmentrepo.New(db, auditWriter)
+ 	aiService.SetResultReviewReader(assessmentRepository)
+ 	assessmentService := assessmentapp.NewService(assessmentRepository).
+-		WithAuthorNotifier(assessmentAuthorNotifier{comm: communicationService})
++		WithAuthorNotifier(authorNotifier{comm: communicationService})
+ 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
+ 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
+ 	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
+@@ -462,15 +464,15 @@ func (p parentWeeklySender) SendParentWeeklySummary(
+ 	return res.CampaignID, res.Recipients, res.Created, nil
+ }
+ 
+-// assessmentAuthorNotifier delivers a review-rejection notification to the
+-// assessment author only, through the existing in-app notification system.
+-// The idempotency key binds the assessment and the revision the rejection
+-// produced, so a repeated delivery reuses the first notification.
+-type assessmentAuthorNotifier struct {
++// authorNotifier delivers a review-rejection notification to the entity
++// author only, through the existing in-app notification system. The
++// idempotency key binds the entity and the state the rejection produced,
++// so a repeated delivery reuses the first notification.
++type authorNotifier struct {
+ 	comm *communicationapp.Service
+ }
+ 
+-func (n assessmentAuthorNotifier) NotifyAssessmentAuthor(
++func (n authorNotifier) NotifyAuthor(
+ 	ctx context.Context,
+ 	authorUserID, idempotencyKey, title, body string,
+ ) (bool, error) {
+@@ -486,6 +488,13 @@ func (n assessmentAuthorNotifier) NotifyAssessmentAuthor(
+ 	return res.Recipients > 0, nil
+ }
+ 
++func (n authorNotifier) NotifyAssessmentAuthor(
++	ctx context.Context,
++	authorUserID, idempotencyKey, title, body string,
++) (bool, error) {
++	return n.NotifyAuthor(ctx, authorUserID, idempotencyKey, title, body)
++}
++
+ type rewardsProducerAdapter struct {
+ 	svc *rewardsapp.Service
+ }
+diff --git a/internal/assessment/domain/assessment.go b/internal/assessment/domain/assessment.go
+index 50a474b0..9336ebb9 100644
+--- a/internal/assessment/domain/assessment.go
++++ b/internal/assessment/domain/assessment.go
+@@ -172,10 +172,27 @@ type Summary struct {
+ 	Revision         int                     `json:"revision"`
+ 	CurrentVersion   int                     `json:"currentVersion"`
+ 	IsPublished      bool                    `json:"isPublished"`
++	// Card fields, populated by List from the current version and its
++	// active assignments so list cards agree with the preview. Always
++	// serialized: zero questions and no targeted class are real values.
++	QuestionCount    int                     `json:"questionCount"`
++	TimeLimitSeconds *int                    `json:"timeLimitSeconds"`
++	TargetClassNames []string                `json:"targetClassNames"`
+ 	UpdatedAt        time.Time               `json:"updatedAt"`
+ 	SubjectPlacement *SubjectPlacementAccess `json:"subjectPlacement,omitempty"`
+ }
+ 
++// MarshalJSON keeps TargetClassNames an empty list (never null) so clients
++// can distinguish "not targeted to a class" without null handling.
++func (s Summary) MarshalJSON() ([]byte, error) {
++	type summaryAlias Summary
++	normalized := summaryAlias(s)
++	if normalized.TargetClassNames == nil {
++		normalized.TargetClassNames = []string{}
++	}
++	return json.Marshal(normalized)
++}
++
+ type Page struct {
+ 	Items   []Summary `json:"items"`
+ 	Page    int       `json:"page"`
+diff --git a/internal/assessment/domain/summary_test.go b/internal/assessment/domain/summary_test.go
+new file mode 100644
+index 00000000..21a0960a
+--- /dev/null
++++ b/internal/assessment/domain/summary_test.go
+@@ -0,0 +1,42 @@
++package domain
++
++import (
++	"encoding/json"
++	"strings"
++	"testing"
++)
++
++// The assessment list card must show the same question count, time limit and
++// targeted classes as the preview, so Summary carries them in its JSON.
++func TestSummaryCarriesCardFields(t *testing.T) {
++	limit := 2700
++	summary := Summary{
++		ID:               "a1",
++		QuestionCount:    12,
++		TimeLimitSeconds: &limit,
++		TargetClassNames: []string{"أول ثانوي أ"},
++	}
++	raw, err := json.Marshal(summary)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, want := range []string{`"questionCount":12`, `"timeLimitSeconds":2700`, `"targetClassNames":["أول ثانوي أ"]`} {
++		if !strings.Contains(string(raw), want) {
++			t.Fatalf("summary JSON %s missing %s", raw, want)
++		}
++	}
++
++	empty := Summary{ID: "a2"}
++	raw, err = json.Marshal(empty)
++	if err != nil {
++		t.Fatal(err)
++	}
++	// Zero questions is a real value and must not disappear; an untargeted
++	// test must serialize as an empty list, never null-as-all-classes.
++	if !strings.Contains(string(raw), `"questionCount":0`) {
++		t.Fatalf("summary JSON %s must carry explicit zero questionCount", raw)
++	}
++	if !strings.Contains(string(raw), `"targetClassNames":[]`) {
++		t.Fatalf("summary JSON %s must carry empty targetClassNames list", raw)
++	}
++}
+diff --git a/internal/assessment/repository/postgres/list_summary_fields_integration_test.go b/internal/assessment/repository/postgres/list_summary_fields_integration_test.go
+new file mode 100644
+index 00000000..2eb679f8
+--- /dev/null
++++ b/internal/assessment/repository/postgres/list_summary_fields_integration_test.go
+@@ -0,0 +1,113 @@
++package postgres
++
++import (
++	"context"
++	"os"
++	"testing"
++	"time"
++
++	"github.com/jackc/pgx/v5/pgxpool"
++	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
++	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
++)
++
++// List cards must agree with the preview: question count of the current
++// version, its time limit, and targeted class names from active assignments
++// restricted to the owner school (a foreign school's class never leaks).
++func TestListSummaryCardFields(t *testing.T) {
++	dsn := os.Getenv("DATABASE_URL")
++	if dsn == "" {
++		t.Skip("DATABASE_URL required; Database CI applies public migrations")
++	}
++	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++	defer cancel()
++
++	cfg, err := pgxpool.ParseConfig(dsn)
++	if err != nil {
++		t.Fatal(err)
++	}
++	cfg.MaxConns = 1
++	db, err := pgxpool.NewWithConfig(ctx, cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer db.Close()
++
++	for _, table := range []string{
++		"users", "paths", "subjects", "schools", "classes", "questions",
++		"assessments", "assessment_versions", "assessment_version_questions",
++		"assessment_assignments", "assessment_assignment_classes",
++	} {
++		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
++			t.Fatal(err)
++		}
++	}
++	const (
++		authorID    = "23000000-0000-4000-8000-000000000001"
++		pathID      = "23000000-0000-4000-8000-000000000031"
++		schoolID    = "23000000-0000-4000-8000-000000000051"
++		foreignID   = "23000000-0000-4000-8000-000000000052"
++		classID     = "23000000-0000-4000-8000-000000000061"
++		foreignCls  = "23000000-0000-4000-8000-000000000062"
++		closedCls   = "23000000-0000-4000-8000-000000000063"
++		examID      = "23000000-0000-4000-8000-000000000041"
++		assignID    = "23000000-0000-4000-8000-000000000071"
++		foreignAsg  = "23000000-0000-4000-8000-000000000072"
++		closedAsg   = "23000000-0000-4000-8000-000000000073"
++		questionOne = "23000000-0000-4000-8000-000000000081"
++		questionTwo = "23000000-0000-4000-8000-000000000082"
++	)
++	for _, stmt := range []struct {
++		sql  string
++		args []any
++	}{
++		{`INSERT INTO users(id, email, name, password_hash, status)
++			VALUES ($1::uuid, '<redacted-email>', 'Author', 'x', 'active')`, []any{authorID}},
++		{`INSERT INTO paths(id, code, name, status) VALUES ($1::uuid, 'CARD-P', 'Path', 'active')`, []any{pathID}},
++		{`INSERT INTO schools(id, code, name, status) VALUES ($1::uuid, 'CARD-S', 'School', 'active'), ($2::uuid, 'CARD-F', 'Foreign', 'active')`, []any{schoolID, foreignID}},
++		{`INSERT INTO classes(id, school_id, code, name, status) VALUES
++			($1::uuid, $4::uuid, 'A', 'أول ثانوي أ', 'active'),
++			($2::uuid, $5::uuid, 'B', 'فصل مدرسة أخرى', 'active'),
++			($3::uuid, $4::uuid, 'C', 'فصل تكليف مغلق', 'active')`, []any{classID, foreignCls, closedCls, schoolID, foreignID}},
++		{`INSERT INTO assessments(id, assessment_code, owner_type, owner_school_id, created_by, current_version)
++			VALUES ($1::uuid, 'CARD-EXAM-1', 'school', $2::uuid, $3::uuid, 2)`, []any{examID, schoolID, authorID}},
++		{`INSERT INTO assessment_versions(assessment_id, version, title, path_id, assessment_kind, access_type, time_limit_seconds, created_by)
++			VALUES ($1::uuid, 1, 'قديم', $2::uuid, 'normal', 'private', 600, $3::uuid),
++			       ($1::uuid, 2, 'اختبار البطاقة', $2::uuid, 'normal', 'private', 2700, $3::uuid)`, []any{examID, pathID, authorID}},
++		{`INSERT INTO questions(id, question_code, owner_type, created_by)
++			VALUES ($1::uuid, 'CARD-Q1', 'platform', $3::uuid), ($2::uuid, 'CARD-Q2', 'platform', $3::uuid)`, []any{questionOne, questionTwo, authorID}},
++		{`INSERT INTO assessment_version_questions(assessment_id, assessment_version, question_id, question_version, sort_order)
++			VALUES ($1::uuid, 1, $2::uuid, 1, 0),
++			       ($1::uuid, 2, $2::uuid, 1, 0),
++			       ($1::uuid, 2, $3::uuid, 1, 1)`, []any{examID, questionOne, questionTwo}},
++		{`INSERT INTO assessment_assignments(id, assessment_id, assessment_version, school_id, status, created_by)
++			VALUES ($1::uuid, $4::uuid, 2, $5::uuid, 'active', $7::uuid),
++			       ($2::uuid, $4::uuid, 2, $6::uuid, 'active', $7::uuid),
++			       ($3::uuid, $4::uuid, 2, $5::uuid, 'closed', $7::uuid)`, []any{assignID, foreignAsg, closedAsg, examID, schoolID, foreignID, authorID}},
++		{`INSERT INTO assessment_assignment_classes(assignment_id, class_id)
++			VALUES ($1::uuid, $4::uuid), ($2::uuid, $5::uuid), ($3::uuid, $6::uuid)`, []any{assignID, foreignAsg, closedAsg, classID, foreignCls, closedCls}},
++	} {
++		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
++			t.Fatal(err)
++		}
++	}
++
++	repo := New(db, operationspg.NewAuditWriter())
++	page, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolID})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(page.Items) != 1 {
++		t.Fatalf("expected one summary, got %+v", page.Items)
++	}
++	item := page.Items[0]
++	if item.QuestionCount != 2 {
++		t.Fatalf("questionCount must count current version only, got %d", item.QuestionCount)
++	}
++	if item.TimeLimitSeconds == nil || *item.TimeLimitSeconds != 2700 {
++		t.Fatalf("timeLimitSeconds must come from current version, got %v", item.TimeLimitSeconds)
++	}
++	if len(item.TargetClassNames) != 1 || item.TargetClassNames[0] != "أول ثانوي أ" {
++		t.Fatalf("targetClassNames must hold only active owner-school classes, got %v", item.TargetClassNames)
++	}
++}
+diff --git a/internal/assessment/repository/postgres/repository.go b/internal/assessment/repository/postgres/repository.go
+index 6c24720e..a480faea 100644
+--- a/internal/assessment/repository/postgres/repository.go
++++ b/internal/assessment/repository/postgres/repository.go
+@@ -468,8 +468,13 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
+ 			  AND p.course_id IS NULL AND p.lesson_id IS NULL AND p.topic_id IS NULL
+ 		)`
+ 	}
++	// Card fields are aggregated in this same query (no per-row follow-up):
++	// current-version question count, its time limit, and the distinct
++	// class names of active assignments, restricted to the owner school so
++	// a foreign school's classes can never leak into the card.
++	cardFields := `(SELECT count(*)::int FROM assessment_version_questions aq WHERE aq.assessment_id=a.id AND aq.assessment_version=a.current_version),v.time_limit_seconds,COALESCE((SELECT array_agg(DISTINCT c.name ORDER BY c.name) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id WHERE aa.assessment_id=a.id AND aa.status='active' AND aa.school_id=a.owner_school_id AND c.school_id=a.owner_school_id AND c.status='active'),ARRAY[]::text[])`
+ 	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
+-	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,a.updated_at,`+subjectPlacement+` FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
++	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,`+subjectPlacement+` FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
+ 	if err != nil {
+ 		return assessment.Page{}, mapError(err)
+ 	}
+@@ -477,7 +482,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
+ 	items := make([]assessment.Summary, 0, q.Limit+1)
+ 	for rows.Next() {
+ 		var x assessment.Summary
+-		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.UpdatedAt, &x.SubjectPlacement); err != nil {
++		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.SubjectPlacement); err != nil {
+ 			return assessment.Page{}, err
+ 		}
+ 		items = append(items, x)
+diff --git a/internal/content/application/courses.go b/internal/content/application/courses.go
+index e8866bd5..ef92c72c 100644
+--- a/internal/content/application/courses.go
++++ b/internal/content/application/courses.go
+@@ -62,20 +62,35 @@ func (s *Service) UpdateCourse(ctx context.Context, actor identity.User, courseI
+ }
+ 
+ func (s *Service) SetCourseWorkflow(ctx context.Context, actor identity.User, courseID string, input WorkflowInput) (content.Course, error) {
++	result, err := s.SetCourseWorkflowResult(ctx, actor, courseID, input)
++	return result.Course, err
++}
++
++func (s *Service) SetCourseWorkflowResult(ctx context.Context, actor identity.User, courseID string, input WorkflowInput) (CourseWorkflowResult, error) {
+ 	current, err := s.repo.GetCourse(ctx, strings.TrimSpace(courseID))
+ 	if err != nil {
+-		return content.Course{}, err
++		return CourseWorkflowResult{}, err
+ 	}
+ 	if err := validateWorkflowInput(input); err != nil {
+-		return content.Course{}, err
++		return CourseWorkflowResult{}, err
+ 	}
+ 	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+-		return content.Course{}, err
++		return CourseWorkflowResult{}, err
+ 	}
+ 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
+-		return content.Course{}, err
++		return CourseWorkflowResult{}, err
++	}
++	notes := strings.TrimSpace(input.ReviewerNotes)
++	row, err := s.repo.SetCourseWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, notes)
++	if err != nil {
++		return CourseWorkflowResult{}, err
++	}
++	result := CourseWorkflowResult{Course: row}
++	if input.Status != content.WorkflowRejected {
++		return result, nil
+ 	}
+-	return s.repo.SetCourseWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
++	result.AuthorNotified, err = s.notifyRejectionAuthor(ctx, "course", "رُفضت دورتك", row.ID, row.Revision, row.Title, notes, row.CreatedBy, row.OwnerUserID, row.AssignedTeacherID)
++	return result, err
+ }
+ 
+ func (s *Service) StaffCourse(ctx context.Context, actor identity.User, courseID string) (content.Course, error) {
+diff --git a/internal/content/application/lessons.go b/internal/content/application/lessons.go
+index b3b16d19..eec0cb5f 100644
+--- a/internal/content/application/lessons.go
++++ b/internal/content/application/lessons.go
+@@ -61,23 +61,38 @@ func (s *Service) UpdateLesson(ctx context.Context, actor identity.User, lessonI
+ }
+ 
+ func (s *Service) SetLessonWorkflow(ctx context.Context, actor identity.User, lessonID string, input WorkflowInput) (content.Lesson, error) {
++	result, err := s.SetLessonWorkflowResult(ctx, actor, lessonID, input)
++	return result.Lesson, err
++}
++
++func (s *Service) SetLessonWorkflowResult(ctx context.Context, actor identity.User, lessonID string, input WorkflowInput) (LessonWorkflowResult, error) {
+ 	current, err := s.repo.GetLesson(ctx, strings.TrimSpace(lessonID))
+ 	if err != nil {
+-		return content.Lesson{}, err
++		return LessonWorkflowResult{}, err
+ 	}
+ 	if err := validateWorkflowInput(input); err != nil {
+-		return content.Lesson{}, err
++		return LessonWorkflowResult{}, err
+ 	}
+ 	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+-		return content.Lesson{}, err
++		return LessonWorkflowResult{}, err
+ 	}
+ 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
+-		return content.Lesson{}, err
++		return LessonWorkflowResult{}, err
+ 	}
+ 	if input.Status == content.WorkflowApproved && !lessonPublishable(current) {
+-		return content.Lesson{}, ErrWorkflow
++		return LessonWorkflowResult{}, ErrWorkflow
++	}
++	notes := strings.TrimSpace(input.ReviewerNotes)
++	row, err := s.repo.SetLessonWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, notes)
++	if err != nil {
++		return LessonWorkflowResult{}, err
++	}
++	result := LessonWorkflowResult{Lesson: row}
++	if input.Status != content.WorkflowRejected {
++		return result, nil
+ 	}
+-	return s.repo.SetLessonWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
++	result.AuthorNotified, err = s.notifyRejectionAuthor(ctx, "lesson", "رُفض درسك", row.ID, row.Revision, row.Title, notes, row.CreatedBy, row.OwnerUserID, row.AssignedTeacherID)
++	return result, err
+ }
+ 
+ func (s *Service) StaffLesson(ctx context.Context, actor identity.User, lessonID string) (content.Lesson, error) {
+diff --git a/internal/content/application/library.go b/internal/content/application/library.go
+index 5f9f8463..0aca00b8 100644
+--- a/internal/content/application/library.go
++++ b/internal/content/application/library.go
+@@ -61,23 +61,38 @@ func (s *Service) UpdateLibraryItem(ctx context.Context, actor identity.User, it
+ }
+ 
+ func (s *Service) SetLibraryWorkflow(ctx context.Context, actor identity.User, itemID string, input WorkflowInput) (content.LibraryItem, error) {
++	result, err := s.SetLibraryWorkflowResult(ctx, actor, itemID, input)
++	return result.Item, err
++}
++
++func (s *Service) SetLibraryWorkflowResult(ctx context.Context, actor identity.User, itemID string, input WorkflowInput) (LibraryWorkflowResult, error) {
+ 	current, err := s.repo.GetLibraryItem(ctx, strings.TrimSpace(itemID))
+ 	if err != nil {
+-		return content.LibraryItem{}, err
++		return LibraryWorkflowResult{}, err
+ 	}
+ 	if err := validateWorkflowInput(input); err != nil {
+-		return content.LibraryItem{}, err
++		return LibraryWorkflowResult{}, err
+ 	}
+ 	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
+-		return content.LibraryItem{}, err
++		return LibraryWorkflowResult{}, err
+ 	}
+ 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
+-		return content.LibraryItem{}, err
++		return LibraryWorkflowResult{}, err
+ 	}
+ 	if input.Status == content.WorkflowApproved && !libraryPublishable(current) {
+-		return content.LibraryItem{}, ErrWorkflow
++		return LibraryWorkflowResult{}, ErrWorkflow
++	}
++	notes := strings.TrimSpace(input.ReviewerNotes)
++	row, err := s.repo.SetLibraryWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, notes)
++	if err != nil {
++		return LibraryWorkflowResult{}, err
++	}
++	result := LibraryWorkflowResult{Item: row}
++	if input.Status != content.WorkflowRejected {
++		return result, nil
+ 	}
+-	return s.repo.SetLibraryWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
++	result.AuthorNotified, err = s.notifyRejectionAuthor(ctx, "library", "رُفض عنصر مكتبتك", row.ID, row.Revision, row.Title, notes, row.CreatedBy, row.OwnerUserID, row.AssignedTeacherID)
++	return result, err
+ }
+ 
+ func (s *Service) StaffLibraryItem(ctx context.Context, actor identity.User, itemID string) (content.LibraryItem, error) {
+diff --git a/internal/content/application/review_rejection_notification_test.go b/internal/content/application/review_rejection_notification_test.go
+new file mode 100644
+index 00000000..82e9e4a1
+--- /dev/null
++++ b/internal/content/application/review_rejection_notification_test.go
+@@ -0,0 +1,194 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"testing"
++
++	content "github.com/nasef6464/almeaago/internal/content/domain"
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++)
++
++type fakeContentNotifier struct {
++	calls []struct{ authorID, key, title, body string }
++	err   error
++}
++
++func (f *fakeContentNotifier) NotifyAuthor(_ context.Context, authorUserID, idempotencyKey, title, body string) (bool, error) {
++	f.calls = append(f.calls, struct{ authorID, key, title, body string }{authorUserID, idempotencyKey, title, body})
++	if f.err != nil {
++		return false, f.err
++	}
++	return true, nil
++}
++
++type workflowRepoStub struct {
++	repoStub
++	lesson  content.Lesson
++	library content.LibraryItem
++	writes  int
++}
++
++func (r *workflowRepoStub) SetCourseWorkflow(_ context.Context, _ string, _ string, _ int, status content.WorkflowStatus, notes string) (content.Course, error) {
++	r.writes++
++	row := r.course
++	row.WorkflowStatus = status
++	row.ReviewerNotes = notes
++	row.Revision++
++	return row, nil
++}
++
++func (r *workflowRepoStub) GetLesson(context.Context, string) (content.Lesson, error) {
++	return r.lesson, nil
++}
++
++func (r *workflowRepoStub) SetLessonWorkflow(_ context.Context, _ string, _ string, _ int, status content.WorkflowStatus, notes string) (content.Lesson, error) {
++	r.writes++
++	row := r.lesson
++	row.WorkflowStatus = status
++	row.ReviewerNotes = notes
++	row.Revision++
++	return row, nil
++}
++
++func (r *workflowRepoStub) GetLibraryItem(context.Context, string) (content.LibraryItem, error) {
++	return r.library, nil
++}
++
++func (r *workflowRepoStub) SetLibraryWorkflow(_ context.Context, _ string, _ string, _ int, status content.WorkflowStatus, notes string) (content.LibraryItem, error) {
++	r.writes++
++	row := r.library
++	row.WorkflowStatus = status
++	row.ReviewerNotes = notes
++	row.Revision++
++	return row, nil
++}
++
++const contentAuthorID = "author-9"
++
++func pendingContentRepo() *workflowRepoStub {
++	repo := &workflowRepoStub{}
++	repo.course = content.Course{
++		ID: "course-1", Title: "دورة الكسور", PathID: "path-1", SubjectID: "subject-1",
++		OwnerType: content.OwnerTeacher, OwnerUserID: contentAuthorID, CreatedBy: contentAuthorID,
++		AssignedTeacherID: contentAuthorID, WorkflowStatus: content.WorkflowPendingReview, Revision: 3,
++	}
++	repo.lesson = content.Lesson{
++		ID: "lesson-1", Title: "درس الجمع", PathID: "path-1", SubjectID: "subject-1",
++		OwnerType: content.OwnerTeacher, OwnerUserID: contentAuthorID, CreatedBy: contentAuthorID,
++		AssignedTeacherID: contentAuthorID, WorkflowStatus: content.WorkflowPendingReview, Revision: 2,
++	}
++	repo.library = content.LibraryItem{
++		ID: "library-1", Title: "ملف تدريبات", PathID: "path-1", SubjectID: "subject-1",
++		OwnerType: content.OwnerTeacher, OwnerUserID: contentAuthorID, CreatedBy: contentAuthorID,
++		AssignedTeacherID: contentAuthorID, WorkflowStatus: content.WorkflowPendingReview, Revision: 5,
++	}
++	return repo
++}
++
++// Rejecting a course, lesson or library item without reviewer notes must be
++// refused before any write, whoever asks.
++func TestRejectContentWithoutNotesRefused(t *testing.T) {
++	repo := pendingContentRepo()
++	svc := NewService(repo).WithAuthorNotifier(&fakeContentNotifier{})
++	admin := staffActor(identity.RoleAdmin)
++	input := WorkflowInput{ExpectedRevision: 3, Status: content.WorkflowRejected, ReviewerNotes: " "}
++	if _, err := svc.SetCourseWorkflowResult(context.Background(), admin, "course-1", input); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("course reject without notes: expected ErrReviewNotesRequired, got %v", err)
++	}
++	input.ExpectedRevision = 2
++	if _, err := svc.SetLessonWorkflowResult(context.Background(), admin, "lesson-1", input); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("lesson reject without notes: expected ErrReviewNotesRequired, got %v", err)
++	}
++	input.ExpectedRevision = 5
++	if _, err := svc.SetLibraryWorkflowResult(context.Background(), admin, "library-1", input); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("library reject without notes: expected ErrReviewNotesRequired, got %v", err)
++	}
++	if repo.writes != 0 {
++		t.Fatalf("repository writes must not run without rejection notes, got %d", repo.writes)
++	}
++}
++
++// Rejecting with notes notifies the author once per entity, keyed by the
++// entity and the revision the rejection produced.
++func TestRejectContentWithNotesNotifiesAuthor(t *testing.T) {
++	notifier := &fakeContentNotifier{}
++	repo := pendingContentRepo()
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	admin := staffActor(identity.RoleAdmin)
++
++	course, err := svc.SetCourseWorkflowResult(context.Background(), admin, "course-1", WorkflowInput{
++		ExpectedRevision: 3, Status: content.WorkflowRejected, ReviewerNotes: "أضف أهداف الدورة",
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	lesson, err := svc.SetLessonWorkflowResult(context.Background(), admin, "lesson-1", WorkflowInput{
++		ExpectedRevision: 2, Status: content.WorkflowRejected, ReviewerNotes: "راجع مثال الدرس",
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	library, err := svc.SetLibraryWorkflowResult(context.Background(), admin, "library-1", WorkflowInput{
++		ExpectedRevision: 5, Status: content.WorkflowRejected, ReviewerNotes: "حدّث ملف التدريبات",
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !course.AuthorNotified || !lesson.AuthorNotified || !library.AuthorNotified {
++		t.Fatalf("all rejections must report author notified: %+v %+v %+v", course, lesson, library)
++	}
++	if len(notifier.calls) != 3 {
++		t.Fatalf("expected three notifications, got %d", len(notifier.calls))
++	}
++	wantKeys := []string{"course:course-1:4", "lesson:lesson-1:3", "library:library-1:6"}
++	wantNotes := []string{"أضف أهداف الدورة", "راجع مثال الدرس", "حدّث ملف التدريبات"}
++	for i, call := range notifier.calls {
++		if call.authorID != contentAuthorID {
++			t.Fatalf("call %d must go to the author only, got %q", i, call.authorID)
++		}
++		if call.key != wantKeys[i] {
++			t.Fatalf("call %d key = %q, want %q", i, call.key, wantKeys[i])
++		}
++		if !strings.Contains(call.body, wantNotes[i]) {
++			t.Fatalf("call %d body must carry reviewer notes, got %q", i, call.body)
++		}
++		if len([]rune(call.body)) > 4000 {
++			t.Fatalf("call %d body over limit", i)
++		}
++	}
++}
++
++// A notification failure after saving is surfaced with the saved entity.
++func TestRejectContentNotificationFailureSurfacedWithSavedEntity(t *testing.T) {
++	notifier := &fakeContentNotifier{err: errors.New("inbox unavailable")}
++	repo := pendingContentRepo()
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	result, err := svc.SetLessonWorkflowResult(context.Background(), staffActor(identity.RoleAdmin), "lesson-1", WorkflowInput{
++		ExpectedRevision: 2, Status: content.WorkflowRejected, ReviewerNotes: "ملاحظات",
++	})
++	if !errors.Is(err, ErrAuthorNotification) {
++		t.Fatalf("expected ErrAuthorNotification, got %v", err)
++	}
++	if result.AuthorNotified || result.Lesson.WorkflowStatus != content.WorkflowRejected {
++		t.Fatalf("saved rejection must be returned without claiming notification: %+v", result)
++	}
++}
++
++// Supervisor authority over platform content is not widened by this change:
++// a supervisor still cannot reject course/lesson/library content.
++func TestSupervisorCannotRejectContent(t *testing.T) {
++	notifier := &fakeContentNotifier{}
++	repo := pendingContentRepo()
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	supervisor := identity.User{ID: "supervisor-1", Roles: []identity.Role{identity.RoleSupervisor}}
++	if _, err := svc.SetCourseWorkflowResult(context.Background(), supervisor, "course-1", WorkflowInput{
++		ExpectedRevision: 3, Status: content.WorkflowRejected, ReviewerNotes: "ملاحظات",
++	}); !errors.Is(err, ErrForbidden) {
++		t.Fatalf("supervisor course reject: expected ErrForbidden, got %v", err)
++	}
++	if repo.writes != 0 || len(notifier.calls) != 0 {
++		t.Fatalf("supervisor rejection must not write or notify: writes=%d calls=%d", repo.writes, len(notifier.calls))
++	}
++}
+diff --git a/internal/content/application/service.go b/internal/content/application/service.go
+index d09a6528..3453b94d 100644
+--- a/internal/content/application/service.go
++++ b/internal/content/application/service.go
+@@ -4,8 +4,10 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
++	"fmt"
+ 	"strings"
+ 	"time"
++	"unicode/utf8"
+ 
+ 	content "github.com/nasef6464/almeaago/internal/content/domain"
+ 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+@@ -16,6 +18,12 @@ var (
+ 	ErrForbidden              = errors.New("content operation forbidden")
+ 	ErrWorkflow               = errors.New("invalid content workflow transition")
+ 	ErrCoursePurchaseRequired = errors.New("course purchase required")
++	// ErrReviewNotesRequired blocks rejecting content without telling its
++	// author what to fix.
++	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject content")
++	// ErrAuthorNotification means the rejection was saved but the in-app
++	// notification to the author could not be delivered.
++	ErrAuthorNotification = errors.New("content author notification failed")
+ )
+ 
+ type Repository interface {
+@@ -68,11 +76,21 @@ type MediaPresigner interface {
+ 	PresignGet(ctx context.Context, assetID string, expires time.Duration) (string, error)
+ }
+ 
++// AuthorNotifier delivers one in-app notification to a single user through
++// the platform notification system. The idempotency key makes a repeated
++// delivery of the same event reuse the first notification instead of
++// duplicating it. It reports whether a notification actually reached the
++// recipient (false when the account cannot receive one).
++type AuthorNotifier interface {
++	NotifyAuthor(ctx context.Context, authorUserID, idempotencyKey, title, body string) (bool, error)
++}
++
+ type Service struct {
+ 	repo           Repository
+ 	authorScope    AuthorScope
+ 	courseAccess   CourseAccessResolver
+ 	mediaPresigner MediaPresigner
++	notifier       AuthorNotifier
+ }
+ 
+ func NewService(repo Repository) *Service {
+@@ -92,6 +110,65 @@ func (s *Service) WithMediaPresigner(presigner MediaPresigner) *Service {
+ 	return s
+ }
+ 
++// WithAuthorNotifier wires the in-app notification port used when a review
++// rejection must reach the content author.
++func (s *Service) WithAuthorNotifier(notifier AuthorNotifier) *Service {
++	s.notifier = notifier
++	return s
++}
++
++// Workflow results report AuthorNotified only when a rejection
++// notification actually reached the author, so callers never claim a
++// notification that did not happen.
++type CourseWorkflowResult struct {
++	Course         content.Course
++	AuthorNotified bool
++}
++
++type LessonWorkflowResult struct {
++	Lesson         content.Lesson
++	AuthorNotified bool
++}
++
++type LibraryWorkflowResult struct {
++	Item           content.LibraryItem
++	AuthorNotified bool
++}
++
++// notifyRejectionAuthor sends the single in-app rejection notification to
++// the author only. The idempotency key binds the entity kind, id and the
++// revision the rejection produced, so resending the same rejection reuses
++// the first notification instead of duplicating it.
++func (s *Service) notifyRejectionAuthor(ctx context.Context, kind, rejectedLabel, id string, revision int, title, notes, createdBy, ownerUserID, assignedTeacherID string) (bool, error) {
++	if s.notifier == nil {
++		return false, nil
++	}
++	authorID := ""
++	for _, candidate := range []string{createdBy, ownerUserID, assignedTeacherID} {
++		if strings.TrimSpace(candidate) != "" {
++			authorID = strings.TrimSpace(candidate)
++			break
++		}
++	}
++	if authorID == "" {
++		return false, nil
++	}
++	body := fmt.Sprintf("%s «%s» في المراجعة.\nملاحظات المراجع: %s\nعدّل المحتوى بناءً على الملاحظات ثم أعد إرساله للمراجعة.", rejectedLabel, title, notes)
++	if runes := []rune(body); len(runes) > 4000 {
++		body = string(runes[:3999]) + "…"
++	}
++	notified, err := s.notifier.NotifyAuthor(
++		ctx, authorID,
++		fmt.Sprintf("%s:%s:%d", kind, id, revision),
++		rejectedLabel+" في المراجعة",
++		body,
++	)
++	if err != nil {
++		return false, fmt.Errorf("%w: %v", ErrAuthorNotification, err)
++	}
++	return notified, nil
++}
++
+ func normalizeOwner(actor identity.User, ownerType *content.OwnerType, ownerUserID, ownerSchoolID, assignedTeacherID *string) error {
+ 	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
+ 		*ownerType = content.OwnerTeacher
+@@ -230,9 +307,13 @@ func normalizeList(actor identity.User, query *content.ListQuery) error {
+ }
+ 
+ func validateWorkflowInput(input WorkflowInput) error {
+-	if input.ExpectedRevision < 1 || !content.ValidWorkflowStatus(input.Status) || len(strings.TrimSpace(input.ReviewerNotes)) > 4000 {
++	if input.ExpectedRevision < 1 || !content.ValidWorkflowStatus(input.Status) || utf8.RuneCountInString(strings.TrimSpace(input.ReviewerNotes)) > 4000 {
+ 		return ErrInvalidInput
+ 	}
++	// Nobody may reject silently: the author must be told what to fix.
++	if input.Status == content.WorkflowRejected && strings.TrimSpace(input.ReviewerNotes) == "" {
++		return ErrReviewNotesRequired
++	}
+ 	return nil
+ }
+ 
+diff --git a/internal/content/transport/http/courses.go b/internal/content/transport/http/courses.go
+index 297c47aa..5e8ada1a 100644
+--- a/internal/content/transport/http/courses.go
++++ b/internal/content/transport/http/courses.go
+@@ -134,12 +134,19 @@ func (h *Handler) courseWorkflow(w http.ResponseWriter, r *http.Request) {
+ 	if !decodeJSON(w, r, &input) {
+ 		return
+ 	}
+-	row, err := h.service.SetCourseWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
++	result, err := h.service.SetCourseWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+ 	if err != nil {
++		if errors.Is(err, contentapp.ErrAuthorNotification) {
++			writeJSON(w, http.StatusBadGateway, map[string]any{
++				"course": presentCourse(result.Course), "authorNotified": false,
++				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح الدورة.",
++			})
++			return
++		}
+ 		writeError(w, err)
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, map[string]any{"course": presentCourse(row)})
++	writeJSON(w, http.StatusOK, map[string]any{"course": presentCourse(result.Course), "authorNotified": result.AuthorNotified})
+ }
+ 
+ func (h *Handler) coursePublication(w http.ResponseWriter, r *http.Request) {
+diff --git a/internal/content/transport/http/handler.go b/internal/content/transport/http/handler.go
+index bd703ab0..6d422175 100644
+--- a/internal/content/transport/http/handler.go
++++ b/internal/content/transport/http/handler.go
+@@ -126,6 +126,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+ 
+ func writeError(w http.ResponseWriter, err error) {
+ 	switch {
++	case errors.Is(err, contentapp.ErrReviewNotesRequired):
++		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل الرفض حتى يعرف المؤلف ما يجب إصلاحه."})
+ 	case errors.Is(err, contentapp.ErrInvalidInput):
+ 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid content request"})
+ 	case errors.Is(err, contentapp.ErrForbidden):
+diff --git a/internal/content/transport/http/lessons.go b/internal/content/transport/http/lessons.go
+index f70b7606..fc684567 100644
+--- a/internal/content/transport/http/lessons.go
++++ b/internal/content/transport/http/lessons.go
+@@ -1,6 +1,7 @@
+ package contenthttp
+ 
+ import (
++	"errors"
+ 	"net/http"
+ 
+ 	"github.com/go-chi/chi/v5"
+@@ -99,10 +100,17 @@ func (h *Handler) lessonWorkflow(w http.ResponseWriter, r *http.Request) {
+ 	if !decodeJSON(w, r, &input) {
+ 		return
+ 	}
+-	row, err := h.service.SetLessonWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
++	result, err := h.service.SetLessonWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+ 	if err != nil {
++		if errors.Is(err, contentapp.ErrAuthorNotification) {
++			writeJSON(w, http.StatusBadGateway, map[string]any{
++				"lesson": presentLesson(result.Lesson), "authorNotified": false,
++				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح الدرس.",
++			})
++			return
++		}
+ 		writeError(w, err)
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, map[string]any{"lesson": presentLesson(row)})
++	writeJSON(w, http.StatusOK, map[string]any{"lesson": presentLesson(result.Lesson), "authorNotified": result.AuthorNotified})
+ }
+diff --git a/internal/content/transport/http/library.go b/internal/content/transport/http/library.go
+index dabee606..903ba4ea 100644
+--- a/internal/content/transport/http/library.go
++++ b/internal/content/transport/http/library.go
+@@ -1,6 +1,7 @@
+ package contenthttp
+ 
+ import (
++	"errors"
+ 	"net/http"
+ 
+ 	"github.com/go-chi/chi/v5"
+@@ -101,12 +102,19 @@ func (h *Handler) libraryWorkflow(w http.ResponseWriter, r *http.Request) {
+ 	if !decodeJSON(w, r, &input) {
+ 		return
+ 	}
+-	row, err := h.service.SetLibraryWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
++	result, err := h.service.SetLibraryWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+ 	if err != nil {
++		if errors.Is(err, contentapp.ErrAuthorNotification) {
++			writeJSON(w, http.StatusBadGateway, map[string]any{
++				"item": presentLibrary(result.Item), "authorNotified": false,
++				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح عنصر المكتبة.",
++			})
++			return
++		}
+ 		writeError(w, err)
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, map[string]any{"item": presentLibrary(row)})
++	writeJSON(w, http.StatusOK, map[string]any{"item": presentLibrary(result.Item), "authorNotified": result.AuthorNotified})
+ }
+ 
+ func (h *Handler) reorderLibraryCollectionItems(w http.ResponseWriter, r *http.Request) {
+diff --git a/internal/questionbank/application/review_rejection_notification_test.go b/internal/questionbank/application/review_rejection_notification_test.go
+new file mode 100644
+index 00000000..50c23eae
+--- /dev/null
++++ b/internal/questionbank/application/review_rejection_notification_test.go
+@@ -0,0 +1,197 @@
++package application
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"testing"
++	"time"
++
++	identity "github.com/nasef6464/almeaago/internal/identity/domain"
++	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
++)
++
++type fakeQuestionNotifier struct {
++	calls []struct{ authorID, key, title, body string }
++	err   error
++}
++
++func (f *fakeQuestionNotifier) NotifyAuthor(_ context.Context, authorUserID, idempotencyKey, title, body string) (bool, error) {
++	f.calls = append(f.calls, struct{ authorID, key, title, body string }{authorUserID, idempotencyKey, title, body})
++	if f.err != nil {
++		return false, f.err
++	}
++	return true, nil
++}
++
++const (
++	rejectQuestionID = "11111111-1111-4111-8111-111111111111"
++	rejectAuthorID   = "22222222-2222-4222-8222-222222222222"
++)
++
++var rejectUpdatedAt = time.Date(2026, 12, 15, 10, 30, 0, 123456789, time.UTC)
++
++func pendingQuestion() question.Question {
++	correct := 1
++	return question.Question{
++		ID: rejectQuestionID, QuestionCode: "Q-REJ-1", CurrentVersion: 2,
++		WorkflowStatus: question.WorkflowPendingReview, OwnerType: question.OwnerTeacher,
++		OwnerID: rejectAuthorID, CreatedBy: rejectAuthorID, AssignedTeacherID: rejectAuthorID,
++		PathID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", SubjectID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
++		UpdatedAt: rejectUpdatedAt,
++		Version: question.QuestionVersion{
++			Version: 2, QuestionType: question.QuestionMCQ, TextContent: "ما ناتج ٢+٢؟",
++			CorrectOptionIndex: &correct,
++		},
++	}
++}
++
++// Rejecting without reviewer notes must be refused for every reviewer role
++// (platform admin, school manager, assigned reviewer) before any write.
++func TestRejectQuestionWithoutNotesRefusedForAllRoles(t *testing.T) {
++	adminRepo := &repoStub{current: pendingQuestion()}
++	adminSvc := NewService(adminRepo)
++	if _, err := adminSvc.SetWorkflowResult(context.Background(), actor(identity.RoleAdmin), rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected, ReviewerNotes: "  ",
++	}); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("admin reject without notes: expected ErrReviewNotesRequired, got %v", err)
++	}
++	if adminRepo.workflowCall {
++		t.Fatal("repository write must not run when rejection notes are missing")
++	}
++
++	schoolQ := pendingQuestion()
++	schoolQ.OwnerType = question.OwnerSchool
++	schoolQ.OwnerID = "33333333-3333-4333-8333-333333333333"
++	schoolRepo := &schoolRepoStub{repoStub: repoStub{current: schoolQ}, allowedSchoolID: schoolQ.OwnerID}
++	schoolSvc := NewService(schoolRepo)
++	supervisor := identity.User{ID: "supervisor-1", Roles: []identity.Role{identity.RoleSupervisor}}
++	if _, err := schoolSvc.SetWorkflowResult(context.Background(), supervisor, rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected,
++	}); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("supervisor reject without notes: expected ErrReviewNotesRequired, got %v", err)
++	}
++	if schoolRepo.workflowCall {
++		t.Fatal("repository write must not run for supervisor rejection without notes")
++	}
++
++	reviewerQ := pendingQuestion()
++	reviewerQ.AssignedReviewerID = "reviewer-1"
++	reviewerRepo := &repoStub{current: reviewerQ}
++	reviewerSvc := NewServiceWithAuthorScope(reviewerRepo, scopeStub{allowed: true})
++	reviewer := identity.User{ID: "reviewer-1", Roles: []identity.Role{identity.RoleTeacher}}
++	if _, err := reviewerSvc.SetWorkflowResult(context.Background(), reviewer, rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected,
++	}); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("assigned reviewer reject without notes: expected ErrReviewNotesRequired, got %v", err)
++	}
++	if reviewerRepo.workflowCall {
++		t.Fatal("repository write must not run for reviewer rejection without notes")
++	}
++}
++
++// Rejecting with notes sends exactly one notification to the author, keyed
++// by question id and updatedAt because the question version does not change
++// on a workflow transition.
++func TestRejectQuestionWithNotesNotifiesAuthor(t *testing.T) {
++	notifier := &fakeQuestionNotifier{}
++	repo := &repoStub{current: pendingQuestion()}
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	result, err := svc.SetWorkflowResult(context.Background(), actor(identity.RoleAdmin), rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected, ReviewerNotes: "وضّح صياغة السؤال",
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !result.AuthorNotified || result.Question.WorkflowStatus != question.WorkflowRejected {
++		t.Fatalf("expected notified rejection, got notified=%t status=%s", result.AuthorNotified, result.Question.WorkflowStatus)
++	}
++	if len(notifier.calls) != 1 {
++		t.Fatalf("expected exactly one notification, got %d", len(notifier.calls))
++	}
++	call := notifier.calls[0]
++	if call.authorID != rejectAuthorID {
++		t.Fatalf("notification must go to the author only, got %q", call.authorID)
++	}
++	wantKey := "question:" + rejectQuestionID + ":" + rejectUpdatedAt.Format(time.RFC3339Nano)
++	if call.key != wantKey {
++		t.Fatalf("idempotency key = %q, want %q", call.key, wantKey)
++	}
++	if !strings.Contains(call.body, "وضّح صياغة السؤال") || !strings.Contains(call.body, "Q-REJ-1") {
++		t.Fatalf("notification body must carry code and notes, got %q", call.body)
++	}
++	if len([]rune(call.body)) > 4000 {
++		t.Fatalf("notification body over limit: %d", len([]rune(call.body)))
++	}
++}
++
++// A notification failure after the rejection is saved is surfaced with the
++// saved question, never claimed as delivered.
++func TestRejectQuestionNotificationFailureSurfacedWithSavedQuestion(t *testing.T) {
++	notifier := &fakeQuestionNotifier{err: errors.New("inbox unavailable")}
++	repo := &repoStub{current: pendingQuestion()}
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	result, err := svc.SetWorkflowResult(context.Background(), actor(identity.RoleAdmin), rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected, ReviewerNotes: "ملاحظات",
++	})
++	if !errors.Is(err, ErrAuthorNotification) {
++		t.Fatalf("expected ErrAuthorNotification, got %v", err)
++	}
++	if result.AuthorNotified {
++		t.Fatal("failed notification must not be reported as sent")
++	}
++	if result.Question.WorkflowStatus != question.WorkflowRejected {
++		t.Fatalf("saved rejection must be returned, got status %s", result.Question.WorkflowStatus)
++	}
++}
++
++// Approvals never notify, and an authorless rejection does not claim one.
++func TestApproveAndAuthorlessRejectQuestionDoNotNotify(t *testing.T) {
++	notifier := &fakeQuestionNotifier{}
++	repo := &repoStub{current: pendingQuestion()}
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	if _, err := svc.SetWorkflowResult(context.Background(), actor(identity.RoleAdmin), rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowApproved,
++	}); err != nil {
++		t.Fatal(err)
++	}
++	if len(notifier.calls) != 0 {
++		t.Fatalf("approval must not notify, got %d calls", len(notifier.calls))
++	}
++
++	authorless := pendingQuestion()
++	authorless.CreatedBy, authorless.AssignedTeacherID, authorless.OwnerID = "", "", ""
++	authorless.OwnerType = question.OwnerPlatform
++	repo2 := &repoStub{current: authorless}
++	svc2 := NewService(repo2).WithAuthorNotifier(notifier)
++	result, err := svc2.SetWorkflowResult(context.Background(), actor(identity.RoleAdmin), rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected, ReviewerNotes: "ملاحظات",
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if result.AuthorNotified || len(notifier.calls) != 0 {
++		t.Fatalf("authorless rejection must not claim notification: notified=%t calls=%d", result.AuthorNotified, len(notifier.calls))
++	}
++}
++
++// Long Arabic notes within the 4000-character limit must be accepted;
++// counting bytes would reject them before saving.
++func TestRejectQuestionLongArabicNotesAccepted(t *testing.T) {
++	notifier := &fakeQuestionNotifier{}
++	repo := &repoStub{current: pendingQuestion()}
++	svc := NewService(repo).WithAuthorNotifier(notifier)
++	notes := strings.Repeat("راجع صياغة السؤال ووضّح المطلوب للطالب. ", 60)
++	result, err := svc.SetWorkflowResult(context.Background(), actor(identity.RoleAdmin), rejectQuestionID, WorkflowInput{
++		ExpectedCurrentVersion: 2, Status: question.WorkflowRejected, ReviewerNotes: notes,
++	})
++	if err != nil {
++		t.Fatalf("long arabic notes within character limit rejected: %v", err)
++	}
++	if !result.AuthorNotified || len(notifier.calls) != 1 {
++		t.Fatalf("expected one delivered notification, notified=%t calls=%d", result.AuthorNotified, len(notifier.calls))
++	}
++	if len([]rune(notifier.calls[0].body)) > 4000 {
++		t.Fatalf("notification body over character limit: %d", len([]rune(notifier.calls[0].body)))
++	}
++}
+diff --git a/internal/questionbank/application/service.go b/internal/questionbank/application/service.go
+index 245585a5..3cd95c7b 100644
+--- a/internal/questionbank/application/service.go
++++ b/internal/questionbank/application/service.go
+@@ -4,7 +4,10 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
++	"fmt"
+ 	"strings"
++	"time"
++	"unicode/utf8"
+ 
+ 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+ 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
+@@ -15,6 +18,12 @@ var (
+ 	ErrForbidden       = errors.New("question operation forbidden")
+ 	ErrVersionConflict = errors.New("question version conflict")
+ 	ErrWorkflow        = errors.New("invalid question workflow transition")
++	// ErrReviewNotesRequired blocks rejecting a question without telling
++	// its author what to fix, for every reviewer role.
++	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject a question")
++	// ErrAuthorNotification means the rejection was saved but the in-app
++	// notification to the author could not be delivered.
++	ErrAuthorNotification = errors.New("question author notification failed")
+ )
+ 
+ type Repository interface {
+@@ -42,10 +51,20 @@ type SchoolAuthorizer interface {
+ 	CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error)
+ }
+ 
++// AuthorNotifier delivers one in-app notification to a single user through
++// the platform notification system. The idempotency key makes a repeated
++// delivery of the same event reuse the first notification instead of
++// duplicating it. It reports whether a notification actually reached the
++// recipient (false when the account cannot receive one).
++type AuthorNotifier interface {
++	NotifyAuthor(ctx context.Context, authorUserID, idempotencyKey, title, body string) (bool, error)
++}
++
+ type Service struct {
+ 	repo          Repository
+ 	scope         AuthorScope
+ 	reviewerScope ReviewerScope
++	notifier      AuthorNotifier
+ }
+ 
+ func NewService(repo Repository) *Service { return &Service{repo: repo} }
+@@ -59,6 +78,13 @@ func (s *Service) WithReviewerScope(scope ReviewerScope) *Service {
+ 	return s
+ }
+ 
++// WithAuthorNotifier wires the in-app notification port used when a review
++// rejection must reach the question author.
++func (s *Service) WithAuthorNotifier(notifier AuthorNotifier) *Service {
++	s.notifier = notifier
++	return s
++}
++
+ func (s *Service) requireAuthorScope(ctx context.Context, actor identity.User, pathID, subjectID string) error {
+ 	if actor.HasRole(identity.RoleAdmin) {
+ 		return nil
+@@ -413,75 +439,145 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
+ 	return row, err
+ }
+ 
++// WorkflowResult is the outcome of a workflow transition. AuthorNotified
++// is true only when a rejection notification actually reached the author,
++// so callers never claim a notification that did not happen.
++type WorkflowResult struct {
++	Question       question.Question
++	AuthorNotified bool
++}
++
+ func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, questionID string, input WorkflowInput) (question.Question, error) {
++	result, err := s.SetWorkflowResult(ctx, actor, questionID, input)
++	return result.Question, err
++}
++
++func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, questionID string, input WorkflowInput) (WorkflowResult, error) {
+ 	questionID = strings.TrimSpace(questionID)
+ 	input.ReviewerNotes = strings.TrimSpace(input.ReviewerNotes)
+-	if !validUUID(questionID) || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || len(input.ReviewerNotes) > 4000 {
+-		return question.Question{}, ErrInvalidInput
++	if !validUUID(questionID) || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || utf8.RuneCountInString(input.ReviewerNotes) > 4000 {
++		return WorkflowResult{}, ErrInvalidInput
++	}
++	// No reviewer role may reject silently: the author must be told what
++	// to fix, whether the reviewer is a platform admin, a school manager
++	// or the assigned reviewer.
++	if input.Status == question.WorkflowRejected && input.ReviewerNotes == "" {
++		return WorkflowResult{}, ErrReviewNotesRequired
+ 	}
+ 	current, err := s.repo.Get(ctx, questionID)
+ 	if err != nil {
+-		return question.Question{}, err
++		return WorkflowResult{}, err
+ 	}
+ 	if current.WorkflowStatus == question.WorkflowArchived {
+-		return question.Question{}, ErrWorkflow
++		return WorkflowResult{}, ErrWorkflow
+ 	}
+ 	isManager, err := s.requireRowAccess(ctx, actor, current)
+ 	if err != nil {
+-		return question.Question{}, err
++		return WorkflowResult{}, err
+ 	}
+-	if isManager {
++	var row question.Question
++	switch {
++	case isManager:
+ 		if !validAdminTransition(current.WorkflowStatus, input.Status) {
+-			return question.Question{}, ErrWorkflow
++			return WorkflowResult{}, ErrWorkflow
+ 		}
+ 		if input.Status == question.WorkflowApproved || input.Status == question.WorkflowPendingReview {
+ 			if err := validatePublishable(current); err != nil {
+-				return question.Question{}, err
++				return WorkflowResult{}, err
+ 			}
+ 		}
+-		row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+-		if errors.Is(err, question.ErrVersionConflict) {
+-			return question.Question{}, ErrVersionConflict
++		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
++	case current.AssignedReviewerID == actor.ID && !canEdit(actor, current):
++		if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
++			return WorkflowResult{}, ErrWorkflow
+ 		}
+-		return row, err
+-	}
+-	if !isManager {
+-		isAuthor := canEdit(actor, current)
+-		isReviewer := current.AssignedReviewerID == actor.ID
+-		if isReviewer && !isAuthor {
+-			if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
+-				return question.Question{}, ErrWorkflow
+-			}
+-			if input.Status == question.WorkflowRejected && input.ReviewerNotes == "" {
+-				return question.Question{}, ErrInvalidInput
+-			}
+-			if input.Status == question.WorkflowApproved {
+-				if err := validatePublishable(current); err != nil {
+-					return question.Question{}, err
+-				}
++		if input.Status == question.WorkflowApproved {
++			if err := validatePublishable(current); err != nil {
++				return WorkflowResult{}, err
+ 			}
+-			row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+-			if errors.Is(err, question.ErrVersionConflict) {
+-				return question.Question{}, ErrVersionConflict
++		}
++		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
++	default:
++		allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
++		allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)
++		if !allowed {
++			return WorkflowResult{}, ErrWorkflow
++		}
++		if input.Status == question.WorkflowPendingReview {
++			if err := validatePublishable(current); err != nil {
++				return WorkflowResult{}, err
+ 			}
+-			return row, err
+ 		}
++		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+ 	}
+-	allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
+-	allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)
+-	if !allowed {
+-		return question.Question{}, ErrWorkflow
++	if errors.Is(err, question.ErrVersionConflict) {
++		return WorkflowResult{}, ErrVersionConflict
+ 	}
+-	if input.Status == question.WorkflowPendingReview {
+-		if err := validatePublishable(current); err != nil {
+-			return question.Question{}, err
++	if err != nil {
++		return WorkflowResult{}, err
++	}
++	result := WorkflowResult{Question: row}
++	if input.Status != question.WorkflowRejected {
++		return result, nil
++	}
++	return s.notifyRejectionAuthor(ctx, row, input.ReviewerNotes)
++}
++
++// notifyRejectionAuthor sends the single in-app rejection notification to
++// the author only. A workflow transition does not bump the question
++// version, so the idempotency key binds the question and the updatedAt
++// the rejection produced; resending the same rejection reuses the first
++// notification instead of duplicating it.
++func (s *Service) notifyRejectionAuthor(ctx context.Context, row question.Question, notes string) (WorkflowResult, error) {
++	result := WorkflowResult{Question: row}
++	if s.notifier == nil {
++		return result, nil
++	}
++	authorID := questionAuthorID(row)
++	if authorID == "" {
++		return result, nil
++	}
++	notified, err := s.notifier.NotifyAuthor(
++		ctx, authorID,
++		fmt.Sprintf("question:%s:%s", row.ID, row.UpdatedAt.UTC().Format(time.RFC3339Nano)),
++		"رُفض سؤالك في المراجعة",
++		rejectionNotificationBody(row, notes),
++	)
++	if err != nil {
++		return result, fmt.Errorf("%w: %v", ErrAuthorNotification, err)
++	}
++	result.AuthorNotified = notified
++	return result, nil
++}
++
++// questionAuthorID resolves the single author a rejection notification
++// belongs to: whoever created the question, falling back to the assigned
++// teacher, then the owning teacher. Nobody else receives the notes.
++func questionAuthorID(row question.Question) string {
++	candidates := []string{row.CreatedBy, row.AssignedTeacherID}
++	if row.OwnerType == question.OwnerTeacher {
++		candidates = append(candidates, row.OwnerID)
++	}
++	for _, id := range candidates {
++		if strings.TrimSpace(id) != "" {
++			return strings.TrimSpace(id)
+ 		}
+ 	}
+-	row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+-	if errors.Is(err, question.ErrVersionConflict) {
+-		return question.Question{}, ErrVersionConflict
++	return ""
++}
++
++// rejectionNotificationBody fits the stored notification body limit (4000
++// characters); the full notes always remain readable in the editor.
++func rejectionNotificationBody(row question.Question, notes string) string {
++	label := strings.TrimSpace(row.QuestionCode)
++	if label == "" {
++		label = strings.TrimSpace(row.Version.TextContent)
+ 	}
+-	return row, err
++	body := fmt.Sprintf("رُفض سؤال «%s» في المراجعة.\nملاحظات المراجع: %s\nعدّل السؤال بناءً على الملاحظات ثم أعد إرساله للمراجعة.", label, notes)
++	if runes := []rune(body); len(runes) > 4000 {
++		body = string(runes[:3999]) + "…"
++	}
++	return body
+ }
+ 
+ func (s *Service) StaffGet(ctx context.Context, actor identity.User, questionID string) (question.Question, error) {
+diff --git a/internal/questionbank/application/service_test.go b/internal/questionbank/application/service_test.go
+index d9e64cda..4c8a4df1 100644
+--- a/internal/questionbank/application/service_test.go
++++ b/internal/questionbank/application/service_test.go
+@@ -432,8 +432,8 @@ func TestAcademicAuthorReviewerAssignmentAndWorkflow(t *testing.T) {
+ 	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
+ 		ExpectedCurrentVersion: 1,
+ 		Status:                 question.WorkflowRejected,
+-	}); !errors.Is(err, ErrInvalidInput) {
+-		t.Fatalf("expected ErrInvalidInput for reviewer reject without notes, got %v", err)
++	}); !errors.Is(err, ErrReviewNotesRequired) {
++		t.Fatalf("expected ErrReviewNotesRequired for reviewer reject without notes, got %v", err)
+ 	}
+ 	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
+ 		ExpectedCurrentVersion: 1,
+diff --git a/internal/questionbank/transport/http/handler.go b/internal/questionbank/transport/http/handler.go
+index e62c3514..a5584db7 100644
+--- a/internal/questionbank/transport/http/handler.go
++++ b/internal/questionbank/transport/http/handler.go
+@@ -132,12 +132,20 @@ func (h *Handler) setWorkflow(w http.ResponseWriter, r *http.Request) {
+ 	if !decodeJSON(w, r, &input) {
+ 		return
+ 	}
+-	row, err := h.service.SetWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
++	result, err := h.service.SetWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+ 	if err != nil {
++		if errors.Is(err, questionapp.ErrAuthorNotification) {
++			// The rejection is saved; say so and return its state.
++			writeJSON(w, http.StatusBadGateway, map[string]any{
++				"question": presentStaff(result.Question), "authorNotified": false,
++				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح السؤال.",
++			})
++			return
++		}
+ 		writeError(w, err)
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, map[string]any{"question": presentStaff(row)})
++	writeJSON(w, http.StatusOK, map[string]any{"question": presentStaff(result.Question), "authorNotified": result.AuthorNotified})
+ }
+ 
+ func (h *Handler) staffGet(w http.ResponseWriter, r *http.Request) {
+@@ -269,6 +277,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+ 
+ func writeError(w http.ResponseWriter, err error) {
+ 	switch {
++	case errors.Is(err, questionapp.ErrReviewNotesRequired):
++		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض السؤال حتى يعرف المؤلف ما يجب إصلاحه."})
+ 	case errors.Is(err, questionapp.ErrInvalidInput), errors.Is(err, question.ErrInvalidInput):
+ 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question request"})
+ 	case errors.Is(err, questionapp.ErrForbidden):
