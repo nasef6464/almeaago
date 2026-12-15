@@ -468,8 +468,13 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 			  AND p.course_id IS NULL AND p.lesson_id IS NULL AND p.topic_id IS NULL
 		)`
 	}
+	// Card fields are aggregated in this same query (no per-row follow-up):
+	// current-version question count, its time limit, and the distinct
+	// class names of active assignments, restricted to the owner school so
+	// a foreign school's classes can never leak into the card.
+	cardFields := `(SELECT count(*)::int FROM assessment_version_questions aq WHERE aq.assessment_id=a.id AND aq.assessment_version=a.current_version),v.time_limit_seconds,COALESCE((SELECT array_agg(DISTINCT c.name ORDER BY c.name) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id WHERE aa.assessment_id=a.id AND aa.status='active' AND aa.school_id=a.owner_school_id AND c.school_id=a.owner_school_id AND c.status='active'),ARRAY[]::text[])`
 	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
-	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,a.updated_at,`+subjectPlacement+` FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
+	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,`+subjectPlacement+` FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	if err != nil {
 		return assessment.Page{}, mapError(err)
 	}
@@ -477,7 +482,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	items := make([]assessment.Summary, 0, q.Limit+1)
 	for rows.Next() {
 		var x assessment.Summary
-		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.UpdatedAt, &x.SubjectPlacement); err != nil {
+		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.SubjectPlacement); err != nil {
 			return assessment.Page{}, err
 		}
 		items = append(items, x)

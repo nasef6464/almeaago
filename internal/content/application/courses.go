@@ -62,20 +62,35 @@ func (s *Service) UpdateCourse(ctx context.Context, actor identity.User, courseI
 }
 
 func (s *Service) SetCourseWorkflow(ctx context.Context, actor identity.User, courseID string, input WorkflowInput) (content.Course, error) {
+	result, err := s.SetCourseWorkflowResult(ctx, actor, courseID, input)
+	return result.Course, err
+}
+
+func (s *Service) SetCourseWorkflowResult(ctx context.Context, actor identity.User, courseID string, input WorkflowInput) (CourseWorkflowResult, error) {
 	current, err := s.repo.GetCourse(ctx, strings.TrimSpace(courseID))
 	if err != nil {
-		return content.Course{}, err
+		return CourseWorkflowResult{}, err
 	}
 	if err := validateWorkflowInput(input); err != nil {
-		return content.Course{}, err
+		return CourseWorkflowResult{}, err
 	}
 	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
-		return content.Course{}, err
+		return CourseWorkflowResult{}, err
 	}
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
-		return content.Course{}, err
+		return CourseWorkflowResult{}, err
 	}
-	return s.repo.SetCourseWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
+	notes := strings.TrimSpace(input.ReviewerNotes)
+	row, err := s.repo.SetCourseWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, notes)
+	if err != nil {
+		return CourseWorkflowResult{}, err
+	}
+	result := CourseWorkflowResult{Course: row}
+	if input.Status != content.WorkflowRejected {
+		return result, nil
+	}
+	result.AuthorNotified, err = s.notifyRejectionAuthor(ctx, "course", "رُفضت دورتك", row.ID, row.Revision, row.Title, notes, row.CreatedBy, row.OwnerUserID, row.AssignedTeacherID)
+	return result, err
 }
 
 func (s *Service) StaffCourse(ctx context.Context, actor identity.User, courseID string) (content.Course, error) {

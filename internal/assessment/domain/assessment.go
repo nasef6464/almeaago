@@ -172,8 +172,25 @@ type Summary struct {
 	Revision         int                     `json:"revision"`
 	CurrentVersion   int                     `json:"currentVersion"`
 	IsPublished      bool                    `json:"isPublished"`
+	// Card fields, populated by List from the current version and its
+	// active assignments so list cards agree with the preview. Always
+	// serialized: zero questions and no targeted class are real values.
+	QuestionCount    int                     `json:"questionCount"`
+	TimeLimitSeconds *int                    `json:"timeLimitSeconds"`
+	TargetClassNames []string                `json:"targetClassNames"`
 	UpdatedAt        time.Time               `json:"updatedAt"`
 	SubjectPlacement *SubjectPlacementAccess `json:"subjectPlacement,omitempty"`
+}
+
+// MarshalJSON keeps TargetClassNames an empty list (never null) so clients
+// can distinguish "not targeted to a class" without null handling.
+func (s Summary) MarshalJSON() ([]byte, error) {
+	type summaryAlias Summary
+	normalized := summaryAlias(s)
+	if normalized.TargetClassNames == nil {
+		normalized.TargetClassNames = []string{}
+	}
+	return json.Marshal(normalized)
 }
 
 type Page struct {

@@ -61,23 +61,38 @@ func (s *Service) UpdateLibraryItem(ctx context.Context, actor identity.User, it
 }
 
 func (s *Service) SetLibraryWorkflow(ctx context.Context, actor identity.User, itemID string, input WorkflowInput) (content.LibraryItem, error) {
+	result, err := s.SetLibraryWorkflowResult(ctx, actor, itemID, input)
+	return result.Item, err
+}
+
+func (s *Service) SetLibraryWorkflowResult(ctx context.Context, actor identity.User, itemID string, input WorkflowInput) (LibraryWorkflowResult, error) {
 	current, err := s.repo.GetLibraryItem(ctx, strings.TrimSpace(itemID))
 	if err != nil {
-		return content.LibraryItem{}, err
+		return LibraryWorkflowResult{}, err
 	}
 	if err := validateWorkflowInput(input); err != nil {
-		return content.LibraryItem{}, err
+		return LibraryWorkflowResult{}, err
 	}
 	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
-		return content.LibraryItem{}, err
+		return LibraryWorkflowResult{}, err
 	}
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
-		return content.LibraryItem{}, err
+		return LibraryWorkflowResult{}, err
 	}
 	if input.Status == content.WorkflowApproved && !libraryPublishable(current) {
-		return content.LibraryItem{}, ErrWorkflow
+		return LibraryWorkflowResult{}, ErrWorkflow
 	}
-	return s.repo.SetLibraryWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
+	notes := strings.TrimSpace(input.ReviewerNotes)
+	row, err := s.repo.SetLibraryWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, notes)
+	if err != nil {
+		return LibraryWorkflowResult{}, err
+	}
+	result := LibraryWorkflowResult{Item: row}
+	if input.Status != content.WorkflowRejected {
+		return result, nil
+	}
+	result.AuthorNotified, err = s.notifyRejectionAuthor(ctx, "library", "رُفض عنصر مكتبتك", row.ID, row.Revision, row.Title, notes, row.CreatedBy, row.OwnerUserID, row.AssignedTeacherID)
+	return result, err
 }
 
 func (s *Service) StaffLibraryItem(ctx context.Context, actor identity.User, itemID string) (content.LibraryItem, error) {

@@ -1,6 +1,6 @@
-import { Activity, BarChart3, ChevronDown, ChevronLeft, ClipboardList, Loader2, Target, Users, Video } from 'lucide-react';
+import { Activity, BarChart3, ChevronDown, ChevronLeft, ClipboardList, Loader2, LogOut, Target, Users, Video } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { reportingClient } from '../../reporting/api/reporting-client';
@@ -44,7 +44,24 @@ const groups = [
 const PAGE_SIZE = 20;
 
 export function SupervisorDashboardPage() {
-  const { user, loading: authLoading, getCsrfToken } = useAuth();
+  const { user, loading: authLoading, getCsrfToken, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+
+  async function handleLogout() {
+    if (logoutBusy) return;
+    setLogoutBusy(true);
+    setLogoutError('');
+    try {
+      await signOut();
+      navigate('/?auth=login', { replace: true });
+    } catch {
+      setLogoutError('تعذر تسجيل الخروج؛ لم يتم إنهاء جلستك. حاول مرة أخرى.');
+    } finally {
+      setLogoutBusy(false);
+    }
+  }
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
   const tab: SupervisorTab = tabs.some((item) => item.id === requested && enabledTabs.has(item.id))
@@ -441,8 +458,26 @@ export function SupervisorDashboardPage() {
     <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 px-3 py-5 sm:px-6 sm:py-7">
       <div className="mx-auto max-w-6xl space-y-5">
         <header className="rounded-2xl border bg-white p-5 sm:p-7">
-          <h1 className="text-xl font-bold text-gray-900">لوحة الإشراف</h1>
-          <p className="mt-1 text-xs text-gray-500">متابعة الفصول والمهارات والتقارير</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-gray-900">لوحة الإشراف</h1>
+              <p className="mt-1 text-xs text-gray-500">متابعة الفصول والمهارات والتقارير</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              disabled={logoutBusy}
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-black text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {logoutBusy ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />}
+              {logoutBusy ? 'جارٍ تسجيل الخروج…' : 'تسجيل الخروج'}
+            </button>
+          </div>
+          {logoutError ? (
+            <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
+              {logoutError}
+            </p>
+          ) : null}
         </header>
 
         <nav aria-label="أقسام لوحة المشرف" dir="rtl" className="space-y-3 rounded-2xl border bg-white p-3">

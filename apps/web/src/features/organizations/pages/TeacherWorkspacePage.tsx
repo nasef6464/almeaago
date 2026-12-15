@@ -1566,6 +1566,7 @@ export function TeacherWorkspacePage() {
                 classes={teacherClasses}
                 students={teacherStudents}
                 roleMode="teacher"
+                teacherAssignments={selectedSchool?.assignments ?? []}
                 onAssignToStudent={(stId, testId) => {
                   setFeedback(`✅ تم توجيه الاختبار بنجاح للطلاب المحددين وإرسال إشعار لحظي.`);
                   setTimeout(() => setFeedback(''), 4000);

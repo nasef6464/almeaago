@@ -19,7 +19,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
-import { contentClient } from '../api/content-client';
+import { contentClient, ContentRequestError } from '../api/content-client';
+import { questionBankClient, QuestionBankRequestError } from '../../questionbank/api/questionbank-client';
+import type { QuestionSummary } from '../../questionbank/api/questionbank-client';
 import { CourseCreatePanel } from '../components/CourseCreatePanel';
 import { CourseEditorPanel } from '../components/CourseEditorPanel';
 import { LessonEditorPanel } from '../components/LessonEditorPanel';
@@ -39,6 +41,14 @@ import { AdminTablePageSkeleton, SkeletonTable } from '../../../components/ui/Sk
 
 type ContentTab = 'courses' | 'lessons' | 'foundation' | 'library' | 'review';
 type ContentRow = CourseSummary | LessonSummary | FoundationTopicSummary | LibrarySummary;
+// One rejection dialog serves every reviewable kind. Questions stay in
+// their own state (never in ContentRow[]) so isLibraryRow can never
+// mistake a question row for a library row; they merge only for display.
+type RejectionTarget =
+  | { kind: 'course'; row: CourseSummary }
+  | { kind: 'lesson'; row: LessonSummary }
+  | { kind: 'library'; row: LibrarySummary }
+  | { kind: 'question'; row: QuestionSummary };
 
 const workflowLabels: Record<ContentWorkflowStatus, string> = {
   draft: 'مسودة',
@@ -160,7 +170,13 @@ export function ContentAdminPage() {
   const [mutatingCourseId, setMutatingCourseId] = useState('');
   const [mutatingLessonId, setMutatingLessonId] = useState('');
   const [mutatingLibraryId, setMutatingLibraryId] = useState('');
+  const [mutatingQuestionId, setMutatingQuestionId] = useState('');
+  const [reviewQuestions, setReviewQuestions] = useState<QuestionSummary[]>([]);
+  const [rejectionTarget, setRejectionTarget] = useState<RejectionTarget | null>(null);
+  const [rejectionNotes, setRejectionNotes] = useState('');
+  const [rejectionSubmitting, setRejectionSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
   const [previewCourse, setPreviewCourse] = useState<CourseSummary | null>(null);
   const [actionErrorScope, setActionErrorScope] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -219,6 +235,7 @@ export function ContentAdminPage() {
   // Otherwise an old row can still be edited/published for 280ms under a new query.
   const searchPending = search.trim() !== debouncedSearch;
   const scopedRows = !searchPending && loadedListScope === listScope ? rows : [];
+  const scopedReviewQuestions = !searchPending && loadedListScope === listScope ? reviewQuestions : [];
   const scopedHasMore = !searchPending && loadedListScope === listScope && hasMore;
   const scopedLoading = searchPending || loading || loadedListScope !== listScope;
 
@@ -269,6 +286,7 @@ export function ContentAdminPage() {
   useEffect(() => {
     if (authLoading || !user || (!isAdmin && !isTeacher) || waitingForTeacherScope) {
       setRows([]);
+      setReviewQuestions([]);
       setHasMore(false);
       setLoadedListScope('');
       setLoading(false);
@@ -290,39 +308,45 @@ export function ContentAdminPage() {
     // A new path/subject/tab must never display rows from the previous scope.
     // Keep the filter selection visible, but clear the previous response immediately.
     setRows([]);
+    setReviewQuestions([]);
     setHasMore(false);
     setLoading(true);
     setActionError('');
     setError('');
 
-    const pending =
+    const pending: Promise<{ items: ContentRow[]; hasMore: boolean; questions: QuestionSummary[] }> =
       tab === 'review'
         ? Promise.all([
             contentClient.courses({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
             contentClient.lessons({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
             contentClient.library({ ...filters, workflowStatus: 'pending_review' as ContentWorkflowStatus }, controller.signal),
-          ]).then(([courseResult, lessonResult, libraryResult]) => ({
+            questionBankClient.list({ page, limit: 50, pathId, subjectId, search: debouncedSearch, workflowStatus: 'pending_review' }, controller.signal),
+          ]).then(([courseResult, lessonResult, libraryResult, questionResult]) => ({
             items: [...courseResult.items, ...lessonResult.items, ...libraryResult.items] as ContentRow[],
-            hasMore: courseResult.hasMore || lessonResult.hasMore || libraryResult.hasMore,
+            hasMore: courseResult.hasMore || lessonResult.hasMore || libraryResult.hasMore || questionResult.hasMore,
+            questions: questionResult.items,
           }))
-        : tab === 'courses'
-          ? contentClient.courses(filters, controller.signal)
-          : tab === 'lessons'
-            ? contentClient.lessons(filters, controller.signal)
-            : tab === 'library'
-              ? contentClient.library(filters, controller.signal)
-              : contentClient.foundation(filters, controller.signal);
+        : (tab === 'courses'
+            ? contentClient.courses(filters, controller.signal)
+            : tab === 'lessons'
+              ? contentClient.lessons(filters, controller.signal)
+              : tab === 'library'
+                ? contentClient.library(filters, controller.signal)
+                : contentClient.foundation(filters, controller.signal)
+          ).then((result) => ({ items: result.items as ContentRow[], hasMore: result.hasMore, questions: [] as QuestionSummary[] }));
 
     pending
       .then((result) => {
         if (controller.signal.aborted) return;
         setRows(result.items);
+        setReviewQuestions(result.questions);
         setHasMore(result.hasMore);
         setLoadedListScope(listScope);
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         setRows([]);
+        setReviewQuestions([]);
         setHasMore(false);
         setLoadedListScope(listScope);
         setError(cause instanceof Error ? cause.message : 'تعذر تحميل المحتوى.');
@@ -349,27 +373,42 @@ export function ContentAdminPage() {
     workflowStatus,
   ]);
 
+  // Returns true when the transition was saved (including a saved
+  // rejection whose author notification failed with 502).
   async function setCourseWorkflow(
     course: CourseSummary,
     status: ContentWorkflowStatus,
     reviewerNotes = '',
-  ) {
+  ): Promise<boolean> {
     setMutatingCourseId(course.id);
     setActionError('');
+    setActionNotice('');
     try {
       const csrfToken = await getCsrfToken();
-      await contentClient.courseWorkflow(
+      const response = await contentClient.courseWorkflow(
         course.id,
         course.revision,
         status,
         reviewerNotes.trim(),
         csrfToken,
       );
+      if (status === 'rejected') {
+        setActionNotice(response.authorNotified
+          ? 'رُفضت الدورة وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
+          : 'رُفضت الدورة وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح الدورة.');
+      }
       if (tab === 'review') setPage(1);
       setReloadKey((value) => value + 1);
+      return true;
     } catch (cause) {
       setActionErrorScope(listScope);
       setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة الدورة.');
+      if (cause instanceof ContentRequestError && cause.status === 502) {
+        if (tab === 'review') setPage(1);
+        setReloadKey((value) => value + 1);
+        return true;
+      }
+      return false;
     } finally {
       setMutatingCourseId('');
     }
@@ -396,9 +435,8 @@ export function ContentAdminPage() {
   }
 
   function rejectCourse(course: CourseSummary) {
-    const notes = window.prompt('اشرح المطلوب تعديله للمدرب:', '');
-    if (notes === null) return;
-    void setCourseWorkflow(course, 'rejected', notes);
+    setRejectionNotes('');
+    setRejectionTarget({ kind: 'course', row: course });
   }
 
   function getCourseReadinessMeta(row: CourseSummary) {
@@ -438,64 +476,154 @@ export function ContentAdminPage() {
     lesson: LessonSummary,
     status: ContentWorkflowStatus,
     reviewerNotes = '',
-  ) {
+  ): Promise<boolean> {
     setMutatingLessonId(lesson.id);
     setActionError('');
+    setActionNotice('');
     try {
       const csrfToken = await getCsrfToken();
-      await contentClient.lessonWorkflow(
+      const response = await contentClient.lessonWorkflow(
         lesson.id,
         lesson.revision,
         status,
         reviewerNotes.trim(),
         csrfToken,
       );
+      if (status === 'rejected') {
+        setActionNotice(response.authorNotified
+          ? 'رُفض الدرس وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
+          : 'رُفض الدرس وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح الدرس.');
+      }
       if (tab === 'review') setPage(1);
       setReloadKey((value) => value + 1);
+      return true;
     } catch (cause) {
       setActionErrorScope(listScope);
       setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة الدرس.');
+      if (cause instanceof ContentRequestError && cause.status === 502) {
+        if (tab === 'review') setPage(1);
+        setReloadKey((value) => value + 1);
+        return true;
+      }
+      return false;
     } finally {
       setMutatingLessonId('');
     }
   }
 
   function rejectLesson(lesson: LessonSummary) {
-    const notes = window.prompt('اشرح المطلوب تعديله للمدرب:', '');
-    if (notes === null) return;
-    void setLessonWorkflow(lesson, 'rejected', notes);
+    setRejectionNotes('');
+    setRejectionTarget({ kind: 'lesson', row: lesson });
   }
 
   async function setLibraryWorkflow(
     item: LibrarySummary,
     status: ContentWorkflowStatus,
     reviewerNotes = '',
-  ) {
+  ): Promise<boolean> {
     setMutatingLibraryId(item.id);
     setActionError('');
+    setActionNotice('');
     try {
       const csrfToken = await getCsrfToken();
-      await contentClient.libraryWorkflow(
+      const response = await contentClient.libraryWorkflow(
         item.id,
         item.revision,
         status,
         reviewerNotes.trim(),
         csrfToken,
       );
+      if (status === 'rejected') {
+        setActionNotice(response.authorNotified
+          ? 'رُفض عنصر المكتبة وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
+          : 'رُفض عنصر المكتبة وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح العنصر.');
+      }
       if (tab === 'review') setPage(1);
       setReloadKey((value) => value + 1);
+      return true;
     } catch (cause) {
       setActionErrorScope(listScope);
       setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة عنصر المكتبة.');
+      if (cause instanceof ContentRequestError && cause.status === 502) {
+        if (tab === 'review') setPage(1);
+        setReloadKey((value) => value + 1);
+        return true;
+      }
+      return false;
     } finally {
       setMutatingLibraryId('');
     }
   }
 
   function rejectLibraryItem(item: LibrarySummary) {
-    const notes = window.prompt('اشرح المطلوب تعديله للمدرب:', '');
-    if (notes === null) return;
-    void setLibraryWorkflow(item, 'rejected', notes);
+    setRejectionNotes('');
+    setRejectionTarget({ kind: 'library', row: item });
+  }
+
+  async function setQuestionWorkflow(
+    questionRow: QuestionSummary,
+    status: 'approved' | 'rejected',
+    reviewerNotes = '',
+  ): Promise<boolean> {
+    setMutatingQuestionId(questionRow.id);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const csrfToken = await getCsrfToken();
+      const response = await questionBankClient.workflow(
+        questionRow.id,
+        questionRow.currentVersion,
+        status,
+        reviewerNotes.trim(),
+        csrfToken,
+      );
+      if (status === 'rejected') {
+        setActionNotice(response.authorNotified
+          ? 'رُفض السؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
+          : 'رُفض السؤال وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح السؤال.');
+      }
+      setPage(1);
+      setReloadKey((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setActionErrorScope(listScope);
+      setActionError(cause instanceof Error ? cause.message : 'تعذر تحديث حالة السؤال.');
+      if (cause instanceof QuestionBankRequestError && cause.status === 502) {
+        setPage(1);
+        setReloadKey((value) => value + 1);
+        return true;
+      }
+      return false;
+    } finally {
+      setMutatingQuestionId('');
+    }
+  }
+
+  function rejectQuestion(questionRow: QuestionSummary) {
+    setRejectionNotes('');
+    setRejectionTarget({ kind: 'question', row: questionRow });
+  }
+
+  async function submitRejection() {
+    const notes = rejectionNotes.trim();
+    if (!rejectionTarget || !notes || rejectionSubmitting) return;
+    setRejectionSubmitting(true);
+    try {
+      const saved =
+        rejectionTarget.kind === 'course'
+          ? await setCourseWorkflow(rejectionTarget.row, 'rejected', notes)
+          : rejectionTarget.kind === 'lesson'
+            ? await setLessonWorkflow(rejectionTarget.row, 'rejected', notes)
+            : rejectionTarget.kind === 'library'
+              ? await setLibraryWorkflow(rejectionTarget.row, 'rejected', notes)
+              : await setQuestionWorkflow(rejectionTarget.row, 'rejected', notes);
+      if (saved) {
+        setRejectionTarget(null);
+        setRejectionNotes('');
+      }
+    } finally {
+      setRejectionSubmitting(false);
+    }
   }
 
   if (authLoading) {
@@ -878,6 +1006,7 @@ export function ContentAdminPage() {
           <>
             {error && !searchPending && loadedListScope === listScope ? <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-bold text-rose-800">{error}</div> : null}
             {actionError && !searchPending && actionErrorScope === listScope ? <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-bold text-rose-800">{actionError}</div> : null}
+            {actionNotice && !searchPending ? <div role="status" className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{actionNotice}</div> : null}
 
             <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
               <div className="flex items-center justify-between border-b border-gray-100 px-4 py-4">
@@ -911,31 +1040,42 @@ export function ContentAdminPage() {
                     columns={4}
                     columnWidths={['w-40', 'w-20', 'w-24', 'w-32']}
                   />
-                ) : scopedRows.length === 0 ? (
+                ) : scopedRows.length === 0 && scopedReviewQuestions.length === 0 ? (
                   <div className="p-10 text-center text-sm font-black text-gray-500">{error ? 'تعذر تحميل قائمة المراجعة بالكامل. استخدم تحديث لإعادة المحاولة.' : 'لا توجد عناصر بانتظار المراجعة.'}</div>
                 ) : (
                   <div className="divide-y divide-gray-100">
-                    {scopedRows.map((row) => {
-                      const kind = isCourseRow(row) ? 'course' : isLessonRow(row) ? 'lesson' : 'library';
-                      const kindLabel = kind === 'course' ? 'دورة' : kind === 'lesson' ? 'درس' : 'مكتبة';
+                    {[
+                      ...scopedRows.map((row) => ({
+                        kind: (isCourseRow(row) ? 'course' : isLessonRow(row) ? 'lesson' : 'library') as 'course' | 'lesson' | 'library',
+                        row: row as ContentRow,
+                      })),
+                      ...scopedReviewQuestions.map((row) => ({ kind: 'question' as const, row })),
+                    ]
+                      .sort((a, b) => new Date(b.row.updatedAt).getTime() - new Date(a.row.updatedAt).getTime())
+                      .map(({ kind, row }) => {
+                      const kindLabel = kind === 'course' ? 'دورة' : kind === 'lesson' ? 'درس' : kind === 'library' ? 'مكتبة' : 'سؤال';
+                      const title = kind === 'question' ? ((row as QuestionSummary).text || (row as QuestionSummary).questionCode) : (row as ContentRow).title;
                       const mutating =
                         kind === 'course' ? mutatingCourseId === row.id
                         : kind === 'lesson' ? mutatingLessonId === row.id
-                        : mutatingLibraryId === row.id;
+                        : kind === 'library' ? mutatingLibraryId === row.id
+                        : mutatingQuestionId === row.id;
                       const approve = () => {
                         if (kind === 'course') return setCourseWorkflow(row as CourseSummary, 'approved');
                         if (kind === 'lesson') return setLessonWorkflow(row as LessonSummary, 'approved');
-                        return setLibraryWorkflow(row as LibrarySummary, 'approved');
+                        if (kind === 'library') return setLibraryWorkflow(row as LibrarySummary, 'approved');
+                        return setQuestionWorkflow(row as QuestionSummary, 'approved');
                       };
                       const reject = () => {
                         if (kind === 'course') return rejectCourse(row as CourseSummary);
                         if (kind === 'lesson') return rejectLesson(row as LessonSummary);
-                        return rejectLibraryItem(row as LibrarySummary);
+                        if (kind === 'library') return rejectLibraryItem(row as LibrarySummary);
+                        return rejectQuestion(row as QuestionSummary);
                       };
                       return (
                         <div key={`${kind}-${row.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
                           <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-black text-indigo-700">{kindLabel}</span>
-                          <span className="min-w-0 flex-1 truncate font-bold text-gray-800">{row.title}</span>
+                          <span className="min-w-0 flex-1 truncate font-bold text-gray-800">{title}</span>
                           <span className="text-xs font-bold text-gray-400">{new Date(row.updatedAt).toLocaleString('ar-SA')}</span>
                           {isAdmin ? (
                             <span className="flex items-center gap-2">
@@ -1382,6 +1522,63 @@ export function ContentAdminPage() {
                 <ExternalLink size={14} />
                 فتح صفحة الدورة كطالب
               </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {rejectionTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="رفض مع ملاحظات المراجعة">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-gray-900">رفض مع ملاحظات المراجعة</h3>
+                <p className="mt-1 text-sm font-bold text-gray-500">
+                  {rejectionTarget.kind === 'question'
+                    ? (rejectionTarget.row.text || rejectionTarget.row.questionCode)
+                    : rejectionTarget.row.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={rejectionSubmitting}
+                onClick={() => setRejectionTarget(null)}
+                className="rounded-full bg-gray-100 p-2 text-gray-500 hover:bg-gray-200 disabled:opacity-50"
+                aria-label="إغلاق حوار الرفض"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <label className="mt-4 block text-sm font-black text-gray-800" htmlFor="content-rejection-notes">
+              اشرح المطلوب تعديله للمؤلف
+            </label>
+            <textarea
+              id="content-rejection-notes"
+              value={rejectionNotes}
+              onChange={(event) => setRejectionNotes(event.target.value)}
+              rows={5}
+              maxLength={4000}
+              autoFocus
+              placeholder="مثال: راجع صياغة العنوان وأضف الأهداف التعليمية قبل إعادة الإرسال."
+              className="mt-2 w-full rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
+            />
+            <p className="mt-2 text-xs font-bold text-gray-400">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح العنصر.</p>
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={rejectionSubmitting}
+                onClick={() => setRejectionTarget(null)}
+                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-black text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={rejectionSubmitting || !rejectionNotes.trim()}
+                onClick={() => void submitRejection()}
+                className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {rejectionSubmitting ? 'جاري الرفض...' : 'تأكيد الرفض'}
+              </button>
             </div>
           </div>
         </div>
