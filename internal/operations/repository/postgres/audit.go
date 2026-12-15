@@ -15,6 +15,19 @@ func NewAuditWriter() *AuditWriter {
 	return &AuditWriter{}
 }
 
+// normalizeAuditStatus maps caller statuses onto the audit_logs check
+// constraint (success/blocked/failed, migration 000007). "succeeded" is
+// accepted as a legacy synonym so an audited mutation never fails on audit
+// bookkeeping alone.
+func normalizeAuditStatus(status string) string {
+	switch status {
+	case "", "succeeded":
+		return "success"
+	default:
+		return status
+	}
+}
+
 func (w *AuditWriter) WriteTx(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -24,10 +37,7 @@ func (w *AuditWriter) WriteTx(
 	if err != nil {
 		return err
 	}
-	status := event.Status
-	if status == "" {
-		status = "success"
-	}
+	status := normalizeAuditStatus(event.Status)
 	_, err = tx.Exec(ctx, `
 		INSERT INTO audit_logs (
 			actor_user_id,

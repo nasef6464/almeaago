@@ -9,6 +9,9 @@ export default defineConfig({
       '/api': {
         target: process.env.E2E_API_TARGET || 'http://127.0.0.1:8080',
         changeOrigin: true,
+        // Classroom live stream is a WebSocket under /api; without ws:true
+        // the dev proxy never upgrades and pages fall back to polling.
+        ws: true,
         configure: (proxy) => {
           proxy.on('error', (err, _req, res) => {
             if ('writeHead' in res && !res.headersSent) {

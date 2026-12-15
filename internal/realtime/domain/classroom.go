@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -10,7 +11,17 @@ var (
 	ErrNotFound     = errors.New("classroom resource not found")
 	ErrConflict     = errors.New("classroom state conflict")
 	ErrInvalidInput = errors.New("invalid classroom input")
+	// ErrSessionQuestionLimit rejects an append that would push a session
+	// past MaxSessionQuestions; it wraps ErrInvalidInput so generic
+	// validation handling still applies where the specific case is unknown.
+	ErrSessionQuestionLimit = fmt.Errorf("classroom session question limit exceeded: %w", ErrInvalidInput)
 )
+
+// MaxSessionQuestions bounds the total questions pinned to one session
+// (30 at creation plus appended batches of 20). It is also the bound state
+// reads resolve in one call, so appends must never exceed it: a session
+// above the read bound would fail every staff/student/projector state read.
+const MaxSessionQuestions = 200
 
 type SessionStatus string
 
@@ -127,6 +138,8 @@ type Aggregate struct {
 
 type StudentQuestion struct {
 	Ordinal                int
+	BatchID                string
+	Active                 bool
 	QuestionID             string
 	QuestionVersion        int
 	Text                   string
@@ -247,7 +260,13 @@ type CompetitionStanding struct {
 type Competition struct {
 	State            CompetitionState
 	ParticipantCount int
-	Leaderboard      []CompetitionStanding
+	// ResultsRevealed is false while solving is still running: standings
+	// (names, correct counts, scores) stay locked and only the respondent
+	// count is exposed. It turns true when the teacher ends the
+	// competition, its timer expires, or every active-batch question is
+	// revealed.
+	ResultsRevealed bool
+	Leaderboard     []CompetitionStanding
 }
 
 type StreamEvent struct {

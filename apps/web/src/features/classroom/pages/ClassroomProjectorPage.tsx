@@ -21,6 +21,7 @@ import type {
 } from '../api/classroom-types';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
 
 type ProjectorMode = 'question' | 'whiteboard' | 'lobby' | 'podium';
 
@@ -126,6 +127,8 @@ export function ClassroomProjectorPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(refresh, Boolean(sessionId));
+
   useEffect(() => {
     if (!sessionId) return;
     let stopped = false;
@@ -136,9 +139,10 @@ export function ClassroomProjectorPage() {
       try {
         const ws = classroomClient.websocket(sessionId);
         socketRef.current = ws;
-        ws.onmessage = () => void refresh();
-        ws.onopen = () => void refresh();
+        ws.onmessage = () => requestRefresh();
+        ws.onopen = () => setSocketOpen(true);
         ws.onclose = () => {
+          setSocketOpen(false);
           if (!stopped) retry = window.setTimeout(connect, 1500);
         };
         ws.onerror = () => ws.close();
@@ -147,14 +151,13 @@ export function ClassroomProjectorPage() {
       }
     };
     connect();
-    const poll = window.setInterval(() => void refresh(), 5000);
     return () => {
       stopped = true;
       if (retry) window.clearTimeout(retry);
-      window.clearInterval(poll);
       socketRef.current?.close();
+      setSocketOpen(false);
     };
-  }, [sessionId, refresh]);
+  }, [sessionId, requestRefresh, setSocketOpen]);
 
   const active =
     presentation?.questions.find((q) => q.ordinal === presentation.activeQuestionOrdinal) ||
@@ -385,7 +388,12 @@ export function ClassroomProjectorPage() {
           <section className="rounded-[2.5rem] border border-violet-400/30 bg-violet-950/30 p-8 text-center shadow-2xl sm:p-12">
             <Trophy className="mx-auto text-amber-400" size={52} />
             <h2 className="mt-4 text-3xl font-black text-white">منصة صدارة التحدي</h2>
-            {competition?.leaderboard && competition.leaderboard.length > 0 ? (
+            {competition && !competition.resultsRevealed ? (
+              <p className="mt-4 text-sm font-bold text-slate-300">
+                الصدارة مقفلة أثناء الحل — أجاب حتى الآن {competition.participantCount} طالب،
+                وتظهر الأسماء والنتائج بعد إنهاء المعلم للتحدي وكشفها.
+              </p>
+            ) : competition?.leaderboard && competition.leaderboard.length > 0 ? (
               <div className="mt-8 grid gap-4 sm:grid-cols-3">
                 {competition.leaderboard.slice(0, 3).map((item, idx) => (
                   <div
