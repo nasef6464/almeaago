@@ -1,0 +1,2101 @@
+[
+  {
+    "role": "supervisor",
+    "vp": "820",
+    "name": "dashboard",
+    "path": "/supervisor-dashboard",
+    "url": "http://127.0.0.1:15173/supervisor-dashboard",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [
+      {
+        "text": "",
+        "by": "SUMMARY.flex min-h-11 cursor-pointer list-none items-center justify-"
+      },
+      {
+        "text": "",
+        "by": "SUMMARY.flex min-h-11 cursor-pointer list-none items-center justify-"
+      },
+      {
+        "text": "",
+        "by": "NAV.flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-sla"
+      }
+    ],
+    "headings": [
+      "لوحة الإشراف",
+      "تعلم الطلاب وجاهزيتهم"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [],
+    "http5xx": [],
+    "http4xx": [],
+    "shot": "shots/820-supervisor-dashboard.png"
+  },
+  {
+    "role": "supervisor",
+    "vp": "820",
+    "name": "notifications",
+    "path": "/notifications",
+    "url": "http://127.0.0.1:15173/notifications",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [
+      "الإشعارات",
+      "لا توجد إشعارات"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff"
+      }
+    ],
+    "shot": "shots/820-supervisor-notifications.png"
+  },
+  {
+    "role": "supervisor",
+    "vp": "820",
+    "name": "reports",
+    "path": "/reports",
+    "url": "http://127.0.0.1:15173/reports",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [
+      "التقارير والتحليلات",
+      "الفترة الزمنية"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff"
+      }
+    ],
+    "shot": "shots/820-supervisor-reports.png"
+  },
+  {
+    "role": "parent",
+    "vp": "820",
+    "name": "dashboard",
+    "path": "/parent-dashboard",
+    "url": "http://127.0.0.1:15173/parent-dashboard",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [
+      "متابعة الأبناء ببساطة",
+      "الأبناء المسجلون في المنصة",
+      "فيصل بن سعد - طالب ثانوي",
+      "خطة متابعة ولي الأمر والتدخلات المعتمدة"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [],
+    "http5xx": [],
+    "http4xx": [],
+    "shot": "shots/820-parent-dashboard.png"
+  },
+  {
+    "role": "parent",
+    "vp": "820",
+    "name": "reports",
+    "path": "/reports",
+    "url": "http://127.0.0.1:15173/reports",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      }
+    ],
+    "shot": "shots/820-parent-reports.png"
+  },
+  {
+    "role": "parent",
+    "vp": "820",
+    "name": "notifications",
+    "path": "/notifications",
+    "url": "http://127.0.0.1:15173/notifications",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [
+      "الإشعارات"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff"
+      }
+    ],
+    "shot": "shots/820-parent-notifications.png"
+  },
+  {
+    "role": "director",
+    "vp": "820",
+    "name": "dashboard",
+    "path": "/school-director-dashboard",
+    "url": "http://127.0.0.1:15173/school-director-dashboard",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [
+      {
+        "text": "",
+        "by": "NAV.flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-sla"
+      }
+    ],
+    "headings": [
+      "لوحة مدير المدرسة",
+      "مدارس المئة النموذجية الأهلية",
+      "مركز التشغيل الأكاديمي"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [],
+    "http5xx": [],
+    "http4xx": [],
+    "shot": "shots/820-director-dashboard.png"
+  },
+  {
+    "role": "director",
+    "vp": "820",
+    "name": "reports",
+    "path": "/reports",
+    "url": "http://127.0.0.1:15173/reports",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [
+      "التقارير والتحليلات",
+      "الفترة الزمنية"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/reports"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff"
+      }
+    ],
+    "shot": "shots/820-director-reports.png"
+  },
+  {
+    "role": "director",
+    "vp": "820",
+    "name": "notifications",
+    "path": "/notifications",
+    "url": "http://127.0.0.1:15173/notifications",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 4124,
+    "hOverflow": 3304,
+    "offenders": [
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -94,
+        "right": 16,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -82,
+        "right": 4,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -202,
+        "right": -98,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -190,
+        "right": -110,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -316,
+        "right": -206,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -304,
+        "right": -218,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار تجريبي",
+        "left": -433,
+        "right": -320,
+        "w": 113
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار تجريبي",
+        "left": -421,
+        "right": -332,
+        "w": 89
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "test",
+        "left": -534,
+        "right": -437,
+        "w": 97
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "test",
+        "left": -522,
+        "right": -449,
+        "w": 73
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار باقات",
+        "left": -642,
+        "right": -538,
+        "w": 104
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار باقات",
+        "left": -630,
+        "right": -550,
+        "w": 80
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار قدرات",
+        "left": -756,
+        "right": -646,
+        "w": 110
+      },
+      {
+        "tag": "A",
+        "cls": "flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-",
+        "text": "مسار قدرات",
+        "left": -744,
+        "right": -658,
+        "w": 86
+      },
+      {
+        "tag": "DIV",
+        "cls": "relative group px-3 py-2",
+        "text": "مسار",
+        "left": -863,
+        "right": -760,
+        "w": 103
+      }
+    ],
+    "covered": [],
+    "headings": [
+      "الإشعارات",
+      "لا توجد إشعارات"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/notifications"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      }
+    ],
+    "shot": "shots/820-director-notifications.png"
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "dashboard",
+    "path": "/admin-dashboard",
+    "url": "http://127.0.0.1:15173/admin-dashboard",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 820,
+    "hOverflow": 0,
+    "offenders": [],
+    "covered": [],
+    "headings": [
+      "لوحة الإدارة",
+      "مركز إدارة منصة المئة",
+      "المحتوى التعليمي",
+      "إدارة المسارات",
+      "مركز المهارات"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [],
+    "http5xx": [],
+    "http4xx": [],
+    "shot": "shots/820-admin-dashboard.png"
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "assessments",
+    "path": "/admin-dashboard/assessments",
+    "url": "http://127.0.0.1:15173/admin-dashboard/assessments",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 820,
+    "hOverflow": 0,
+    "offenders": [],
+    "covered": [],
+    "headings": [
+      "لوحة الإدارة",
+      "مركز الاختبارات",
+      "اختبار إشعار رفض mxngu4bl",
+      "اختبار إشعار رفض mxngs41t",
+      "visibility assessment"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/assessments"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/assessments"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/assessments"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/assessments"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/assessments"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-400-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-400-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      }
+    ],
+    "shot": "shots/820-admin-assessments.png"
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "assessments-buttons",
+    "buttons": [
+      "منصةالمئة\nقدرات & تحصيلي",
+      "اختبار جديد",
+      "الاختبارات المُعدّة",
+      "فتح / تعديل",
+      "حذف",
+      "أماكن الظهور",
+      "الجلسات",
+      "السابق",
+      "التالي"
+    ]
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "assessment-editor-opened-true",
+    "path": "/admin-dashboard/assessments",
+    "url": "http://127.0.0.1:15173/admin-dashboard/assessments",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 820,
+    "hOverflow": 0,
+    "offenders": [],
+    "covered": [],
+    "headings": [
+      "لوحة الإدارة",
+      "تعديل الاختبار",
+      "رُفض هذا الاختبار في المراجعة",
+      "بيانات وتصنيف الاختبار",
+      "نمط الاختبار"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [],
+    "http5xx": [],
+    "http4xx": [],
+    "shot": "shots/820-admin-assessment-editor-opened-true.png"
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "reject-dialog",
+    "exists": false
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "reports",
+    "path": "/admin-dashboard/reports",
+    "url": "http://127.0.0.1:15173/admin-dashboard/reports",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 820,
+    "hOverflow": 0,
+    "offenders": [],
+    "covered": [],
+    "headings": [
+      "لوحة الإدارة",
+      "التقارير والتحليلات",
+      "الفترة الزمنية",
+      "أضعف المهارات في العينة",
+      "أحدث النتائج"
+    ],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/reports"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "url": "http://127.0.0.1:15173/admin-dashboard/reports"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-arabic-700-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-400-normal.woff2"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-900-normal.woff"
+      },
+      {
+        "type": "http",
+        "status": 403,
+        "method": "GET",
+        "url": "/@fs/home/hatch/workspace/projects/almeaago/apps/web/node_modules/@fontsource/tajawal/files/tajawal-latin-400-normal.woff"
+      }
+    ],
+    "shot": "shots/820-admin-reports.png"
+  },
+  {
+    "role": "admin",
+    "vp": "820",
+    "name": "classroom",
+    "path": "/admin-dashboard/classroom",
+    "url": "http://127.0.0.1:15173/admin-dashboard/classroom",
+    "dir": "rtl",
+    "lang": "ar",
+    "vw": 820,
+    "docScrollW": 820,
+    "bodyScrollW": 804,
+    "hOverflow": 0,
+    "offenders": [],
+    "covered": [],
+    "headings": [],
+    "pageerrors": [],
+    "consoleErrors": [
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:15173/admin-dashboard/classroom"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:15173/admin-dashboard/classroom"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:15173/admin-dashboard/classroom"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:15173/admin-dashboard/classroom"
+      },
+      {
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:15173/admin-dashboard/classroom"
+      }
+    ],
+    "http5xx": [],
+    "http4xx": [],
+    "shot": "shots/820-admin-classroom.png"
+  }
+]

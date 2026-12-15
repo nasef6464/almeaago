@@ -1,0 +1,34 @@
+{
+  "steps": [
+    {
+      "name": "طلب إعلانات الزائر من الشبكة",
+      "expected": "جلب الإعلان النشط",
+      "actual": "[{\"url\":\"http://127.0.0.1:5173/src/features/presentation/AnnouncementAdsOverlay.tsx\",\"status\":200,\"body\":\"import { createHotContext as __vite__createHotContext } from \\\"/@vite/client\\\";import.meta.hot = __vite__createHotContext(\\\"/src/features/presentation/AnnouncementAdsOverlay.tsx\\\");const React = __vite__cjsImport0_react; const useEffect = __vite__cjsImport0_react[\\\"useEffect\\\"]; const useMemo = __vite__cjsImport0_react[\\\"useMemo\\\"]; const useState = __vite__cjsImport0_react[\\\"useState\\\"];const _jsxDEV = __v\"},{\"url\":\"http://127.0.0.1:5173/src/features/presentation/useAnnouncementAds.ts\",\"s",
+      "status": "PARTIAL"
+    },
+    {
+      "name": "إيقاف إعلان P4",
+      "expected": "متوقف بعد الحفظ",
+      "actual": "أزرار: متوقف|متوقف|متوقف|متوقف",
+      "status": "PARTIAL"
+    }
+  ],
+  "guestAnnounceApi": [
+    {
+      "url": "http://127.0.0.1:5173/src/features/presentation/AnnouncementAdsOverlay.tsx",
+      "status": 200,
+      "body": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/presentation/AnnouncementAdsOverlay.tsx\");const React = __vite__cjsImport0_react; const useEffect = __vite__cjsImport0_react[\"useEffect\"]; const useMemo = __vite__cjsImport0_react[\"useMemo\"]; const useState = __vite__cjsImport0_react[\"useState\"];const _jsxDEV = __v"
+    },
+    {
+      "url": "http://127.0.0.1:5173/src/features/presentation/useAnnouncementAds.ts",
+      "status": 200,
+      "body": "const useCallback = __vite__cjsImport0_react[\"useCallback\"]; const useEffect = __vite__cjsImport0_react[\"useEffect\"]; const useState = __vite__cjsImport0_react[\"useState\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=73baf8f5\";\nimport { useAuth } from \"/src/features/auth/state/AuthProvider.tsx\";\nimport { api } from \"/src/features/pre"
+    },
+    {
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "status": 200,
+      "body": "{\"announcementAds\":[{\"id\":\"01a26c21-0d6b-757f-8c07-821dd94d1cad\",\"title\":\"P4 إعلان تجريبي\",\"body\":\"P4 نص إعلان للفحص فقط\",\"imageUrl\":\"\",\"ctaLabel\":\"افتح الآن\",\"ctaUrl\":\"/\",\"audience\":\"all\",\"displayMode\":\"modal\",\"frequency\":\"session\",\"imageFit\":\"cover\",\"delaySeconds\":0,\"isActive\":true,\"priority\":10,\"createdAt\":1797110435178,\"updatedAt\":1797110443753}]}\n"
+    }
+  ],
+  "listBody": "+ استخدام القالب\nبوابة المدارس والفصول الذكية\nاربط مدرستك وفصولك الذكية بمنصة المئة لتحصل على تقارير تفصيلية ومتابعة مستمرة لطلابك.\n+ استخدام القالب\nقائمة الإعلانات المسجلة (4)\nP4 إعلان تجريبي\nنشط\nكل الزوار\nنافذة وسط الشاشة\nإعلان جديد\nمتوقف\nكل الزوار\nنافذة وسط الشاشة\nإعلان جديد\nمتوقف\nكل الزوار\nنافذة وسط الشاشة\nإعلان جديد\nمتوقف\nكل الزوار\nنافذة وسط الشاشة\nتعديل الإعلان: P4 إعلان تجريبي\nحفظ التعديلات\nمعاينة حية\nنسخ\nحذف\nعنوان الإعلان\nالنص المختصر\nالجمهور المستهدف\nكل الزوار\nغير المسجلين\nالطلاب\nأولياء الأمور\nالإدارة والفريق\nشكل الظهور\nنافذة وسط الشاشة\nشريط علوي خفيف\nتكرار الظهور\nمرة في الجلسة\nمرة واحدة فقط\nكل زيارة\nالتأخير قبل الظهور (ثوانٍ)\nنص زر الإجراء (CTA)\nرابط زر الإجراء (URL)\nوجهات سريعة داخل المنصة:\nمسار القدرات\nمسار التحصيلي\nاختبارات نافس\nالدورات\nتشغيل المدارس\nالرئيسية\nصورة الإعلان\nرفع\nمعرض صور المنصة الجاهزة (انقر للاختيار):\nاستوديو التابلت الذكي\nإتقان القدرات والكمي\nمختبر التحصيلي العلمي\nمحاكاة قياس بالوقت\nالمعلم الآلي الذكي AI\nفرحة الـ 100% والتفوق\nحلبة التنافس المدرسي\nبطل القدرات العامة\nالتميز التحصيلي\nمحاكاة اختبارات قياس\nالمعلم الذكي AI\nفرحة التفوق 100%\nميدان التنافس والفصول\nالمعاينة التقريبية\nنافذة وسط الشاشة\nP4 إعلان تجريبي\nP4 إعلان تجريبي\nP4 نص إعلان للفحص فقط\nافتح الآن"
+}

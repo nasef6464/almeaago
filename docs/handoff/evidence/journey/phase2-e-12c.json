@@ -1,0 +1,642 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 409,
+      "url": "/api/v1/questions/01a26c1f-3635-74c1-a836-98dcca0fac53/versions",
+      "res": "{\"message\":\"Question state conflicts with the requested operation\"}\n"
+    }
+  ],
+  "afterReject": " LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nسهل\nمتوسط\nصعب\nاختر الإجابة...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nمهارة P3 SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ بالمعرفات والعلاقات والإصدارات فقط.",
+  "editInputs": [
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "name": "",
+      "ph": "ابحث بالكود أو نص السؤال...",
+      "label": "بحث بنك الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "مسار فلتر الأسئلة",
+      "opts": [
+        "كل المسارات",
+        "مسار القدرات العامة",
+        "مسار التحصيلي العلمي",
+        "مسار SAMAR-TEST المعدّل",
+        "مسار P3 SAMAR-TEST"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "مادة فلتر الأسئلة",
+      "opts": [
+        "كل المواد",
+        "الكمي",
+        "اللفظي",
+        "الرياضيات",
+        "مادة SAMAR-TEST المعدّلة",
+        "مادة P3 SAMAR-TEST"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "بنك فلتر الأسئلة",
+      "opts": [
+        "كل البنوك"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "حالة فلتر الأسئلة",
+      "opts": [
+        "كل الحالات",
+        "مسودة",
+        "بانتظار المراجعة",
+        "معتمد",
+        "مرفوض",
+        "مؤرشف"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "نوع فلتر الأسئلة",
+      "opts": [
+        "كل الأنواع",
+        "اختيار من متعدد",
+        "صح / خطأ",
+        "مقالي"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "مهارة رئيسية فلتر الأسئلة",
+      "opts": [
+        "كل المهارات الرئيسية",
+        "الأعداد والعمليات",
+        "الهندسة",
+        "استيعاب المقروء",
+        "الجبر والدوال",
+        "مهارة SAMAR-TEST",
+        "مهارة P3 SAMAR-TEST"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "ارتباط مهاري فلتر الأسئلة",
+      "opts": [
+        "الارتباط المهاري: الكل",
+        "مرتبط بمهارة",
+        "غير مرتبط بمهارة"
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": "تحديد جميع الأسئلة المعروضة"
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "",
+      "opts": [
+        "بدون قسم"
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "name": "",
+      "ph": "",
+      "label": "رقم السؤال في الإصدار"
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "حروف الاختيارات في الإصدار",
+      "opts": [
+        "أ، ب، ج، د",
+        "A, B, C, D"
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "المؤلف المكلف للدفعة",
+      "opts": [
+        "المؤلف المكلف (اختياري)",
+        "مدرب LC1 المستقل التجريبي (<redacted-email>)",
+        "معلم رياضيات LC1 التجريبي (<redacted-email>)",
+        "أ. طارق المحمدي - مدرب المنصة (<redacted-email>)",
+        "أ. فهد القحطاني - معلم القدرات (<redacted-email>)"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "المراجع العلمي المكلف للدفعة",
+      "opts": [
+        "المراجع العلمي المكلف (اختياري)",
+        "مدرب LC1 المستقل التجريبي (<redacted-email>)",
+        "معلم رياضيات LC1 التجريبي (<redacted-email>)",
+        "أ. طارق المحمدي - مدرب المنصة (<redacted-email>)",
+        "أ. فهد القحطاني - معلم القدرات (<redacted-email>)"
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "name": "",
+      "ph": "DOC01",
+      "label": "رمز المستند"
+    },
+    {
+      "tag": "INPUT",
+      "type": "number",
+      "name": "",
+      "ph": "",
+      "label": "صفحة PDF"
+    },
+    {
+      "tag": "INPUT",
+      "type": "number",
+      "name": "",
+      "ph": "",
+      "label": "الصفحة المطبوعة"
+    },
+    {
+      "tag": "INPUT",
+      "type": "number",
+      "name": "",
+      "ph": "",
+      "label": "أول رقم سؤال"
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "الصعوبة الافتراضية",
+      "opts": [
+        "سهل",
+        "متوسط",
+        "صعب"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "الإجابة الصحيحة",
+      "opts": [
+        "اختر الإجابة...",
+        "أ (0)",
+        "ب (1)",
+        "ج (2)",
+        "د (3)"
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "type": "select-one",
+      "name": "",
+      "ph": "",
+      "label": "المهارة الرئيسية للاستيراد",
+      "opts": [
+        "اختر المهارة الرئيسية...",
+        "الأعداد والعمليات",
+        "الهندسة",
+        "استيعاب المقروء",
+        "الجبر والدوال",
+        "مهارة SAMAR-TEST",
+        "مهارة P3 SAMAR-TEST"
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "TEXTAREA",
+      "type": "textarea",
+      "name": "",
+      "ph": "",
+      "label": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "name": "",
+      "ph": "",
+      "label": ""
+    }
+  ],
+  "afterSave": "حتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل\nالصفحة السابقة\nصفحة 1\nالصفحة التالية\nP3-Q5 · v1\nمراجعة وتعديل عرض السؤال\nقسم السؤال\nبدون قسم\n\nيستخدم القسم لتحديد أسئلة الاختبار الذاتي، وهو مستقل عن مهارات السؤال وأقسام المحاكي.\n\nحفظ قسم السؤال\nبنوك السؤال\nبنك P3 SAMAR-TEST\nحفظ بنوك السؤال\n\nإغلاق إعدادات العرض\n\nسيُحفظ التعديل في إصدار جديد من السؤال.\n\nرقم السؤال (اختياري)\nحروف الاختيارات\nأ، ب، ج، د\nA, B, C, D\n إظهار رقم السؤال\n إظهار الرموز\n إظهار النصوص\n\nQuestion state conflicts with the requested operation\n\nحفظ إصدار جديد\nمعاينة السؤال\nمعتمد\nسؤال P3 الخامس المقالي: اشرح فائدة التدريب اليومي.\nمقالي\n•\nالصعوبة: Medium\n•\nالمصدر: manual\nالشرح وتوضيح الإجابة: شرح P3: الإجابة الصحيحة موضحة هنا.\n أرشفة\nاستيراد الأسئلة\n\nافحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.\n\nمصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)\nالمؤلف المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nالمراجع العلمي المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nسهل\nمتوسط\nصعب\nاختر الإجابة...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nمهارة P3 SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ بالمعرفات والعلاقات والإصدارات فقط.",
+  "events": [
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "http",
+      "status": 409,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/questions/01a26c1f-3635-74c1-a836-98dcca0fac53/versions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-edit-save",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    }
+  ],
+  "rowAfter": "\t\nسؤال P3 الخامس المقالي: اشرح فائدة التدريب اليومي.\nP3-Q5\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل"
+}

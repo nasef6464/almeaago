@@ -1,0 +1,439 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/learning-progress/lessons/01a26c18-f3a5-7575-9ae0-d2fe930fc6ce/complete",
+      "res": "{\"progress\":{\"lessonId\":\"01a26c18-f3a5-7575-9ae0-d2fe930fc6ce\",\"contextType\":\"course\",\"courseId\":\"01a26c34-97bf-74ce-abf7-60a48437531e\",\"topicId\":\"\",\"status\":\"completed\",\"positionSeconds\":0,\"completedAt\":\"2026-12-12T21:49:32.460995Z\",\"updatedAt\":\"2026-12-12T21:49:32.460995Z\"}}\n"
+    }
+  ],
+  "before": "دورة P3 SAMAR-TEST\n\nالدرس 1 من 2\n\nمحتوى الدورة\nدورة P3 SAMAR-TEST\n\nفريق المنصة\n\nإنجاز الدورة\n0%\n\n0 من 2 درس مكتمل\n\n1\nقسم P3 الأول\n2 درس · 0 مكتمل\nدرس P3 نصي SAMAR-TEST\nالدرس الحالي\nدرس P3 فيديو SAMAR-TEST\nدرس فيديو\nدورة P3 SAMAR-TEST\nدرس P3 نصي SAMAR-TEST\n\nلم يبدأ بعد\n\nدرس P3 نصي SAMAR-TEST\n\nمحتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\n\nمحتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس P3 نصي SAMAR-TEST\n\nمحتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+  "completeCount": 1,
+  "afterComplete": "دورة P3 SAMAR-TEST\n\nالدرس 1 من 2\n\nمحتوى الدورة\nدورة P3 SAMAR-TEST\n\nفريق المنصة\n\nإنجاز الدورة\n50%\n\n1 من 2 درس مكتمل\n\n1\nقسم P3 الأول\n2 درس · 1 مكتمل\nدرس P3 نصي SAMAR-TEST\nمكتمل\nدرس P3 فيديو SAMAR-TEST\nدرس فيديو\nدورة P3 SAMAR-TEST\nدرس P3 نصي SAMAR-TEST\n\nمكتمل\n\nمكتمل\nتم تسجيل الدرس كمكتمل.\nدرس P3 نصي SAMAR-TEST\n\nمحتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\n\nمحتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس P3 نصي SAMAR-TEST\n\nمحتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+  "events": [
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    },
+    {
+      "label": "e-student-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93"
+    }
+  ],
+  "videoPage": {
+    "url": "http://127.0.0.1:5173/course/01a26c34-97bf-74ce-abf7-60a48437531e?learn=1&lesson=01a26c18-37af-7a07-9b4f-7cb02857fc93",
+    "tail": "دورة P3 SAMAR-TEST\n\nالدرس 2 من 2\n\nمحتوى الدورة\nدورة P3 SAMAR-TEST\n\nفريق المنصة\n\nإنجاز الدورة\n50%\n\n1 من 2 درس مكتمل\n\n1\nقسم P3 الأول\n2 درس · 1 مكتمل\nدرس P3 نصي SAMAR-TEST\nمكتمل\nدرس P3 فيديو SAMAR-TEST\nالدرس الحالي\nدورة P3 SAMAR-TEST\nدرس P3 فيديو SAMAR-TEST\n\nلم يبدأ بعد\n\nدرس P3 فيديو SAMAR-TEST\n\nمحتوى درس P3 فيديو SAMAR-TEST للتحقق من الانعكاس عند الطالب.\n\nمدة مرجعية: 120 ثانية\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس P3 فيديو SAMAR-TEST\n\nمحتوى درس P3 فيديو SAMAR-TEST للتحقق من الانعكاس عند الطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+    "iframes": 0,
+    "videos": 0
+  },
+  "afterReload": "دورة P3 SAMAR-TEST\n\nالدرس 2 من 2\n\nمحتوى الدورة\nدورة P3 SAMAR-TEST\n\nفريق المنصة\n\nإنجاز الدورة\n50%\n\n1 من 2 درس مكتمل\n\n1\nقسم P3 الأول\n2 درس · 1 مكتمل\nدرس P3 نصي SAMAR-TEST\nمكتمل\nدرس P3 فيديو SAMAR-TEST\nالدرس الحالي\nدورة P3 SAMAR-TEST\nدرس P3 فيديو SAMAR-TEST\n\nلم يبدأ بعد\n\nدرس P3 فيديو SAMAR-TEST\n\nمحتوى درس P3 فيديو SAMAR-TEST للتحقق من الانعكاس عند الطالب.\n\nمدة مرجعية: 120 ثانية\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس P3 فيديو SAMAR-TEST\n\nمحتوى درس P3 فيديو SAMAR-TEST للتحقق من الانعكاس عند الطالب.\n\nالمراجعة الذكية\nخطة الدراسة"
+}

@@ -1,0 +1,170 @@
+{
+  "mode": "fair-legacy",
+  "stamp": "mxnhha0p",
+  "startedAt": "2026-12-14T16:25:08.857Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create director",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create supervisor",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student1",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student2",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup 5 approved questions",
+      "ok": true,
+      "detail": "true,true,true,true,true"
+    },
+    {
+      "name": "session live",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "student page shows first batch",
+      "ok": true,
+      "detail": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار\nمسار تجريبي\ntest\nمسار باقات\nمسار باقات\nمسار قدرات\nمسار باقات\nمسار قدرات\nمسار تجريبي\ntest\nمسار باقات\nمسار قدرات\nمسار\nمسار\nمسار\nمسار السجل\nمسار\nمس"
+    },
+    {
+      "name": "idle 21s classroom GETs counted",
+      "ok": true,
+      "detail": "teacher=24 student=16 projector=20 total=60 byPath={\"teacher\":{\"whiteboard\":4,\"polls/active\":4,\"hand-raise\":4,\"presentation\":4,\"attendance\":4,\"competition\":4},\"student\":{\"current\":4,\"whiteboard\":4,\"polls/active\":4,\"hand-raise\":4},\"projector\":{\"presentation\":5,\"whiteboard\":5,\"polls/active\":5,\"competition\":5}}"
+    },
+    {
+      "name": "append batch via API",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "pushed batch visible to student instantly (<3s, no poll wait)",
+      "ok": true,
+      "detail": "178ms"
+    },
+    {
+      "name": "configure competition on active batch",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "teacher sees answer count instantly (<3s)",
+      "ok": true,
+      "detail": "738ms"
+    },
+    {
+      "name": "burst of 10 answer events: teacher GETs counted",
+      "ok": true,
+      "detail": "teacher=6 student=0 projector=8"
+    },
+    {
+      "name": "leaderboard locked while running (no names)",
+      "ok": true,
+      "detail": "{\"revealed\":false,\"board\":0,\"count\":2}"
+    },
+    {
+      "name": "projector podium locked without names",
+      "ok": true,
+      "detail": "شاشة عرض الفصل الذكي · PROJECTOR DISPLAY\nقاعة الفصل التفاعلي\nالسؤال\nالسبورة\nرمز الدخول\nالصدارة\nوقت التحدي\n293s\nالمنضمون\n2\nمنصة صدارة التحدي\n\nالصدارة مقفلة أثناء الحل — أجاب حتى الآن 2 طالب، وتظهر الأسماء والنتائج بعد إنهاء المعلم للتحدي وكشفها."
+    },
+    {
+      "name": "leaderboard revealed after teacher ends",
+      "ok": true,
+      "detail": "{\"revealed\":true,\"board\":2}"
+    },
+    {
+      "name": "projector reflects reveal over socket",
+      "ok": true,
+      "detail": "شاشة عرض الفصل الذكي · PROJECTOR DISPLAY\nقاعة الفصل التفاعلي\nالسؤال\nالسبورة\nرمز الدخول\nالصدارة\nوقت التحدي\n0s\nالمنضمون\n2\nمنصة صدارة التحدي\n🥇\nاستطلاع student1\n0\n0/1 · 0%\n🥈\nاستطلاع student2\n0\n0/1 · 0%"
+    }
+  ],
+  "counts": {
+    "idle21s": {
+      "teacher": {
+        "total": 24,
+        "byPath": {
+          "whiteboard": 4,
+          "polls/active": 4,
+          "hand-raise": 4,
+          "presentation": 4,
+          "attendance": 4,
+          "competition": 4
+        },
+        "counting": false
+      },
+      "student": {
+        "total": 16,
+        "byPath": {
+          "current": 4,
+          "whiteboard": 4,
+          "polls/active": 4,
+          "hand-raise": 4
+        },
+        "counting": false
+      },
+      "projector": {
+        "total": 20,
+        "byPath": {
+          "presentation": 5,
+          "whiteboard": 5,
+          "polls/active": 5,
+          "competition": 5
+        },
+        "counting": false
+      }
+    },
+    "burst10": {
+      "teacher": {
+        "total": 6,
+        "byPath": {
+          "whiteboard": 1,
+          "polls/active": 1,
+          "hand-raise": 1,
+          "presentation": 1,
+          "attendance": 1,
+          "competition": 1
+        },
+        "counting": false
+      },
+      "student": {
+        "total": 0,
+        "byPath": {},
+        "counting": false
+      },
+      "projector": {
+        "total": 8,
+        "byPath": {
+          "presentation": 2,
+          "whiteboard": 2,
+          "polls/active": 2,
+          "competition": 2
+        },
+        "counting": false
+      }
+    }
+  },
+  "pushMs": 178,
+  "answerMs": 738,
+  "finishedAt": "2026-12-14T16:26:11.713Z"
+}

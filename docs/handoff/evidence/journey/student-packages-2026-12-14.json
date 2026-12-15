@@ -1,0 +1,107 @@
+{
+  "stamp": "MXN7H9QL",
+  "steps": [
+    {
+      "name": "login admin",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup individual package",
+      "ok": true,
+      "detail": "201 {\"product\":{\"id\":\"01a2745e-ff33-7531-b676-577692364484\",\"code\":\"STPKG-MXN7H9QL\",\"productType\":\"package\",\"name\":\"باقة طالب MXN7H9QL\",\"description\":\"باقة تدريب تجريبية\",\"status\":\"active\",\"accessMode\":\"paid\",\"priceMinor\":4900,\"currency\":\"SAR\",\"courseId\":\"\",\"isVisible\":true,\"revision\":1,\"package\":{\"id\":\"01a2745e-ff33-7ddf-886c-c0502672b5e5\",\"productId\":\"01a2745e-ff33-7531-b676-577692364484\",\"packa"
+    },
+    {
+      "name": "catalog shows package price scope validity",
+      "ok": true,
+      "detail": "{\"contentTypes\":[\"banks\"],\"id\":\"01a2745e-ff33-7531-b676-577692364484\",\"productType\":\"package\",\"name\":\"باقة طالب MXN7H9QL\",\"description\":\"باقة تدريب تجريبية\",\"priceMinor\":4900,\"currency\":\"SAR\",\"publicMembership\":false,\"validityDays\":30}"
+    },
+    {
+      "name": "catalog page bounded",
+      "ok": true,
+      "detail": "items=2"
+    },
+    {
+      "name": "setup code 1",
+      "ok": true,
+      "detail": "201 {\"accessCode\":{\"id\":\"01a2745e-ff5a-7fa8-abdd-8c17dadc8d08\",\"code\":\"STPKG-MXN7H9QL-1\",\"productId\":\"01a2745e-ff33-7531-b676-577692364484\",\"schoolId\":\"\",\"status\":\"active\",\"maxUses\":5,\"currentUses\":0,\"startsAt\":\"2026-12-14T11:45:12.538279Z\",\"expiresAt\":\"2027-01-13T11:45:12.535Z\",\"revision\":1,\"createdAt\":\"2026-12-14T11:45:12.538536Z\",\"updatedAt\":\"2026-12-14T11:45:12.538536Z\"}}\n"
+    },
+    {
+      "name": "setup code 2",
+      "ok": true,
+      "detail": "201 {\"accessCode\":{\"id\":\"01a2745e-ff6d-77ff-9b60-33e6d5cc9e04\",\"code\":\"STPKG-MXN7H9QL-2\",\"productId\":\"01a2745e-ff33-7531-b676-577692364484\",\"schoolId\":\"\",\"status\":\"active\",\"maxUses\":5,\"currentUses\":0,\"startsAt\":\"2026-12-14T11:45:12.556889Z\",\"expiresAt\":\"2027-01-13T11:45:12.535Z\",\"revision\":1,\"createdAt\":\"2026-12-14T11:45:12.557145Z\",\"updatedAt\":\"2026-12-14T11:45:12.557145Z\"}}\n"
+    },
+    {
+      "name": "student redeems code",
+      "ok": true,
+      "detail": "200 {\"accessCode\":{\"id\":\"01a2745e-ff5a-7fa8-abdd-8c17dadc8d08\",\"code\":\"STPKG-MXN7H9QL-1\",\"productId\":\"01a2745e-ff33-7531-b676-577692364484\",\"schoolId\":\"\",\"status\":\"active\",\"maxUses\":5,\"currentUses\":1,\"startsAt\":\"2026-12-14T11:45:12.538279Z\",\"expiresAt\":\"2027-01-13T11:45:12.535Z\",\"revision\":1,\"createdAt\":\"2026-12-14T11:45:12.538536Z\",\"updatedAt\":\"2026-12-14T11:45:12.765004609Z\"},\"entitlement\":{\"id\""
+    },
+    {
+      "name": "same code replay same entitlement",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "second code rejected duplicate 409",
+      "ok": true,
+      "detail": "409 {\"message\":\"يوجد استحقاق نشط لهذه الباقة بالفعل، فلا يمكن منح استحقاق ثانٍ متداخل معه. ألغِ الاستحقاق الحالي أولًا أو انتظر انتهاءه.\"}\n"
+    },
+    {
+      "name": "setup school package",
+      "ok": true,
+      "detail": "201 {\"product\":{\"id\":\"01a2745f-0061-751f-a75a-42b333565381\",\"code\":\"SCHPKG-MXN7H9QL\",\"productType\":\"package\",\"name\":\"باقة مسار مدرسة MXN7H9QL\",\"description\":\"\",\"status\":\"active\",\"accessMode\":\"paid\",\"priceMinor\":19900,\"currency\":\"SAR\",\"courseId\":\"\",\"isVisible\":false,\"revision\":1,\"package\":{\"id\":\"01a2745f-0061-7d44-a2e8-27cf8f967258\",\"productId\":\"01a2745f-0061-751f-a75a-42b333565381\",\"packageKind\":\""
+    },
+    {
+      "name": "grant school package",
+      "ok": true,
+      "detail": "201 {\"entitlement\":{\"id\":\"01a2745f-0073-76df-bfb2-29501b226951\",\"subjectType\":\"school\",\"userId\":\"\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"productId\":\"01a2745f-0061-751f-a75a-42b333565381\",\"sourceType\":\"admin_manual\",\"sourceId\":\"schpkg-MXN7H9QL\",\"status\":\"active\",\"grantedByUserId\":\"018f0000-0000-7000-8000-000000000001\",\"startsAt\":\"2026-12-14T11:45:12.8182Z\",\"expiresAt\":\"2027-03-14T11:45"
+    },
+    {
+      "name": "school member summary has opened path",
+      "ok": true,
+      "detail": "{\"activeTierId\":\"free_starter\",\"allowedPaths\":[\"018f0000-0000-7000-a000-000000000001\"],\"schoolName\":\"مدرسة موجه أ mxm9koyq\",\"schoolAllowedPaths\":[\"018f0000-0000-7000-a000-000000000001\"]}"
+    },
+    {
+      "name": "other school summary lacks opened path",
+      "ok": true,
+      "detail": "{\"activeTierId\":\"free_starter\",\"allowedPaths\":[],\"schoolAllowedPaths\":[]}"
+    },
+    {
+      "name": "individual summary lacks school path",
+      "ok": true,
+      "detail": "{\"activeTierId\":\"free_starter\",\"allowedPaths\":[],\"schoolAllowedPaths\":[]}"
+    },
+    {
+      "name": "setup school code",
+      "ok": true,
+      "detail": "201 {\"accessCode\":{\"id\":\"01a2745f-00f1-771c-9584-8033805736f3\",\"code\":\"SCHOOL-MXN7H9QL\",\"productId\":\"01a2745f-0061-751f-a75a-42b333565381\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"maxUses\":10,\"currentUses\":0,\"startsAt\":\"2026-12-14T11:45:12.944651Z\",\"expiresAt\":\"2027-01-13T11:45:12.535Z\",\"revision\":1,\"createdAt\":\"2026-12-14T11:45:12.945032Z\",\"updatedAt\":\"2026-12-14T11:45"
+    },
+    {
+      "name": "other school cannot redeem school code",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "school member redeems school code",
+      "ok": true,
+      "detail": "200 {\"accessCode\":{\"id\":\"01a2745f-00f1-771c-9584-8033805736f3\",\"code\":\"SCHOOL-MXN7H9QL\",\"productId\":\"01a2745f-0061-751f-a75a-42b333565381\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"maxUses\":10,\"currentUses\":1,\"startsAt\":\"2026-12-14T11:45:12.944651Z\",\"expiresAt\":\"2027-01-13T11:45:12.535Z\",\"revision\":1,\"createdAt\":\"2026-12-14T11:45:12.945032Z\",\"updatedAt\":\"2026-12-14T11:45"
+    },
+    {
+      "name": "UI packages page shows package and validity",
+      "ok": true,
+      "detail": "منصة المئة قدرات & تحصيلي الرئيسية اختبارات محاكية مسار مسار تجريبي test مسار مسار مسار مسار السجل مسار مسار مسار مسار مسار مسار السجل مسار مسار مسار مسار القدرات العامة مسار التحصيلي العلمي مسار SAMAR-TEST المعدّل مسار P3 SAMAR-TEST مسار E2E MXKYSR1Y مسار E2E MXKYX828 أخرى 0 تسجيل الدخول عودة للمسا"
+    },
+    {
+      "name": "UI catalog requests bounded one page",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/api/v1/commerce/catalog/products?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001 | http://127.0.0.1:5173/api/v1/commerce/catalog/products?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001"
+    },
+    {
+      "name": "UI no page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 20,
+  "total": 20
+}

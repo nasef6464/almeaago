@@ -1,0 +1,244 @@
+{
+  "stamp": "mxoxlpt7",
+  "startedAt": "2026-12-15T16:44:15.979Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create director",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create supervisor",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student1",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student2",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup place sc-student1-mxoxlpt7",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup place sc-student2-mxoxlpt7",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup taxonomy two skills",
+      "ok": true,
+      "detail": "الكمي A=الأعداد والعمليات B=الهندسة"
+    },
+    {
+      "name": "setup teacher assignment",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup 5 skill-A + 2 skill-B approved",
+      "ok": true,
+      "detail": "5+2"
+    },
+    {
+      "name": "picker skillId=A returns only skill-A slice questions",
+      "ok": true,
+      "detail": "200 sliceItems=5 skills=[{\"id\":\"018f0000-0000-7000-c000-000000000001\",\"name\":\"الأعداد والعمليات\"}]"
+    },
+    {
+      "name": "picker items carry skill names",
+      "ok": true,
+      "detail": "[{\"id\":\"018f0000-0000-7000-c000-000000000001\",\"name\":\"الأعداد والعمليات\"}]"
+    },
+    {
+      "name": "picker skillId=B returns only skill-B slice questions",
+      "ok": true,
+      "detail": "sliceItems=2"
+    },
+    {
+      "name": "picker limit bounded (500 rejected)",
+      "ok": true,
+      "detail": "400 {\"message\":\"Invalid classroom request\"}\n"
+    },
+    {
+      "name": "UI teacher picker has skill filter",
+      "ok": true,
+      "detail": "تصفية أسئلة الحصة حسب المهارة|بحث أسئلة الفصل الذكي|نمط نشر الفصل الذكي"
+    },
+    {
+      "name": "UI skill filter shows skill-A questions with skill chip",
+      "ok": true,
+      "detail": "منصة\nالمئة\nقدرات & تحصيلي\n0\nحسابي\nحصة teacher\nالفصل الذكي التفاعلي · SMART CLASSROOM\nمسودة\nالفصل الذكي\n· الكمي\nمدرسة حصة ذكية mxoxlpt7 · فصل الحصة الذكية\nتكامل لحظي مع بنك الأسئلة المعتمد، سبورة ذكية فائقة الدقة، ورصد فوري لحضور الطلاب وإجاباتهم.\n0 من 2 طالب\nحضور متصل\nتحديث\nنطاق التدريس\nمدرسة حصة ذكية mxoxlpt7 · فصل الحصة الذكية\nالكمي · 2 طالب\nبناء الحصة\nاختر حتى 30 سؤالًا معتمدًا من المادة المعيّنة.\nكل المهارات\nالأعداد والعمليات\nالهندسة\nسؤال حصة mxoxlpt7 5: ما ناتج 5+5؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال حصة mxoxlpt7 4: ما ناتج 4+4؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال حصة mxoxlpt7 3: ما نا"
+    },
+    {
+      "name": "create batch session 3 skill-A",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "start batch session activates first batch",
+      "ok": true,
+      "detail": "200 activeBatch=true"
+    },
+    {
+      "name": "student1 joins and sees 3 instantly, no manual publish",
+      "ok": true,
+      "detail": "join=200 count=3 ordinals=0,1,2"
+    },
+    {
+      "name": "student1 no answer key before reveal",
+      "ok": true,
+      "detail": "key absent"
+    },
+    {
+      "name": "student2 joins and sees 3 instantly, no manual publish",
+      "ok": true,
+      "detail": "join=200 count=3 ordinals=0,1,2"
+    },
+    {
+      "name": "student2 no answer key before reveal",
+      "ok": true,
+      "detail": "key absent"
+    },
+    {
+      "name": "teacher live aggregate 2 answered 1 correct",
+      "ok": true,
+      "detail": "{\"correctCount\":1,\"distribution\":{\"0\":1,\"1\":1},\"ordinal\":0,\"questionId\":\"01a27a97-2baf-73ec-91bf-b49c48074d1e\",\"responseCount\":2}"
+    },
+    {
+      "name": "aggregate has no student names",
+      "ok": true,
+      "detail": "names absent"
+    },
+    {
+      "name": "append batch during session published in response",
+      "ok": true,
+      "detail": "201 published=true,true"
+    },
+    {
+      "name": "student sees 5 instantly after append, previous marked inactive",
+      "ok": true,
+      "detail": "ordinals=0,1,2,3,4 active=false,false,false,true,true"
+    },
+    {
+      "name": "revealed previous-batch question stays with key",
+      "ok": true,
+      "detail": "count=5 revealed=true"
+    },
+    {
+      "name": "UI student sees current + previous batch badges",
+      "ok": true,
+      "detail": "منصة\nالمئة\nقدرات & تحصيلي\n0\nحساب تجريبي مجاني\nحسابي\nحصة student1\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\nاختيار المسار\nالفصل الذكي التفاعلي · طالب\nالحصة التفاعلية\nطلب المشاركة\nمتصل لحظياً\nالأسئلة والإجابة\nسبورة المعلم\nشرح الحل (خطوة بخطوة)\nالسؤال #1\nدفعة سابقة\nتم كشف الحل من المعلم\nسؤال حصة mxoxlpt7 1: ما ناتج 1+1؟\nأ\n1\nب\n2\nج\n3\nطريقة الحل والشرح المعتمد:\nشرح حصة 1\nالسؤال #2\nدفعة سابقة\nسؤال حصة mxoxlpt7 2: ما ناتج 2+2؟\nأ\n2\nب\n4\nج\n6\nسؤال من دفعة سابقة للمراجعة؛ الإجابة الآن على الدفعة الحالية.\nالس"
+    },
+    {
+      "name": "configure competition on active batch",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "leaderboard locked while running (count only, no names)",
+      "ok": true,
+      "detail": "{\"revealed\":false,\"count\":2,\"board\":0}"
+    },
+    {
+      "name": "student cannot read competition standings",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "presentation (projector) has no names",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "UI projector podium locked without names",
+      "ok": true,
+      "detail": "شاشة عرض الفصل الذكي · PROJECTOR DISPLAY\nقاعة الفصل التفاعلي\nالسؤال\nالسبورة\nرمز الدخول\nالصدارة\nوقت التحدي\n167s\nالمنضمون\n2\nمنصة صدارة التحدي\nالصدارة مقفلة أثناء الحل — أجاب حتى الآن 2 طالب، وتظهر الأسماء والنتائج بعد إنهاء المعلم للتحدي وكشفها."
+    },
+    {
+      "name": "leaderboard revealed after teacher ends competition",
+      "ok": true,
+      "detail": "{\"revealed\":true,\"board\":[{\"name\":\"حصة student1\",\"correct\":1,\"score\":100},{\"name\":\"حصة student2\",\"correct\":0,\"score\":0}]}"
+    },
+    {
+      "name": "end session report",
+      "ok": true,
+      "detail": "200 totals={\"correct\":2,\"responses\":4}"
+    }
+  ],
+  "ids": {
+    "schoolId": "01a27a97-27be-7262-a58a-21ce83d6f593",
+    "classId": "01a27a97-2802-76c7-b28f-1a1f8a460d28",
+    "pathId": "018f0000-0000-7000-a000-000000000001",
+    "subjectId": "018f0000-0000-7000-b000-000000000001",
+    "skillA": "018f0000-0000-7000-c000-000000000001",
+    "skillB": "018f0000-0000-7000-c000-000000000002",
+    "teacherId": "01a27a97-2930-7574-bf48-40262ba1f602",
+    "sessionId": "01a27a97-66cf-778c-a5de-58264d5044ed"
+  },
+  "ui": {
+    "teacherPicker": {
+      "url": "http://127.0.0.1:5173/classroom/teacher?schoolId=01a27a97-27be-7262-a58a-21ce83d6f593",
+      "inputs": [
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "تصفية أسئلة الحصة حسب المهارة",
+          "opts": [
+            "كل المهارات",
+            "الأعداد والعمليات",
+            "الهندسة"
+          ]
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "name": "",
+          "ph": "بحث في السؤال أو الكود",
+          "label": "بحث أسئلة الفصل الذكي"
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "نمط نشر الفصل الذكي",
+          "opts": [
+            "سؤال واحد",
+            "دفعة كاملة"
+          ]
+        }
+      ],
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\n0\nحسابي\nحصة teacher\nالفصل الذكي التفاعلي · SMART CLASSROOM\nمسودة\nالفصل الذكي\n· الكمي\nمدرسة حصة ذكية mxoxlpt7 · فصل الحصة الذكية\nتكامل لحظي مع بنك الأسئلة المعتمد، سبورة ذكية فائقة الدقة، ورصد فوري لحضور الطلاب وإجاباتهم.\n0 من 2 طالب\nحضور متصل\nتحديث\nنطاق التدريس\nمدرسة حصة ذكية mxoxlpt7 · فصل الحصة الذكية\nالكمي · 2 طالب\nبناء الحصة\nاختر حتى 30 سؤالًا معتمدًا من المادة المعيّنة.\nكل المهارات\nالأعداد والعمليات\nالهندسة\nسؤال حصة mxoxlpt7 7: ما ناتج 7+7؟\nv1\nmcq · easy\nالهندسة\nسؤال حصة mxoxlpt7 6: ما ناتج 6+6؟\nv1\nmcq · easy\nالهندسة\nسؤال حصة mxoxlpt7 5: ما ناتج 5+5؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال حصة mxoxlpt7 4: ما ناتج 4+4؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال حصة mxoxlpt7 3: ما ناتج 3+3؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال حصة mxoxlpt7 2: ما ناتج 2+2؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال حصة mxoxlpt7 1: ما ناتج 1+1؟\nv1\nmcq · easy\nالأعداد والعمليات\nسؤال استطلاع mxn"
+    },
+    "student": {
+      "url": "http://127.0.0.1:5173/classroom/01a27a97-66cf-778c-a5de-58264d5044ed",
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\n0\nحساب تجريبي مجاني\nحسابي\nحصة student1\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\nاختيار المسار\nالفصل الذكي التفاعلي · طالب\nالحصة التفاعلية\nطلب المشاركة\nمتصل لحظياً\nالأسئلة والإجابة\nسبورة المعلم\nشرح الحل (خطوة بخطوة)\nالسؤال #1\nدفعة سابقة\nتم كشف الحل من المعلم\nسؤال حصة mxoxlpt7 1: ما ناتج 1+1؟\nأ\n1\nب\n2\nج\n3\nطريقة الحل والشرح المعتمد:\nشرح حصة 1\nالسؤال #2\nدفعة سابقة\nسؤال حصة mxoxlpt7 2: ما ناتج 2+2؟\nأ\n2\nب\n4\nج\n6\nسؤال من دفعة سابقة للمراجعة؛ الإجابة الآن على الدفعة الحالية.\nالسؤال #3\nدفعة سابقة\nسؤال حصة mxoxlpt7 3: ما ناتج 3+3؟\nأ\n3\nب\n6\nج\n9\nسؤال من دفعة سابقة للمراجعة؛ الإجابة الآن على الدفعة الحالية.\nالسؤال #4\nالدفعة الحالية\nسؤال حصة mxoxlpt7 4: ما ناتج 4+4؟\nأ\n4\nب\n8\nج\n12\nيمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل.\nالسؤال #5\nالدفعة الحالية\nسؤال حصة mxoxlpt7 5: ما ناتج 5+5؟\nأ\n5\nب\n10\nج\n15\nيمكنك تعديل إجابتك بحرية قبل إغلاق السؤال أو كشف الحل."
+    },
+    "projector": {
+      "url": "http://127.0.0.1:5173/classroom/01a27a97-66cf-778c-a5de-58264d5044ed/projector",
+      "body": "شاشة عرض الفصل الذكي · PROJECTOR DISPLAY\nقاعة الفصل التفاعلي\nالسؤال\nالسبورة\nرمز الدخول\nالصدارة\nوقت التحدي\n167s\nالمنضمون\n2\nمنصة صدارة التحدي\nالصدارة مقفلة أثناء الحل — أجاب حتى الآن 2 طالب، وتظهر الأسماء والنتائج بعد إنهاء المعلم للتحدي وكشفها."
+    }
+  },
+  "finishedAt": "2026-12-15T16:44:58.005Z",
+  "events": []
+}

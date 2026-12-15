@@ -1,0 +1,87 @@
+{
+  "stamp": "mxnbyg2u",
+  "steps": [
+    {
+      "name": "admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create exam",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a274d1-bde1-7a2c-b6ed-bf87285d48d8\",\"code\":\"REJECT-MXNBYG2U\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-14T13:50:32.411071Z\",\"updatedAt\":\"2026-12-14T13:50:32.411071Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"اختبار رفض مراجعة mx"
+    },
+    {
+      "name": "submit for review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "reject without notes refused 400 arabic",
+      "ok": true,
+      "detail": "400 {\"message\":\"اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه.\"}\n"
+    },
+    {
+      "name": "reject blank notes refused",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "still pending after refused rejects",
+      "ok": true,
+      "detail": "pending_review"
+    },
+    {
+      "name": "reject with notes succeeds",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "notes persisted and readable",
+      "ok": true,
+      "detail": "راجع صياغة السؤال الأول ووحّد الدرجات"
+    },
+    {
+      "name": "resubmit succeeds",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "notes preserved after resubmit",
+      "ok": true,
+      "detail": "راجع صياغة السؤال الأول ووحّد الدرجات"
+    },
+    {
+      "name": "ui reject button visible",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "name": "ui reject disabled without notes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui reject enabled with notes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui rejected banner with notes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui no page errors or 5xx",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "final state rejected with ui notes",
+      "ok": true,
+      "detail": "ملاحظة واجهة: أصلح ترتيب الخيارات"
+    }
+  ],
+  "passed": 16,
+  "total": 16
+}

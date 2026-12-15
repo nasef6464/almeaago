@@ -1,0 +1,176 @@
+{
+  "stamp": "MXN3KVGR",
+  "prefix": "TPICK-MXN3KVGR",
+  "steps": [
+    {
+      "name": "login admin and teacher",
+      "ok": true,
+      "detail": "admin=200 teacher=200"
+    },
+    {
+      "name": "setup main teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup teacher assignment exact subject",
+      "ok": true,
+      "detail": "200 {\"assignment\":{\"id\":\"01a273fb-0d38-77d1-add2-35238b609b9a\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"teacherId\":\"01a273fb-0cc9-7761-9a9d-b0d421285051\",\"classId\":\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"status\":\"active\"}}\n"
+    },
+    {
+      "name": "setup other teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup other teacher assignment exact subject",
+      "ok": true,
+      "detail": "200 {\"assignment\":{\"id\":\"01a273fb-0d8e-79cb-98d5-1feb77547259\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"teacherId\":\"01a273fb-0d77-70e3-bbb8-5d5068f345c5\",\"classId\":\"01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"status\":\"active\"}}\n"
+    },
+    {
+      "name": "setup create PLAT",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup approve PLAT pending_review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup approve PLAT approved",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create SCH1",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup approve SCH1 pending_review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup approve SCH1 approved",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create SCH2",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup approve SCH2 pending_review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup approve SCH2 approved",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create DRAFT1",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create OWN",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup approve OWN pending_review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup approve OWN approved",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create OTHER",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup approve OTHER pending_review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup approve OTHER approved",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "picker returns platform school1 own approved",
+      "ok": true,
+      "detail": "200 codes=TPICK-MXN3KVGR-OWN,TPICK-MXN3KVGR-SCH1,TPICK-MXN3KVGR-PLAT"
+    },
+    {
+      "name": "picker hides school2 draft other-teacher",
+      "ok": true,
+      "detail": "codes=TPICK-MXN3KVGR-OWN,TPICK-MXN3KVGR-SCH1,TPICK-MXN3KVGR-PLAT"
+    },
+    {
+      "name": "picker bounded at 50 and forced approved",
+      "ok": true,
+      "detail": "limit=50"
+    },
+    {
+      "name": "picker carries no answer or explanation",
+      "ok": true,
+      "detail": "bytes=2184"
+    },
+    {
+      "name": "picker skill filter keeps scoped approved",
+      "ok": true,
+      "detail": "200 codes=TPICK-MXN3KVGR-OWN,TPICK-MXN3KVGR-SCH1,TPICK-MXN3KVGR-PLAT"
+    },
+    {
+      "name": "picker without path subject forbidden",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "picker schoolId override forbidden",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "teacher saves assessment with platform school own questions",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a273fb-0f1e-779e-a17d-e61467cd7b87\",\"code\":\"TPICK-MXN3KVGR-EXAM\",\"ownerType\":\"teacher\",\"ownerUserId\":\"01a273fb-0cc9-7761-9a9d-b0d421285051\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"01a273fb-0cc9-7761-9a9d-b0d421285051\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-14T09:56:02.962639Z\",\"updatedAt\":\"2026-12-14T09:56:02.962639Z\",\"version\":{\"version\":1,\"accessType"
+    },
+    {
+      "name": "teacher save with school2 question rejected",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "teacher save with draft school question rejected",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "UI picker shows platform and school badges",
+      "ok": true,
+      "detail": "منصةالمئة قدرات & تحصيلي لوحة الإدارة مركز الاختبارات معلم منتقي رئيسي لوحة الإدارة التحكم الكامل بالمنصة الأقسام المتاحة نظرة عامة إدارة المحتوى التعليمي مركز بنك الأسئلة مركز الاختبارات مركز الإشعارات أقسام قيد النقل (5) إنشاء اختبار جديد حفظ الاختبار REGULAR EXAM · اختبار قياسي منشئ الاختبارات"
+    },
+    {
+      "name": "UI picker hides school2 and draft",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI picker request bounded picker mode",
+      "ok": true,
+      "detail": "[{\"status\":200,\"url\":\"http://127.0.0.1:5173/api/v1/questions?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001&subjectId=018f0000-0000-7000-b000-000000000001&workflowStatus=approved&picker=true\"},{\"status\":200,\"url\":\"http://127.0.0.1:5173/api/v1/questions?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001&subjectId=018f0000-0000-7000-b000-000000000001&workflowStatus=approved&picker=true&search=TPICK-MXN3KVGR\"}]"
+    }
+  ]
+}

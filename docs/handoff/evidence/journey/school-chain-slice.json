@@ -1,0 +1,196 @@
+{
+  "stamp": "mxlwf7db",
+  "steps": [
+    {
+      "name": "admin API login",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "create school",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "create two classes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "activate school contract",
+      "ok": true,
+      "detail": "status=200 {\"contract\":{\"createdAt\":\"2026-12-13T13:47:54.248262Z\",\"id\":\"01a26fa8-f809-713a-8c44-7ac4a5544438\",\"metadata\":{},\"modules\":[\"SCHOOL_ASSESSMENTS\",\"SCHOOL_CORE\",\"SMART_CLASSROOM\"],\"revision\":1,\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"status\":\"active\",\"updatedAt\":\"2026-12-13T13:47:54.248262Z\""
+    },
+    {
+      "name": "UI create school_admin with school",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI create student with school",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI create second student with school",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "API classes list for picker",
+      "ok": true,
+      "detail": "status=200 {\"classes\":[{\"id\":\"01a26fa8-f7f3-70fe-ac99-8a7e630e854d\",\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"code\":\"CLS-BFB01D6752AD\",\"name\":\"فصل ب\",\"status\":\"active\",\"metadata\":{},\"createdAt\":\"2026-12-13T13:47:54Z\",\"updatedAt\":\"2026-12-13T13:47:54Z\"},{\"id\":\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\",\"sch"
+    },
+    {
+      "name": "UI create supervisor scoped to class A only",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "API roster students for parent picker",
+      "ok": true,
+      "detail": "status=200 {\"members\":[{\"userId\":\"01a26fa9-53a4-7d84-992b-fd632974269c\",\"name\":\"طالب ثانٍ سلسلة\",\"email\":\"<redacted-email>\",\"status\":\"active\",\"roles\":[\"student\"],\"classIds\":[]},{\"userId\":\"01a26fa9-3fcd-7258-872a-229e5c07f53d\",\"name\":\"طالب أول سلسلة\",\"email\":\"chain-student-mxlwf7db@example.t"
+    },
+    {
+      "name": "UI create parent linked to first student",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI create school teacher with school",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "supervisor persisted schoolId+groupIds=[classA]",
+      "ok": true,
+      "detail": "{\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"groupIds\":[\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\"]}"
+    },
+    {
+      "name": "parent persisted schoolId+linkedStudentIds=[student]",
+      "ok": true,
+      "detail": "{\"linked\":[\"01a26fa9-3fcd-7258-872a-229e5c07f53d\"],\"student\":\"01a26fa9-3fcd-7258-872a-229e5c07f53d\"}"
+    },
+    {
+      "name": "director persisted schoolId",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "student persisted schoolId",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "teacher persisted schoolId",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "grant director record (existing admin step)",
+      "ok": true,
+      "detail": "status=200 {\"director\":{\"membership\":{\"id\":\"01a26fa9-2b5b-7fc9-a62f-463b2c1d7746\",\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"userId\":\"01a26fa9-2b5a-788b-aaef-f6b5839d65c6\",\"role\":\"school_admin\",\"status\":\"active\",\"permissions\":[\"SCHOOL_CLASSES_MANAGE\",\"SCHOOL_OVERVIEW_VIEW\",\"SCHOOL_STUDENTS_ADD\",\"SCHOOL"
+    },
+    {
+      "name": "place student1 in class A (director API)",
+      "ok": true,
+      "detail": "status=200 {\"idempotent\":false,\"student\":{\"classId\":\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\",\"className\":\"فصل أ\",\"email\":\"<redacted-email>\",\"isActive\":true,\"name\":\"طالب أول سلسلة\",\"phone\":\"\",\"studentId\":\"01a26fa9-3fcd-7258-872a-229e5c07f53d\"}}\n"
+    },
+    {
+      "name": "place student2 in class B (director API)",
+      "ok": true,
+      "detail": "status=200 {\"idempotent\":false,\"student\":{\"classId\":\"01a26fa8-f7f3-70fe-ac99-8a7e630e854d\",\"className\":\"فصل ب\",\"email\":\"<redacted-email>\",\"isActive\":true,\"name\":\"طالب ثانٍ سلسلة\",\"phone\":\"\",\"studentId\":\"01a26fa9-53a4-7d84-992b-fd632974269c\"}}\n"
+    },
+    {
+      "name": "teacher assignment subject+class A (API)",
+      "ok": true,
+      "detail": "status=200 subject=true {\"assignment\":{\"id\":\"01a26fa9-959b-7623-8aff-6a4b9978abb4\",\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"teacherId\":\"01a26fa9-8cfc-7eac-be83-f7c821b78cd5\",\"classId\":\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\",\"subjectId\":\"01a26c4c-b8ad-7191-ad22-272a81d38b9a\",\"status\":\"active\"}}\n"
+    },
+    {
+      "name": "edit form prefills supervisor school",
+      "ok": true,
+      "detail": "value=01a26fa8-f7c6-7c7a-964e-d10e922690a5"
+    },
+    {
+      "name": "edit form prefills supervisor class scope",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "name-only edit preserves schoolId+groupIds",
+      "ok": true,
+      "detail": "{\"name\":\"مشرف سلسلة (معدل)\",\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"groupIds\":[\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\"]}"
+    },
+    {
+      "name": "director login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "director sees own school context",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "director overview of own school",
+      "ok": true,
+      "detail": "status=200 {\"school\":{\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"schoolName\":\"مدرسة سلسلة mxlwf7db\"},\"metrics\":{\"students\":2,\"classes\":2,\"teachers\":1,\"supervisors\":1,\"schoolAssessments\":0,\"completedSmartClasses\":0},\"classes\":[{\"classId\":\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\",\"className\":\"فصل أ\"},{\"clas"
+    },
+    {
+      "name": "supervisor login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "supervisor roster = class A student only",
+      "ok": true,
+      "detail": "status=200 ids=1"
+    },
+    {
+      "name": "teacher login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "teacher workspace shows assignment class A",
+      "ok": true,
+      "detail": "status=200 {\"personas\":{\"platformTrainer\":false,\"schoolTeacher\":true},\"schools\":[{\"schoolId\":\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\",\"schoolName\":\"مدرسة سلسلة mxlwf7db\",\"source\":\"membership\",\"assignments\":[{\"assignmentId\":\"01a26fa9-959b-7623-8aff-6a4b9978abb4\",\"classId\":\"01a26fa8-f7dd-70e5-8f4c-a28cec67df88\",\"c"
+    },
+    {
+      "name": "student login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "student sees own school context",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "student cannot read school roster",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "parent login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "parent sees linked child only",
+      "ok": true,
+      "detail": "status=200 {\"children\":[{\"studentId\":\"01a26fa9-3fcd-7258-872a-229e5c07f53d\",\"name\":\"طالب أول سلسلة\",\"avatarUrl\":\"\",\"schoolIds\":[\"01a26fa8-f7c6-7c7a-964e-d10e922690a5\"],\"weeklyStudyMinutes\":0,\"weeklyAssessmentCount\":0,\"weeklyAverageScore\":0,\"recentResults\":[],\"weakSkills\":[],\"nextAction\":\"\"}],\"summary\":{\"totalC"
+    },
+    {
+      "name": "guest denied roster",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "guest denied admin users",
+      "ok": true,
+      "detail": "status=401"
+    }
+  ],
+  "events": []
+}

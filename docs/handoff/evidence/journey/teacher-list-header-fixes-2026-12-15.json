@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "n": "teacher login",
+      "ok": true,
+      "d": "200"
+    },
+    {
+      "n": "synthetic assignment",
+      "ok": true,
+      "d": "status=200 {\"assignment\":{\"id\":\"01a27a6f-dda6-7f04-824f-a1d171377dc7\",\"schoolId\":\"01a27a6f-dcf4-7278-9e28-558ab267591c\",\"teacherId\""
+    },
+    {
+      "n": "teacher workspace school",
+      "ok": true,
+      "d": "status=200 schools=1"
+    },
+    {
+      "n": "teacher assignment",
+      "ok": true,
+      "d": "{\"assignmentId\":\"01a27a6f-dda6-7f04-824f-a1d171377dc7\",\"classId\":\"01a27a6f-dd1c-75a5-a1af-13114f3eae7a\",\"className\":\"فصل أ\",\"subjectId\":\"01a26c4c-ba4a-7048-bedf-e57422ec98b8\",\"subj"
+    },
+    {
+      "n": "approved question available",
+      "ok": false,
+      "d": "status=403"
+    },
+    {
+      "n": "UI list shows submitted test",
+      "ok": false,
+      "d": ""
+    },
+    {
+      "n": "UI list shows submitted test after reload",
+      "ok": false,
+      "d": ""
+    },
+    {
+      "n": "mobile panel opens",
+      "ok": true,
+      "d": ""
+    },
+    {
+      "n": "Escape closes mobile panel",
+      "ok": true,
+      "d": ""
+    },
+    {
+      "n": "focus returns to toggle",
+      "ok": true,
+      "d": "فتح القائمة"
+    },
+    {
+      "n": "no page errors",
+      "ok": true,
+      "d": ""
+    }
+  ]
+}

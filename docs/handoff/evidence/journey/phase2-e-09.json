@@ -1,0 +1,556 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/assessment-placements/01a26c34-1e9d-7eb6-a41c-3bbb0f702dc4/start",
+      "res": "{\"attempt\":{\"id\":\"01a26c3a-000f-75b0-bda4-1aaa56a29f6a\",\"assessmentId\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"محاكي P3 SAMAR-TEST\",\"startedAt\":\"2026-12-12T21:47:50.157133Z\",\"expiresAt\":\"2026-12-12T21:57:50.157133Z\",\"serverTime\":"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/questions/01a26c1c-0837-7115-8939-1182a19fafcc/time",
+      "res": "{\"timeSpentSeconds\":6}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/questions/01a26c1c-54b5-71ce-b664-ca27d0d53e62/time",
+      "res": "{\"timeSpentSeconds\":6}\n"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/sections/advance",
+      "res": "{\"attempt\":{\"id\":\"01a26c3a-000f-75b0-bda4-1aaa56a29f6a\",\"assessmentId\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"محاكي P3 SAMAR-TEST\",\"startedAt\":\"2026-12-12T21:47:50.157133Z\",\"expiresAt\":\"2026-12-12T21:57:50.157133Z\",\"serverTime\":"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/questions/01a26c1e-b954-74ee-acd1-edc51888e853/time",
+      "res": "{\"timeSpentSeconds\":4}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/questions/01a26c1e-f822-734d-ac6c-a412075f0926/time",
+      "res": "{\"timeSpentSeconds\":6}\n"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/sections/advance",
+      "res": "{\"attempt\":{\"id\":\"01a26c3a-000f-75b0-bda4-1aaa56a29f6a\",\"assessmentId\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"محاكي P3 SAMAR-TEST\",\"startedAt\":\"2026-12-12T21:47:50.157133Z\",\"expiresAt\":\"2026-12-12T21:57:50.157133Z\",\"serverTime\":"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a/submit",
+      "res": "{\"result\":{\"attemptId\":\"01a26c3a-000f-75b0-bda4-1aaa56a29f6a\",\"score\":0,\"totalQuestions\":4,\"correctAnswers\":0,\"wrongAnswers\":0,\"unanswered\":4,\"passed\":false,\"timeSpentSeconds\":22,\"finalizedAt\":\"2026-12-12T21:48:15.482431Z\"}}\n"
+    }
+  ],
+  "topic_التدريبات القصيرة": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\nمساري الحالي\nكل المسارات\nمسار SAMAR-TEST المعدّل\nإضافة مسار أو تغيير المرحلة\nمسار مسار P3 SAMAR-TEST\nمسار P3 SAMAR-TEST (مادة P3 SAMAR-TEST)\nمادة P3 SAMAR-TEST\n\nمساحة التعلم الذكية: تأسيس، تدريب، واختبارات\n\nعودة لصفحة المسار\nحالة الوصول لهذه المادة\nالدورات\nمفتوح، يوجد مجاني\nالتأسيس\nمفتوح، يوجد مجاني\nالتدريب\nمفتوح، يوجد مجاني\nالاختبارات\nمفتوح، يوجد مجاني\nالمكتبة\nمفتوح، يوجد مجاني\nالدورات\nالتأسيس\nالتدريب\nالاختبارات\nالمكتبة\nمواضيع التأسيس الرئيسية\n\nتأسيس ممنهج وشامل لكل مهارات ومفاهيم المادة\n\nالكل (1)\nالمجاني (1)\nضمن باقة (0)\nموضوع P3 التأسيسي SAMAR-TEST\n\nوصف موضوع P3 التأسيسي\n\nمجاني\n•\nموضوع تأسيسي\nابدأ التأسيس\nالتأسيس\nموضوع P3 التأسيسي SAMAR-TEST\nالموضوعات الفرعية\nعام (للموضوع الرئيسي)\nالشروحات\nالتدريبات القصيرة\nملف الدعم\nتدريب P3 SAMAR-TEST المرن\n\nالمحاولات 0 من 3\n\nابدأ التدريب\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+  "events": [
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=skills"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=skills"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=skills"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=skills"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=exams"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=exams"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=exams"
+    },
+    {
+      "label": "e-student-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/category/01a26c13-44c5-7a32-bd7e-622fee7020d1?subject=01a26c13-5cd9-72de-a847-0c2cd48fc72e&tab=exams"
+    }
+  ],
+  "topic_ملف الدعم": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\nمساري الحالي\nكل المسارات\nمسار SAMAR-TEST المعدّل\nإضافة مسار أو تغيير المرحلة\nمسار مسار P3 SAMAR-TEST\nمسار P3 SAMAR-TEST (مادة P3 SAMAR-TEST)\nمادة P3 SAMAR-TEST\n\nمساحة التعلم الذكية: تأسيس، تدريب، واختبارات\n\nعودة لصفحة المسار\nحالة الوصول لهذه المادة\nالدورات\nمفتوح، يوجد مجاني\nالتأسيس\nمفتوح، يوجد مجاني\nالتدريب\nمفتوح، يوجد مجاني\nالاختبارات\nمفتوح، يوجد مجاني\nالمكتبة\nمفتوح، يوجد مجاني\nالدورات\nالتأسيس\nالتدريب\nالاختبارات\nالمكتبة\nمواضيع التأسيس الرئيسية\n\nتأسيس ممنهج وشامل لكل مهارات ومفاهيم المادة\n\nالكل (1)\nالمجاني (1)\nضمن باقة (0)\nموضوع P3 التأسيسي SAMAR-TEST\n\nوصف موضوع P3 التأسيسي\n\nمجاني\n•\nموضوع تأسيسي\nابدأ التأسيس\nالتأسيس\nموضوع P3 التأسيسي SAMAR-TEST\nالموضوعات الفرعية\nعام (للموضوع الرئيسي)\nالشروحات\nالتدريبات القصيرة\nملف الدعم\nعنصر مكتبة P3 SAMAR-TEST\n\nوصف عنصر مكتبة P3\n\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+  "mockStart": {
+    "url": "http://127.0.0.1:5173/assessment-attempts/01a26c3a-000f-75b0-bda4-1aaa56a29f6a",
+    "tail": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nاختبار جاري\n\nمحاكي P3 SAMAR-TEST\nليلي\nمتبقي: 09:56\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nقسم P3 الأولوقت القسم: 04:56\nالسؤال 1 من 2\nلم تُجب بعد\nبنك P3 SAMAR-TEST\nسؤال P3 الأول: ما ناتج 3 + 4؟\nأ6\nب7\nج8\nد9\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n2 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2",
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "حساب تجريبي مجاني",
+      "الإشعارات",
+      "حسابي فيصل بن سعد - طالب ثانوي",
+      "ليلي",
+      "مراجعة لاحقاً",
+      "حفظ والاستكمال لاحقًا",
+      "إنهاء الاختبار",
+      "أ6",
+      "ب7",
+      "ج8",
+      "د9",
+      "السابق",
+      "التالي",
+      "تسليم الاختبار",
+      "1",
+      "2",
+      "المساعد الذكي الصوتي"
+    ]
+  },
+  "mq0": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nاختبار جاري\n\nمحاكي P3 SAMAR-TEST\nليلي\nمتبقي: 09:56\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nقسم P3 الأولوقت القسم: 04:56\nالسؤال 1 من 2\nلم تُجب بعد\nبنك P3 SAMAR-TEST\nسؤال P3 الأول: ما ناتج 3 + 4؟\nأ6\nب7\nج8\nد9\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n2 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2",
+  "mopt0": null,
+  "mq1": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nاختبار جاري\n\nمحاكي P3 SAMAR-TEST\nليلي\nمتبقي: 09:52\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nقسم P3 الأولوقت القسم: 04:52\nالسؤال 2 من 2\nلم تُجب بعد\nبنك P3 SAMAR-TEST\nسؤال P3 الثاني: ما ناتج 6 × 3؟\nأ12\nب15\nج18\nد21\nإنهاء القسم والانتقال\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n2 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2",
+  "mopt1": null,
+  "mq2": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nاختبار جاري\n\nمحاكي P3 SAMAR-TEST\nليلي\nمتبقي: 09:45\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nقسم P3 الثانيوقت القسم: 04:58\nالسؤال 1 من 2\nلم تُجب بعد\nبنك P3 SAMAR-TEST\nسؤال P3 الثالث بالصورة: ما ناتج 10 - 4؟\nأ4\nب5\nج6\nد7\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n2 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2",
+  "mopt2": null,
+  "mq3": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nاختبار جاري\n\nمحاكي P3 SAMAR-TEST\nليلي\nمتبقي: 09:40\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nقسم P3 الثانيوقت القسم: 04:53\nالسؤال 2 من 2\nلم تُجب بعد\nبنك P3 SAMAR-TEST\nسؤال P3 الرابع: الشمس تشرق من الشرق.\nأصح\nبخطأ\nإنهاء القسم والانتقال\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n2 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2",
+  "mopt3": null,
+  "mq4": "نتيجة الاختبار\nتحميل PDF\nعرض التقرير الكامل\nيحتاج مراجعة\nملخص النتيجة\nمحاكي P3 SAMAR-TEST\n\nابدأ بأضعف مهارة، ثم حل تدريبًا قصيرًا.\n\nتاريخ المحاولة\n١٢‏/١٢‏/٢٠٢٦\n0%\nدرجتك\nعدد الأسئلة\n4\nالصحيح\n0\nالخطأ\n0\nوقت الحل\n22 ث\nمتوسط السرعة\n6 ث/سؤال\nصحيحة: 0\nخاطئة: 0\nبدون إجابة: 4\nأداؤك لكل مادة\nمادة P3 SAMAR-TEST\n0٪\n\n4 أسئلة · 0 صحيح · 0 خطأ · 4 دون إجابة\n\nتفاصيل المهارات (1)\nتفاصيل الأقسام (2)\nمراجعة الأسئلة (4)\nاختبار تدريبي إضافي\nإعادة الاختبار\nتفاصيل أكثر\nالمحاولات السابقة\nتحليل الأداء المهاري\nأين كنت قويًا؟ وأين تحتاج دعم؟\n\nمستخرج من إجابات هذه المحاولة.\n\nنقاط القوة (أتقنتها)\n0 مهارات\n\nلا توجد مهارات في هذا التصنيف.\n\nنقاط تحتاج دعم (أولوية تركيز)\n1 مهارات\nمهارة P3 SAMAR-TEST\n0%\n\nمادة P3 SAMAR-TEST\n\n0 صحيحة من 4\n\nموضوع P3 التأسيسي SAMAR-TEST\n\nشرح التأسيس\nتدريبات الموضوع\nالخطوة التالية الموصى بها\nخطة تحسين لمهارة: مهارة P3 SAMAR-TEST\n\nابدأ بشرح قصير لهذه المهارة ثم انتقل للتدريب.\n\nمسار ما بعد الاختبار\nمراجعة الحلول\nراجع موضع الخطأ\n4 سؤال متاح للمراجعة.\nفتح الشرح\nافهم المهارة\nابدأ بشرح موضوع P3 التأسيسي SAMAR-TEST.\nبدء التدريب\nتدرب ثم قِس\nتدريب قصير على نفس المهارة.\nفتح التقرير\nتابع الخطة\nارجع للتقرير العام لترى هل تحسنت المهارة بعد المحاولة القادمة.\nحجز حصة خاصة\nشرح فردي مباشر\nاحجز حصة مركزة على مهارة P3 SAMAR-TEST مع مدرب مختص.\nفتح الدرس\nابدأ بالشرح المرتبط\nيفتح لك موضوع موضوع P3 التأسيسي",
+  "mopt4": null,
+  "mockEnd": {
+    "url": "http://127.0.0.1:5173/assessment-results/01a26c3a-000f-75b0-bda4-1aaa56a29f6a",
+    "tail": "نتيجة الاختبار\nتحميل PDF\nعرض التقرير الكامل\nيحتاج مراجعة\nملخص النتيجة\nمحاكي P3 SAMAR-TEST\n\nابدأ بأضعف مهارة، ثم حل تدريبًا قصيرًا.\n\nتاريخ المحاولة\n١٢‏/١٢‏/٢٠٢٦\n0%\nدرجتك\nعدد الأسئلة\n4\nالصحيح\n0\nالخطأ\n0\nوقت الحل\n22 ث\nمتوسط السرعة\n6 ث/سؤال\nصحيحة: 0\nخاطئة: 0\nبدون إجابة: 4\nأداؤك لكل مادة\nمادة P3 SAMAR-TEST\n0٪\n\n4 أسئلة · 0 صحيح · 0 خطأ · 4 دون إجابة\n\nتفاصيل المهارات (1)\nتفاصيل الأقسام (2)\nمراجعة الأسئلة (4)\nاختبار تدريبي إضافي\nإعادة الاختبار\nتفاصيل أكثر\nالمحاولات السابقة\nتحليل الأداء المهاري\nأين كنت قويًا؟ وأين تحتاج دعم؟\n\nمستخرج من إجابات هذه المحاولة.\n\nنقاط القوة (أتقنتها)\n0 مهارات\n\nلا توجد مهارات في هذا التصنيف.\n\nنقاط تحتاج دعم (أولوية تركيز)\n1 مهارات\nمهارة P3 SAMAR-TEST\n0%\n\nمادة P3 SAMAR-TEST\n\n0 صحيحة من 4\n\nموضوع P3 التأسيسي SAMAR-TEST\n\nشرح التأسيس\nتدريبات الموضوع\nالخطوة التالية الموصى بها\nخطة تحسين لمهارة: مهارة P3 SAMAR-TEST\n\nابدأ بشرح قصير لهذه المهارة ثم انتقل للتدريب.\n\nمسار ما بعد الاختبار\nمراجعة الحلول\nراجع موضع الخطأ\n4 سؤال متاح للمراجعة.\nفتح الشرح\nافهم المهارة\nابدأ بشرح موضوع P3 التأسيسي SAMAR-TEST.\nبدء التدريب\nتدرب ثم قِس\nتدريب قصير على نفس المهارة.\nفتح التقرير\nتابع الخطة\nارجع للتقرير العام لترى هل تحسنت المهارة بعد المحاولة القادمة.\nحجز حصة خاصة\nشرح فردي مباشر\nاحجز حصة مركزة على مهارة P3 SAMAR-TEST مع مدرب مختص.\nفتح الدرس\nابدأ بالشرح المرتبط\nيفتح لك موضوع موضوع P3 التأسيسي SAMAR-TEST مباشرة.\nبدء التدريب\nحل تدريبًا قصيرًا\nتدريب سريع على نفس المهارة.\nفتح الملف\nراجع الملف الداعم\nملف مختصر يساعدك قبل إعادة المحاولة.\n💪\nبطل ألمعاء\n\nفيصل بن سعد - طالب ثانوي\n\n0%\nفي اختبار: محاكي P3 SAMAR-TEST\n0\nإجابة صحيحة\n22 ث\nوقت الحل\nALMEAA.COM\nشارك نتيجتك وتحدّ أصدقاءك",
+    "buttons": [
+      "تحميل PDF",
+      "عرض التقرير الكامل",
+      "مراجعة الأسئلة (4)",
+      "تفاصيل أكثر",
+      "المحاولات السابقة",
+      "مراجعة الحلول راجع موضع الخطأ 4 سؤال متاح للمراجعة."
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "base": "82dd3aead3420bcf92cba76d74270d7291927848",
+  "stamp": "MXNQYJJJ",
+  "results": [
+    {
+      "width": 820,
+      "overflow": 0,
+      "menuOpen": true,
+      "menuClosed": true,
+      "tabStepsToAccount": 6,
+      "accountOpen": true,
+      "accountClosed": true,
+      "errors": [],
+      "video": "header-keyboard-820-2026-12-15.webm"
+    },
+    {
+      "width": 1440,
+      "overflow": 0,
+      "menuOpen": null,
+      "menuClosed": null,
+      "tabStepsToAccount": 58,
+      "accountOpen": true,
+      "accountClosed": true,
+      "errors": [],
+      "video": "header-keyboard-1440-2026-12-15.webm"
+    }
+  ],
+  "headerPatchSha256": "35466602be6657b1a0d83e9d435d206ecc0435cdf6e2cc33f79be4909dec88f9",
+  "headerSourceSha256": "844b73a749d979443f40de25585590feac85a59fa0df6de301d332e763aec7a7"
+}

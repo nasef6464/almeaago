@@ -1,0 +1,107 @@
+{
+  "stamp": "mxngu4bl",
+  "steps": [
+    {
+      "name": "logins",
+      "ok": true,
+      "detail": "200/200/200"
+    },
+    {
+      "name": "author creates exam",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a2754e-cf23-783c-8dfa-a616b3e0833c\",\"code\":\"REJNOTIFY-MXNGU4BL\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-14T16:07:08.826913Z\",\"updatedAt\":\"2026-12-14T16:07:08.826913Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"اختبار إشعار رفض "
+    },
+    {
+      "name": "submit for review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "no notification before rejection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reject with notes reports authorNotified",
+      "ok": true,
+      "detail": "200 authorNotified=true"
+    },
+    {
+      "name": "author inbox has exactly one rejection notification with notes",
+      "ok": true,
+      "detail": "[\"رُفض اختبارك في المراجعة\"]"
+    },
+    {
+      "name": "other teacher inbox has none",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reviewer admin inbox has none",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "repeated identical rejection refused (stale revision)",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "still exactly one author notification after repeat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resubmit",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "second rejection notifies again",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "author now has two notifications, newest carries new notes",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "author unread count at least 2",
+      "ok": true,
+      "detail": "5"
+    },
+    {
+      "name": "resubmit for ui rejection",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "ui success notice claims sent notification",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "author notifications page shows rejection with notes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui no page errors or 5xx",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "author has three notifications after ui rejection",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "other teacher still has none at end",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 20,
+  "total": 20
+}
