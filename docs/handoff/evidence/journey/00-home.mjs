@@ -1,0 +1,10 @@
+import {launch,newPage,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {ctx,page}=await newPage(browser,'public');
+await page.goto(BASE+'/',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(2500);
+const d=await dump(page); await shot(page,'public-home');
+save('00-home.json',{d,events});
+console.log(JSON.stringify(d,null,2).slice(0,9000));
+console.log('EVENTS',JSON.stringify(events));
+await browser.close();

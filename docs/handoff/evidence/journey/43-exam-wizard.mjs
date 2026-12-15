@@ -1,0 +1,36 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-exam-wizard');
+const log={calls:[],steps:{}};
+page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('login')){ let b=''; try{b=(await r.text()).slice(0,250);}catch(e){} log.calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b}); } });
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/assessments"]').first().click();
+await page.waitForTimeout(2800);
+const existing=(await page.locator('body').innerText()).includes('SAMAR-EXAM-1');
+log.existing=existing;
+if(!existing){
+ await page.getByRole('button',{name:/اختبار جديد/}).first().click();
+ await page.waitForTimeout(1800);
+ await page.locator('input[placeholder*="EXAM-TAH"]').fill('SAMAR-EXAM-1');
+ await page.locator('input[placeholder*="الاختبار المحاكي الشامل"]').fill('اختبار SAMAR-TEST العادي المجاني');
+ await page.locator('textarea').first().fill('تعليمات اختبار SAMAR-TEST');
+ await page.getByLabel('مسار الاختبار').selectOption({label:'مسار SAMAR-TEST المعدّل'});
+ await page.waitForTimeout(900);
+ await page.getByLabel('مادة الاختبار').selectOption({label:'مادة SAMAR-TEST المعدّلة'});
+ await page.waitForTimeout(600);
+ const mode=page.locator('button').filter({hasText:'وضع اختبار رسمي'}).first();
+ if(await mode.count()) await mode.click().catch(()=>{});
+ await page.getByRole('button',{name:/الانتقال للخطوة 2/}).click();
+ await page.waitForTimeout(1800);
+ await page.getByRole('button',{name:/الانتقال للخطوة 3/}).click();
+ await page.waitForTimeout(2500);
+ let d=await dump(page);
+ log.steps.step3={buttons:d.buttons,inputs:d.inputs.slice(0,25),tail:(await page.locator('body').innerText()).slice(-3500)};
+ console.log('step3 buttons',JSON.stringify(d.buttons));
+ console.log('step3 inputs',JSON.stringify(d.inputs.slice(0,25)));
+ console.log('step3 tail',log.steps.step3.tail);
+ await shot(page,'admin-exam1-step3');
+}
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('43-exam-wizard.json',log);
+await browser.close();

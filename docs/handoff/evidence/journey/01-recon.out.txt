@@ -1,0 +1,748 @@
+{
+  "public": {
+    "url": "http://127.0.0.1:5173/",
+    "headings": [
+      "حقق المئة في اختباراتك",
+      "كل ما تحتاجه للتفوق",
+      "مسار القدرات العامة",
+      "مسار التحصيلي العلمي",
+      "الدورات الأكثر طلبًا",
+      "مقالات ومراجعات مهمة",
+      "أسرار التأسيس في القدرات العامة (الكمي واللفظي) من الصفر حتى 100%",
+      "التكنيك الذهبي لإدارة وقت اختبار القدرات المحوسب والورقي",
+      "الفروق الجوهرية بين القدرات والتحصيلي: متى تبدأ الاستعداد لكل منهما؟",
+      "لماذا يختار الطلاب منصة المئة؟",
+      "شرح مباشر وتفاعلي",
+      "مسارات واضحة",
+      "تحليل الأداء",
+      "باقات ووصول واضح",
+      "منظومة المدارس والفصول الذكية",
+      "ملفات ومراجعات",
+      "محطات التفوق الذكي في منصة المئة",
+      "استوديو التعلم والإنطلاق الذكي",
+      "إتقان القدرات والمسائل الكمية",
+      "مختبر التحصيلي العلمي",
+      "محاكاة اختبارات قياس بالوقت",
+      "المعلم الآلي الذكي AI",
+      "التتويج بدرجة الـ 100%",
+      "صالة التنافس المدرسي والفصول",
+      "قصص نجاح نعتز بها"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "أخرى",
+        "href": "/"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      },
+      {
+        "t": "ابدأ التدريب مجانًا",
+        "href": "/dashboard"
+      },
+      {
+        "t": "تصفح الدورات",
+        "href": "/courses"
+      },
+      {
+        "t": "تقييم الطلاب شاهد تجارب الطلاب",
+        "href": "#testimonials"
+      },
+      {
+        "t": "منصة المئة مستواك: متقدم التقدم 75%",
+        "href": "#paths"
+      },
+      {
+        "t": "A+",
+        "href": "#why-choose"
+      },
+      {
+        "t": "مسار القدرات العامة تأسيس • تدريب • محاكاة",
+        "href": "/learning?pathId=018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي تأسيس • تجميعات • اختبارات",
+        "href": "/learning?pathId=018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "عرض الكل",
+        "href": "/learning"
+      },
+      {
+        "t": "استعرض مساحة التعلم",
+        "href": "/learning"
+      },
+      {
+        "t": "شراكة المدارس 🇸🇦 منظومة المدارس والفصول الذكية شعار مدرستك الخاص، استيراد نور بضغطة زر، المعلم السقراطي، وتوليد الاختب",
+        "href": "/for-schools"
+      },
+      {
+        "t": "ابدأ جلستك التدريبية",
+        "href": "/dashboard"
+      },
+      {
+        "t": "ابدأ تدريب القدرات",
+        "href": "/category/p_qudrat"
+      },
+      {
+        "t": "استكشف التحصيلي",
+        "href": "/category/p_tahsili"
+      },
+      {
+        "t": "خُض الاختبار التجريبي",
+        "href": "/assessments"
+      },
+      {
+        "t": "جرّب المعلم الآلي",
+        "href": "/dashboard"
+      },
+      {
+        "t": "انضم لرحلة التفوق",
+        "href": "/learning"
+      },
+      {
+        "t": "الفصول الذكية",
+        "href": "/classroom/join"
+      },
+      {
+        "t": "من نحن",
+        "href": "/about"
+      },
+      {
+        "t": "تواصل معنا",
+        "href": "/contact"
+      },
+      {
+        "t": "الأسئلة الشائعة",
+        "href": "/faq"
+      },
+      {
+        "t": "سياسة الخصوصية",
+        "href": "/privacy"
+      },
+      {
+        "t": "الشروط والأحكام",
+        "href": "/terms"
+      }
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "تسجيل الدخول",
+      "الصورة 1",
+      "الصورة 2",
+      "الصورة 3",
+      "الصورة 4",
+      "الصورة 5",
+      "الصورة 6",
+      "الصورة 7",
+      "الصورة 8",
+      "الصورة 9",
+      "الصورة 10",
+      "الصورة 11",
+      "الصورة 12",
+      "الصورة 13",
+      "الصورة 14",
+      "الصورة السابقة",
+      "الصورة التالية",
+      "القدرات العامة 6 دقائق أسرار التأسيس في القدرات العامة (الكمي واللفظي) من الصفر حتى 100% دليلك المتكامل للانطلاق من المف",
+      "استراتيجيات الحل 5 دقائق التكنيك الذهبي لإدارة وقت اختبار القدرات المحوسب والورقي كيف تدير الـ 60 ثانية المخصصة لكل سؤال",
+      "التحصيلي العلمي 7 دقائق الفروق الجوهرية بين القدرات والتحصيلي: متى تبدأ الاستعداد لكل منهما؟ مقارنة دقيقة وشاملة بين طبي",
+      "ابدأ رحلة التفوق الآن",
+      "☀️ استوديو المئة النهاري 3D 7",
+      "🌙 النمط السيبراني الليلي 6",
+      "فتح المساعد الذكي"
+    ]
+  },
+  "admin": {
+    "url": "http://127.0.0.1:5173/admin-dashboard",
+    "headings": [
+      "لوحة الإدارة",
+      "مركز إدارة منصة المئة",
+      "المحتوى التعليمي",
+      "إدارة المسارات",
+      "مركز المهارات",
+      "بنك الأسئلة",
+      "الاختبارات",
+      "التجارة والصلاحيات",
+      "تشغيل المدارس",
+      "الإشعارات",
+      "الفصل الذكي",
+      "إدارة الذكاء الاصطناعي",
+      "التقارير",
+      "العمليات والتدقيق"
+    ],
+    "links": [
+      {
+        "t": "منصةالمئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "السلة",
+        "href": "/cart"
+      },
+      {
+        "t": "نظرة عامة",
+        "href": "/admin-dashboard"
+      },
+      {
+        "t": "إدارة المحتوى التعليمي",
+        "href": "/admin-dashboard/content"
+      },
+      {
+        "t": "إدارة المسارات",
+        "href": "/admin-dashboard/taxonomy"
+      },
+      {
+        "t": "مركز التأسيس",
+        "href": "/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "t": "مركز المهارات",
+        "href": "/admin-dashboard?tab=skills"
+      },
+      {
+        "t": "اعتماد المحتوى",
+        "href": "/admin-dashboard/content?tab=review"
+      },
+      {
+        "t": "مركز بنك الأسئلة",
+        "href": "/admin-dashboard/questions"
+      },
+      {
+        "t": "مركز الدروس",
+        "href": "/admin-dashboard/content?tab=lessons"
+      },
+      {
+        "t": "مركز المكتبة وملفات الدعم",
+        "href": "/admin-dashboard/content?tab=library"
+      },
+      {
+        "t": "مركز الاختبارات",
+        "href": "/admin-dashboard/assessments"
+      },
+      {
+        "t": "اختبارات باركود",
+        "href": "/admin-dashboard/assessments?tab=barcode"
+      },
+      {
+        "t": "التجارة والصلاحيات",
+        "href": "/admin-dashboard/commerce"
+      },
+      {
+        "t": "إدارة المستخدمين",
+        "href": "/admin-dashboard/users"
+      },
+      {
+        "t": "إدارة المدربين",
+        "href": "/admin-dashboard/trainers"
+      },
+      {
+        "t": "تشغيل المدارس",
+        "href": "/admin-dashboard/schools"
+      },
+      {
+        "t": "مركز الإشعارات",
+        "href": "/admin-dashboard/notifications"
+      },
+      {
+        "t": "الفصل الذكي",
+        "href": "/admin-dashboard/classroom"
+      },
+      {
+        "t": "إدارة الذكاء الاصطناعي",
+        "href": "/admin-dashboard/ai"
+      },
+      {
+        "t": "التقارير والتحليلات",
+        "href": "/admin-dashboard/reports"
+      },
+      {
+        "t": "مركز العمليات والتدقيق",
+        "href": "/admin-dashboard/operations"
+      },
+      {
+        "t": "إدارة الصفحة الرئيسية",
+        "href": "/admin-dashboard#/admin-dashboard?tab=homepage"
+      },
+      {
+        "t": "إدارة الإعلانات",
+        "href": "/admin-dashboard/announcements"
+      },
+      {
+        "t": "إدارة خطوط المنصة",
+        "href": "/admin-dashboard#/admin-dashboard?tab=platform-fonts"
+      },
+      {
+        "t": "إدارة التكاملات والتسجيل",
+        "href": "/admin-dashboard/integrations"
+      },
+      {
+        "t": "النسخ الاحتياطي",
+        "href": "/admin-dashboard/backups"
+      },
+      {
+        "t": "الإعدادات العامة",
+        "href": "/admin-dashboard/integrations"
+      },
+      {
+        "t": "المحتوى التعليمي الدورات والدروس والتأسيس والمكتبة. فتح القسم",
+        "href": "/admin-dashboard/content"
+      },
+      {
+        "t": "إدارة المسارات المسارات والمراحل والمواد وإعدادات كل مسار. فتح القسم",
+        "href": "/admin-dashboard/taxonomy"
+      },
+      {
+        "t": "مركز المهارات المهارات الرئيسة والفرعية وربطها بالمواد. فتح القسم",
+        "href": "/admin-dashboard?tab=skills"
+      },
+      {
+        "t": "بنك الأسئلة تأليف ومراجعة وتغطية واستيراد الأسئلة. فتح القسم",
+        "href": "/admin-dashboard/questions"
+      },
+      {
+        "t": "الاختبارات التعريفات والإصدارات والنشر والتوزيع. فتح القسم",
+        "href": "/admin-dashboard/assessments"
+      },
+      {
+        "t": "التجارة والصلاحيات المنتجات والدفع والاستحقاقات والأكواد. فتح القسم",
+        "href": "/admin-dashboard/commerce"
+      },
+      {
+        "t": "تشغيل المدارس إدارة المدارس والتعاقدات والفصول والربط والاستيراد. فتح القسم",
+        "href": "/admin-dashboard/schools"
+      },
+      {
+        "t": "الإشعارات القوالب والحملات وحالة التسليم. فتح القسم",
+        "href": "/admin-dashboard/notifications"
+      },
+      {
+        "t": "الفصل الذكي العقود والوحدات وتشغيل Realtime. فتح القسم",
+        "href": "/admin-dashboard/classroom"
+      },
+      {
+        "t": "إدارة الذكاء الاصطناعي الموفرون والجاهزية والاستخدام والتشخيص. فتح القسم",
+        "href": "/admin-dashboard/ai"
+      },
+      {
+        "t": "التقارير التحليلات والتصدير حسب النطاق. فتح القسم",
+        "href": "/admin-dashboard/reports"
+      },
+      {
+        "t": "العمليات والتدقيق جاهزية الإصدار والتدقيق والأدلة التشغيلية. فتح القسم",
+        "href": "/admin-dashboard/operations"
+      }
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "المساعد الذكي الصوتي"
+    ],
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nنظرة عامة\nمدير المنصة العام\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nPLATFORM ADMIN\nمركز إدارة منصة المئة\nمدخل موحد للأقسام المنقولة فعليًا. كل بطاقة تفتح وظيفة حقيقية وتبقى صلاحيات القراءة والكتابة محكومة بالخادم.\nالمحتوى التعليمي\nالدورات والدروس والتأسيس والمكتبة.\nفتح القسم\nإدارة المسارات\nالمسارات والمراحل والمواد وإعدادات كل مسار.\nفتح القسم\nمركز المهارات\nالمهارات الرئيسة والفرعية وربطها بالمواد.\nفتح القسم\nبنك الأسئلة\nتأليف ومراجعة وتغطية واستيراد الأسئلة.\nفتح القسم\nالاختبارات\nالتعريفات والإصدارات والنشر والتوزيع.\nفتح القسم\nالتجارة والصلاحيات\nالمنتجات والدفع والاستحقاقات والأكواد.\nفتح القسم\nتشغيل المدارس\nإدارة المدارس والتعاقدات والفصول والربط والاستيراد.\nفتح القسم\nالإشعارات\nالقوالب والحملات وحالة التسليم.\nفتح القسم\nالفصل الذكي\nالعقود والوحدات وتشغيل Realtime.\nفتح القسم\nإدارة الذكاء الاصطناعي\nالموفرون والجاهزية والاستخدام والتشخيص.\nفتح القسم\nالتقارير\nالتحليلات والتصدير حسب النطاق.\nفتح القسم\nالعمليات والتدقيق\nجاهزية الإصدار والتدقيق والأدلة التشغيلية.\nفتح القسم\nالأقسام التي لا تملك مسار واجهة فعليًا بعد تظل ظاهرة في القائمة الجانبية تحت «أقسام قيد النقل» بدل فتح شاشة وهمية أو ادعاء اكتمالها."
+  },
+  "student": {
+    "url": "http://127.0.0.1:5173/dashboard",
+    "headings": [
+      "فيصل بن سعد - طالب ثانوي",
+      "مرحباً يا بطل! 👋",
+      "تابع تعلمك",
+      "حاسبة النسبة الموزونة",
+      "كود ربط ولي الأمر",
+      "أكمل مساراتك التعليمية"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "أخرى",
+        "href": "/dashboard"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      },
+      {
+        "t": "نظرة عامة",
+        "href": "/dashboard"
+      },
+      {
+        "t": "مساراتي",
+        "href": "/dashboard?tab=paths"
+      },
+      {
+        "t": "دوراتي",
+        "href": "/dashboard?tab=my-courses"
+      },
+      {
+        "t": "جلساتي",
+        "href": "/dashboard?tab=sessions"
+      },
+      {
+        "t": "المسار الذكي",
+        "href": "/dashboard?tab=smart-path"
+      },
+      {
+        "t": "تقاريري",
+        "href": "/dashboard?tab=reports"
+      },
+      {
+        "t": "خططي",
+        "href": "/dashboard?tab=plan"
+      },
+      {
+        "t": "الاختبارات السابقة نتائجك ومحاولاتك التي أنجزتها",
+        "href": "/dashboard?tab=quizzes"
+      },
+      {
+        "t": "الاختبارات المدرسية ما تطلبه منك مدرستك",
+        "href": "/dashboard?tab=school-tests"
+      },
+      {
+        "t": "الاختبارات المحاكية نماذج للتدرب على الاختبار",
+        "href": "/dashboard?tab=mock-exams"
+      },
+      {
+        "t": "أسئلتي للمراجعة",
+        "href": "/dashboard?tab=favorites"
+      },
+      {
+        "t": "بطاقات التذكر",
+        "href": "/dashboard?tab=flashcards"
+      },
+      {
+        "t": "سؤال وجواب",
+        "href": "/dashboard?tab=qa"
+      },
+      {
+        "t": "طلباتي",
+        "href": "/dashboard?tab=requests"
+      },
+      {
+        "t": "الإشعارات",
+        "href": "/notifications"
+      },
+      {
+        "t": "افتح المسار الذكي",
+        "href": "/dashboard?tab=smart-path"
+      },
+      {
+        "t": "عرض كل المسارات ←",
+        "href": "/dashboard?tab=paths"
+      },
+      {
+        "t": "متابعة التعلم",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "متابعة التعلم",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      }
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "حساب تجريبي مجاني",
+      "الإشعارات",
+      "حسابي فيصل بن سعد - طالب ثانوي",
+      "اختيار المسار",
+      "حاسبة النسبة الموزونة قياس احسب نسبتك الموزونة وفرصتك بالجامعات السعودية.",
+      "المساعد الذكي الصوتي"
+    ],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\nاختيار المسار\nفب\nفيصل بن سعد - طالب ثانوي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nفب\nمرحباً يا بطل! 👋\nجاهز تحقق أهدافك وتتفوق اليوم؟\n🔥\nشريط الاستمرارية\n0 أيام متتالية\nالإشعارات\nخطوتك اليوم\nتابع تعلمك\nافتح المسار الذكي لعرض توصياتك حسب أدائك.\nافتح المسار الذكي\nحاسبة النسبة الموزونة\nقياس\nاحسب نسبتك الموزونة وفرصتك بالجامعات السعودية.\n🔗\nكود ربط ولي الأمر\nشاركه مع ولي أمرك لمتابعة تقدمك ونتائجك.\n000005\nأكمل مساراتك التعليمية\nتابع تقدمك بالتأسيس والدورات والتدريبات\nعرض كل المسارات ←\nqudrat\n0%\nمسار القدرات العامة\nمتابعة التعلم\ntahsili\n0%\nمسار التحصيلي العلمي\nمتابعة التعلم"
+  },
+  "events": [
+    {
+      "label": "public",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "public",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "public",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "public",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "public",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "public",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "public",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-assignments/mine?page=1&limit=4",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "student",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

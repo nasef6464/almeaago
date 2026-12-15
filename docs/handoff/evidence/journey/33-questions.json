@@ -1,0 +1,102 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/questions/",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-012a-7ee0-8d77-d15acb821fcb\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\""
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/questions/",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-2f36-789a-b967-27acec68df87\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\""
+    }
+  ],
+  "created": [
+    {
+      "code": "SAMAR-Q3",
+      "type": "اختيار من متعدد",
+      "visibleInList": true
+    },
+    {
+      "code": "SAMAR-Q4",
+      "type": "صح / خطأ",
+      "visibleInList": true
+    }
+  ],
+  "listTail": "نص السؤال\tالمهارات الفرعية\tالصعوبة\tالاستخدام والأداء\tالحالة\tالإجراءات\n\t\nسؤال SAMAR-TEST الرابع: الماء يغلي عند 100 درجة مئوية عند سطح البحر.\nA\nصح\nB\nخطأ\nSAMAR-Q4\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة SAMAR-TEST\nSAMARSKILL\nمهارة SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمسودة\t\nاعتماد\nفتح وتفاصيل\n\n\t\nسؤال SAMAR-TEST الثالث: ما عاصمة السعودية؟\nA\nجدة\nB\nالرياض\nC\nالدمام\nD\nمكة\nSAMAR-Q3\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة SAMAR-TEST\nSAMARSKILL\nمهارة SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمسودة\t\nاعتماد\nفتح وتفاصيل\n\n\t\nسؤال SAMAR-TEST الثاني: ما ناتج 4 × 5؟\nA\n9\nB\n15\nC\n20\nD\n25\nSAMAR-Q2\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة SAMAR-TEST\nSAMARSKILL\nمهارة SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمسودة\t\nاعتماد\nفتح وتفاصيل\n\n\t\nسؤال SAMAR-TEST الأول: ما ناتج 2 + 3؟\nA\n4\nB\n5\nC\n6\nD\n7\nSAMAR-Q1\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة SAMAR-TEST\nSAMARSKILL\nمهارة SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمسودة\t\nاعتماد\nفتح وتفاصيل\nالصفحة السابقة\nصفحة 1\nالصفحة التالية\nاستيراد الأسئلة\n\nافحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.\n\nمصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)\nالمؤلف المكلف (اختياري)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nالمراجع العلمي المكلف (اختياري)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nسهل\nمتوسط\nصعب\nاختر الإجابة...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Ba",
+  "buttons": [
+    "تفعيل الوضع الداكن",
+    "بحث",
+    "الإشعارات",
+    "تحديث",
+    "سؤال جديد",
+    "إدارة البنوك",
+    "الكل",
+    "يحتوي فيديو شرح",
+    "لا يحتوي فيديو",
+    "الكل",
+    "موجود",
+    "بدون شرح",
+    "الكل",
+    "سهل",
+    "متوسط",
+    "صعب",
+    "الكل",
+    "مصور فقط",
+    "نصي فقط",
+    "أسئلة التحصيلي المصورة",
+    "إعادة ضبط الفلاتر",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "الصفحة السابقة",
+    "الصفحة التالية",
+    "فحص الدفعة قبل الاستيراد",
+    "استيراد الأسئلة كمسودات",
+    "فحص حالة الدفعة",
+    "المساعد الذكي الصوتي"
+  ],
+  "events": [
+    {
+      "label": "admin-qcreate",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-qcreate",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-qcreate",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-qcreate",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

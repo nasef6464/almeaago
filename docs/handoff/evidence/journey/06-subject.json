@@ -1,0 +1,37 @@
+{
+  "subjectExistedBefore": false,
+  "afterCreate": true,
+  "afterEdit": true,
+  "afterReload": {
+    "path": true,
+    "subject": true
+  },
+  "events": [
+    {
+      "label": "admin-subject",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-subject",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-subject",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-subject",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

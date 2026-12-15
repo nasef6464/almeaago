@@ -1,0 +1,13 @@
+import {launch,newPage,login,dump,shot,save,events} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-qmodal');
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/questions"]').first().click();
+await page.waitForTimeout(2600);
+const d0=await dump(page);
+console.log('list buttons',JSON.stringify(d0.buttons));
+const body0=await page.locator('body').innerText();
+console.log('list excerpt',body0.slice(body0.indexOf('نص السؤال'),body0.indexOf('نص السؤال')+1500));
+await shot(page,'admin-questions-list2');
+save('34-qmodal.json',{buttons:d0.buttons,events:events.filter(e=>e.type!=='reqfailed')});
+await browser.close();

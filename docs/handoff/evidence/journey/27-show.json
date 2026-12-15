@@ -1,0 +1,36 @@
+{
+  "calls": [],
+  "settingsHead": "تعديل الدورة (Master Builder)\nدورة SAMAR-TEST الثانية\n•\nRevision 7\n•\napproved\n• منشور\nحفظ التغييرات\nالدورة جاهزة للعرض على الطالب بالكامل\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nالدورة معتمدة؛ لا يمكن تعديلها مباشرة. استخدم إجراءات إدارة الدورة أولًا.\nالمنهج (1)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nاسم الدورة *\nالمسار *\nاختر المسار\nمسار القدرات العامة\n",
+  "checkedBefore": false,
+  "disabled": true,
+  "saveDisabled": true,
+  "afterSave": "تعديل الدورة (Master Builder)\nدورة SAMAR-TEST الثانية\n•\nRevision 7\n•\napproved\n• منشور\nحفظ التغييرات\nالدورة جاهزة للعرض على الطالب بالكامل\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nالدورة معتمدة؛ لا يمكن تعديلها مباشرة. استخدم إجراءات إدارة الدورة أولًا.\nالمنهج (1)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nاسم الدورة *\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nالمادة *\nاختر المادة\nمادة SAMAR-TEST المعدّلة\nاسم المدر",
+  "events": [
+    {
+      "label": "admin-course2-show",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course2-show",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course2-show",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course2-show",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

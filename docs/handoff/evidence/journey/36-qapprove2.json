@@ -1,0 +1,102 @@
+{
+  "calls": [
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b91-a6db-7bda-85cb-62831d5dcd1a/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"pending_review\",\"reviewerNotes\":\"تقديم للمراجعة للاعتماد\"}",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-a6db-7bda-85cb-62831d5dcd1a\",\"options\":[],\"ownerId\":\"\",\"ownerType\":\"platform\",\"pathId\":\"01a26b80-c874-742b-aede-a75fbf4ef9da\",\"questionCode\":\"SAMAR-Q5\",\"revenueSharePercent"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b91-a6db-7bda-85cb-62831d5dcd1a/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"approved\",\"reviewerNotes\":\"\"}",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T18:44:21.48972Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-a6db-7bda-85cb-62831d5dcd1a\",\"options\":[],\"ownerId\":\"\",\"ownerType\":\"platform\",\"pathId\":\"01a26b80-c874-742b-aede-"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b91-2f36-789a-b967-27acec68df87/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"pending_review\",\"reviewerNotes\":\"تقديم للمراجعة للاعتماد\"}",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-2f36-789a-b967-27acec68df87\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"صح\"},{\"assetId\":\"\",\"index\":1,\"text\":\"خطأ\"}],\"ownerId\":\"\",\"ownerType\":\"platform\",\"pathId\":\"01a26b80-c"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b91-2f36-789a-b967-27acec68df87/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"approved\",\"reviewerNotes\":\"\"}",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T18:44:24.072375Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-2f36-789a-b967-27acec68df87\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"صح\"},{\"assetId\":\"\",\"index\":1,\"text\":\"خط"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b91-012a-7ee0-8d77-d15acb821fcb/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"pending_review\",\"reviewerNotes\":\"تقديم للمراجعة للاعتماد\"}",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-012a-7ee0-8d77-d15acb821fcb\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"جدة\"},{\"assetId\":\"\",\"index\":1,\"text\":\"الرياض\"},{\"assetId\":\"\",\"index\":2,\"text\":\"الدمام\"},{\"assetId\":\""
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b91-012a-7ee0-8d77-d15acb821fcb/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"approved\",\"reviewerNotes\":\"\"}",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T18:44:26.63824Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b91-012a-7ee0-8d77-d15acb821fcb\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"جدة\"},{\"assetId\":\"\",\"index\":1,\"text\":\"ال"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b8f-f0a6-7f47-b7a7-1daed65d24af/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"pending_review\",\"reviewerNotes\":\"تقديم للمراجعة للاعتماد\"}",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b8f-f0a6-7f47-b7a7-1daed65d24af\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"9\"},{\"assetId\":\"\",\"index\":1,\"text\":\"15\"},{\"assetId\":\"\",\"index\":2,\"text\":\"20\"},{\"assetId\":\"\",\"index\":"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b8f-f0a6-7f47-b7a7-1daed65d24af/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"approved\",\"reviewerNotes\":\"\"}",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T18:44:29.209835Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b8f-f0a6-7f47-b7a7-1daed65d24af\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"9\"},{\"assetId\":\"\",\"index\":1,\"text\":\"15\""
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b8f-123c-76e9-841c-74070e6f31b7/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"pending_review\",\"reviewerNotes\":\"تقديم للمراجعة للاعتماد\"}",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b8f-123c-76e9-841c-74070e6f31b7\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"4\"},{\"assetId\":\"\",\"index\":1,\"text\":\"5\"},{\"assetId\":\"\",\"index\":2,\"text\":\"6\"},{\"assetId\":\"\",\"index\":3,"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26b8f-123c-76e9-841c-74070e6f31b7/workflow",
+      "req": "{\"expectedCurrentVersion\":1,\"status\":\"approved\",\"reviewerNotes\":\"\"}",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T18:44:31.790181Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26b8f-123c-76e9-841c-74070e6f31b7\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"4\"},{\"assetId\":\"\",\"index\":1,\"text\":\"5\"}"
+    }
+  ],
+  "events": [
+    {
+      "label": "admin-qapprove2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-qapprove2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-qapprove2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-qapprove2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

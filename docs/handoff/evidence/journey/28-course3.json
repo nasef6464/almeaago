@@ -1,0 +1,76 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/courses"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/modules"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/modules/01a26b8d-474a-70fc-a607-1d089f7c7b32"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/modules/01a26b8d-474a-70fc-a607-1d089f7c7b32/lessons/01a26b8a-ec1e-798e-812b-59c3e6f3fa37"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/commerce/admin/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/offer"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/workflow"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/workflow"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/publication"
+    }
+  ],
+  "row": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمسودة\nيحتاج ضبط\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٠٥ م\t\nتعديل / المنهج\nمعاينة\nتجهيز للطالب\nإرسال للمراجعة\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٤٣ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST ",
+  "afterSend": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nيحتاج ضبط\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٢٢ م\t\nتعديل / المنهج\nمعاينة\nتجهيز للطالب\nاعتماد\nرفض\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٤٣ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMA",
+  "afterApprove": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nيحتاج ضبط\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٢٥ م\t\nتعديل / المنهج\nمعاينة\nتجهيز للطالب\nنشر\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٤٣ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل /",
+  "afterPublish": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٢٨ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٤٣ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / ال",
+  "events": [
+    {
+      "label": "admin-course3",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course3",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course3",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course3",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

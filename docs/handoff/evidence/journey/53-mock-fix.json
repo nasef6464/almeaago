@@ -1,0 +1,45 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26b9b-c5a3-74b5-86ed-a811f99deef4/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26b9b-c5a3-74b5-86ed-a811f99deef4\",\"code\":\"SAMAR-MOCK-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNot"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26b9b-c5a3-74b5-86ed-a811f99deef4",
+      "res": "{\"assessment\":{\"id\":\"01a26b9b-c5a3-74b5-86ed-a811f99deef4\",\"code\":\"SAMAR-MOCK-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNot"
+    }
+  ],
+  "afterSave": "الاختبارات المعروضة\n2\nمحاكي SAMAR-TEST المدفوع\nمحاكي قياس\nمسودة\n\nSAMAR-MOCK-1 · الإصدار 2\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار SAMAR-TEST العادي المجاني\nاختبار عادي\nمعتمد\nمنشور\n\nSAMAR-EXAM-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي",
+  "events": [
+    {
+      "label": "admin-mock-fix",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-mock-fix",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-mock-fix",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-mock-fix",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

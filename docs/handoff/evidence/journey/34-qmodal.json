@@ -1,0 +1,67 @@
+{
+  "buttons": [
+    "تفعيل الوضع الداكن",
+    "بحث",
+    "الإشعارات",
+    "تحديث",
+    "سؤال جديد",
+    "إدارة البنوك",
+    "الكل",
+    "يحتوي فيديو شرح",
+    "لا يحتوي فيديو",
+    "الكل",
+    "موجود",
+    "بدون شرح",
+    "الكل",
+    "سهل",
+    "متوسط",
+    "صعب",
+    "الكل",
+    "مصور فقط",
+    "نصي فقط",
+    "أسئلة التحصيلي المصورة",
+    "إعادة ضبط الفلاتر",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "الصفحة السابقة",
+    "الصفحة التالية",
+    "فحص الدفعة قبل الاستيراد",
+    "استيراد الأسئلة كمسودات",
+    "فحص حالة الدفعة",
+    "المساعد الذكي الصوتي"
+  ],
+  "events": [
+    {
+      "label": "admin-qmodal",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-qmodal",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-qmodal",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-qmodal",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

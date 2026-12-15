@@ -1,0 +1,64 @@
+{
+  "responses": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "http://127.0.0.1:5173/api/v1/auth/login"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "http://127.0.0.1:5173/api/v1/courses/01a26b83-63aa-7ac5-a18b-3dc8750145df"
+    },
+    {
+      "m": "PATCH",
+      "s": 409,
+      "url": "http://127.0.0.1:5173/api/v1/courses/01a26b83-63aa-7ac5-a18b-3dc8750145df/workflow"
+    }
+  ],
+  "wasChecked": true,
+  "afterHideSave": "",
+  "rowAfterHide": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "rowAfterApprove": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "events": [
+    {
+      "label": "admin-course-hide",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course-hide",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course-hide",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course-hide",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course-hide",
+      "type": "http",
+      "status": 409,
+      "method": "PATCH",
+      "url": "http://127.0.0.1:5173/api/v1/courses/01a26b83-63aa-7ac5-a18b-3dc8750145df/workflow"
+    },
+    {
+      "label": "admin-course-hide",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content"
+    }
+  ]
+}

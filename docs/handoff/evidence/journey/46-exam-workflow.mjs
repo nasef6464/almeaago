@@ -1,0 +1,18 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-exam-wf');
+const log={calls:[]};
+page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('login')){ let b=''; try{b=(await r.text()).slice(0,250);}catch(e){} log.calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b}); } });
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/assessments"]').first().click();
+await page.waitForTimeout(2800);
+await page.locator('button').filter({hasText:/فتح \/ تعديل/}).first().click();
+await page.waitForTimeout(2800);
+let d=await dump(page);
+log.edit={url:d.url,buttons:d.buttons,tail:(await page.locator('body').innerText()).slice(-3000)};
+console.log('edit buttons',JSON.stringify(d.buttons));
+console.log('edit tail',log.edit.tail);
+await shot(page,'admin-exam1-edit');
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('46-exam-wf.json',log);
+await browser.close();

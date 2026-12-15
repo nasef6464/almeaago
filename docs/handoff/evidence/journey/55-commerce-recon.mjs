@@ -1,0 +1,15 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-commerce');
+const log={};
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/commerce"]').first().click();
+await page.waitForTimeout(3200);
+let d=await dump(page);
+log.commerce={headings:d.headings,buttons:d.buttons,inputs:d.inputs,tail:(await page.locator('body').innerText()).slice(-4500)};
+console.log('buttons',JSON.stringify(d.buttons));
+console.log('tail',log.commerce.tail);
+await shot(page,'admin-commerce');
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('55-commerce.json',log);
+await browser.close();

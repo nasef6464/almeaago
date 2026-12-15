@@ -1,0 +1,37 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-course-publish');
+const log={};
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/content"]').first().click();
+await page.waitForTimeout(2200);
+await page.getByRole('button',{name:/تعديل \/ المنهج/}).first().click();
+await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/الأسعار والتجارة/}).click();
+await page.waitForTimeout(1500);
+const sel=page.locator('select').first();
+await sel.selectOption({label:'مجاني'}).catch(async()=>{ await sel.selectOption({index:1}); });
+await page.waitForTimeout(800);
+await page.getByRole('button',{name:'حفظ الأسعار',exact:true}).click();
+await page.waitForTimeout(2500);
+let body=await page.locator('body').innerText();
+log.afterPricing=body.slice(body.indexOf('الأسعار والتجارة (Commerce'),body.indexOf('الأسعار والتجارة (Commerce')+700);
+console.log('afterPricing',log.afterPricing);
+await shot(page,'admin-course-free');
+// settings tab
+await page.getByRole('button',{name:'إعدادات الدورة',exact:true}).click();
+await page.waitForTimeout(1800);
+let d=await dump(page);
+log.settings={inputs:d.inputs,buttons:d.buttons,tail:(await page.locator('body').innerText()).slice(-2000)};
+console.log('settings tail',log.settings.tail);
+await shot(page,'admin-course-settings');
+// close, list actions
+const close=page.getByRole('button',{name:/إغلاق باني الدورة/});
+if(await close.count()) await close.click();
+await page.waitForTimeout(1800);
+body=await page.locator('body').innerText();
+log.listRow=body.slice(body.indexOf('دورة SAMAR-TEST')-20,body.indexOf('دورة SAMAR-TEST')+400);
+console.log('listRow',log.listRow);
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('19-course-publish.json',log);
+await browser.close();

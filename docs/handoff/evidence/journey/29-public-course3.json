@@ -1,0 +1,36 @@
+{
+  "courses": {
+    "has3": true,
+    "has2": false,
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nتسجيل الدخول\nالدورات المتاحة\n\nتصفح دورات المنصة.\n\nكل الدورات (1)\nدورة SAMAR-TEST الثالثة\nفريق المنصة\nدورة معتمدة\nعرض تفاصيل الدورة"
+  },
+  "linkCount": 0,
+  "events": [
+    {
+      "label": "public-course3",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-course3",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/courses"
+    },
+    {
+      "label": "public-course3",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-course3",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/courses"
+    }
+  ]
+}

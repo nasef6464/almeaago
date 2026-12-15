@@ -1,0 +1,11 @@
+import {launch,newPage,dump,shot,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'login');
+await page.goto(BASE+'/',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(1500);
+console.log('btns',await page.getByRole('button',{name:/تسجيل الدخول/}).count());
+await page.getByRole('button',{name:/تسجيل الدخول/}).first().click();
+await page.waitForTimeout(2000);
+console.log(JSON.stringify(await dump(page),null,2).slice(0,8000));
+await shot(page,'login-page');
+console.log('EVENTS',JSON.stringify(events));
+await browser.close();

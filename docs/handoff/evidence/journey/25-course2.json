@@ -1,0 +1,95 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/modules",
+      "res": "{\"courseRevision\":2,\"module\":{\"courseId\":\"01a26b8b-13ed-7d20-8d56-08bd225312eb\",\"createdAt\":\"2026-12-12T18:37:08.768623Z\",\"description\":\"\",\"id\":\"01a26b8b-6b22-7"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/modules/01a26b8b-6b22-7507-b5ff-ac264dba43d9",
+      "res": "{\"courseRevision\":3,\"module\":{\"courseId\":\"01a26b8b-13ed-7d20-8d56-08bd225312eb\",\"createdAt\":\"2026-12-12T18:37:08.768623Z\",\"description\":\"\",\"id\":\"01a26b8b-6b22-7"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/modules/01a26b8b-6b22-7507-b5ff-ac264dba43d9/lessons/01a26b8a-ec1e-798e-812b-59c3e6f3fa37",
+      "res": "{\"courseRevision\":4}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/commerce/admin/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/offer",
+      "res": "{\"product\":{\"id\":\"01a26b8b-8d03-7bcd-82ac-4bc016525ccc\",\"code\":\"COURSE-01A26B8B13ED7D208D5608BD225312EB\",\"productType\":\"course\",\"name\":\"دورة SAMAR-TEST الثانية\""
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/workflow",
+      "res": "{\"course\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"commerceOffer\":{\"accessMode\":\"free\",\"code\":\"COURSE-01A26B8B13ED7"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/workflow",
+      "res": "{\"course\":{\"approvedAt\":\"2026-12-12T18:37:24.390574Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"com"
+    }
+  ],
+  "builderHead": "تعديل الدورة (Master Builder)\nدورة SAMAR-TEST الثانية\n•\nRevision 1\n•\ndraft\nجاهزية العرض تحتاج ضبط: لا توجد أقسام، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)",
+  "afterSend": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٢١ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "afterApprove": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٢٤ م\t\nتعديل / المنهج\nمعاينة\nنشر\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "buttons": [
+    "تفعيل الوضع الداكن",
+    "بحث",
+    "الإشعارات",
+    "إنشاء دورة جديدة",
+    "الدورات",
+    "الدروس",
+    "التأسيس",
+    "المكتبة",
+    "اعتماد المحتوى",
+    "تحديث",
+    "تعديل / المنهج",
+    "معاينة",
+    "نشر",
+    "حذف",
+    "تعديل / المنهج",
+    "معاينة",
+    "اعتماد",
+    "رفض",
+    "حذف",
+    "السابق",
+    "التالي",
+    "المساعد الذكي الصوتي"
+  ],
+  "events": [
+    {
+      "label": "admin-course2-pub",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course2-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course2-pub",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course2-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

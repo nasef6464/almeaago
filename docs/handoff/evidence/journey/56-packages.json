@@ -1,0 +1,117 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 409,
+      "url": "/api/v1/commerce/products",
+      "res": "{\"message\":\"Commerce state conflict\"}\n"
+    },
+    {
+      "m": "POST",
+      "s": 409,
+      "url": "/api/v1/commerce/products",
+      "res": "{\"message\":\"Commerce state conflict\"}\n"
+    },
+    {
+      "m": "POST",
+      "s": 409,
+      "url": "/api/v1/commerce/products",
+      "res": "{\"message\":\"Commerce state conflict\"}\n"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/commerce/products",
+      "res": "{\"product\":{\"id\":\"01a26ba1-895b-7da9-823e-41e9fc00d4f3\",\"code\":\"SAMAR-PKG-ALL\",\"productType\":\"membership\",\"name\":\"باقة SAMAR-TEST مواد المسار كلها\",\"description\":\"\",\"status\":\"active\",\"accessMode\":\"paid\",\"priceMinor\":19900,\"currency\":\"SAR\",\"courseId\":\"\",\"isVisible\":true,\"revision\":1,\"package\":{\"id\":\""
+    }
+  ],
+  "created": [
+    {
+      "code": "SAMAR-PKG-EXAMS",
+      "scope": "الاختبارات",
+      "visible": true
+    },
+    {
+      "code": "SAMAR-PKG-PRACTICE",
+      "scope": "بنوك الأسئلة",
+      "visible": true
+    },
+    {
+      "code": "SAMAR-PKG-MOCKS",
+      "scope": "المحاكيات",
+      "visible": true
+    },
+    {
+      "code": "SAMAR-PKG-ALL",
+      "scope": "كل المنصة",
+      "visible": true
+    }
+  ],
+  "events": [
+    {
+      "label": "admin-packages",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-packages",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-packages",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-packages",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-packages",
+      "type": "http",
+      "status": 409,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/products"
+    },
+    {
+      "label": "admin-packages",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/commerce"
+    },
+    {
+      "label": "admin-packages",
+      "type": "http",
+      "status": 409,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/products"
+    },
+    {
+      "label": "admin-packages",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/commerce"
+    },
+    {
+      "label": "admin-packages",
+      "type": "http",
+      "status": 409,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/products"
+    },
+    {
+      "label": "admin-packages",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/commerce"
+    }
+  ]
+}

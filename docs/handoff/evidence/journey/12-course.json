@@ -1,0 +1,99 @@
+{
+  "publicCourses": {
+    "url": "http://127.0.0.1:5173/courses",
+    "hasDraft": false,
+    "headings": [
+      "الدورات المتاحة",
+      "لا توجد دورات حالياً"
+    ],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nتسجيل الدخول\nالدورات المتاحة\n\nتصفح دورات المنصة.\n\nكل الدورات (0)\nلا توجد دورات حالياً\n\nلا توجد دورات منشورة حالياً.\n\nتصفح المنصة"
+  },
+  "editBtnCount": 1,
+  "curriculum": {
+    "url": "http://127.0.0.1:5173/admin-dashboard/content",
+    "headings": [
+      "لوحة الإدارة",
+      "تعديل الدورة (Master Builder)",
+      "باني المناهج (Curriculum Builder)"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إغلاق باني الدورة",
+      "معاينة الطالب",
+      "المنهج (0)",
+      "إعدادات الدورة",
+      "الأسعار والتجارة",
+      "ملفات الدورة (0)",
+      "الاختبارات المرتبطة (0)",
+      "مناقشات الدروس",
+      "إضافة قسم",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "اسم درس...",
+        "label": ""
+      }
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الدورة (Master Builder)\nدورة SAMAR-TEST\n•\nRevision 1\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد، لا توجد أقسام، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nلا توجد أقسام بعد."
+  },
+  "events": [
+    {
+      "label": "public-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/courses"
+    },
+    {
+      "label": "public-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/courses"
+    },
+    {
+      "label": "admin-course-edit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course-edit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course-edit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course-edit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

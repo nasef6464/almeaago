@@ -1,0 +1,100 @@
+{
+  "pathEdited": true,
+  "subjectForm": {
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث بالاسم أو الرمز...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حالة المسار حالة مسار SAMAR-TEST المعدّل",
+        "opts": [
+          "نشط",
+          "غير نشط",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "البحث في مواد المسار بالاسم أو الكود...",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "مثال: القدرات الكمي",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "مثال: QUANT",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "رمز إيموجي أو اسم أيقونة (مثال: 📚 أو lucide:Book)",
+        "label": ""
+      }
+    ],
+    "buttons": [
+      "الاختبارات المحاكية",
+      "العروض والباقات",
+      "إعدادات وتجربة المسار",
+      "إضافة مادة",
+      "indigo",
+      "purple",
+      "emerald",
+      "amber",
+      "rose",
+      "blue",
+      "gray",
+      "تصفح مكتبة الأيقونات التعليمية (+80 أيقونة)",
+      "إلغاء",
+      "حفظ المادة",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "\n\nإضافة مسار جديد\nتحديث\nتم حفظ تعديلات المسار بنجاح.\nشجرة المسارات\n3 من 3\nالكل\nنشط\nغير نشط\nمؤرشف\n📚\nمسار القدرات العامة\nqudrat\n• نشط\n📚\nمسار التحصيلي العلمي\ntahsili\n• نشط\n📚\nمسار SAMAR-TEST المعدّل\nSAMARTEST\n• نشط\n📚\nمسار SAMAR-TEST المعدّل\nSAMARTEST\nنشط\n\nوصف مسار SAMAR-TEST للتحقق من الانعكاس\n\nمعاينة الطالب\nتعديل المسار\nنشط\nغير نشط\nمؤرشف\nحذف المسار\nإخفاء المسار من الموقع\nالمواد الدراسية\n0\nالمراحل التعليمية\n0\nالباقات الفعالة\n0\nإجمالي المحتوى\n0\nالمواد الدراسية (0)\nالمراحل التعليمية (0)\nالاختبارات المحاكية\nالعروض والباقات\nإعدادات وتجربة المسار\nالمواد المندرجة تحت مسار SAMAR-TEST المعدّل\n\nانقر على أي مادة لفتح مساحة عمل وإدارة محتواها الكامل.\n\nإضافة مادة\n(0 من 0)\nلا توجد مواد مسجلة لهذا المسار بعد. اضغط «إضافة مادة» لإنشاء أول مادة.\nإضافة مادة دراسية جديدة\nاسم المادة\nكود المادة\nلون المادة\nindigo\npurple\nemerald\namber\nrose\nblue\ngray\nأيقونة المادة\nاختر من الأيقونات المناسبة للمواد أو أدخل رمزاً مخصصاً\nمعاينة الأيقونة:\n📖\nكتاب مفتوح\nتصفح مكتبة الأيقونات التعليمية (+80 أيقونة)\nإلغاء\nحفظ المادة"
+  },
+  "events": [
+    {
+      "label": "admin-edit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-edit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-edit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-edit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

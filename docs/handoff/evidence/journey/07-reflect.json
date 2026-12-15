@@ -1,0 +1,78 @@
+{
+  "publicHome": {
+    "hasSamarPath": true
+  },
+  "publicLearning": {
+    "url": "http://127.0.0.1:5173/learning",
+    "hasSamarPath": true,
+    "headings": [
+      "تعلّم حسب المسار والمادة",
+      "اختر المسار التعليمي للبدء",
+      "مسار القدرات العامة",
+      "مسار التحصيلي العلمي",
+      "مسار SAMAR-TEST المعدّل"
+    ]
+  },
+  "studentDash": {
+    "hasSamarPath": true
+  },
+  "studentPaths": {
+    "url": "http://127.0.0.1:5173/dashboard?tab=paths",
+    "hasSamarPath": true,
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\n\nاختيار المسار\nفب\nفيصل بن سعد - طالب ثانوي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nمساراتي التعليمية والخطط الدراسية\n\nتابع تقدمك في مساراتك التعليمية المسجل بها، واستكشف مسارات تدريبية جديدة تناسب أهدافك مع إمكانية متابعة الدروس والاختبارات التأسيسية خطوة بخطوة.\n\nالمسارات الحالية المسجلة\nمساراتي\nلم تقم بالتسجيل في أي مسار حالياً\n\nابدأ بتسجيل مسار واحد فقط، ثم تابع التأسيس والتدريب والتقارير من نفس المكان.\n\nتصفح الدورات\nاستكشف المسارات\nجميع المسارات المتاحة للتسجيل\nمسار القدرات العامة\n\nتأسيس وتدريب شامل لاختبار القدرات العامة (كمي ولفظي)\n\nتسجيل في المسار\nمسار التحصيلي العلمي\n\nتأسيس واختبارات محاكية لاختبار التحصيلي لطلاب العلمي\n\nتسجيل في المسار\nمسار SAMAR-TEST المعدّل\n\nوصف مسار SAMAR-TEST للتحقق من الانعكاس\n\nتسجيل في المسار"
+  },
+  "events": [
+    {
+      "label": "public-reflect",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-reflect",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "public-reflect",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-reflect",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-reflect",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-reflect",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-reflect",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-reflect",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

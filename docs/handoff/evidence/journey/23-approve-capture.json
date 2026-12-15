@@ -1,0 +1,11 @@
+{
+  "calls": [
+    {
+      "m": "PATCH",
+      "s": 409,
+      "url": "http://127.0.0.1:5173/api/v1/courses/01a26b83-63aa-7ac5-a18b-3dc8750145df/workflow",
+      "reqBody": "{\"expectedRevision\":6,\"status\":\"approved\",\"reviewerNotes\":\"\"}",
+      "resBody": "{\"message\":\"Content state conflicts with the requested operation\"}\n"
+    }
+  ]
+}

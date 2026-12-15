@@ -1,0 +1,17 @@
+import {launch,newPage,login,shot,save,events} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-approve-capture');
+const log={calls:[]};
+page.on('response',async r=>{ if(r.url().includes('/workflow')){ let body=''; try{body=await r.text();}catch(e){} log.calls.push({m:r.request().method(),s:r.status(),url:r.url(),reqBody:r.request().postData(),resBody:body.slice(0,600)}); } });
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/content"]').first().click();
+await page.waitForTimeout(2600);
+await page.getByRole('button',{name:'اعتماد',exact:true}).first().click();
+await page.waitForTimeout(3000);
+console.log(JSON.stringify(log.calls,null,2));
+const body=await page.locator('body').innerText();
+console.log('row',body.slice(body.indexOf('دورة SAMAR-TEST')-20,body.indexOf('دورة SAMAR-TEST')+400));
+console.log('toast area',body.slice(body.indexOf('كل الحالات'),body.indexOf('كل الحالات')+300));
+await shot(page,'admin-course-approve-409');
+save('23-approve-capture.json',log);
+await browser.close();

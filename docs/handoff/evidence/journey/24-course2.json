@@ -1,0 +1,59 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/lessons",
+      "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"محتوى الدرس الثاني SAMAR-TEST للطالب.\",\"createdAt\":\"2026-12-12T18:36:36.181363Z\",\"createdBy\":\"018f0000-"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/lessons/01a26b8a-ec1e-798e-812b-59c3e6f3fa37/workflow",
+      "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"محتوى الدرس الثاني SAMAR-TEST للطالب.\",\"createdAt\":\"2026-12-12T18:36:36.181363Z\",\"createdBy\":\"018f0000-"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/lessons/01a26b8a-ec1e-798e-812b-59c3e6f3fa37/workflow",
+      "res": "{\"lesson\":{\"approvedAt\":\"2026-12-12T18:36:38.828551Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"محتوى الدرس الثاني SAMAR-TEST للطالب.\",\"cr"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/courses",
+      "res": "{\"course\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"createdAt\":\"2026-12-12T18:36:46.443932Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description"
+    }
+  ],
+  "lesson2Row": "آخر تحديث\tإجراءات\n\t\nدرس SAMAR-TEST الثاني\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\n\tظاهر\ttext\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٦:٣٦ م\t\nتعديل\nاعتماد\nرفض\nحذف\n\n\t\nدرس SAMAR-TEST النصي\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\n\tمخفي\ttext\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٠:٥٩ م\t\nتعديل\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "lesson2After": "آخر تحديث\tإجراءات\n\t\nدرس SAMAR-TEST الثاني\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\n\tظاهر\ttext\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٦:٣٨ م\t\nتعديل\nحذف\n\n\t\nدرس SAMAR-TEST النصي\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\n\tمخفي\ttext\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٠:٥٩ م\t\nتعديل\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "course2Row": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمسودة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٦:٤٦ م\t\nتعديل / المنهج\nمعاينة\nإرسال للمراجعة\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "events": [
+    {
+      "label": "admin-course2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-course2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

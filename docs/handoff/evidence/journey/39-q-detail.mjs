@@ -1,0 +1,17 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-qdetail');
+const log={};
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/questions"]').first().click();
+await page.waitForTimeout(3000);
+await page.locator('button').filter({hasText:/فتح وتفاصيل/}).first().click();
+await page.waitForTimeout(2500);
+const d=await dump(page);
+log.detail={buttons:d.buttons,inputs:d.inputs.slice(0,30),body:(await page.locator('body').innerText()).slice(-3000)};
+console.log('buttons',JSON.stringify(d.buttons));
+console.log('body tail',log.detail.body);
+await shot(page,'admin-question-detail');
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('39-qdetail.json',log);
+await browser.close();

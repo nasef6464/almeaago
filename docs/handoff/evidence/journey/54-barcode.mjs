@@ -1,0 +1,26 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-barcode');
+const log={calls:[]};
+page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('login')){ let b=''; try{b=(await r.text()).slice(0,250);}catch(e){} log.calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b}); } });
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/assessments?tab=barcode"]').first().click();
+await page.waitForTimeout(3000);
+let d=await dump(page);
+log.barcode={buttons:d.buttons,inputs:d.inputs,tail:(await page.locator('body').innerText()).slice(-3000)};
+console.log('buttons',JSON.stringify(d.buttons));
+console.log('inputs',JSON.stringify(d.inputs));
+console.log('tail',log.barcode.tail);
+await shot(page,'admin-barcode');
+// open sessions/barcode for exam1 (second)
+const sess=page.locator('button').filter({hasText:/الجلسات والباركود/});
+await sess.nth(1).click(); await page.waitForTimeout(2800);
+d=await dump(page);
+log.sessions={buttons:d.buttons,inputs:d.inputs,tail:(await page.locator('body').innerText()).slice(-3500),links:d.links.slice(0,20)};
+console.log('sessions buttons',JSON.stringify(d.buttons));
+console.log('sessions inputs',JSON.stringify(d.inputs));
+console.log('sessions tail',log.sessions.tail);
+await shot(page,'admin-barcode-sessions');
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('54-barcode.json',log);
+await browser.close();

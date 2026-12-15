@@ -1,0 +1,20 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-content');
+const log={};
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/content"]').first().click();
+await page.waitForTimeout(2200);
+log.coursesList={body:(await page.locator('body').innerText()).slice(-1500),buttons:(await dump(page)).buttons};
+console.log('courses body tail',log.coursesList.body);
+// create course form
+await page.getByRole('button',{name:/إنشاء دورة جديدة/}).click();
+await page.waitForTimeout(1200);
+let d=await dump(page);
+log.courseForm={inputs:d.inputs,buttons:d.buttons.slice(-20),tail:(await page.locator('body').innerText()).slice(-1800)};
+await shot(page,'admin-course-form');
+console.log('COURSE inputs',JSON.stringify(d.inputs));
+console.log('COURSE tail',log.courseForm.tail);
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('08-content.json',log);
+await browser.close();

@@ -1,0 +1,69 @@
+{
+  "calls": [
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26b8b-13ed-7d20-8d56-08bd225312eb/publication"
+    }
+  ],
+  "afterPublish": "آخر تحديث\tإجراءات\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٧:٤٣ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nبانتظار المراجعة\nجاهز للطالب\n\tمخفي\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\t\nتعديل / المنهج\nمعاينة\nاعتماد\nرفض\nحذف\nالسابق\nصفحة ١\nالتالي",
+  "publicCourses": {
+    "hasCourse2": false,
+    "hasCourse1": false,
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nتسجيل الدخول\nالدورات المتاحة\n\nتصفح دورات المنصة.\n\nكل الدورات (0)\nلا توجد دورات حالياً\n\nلا توجد دورات منشورة حالياً.\n\nتصفح المنصة"
+  },
+  "events": [
+    {
+      "label": "admin-publish",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-publish",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-publish",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-publish",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "public-course2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/courses"
+    },
+    {
+      "label": "public-course2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "public-course2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/courses"
+    }
+  ]
+}

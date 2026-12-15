@@ -1,0 +1,21 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'admin-mock');
+const log={calls:[]};
+page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('login')){ let b=''; try{b=(await r.text()).slice(0,250);}catch(e){} log.calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b}); } });
+await login(page,'<redacted-email>');
+await page.locator('a[href="/admin-dashboard/assessments"]').first().click();
+await page.waitForTimeout(2800);
+const vis=page.locator('button').filter({hasText:/أماكن الظهور/}).first();
+if(await vis.count()){ await vis.click(); await page.waitForTimeout(2000);
+  const d=await dump(page);
+  log.visibility={buttons:d.buttons,inputs:d.inputs,tail:(await page.locator('body').innerText()).slice(-2500)};
+  console.log('vis buttons',JSON.stringify(d.buttons));
+  console.log('vis tail',log.visibility.tail);
+  await shot(page,'admin-exam-visibility');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+  await page.reload({waitUntil:'domcontentloaded'}); await page.waitForTimeout(2800);
+}
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('48-visibility.json',log);
+await browser.close();

@@ -1,0 +1,1602 @@
+{
+  "overview": {
+    "path": "/admin-dashboard",
+    "url": "http://127.0.0.1:5173/admin-dashboard",
+    "headings": [
+      "لوحة الإدارة",
+      "مركز إدارة منصة المئة",
+      "المحتوى التعليمي",
+      "إدارة المسارات",
+      "مركز المهارات",
+      "بنك الأسئلة",
+      "الاختبارات",
+      "التجارة والصلاحيات",
+      "تشغيل المدارس",
+      "الإشعارات",
+      "الفصل الذكي",
+      "إدارة الذكاء الاصطناعي",
+      "التقارير",
+      "العمليات والتدقيق"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [],
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nنظرة عامة\nمدير المنصة العام\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nPLATFORM ADMIN\nمركز إدارة منصة المئة\nمدخل موحد للأقسام المنقولة فعليًا. كل بطاقة تفتح وظيفة حقيقية وتبقى صلاحيات القراءة والكتابة محكومة بالخادم.\nالمحتوى التعليمي\nالدورات والدروس والتأسيس والمكتبة.\nفتح القسم\nإدارة المسارات\nالمسارات والمراحل والمواد وإعدادات كل مسار.\nفتح القسم\nمركز المهارات\nالمهارات الرئيسة والفرعية وربطها بالمواد.\nفتح القسم\nبنك الأسئلة\nتأليف ومراجعة وتغطية واستيراد الأسئلة.\nفتح القسم\nالاختبارات\nالتعريفات والإصدارات والنشر والتوزيع.\nفتح القسم\nالتجارة والصلاحيات\nالمنتجات والدفع والاستحقاقات والأكواد.\nفتح القسم\nتشغيل المدارس\nإدارة المدارس والتعاقدات والفصول والربط والاستيراد.\nفتح القسم\nالإشعارات\nالقوالب والحملات ",
+    "newEvents": []
+  },
+  "content": {
+    "path": "/admin-dashboard/content",
+    "url": "http://127.0.0.1:5173/admin-dashboard/content",
+    "headings": [
+      "لوحة الإدارة",
+      "إدارة المحتوى التعليمي",
+      "الدورات"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إنشاء دورة جديدة",
+      "الدورات",
+      "الدروس",
+      "التأسيس",
+      "المكتبة",
+      "اعتماد المحتوى",
+      "تحديث",
+      "السابق",
+      "التالي",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "search",
+        "name": "",
+        "ph": "ابحث في الدورات...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المسارات"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المواد"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل الحالات",
+          "مسودة",
+          "بانتظار المراجعة",
+          "معتمد",
+          "مرفوض",
+          "مؤرشف"
+        ]
+      }
+    ],
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nإدارة المحتوى التعليمي\nإنشاء دورة جديدة\nالدورات\nالدروس\nالتأسيس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nكل المواد\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nالدورات\nصفحة ١ · 50 عنصرًا كحد أقصى\nتحديث\nالسابق\nصفحة ١\nالتالي",
+    "newEvents": []
+  },
+  "taxonomy": {
+    "path": "/admin-dashboard/taxonomy",
+    "url": "http://127.0.0.1:5173/admin-dashboard/taxonomy?path=018f0000-0000-7000-a000-000000000001&pathTab=subjects",
+    "headings": [
+      "لوحة الإدارة",
+      "إدارة المسارات والمناهج",
+      "شجرة المسارات",
+      "مسار القدرات العامة",
+      "المواد المندرجة تحت مسار القدرات العامة"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إضافة مسار جديد",
+      "تحديث",
+      "الكل",
+      "نشط",
+      "غير نشط",
+      "مؤرشف",
+      "📚 مسار القدرات العامة qudrat • نشط",
+      "إخفاء المسار مسار القدرات العامة",
+      "تعديل بيانات مسار القدرات العامة",
+      "حذف المسار مسار القدرات العامة",
+      "📚 مسار التحصيلي العلمي tahsili • نشط",
+      "إخفاء المسار مسار التحصيلي العلمي",
+      "تعديل بيانات مسار التحصيلي العلمي",
+      "حذف المسار مسار التحصيلي العلمي",
+      "تعديل المسار",
+      "حذف المسار",
+      "إخفاء المسار من الموقع",
+      "المواد الدراسية (2)",
+      "المراحل التعليمية (0)",
+      "الاختبارات المحاكية",
+      "العروض والباقات",
+      "إعدادات وتجربة المسار",
+      "إضافة مادة",
+      "تعديل",
+      "حذف",
+      "إخفاء المادة",
+      "مساحة العمل",
+      "تعديل",
+      "حذف",
+      "إخفاء المادة",
+      "مساحة العمل",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث بالاسم أو الرمز...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حالة المسار حالة مسار القدرات العامة",
+        "opts": [
+          "نشط",
+          "غير نشط",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "البحث في مواد المسار بالاسم أو الكود...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حالة الكمي",
+        "opts": [
+          "نشط",
+          "غير نشط",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حالة اللفظي",
+        "opts": [
+          "نشط",
+          "غير نشط",
+          "مؤرشف"
+        ]
+      }
+    ],
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المسارات\nمدير المنصة العام\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nPATHS & CURRICULUM COMMAND CENTER\nإدارة المسارات والمناهج\nمركز القيادة المتكامل للتحكم بالمسارات التعليمية، المراحل الدراسية، المواد، الاختبارات المحاكية، والباقات.\nإضافة مسار جديد\nتحديث\nشجرة المسارات\n2 من 2\nالكل\nنشط\nغير نشط\nمؤرشف\n📚\nمسار القدرات العامة\nqudrat\n• نشط\n📚\nمسار التحصيلي العلمي\ntahsili\n• نشط\n📚\nمسار القدرات العامة\nqudrat\nنشط\nتأسيس وتدريب شامل لاختبار القدرات العامة (كمي ولفظي)\nمعاينة الطالب\nتعديل المسار\nنشط\nغير نشط\nمؤرشف\nحذف المسار\nإخفاء المسار من الموقع\nالمواد الدراسية\n2\nالمراحل التعليمية\n0\nالباقات الفعالة\n0\nإجمالي المحتوى\n0\nالمواد الدراسية (2)\nالمراحل التعليمية (0)\nالاختبارات المحاكية\nالعروض والباقات\nإعدادات",
+    "newEvents": [
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/taxonomy"
+      }
+    ]
+  },
+  "foundation": {
+    "path": "/admin-dashboard/content?tab=foundation",
+    "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation",
+    "headings": [],
+    "buttons": [],
+    "inputs": [],
+    "body": "",
+    "newEvents": [
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+      }
+    ]
+  },
+  "skills": {
+    "path": "/admin-dashboard?tab=skills",
+    "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills",
+    "headings": [],
+    "buttons": [],
+    "inputs": [],
+    "body": "",
+    "newEvents": [
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+      }
+    ]
+  },
+  "review": {
+    "path": "/admin-dashboard/content?tab=review",
+    "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review",
+    "headings": [],
+    "buttons": [],
+    "inputs": [],
+    "body": "",
+    "newEvents": [
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      },
+      {
+        "label": "admin-tour",
+        "type": "console-error",
+        "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+        "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+      }
+    ]
+  },
+  "questions": {
+    "path": "/admin-dashboard/questions",
+    "error": "Error: page.goto: net::ERR_INSUFFICIENT_RESOURCES at http://127.0.0.1:5173/admin-dashboard/questions\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/questions\", waiting until \"domcontentloaded\"\n"
+  },
+  "lessons": {
+    "path": "/admin-dashboard/content?tab=lessons",
+    "error": "Error: page.goto: net::ERR_INSUFFICIENT_RESOURCES at http://127.0.0.1:5173/admin-dashboard/content?tab=lessons\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/content?tab=lessons\", waiting until \"domcontentloaded\"\n"
+  },
+  "library": {
+    "path": "/admin-dashboard/content?tab=library",
+    "error": "Error: page.goto: net::ERR_INSUFFICIENT_RESOURCES at http://127.0.0.1:5173/admin-dashboard/content?tab=library\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/content?tab=library\", waiting until \"domcontentloaded\"\n"
+  },
+  "assessments": {
+    "path": "/admin-dashboard/assessments",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/assessments\" is interrupted by another navigation to \"chrome-error://chromewebdata/\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/assessments\", waiting until \"domcontentloaded\"\n"
+  },
+  "barcode": {
+    "path": "/admin-dashboard/assessments?tab=barcode",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/assessments?tab=barcode\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/assessments\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/assessments?tab=barcode\", waiting until \"domc"
+  },
+  "commerce": {
+    "path": "/admin-dashboard/commerce",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/commerce\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/assessments?tab=barcode\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/commerce\", waiting until \"domcontentloaded\"\n"
+  },
+  "users": {
+    "path": "/admin-dashboard/users",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/users\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/commerce\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/users\", waiting until \"domcontentloaded\"\n"
+  },
+  "trainers": {
+    "path": "/admin-dashboard/trainers",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/trainers\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/users\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/trainers\", waiting until \"domcontentloaded\"\n"
+  },
+  "schools": {
+    "path": "/admin-dashboard/schools",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/schools\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/trainers\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/schools\", waiting until \"domcontentloaded\"\n"
+  },
+  "notifications": {
+    "path": "/admin-dashboard/notifications",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/notifications\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/schools\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/notifications\", waiting until \"domcontentloaded\"\n"
+  },
+  "classroom": {
+    "path": "/admin-dashboard/classroom",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/classroom\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/notifications\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/classroom\", waiting until \"domcontentloaded\"\n"
+  },
+  "ai": {
+    "path": "/admin-dashboard/ai",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/ai\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/classroom\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/ai\", waiting until \"domcontentloaded\"\n"
+  },
+  "reports": {
+    "path": "/admin-dashboard/reports",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/reports\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/ai\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/reports\", waiting until \"domcontentloaded\"\n"
+  },
+  "operations": {
+    "path": "/admin-dashboard/operations",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/operations\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/reports\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/operations\", waiting until \"domcontentloaded\"\n"
+  },
+  "announcements": {
+    "path": "/admin-dashboard/announcements",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/announcements\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/operations\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/announcements\", waiting until \"domcontentloaded\"\n"
+  },
+  "integrations": {
+    "path": "/admin-dashboard/integrations",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/integrations\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/announcements\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/integrations\", waiting until \"domcontentloaded\"\n"
+  },
+  "backups": {
+    "path": "/admin-dashboard/backups",
+    "error": "Error: page.goto: Navigation to \"http://127.0.0.1:5173/admin-dashboard/backups\" is interrupted by another navigation to \"http://127.0.0.1:5173/admin-dashboard/integrations\"\nCall log:\n  - navigating to \"http://127.0.0.1:5173/admin-dashboard/backups\", waiting until \"domcontentloaded\"\n"
+  },
+  "allEvents": [
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-tour",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses?page=1&limit=50",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/files/tajawal-latin-400-normal.woff2",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/taxonomy"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/admin/bootstrap",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses?page=1&limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/products?page=1&limit=100&productType=package",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessments?page=1&limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/library?page=1&limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-300.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-700.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-800.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-300.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-400.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-500.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-700.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-800.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-900.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/app/styles.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/auth/state/AuthProvider.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/app/AppErrorBoundary.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/organizations/pages/SupervisorDashboardPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/auth/components/AuthModal.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/parents/pages/ParentDashboardPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/presentation/PwaInstallBanner.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/pages/PublicLandingPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/pages/CoursesPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/header/pages/MockExamsPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/components/LegacySiteFooter.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/header/OriginalHeader.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/learning/navigation/index.ts",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/learning/utils/coursePlayerRoute.ts",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/ai/components/ChatWidget.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/presentation/PlatformFontBootstrap.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/presentation/AnnouncementAdsOverlay.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/presentation/navigation.ts",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/support/FloatingContactWidget.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=foundation"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-500.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-700.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-800.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/auth/components/AuthModal.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/organizations/pages/SupervisorDashboardPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/presentation/PwaInstallBanner.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/pages/PublicLandingPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/pages/CoursesPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/public/header/pages/MockExamsPage.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/learning/navigation/index.ts",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/learning/utils/coursePlayerRoute.ts",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/presentation/navigation.ts",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/support/FloatingContactWidget.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard?tab=skills"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/vite/dist/client/env.mjs",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/app/App.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-300.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-400.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-500.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-700.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-800.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-900.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-300.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-400.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-500.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-700.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-800.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-900.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/app/styles.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/src/features/auth/state/AuthProvider.tsx",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "admin-tour",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=library",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    }
+  ]
+}
