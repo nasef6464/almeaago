@@ -253,7 +253,7 @@ export function LibraryEditorPanel({
       <form onSubmit={submit} className="mx-auto max-w-5xl space-y-5">
         <section className="flex flex-col gap-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="text-xs font-black text-indigo-600">Library Manager</div>
+            <div className="text-xs font-black text-indigo-600">إدارة المكتبة</div>
             <h1 className="mt-1 text-2xl font-black text-gray-900">{editing ? 'تعديل عنصر المكتبة' : 'إضافة عنصر للمكتبة'}</h1>
             <p className="mt-2 text-sm font-medium leading-7 text-gray-500">المكتبة تحفظ البيانات الوصفية والمراجع؛ البايتات الكبيرة تظل في Media/R2.</p>
           </div>

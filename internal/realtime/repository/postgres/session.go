@@ -304,16 +304,29 @@ func (r *Repository) AppendBatch(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var status realtime.SessionStatus
+	var mode realtime.PublishedMode
 	if err = tx.QueryRow(ctx, `
-		SELECT status
+		SELECT status,published_mode
 		FROM classroom_sessions
 		WHERE id=$1::uuid
 		FOR UPDATE
-	`, record.SessionID).Scan(&status); err != nil {
+	`, record.SessionID).Scan(&status, &mode); err != nil {
 		return realtime.Batch{}, mapError(err)
 	}
 	if status != realtime.SessionDraft && status != realtime.SessionScheduled && status != realtime.SessionLive {
 		return realtime.Batch{}, realtime.ErrConflict
+	}
+	// Authoritative total cap, checked under the session row lock above so
+	// concurrent appends cannot both pass and exceed what state reads
+	// resolve (MaxSessionQuestions).
+	var existing int
+	if err = tx.QueryRow(ctx, `
+		SELECT count(*) FROM classroom_questions WHERE session_id=$1::uuid
+	`, record.SessionID).Scan(&existing); err != nil {
+		return realtime.Batch{}, err
+	}
+	if existing+len(record.Questions) > realtime.MaxSessionQuestions {
+		return realtime.Batch{}, realtime.ErrSessionQuestionLimit
 	}
 
 	var nextBatch, nextOrdinal int
@@ -349,15 +362,42 @@ func (r *Repository) AppendBatch(
 			return realtime.Batch{}, mapError(err)
 		}
 	}
+	// Pushing a batch into a live batch session sends it to students at
+	// once; no separate manual publish step. Draft/scheduled appends stay
+	// unpublished preparation, and single mode keeps manual stepping.
+	publishNow := status == realtime.SessionLive && mode == realtime.PublishedBatch
+	if publishNow {
+		now := time.Now().UTC()
+		if _, err = tx.Exec(ctx, `
+			UPDATE classroom_batches SET started_at=$3
+			WHERE id=$1::uuid AND session_id=$2::uuid
+		`, batchID, record.SessionID, now); err != nil {
+			return realtime.Batch{}, err
+		}
+		if _, err = tx.Exec(ctx, `
+			UPDATE classroom_questions SET published_at=$3
+			WHERE session_id=$1::uuid AND batch_id=$2::uuid
+		`, record.SessionID, batchID, now); err != nil {
+			return realtime.Batch{}, err
+		}
+		if _, err = tx.Exec(ctx, `
+			UPDATE classroom_sessions
+			SET active_batch_id=$2::uuid,active_question_ordinal=$3,revision=revision+1,updated_at=$4
+			WHERE id=$1::uuid
+		`, record.SessionID, batchID, nextOrdinal, now); err != nil {
+			return realtime.Batch{}, mapError(err)
+		}
+	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{
 		ActorUserID:  record.ActorUserID,
 		Action:       "realtime.classroom.batch.append",
 		ResourceType: "classroom_session",
 		ResourceID:   record.SessionID,
 		Metadata: map[string]any{
-			"batchId":       batchID,
-			"batchNumber":   nextBatch,
-			"questionCount": len(record.Questions),
+			"batchId":              batchID,
+			"batchNumber":          nextBatch,
+			"questionCount":        len(record.Questions),
+			"publishedImmediately": publishNow,
 		},
 	}); err != nil {
 		return realtime.Batch{}, err
@@ -437,15 +477,24 @@ func (r *Repository) StartSession(
 
 	var status realtime.SessionStatus
 	var revision int
+	var mode realtime.PublishedMode
+	var activeBatchID string
 	if err = tx.QueryRow(ctx, `
-		SELECT status,revision
+		SELECT status,revision,published_mode,COALESCE(active_batch_id::text,'')
 		FROM classroom_sessions
 		WHERE id=$1::uuid
 		FOR UPDATE
-	`, sessionID).Scan(&status, &revision); err != nil {
+	`, sessionID).Scan(&status, &revision, &mode, &activeBatchID); err != nil {
 		return realtime.Session{}, mapError(err)
 	}
 	if status == realtime.SessionLive {
+		// Idempotent re-start also repairs a live batch session that was
+		// started before instant publish existed and shows nothing yet.
+		if mode == realtime.PublishedBatch && activeBatchID == "" {
+			if err = publishFirstBatchTx(ctx, tx, sessionID, time.Now().UTC(), true); err != nil {
+				return realtime.Session{}, err
+			}
+		}
 		if err = tx.Commit(ctx); err != nil {
 			return realtime.Session{}, err
 		}
@@ -466,6 +515,13 @@ func (r *Repository) StartSession(
 	if err != nil {
 		return realtime.Session{}, mapError(err)
 	}
+	if mode == realtime.PublishedBatch {
+		// Starting a batch session sends the first batch to students
+		// immediately; single mode keeps teacher-paced stepping.
+		if err = publishFirstBatchTx(ctx, tx, sessionID, now, false); err != nil {
+			return realtime.Session{}, err
+		}
+	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorID,
 		Action:       "realtime.classroom.start",
@@ -478,6 +534,56 @@ func (r *Repository) StartSession(
 		return realtime.Session{}, mapError(err)
 	}
 	return r.GetSession(ctx, sessionID)
+}
+
+// publishFirstBatchTx publishes the earliest non-ended batch that has
+// questions and makes it the active batch, inside the caller's transaction.
+func publishFirstBatchTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	sessionID string,
+	now time.Time,
+	bumpRevision bool,
+) error {
+	var batchID string
+	var firstOrdinal int
+	err := tx.QueryRow(ctx, `
+		SELECT b.id::text,min(q.ordinal)
+		FROM classroom_batches b
+		JOIN classroom_questions q ON q.batch_id=b.id AND q.session_id=b.session_id
+		WHERE b.session_id=$1::uuid AND b.ended_at IS NULL
+		GROUP BY b.id,b.batch_number
+		ORDER BY b.batch_number
+		LIMIT 1
+	`, sessionID).Scan(&batchID, &firstOrdinal)
+	if err != nil {
+		if mapError(err) == realtime.ErrNotFound {
+			return nil
+		}
+		return err
+	}
+	if _, err = tx.Exec(ctx, `
+		UPDATE classroom_batches SET started_at=COALESCE(started_at,$3)
+		WHERE id=$1::uuid AND session_id=$2::uuid
+	`, batchID, sessionID, now); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `
+		UPDATE classroom_questions SET published_at=COALESCE(published_at,$3)
+		WHERE session_id=$1::uuid AND batch_id=$2::uuid
+	`, sessionID, batchID, now); err != nil {
+		return err
+	}
+	revisionClause := ""
+	if bumpRevision {
+		revisionClause = ",revision=revision+1"
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE classroom_sessions
+		SET active_batch_id=$2::uuid,active_question_ordinal=$3,updated_at=$4`+revisionClause+`
+		WHERE id=$1::uuid
+	`, sessionID, batchID, firstOrdinal, now)
+	return mapError(err)
 }
 
 func (r *Repository) PublishQuestion(

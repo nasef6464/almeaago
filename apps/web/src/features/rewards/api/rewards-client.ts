@@ -15,11 +15,10 @@ export type RewardEntryType =
   | 'reversal'
   | 'adjustment';
 
+// Narrow student payload: the server sends only balances and level for the
+// account, and only display fields per ledger entry. Internal bookkeeping
+// (idempotency keys, metadata, campaign/rule linkage) never reaches here.
 export interface RewardAccount {
-  id: string;
-  subjectType: 'user' | 'school';
-  userId?: string;
-  schoolId?: string;
   xpBalance: number;
   apAvailable: number;
   apPending: number;
@@ -28,20 +27,14 @@ export interface RewardAccount {
   apExpired: number;
   apReversed: number;
   levelCode: RewardLevelCode;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface RewardLedgerEntry {
   id: string;
-  accountId: string;
   currency: 'xp' | 'ap';
   entryType: RewardEntryType;
-  amount: number;
   signedDelta: number;
-  fundingSource: 'platform' | 'school' | 'promo' | 'education';
   sourceEventType: string;
-  sourceEventId: string;
   reason?: string;
   createdAt: string;
 }
@@ -57,7 +50,6 @@ export interface RewardAchievementItem {
   title: string;
   description: string;
   badgeIcon: string;
-  ruleCode?: string;
   minXp: number;
   unlocked: boolean;
   unlockedAt?: string;

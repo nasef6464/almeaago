@@ -729,11 +729,13 @@ export function CourseOverview({
                             >
                               <div>
                                 <h4 className="font-black text-gray-900 text-sm md:text-base">{test.title}</h4>
-                                <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium">
-                                  <span>{test.questionsCount || 20} سؤال</span>
-                                  <span>•</span>
-                                  <span>{test.durationMinutes || 30} دقيقة</span>
-                                </div>
+                                {(test.questionsCount || test.durationMinutes) ? (
+                                  <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium">
+                                    {test.questionsCount ? <span>{test.questionsCount} سؤال</span> : null}
+                                    {test.questionsCount && test.durationMinutes ? <span>•</span> : null}
+                                    {test.durationMinutes ? <span>{test.durationMinutes} دقيقة</span> : null}
+                                  </div>
+                                ) : null}
                               </div>
                               <button
                                 type="button"

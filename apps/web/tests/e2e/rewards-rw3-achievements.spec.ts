@@ -64,9 +64,6 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
           contentType: 'application/json',
           body: JSON.stringify({
             account: {
-              id: 'acct-rw3-1',
-              subjectType: 'user',
-              userId: 'student-rw3-1',
               xpBalance: 120,
               apAvailable: 30,
               apPending: 10,
@@ -75,20 +72,14 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
               apExpired: 0,
               apReversed: 0,
               levelCode: 'bronze',
-              createdAt: '2026-12-09T06:00:00Z',
-              updatedAt: '2026-12-09T06:00:00Z',
             },
             entries: [
               {
                 id: 'entry-1',
-                accountId: 'acct-rw3-1',
                 currency: 'xp',
                 entryType: 'grant',
-                amount: 100,
                 signedDelta: 100,
-                fundingSource: 'education',
                 sourceEventType: 'SkillMasteryChanged',
-                sourceEventId: 'sk-1',
                 reason: 'إتقان مهارة التناسب',
                 createdAt: '2026-12-09T06:00:00Z',
               },
@@ -101,9 +92,6 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           account: {
-            id: 'acct-rw3-2',
-            subjectType: 'user',
-            userId: 'student-rw3-2',
             xpBalance: 0,
             apAvailable: 0,
             apPending: 0,
@@ -112,8 +100,6 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
             apExpired: 0,
             apReversed: 0,
             levelCode: 'bronze',
-            createdAt: '2026-12-09T06:00:00Z',
-            updatedAt: '2026-12-09T06:00:00Z',
           },
           entries: [],
         }),
@@ -146,6 +132,8 @@ test.describe('Rewards RW3 ledger & badges on Achievements page', () => {
     // 1. Error & Retry state
     const card = page.getByTestId('rewards-ledger-card');
     await expect(card.getByRole('alert')).toContainText('تعذر الاتصال بسجل المكافآت مؤقتاً');
+    // Partial failure: real server badges stay visible while the balance is down.
+    await expect(card).toContainText('بداية التميز');
     const attemptsBeforeRetry = rewardsAttempt;
     expect(attemptsBeforeRetry).toBeGreaterThan(0);
     allowRewardsSuccess = true;

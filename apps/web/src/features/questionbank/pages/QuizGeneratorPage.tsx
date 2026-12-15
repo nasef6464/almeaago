@@ -151,7 +151,7 @@ export default function QuizGeneratorPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/question-bank"
+            to="/admin-dashboard/questions"
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-100"
           >
             <ArrowRight size={15} />

@@ -252,6 +252,21 @@ export function App() {
   const { user, loading } = useAuth();
   const [manualMode, setManualMode] = useState<ModalMode>(null);
 
+  // SPA navigation otherwise keeps the previous page's scroll offset, so a
+  // footer link can land the visitor mid-page. Query-only changes (tabs,
+  // filters) intentionally keep their position.
+  useEffect(() => {
+    if (location.hash) {
+      const scrollToHash = () => {
+        document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      };
+      scrollToHash();
+      const timer = window.setTimeout(scrollToHash, 300);
+      return () => window.clearTimeout(timer);
+    }
+    window.scrollTo(0, 0);
+  }, [location.pathname, location.hash]);
+
   useEffect(() => {
     const normalizedPath = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '');
     const isPublicIndexable = PUBLIC_INDEXABLE_PATTERNS.some((pattern) => Boolean(matchPath({ path: pattern, end: true }, normalizedPath)));

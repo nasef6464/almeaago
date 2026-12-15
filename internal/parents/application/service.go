@@ -22,7 +22,14 @@ var (
 	ErrConflict                     = errors.New("parent resource conflict")
 	ErrNoLinkedChildren             = errors.New("no linked children for parent account")
 	ErrSelfLinkRequiresVerification = errors.New("parent self-link requires verified school or student approval")
+	ErrConfirmationMismatch         = errors.New("parent unlink confirmation name mismatch")
 )
+
+// UnlinkUndoWindow is the grace period during which a parent can undo an
+// unlink and restore the relationship exactly as it was. Seven days is a
+// product decision approved by Nasef on 2026-12-14; it can be tuned here without schema changes because each
+// unlink stores its own deadline.
+const UnlinkUndoWindow = 7 * 24 * time.Hour
 
 type AuthorityResolver interface {
 	ParentAuthority(context.Context, identity.User) (org.ParentAuthority, error)
@@ -51,8 +58,14 @@ type ApprovalStore interface {
 	DecideApproval(context.Context, string, string, string, int) (parents.PaymentApproval, error)
 }
 
+// LinkStore owns persistence of the link lifecycle only: revocation with an
+// undo deadline, restoration inside the window, and the recently-unlinked
+// read model. Confirmation policy lives in the service, audit in the store
+// transaction.
 type LinkStore interface {
-	RevokeStudentLink(context.Context, string, string) error
+	RevokeStudentLink(ctx context.Context, parentUserID, studentUserID string, undoUntil time.Time) (unlinkedAt time.Time, err error)
+	RestoreStudentLink(ctx context.Context, parentUserID, studentUserID string) (parents.RestoreStudentLinkResult, error)
+	RecentlyUnlinkedStudents(ctx context.Context, parentUserID string) ([]parents.RecentlyUnlinkedStudent, error)
 }
 
 type WeeklyReportSender interface {
@@ -542,7 +555,7 @@ func (s *Service) LinkStudentFailClosed(ctx context.Context, actor identity.User
 	return ErrSelfLinkRequiresVerification
 }
 
-func (s *Service) UnlinkStudent(ctx context.Context, actor identity.User, studentID string) (parents.UnlinkStudentResult, error) {
+func (s *Service) UnlinkStudent(ctx context.Context, actor identity.User, studentID, confirmName string) (parents.UnlinkStudentResult, error) {
 	authority, err := s.authorityFor(ctx, actor)
 	if err != nil {
 		return parents.UnlinkStudentResult{}, err
@@ -554,14 +567,78 @@ func (s *Service) UnlinkStudent(ctx context.Context, actor identity.User, studen
 	if !hasActiveChild(authority, studentID) {
 		return parents.UnlinkStudentResult{}, ErrForbidden
 	}
+	// Explicit confirmation: the parent must type the child's exact name.
+	// Checked server-side against the directory profile so a stray click or
+	// a forged request without the name can never revoke the link.
+	if s.students == nil {
+		return parents.UnlinkStudentResult{}, errors.New("parent student directory is not configured")
+	}
+	profiles, err := s.students.ParentStudentProfiles(ctx, []string{studentID})
+	if err != nil || len(profiles) == 0 {
+		return parents.UnlinkStudentResult{}, ErrNotFound
+	}
+	if strings.TrimSpace(confirmName) == "" || strings.TrimSpace(confirmName) != strings.TrimSpace(profiles[0].Name) {
+		return parents.UnlinkStudentResult{}, ErrConfirmationMismatch
+	}
 	if s.links == nil {
 		return parents.UnlinkStudentResult{}, errors.New("parent link store is not configured")
 	}
-	if err := s.links.RevokeStudentLink(ctx, actor.ID, studentID); err != nil {
+	undoUntil := s.now().UTC().Add(UnlinkUndoWindow)
+	unlinkedAt, err := s.links.RevokeStudentLink(ctx, actor.ID, studentID, undoUntil)
+	if err != nil {
 		return parents.UnlinkStudentResult{}, ErrNotFound
 	}
 	return parents.UnlinkStudentResult{
-		StudentID: studentID,
-		Message:   "تم إلغاء ربط الطالب",
+		StudentID:  studentID,
+		Message:    "تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.",
+		UnlinkedAt: unlinkedAt,
+		UndoUntil:  undoUntil,
 	}, nil
+}
+
+func (s *Service) UndoUnlinkStudent(ctx context.Context, actor identity.User, studentID string) (parents.UnlinkStudentResult, error) {
+	if _, err := s.authorityFor(ctx, actor); err != nil {
+		return parents.UnlinkStudentResult{}, err
+	}
+	studentID = strings.TrimSpace(studentID)
+	if studentID == "" {
+		return parents.UnlinkStudentResult{}, ErrInvalidInput
+	}
+	if s.links == nil {
+		return parents.UnlinkStudentResult{}, errors.New("parent link store is not configured")
+	}
+	restored, err := s.links.RestoreStudentLink(ctx, actor.ID, studentID)
+	if err != nil {
+		return parents.UnlinkStudentResult{}, ErrNotFound
+	}
+	out := parents.UnlinkStudentResult{
+		StudentID:      studentID,
+		Message:        "تمت استعادة ربط الطالب كما كان.",
+		PartialRestore: restored.Partial(),
+		RestoredLinks:  restored.RestoredLinks,
+		BlockedLinks:   restored.BlockedLinks,
+	}
+	if restored.Partial() {
+		// Explicit partial outcome: counts and a generic reason only.
+		// Which school withheld a row is never disclosed.
+		out.Message = fmt.Sprintf("تمت استعادة ربط الطالب جزئيًا: عدد الروابط المستعادة %d، وعدد الروابط التي تعذّرت استعادتها %d لأن بعض روابط المدارس لم تعد متاحة للاستعادة حاليًا. تواصل مع إدارة المدرسة إن احتجت إعادة ربطها.", restored.RestoredLinks, restored.BlockedLinks)
+	}
+	return out, nil
+}
+
+func (s *Service) RecentlyUnlinked(ctx context.Context, actor identity.User) ([]parents.RecentlyUnlinkedStudent, error) {
+	if _, err := s.authorityFor(ctx, actor); err != nil {
+		return nil, err
+	}
+	if s.links == nil {
+		return nil, errors.New("parent link store is not configured")
+	}
+	items, err := s.links.RecentlyUnlinkedStudents(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if items == nil {
+		items = []parents.RecentlyUnlinkedStudent{}
+	}
+	return items, nil
 }

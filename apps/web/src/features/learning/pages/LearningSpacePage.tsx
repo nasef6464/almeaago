@@ -523,7 +523,7 @@ export function LearningSpacePage() {
             <span>إدارة سريعة لمحتوى هذه المادة:</span>
             <div className="flex flex-wrap items-center gap-2">
               <Link to={`/admin-dashboard/content?tab=courses`} className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">الدورات والدروس والتأسيس والمكتبة</Link>
-              <Link to={`/admin-dashboard/skills`} className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">المهارات</Link>
+              <Link to="/admin-dashboard?tab=skills" className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">المهارات</Link>
               <Link to={`/admin-dashboard/questions`} className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">بنك الأسئلة</Link>
               <Link to={`/admin-dashboard/assessments`} className="rounded-lg bg-white px-3 py-1.5 text-indigo-700 shadow-xs hover:bg-indigo-100">الاختبارات والتدريبات</Link>
             </div>

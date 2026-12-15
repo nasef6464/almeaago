@@ -979,7 +979,7 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                       </Link>
                     ) : null}
                     {trainerScope.permissions.manageSkills ? (
-                      <Link to="/admin-dashboard/skills" className="rounded-xl bg-sky-50 px-3 py-2 text-sky-700 hover:bg-sky-100">
+                      <Link to="/admin-dashboard?tab=skills" className="rounded-xl bg-sky-50 px-3 py-2 text-sky-700 hover:bg-sky-100">
                         المهارات
                       </Link>
                     ) : null}
