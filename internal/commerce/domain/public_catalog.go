@@ -11,6 +11,7 @@ type PublicProduct struct {
 	PriceMinor       int64         `json:"priceMinor"`
 	Currency         string        `json:"currency"`
 	PublicMembership bool          `json:"publicMembership"`
+	ValidityDays     *int          `json:"validityDays,omitempty"`
 }
 type PublicCatalogPage struct {
 	Items   []PublicProduct `json:"items"`

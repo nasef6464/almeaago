@@ -81,7 +81,7 @@ func TestBatchStartConcurrencyPostgres(t *testing.T) {
 			return
 		}
 		defer cleanup.Rollback(context.Background())
-		for _, pair := range [][2]string{{"DELETE FROM assessment_attempts WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessment_assignments WHERE id=$1::uuid", assignment}, {"DELETE FROM assessment_version_questions WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessment_versions WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessments WHERE id=$1::uuid", exam}, {"DELETE FROM question_options WHERE question_id=$1::uuid", question}, {"DELETE FROM question_versions WHERE question_id=$1::uuid", question}, {"DELETE FROM questions WHERE id=$1::uuid", question}, {"DELETE FROM paths WHERE id=$1::uuid", path}, {"DELETE FROM school_memberships WHERE school_id=$1::uuid", school}, {"DELETE FROM schools WHERE id=$1::uuid", school}, {"DELETE FROM users WHERE id=$1::uuid", pupilA}, {"DELETE FROM users WHERE id=$1::uuid", pupilB}} {
+		for _, pair := range [][2]string{{"DELETE FROM assessment_answers WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessment_results WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessment_attempts WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessment_assignments WHERE id=$1::uuid", assignment}, {"DELETE FROM assessment_version_questions WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessment_versions WHERE assessment_id=$1::uuid", exam}, {"DELETE FROM assessments WHERE id=$1::uuid", exam}, {"DELETE FROM question_options WHERE question_id=$1::uuid", question}, {"DELETE FROM question_versions WHERE question_id=$1::uuid", question}, {"DELETE FROM questions WHERE id=$1::uuid", question}, {"DELETE FROM paths WHERE id=$1::uuid", path}, {"DELETE FROM school_memberships WHERE school_id=$1::uuid", school}, {"DELETE FROM schools WHERE id=$1::uuid", school}, {"DELETE FROM users WHERE id=$1::uuid", pupilA}, {"DELETE FROM users WHERE id=$1::uuid", pupilB}} {
 			if _, err := cleanup.Exec(cleanupCtx, pair[0], pair[1]); err != nil {
 				t.Error(err)
 				return
@@ -141,8 +141,10 @@ func TestBatchStartConcurrencyPostgres(t *testing.T) {
 				}
 				ids[got.value.StudentID] = got.value.ID
 			}
-			if len(ids) != 2 || conflicts != 1 {
-				t.Fatalf("want two students and one different-key conflict; got %d/%d", len(ids), conflicts)
+			// A different start key resumes the in-progress attempt instead
+			// of conflicting or creating a second attempt.
+			if len(ids) != 2 || conflicts != 0 {
+				t.Fatalf("want two students resuming their attempts; got %d/%d", len(ids), conflicts)
 			}
 			var count int
 			predicate := "assignment_id IS NULL"
@@ -152,8 +154,11 @@ func TestBatchStartConcurrencyPostgres(t *testing.T) {
 			if err := db.QueryRow(runCtx, "SELECT count(*) FROM assessment_attempts WHERE assessment_id=$1::uuid AND "+predicate, exam).Scan(&count); err != nil || count != 2 {
 				t.Fatalf("persisted attempts = %d, %v", count, err)
 			}
+			if _, err := repo.Submit(runCtx, pupilA, ids[pupilA], "batch:submit:"+tc.name+":"+exam); err != nil {
+				t.Fatalf("submit before cap check: %v", err)
+			}
 			if _, err := tc.start(runCtx, pupilA, tc.target, "batch:exhausted:"+tc.name+":"+exam); !errors.Is(err, assessment.ErrConflict) {
-				t.Fatalf("attempt cap: got %v", err)
+				t.Fatalf("attempt cap after submit: got %v", err)
 			}
 		})
 	}

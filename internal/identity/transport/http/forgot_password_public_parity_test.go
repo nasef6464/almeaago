@@ -73,3 +73,21 @@ func TestForgotPasswordPublicConfirmationMatchesOriginal(t *testing.T) {
 		})
 	}
 }
+
+func TestForgotPasswordRateLimitStopsMailBombingWithoutRevealingAccount(t *testing.T) {
+	repo := &publicRecoveryRepository{user: domain.User{ID: "student-1", Email: "student@example.com", Status: "active"}}
+	handler := New(application.NewService(repo), false)
+	for i := 0; i < 8; i++ {
+		request := httptest.NewRequest(http.MethodPost, "/forgot-password", strings.NewReader(`{"email":"student@example.com"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.RemoteAddr = "203.0.113.10:1234"
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), originalForgotPasswordConfirmation) {
+			t.Fatalf("request %d must stay generic: %d %s", i, response.Code, response.Body.String())
+		}
+	}
+	if repo.issued != 5 {
+		t.Fatalf("issued reset tokens = %d; want per-email hourly cap 5", repo.issued)
+	}
+}

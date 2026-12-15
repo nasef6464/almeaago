@@ -142,40 +142,68 @@ func BuildAdminUserWhere(query domain.AdminUserQuery) (string, []any) {
 	clauses := make([]string, 0, 5)
 	args := make([]any, 0, 5)
 
-	if !hasRole(query.ActorRoles, domain.RoleAdmin) {
+	isAdmin := hasRole(query.ActorRoles, domain.RoleAdmin)
+	if !isAdmin {
+		// D2: non-admin directory access is limited to students inside the
+		// actor's own assignment/scope. Shared school or class membership
+		// alone must never expose other staff, parents or students.
 		args = append(args, query.ActorUserID)
 		n := strconv.Itoa(len(args))
-		clauses = append(clauses, `(
-			u.id = $`+n+`::uuid OR
-			EXISTS (
+		branches := []string{"u.id = $" + n + "::uuid"}
+		if hasRole(query.ActorRoles, domain.RoleTeacher) {
+			branches = append(branches, `EXISTS (
 				SELECT 1
-				FROM school_memberships actor_sm
-				JOIN school_memberships target_sm
-				  ON target_sm.school_id = actor_sm.school_id
-				 AND target_sm.user_id = u.id
-				 AND target_sm.status = 'active'
-				WHERE actor_sm.user_id = $`+n+`::uuid
-				  AND actor_sm.status = 'active'
-			) OR
-			EXISTS (
-				SELECT 1
-				FROM class_memberships actor_cm
+				FROM teaching_assignments ta
 				JOIN class_memberships target_cm
-				  ON target_cm.class_id = actor_cm.class_id
+				  ON target_cm.class_id = ta.class_id
 				 AND target_cm.user_id = u.id
 				 AND target_cm.status = 'active'
-				WHERE actor_cm.user_id = $`+n+`::uuid
-				  AND actor_cm.status = 'active'
-			)
-		)`)
+				JOIN user_roles target_role
+				  ON target_role.user_id = u.id
+				 AND target_role.role = 'student'
+				WHERE ta.teacher_id = $`+n+`::uuid
+				  AND ta.status = 'active'
+			)`)
+		}
+		if hasRole(query.ActorRoles, domain.RoleSupervisor) {
+			branches = append(branches, `EXISTS (
+				SELECT 1
+				FROM school_supervisor_scopes scope
+				JOIN user_roles target_role
+				  ON target_role.user_id = u.id
+				 AND target_role.role = 'student'
+				WHERE scope.supervisor_user_id = $`+n+`::uuid
+				  AND scope.status = 'active'
+				  AND (
+					(scope.scope_type = 'school' AND EXISTS (
+						SELECT 1 FROM school_memberships target_sm
+						WHERE target_sm.school_id = scope.school_id
+						  AND target_sm.user_id = u.id
+						  AND target_sm.status = 'active'
+					))
+					OR (scope.scope_type = 'class' AND EXISTS (
+						SELECT 1 FROM class_memberships target_cm
+						WHERE target_cm.class_id = scope.class_id
+						  AND target_cm.user_id = u.id
+						  AND target_cm.status = 'active'
+					))
+				  )
+			)`)
+		}
+		clauses = append(clauses, "("+strings.Join(branches, " OR ")+")")
 	}
 
 	if query.Search != "" {
 		args = append(args, "%"+strings.ToLower(query.Search)+"%")
 		n := strconv.Itoa(len(args))
-		clauses = append(clauses,
-			"(lower(u.name) LIKE $"+n+" OR (u.email IS NOT NULL AND lower(u.email) LIKE $"+n+"))",
-		)
+		if isAdmin {
+			clauses = append(clauses,
+				"(lower(u.name) LIKE $"+n+" OR (u.email IS NOT NULL AND lower(u.email) LIKE $"+n+"))",
+			)
+		} else {
+			// Non-admin search must not act as an email lookup oracle.
+			clauses = append(clauses, "lower(u.name) LIKE $"+n)
+		}
 	}
 	if query.Role != nil {
 		args = append(args, string(*query.Role))

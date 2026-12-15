@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/nasef6464/almeaago/internal/identity/application"
 	"github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
+	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 )
 
@@ -46,6 +48,11 @@ type Handler struct {
 	account    *application.AccountService
 	webOrigin  string
 	webOrigins []string
+	// Recovery abuse bounds: mail-bombing one inbox and token guessing.
+	// Keys are digests/IPs only; responses stay non-enumerating.
+	forgotByEmail *ratelimit.Limiter
+	forgotByIP    *ratelimit.Limiter
+	resetByIP     *ratelimit.Limiter
 }
 
 type userResponse struct {
@@ -66,10 +73,13 @@ type userResponse struct {
 
 func New(service *application.Service, production bool, options ...Options) http.Handler {
 	handler := &Handler{
-		service:    service,
-		production: production,
-		webOrigin:  "http://localhost:5173",
-		webOrigins: []string{"http://localhost:5173"},
+		service:       service,
+		production:    production,
+		forgotByEmail: ratelimit.New(5, time.Hour),
+		forgotByIP:    ratelimit.New(20, time.Hour),
+		resetByIP:     ratelimit.New(20, 10*time.Minute),
+		webOrigin:     "http://localhost:5173",
+		webOrigins:    []string{"http://localhost:5173"},
 	}
 	if len(options) > 0 {
 		handler.google = options[0].Google
@@ -347,7 +357,17 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = h.service.ForgotPassword(r.Context(), payload.Email)
+	emailKey := security.DigestToken(strings.ToLower(strings.TrimSpace(payload.Email)))
+	if allowed, _ := h.forgotByEmail.Allow(emailKey); allowed {
+		if allowed, _ := h.forgotByIP.Allow(ratelimit.PeerIP(r)); allowed {
+			// The response below stays generic either way; a delivery
+			// failure is recorded for internal monitoring without the
+			// submitted address, so operators can see a broken provider.
+			if err := h.service.ForgotPassword(r.Context(), payload.Email); err != nil {
+				slog.WarnContext(r.Context(), "forgot_password_delivery_failed")
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]string{
 		"message": "إذا كان البريد مسجلًا، ستصلك تعليمات الاستعادة. تحقق من البريد الوارد والرسائل غير المرغوب فيها.",
 	})
@@ -362,6 +382,12 @@ func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if allowed, _ := h.resetByIP.Allow(ratelimit.PeerIP(r)); !allowed {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{
+			"message": "محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.",
+		})
+		return
+	}
 	if err := h.service.ResetPassword(r.Context(), payload.Token, payload.Password); err != nil {
 		writeApplicationError(w, err)
 		return
@@ -632,7 +658,7 @@ func writeApplicationError(w http.ResponseWriter, err error) {
 	case errors.Is(err, application.ErrLoginLocked):
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"message": "Too many login attempts. Try again later."})
 	case errors.Is(err, application.ErrEmailExists):
-		writeJSON(w, http.StatusConflict, map[string]string{"message": "Email already exists"})
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "هذا البريد مسجل بالفعل لحساب قائم، ولم يتم تعديل الحساب القائم. استخدم بريدًا آخر أو عدّل الحساب القائم من قائمة المستخدمين."})
 	case errors.Is(err, application.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request"})
 	case errors.Is(err, application.ErrUnauthenticated):

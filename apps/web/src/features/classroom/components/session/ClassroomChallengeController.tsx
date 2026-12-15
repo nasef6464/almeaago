@@ -106,8 +106,14 @@ export const ClassroomChallengeController: React.FC<ClassroomChallengeController
         )}
       </div>
 
-      {/* Live Podium & Leaderboard if available */}
-      {competition?.leaderboard && competition.leaderboard.length > 0 && (
+      {/* Standings stay locked while solving runs: respondent count only. */}
+      {competition && !competition.resultsRevealed && challenge?.competitionEnabled && (
+        <div className="mt-5 border-t border-violet-200/60 pt-4 text-xs font-black text-violet-900 dark:border-violet-900/40 dark:text-violet-300">
+          الصدارة مقفلة أثناء الحل حتى لا تظهر أسماء الطلاب ونتائجهم — أجاب حتى الآن{' '}
+          {competition.participantCount} طالب. تظهر النتائج بعد إنهاء التحدي وكشفها.
+        </div>
+      )}
+      {competition?.resultsRevealed && competition.leaderboard.length > 0 && (
         <div className="mt-5 border-t border-violet-200/60 pt-4 dark:border-violet-900/40">
           <div className="text-xs font-black text-violet-900 dark:text-violet-300 mb-3 flex items-center gap-1.5">
             <Award size={16} />

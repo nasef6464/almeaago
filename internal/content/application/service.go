@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -18,12 +16,6 @@ var (
 	ErrForbidden              = errors.New("content operation forbidden")
 	ErrWorkflow               = errors.New("invalid content workflow transition")
 	ErrCoursePurchaseRequired = errors.New("course purchase required")
-	// ErrReviewNotesRequired blocks rejecting content without telling its
-	// author what to fix.
-	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject content")
-	// ErrAuthorNotification means the rejection was saved but the in-app
-	// notification to the author could not be delivered.
-	ErrAuthorNotification = errors.New("content author notification failed")
 )
 
 type Repository interface {
@@ -76,21 +68,11 @@ type MediaPresigner interface {
 	PresignGet(ctx context.Context, assetID string, expires time.Duration) (string, error)
 }
 
-// AuthorNotifier delivers one in-app notification to a single user through
-// the platform notification system. The idempotency key makes a repeated
-// delivery of the same event reuse the first notification instead of
-// duplicating it. It reports whether a notification actually reached the
-// recipient (false when the account cannot receive one).
-type AuthorNotifier interface {
-	NotifyAuthor(ctx context.Context, authorUserID, idempotencyKey, title, body string) (bool, error)
-}
-
 type Service struct {
 	repo           Repository
 	authorScope    AuthorScope
 	courseAccess   CourseAccessResolver
 	mediaPresigner MediaPresigner
-	notifier       AuthorNotifier
 }
 
 func NewService(repo Repository) *Service {
@@ -108,65 +90,6 @@ func NewServiceWithAuthorScope(repo Repository, scope AuthorScope, access ...Cou
 func (s *Service) WithMediaPresigner(presigner MediaPresigner) *Service {
 	s.mediaPresigner = presigner
 	return s
-}
-
-// WithAuthorNotifier wires the in-app notification port used when a review
-// rejection must reach the content author.
-func (s *Service) WithAuthorNotifier(notifier AuthorNotifier) *Service {
-	s.notifier = notifier
-	return s
-}
-
-// Workflow results report AuthorNotified only when a rejection
-// notification actually reached the author, so callers never claim a
-// notification that did not happen.
-type CourseWorkflowResult struct {
-	Course         content.Course
-	AuthorNotified bool
-}
-
-type LessonWorkflowResult struct {
-	Lesson         content.Lesson
-	AuthorNotified bool
-}
-
-type LibraryWorkflowResult struct {
-	Item           content.LibraryItem
-	AuthorNotified bool
-}
-
-// notifyRejectionAuthor sends the single in-app rejection notification to
-// the author only. The idempotency key binds the entity kind, id and the
-// revision the rejection produced, so resending the same rejection reuses
-// the first notification instead of duplicating it.
-func (s *Service) notifyRejectionAuthor(ctx context.Context, kind, rejectedLabel, id string, revision int, title, notes, createdBy, ownerUserID, assignedTeacherID string) (bool, error) {
-	if s.notifier == nil {
-		return false, nil
-	}
-	authorID := ""
-	for _, candidate := range []string{createdBy, ownerUserID, assignedTeacherID} {
-		if strings.TrimSpace(candidate) != "" {
-			authorID = strings.TrimSpace(candidate)
-			break
-		}
-	}
-	if authorID == "" {
-		return false, nil
-	}
-	body := fmt.Sprintf("%s «%s» في المراجعة.\nملاحظات المراجع: %s\nعدّل المحتوى بناءً على الملاحظات ثم أعد إرساله للمراجعة.", rejectedLabel, title, notes)
-	if runes := []rune(body); len(runes) > 4000 {
-		body = string(runes[:3999]) + "…"
-	}
-	notified, err := s.notifier.NotifyAuthor(
-		ctx, authorID,
-		fmt.Sprintf("%s:%s:%d", kind, id, revision),
-		rejectedLabel+" في المراجعة",
-		body,
-	)
-	if err != nil {
-		return false, fmt.Errorf("%w: %v", ErrAuthorNotification, err)
-	}
-	return notified, nil
 }
 
 func normalizeOwner(actor identity.User, ownerType *content.OwnerType, ownerUserID, ownerSchoolID, assignedTeacherID *string) error {
@@ -307,12 +230,8 @@ func normalizeList(actor identity.User, query *content.ListQuery) error {
 }
 
 func validateWorkflowInput(input WorkflowInput) error {
-	if input.ExpectedRevision < 1 || !content.ValidWorkflowStatus(input.Status) || utf8.RuneCountInString(strings.TrimSpace(input.ReviewerNotes)) > 4000 {
+	if input.ExpectedRevision < 1 || !content.ValidWorkflowStatus(input.Status) || len(strings.TrimSpace(input.ReviewerNotes)) > 4000 {
 		return ErrInvalidInput
-	}
-	// Nobody may reject silently: the author must be told what to fix.
-	if input.Status == content.WorkflowRejected && strings.TrimSpace(input.ReviewerNotes) == "" {
-		return ErrReviewNotesRequired
 	}
 	return nil
 }
@@ -404,7 +323,7 @@ func (s *Service) EnrollFreeCourse(ctx context.Context, actor identity.User, cou
 		return content.CourseEnrollmentResponse{}, ErrForbidden
 	}
 	courseID = strings.TrimSpace(courseID)
-	if courseID == "" {
+	if !uuidPattern.MatchString(courseID) {
 		return content.CourseEnrollmentResponse{}, ErrInvalidInput
 	}
 	return s.repo.EnrollFreeCourse(ctx, actor.ID, courseID)

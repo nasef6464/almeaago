@@ -415,7 +415,7 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	classReport, err := readDirectorAssessmentReport(ctx, tx, director, school, created.AssessmentID)
 	if err != nil || classReport.Audience.Targeted != 2 || classReport.Participation.Completed != 1 || classReport.Participation.NotCompleted != 1 ||
 		classReport.Scores.Average == nil || *classReport.Scores.Average != 80 || classReport.Scores.PassRate == nil || *classReport.Scores.PassRate != 100 ||
-		classReport.Coverage.Complete || classReport.Participation.Started != nil {
+		classReport.Coverage.Complete || classReport.Participation.Started == nil || *classReport.Participation.Started != 1 || classReport.Participation.Rate != 50 {
 		t.Fatalf("wrong scoped/latest class report: %+v error=%v", classReport, err)
 	}
 	wholeReport, err := readDirectorAssessmentReport(ctx, tx, director, school, schoolCreated.AssessmentID)

@@ -2,7 +2,7 @@ import type{
  ClassroomAggregate,ClassroomAttendance,ClassroomAttendanceStatus,ClassroomBatch,ClassroomChallenge,
  ClassroomCompetition,ClassroomHandRaiseSummary,ClassroomLivePoll,ClassroomParticipant,ClassroomPresentation,
  ClassroomPublishedMode,ClassroomQuestionPage,ClassroomRemedialSchedule,ClassroomReport,
- ClassroomSession,ClassroomStudentState,ClassroomWhiteboardState,PollType,SchoolContract,
+ ClassroomSession,ClassroomStudentState,ClassroomWhiteboardState,MonthlySessionRecord,PollType,SchoolContract,
  WhiteboardElement,WhiteboardTheme,XAPIStatement
 }from'./classroom-types';
 
@@ -16,7 +16,7 @@ function query(values:Record<string,string|number|undefined>){
  const p=new URLSearchParams();Object.entries(values).forEach(([k,v])=>{if(v!==undefined&&v!=='')p.set(k,String(v))});return p.toString();
 }
 export const classroomClient={
- questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;page?:number;limit?:number},signal?:AbortSignal){
+ questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;skillId?:string;page?:number;limit?:number},signal?:AbortSignal){
   return request<ClassroomQuestionPage>('/api/v1/classroom/questions?'+query({...input,page:input.page||1,limit:input.limit||30}),{},signal);
  },
  teacherSessions(schoolIdOrSignal?:string|AbortSignal,signal?:AbortSignal){
@@ -53,6 +53,7 @@ export const classroomClient={
  competition(id:string,signal?:AbortSignal){return request<{competition:ClassroomCompetition}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/competition`,{},signal)},
  end(id:string,csrf:string){return request<{report:ClassroomReport;finalizedAt:string}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/end`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:'{}'})},
  report(id:string,signal?:AbortSignal){return request<{report:ClassroomReport;finalizedAt:string}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/report`,{},signal)},
+ monthlyRecord(studentId:string,month:string,signal?:AbortSignal){return request<{record:MonthlySessionRecord}>(`/api/v1/classroom/students/${encodeURIComponent(studentId)}/monthly-record?month=${encodeURIComponent(month)}`,{},signal)},
  getWhiteboard(id:string,signal?:AbortSignal){return request<{whiteboard:ClassroomWhiteboardState}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/whiteboard`,{},signal)},
  saveWhiteboard(id:string,input:{theme:WhiteboardTheme;elements:WhiteboardElement[]},csrf:string){return request<{whiteboard:ClassroomWhiteboardState}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/whiteboard`,{method:'PUT',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)})},
  activePoll(id:string,signal?:AbortSignal){return request<{poll:ClassroomLivePoll|null}>(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/polls/active`,{},signal)},

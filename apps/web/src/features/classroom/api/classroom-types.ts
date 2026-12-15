@@ -8,11 +8,12 @@ export interface ClassroomSession{
  activeBatchId:string;activeQuestionOrdinal:number|null;pinExpiresAt:string;revision:number;
  startedAt:string|null;endedAt:string|null;createdAt:string;updatedAt:string;
 }
-export interface ClassroomQuestionSummary{id:string;version:number;questionType:'mcq'|'true_false';text:string;difficulty:string}
+export interface ClassroomQuestionSkill{id:string;name:string}
+export interface ClassroomQuestionSummary{id:string;version:number;questionType:'mcq'|'true_false';text:string;difficulty:string;skills?:ClassroomQuestionSkill[]}
 export interface ClassroomQuestionPage{items:ClassroomQuestionSummary[];page:number;limit:number;hasMore:boolean}
 export interface ClassroomOption{index:number;text:string;assetId:string}
 export interface ClassroomLiveQuestion{
- ordinal:number;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
+ ordinal:number;batchId?:string;active?:boolean;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
  optionsEmbeddedInImage:boolean;options:ClassroomOption[];difficulty:string;revealed:boolean;
  correctOptionIndex:number|null;explanation:string;selectedOptionIndex:number|null;
  challengeEndsAt?:string|null;
@@ -70,7 +71,7 @@ export interface ClassroomCompetitionStanding{
  rank:number;studentId:string;studentName?:string;answered:number;correct:number;accuracy:number;score:number;lastSubmittedAt:string|null;
 }
 export interface ClassroomCompetition{
- state:ClassroomChallenge;participantCount:number;leaderboard:ClassroomCompetitionStanding[];podium:ClassroomCompetitionStanding[];
+ state:ClassroomChallenge;participantCount:number;resultsRevealed?:boolean;leaderboard:ClassroomCompetitionStanding[];podium:ClassroomCompetitionStanding[];
  scoring:{correctAnswerPoints:number;speedBonus:boolean};
 }
 
@@ -236,3 +237,18 @@ export interface ClassroomRemedialSchedule {
   createdAt: string;
 }
 
+
+export interface MonthlySessionEntry{
+ sessionId:string;startedAt:string|null;endedAt:string|null;subjectName:string;className:string;
+ attendanceStatus:ClassroomAttendanceStatus;answered:number;correct:number;accuracy:number|null;
+}
+export interface MonthlySessionSkill{
+ skillId:string;skillName:string;answered:number;correct:number;accuracy:number|null;sessions:number;lastSeen:string|null;
+}
+export interface MonthlySessionDay{date:string;sessions:number;answered:number;correct:number;accuracy:number|null}
+export interface MonthlySessionRecord{
+ studentId:string;source:'smart_classroom_only';periodStart:string;periodEnd:string;
+ sessionsAttended:number;presentCount:number;lateCount:number;absentCount:number;excusedCount:number;
+ questionsAnswered:number;correctAnswers:number;accuracy:number|null;
+ sessions:MonthlySessionEntry[];skills:MonthlySessionSkill[];dailyTrend:MonthlySessionDay[];
+}

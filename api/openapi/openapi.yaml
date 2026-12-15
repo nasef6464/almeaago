@@ -81,8 +81,7 @@ paths:
       description: >
         Bounded staff Question Bank list. Default limit 80, maximum 100. Teacher access
         is forcibly scoped to owned/assigned questions, except picker=true which
-        returns the approved platform/own/own-school picker universe below.
-        Platform-trainer scope is canonical
+        returns the approved platform/own/own-school picker universe above. Platform-trainer scope is canonical
         in Content; an exact pathId+subjectId filter may also be authorized by an active
         Organizations teaching assignment. Exact coverage counts are not computed on this normal list path.
       parameters:
@@ -101,7 +100,7 @@ paths:
         - { in: query, name: source, schema: { type: string } }
         - { in: query, name: year, schema: { type: integer } }
         - { in: query, name: workflowStatus, schema: { type: string, enum: [draft, pending_review, approved, rejected, archived] } }
-        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, schoolId switching is rejected, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
+        - { in: query, name: picker, schema: { type: boolean }, description: "Assessment picker. For a teacher, exact pathId+subjectId author scope is required, approval is forced, limit is capped at 50, and results are approved platform, own, and own-school questions only; summaries carry no answer or explanation and search does not probe explanations." }
         - { in: query, name: withImage, schema: { type: boolean }, description: "Filter by question image before pagination (asset or supported legacy image reference)." }
         - { in: query, name: withVideo, schema: { type: boolean } }
         - { in: query, name: withExplanation, schema: { type: boolean } }
@@ -409,15 +408,12 @@ paths:
       description: >
         Lifecycle transition for draft/pending_review/approved/rejected/archived using
         optimistic expectedCurrentVersion. Approval requires publishable answer metadata.
-        Rejection requires non-empty reviewerNotes for every reviewer role and notifies
-        the question author in-app; the response reports authorNotified.
       responses:
-        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Workflow state updated }
+        "400": { description: Invalid workflow payload }
         "403": { description: Role/scope or CSRF denied }
         "404": { description: Question not found }
         "409": { description: Invalid workflow or version conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved question with authorNotified false }
 
   /api/v1/questions/{id}/assignment:
     patch:
@@ -511,15 +507,13 @@ paths:
         The optional normalMode selects normal assessments by their current version.
         With pathId, subjectId and normalMode, a current published platform version
         may include subjectPlacement for its matching public training or tests slot.
-        Each summary also carries questionCount (current version), timeLimitSeconds
-        (nullable) and targetClassNames (distinct active-assignment class names
-        restricted to the owner school; empty when not targeted to a class).
       parameters:
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
         - { in: query, name: normalMode, schema: { type: string, enum: [practice, exam] } }
         - { in: query, name: workflowStatus, schema: { type: string } }
         - { in: query, name: search, schema: { type: string, maxLength: 160 } }
+        - { in: query, name: skillId, schema: { type: string, format: uuid }, description: Optional exact skill filter within the subject }
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
@@ -537,58 +531,102 @@ paths:
         Integer percentages total 100. The draft must admit an exact allocation
         of distinct, current approved question versions across the weighted banks
         of one subject. Rejects shortages and does not publish the draft.
-        A teacher with an active teaching assignment may embed an approved
-        question owned by that assignment's school for the assigned path and
-        subject; another school's question or an unapproved school question
-        is rejected with 409.
       responses:
         "201": { description: Assessment draft saved }
         "403": { description: Staff scope or CSRF denied }
         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
 
-  /api/v1/assessments/{id}/workflow:
-    post:
-      operationId: assessmentSetWorkflow
+  /api/v1/assessments/{id}/result-summary:
+    get:
+      operationId: assessmentDirectedResultSummary
       description: >
-        CSRF-protected workflow transition with optimistic expectedRevision.
-        Rejecting (status rejected) requires non-empty reviewerNotes
-        (max 4000 characters); the notes are stored on the assessment and
-        remain visible to the author in the editor until a later review
-        decision replaces them. A rejection also sends one in-app
-        notification carrying the notes to the author only (creator, else
-        owning teacher, else assigned teacher), idempotent per assessment
-        revision; the response reports authorNotified. If the notification
-        cannot be delivered the rejection stays saved and the response is
-        502. Submitting or approving an assessment with no questions is
-        rejected with 409.
+        One bounded aggregate row (target, submitted, participation rate,
+        average/highest/lowest of each submitted student's latest submitted
+        attempt, passed count) across the directed assignments of this
+        assessment visible to the caller. Director and whole-school
+        supervisor see the full audience; a class-scoped supervisor sees only
+        their classes; a teacher sees only classes they teach for the
+        assessment subject. Out-of-scope callers get 404. No per-student rows.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
-        "403": { description: Role/scope or CSRF denied }
-        "404": { description: Assessment not found }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved assessment with authorNotified false so the editor can resend the notification alone }
-        "409": { description: Invalid transition, revision conflict, or empty assessment submitted/approved }
+        "200": { description: Scoped directed-assessment result summary }
+        "400": { description: Invalid assessment id }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: No directed assignment visible to the caller }
 
-  /api/v1/assessments/{id}/workflow/rejection-notification:
-    post:
-      operationId: assessmentResendRejectionNotification
+  /api/v1/assessments/{id}/result-students:
+    get:
+      operationId: assessmentDirectedResultStudents
       description: >
-        CSRF-protected retry of only the in-app author notification for an
-        already-rejected assessment, without repeating the rejection. Reviewer
-        only (platform admin or school manager). Idempotent per assessment
-        revision, so a resend never duplicates a delivered notification.
-        The 502 response still returns the saved assessment state with
-        authorNotified false.
+        Bounded per-student reflection page across the directed assignments
+        of this assessment visible to the caller, with the same scoping as
+        the result summary. Each row carries student name, class, submission
+        status (submitted, in_progress, not_started), latest submitted score
+        and attempt count; never answers or keys. Out-of-scope callers get 404.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Scoped per-student result page }
+        "400": { description: Invalid assessment id or pagination }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: No directed assignment visible to the caller }
+
+  /api/v1/assessments/{id}/print:
+    get:
+      operationId: assessmentPrintDocument
+      description: >
+        One printable copy of the pinned assessment version, bounded to 200
+        questions. variant=student (default) never carries the correct
+        option or explanation in the payload; variant=answer-key is the
+        separate key. In-scope staff only (platform admin, creator,
+        owner/assigned teacher, authorized school director, supervisor in
+        scope, teacher assigned to a targeted class); student, parent and
+        guest are refused and out-of-scope staff get 404.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: variant, schema: { type: string, enum: [student, answer-key], default: student } }
+      responses:
+        "200": { description: Printable document }
+        "400": { description: Invalid assessment id or variant }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: Assessment not visible to the caller }
+        "409": { description: Assessment exceeds the 200-question print limit }
+
+  /api/v1/assessments/result-summaries:
+    get:
+      operationId: assessmentDirectedResultSummaries
+      description: >
+        Bounded batch form of the result summary for staff cards: one query
+        for up to 100 assessment IDs, omitting assessments with no directed
+        assignment visible to the caller.
+      parameters:
+        - { in: query, name: ids, required: true, schema: { type: string }, description: Comma-separated assessment UUIDs, at most 100 }
+      responses:
+        "200": { description: Scoped result summaries for visible assessments }
+        "400": { description: Invalid or oversized id list }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+
+  /api/v1/assessment-assignments/{id}/results:
+    get:
+      operationId: assessmentAssignmentResultSummary
+      description: >
+        Same scoped aggregate as the assessment result summary, for one
+        directed assignment. Out-of-scope callers get 404.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Notification delivered or already delivered; authorNotified reports it }
-        "403": { description: Reviewer scope or CSRF denied }
-        "404": { description: Assessment not found }
-        "409": { description: Assessment is not rejected with reviewer notes }
-        "502": { description: Rejection saved but author notification could not be delivered }
+        "200": { description: Scoped assignment result summary }
+        "400": { description: Invalid assignment id }
+        "401": { description: Authentication required }
+        "403": { description: Staff role required }
+        "404": { description: Assignment not visible to the caller }
 
   /api/v1/assessments/{id}/placements:
     get:
@@ -1707,16 +1745,49 @@ paths:
         "403": { description: Parent role, link scope, or CSRF denied }
         "404": { description: Approval request not found }
 
-  /api/v1/parents/children/{studentId}:
+  /api/v1/parents/linked-students/{studentId}:
     delete:
       operationId: parentsUnlinkChild
-      description: CSRF-protected revocation of an active parent-student link.
+      description: >-
+        CSRF-protected revocation of an active parent-student link. Requires
+        typing the child's exact name as confirmName; without it nothing
+        changes. The unlink can be undone for 7 days and is audit-logged
+        with actor and time.
+      parameters:
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmName]
+              properties:
+                confirmName: { type: string, description: Child name exactly as displayed }
+      responses:
+        "200": { description: Link revoked with unlinkedAt and undoUntil }
+        "400": { description: Confirmation name missing or mismatched }
+        "403": { description: Parent role, link scope, or CSRF denied }
+        "404": { description: Link not found }
+
+  /api/v1/parents/linked-students/{studentId}/undo-unlink:
+    post:
+      operationId: parentsUndoUnlinkChild
+      description: CSRF-protected undo of an unlink inside its 7-day window, restoring the link exactly; audit-logged.
       parameters:
         - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Link revoked }
-        "403": { description: Parent role, link scope, or CSRF denied }
-        "404": { description: Link not found }
+        "200": { description: Link restored }
+        "403": { description: Parent role or CSRF denied }
+        "404": { description: No undoable unlink inside the window }
+
+  /api/v1/parents/linked-students/recently-unlinked:
+    get:
+      operationId: parentsRecentlyUnlinked
+      description: Children unlinked inside the undo window for the authenticated parent only, bounded to 50.
+      responses:
+        "200": { description: Recently unlinked children with undo deadlines }
+        "403": { description: Parent role denied }
 
   /api/v1/notifications/me:
     get:
@@ -2100,7 +2171,7 @@ paths:
       operationId: aiAdminInteractions
       description: >
         Platform-admin bounded AI observability ledger. Stores provider/model/status/latency/token
-        metadata, cached-token usage and resource IDs but does not persist full prompts, learner messages or responses.
+        metadata, cached-token usage and resource IDs but does not persist full prompts or learner messages. Chat responses are retained for 30 days only to make request-id retries idempotent.
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -2165,6 +2236,32 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
 
+  /api/v1/ai/chat:
+    post:
+      operationId: aiStudentChat
+      description: >-
+        Guest or signed-in student tutor chat. Signed-in requests require CSRF and reserve
+        student/global daily request quota plus the active school token quota before any
+        provider call; requestId makes retries idempotent. The response includes honest
+        remaining student and school usage. Fallback and quota-blocked replies do not
+        consume paid quota.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                requestId: { type: string, maxLength: 128 }
+                message: { type: string, maxLength: 2000 }
+      responses:
+        "200": { description: Tutor reply with usage remaining summary }
+        "400": { description: Invalid chat request }
+        "403": { description: Signed-in request with invalid CSRF token }
+        "409": { description: Same requestId is still being processed }
+        "429": { description: Short-window chat rate limit }
+
   /api/v1/ai/question-assistant:
     post:
       operationId: aiQuestionAssistant
@@ -2210,6 +2307,8 @@ paths:
       description: >
         Bounded approved MCQ/true-false picker from canonical Question Bank for an authorized
         school/class/subject teaching scope. Correct keys are never returned by this picker.
+        Each item carries its skills (id and name, at most 10); skillId narrows the page to
+        one skill of the same subject. Page size is bounded: default 30, maximum 50.
       parameters:
         - { in: query, name: schoolId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: classId, required: true, schema: { type: string, format: uuid } }
@@ -2282,7 +2381,10 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/start:
     post:
       operationId: classroomStart
-      description: CSRF-protected assigned-teacher transition from draft/scheduled to live.
+      description: >-
+        CSRF-protected assigned-teacher transition from draft/scheduled to live. In batch
+        mode the first batch is published to students atomically with the start; single
+        mode keeps manual per-question publishing.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2382,6 +2484,28 @@ paths:
         "403": { description: Staff scope denied }
         "404": { description: Report not finalized }
 
+  /api/v1/classroom/students/{studentId}/monthly-record:
+    get:
+      operationId: classroomMonthlySessionRecord
+      description: >
+        One Asia/Riyadh calendar month of the student's ended smart-classroom
+        work only, aggregated server-side (sessions attended, attendance,
+        answered/correct/accuracy, main-skill totals, daily trend, up to 100
+        sessions and 50 skills). Separate from assessment reports and
+        independent platform work; no other students, answers, or keys.
+        Visible to the student, an actively linked parent, a supervisor
+        whose active scope covers the session, or a school director with
+        SCHOOL_SMART_CLASSROOM_VIEW; everyone else receives 404.
+      parameters:
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: month, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }, description: Calendar month YYYY-MM; defaults to the current Riyadh month }
+      responses:
+        "200": { description: Monthly smart-classroom record with source smart_classroom_only }
+        "400": { description: Invalid student identifier or month }
+        "401": { description: Authentication required }
+        "403": { description: Role cannot read monthly records }
+        "404": { description: Student record not found within caller scope }
+
   /api/v1/classroom/teacher/sessions:
     get:
       operationId: classroomTeacherSessionsAlias
@@ -2416,7 +2540,11 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/batches:
     post:
       operationId: classroomAppendBatch
-      description: CSRF-protected append of up to 20 approved canonical questions to a classroom session.
+      description: >-
+        CSRF-protected append of up to 20 approved canonical questions to a classroom
+        session. Appending to a live batch session publishes the new batch to students
+        immediately and makes it active; earlier published batches stay visible to
+        students marked as previous. Draft/scheduled appends stay unpublished.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2526,7 +2654,12 @@ paths:
   /api/v1/classroom/sessions/{sessionId}/competition:
     get:
       operationId: classroomCompetitionLeaderboard
-      description: Authorized staff deterministic competition leaderboard computed from persisted responses.
+      description: >-
+        Authorized staff competition standings computed from persisted responses. While
+        solving runs, resultsRevealed=false, the leaderboard is empty, and only the
+        respondent count (participantCount) is exposed; names and per-student results
+        appear after the teacher ends the competition, its timer expires, the session
+        ends, or every active-batch question is revealed.
       parameters:
         - { in: path, name: sessionId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -3903,13 +4036,100 @@ paths:
   /api/v1/courses/{id}/workflow:
     patch:
       operationId: contentSetCourseWorkflow
-      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition. Rejection requires non-empty reviewerNotes and notifies the course author in-app; the response reports authorNotified.
+      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition.
       responses:
-        "200": { description: Course workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Course workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved course with authorNotified false }
+
+  /api/v1/courses/{id}/enroll:
+    post:
+      operationId: contentEnrollFreeCourse
+      description: >
+        CSRF-protected free-course enrollment for the authenticated learner.
+        Idempotent: an already-active entitlement returns alreadyEnrolled=true.
+        A course without an effective free offer is refused; paid access must
+        come from a verified purchase or package entitlement.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Enrolled (or already enrolled) in the free course
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, enrolled, alreadyEnrolled, courseId, enrolledAt, message]
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  alreadyEnrolled: { type: boolean }
+                  courseId: { type: string, format: uuid }
+                  enrolledAt: { type: string, format: date-time }
+                  message: { type: string }
+        "400": { description: Invalid content request }
+        "401": { description: Authentication required }
+        "403":
+          description: >
+            Invalid CSRF token or enrollment forbidden (message only), or paid
+            course requires verified purchase or package access
+            (code COURSE_PURCHASE_REQUIRED)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  code: { type: string, enum: [COURSE_PURCHASE_REQUIRED] }
+                  courseId: { type: string, format: uuid }
+                  message: { type: string }
+        "404": { description: Course not found, or not approved, published and visible }
+
+  /api/v1/courses/{id}/join:
+    post:
+      operationId: contentJoinFreeCourse
+      description: >
+        Alias of POST /api/v1/courses/{id}/enroll with identical behavior:
+        CSRF-protected, idempotent free-course enrollment for the
+        authenticated learner.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Enrolled (or already enrolled) in the free course
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, enrolled, alreadyEnrolled, courseId, enrolledAt, message]
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  alreadyEnrolled: { type: boolean }
+                  courseId: { type: string, format: uuid }
+                  enrolledAt: { type: string, format: date-time }
+                  message: { type: string }
+        "400": { description: Invalid content request }
+        "401": { description: Authentication required }
+        "403":
+          description: >
+            Invalid CSRF token or enrollment forbidden (message only), or paid
+            course requires verified purchase or package access
+            (code COURSE_PURCHASE_REQUIRED)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  enrolled: { type: boolean }
+                  code: { type: string, enum: [COURSE_PURCHASE_REQUIRED] }
+                  courseId: { type: string, format: uuid }
+                  message: { type: string }
+        "404": { description: Course not found, or not approved, published and visible }
 
   /api/v1/lessons:
     get:
@@ -3954,13 +4174,11 @@ paths:
   /api/v1/lessons/{id}/workflow:
     patch:
       operationId: contentSetLessonWorkflow
-      description: Approval requires lesson-type-specific publishable content and active linked assets. Rejection requires non-empty reviewerNotes and notifies the lesson author in-app; the response reports authorNotified.
+      description: Approval requires lesson-type-specific publishable content and active linked assets.
       responses:
-        "200": { description: Lesson workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Lesson workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved lesson with authorNotified false }
 
   /api/v1/foundation/topics:
     get:
@@ -4067,13 +4285,11 @@ paths:
   /api/v1/library/{id}/workflow:
     patch:
       operationId: contentSetLibraryWorkflow
-      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset. Rejection requires non-empty reviewerNotes and notifies the item author in-app; the response reports authorNotified.
+      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset.
       responses:
-        "200": { description: Library workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Library workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved item with authorNotified false }
 
 
   /api/v1/content/trainer-scopes/{userId}:
@@ -4555,7 +4771,7 @@ paths:
     get: {
       "operationId": "rewardsMySummary",
       "summary": "Get own rewards account and ledger",
-      "description": "Authenticated user only.  Response is private, no-store.",
+      "description": "Authenticated user only, scoped to the session user; any userId query parameter is ignored. Narrow student payload: balances, level and display fields only, no internal ledger bookkeeping. Response is private, no-store.",
       "security": [
         {
           "RewardsSessionCookie": []
@@ -4596,7 +4812,7 @@ paths:
                 ],
                 "properties": {
                   "account": {
-                    "$ref": "#/components/schemas/RewardAccount"
+                    "$ref": "#/components/schemas/StudentRewardAccount"
                   },
                   "entries": {
                     "type": [
@@ -4604,7 +4820,7 @@ paths:
                       "null"
                     ],
                     "items": {
-                      "$ref": "#/components/schemas/RewardLedgerEntry"
+                      "$ref": "#/components/schemas/StudentRewardLedgerEntry"
                     }
                   }
                 }
@@ -4712,7 +4928,7 @@ paths:
                       "null"
                     ],
                     "items": {
-                      "$ref": "#/components/schemas/RewardAchievementItem"
+                      "$ref": "#/components/schemas/StudentRewardAchievementItem"
                     }
                   }
                 }
@@ -5974,6 +6190,50 @@ components:
     RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
     RewardsBearer: { type: http, scheme: bearer }
   schemas:
+    StudentRewardAccount: {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["xpBalance", "apAvailable", "apPending", "apReserved", "apSpent", "apExpired", "apReversed", "levelCode"],
+      "properties": {
+        "xpBalance": {"type": "integer", "format": "int64"},
+        "apAvailable": {"type": "integer", "format": "int64"},
+        "apPending": {"type": "integer", "format": "int64"},
+        "apReserved": {"type": "integer", "format": "int64"},
+        "apSpent": {"type": "integer", "format": "int64"},
+        "apExpired": {"type": "integer", "format": "int64"},
+        "apReversed": {"type": "integer", "format": "int64"},
+        "levelCode": {"type": "string", "enum": ["bronze", "silver", "gold", "platinum", "diamond", "elite"]}
+      }
+    }
+    StudentRewardLedgerEntry: {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "currency", "entryType", "signedDelta", "sourceEventType", "createdAt"],
+      "properties": {
+        "id": {"type": "string"},
+        "currency": {"type": "string", "enum": ["xp", "ap"]},
+        "entryType": {"type": "string", "enum": ["grant", "reserve", "release", "spend", "expire", "reversal", "adjustment"]},
+        "signedDelta": {"type": "integer", "format": "int64"},
+        "sourceEventType": {"type": "string"},
+        "reason": {"type": "string"},
+        "createdAt": {"type": "string", "format": "date-time"}
+      }
+    }
+    StudentRewardAchievementItem: {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "code", "title", "description", "badgeIcon", "minXp", "unlocked"],
+      "properties": {
+        "id": {"type": "string"},
+        "code": {"type": "string"},
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "badgeIcon": {"type": "string"},
+        "minXp": {"type": "integer", "format": "int64"},
+        "unlocked": {"type": "boolean"},
+        "unlockedAt": {"type": "string", "format": "date-time"}
+      }
+    }
     RewardAccount: {
       "type": "object",
       "required": [

@@ -51,7 +51,6 @@ import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import {
   questionBankClient,
-  QuestionBankRequestError,
   type MediaAsset,
   type QuestionCreateWrite,
   type QuestionDetail,
@@ -148,9 +147,6 @@ export function QuestionBankAdminPage() {
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [bulkBankId,setBulkBankId]=useState('');
-  const [rejectionTarget, setRejectionTarget] = useState<{ ids: string[]; label: string } | null>(null);
-  const [rejectionNotes, setRejectionNotes] = useState('');
-  const [rejectionSubmitting, setRejectionSubmitting] = useState(false);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
   const allVisibleSelected = hasCurrentResults && rows.length > 0 && rows.every(row => selectedQuestionIds.has(row.id));
 
@@ -354,20 +350,12 @@ export function QuestionBankAdminPage() {
     }
   }
 
-  async function workflow(
-    nextStatus: QuestionWorkflowStatus,
-    targetId?: string,
-    reviewerNotes = '',
-    options?: { suppressNotice?: boolean },
-  ): Promise<{ authorNotified: boolean } | null> {
+  async function workflow(nextStatus: QuestionWorkflowStatus, targetId?: string) {
     const qId = targetId || detail?.id;
-    if (!qId) return null;
+    if (!qId) return;
     const targetRow = targetId ? rows.find((r) => r.id === targetId) : detail;
     const version = targetRow ? targetRow.currentVersion : 1;
-    setPending('workflow-' + qId);
-    setError('');
-    try {
-      const csrf = await getCsrfToken();
+    await run('workflow-' + qId, async (csrf) => {
       let curVer = version;
       if (
         nextStatus === 'approved' &&
@@ -377,7 +365,7 @@ export function QuestionBankAdminPage() {
         const pr = await questionBankClient.workflow(qId, curVer, 'pending_review', 'تقديم للمراجعة للاعتماد', csrf);
         curVer = pr.question.currentVersion;
       }
-      const res = await questionBankClient.workflow(qId, curVer, nextStatus, reviewerNotes.trim(), csrf);
+      const res = await questionBankClient.workflow(qId, curVer, nextStatus, '', csrf);
       if (detail && detail.id === qId) setDetail(res.question);
       setRows((prev) =>
         prev.map((r) =>
@@ -386,68 +374,9 @@ export function QuestionBankAdminPage() {
             : r
         )
       );
-      if (!options?.suppressNotice) {
-        setNotice(nextStatus === 'rejected'
-          ? (res.authorNotified
-            ? 'رُفض السؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
-            : 'رُفض السؤال وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح السؤال.')
-          : `تم تحديث حالة السؤال إلى «${statusLabel[nextStatus]}».`);
-      }
+      setNotice(`تم تحديث حالة السؤال إلى «${statusLabel[nextStatus]}».`);
       setReload((x) => x + 1);
-      return { authorNotified: Boolean(res.authorNotified) };
-    } catch (e) {
-      // A 502 means the rejection saved but its notification failed:
-      // adopt the saved state instead of pretending nothing happened.
-      if (nextStatus === 'rejected' && e instanceof QuestionBankRequestError && e.status === 502) {
-        const saved = (e.body as { question?: QuestionDetail } | null)?.question;
-        if (saved) {
-          if (detail && detail.id === qId) setDetail(saved);
-          setRows((prev) => prev.map((r) => (r.id === qId
-            ? { ...r, workflowStatus: saved.workflowStatus, currentVersion: saved.currentVersion }
-            : r)));
-        }
-        setError(e.message);
-        setReload((x) => x + 1);
-        return { authorNotified: false };
-      }
-      setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
-      return null;
-    } finally {
-      setPending('');
-    }
-  }
-
-  function openRejectionDialog(ids: string[], label: string) {
-    if (ids.length === 0) return;
-    setRejectionNotes('');
-    setRejectionTarget({ ids, label });
-  }
-
-  async function submitRejection() {
-    const notes = rejectionNotes.trim();
-    if (!rejectionTarget || !notes || rejectionSubmitting) return;
-    setRejectionSubmitting(true);
-    try {
-      let saved = 0;
-      let notified = 0;
-      for (const id of rejectionTarget.ids) {
-        const result = await workflow('rejected', id, notes, { suppressNotice: rejectionTarget.ids.length > 1 });
-        if (result) {
-          saved += 1;
-          if (result.authorNotified) notified += 1;
-        }
-      }
-      if (rejectionTarget.ids.length > 1 && saved > 0) {
-        setNotice(`رُفض ${saved} سؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار إلى مؤلفي ${notified} منها.`);
-      }
-      if (saved === rejectionTarget.ids.length) {
-        setSelectedQuestionIds(new Set());
-        setRejectionTarget(null);
-        setRejectionNotes('');
-      }
-    } finally {
-      setRejectionSubmitting(false);
-    }
+    });
   }
 
   async function duplicateQuestion(row: QuestionSummary) {
@@ -1817,7 +1746,12 @@ export function QuestionBankAdminPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => openRejectionDialog(Array.from(selectedQuestionIds), `${selectedQuestionIds.size} سؤال محدد`)}
+                  onClick={async () => {
+                    for (const id of Array.from(selectedQuestionIds)) {
+                      await workflow('rejected', id);
+                    }
+                    setSelectedQuestionIds(new Set());
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-xs cursor-pointer"
                 >
                   <AlertCircle size={15} /> رفض جماعي ({selectedQuestionIds.size})
@@ -2102,18 +2036,19 @@ export function QuestionBankAdminPage() {
 
                       {/* 4. الاستخدام والأداء */}
                       <td className="px-6 py-4 align-top">
+                        {/* No per-question attempt/accuracy fields exist in the API yet; never invent stats. */}
                         <div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1 text-xs font-bold text-gray-600">
                           <div className="flex items-center justify-between">
                             <span className="text-gray-400 font-medium">المحاولات:</span>
-                            <span className="text-gray-900 font-black">١</span>
+                            <span className="text-gray-500 font-black">لا بيانات بعد</span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-gray-400 font-medium">الدقة:</span>
-                            <span className="text-gray-900 font-black">١٠٠٪</span>
+                            <span className="text-gray-500 font-black">—</span>
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-gray-400 font-medium">متوسط الوقت:</span>
-                            <span className="text-gray-900 font-black">٠ ث</span>
+                            <span className="text-gray-500 font-black">—</span>
                           </div>
                         </div>
                       </td>
@@ -2144,7 +2079,7 @@ export function QuestionBankAdminPage() {
                               row.workflowStatus === 'approved' ? (
                                 <button
                                   type="button"
-                                  onClick={() => openRejectionDialog([row.id], row.questionCode)}
+                                  onClick={() => void workflow('rejected', row.id)}
                                   aria-label={`رفض ${row.questionCode}`}
                                   className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer border border-rose-200/60"
                                   title="رفض السؤال"
@@ -2439,7 +2374,7 @@ export function QuestionBankAdminPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => openRejectionDialog([detail.id], detail.questionCode)}
+                    onClick={() => void workflow('rejected')}
                     className="rounded-xl bg-rose-700 px-3 py-2 text-xs font-black text-white hover:bg-rose-600 cursor-pointer"
                   >
                     رفض
@@ -2466,59 +2401,6 @@ export function QuestionBankAdminPage() {
         <b>حدود الملكية:</b> Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ
         بالمعرفات والعلاقات والإصدارات فقط.
       </section>
-      {rejectionTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="رفض سؤال مع ملاحظات المراجعة">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-black text-gray-900">رفض مع ملاحظات المراجعة</h3>
-                <p className="mt-1 text-sm font-bold text-gray-500">{rejectionTarget.label}</p>
-              </div>
-              <button
-                type="button"
-                disabled={rejectionSubmitting}
-                onClick={() => setRejectionTarget(null)}
-                className="rounded-full bg-gray-100 p-2 text-gray-500 hover:bg-gray-200 disabled:opacity-50"
-                aria-label="إغلاق حوار الرفض"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <label className="mt-4 block text-sm font-black text-gray-800" htmlFor="question-rejection-notes">
-              اشرح المطلوب تعديله للمؤلف
-            </label>
-            <textarea
-              id="question-rejection-notes"
-              value={rejectionNotes}
-              onChange={(event) => setRejectionNotes(event.target.value)}
-              rows={5}
-              maxLength={4000}
-              autoFocus
-              placeholder="مثال: راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإرسال."
-              className="mt-2 w-full rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
-            />
-            <p className="mt-2 text-xs font-bold text-gray-400">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح السؤال.</p>
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={rejectionSubmitting}
-                onClick={() => setRejectionTarget(null)}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-black text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={rejectionSubmitting || !rejectionNotes.trim()}
-                onClick={() => void submitRejection()}
-                className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {rejectionSubmitting ? 'جاري الرفض...' : 'تأكيد الرفض'}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </main>
   );
 }

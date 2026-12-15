@@ -132,7 +132,7 @@ export function AssessmentEditorPanel(p: Props) {
     });
   }
   const sourcePicker = (pathId:string,subjectId:string,search:string,difficulty:string,page:number,bank:string,signal:AbortSignal) =>
-    assessmentClient.questions(pathId,subjectId,search,difficulty,100,signal,page,bank);
+    assessmentClient.questions(pathId,subjectId,search,difficulty,50,signal,page,bank);
 
   const qPage = qPagination.scope === qScope ? qPagination.page : 1;
   const [loading, setLoading] = useState(Boolean(p.assessmentId));
@@ -147,7 +147,6 @@ export function AssessmentEditorPanel(p: Props) {
   const [error, setError] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
   const [reviewNotes, setReviewNotes] = useState('');
-  const [rejectionNoticeFailed, setRejectionNoticeFailed] = useState(false);
 
   // Zoom modal state
   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
@@ -707,44 +706,14 @@ export function AssessmentEditorPanel(p: Props) {
         setDetail(response.assessment);
         if (savedWrite.current) savedWrite.current.assessment = response.assessment;
         setReviewNotes('');
-        setSuccessNotice(response.authorNotified
-          ? 'رُفض الاختبار وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
-          : 'رُفض الاختبار وحُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار.');
+        setSuccessNotice('رُفض الاختبار وحُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار.');
       } else if (status === 'draft') {
         setDetail(response.assessment);
         if (savedWrite.current) savedWrite.current.assessment = response.assessment;
         setSuccessNotice('أُعيد الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.');
       } else p.onSaved();
     } catch (e) {
-      // A 502 here means the rejection saved but its notification failed:
-      // adopt the saved state and offer resending the notification alone.
-      if (status === 'rejected' && e instanceof AssessmentHttpError && e.status === 502 && e.body?.assessment) {
-        setDetail(e.body.assessment);
-        if (savedWrite.current) savedWrite.current.assessment = e.body.assessment;
-        setReviewNotes('');
-        setRejectionNoticeFailed(true);
-        setError('الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.');
-      } else {
-        setError(e instanceof Error ? e.message : 'تعذر تحديث الحالة');
-      }
-    } finally { savingRef.current = false; setSaving(false); }
-  }
-
-  async function resendRejectionNotification() {
-    if (!effectiveId || savingRef.current) return;
-    savingRef.current = true; setSaving(true); setError('');
-    try {
-      const csrf = await p.getCsrfToken();
-      const response = await assessmentClient.resendRejectionNotification(effectiveId, csrf);
-      setDetail(response.assessment);
-      if (savedWrite.current) savedWrite.current.assessment = response.assessment;
-      setRejectionNoticeFailed(!response.authorNotified);
-      setSuccessNotice(response.authorNotified
-        ? 'أُرسل إشعار داخل المنصة إلى المؤلف بملاحظات الرفض.'
-        : 'رُفض الاختبار وحُفظت ملاحظات المراجعة، ويراها المؤلف في محرر الاختبار.');
-    } catch (e) {
-      setRejectionNoticeFailed(true);
-      setError('الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.');
+      setError(e instanceof Error ? e.message : 'تعذر تحديث الحالة');
     } finally { savingRef.current = false; setSaving(false); }
   }
 
@@ -863,13 +832,6 @@ export function AssessmentEditorPanel(p: Props) {
           <h2 className="font-black text-rose-800">رُفض هذا الاختبار في المراجعة</h2>
           <p className="mt-1 text-sm font-bold text-rose-700">ملاحظات المراجع: {detail.reviewerNotes}</p>
           <p className="mt-1 text-xs text-rose-600">عدّل الاختبار بناءً على الملاحظات ثم أعد إرساله للمراجعة؛ تبقى الملاحظات ظاهرة حتى قرار مراجعة جديد.</p>
-          {p.isAdmin ? (
-            <button type="button" disabled={saving} onClick={() => void resendRejectionNotification()}
-              className="mt-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50">
-              إعادة إرسال إشعار الرفض
-            </button>
-          ) : null}
-          {rejectionNoticeFailed ? <p className="mt-1 text-xs font-bold text-rose-700">الرفض اتحفظ، والإشعار ما اتبعتش.</p> : null}
         </section>
       ) : null}
       {p.isAdmin && detail?.workflowStatus === 'pending_review' ? (

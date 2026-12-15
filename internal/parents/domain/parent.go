@@ -83,6 +83,15 @@ type WeeklyReportSendResult struct {
 }
 
 type UnlinkStudentResult struct {
-	StudentID string `json:"studentId"`
-	Message   string `json:"message"`
+	StudentID  string    `json:"studentId"`
+	Message    string    `json:"message"`
+	UnlinkedAt time.Time `json:"unlinkedAt"`
+	UndoUntil  time.Time `json:"undoUntil"`
+}
+
+type RecentlyUnlinkedStudent struct {
+	StudentID  string    `json:"studentId"`
+	Name       string    `json:"name"`
+	UnlinkedAt time.Time `json:"unlinkedAt"`
+	UndoUntil  time.Time `json:"undoUntil"`
 }

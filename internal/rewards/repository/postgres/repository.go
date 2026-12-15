@@ -317,7 +317,7 @@ RETURNING bool_value, reason, COALESCE(updated_by::text,''), updated_at
 		Action:       "rewards.kill_switch.update",
 		ResourceType: "reward_runtime_setting",
 		ResourceID:   "new_grants_enabled",
-		Status:       "succeeded",
+		Status:       "success",
 		Metadata:     map[string]any{"enabled": enabled, "reason": reason},
 	}); err != nil {
 		return rewards.KillSwitchState{}, err
@@ -429,7 +429,7 @@ RETURNING id::text, campaign_id::text, funding_source, COALESCE(school_id::text,
 		Action:       "rewards.campaign.create",
 		ResourceType: "reward_campaign",
 		ResourceID:   c.ID,
-		Status:       "succeeded",
+		Status:       "success",
 		Metadata:     map[string]any{"code": c.Code, "apCap": b.APCap},
 	}); err != nil {
 		return rewards.Campaign{}, rewards.Budget{}, err
@@ -977,7 +977,7 @@ RETURNING updated_at
 		Action:       "rewards.redemption.confirm",
 		ResourceType: "reward_redemption",
 		ResourceID:   red.ID,
-		Status:       "succeeded",
+		Status:       "success",
 		Metadata:     map[string]any{"apAmount": red.APAmount},
 	}); err != nil {
 		return rewards.Redemption{}, err
@@ -1214,7 +1214,7 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
 		Action:       "rewards.ledger.reversal",
 		ResourceType: "reward_ledger_entry",
 		ResourceID:   rev.ID,
-		Status:       "succeeded",
+		Status:       "success",
 		Metadata:     map[string]any{"originalEntryId": orig.ID, "currency": orig.Currency, "amount": orig.Amount, "reason": reason},
 	}); err != nil {
 		return rewards.LedgerEntry{}, err
@@ -1319,7 +1319,7 @@ RETURNING id::text, account_id::text, currency, entry_type, amount, signed_delta
 		Action:       "rewards.ledger.adjustment",
 		ResourceType: "reward_ledger_entry",
 		ResourceID:   entry.ID,
-		Status:       "succeeded",
+		Status:       "success",
 		Metadata:     map[string]any{"currency": in.Currency, "signedDelta": in.SignedDelta, "reason": in.Reason},
 	}); err != nil {
 		return rewards.LedgerEntry{}, err
@@ -1400,6 +1400,7 @@ LEFT JOIN reward_student_achievements sa
   ON sa.achievement_id = d.id AND sa.account_id = $1::uuid
 WHERE d.status = 'active'
 ORDER BY d.sort_order ASC, d.created_at ASC
+LIMIT 50
 `, acct.ID)
 	if err != nil {
 		return nil, err

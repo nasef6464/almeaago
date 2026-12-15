@@ -161,7 +161,7 @@ func (r *Repository) ParentStudentResults(
 	}
 	defer rows.Close()
 
-	out := assessment.ParentResultPage{Page: page, Limit: limit}
+	out := assessment.ParentResultPage{Items: make([]assessment.ParentResultSummary, 0, limit+1), Page: page, Limit: limit}
 	for rows.Next() {
 		var item assessment.ParentResultSummary
 		if err = rows.Scan(

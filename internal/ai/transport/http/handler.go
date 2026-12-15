@@ -370,7 +370,7 @@ func (h *Handler) adminCopilot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) questionAssistant(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r, false)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -481,6 +481,14 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 		if token != "" {
 			auth, err := h.auth.Authenticate(r.Context(), token)
 			if err == nil {
+				// Attributing the chat to a signed-in student spends their
+				// quota/cost, and the production session cookie is
+				// SameSite=None, so require CSRF proof before rate limiting
+				// or calling the service. No/invalid session stays a guest.
+				if h.auth.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")) != nil {
+					writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
+					return
+				}
 				studentID = auth.User.ID
 			}
 		}
@@ -505,6 +513,7 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var payload struct {
+		RequestID      string            `json:"requestId"`
 		Message        string            `json:"message"`
 		TutorSessionID string            `json:"tutorSessionId"`
 		Image          *ai.ChatImageData `json:"image"`
@@ -517,6 +526,7 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := h.service.StudentChat(r.Context(), studentID, ai.StudentChatInput{
+		RequestID:      payload.RequestID,
 		Message:        payload.Message,
 		Image:          payload.Image,
 		TutorSessionID: payload.TutorSessionID,

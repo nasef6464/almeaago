@@ -127,6 +127,8 @@ type Aggregate struct {
 
 type StudentQuestion struct {
 	Ordinal                int
+	BatchID                string
+	Active                 bool
 	QuestionID             string
 	QuestionVersion        int
 	Text                   string
@@ -247,7 +249,13 @@ type CompetitionStanding struct {
 type Competition struct {
 	State            CompetitionState
 	ParticipantCount int
-	Leaderboard      []CompetitionStanding
+	// ResultsRevealed is false while solving is still running: standings
+	// (names, correct counts, scores) stay locked and only the respondent
+	// count is exposed. It turns true when the teacher ends the
+	// competition, its timer expires, or every active-batch question is
+	// revealed.
+	ResultsRevealed bool
+	Leaderboard     []CompetitionStanding
 }
 
 type StreamEvent struct {
@@ -442,4 +450,55 @@ type XAPIStatement struct {
 	Verb      XAPIVerb    `json:"verb"`
 	Object    XAPIObject  `json:"object"`
 	Result    *XAPIResult `json:"result,omitempty"`
+}
+
+// MonthlySessionRecord is the student's smart-classroom work for one month,
+// aggregated server-side from classroom participants/responses only. It is
+// deliberately separate from assessment reports and independent platform
+// work, and carries no other students, answers, or answer keys.
+type MonthlySessionRecord struct {
+	StudentID         string
+	PeriodStart       time.Time
+	PeriodEnd         time.Time
+	SessionsAttended  int
+	PresentCount      int
+	LateCount         int
+	AbsentCount       int
+	ExcusedCount      int
+	QuestionsAnswered int
+	CorrectAnswers    int
+	Accuracy          *float64
+	Sessions          []MonthlySessionEntry
+	Skills            []MonthlySessionSkill
+	DailyTrend        []MonthlySessionDay
+}
+
+type MonthlySessionEntry struct {
+	SessionID        string
+	StartedAt        *time.Time
+	EndedAt          *time.Time
+	SubjectName      string
+	ClassName        string
+	AttendanceStatus AttendanceStatus
+	Answered         int
+	Correct          int
+	Accuracy         *float64
+}
+
+type MonthlySessionSkill struct {
+	SkillID   string
+	SkillName string
+	Answered  int
+	Correct   int
+	Accuracy  *float64
+	Sessions  int
+	LastSeen  *time.Time
+}
+
+type MonthlySessionDay struct {
+	Date     string
+	Sessions int
+	Answered int
+	Correct  int
+	Accuracy *float64
 }

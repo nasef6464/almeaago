@@ -64,7 +64,23 @@ func (s *AdminService) ListUsers(
 	if s.directory == nil {
 		return domain.AdminUserPage{}, errors.New("admin user directory is unavailable")
 	}
-	return s.directory.AdminListUsers(ctx, query)
+	page, err := s.directory.AdminListUsers(ctx, query)
+	if err != nil {
+		return domain.AdminUserPage{}, err
+	}
+	if !actor.HasRole(domain.RoleAdmin) {
+		// D2: teacher/supervisor rows are a scoped student picker, never a
+		// contact directory. Strip personal data and linked identifiers.
+		for i := range page.Users {
+			page.Users[i].User.Email = ""
+			page.Users[i].User.Phone = ""
+			page.Users[i].User.NationalID = ""
+			page.Users[i].LinkedStudentIDs = []string{}
+			page.Users[i].ManagedPathIDs = []string{}
+			page.Users[i].ManagedSubjectIDs = []string{}
+		}
+	}
+	return page, nil
 }
 
 func (s *AdminService) Summary(

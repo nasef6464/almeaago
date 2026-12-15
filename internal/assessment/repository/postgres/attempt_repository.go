@@ -69,6 +69,28 @@ func lockStudentStart(ctx context.Context, tx pgx.Tx, scope, target, student str
 	return err
 }
 
+// findResumableAttempt returns the student's latest unexpired in-progress
+// attempt for one start target, so starting again (reload, new start key)
+// resumes it with its saved answers instead of creating a new attempt or
+// consuming the attempt cap. Timed-out attempts are closed as expired and
+// never resumed. The caller must hold lockStudentStart for the same target,
+// which serializes this lookup against concurrent starts. The predicate
+// binds $1 to the student and $2 to the target.
+func findResumableAttempt(ctx context.Context, tx pgx.Tx, student, target, predicate string) (string, bool, error) {
+	if _, err := tx.Exec(ctx, `UPDATE assessment_attempts SET status='expired',updated_at=now() WHERE student_id=$1::uuid AND `+predicate+` AND status='in_progress' AND expires_at IS NOT NULL AND expires_at<=now()`, student, target); err != nil {
+		return "", false, err
+	}
+	var id string
+	err := tx.QueryRow(ctx, `SELECT id::text FROM assessment_attempts WHERE student_id=$1::uuid AND `+predicate+` AND status='in_progress' AND (expires_at IS NULL OR expires_at>now()) ORDER BY started_at DESC,id DESC LIMIT 1`, student, target).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return id, true, nil
+}
+
 func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
 	tx, e := r.db.Begin(ctx)
 	if e != nil {
@@ -97,6 +119,14 @@ func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey 
 	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible FOR SHARE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
+	}
+	if resumeID, ok, err := findResumableAttempt(ctx, tx, student, assessmentID, `assessment_id=$2::uuid AND assignment_id IS NULL AND session_id IS NULL AND placement_id IS NULL`); err != nil {
+		return assessment.Attempt{}, err
+	} else if ok {
+		if e = tx.Commit(ctx); e != nil {
+			return assessment.Attempt{}, e
+		}
+		return r.GetAttempt(ctx, resumeID)
 	}
 	var invalid bool
 	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_version_questions aq JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND qv.correct_option_index IS NULL) OR NOT EXISTS(SELECT 1 FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2)`, assessmentID, version).Scan(&invalid); e != nil {

@@ -262,6 +262,9 @@ func (r *repoStub) ListSchoolAdminRemedialSchedules(context.Context, string, str
 func (r *repoStub) ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error) {
 	return r.remedialList, nil
 }
+func (r *repoStub) MonthlySessionRecord(context.Context, string, []string, string, time.Time, time.Time) (realtime.MonthlySessionRecord, error) {
+	return realtime.MonthlySessionRecord{Sessions: []realtime.MonthlySessionEntry{}, Skills: []realtime.MonthlySessionSkill{}, DailyTrend: []realtime.MonthlySessionDay{}}, nil
+}
 func (r *repoStub) SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error) {
 	return r.xapiStatements, nil
 }
@@ -298,7 +301,7 @@ type questionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q *questionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q *questionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{Items: []question.ClassroomQuestionSummary{}, Page: 1, Limit: 30}, nil
 }
 func (q *questionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {

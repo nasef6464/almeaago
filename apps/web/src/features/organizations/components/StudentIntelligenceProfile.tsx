@@ -4,6 +4,7 @@ import {
   TrendingUp, Users, Zap, BarChart3, Target,
   CheckCircle2, AlertTriangle, XCircle, ArrowLeft, FileText, ExternalLink,
 } from 'lucide-react';
+import { MonthlySessionRecordPanel } from '../../classroom/components/MonthlySessionRecordPanel';
 
 export interface StudentSummary {
   id: string;
@@ -258,6 +259,8 @@ export const StudentIntelligenceProfile: React.FC<StudentIntelligenceProfileProp
               </div>
             </div>
           )}
+
+          <MonthlySessionRecordPanel studentId={student.id} studentName={student.name} />
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-3 border-t border-gray-100">
             {onOpenReport && (

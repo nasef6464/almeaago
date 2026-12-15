@@ -79,7 +79,6 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Delete("/{id}", h.deleteAssessment)
 	r.Post("/bulk-delete", h.bulkDeleteAssessments)
 	r.Post("/{id}/workflow", h.workflow)
-	r.Post("/{id}/workflow/rejection-notification", h.resendRejectionNotification)
 	r.Post("/{id}/publication", h.publication)
 	r.Post("/{id}/visibility", h.visibility)
 	r.Put("/{id}/prepared-staging", h.stagePreparedQuiz)
@@ -90,6 +89,10 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Post("/{id}/submit", h.singleShotSubmit)
 	r.Get("/{id}/assignments", h.listAssignments)
 	r.Post("/{id}/assignments", h.createAssignment)
+	r.Get("/result-summaries", h.assignmentResultSummaries)
+	r.Get("/{id}/result-summary", h.assignmentResultSummary)
+	r.Get("/{id}/result-students", h.assignmentResultStudents)
+	r.Get("/{id}/print", h.printDocument)
 	r.Get("/{id}/placements", h.listPlacements)
 	r.Post("/{id}/placements", h.createPlacement)
 	return r
@@ -245,40 +248,12 @@ func (h *Handler) workflow(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &i) {
 		return
 	}
-	result, e := h.service.SetWorkflowResult(r.Context(), a.User, chi.URLParam(r, "id"), i.ExpectedRevision, i.Status, i.ReviewerNotes)
+	x, e := h.service.SetWorkflow(r.Context(), a.User, chi.URLParam(r, "id"), i.ExpectedRevision, i.Status, i.ReviewerNotes)
 	if e != nil {
-		if errors.Is(e, app.ErrAuthorNotification) {
-			// The rejection is saved; say so and return its state so the
-			// editor can offer resending the notification alone.
-			writeJSON(w, http.StatusBadGateway, map[string]any{
-				"assessment": result.Assessment, "authorNotified": false,
-				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.",
-			})
-			return
-		}
 		writeError(w, e)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"assessment": result.Assessment, "authorNotified": result.AuthorNotified})
-}
-func (h *Handler) resendRejectionNotification(w http.ResponseWriter, r *http.Request) {
-	a, ok := h.authenticate(w, r, true)
-	if !ok {
-		return
-	}
-	result, e := h.service.ResendRejectionNotification(r.Context(), a.User, chi.URLParam(r, "id"))
-	if e != nil {
-		if errors.Is(e, app.ErrAuthorNotification) {
-			writeJSON(w, http.StatusBadGateway, map[string]any{
-				"assessment": result.Assessment, "authorNotified": false,
-				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.",
-			})
-			return
-		}
-		writeError(w, e)
-		return
-	}
-	writeJSON(w, 200, map[string]any{"assessment": result.Assessment, "authorNotified": result.AuthorNotified})
+	writeJSON(w, 200, map[string]any{"assessment": x})
 }
 func (h *Handler) publication(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, true)
@@ -327,14 +302,14 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})
 	case errors.Is(e, assessment.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Assessment not found"})
-	case errors.Is(e, app.ErrAuthorNotification):
-		writeJSON(w, http.StatusBadGateway, map[string]string{"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض."})
-	case errors.Is(e, app.ErrReviewNotesRequired):
-		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
-	case errors.Is(e, app.ErrQuestionsRequired):
-		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):
 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
+	case errors.Is(e, assessment.ErrPrintTooLarge):
+		writeJSON(w, 409, map[string]string{"message": "الاختبار أكبر من حد الطباعة الفورية (200 سؤال). قسّمه أو اطبع أقسامه منفصلة."})
+	case errors.Is(e, app.ErrReviewNotesRequired):
+		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
+	case errors.Is(e, app.ErrEmptyAssessment):
+		writeJSON(w, 409, map[string]string{"message": "لا يمكن إرسال أو اعتماد أو نشر اختبار بلا أسئلة. أضف سؤالًا واحدًا على الأقل ثم حاول مرة أخرى."})
 	case errors.Is(e, app.ErrHasDependencies):
 		writeJSON(w, 409, map[string]string{"message": "لا يمكن حذف هذا الاختبار لارتباطه بمحاولات أو تعيينات نشطة"})
 	case errors.Is(e, app.ErrWorkflow), errors.Is(e, assessment.ErrConflict), errors.Is(e, assessment.ErrVersionConflict):
@@ -442,6 +417,73 @@ func (h *Handler) createAssignment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, map[string]any{"assignment": x})
 }
 
+func (h *Handler) assignmentResultSummary(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	x, e := h.assignments.AssessmentResults(r.Context(), a.User, chi.URLParam(r, "id"))
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"summary": x})
+}
+func (h *Handler) assignmentResultSummaries(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("ids"))
+	var ids []string
+	if raw != "" {
+		ids = strings.Split(raw, ",")
+	}
+	x, e := h.assignments.ResultSummaries(r.Context(), a.User, ids)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"items": x})
+}
+
+func (h *Handler) assignmentResultStudents(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	page, e := atoi(r.URL.Query().Get("page"))
+	if e != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	limit, e := atoi(r.URL.Query().Get("limit"))
+	if e != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	x, e := h.assignments.ResultStudents(r.Context(), a.User, chi.URLParam(r, "id"), page, limit)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, x)
+}
 func (h *Handler) listPlacements(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, false)
 	if !ok {
@@ -519,4 +561,25 @@ func (h *Handler) bulkDeleteAssessments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// printDocument serves one printable copy: ?variant=student (default, no
+// answer or explanation in the payload) or ?variant=answer-key (separate
+// key, in-scope staff only). Private, never cached.
+func (h *Handler) printDocument(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	variant := assessment.PrintVariant(r.URL.Query().Get("variant"))
+	if variant == "" {
+		variant = assessment.PrintStudent
+	}
+	doc, e := h.service.PrintDocument(r.Context(), a.User, chi.URLParam(r, "id"), variant)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"document": doc})
 }

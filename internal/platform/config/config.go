@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net/mail"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -100,7 +102,7 @@ func Load() (Config, error) {
 		CloudinaryAPIKey:     os.Getenv("CLOUDINARY_API_KEY"),
 		CloudinaryAPISecret:  os.Getenv("CLOUDINARY_API_SECRET"),
 
-		EmailProvider:         os.Getenv("EMAIL_PROVIDER"),
+		EmailProvider:         strings.ToLower(strings.TrimSpace(os.Getenv("EMAIL_PROVIDER"))),
 		EmailFrom:             os.Getenv("EMAIL_FROM"),
 		ResendAPIKey:          os.Getenv("RESEND_API_KEY"),
 		EmailWebhookURL:       os.Getenv("EMAIL_WEBHOOK_URL"),
@@ -132,6 +134,9 @@ func Load() (Config, error) {
 	}
 	if cfg.ClassroomPINSecret == "" {
 		return Config{}, fmt.Errorf("CLASSROOM_PIN_SECRET is required")
+	}
+	if err := cfg.validateEmailDelivery(); err != nil {
+		return Config{}, err
 	}
 	if cfg.MediaStorageProvider != "r2" && cfg.MediaStorageProvider != "cloudinary" {
 		return Config{}, fmt.Errorf("MEDIA_STORAGE_PROVIDER must be r2 or cloudinary")
@@ -231,4 +236,53 @@ func intValue(key string, fallback int) (int, error) {
 		return 0, err
 	}
 	return value, nil
+}
+
+// validateEmailDelivery fails closed in hosted environments: password-reset
+// and verification mail must leave through a real provider, never through
+// the console/discard path that silently promises a message. Development
+// and test may run without a provider (local fake mailbox / console).
+func (c Config) validateEmailDelivery() error {
+	hosted := c.Environment == "production" || c.Environment == "staging"
+	provider := strings.ToLower(strings.TrimSpace(c.EmailProvider))
+	switch provider {
+	case "":
+		if hosted {
+			return fmt.Errorf("EMAIL_PROVIDER is required in %s (resend or http) so password-reset email can be delivered", c.Environment)
+		}
+		return nil
+	case "console":
+		if hosted {
+			return fmt.Errorf("EMAIL_PROVIDER=console is not allowed in %s: configure resend or http", c.Environment)
+		}
+		return nil
+	case "resend":
+		if strings.TrimSpace(c.ResendAPIKey) == "" {
+			return fmt.Errorf("RESEND_API_KEY is required for EMAIL_PROVIDER=resend")
+		}
+		if _, err := mail.ParseAddress(strings.TrimSpace(c.EmailFrom)); err != nil {
+			return fmt.Errorf("EMAIL_FROM must be a valid sender address for EMAIL_PROVIDER=resend")
+		}
+	case "http":
+		parsed, err := url.Parse(strings.TrimSpace(c.EmailWebhookURL))
+		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return fmt.Errorf("EMAIL_WEBHOOK_URL must be an absolute http(s) URL for EMAIL_PROVIDER=http")
+		}
+		if hosted && parsed.Scheme != "https" {
+			return fmt.Errorf("EMAIL_WEBHOOK_URL must use https in %s", c.Environment)
+		}
+		if hosted && strings.TrimSpace(c.EmailWebhookToken) == "" {
+			return fmt.Errorf("EMAIL_WEBHOOK_TOKEN is required for EMAIL_PROVIDER=http in %s", c.Environment)
+		}
+	default:
+		return fmt.Errorf("EMAIL_PROVIDER must be resend, http or console")
+	}
+	if hosted {
+		origin := strings.TrimSpace(strings.Split(c.WebOrigin, ",")[0])
+		parsed, err := url.Parse(origin)
+		if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+			return fmt.Errorf("WEB_ORIGIN must start with an https origin in %s so reset links are safe", c.Environment)
+		}
+	}
+	return nil
 }

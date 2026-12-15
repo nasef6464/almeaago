@@ -134,19 +134,12 @@ func (h *Handler) courseWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	result, err := h.service.SetCourseWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+	row, err := h.service.SetCourseWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
 	if err != nil {
-		if errors.Is(err, contentapp.ErrAuthorNotification) {
-			writeJSON(w, http.StatusBadGateway, map[string]any{
-				"course": presentCourse(result.Course), "authorNotified": false,
-				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح الدورة.",
-			})
-			return
-		}
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"course": presentCourse(result.Course), "authorNotified": result.AuthorNotified})
+	writeJSON(w, http.StatusOK, map[string]any{"course": presentCourse(row)})
 }
 
 func (h *Handler) coursePublication(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +161,7 @@ func (h *Handler) coursePublication(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) enrollCourse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	auth, ok := h.authenticate(w, r, false)
+	auth, ok := h.authenticate(w, r, true)
 	if !ok {
 		return
 	}

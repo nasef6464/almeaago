@@ -24,6 +24,8 @@ import {
 import { Link } from 'react-router-dom';
 import { useAuth } from '../state/AuthProvider';
 import { lessonProgressSummaryClient, type CourseCertificate } from '../../learning/api/learning-client';
+import { notificationClient } from '../../notifications/api/notification-client';
+import type { NotificationPreferences } from '../../notifications/api/notification-types';
 
 const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=faces';
 
@@ -34,8 +36,9 @@ const STAGE_LABELS: Record<string, string> = {
 };
 
 export const ProfilePage: React.FC = () => {
-  const { user, updateProfile, updateIdentity, changePassword } = useAuth();
+  const { user, updateProfile, updateIdentity, changePassword, getCsrfToken } = useAuth();
   const isStudent = Boolean(user && (user.role === 'student' || user.roles?.includes('student')));
+  const isParent = Boolean(user && (user.role === 'parent' || user.roles?.includes('parent')));
   
   const fullNameParts = (user?.name || '').trim().split(' ').filter(Boolean);
   const initialFirstName = fullNameParts[0] || '';
@@ -236,6 +239,66 @@ export const ProfilePage: React.FC = () => {
       setPasswordError(err instanceof Error ? err.message : 'تعذر تحديث كلمة المرور.');
     } finally {
       setIsChangingPassword(false);
+    }
+  };
+
+  // Notification preferences: the only persisted preference the API exposes
+  // is the parent WhatsApp weekly digest. Never render fake toggles that
+  // silently discard the user's choice.
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences | null>(null);
+  const [notifPrefsLoading, setNotifPrefsLoading] = useState(false);
+  const [notifPrefsSaving, setNotifPrefsSaving] = useState(false);
+  const [notifPrefsError, setNotifPrefsError] = useState('');
+  const [notifPrefsSuccess, setNotifPrefsSuccess] = useState('');
+
+  useEffect(() => {
+    if (!user || !isParent) {
+      setNotifPrefs(null);
+      return;
+    }
+    const controller = new AbortController();
+    setNotifPrefsLoading(true);
+    setNotifPrefsError('');
+    notificationClient.preferences(controller.signal)
+      .then((out) => {
+        if (!controller.signal.aborted) setNotifPrefs(out.preferences);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setNotifPrefs(null);
+          setNotifPrefsError(err instanceof Error ? err.message : 'تعذر تحميل تفضيلات الإشعارات.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setNotifPrefsLoading(false);
+      });
+    return () => controller.abort();
+  }, [user, isParent]);
+
+  const handleToggleWhatsappDigest = async () => {
+    if (!notifPrefs || notifPrefsSaving) return;
+    setNotifPrefsSaving(true);
+    setNotifPrefsError('');
+    setNotifPrefsSuccess('');
+    try {
+      const csrf = await getCsrfToken();
+      const out = await notificationClient.updatePreferences(
+        {
+          parentWhatsAppDigestEnabled: !notifPrefs.parentWhatsAppDigestEnabled,
+          expectedRevision: notifPrefs.revision,
+        },
+        csrf,
+      );
+      setNotifPrefs(out.preferences);
+      setNotifPrefsSuccess(
+        out.preferences.parentWhatsAppDigestEnabled
+          ? 'تم حفظ تفعيل ملخص واتساب الأسبوعي.'
+          : 'تم حفظ إيقاف ملخص واتساب الأسبوعي.',
+      );
+    } catch (err) {
+      setNotifPrefsError(err instanceof Error ? err.message : 'تعذر حفظ تفضيلات الإشعارات.');
+    } finally {
+      setNotifPrefsSaving(false);
     }
   };
 
@@ -778,15 +841,29 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div className="space-y-3 pt-1">
-              <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/60 cursor-pointer">
-                <span className="text-xs font-bold text-slate-700">تنبيهات الحصص المباشرة والجلسات</span>
-                <input type="checkbox" defaultChecked className="rounded text-indigo-600 h-4 w-4" />
-              </label>
-
-              <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/60 cursor-pointer">
-                <span className="text-xs font-bold text-slate-700">تذكير تدريب السرعة اليومي (60 ثانية)</span>
-                <input type="checkbox" defaultChecked className="rounded text-indigo-600 h-4 w-4" />
-              </label>
+              {isParent ? (
+                <>
+                  <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/60 cursor-pointer">
+                    <span className="text-xs font-bold text-slate-700">ملخص ولي الأمر الأسبوعي عبر واتساب</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(notifPrefs?.parentWhatsAppDigestEnabled)}
+                      disabled={!notifPrefs || notifPrefsLoading || notifPrefsSaving}
+                      onChange={() => void handleToggleWhatsappDigest()}
+                      className="rounded text-indigo-600 h-4 w-4"
+                    />
+                  </label>
+                  <p className="text-[11px] font-medium text-slate-400">يُحفظ هذا الاختيار في حسابك فور تغييره. يتطلب رقم هاتف ومزود واتساب مهيأ للإرسال الفعلي.</p>
+                  {notifPrefsLoading ? <p role="status" className="text-xs font-bold text-slate-500">جاري تحميل تفضيلات الإشعارات...</p> : null}
+                  {notifPrefsSuccess ? <p role="status" className="text-xs font-bold text-emerald-700">{notifPrefsSuccess}</p> : null}
+                  {notifPrefsError ? <p role="alert" className="text-xs font-bold text-rose-700">{notifPrefsError}</p> : null}
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-bold leading-6 text-slate-600">لا توجد تفضيلات إشعارات قابلة للتعديل لحسابك حاليًا. التنبيهات المرسلة إليك تظهر في صندوق الإشعارات.</p>
+                  <Link to="/notifications" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-black text-white transition">فتح صندوق الإشعارات</Link>
+                </>
+              )}
             </div>
           </div>
         </div>

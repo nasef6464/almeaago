@@ -203,6 +203,9 @@ func (r *httpRepoStub) ListSchoolAdminRemedialSchedules(context.Context, string,
 func (r *httpRepoStub) ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error) {
 	return r.schedules, nil
 }
+func (r *httpRepoStub) MonthlySessionRecord(context.Context, string, []string, string, time.Time, time.Time) (realtime.MonthlySessionRecord, error) {
+	return realtime.MonthlySessionRecord{Sessions: []realtime.MonthlySessionEntry{}, Skills: []realtime.MonthlySessionSkill{}, DailyTrend: []realtime.MonthlySessionDay{}}, nil
+}
 func (r *httpRepoStub) SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error) {
 	return r.xapi, nil
 }
@@ -232,7 +235,7 @@ type httpQuestionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q httpQuestionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q httpQuestionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{}, nil
 }
 func (q httpQuestionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
@@ -267,7 +270,7 @@ func TestSafeStreamEventFiltering(t *testing.T) {
 	studentUser := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
 	teacherUser := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
 
-	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published"} {
+	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published", "batch.appended"} {
 		if _, ok := safeStreamEvent(studentUser, realtime.StreamEvent{Type: allowed}); !ok {
 			t.Fatalf("expected student to receive %s", allowed)
 		}

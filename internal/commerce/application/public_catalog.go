@@ -280,7 +280,11 @@ func (s *Service) PublicCatalog(ctx context.Context, page, limit int, scope ...s
 				}
 			}
 		}
-		eligible = append(eligible, commerce.PublicProduct{ID: p.ID, ProductType: p.ProductType, Name: p.Name, Description: p.Description, PriceMinor: p.PriceMinor, Currency: p.Currency, PublicMembership: membership, ContentTypes: publicContentTypes(p)})
+		row := commerce.PublicProduct{ID: p.ID, ProductType: p.ProductType, Name: p.Name, Description: p.Description, PriceMinor: p.PriceMinor, Currency: p.Currency, PublicMembership: membership, ContentTypes: publicContentTypes(p)}
+		if p.Package != nil {
+			row.ValidityDays = p.Package.ValidityDays
+		}
+		eligible = append(eligible, row)
 	}
 	out.Items = eligible
 	return out, nil

@@ -57,6 +57,8 @@ export function DirectorAssessmentReportPanel({schoolId,assessmentId,title,canVi
               {label:'الطلاب المستهدفون',value:format(report.audience.targeted)},
               {label:'أكملوا الاختبار',value:format(report.participation.completed)},
               {label:'لم يكملوا الاختبار',value:format(report.participation.notCompleted)},
+              {label:'نسبة المشاركة',value:format(report.participation.rate,'%')},
+              {label:'بدأوا الاختبار',value:format(report.participation.started)},
               {label:'متوسط الدرجات',value:format(report.scores.average,'%')},
               {label:'نسبة الاجتياز',value:format(report.scores.passRate,'%')},
               {label:'أعلى درجة',value:format(report.scores.highest,'%')},
@@ -73,7 +75,7 @@ export function DirectorAssessmentReportPanel({schoolId,assessmentId,title,canVi
             <button type="button" onClick={()=>openLearners('not_completed')} className="rounded-xl border bg-white px-3 py-2 text-sm font-bold">من لم يسلّم؟</button>
             <button type="button" onClick={()=>openLearners('needs_support')} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-800">من يحتاج دعمًا في هذا الاختبار؟</button>
           </div>:null}
-          {!report.coverage.complete?<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">التقرير يعرض النتائج المحفوظة فقط. بيانات من بدأوا الاختبار وتحليل المواد والمهارات ليست مكتملة بعد؛ لذلك لا نعرض أرقامًا تقديرية لها.</p>:null}
+          {!report.coverage.complete?<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">التقرير يعرض النتائج المحفوظة فقط. تحليل المواد والمهارات ليس مكتملًا بعد؛ لذلك لا نعرض أرقامًا تقديرية لها.</p>:null}
           <p className="text-xs leading-6 text-slate-500">{canViewLearners?'نتائج الطلاب متاحة عبر التبويب الخاص بها. إجراءات تعديل أو نسخ أو إعادة فتح الاختبار تُنقل في الدفعة التالية.':'تفاصيل الطلاب وإجراءات تعديل أو نسخ أو إعادة فتح الاختبار تُنقل في الدفعة التالية بعد اعتماد صلاحياتها.'}</p>
         </>:null}
         </>:tab==='learners'&&canViewLearners?

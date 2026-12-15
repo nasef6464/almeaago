@@ -39,6 +39,17 @@ func (d dummyAIRepo) PutCacheEntry(context.Context, ai.CacheEntry) error { retur
 func (d dummyAIRepo) InsertInteraction(context.Context, ai.Interaction) error {
 	return nil
 }
+func (d dummyAIRepo) ReserveChatUsage(_ context.Context, req ai.ChatUsageReservationRequest) (ai.ChatUsageReservation, error) {
+	return ai.ChatUsageReservation{Allowed: true, InteractionID: "chat-1", UserID: req.UserID, RequestID: req.RequestID, EstimatedTokens: req.EstimatedTokens, UserDailyLimit: req.UserDailyLimit, GlobalDailyLimit: req.GlobalDailyLimit, UserRequestsUsed: 1, UserRequestsRemaining: req.UserDailyLimit - 1, Status: ai.InteractionPending}, nil
+}
+func (d dummyAIRepo) SettleChatUsage(_ context.Context, reservation ai.ChatUsageReservation, settlement ai.ChatUsageSettlement) (ai.ChatUsageReservation, error) {
+	reservation.Completed = true
+	reservation.Status = settlement.Status
+	reservation.Provider = settlement.Provider
+	reservation.Model = settlement.Model
+	reservation.ResponseText = settlement.ResponseText
+	return reservation, nil
+}
 func (d dummyAIRepo) ListInteractions(context.Context, int, int) (ai.InteractionPage, error) {
 	return ai.InteractionPage{}, nil
 }

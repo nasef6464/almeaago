@@ -12,7 +12,7 @@ import (
 var ErrClassroomQuestionUnavailable = errors.New("classroom question unavailable")
 
 type ClassroomQuestionRepository interface {
-	ClassroomList(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
+	ClassroomList(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error)
 	ClassroomBatch(context.Context, []string, string) ([]question.ClassroomQuestion, error)
 	ClassroomBatchByRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
 }
@@ -25,14 +25,18 @@ func NewClassroomReader(repo ClassroomQuestionRepository) *ClassroomReader {
 	return &ClassroomReader{repo: repo}
 }
 
+// List returns one bounded page (default 30, hard maximum 50) of approved
+// classroom questions for a subject, optionally narrowed to one skill so
+// the teacher picker never pulls an unbounded bank listing.
 func (r *ClassroomReader) List(
 	ctx context.Context,
-	subjectID, search string,
+	subjectID, search, skillID string,
 	page, limit int,
 ) (question.ClassroomQuestionPage, error) {
 	subjectID = strings.TrimSpace(subjectID)
 	search = strings.TrimSpace(search)
-	if !validUUID(subjectID) || len(search) > 160 {
+	skillID = strings.TrimSpace(skillID)
+	if !validUUID(subjectID) || len(search) > 160 || (skillID != "" && !validUUID(skillID)) {
 		return question.ClassroomQuestionPage{}, ErrInvalidInput
 	}
 	if page < 1 {
@@ -44,7 +48,7 @@ func (r *ClassroomReader) List(
 	if page > 10000 || limit > 50 {
 		return question.ClassroomQuestionPage{}, ErrInvalidInput
 	}
-	return r.repo.ClassroomList(ctx, subjectID, search, page, limit)
+	return r.repo.ClassroomList(ctx, subjectID, search, skillID, page, limit)
 }
 
 func (r *ClassroomReader) Resolve(
@@ -103,7 +107,11 @@ func (r *ClassroomReader) ResolveRefs(
 	if len(refs) == 0 {
 		return []question.ClassroomQuestion{}, nil
 	}
-	if len(refs) > 50 {
+	// Bounded at 200: a batch session keeps every published question
+	// visible to students (30 at creation plus appended batches of 20),
+	// so the old 50 cap would break long sessions; 200 still bounds the
+	// payload a single state read can pull.
+	if len(refs) > 200 {
 		return nil, ErrInvalidInput
 	}
 	seen := make(map[string]struct{}, len(refs))
