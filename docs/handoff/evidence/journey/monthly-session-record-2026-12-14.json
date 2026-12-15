@@ -1,0 +1,181 @@
+{
+  "stamp": "mxoxmoaa",
+  "startedAt": "2026-12-15T16:45:00.658Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create director",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create supervisor",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create othersupervisor",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create otherstudent",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create parent",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup place msr-student-mxoxmoaa",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup place msr-otherstudent-mxoxmoaa",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup taxonomy two skills",
+      "ok": true,
+      "detail": "الكمي A=الأعداد والعمليات B=الهندسة"
+    },
+    {
+      "name": "setup teacher assignment",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup 5 approved questions",
+      "ok": true,
+      "detail": "5"
+    },
+    {
+      "name": "session 1 ended with 3 answers",
+      "ok": true,
+      "detail": "{\"created\":201,\"started\":200,\"joined\":200,\"answered\":3,\"ended\":200}"
+    },
+    {
+      "name": "session 2 ended with 2 answers",
+      "ok": true,
+      "detail": "{\"created\":201,\"started\":200,\"joined\":200,\"answered\":2,\"ended\":200}"
+    },
+    {
+      "name": "student monthly record totals",
+      "ok": true,
+      "detail": "200 {\"s\":2,\"q\":5,\"c\":3,\"a\":60,\"skills\":[{\"accuracy\":66.7,\"answered\":3,\"correct\":2,\"lastSeen\":\"2026-12-15T16:45:02.198062Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000001\",\"skillName\":\"الأعداد والعمليات\"},{\"accuracy\":50,\"answered\":2,\"correct\":1,\"lastSeen\":\"2026-12-15T16:45:02.360049Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000002\",\"skillName\":\"الهندسة\"}]}"
+    },
+    {
+      "name": "student payload has no other student or key",
+      "ok": true,
+      "detail": "{\"record\":{\"absentCount\":0,\"accuracy\":60,\"correctAnswers\":3,\"dailyTrend\":[{\"accuracy\":60,\"answered\":5,\"correct\":3,\"date\":\"2026-12-15\",\"sessions\":2}],\"excusedCou"
+    },
+    {
+      "name": "parent monthly record totals",
+      "ok": true,
+      "detail": "200 {\"s\":2,\"q\":5,\"c\":3,\"a\":60,\"skills\":[{\"accuracy\":66.7,\"answered\":3,\"correct\":2,\"lastSeen\":\"2026-12-15T16:45:02.198062Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000001\",\"skillName\":\"الأعداد والعمليات\"},{\"accuracy\":50,\"answered\":2,\"correct\":1,\"lastSeen\":\"2026-12-15T16:45:02.360049Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000002\",\"skillName\":\"الهندسة\"}]}"
+    },
+    {
+      "name": "parent payload has no other student or key",
+      "ok": true,
+      "detail": "{\"record\":{\"absentCount\":0,\"accuracy\":60,\"correctAnswers\":3,\"dailyTrend\":[{\"accuracy\":60,\"answered\":5,\"correct\":3,\"date\":\"2026-12-15\",\"sessions\":2}],\"excusedCou"
+    },
+    {
+      "name": "supervisor monthly record totals",
+      "ok": true,
+      "detail": "200 {\"s\":2,\"q\":5,\"c\":3,\"a\":60,\"skills\":[{\"accuracy\":66.7,\"answered\":3,\"correct\":2,\"lastSeen\":\"2026-12-15T16:45:02.198062Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000001\",\"skillName\":\"الأعداد والعمليات\"},{\"accuracy\":50,\"answered\":2,\"correct\":1,\"lastSeen\":\"2026-12-15T16:45:02.360049Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000002\",\"skillName\":\"الهندسة\"}]}"
+    },
+    {
+      "name": "supervisor payload has no other student or key",
+      "ok": true,
+      "detail": "{\"record\":{\"absentCount\":0,\"accuracy\":60,\"correctAnswers\":3,\"dailyTrend\":[{\"accuracy\":60,\"answered\":5,\"correct\":3,\"date\":\"2026-12-15\",\"sessions\":2}],\"excusedCou"
+    },
+    {
+      "name": "director monthly record totals",
+      "ok": true,
+      "detail": "200 {\"s\":2,\"q\":5,\"c\":3,\"a\":60,\"skills\":[{\"accuracy\":66.7,\"answered\":3,\"correct\":2,\"lastSeen\":\"2026-12-15T16:45:02.198062Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000001\",\"skillName\":\"الأعداد والعمليات\"},{\"accuracy\":50,\"answered\":2,\"correct\":1,\"lastSeen\":\"2026-12-15T16:45:02.360049Z\",\"sessions\":1,\"skillId\":\"018f0000-0000-7000-c000-000000000002\",\"skillName\":\"الهندسة\"}]}"
+    },
+    {
+      "name": "director payload has no other student or key",
+      "ok": true,
+      "detail": "{\"record\":{\"absentCount\":0,\"accuracy\":60,\"correctAnswers\":3,\"dailyTrend\":[{\"accuracy\":60,\"answered\":5,\"correct\":3,\"date\":\"2026-12-15\",\"sessions\":2}],\"excusedCou"
+    },
+    {
+      "name": "other student denied without existence leak",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "other-class supervisor denied without existence leak",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "teacher denied without existence leak",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "guest denied",
+      "ok": true,
+      "detail": "401"
+    },
+    {
+      "name": "invalid month rejected",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "empty month is empty record",
+      "ok": true,
+      "detail": "200 {\"record\":{\"absentCount\":0,\"accuracy\":null,\"correctAnswers\":0,\"dailyTrend\":[],\"excusedCount\":0,\"lateCount\":0,\"periodEnd\":\"2027-02-28T21:00:00Z\",\"periodStart\":\"2"
+    },
+    {
+      "name": "parent UI monthly panel",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/parent-dashboard"
+    },
+    {
+      "name": "student UI monthly panel",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/dashboard?tab=reports"
+    },
+    {
+      "name": "no page errors or 5xx in browser journey",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "ids": {
+    "schoolId": "01a27a97-d601-7d1a-89d2-020cc98dce2e",
+    "classId": "01a27a97-d630-72c7-8bed-a072dce9e498",
+    "studentId": "01a27a97-d79a-74a9-9e2e-d5631acd854c",
+    "skillA": "الأعداد والعمليات",
+    "skillB": "الهندسة"
+  },
+  "ui": {
+    "parentHasPanel": true,
+    "parentHasTotals": true,
+    "studentHasPanel": true
+  },
+  "events": [],
+  "passed": 32,
+  "total": 32
+}

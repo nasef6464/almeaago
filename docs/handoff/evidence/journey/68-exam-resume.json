@@ -1,0 +1,45 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/assessment-placements/01a26b9a-4872-7670-a94a-9bf2dea07323/start",
+      "res": "{\"attempt\":{\"id\":\"01a26ba8-2acf-7067-b24d-0b5319a27daf\",\"assessmentId\":\"01a26b98-07ff-7cb6-b59e-98a8dda7c058\",\"assessmentVersion\":1,\"attemptNumber\":3,\"status\":\"in_progress\",\"title\":\"اختبار SAMAR-TEST العادي المجاني\",\"startedAt\":\"2026-12-12T19:08:32.8"
+    }
+  ],
+  "platformTab": "اختبارات المنصة\nالاختبارات الموجهة\nنتائجي\nاختبارات المنصة\n\nاختر مكان التعلم نفسه، ثم ابدأ فقط الاختبارات التي يصرح بها الخادم لهذا السياق.\n\nاختبارات موجهة لك\n\nتكليفات مباشرة من المدرسة أو المعلم.\n\nافتح\nسجل اختباراتي\n\nنتائج ومحاولاتك السابقة المسموح بعرضها.\n\nافتح السجل\nاختبارات المنصة\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nاختر المادة\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nتدريبات\nاختبارات\nالتأسيس\nالدورات\nحدد المسار والمادة أولًا\n\nبعد اختيار السياق تظهر فقط اختبارات التعلم المتاحة لك.\n\nالسابق\nصفحة 1\nالتالي",
+  "resumeVisible": 0,
+  "card": "اختبار SAMAR-TEST العادي المجاني\nمجاني\nأنجز (2 محاولات)\nاختبار مادة\n•\nالمحاولات: 2 من 3\nv1\nمتابعة الاختبار\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+  "attempt": {
+    "url": "http://127.0.0.1:5173/assessment-attempts/01a26ba8-2acf-7067-b24d-0b5319a27daf",
+    "body": "اختبار جاري\n\nاختبار SAMAR-TEST العادي المجاني\nليلي\nمتبقي: 09:58\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nالسؤال 1 من 4\nلم تُجب بعد\nبنك SAMAR-TEST\nسؤال SAMAR-TEST الأول: ما ناتج 2 + 3؟\nأ4\nب5\nج6\nد7\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n4 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2\n3\n4"
+  },
+  "events": [
+    {
+      "label": "student-exam-submit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-exam-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-exam-submit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-exam-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

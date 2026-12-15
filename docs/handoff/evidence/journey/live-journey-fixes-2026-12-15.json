@@ -1,0 +1,115 @@
+{
+  "steps": [
+    {
+      "n": "admin login",
+      "ok": true,
+      "d": "200"
+    },
+    {
+      "n": "assessment list has honest fields",
+      "ok": true,
+      "d": "status=200 n=5 first={\"id\":\"01a2797c-c4ff-710f-b98c-2d1097c51d8a\",\"code\":\"PUBONLY-MXOML20T\",\"title\":\"طباعة منشور فقط mxoml20t محدث\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"no"
+    },
+    {
+      "n": "pending questions list bounded",
+      "ok": true,
+      "d": "status=200 n=1"
+    },
+    {
+      "n": "reject question without notes blocked",
+      "ok": true,
+      "d": "400 {\"message\":\"اكتب ملاحظات المراجعة قبل رفض السؤال حتى يعرف المؤلف ما يجب إصلاحه.\"}\n"
+    },
+    {
+      "n": "reject lesson without notes blocked",
+      "ok": false,
+      "d": "no pending lesson status=200 (Go tests cover)"
+    },
+    {
+      "n": "teacher workspace no Forbidden",
+      "ok": true,
+      "d": "http://127.0.0.1:5173/school-teacher-dashboard"
+    },
+    {
+      "n": "teacher picker no Forbidden",
+      "ok": true,
+      "d": "منصة المئة قدرات & تحصيلي الرئيسية اختبارات محاكية مسار مسار تجريبي المزيد 0 مساحة مدرسة معتمدة (B2B) لوحة معلم المدرسة  مدارس المئة النموذجية  نظرة عامة إدارة الحصص والجدول بث حي بنك التحضير المسبق ت"
+    },
+    {
+      "n": "header no overlap 1440",
+      "ok": true,
+      "d": "{\"bad\":0,\"n\":12,\"sw\":1440,\"iw\":1440}"
+    },
+    {
+      "n": "supervisor logout button exists",
+      "ok": true,
+      "d": ""
+    },
+    {
+      "n": "supervisor logout works",
+      "ok": true,
+      "d": "http://127.0.0.1:5173/?auth=login"
+    },
+    {
+      "n": "approval queue renders",
+      "ok": true,
+      "d": "منصةالمئة قدرات & تحصيلي لوحة الإدارة إدارة المحتوى التعليمي مدير المنصة العام لوحة الإدارة  التحكم الكامل بالمنصة  الأقسام المتاحة نظرة عامة إدارة المحتوى التعليمي إدارة المسارات مركز التأسيس مركز ال"
+    },
+    {
+      "n": "reject opens in-page dialog",
+      "ok": true,
+      "d": "textareas=1"
+    }
+  ],
+  "events": [
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    },
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    },
+    {
+      "label": "supervisor",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    },
+    {
+      "label": "supervisor",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 503,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream"
+    }
+  ]
+}

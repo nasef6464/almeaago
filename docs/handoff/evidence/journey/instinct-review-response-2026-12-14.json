@@ -1,0 +1,102 @@
+{
+  "stamp": "mxng4c98",
+  "startedAt": "2026-12-14T15:47:05.612Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup school",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create child",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create parent",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "parent login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "unlink with exact name succeeds",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "recently-unlinked lists child while member",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "school revokes student membership",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "recently-unlinked hides non-restorable child",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "undo blocked while membership revoked",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "school restores student membership",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "undo succeeds after membership restored",
+      "ok": true,
+      "detail": "200 تمت استعادة ربط الطالب كما كان."
+    },
+    {
+      "name": "child back on parent dashboard",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "forgot-password stays generic 200",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "monitoring log records delivery failure",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "monitoring log has no recipient address",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui parent sees restored child",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/parent-dashboard"
+    },
+    {
+      "name": "ui no page errors or 5xx",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "ids": {
+    "schoolId": "01a2753c-752a-7f6b-8332-037bbf651f06",
+    "childId": "01a2753c-75c0-7f82-a9f2-fb584a1dc204",
+    "parentId": "01a2753c-765b-7610-b5cb-39fee7b20565"
+  },
+  "result": "18/18"
+}

@@ -1,0 +1,44 @@
+{
+  "steps": [
+    {
+      "name": "class supervisor cannot target class B",
+      "ok": true,
+      "detail": "409 {\"message\":\"Assessment state conflicts with requested operation\"}\n"
+    },
+    {
+      "name": "duplicate assignment idempotent",
+      "ok": true,
+      "detail": "201/201 01a273b2-b35d-7f4c-9c37-a8ea01ea578e 01a273b2-b35d-7f4c-9c37-a8ea01ea578e"
+    },
+    {
+      "name": "unrelated teacher sees no assignments",
+      "ok": true,
+      "detail": "200 count=0"
+    },
+    {
+      "name": "whole-school supervisor targets class B",
+      "ok": true,
+      "detail": "201 {\"assignment\":{\"id\":\"01a273b2-b388-7b3e-bb39-c0a78453960f\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"opensAt\":null,\"closesAt\":null,\"maxAttemptsOverride\":null,\"supervisorMessage\":\"fix-check-1797237420887-whole\",\"userIds\":null,\"classIds\":[\"01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca\"],\"createdAt\":\"202"
+    },
+    {
+      "name": "target student cards for exam",
+      "ok": true,
+      "detail": "200 count=1"
+    },
+    {
+      "name": "class B student cards for exam",
+      "ok": true,
+      "detail": "200 count=1"
+    },
+    {
+      "name": "other school student cards for exam",
+      "ok": true,
+      "detail": "200 count=0"
+    },
+    {
+      "name": "teacher unassigned subject still forbidden (setup subject mismatch)",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    }
+  ]
+}

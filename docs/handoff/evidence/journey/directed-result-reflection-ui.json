@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "name": "tests tab visible",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/supervisor-dashboard?tab=tests"
+    },
+    {
+      "name": "participation card shows real fraction",
+      "ok": true,
+      "detail": "نسبة الإنجاز والمشاركة\n66.67% (2/3 طالب)"
+    },
+    {
+      "name": "average label present",
+      "ok": true,
+      "detail": "المتوسط العام للدرجات:\n25%"
+    },
+    {
+      "name": "KPI participation real",
+      "ok": true,
+      "detail": "نسبة المشاركة المدرسية\n\n21.43%"
+    }
+  ]
+}

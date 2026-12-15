@@ -1,0 +1,65 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/assessment-placements/01a26b9a-4872-7670-a94a-9bf2dea07323/start",
+      "res": "{\"attempt\":{\"id\":\"01a26ba7-0db3-7dbf-a933-4a9756904273\",\"assessmentId\":\"01a26b98-07ff-7cb6-b59e-98a8dda7c058\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"اختبار SAMAR-TEST العادي المجاني\",\"startedAt\":\"2026-12-12T19:07:19.8"
+    }
+  ],
+  "start": {
+    "url": "http://127.0.0.1:5173/assessment-attempts/01a26ba7-0db3-7dbf-a933-4a9756904273",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\n\nاختبار جاري\n\nاختبار SAMAR-TEST العادي المجاني\nليلي\nمتبقي: 09:57\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nالسؤال 1 من 4\nلم تُجب بعد\nبنك SAMAR-TEST\nسؤال SAMAR-TEST الأول: ما ناتج 2 + 3؟\nأ4\nب5\nج6\nد7\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n4 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2\n3\n4",
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "حساب تجريبي مجاني",
+      "الإشعارات",
+      "حسابي فيصل بن سعد - طالب ثانوي",
+      "ليلي",
+      "مراجعة لاحقاً",
+      "حفظ والاستكمال لاحقًا",
+      "إنهاء الاختبار",
+      "أ4",
+      "ب5",
+      "ج6",
+      "د7",
+      "السابق",
+      "التالي",
+      "تسليم الاختبار",
+      "1",
+      "2",
+      "3",
+      "4",
+      "المساعد الذكي الصوتي"
+    ]
+  },
+  "events": [
+    {
+      "label": "student-exam",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-exam",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-exam",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-exam",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

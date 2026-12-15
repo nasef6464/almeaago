@@ -1,0 +1,233 @@
+{
+  "calls": [
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/ChatWidget.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/ChatWidget.tsx\");const React = __vite__cjsImport0_react; const useState = __vite__cjsImport0_react[\"useState\"]; const useRef = __vite__cjsImport0_react[\"useRef\"]; const useEffect = __vite__cjsImport0_react[\"useEffect\"];const _jsxDEV = __vite__cjsImport8_react_jsxDevRuntime[\"jsxDEV\"]; const _Fragment = __vite__cjsImport8_react_jsxDevRuntime[\"Fragment\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/dep"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/api/ai-client.ts",
+      "res": "import.meta.env = {\"BASE_URL\": \"/\", \"DEV\": true, \"MODE\": \"development\", \"PROD\": false, \"SSR\": false};const BASE = (import.meta.env.VITE_API_BASE_URL ?? \"\").replace(/\\/$/, \"\");\nasync function request(path, init = {}, signal) {\n\tconst response = await fetch(BASE + path, {\n\t\t...init,\n\t\tcredentials: \"include\",\n\t\tsignal,\n\t\theaders: {\n\t\t\tAccept: \"application/json\",\n\t\t\t...init.headers\n\t\t}\n\t});\n\tif (!response.ok) {\n\t\tconst body = await response.json().catch(() => ({ message: \"تعذر تنفيذ طلب الذكاء الاصطناعي\" }));\n\t\tthrow new Error(body.message || \"تعذر تنفيذ طلب الذكاء الاصطناعي\");\n\t}\n\treturn response"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/services/aiMediaClient.ts",
+      "res": "const dataUrlPayload = (dataUrl) => String(dataUrl.split(\",\")[1] || \"\");\nconst decodedBytesFromBase64 = (value) => {\n\tconst clean = value.replace(/\\s+/g, \"\");\n\tconst padding = clean.endsWith(\"==\") ? 2 : clean.endsWith(\"=\") ? 1 : 0;\n\treturn Math.max(0, Math.floor(clean.length * 3 / 4) - padding);\n};\nconst loadImage = (file) => new Promise((resolve, reject) => {\n\tif (typeof window === \"undefined\") {\n\t\treject(new Error(\"بيئة المتصفح غير متوفرة.\"));\n\t\treturn;\n\t}\n\tconst image = new Image();\n\tconst url = URL.createObjectURL(file);\n\timage.onload = () => {\n\t\tURL.revokeObjectURL(url);\n\t\tresolve(image);"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/auth/login",
+      "res": "{\"csrfToken":"<redacted>\",\"user\":{\"id\":\"018f0000-0000-7000-8000-000000000005\",\"email\":\"<redacted-email>\",\"name\":\"فيصل بن سعد - طالب ثانوي\",\"status\":\"active\",\"avatarUrl\":\"\",\"phone\":\"966500000005\",\"emailVerified\":true,\"role\":\"student\",\"roles\":[\"student\"]}}\n"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/QuestionAssistantPanel.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/QuestionAssistantPanel.tsx\");const useState = __vite__cjsImport1_react[\"useState\"];const _jsxDEV = __vite__cjsImport4_react_jsxDevRuntime[\"jsxDEV\"];import { BrainCircuit, Loader2, MessageCircleQuestion, Sparkles } from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/lucide-react.js?v=5f57c7fb\";\nimport __vite__cjsImport1_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nimport { useAuth } f"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/InteractiveSmartTeacher.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/InteractiveSmartTeacher.tsx\");import.meta.env = {\"BASE_URL\": \"/\", \"DEV\": true, \"MODE\": \"development\", \"PROD\": false, \"SSR\": false};const React = __vite__cjsImport0_react; const useEffect = __vite__cjsImport0_react[\"useEffect\"]; const useMemo = __vite__cjsImport0_react[\"useMemo\"]; const useRef = __vite__cjsImport0_react[\"useRef\"]; const useState = __vite__cjsImport0_react[\"useState\"];const _jsxDEV = __vite__cjsImport9_react_jsxDevRuntime[\"jsxDEV\"];"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/useTeachingPlayback.ts",
+      "res": "const React = __vite__cjsImport0_react;import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nimport { boardAt, estimateNarrationMs, sceneDuration } from \"/src/features/ai/components/teaching/boardState.ts\";\nimport { BrowserNarrationEngine } from \"/src/features/ai/components/teaching/narrationEngine.ts\";\nexport function useTeachingPlayback(plan, voice, enabled, practice = true) {\n\tconst [position, setPosition] = React.useState({\n\t\tscene: 0,\n\t\telapsed: 0,\n\t\trevision: 0\n\t});\n\tconst [playing, setPlaying] = React.useState(false);\n\tc"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/TeachingBoard.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/teaching/TeachingBoard.tsx\");const React = __vite__cjsImport0_react; const useEffect = __vite__cjsImport0_react[\"useEffect\"]; const useRef = __vite__cjsImport0_react[\"useRef\"]; const useState = __vite__cjsImport0_react[\"useState\"];const _jsxDEV = __vite__cjsImport7_react_jsxDevRuntime[\"jsxDEV\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nimport katex from \"/@fs/home/hatch"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/narrationEngine.ts",
+      "res": "import { estimateNarrationMs } from \"/src/features/ai/components/teaching/boardState.ts\";\n/**\n* Phonetically transliterates mathematical symbols and LaTeX expressions into\n* clear, natural spoken Arabic for Qudrat and Tahsili exams.\n*/\nexport function prepareSpokenArabicText(raw) {\n\tif (!raw) return \"\";\n\tlet text = raw;\n\t// 1. Clean LaTeX wrappers and macro artifacts\n\ttext = text.replace(/\\\\(?:text|mathrm|mathbf|mathit)\\{([^}]+)\\}/g, \"$1 \");\n\ttext = text.replace(/\\\\left|\\\\right/g, \"\");\n\t// 2. Transliterate fractions: \\frac{a}{b} -> a على b, plus common Qudrat fractions\n\ttext = text.replace(/\\\\"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/PracticeCheckpoint.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/teaching/PracticeCheckpoint.tsx\");const React = __vite__cjsImport0_react; const useState = __vite__cjsImport0_react[\"useState\"];const _jsxDEV = __vite__cjsImport2_react_jsxDevRuntime[\"jsxDEV\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nimport { HelpCircle, Send, Sparkles } from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/lucide-react.js?v=5f57c7fb\";\nvar"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/boardState.ts",
+      "res": "export const actionDuration = (action) => {\n\tif (action.type === \"write\" || action.type === \"transform\") {\n\t\t// Dynamic pace: shorter formulas write faster, longer explanations pace gracefully\n\t\treturn Math.min(2200, Math.max(500, action.content.length * 24));\n\t}\n\treturn 300;\n};\nexport const sceneDuration = (plan, index) => {\n\tconst scene = plan.scenes[index];\n\tif (!scene) return 0;\n\treturn scene.actions.reduce((sum, action) => sum + actionDuration(action), 0);\n};\n/** Replaying from beginning ensures seeking, rewinding and step resumption are strictly deterministic. */\nexport function boardAt("
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/teachingStoryboard.ts",
+      "res": "import { checkpointHints } from \"/src/features/ai/components/teaching/checkpointHints.ts\";\nconst record = (value) => Boolean(value) && typeof value === \"object\" && !Array.isArray(value);\nconst safeText = (value, max) => typeof value === \"string\" && value.trim().length > 0 && value.length <= max && !/(?:<[A-Za-z!/][^>]*>|[\\u0000-\\u0008])/.test(value);\nconst identifier = (value) => typeof value === \"string\" && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(value);\nconst safeFormula = (value) => !/\\\\(?:html\\w*|href|url|includegraphics|def|gdef|newcommand|renewcommand|input)\\b/i.test(value);\n/** Reject the "
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/WhiteboardWriting.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/teaching/WhiteboardWriting.tsx\");const _jsxDEV = __vite__cjsImport2_react_jsxDevRuntime[\"jsxDEV\"]; const _Fragment = __vite__cjsImport2_react_jsxDevRuntime[\"Fragment\"];const React = __vite__cjsImport0_react;import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nimport { WhiteboardHand } from \"/src/features/ai/components/teaching/WhiteboardHand.tsx\";\nvar _jsxFileName = \"/home/hatch/w"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/WhiteboardInk.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/teaching/WhiteboardInk.tsx\");const React = __vite__cjsImport0_react;const _jsxDEV = __vite__cjsImport2_react_jsxDevRuntime[\"jsxDEV\"]; const _Fragment = __vite__cjsImport2_react_jsxDevRuntime[\"Fragment\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nimport { WhiteboardHand } from \"/src/features/ai/components/teaching/WhiteboardHand.tsx\";\nvar _jsxFileName = \"/home/hatch/works"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/checkpointHints.ts",
+      "res": "/** Fixed procedural coaching: no generated answer, value, option or formula is echoed. */\nexport function checkpointHints(prompt, language) {\n\tconst ar = language.startsWith(\"ar\");\n\tif (/آحاد|احاد|units? digits?|last digits?/i.test(prompt)) {\n\t\treturn ar ? [\"حدد الأعداد المطلوبة أولًا.\", \"انظر إلى آخر رقم في كل عدد.\"] : [\"Identify the numbers requested.\", \"Look at the last digit of each number.\"];\n\t}\n\tif (/أسس|الأس|قوة|قوى|power|exponent/i.test(prompt)) {\n\t\treturn ar ? [\"فكر في الضرب المتكرر.\", \"عد مرات ضرب الأساس في نفسه.\"] : [\"Think about repeated multiplication.\", \"Count how often the base"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/teaching/WhiteboardHand.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/teaching/WhiteboardHand.tsx\");const React = __vite__cjsImport0_react;const _jsxDEV = __vite__cjsImport1_react_jsxDevRuntime[\"jsxDEV\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/deps/react.js?v=a70dba61\";\nvar _jsxFileName = \"/home/hatch/workspace/projects/almeaago/apps/web/src/features/ai/components/teaching/WhiteboardHand.tsx\";\nimport __vite__cjsImport1_react_jsxDevRuntime from \"/@fs/home/hatch/wo"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/components/ChatWidget.tsx",
+      "res": "import { createHotContext as __vite__createHotContext } from \"/@vite/client\";import.meta.hot = __vite__createHotContext(\"/src/features/ai/components/ChatWidget.tsx\");const React = __vite__cjsImport0_react; const useState = __vite__cjsImport0_react[\"useState\"]; const useRef = __vite__cjsImport0_react[\"useRef\"]; const useEffect = __vite__cjsImport0_react[\"useEffect\"];const _jsxDEV = __vite__cjsImport8_react_jsxDevRuntime[\"jsxDEV\"]; const _Fragment = __vite__cjsImport8_react_jsxDevRuntime[\"Fragment\"];import __vite__cjsImport0_react from \"/@fs/home/hatch/workspace/tools/almeaa-stack/vite-cache/dep"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/api/ai-client.ts",
+      "res": "import.meta.env = {\"BASE_URL\": \"/\", \"DEV\": true, \"MODE\": \"development\", \"PROD\": false, \"SSR\": false};const BASE = (import.meta.env.VITE_API_BASE_URL ?? \"\").replace(/\\/$/, \"\");\nasync function request(path, init = {}, signal) {\n\tconst response = await fetch(BASE + path, {\n\t\t...init,\n\t\tcredentials: \"include\",\n\t\tsignal,\n\t\theaders: {\n\t\t\tAccept: \"application/json\",\n\t\t\t...init.headers\n\t\t}\n\t});\n\tif (!response.ok) {\n\t\tconst body = await response.json().catch(() => ({ message: \"تعذر تنفيذ طلب الذكاء الاصطناعي\" }));\n\t\tthrow new Error(body.message || \"تعذر تنفيذ طلب الذكاء الاصطناعي\");\n\t}\n\treturn response"
+    },
+    {
+      "m": "GET",
+      "s": 200,
+      "url": "/src/features/ai/services/aiMediaClient.ts",
+      "res": "const dataUrlPayload = (dataUrl) => String(dataUrl.split(\",\")[1] || \"\");\nconst decodedBytesFromBase64 = (value) => {\n\tconst clean = value.replace(/\\s+/g, \"\");\n\tconst padding = clean.endsWith(\"==\") ? 2 : clean.endsWith(\"=\") ? 1 : 0;\n\treturn Math.max(0, Math.floor(clean.length * 3 / 4) - padding);\n};\nconst loadImage = (file) => new Promise((resolve, reject) => {\n\tif (typeof window === \"undefined\") {\n\t\treject(new Error(\"بيئة المتصفح غير متوفرة.\"));\n\t\treturn;\n\t}\n\tconst image = new Image();\n\tconst url = URL.createObjectURL(file);\n\timage.onload = () => {\n\t\tURL.revokeObjectURL(url);\n\t\tresolve(image);"
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/QuestionAssistantPanel.tsx",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/InteractiveSmartTeacher.tsx",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/TeachingBoard.tsx",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/useTeachingPlayback.ts",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/narrationEngine.ts",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/PracticeCheckpoint.tsx",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/teachingStoryboard.ts",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/WhiteboardWriting.tsx",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/WhiteboardInk.tsx",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/boardState.ts",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/checkpointHints.ts",
+      "res": ""
+    },
+    {
+      "m": "GET",
+      "s": 304,
+      "url": "/src/features/ai/components/teaching/WhiteboardHand.tsx",
+      "res": ""
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/ai/question-assistant",
+      "res": "{\"cacheHit\":false,\"hasImage\":false,\"helpLevel\":\"hint\",\"imageSentToProvider\":false,\"model\":\"trusted-fallback\",\"provider\":\"none\",\"result\":{\"cacheHit\":false,\"helpLevel\":\"hint\",\"model\":\"trusted-fallback\",\"promptVersion\":\"question_tutor.v1\",\"provider\":\"none\",\"text\":\"شرح SAMAR-TEST: الإجابة الصحيحة موضحة هنا.\",\"usedFallback\":true},\"text\":\"شرح SAMAR-TEST: الإجابة الصحيحة موضحة هنا.\",\"usedFallback\":true}\n"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/ai/question-assistant",
+      "res": "{\"cacheHit\":true,\"hasImage\":false,\"helpLevel\":\"hint\",\"imageSentToProvider\":false,\"model\":\"trusted-fallback\",\"provider\":\"none\",\"result\":{\"cacheHit\":true,\"helpLevel\":\"hint\",\"model\":\"trusted-fallback\",\"promptVersion\":\"question_tutor.v1\",\"provider\":\"none\",\"text\":\"شرح SAMAR-TEST: الإجابة الصحيحة موضحة هنا.\",\"usedFallback\":true},\"text\":\"شرح SAMAR-TEST: الإجابة الصحيحة موضحة هنا.\",\"usedFallback\":true}\n"
+    }
+  ],
+  "before": "مساعد السؤال\n\nمساعدة تدريجية من سياق السؤال الموثوق فقط. لا تغيّر الدرجة أو حقيقة الإتقان.\n\nتلميح\nتلميح أقوى\nالفكرة\nخطوات\nسؤال متابعة\nاسأل\nالسابق\nالسؤال 1 من 1 · صفحة 1\nالتالي",
+  "afterHint": "مساعد السؤال\n\nمساعدة تدريجية من سياق السؤال الموثوق فقط. لا تغيّر الدرجة أو حقيقة الإتقان.\n\nتلميح\nتلميح أقوى\nالفكرة\nخطوات\nسؤال متابعة\nاسأل\nشرح موثوق احتياطي\n\nشرح SAMAR-TEST: الإجابة الصحيحة موضحة هنا.\n\nالسابق\nالسؤال 1 من 1 · صفحة 1\nالتالي",
+  "afterHint2": "مساعد السؤال\n\nمساعدة تدريجية من سياق السؤال الموثوق فقط. لا تغيّر الدرجة أو حقيقة الإتقان.\n\nتلميح\nتلميح أقوى\nالفكرة\nخطوات\nسؤال متابعة\nاسأل\nشرح موثوق احتياطي\ncache\n\nشرح SAMAR-TEST: الإجابة الصحيحة موضحة هنا.\n\nالسابق\nالسؤال 1 من 1 · صفحة 1\nالتالي",
+  "events": [
+    {
+      "label": "student-ai-qa",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-ai-qa",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-ai-qa",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-ai-qa",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

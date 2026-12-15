@@ -1,0 +1,68 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/learning-progress/lessons/01a26b8a-ec1e-798e-812b-59c3e6f3fa37/complete",
+      "res": "{\"progress\":{\"lessonId\":\"01a26b8a-ec1e-798e-812b-59c3e6f3fa37\",\"contextType\":\"course\",\"courseId\":\"01a26b8d-3440-7d3b-beb5-9c836287146b\",\"topicId\":\"\",\"status\":\"completed\",\"positionSeconds\":0,\"completedAt\":\"2026-12-12T19:06:37.055012Z\",\"updatedAt\":\"202"
+    }
+  ],
+  "before": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n0%\n\n0 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 0 مكتمل\nدرس SAMAR-TEST الثاني\nالدرس الحالي\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nلم يبدأ بعد\n\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+  "afterComplete": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n100%\n\n1 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 1 مكتمل\nدرس SAMAR-TEST الثاني\nمكتمل\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nمكتمل\n\nمكتمل\nتم تسجيل الدرس كمكتمل.\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+  "afterReload": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n100%\n\n1 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 1 مكتمل\nدرس SAMAR-TEST الثاني\nمكتمل\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nمكتمل\n\nمكتمل\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+  "afterRelogin": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n100%\n\n1 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 1 مكتمل\nدرس SAMAR-TEST الثاني\nمكتمل\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nمكتمل\n\nمكتمل\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+  "events": [
+    {
+      "label": "student-lesson-complete",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-lesson-complete",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-lesson-complete",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-lesson-complete",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-lesson-relogin",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-lesson-relogin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-lesson-relogin",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-lesson-relogin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

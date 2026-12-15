@@ -1,0 +1,156 @@
+{
+  "stamp": "MXNQYJJJ",
+  "prefix": "IMRG-MXNQYJJJ",
+  "steps": [
+    {
+      "name": "login admin",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup exact assignment",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login teacher",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup approved school questions",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI picker shows own-school question with badge, hides other school",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI picker request is bounded picker mode",
+      "ok": true,
+      "detail": "[{\"status\":200,\"url\":\"http://127.0.0.1:5199/api/v1/questions?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001&subjectId=018f0000-0000-7000-b000-000000000001&workflowStatus=approved&picker=true\"},{\"status\":200,\"url\":\"http://127.0.0.1:5199/api/v1/questions?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001&subjectId=018f0000-0000-7000-b000-000000000001&workflowStatus=approved&pic"
+    },
+    {
+      "name": "UI school question added",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI save succeeds",
+      "ok": true,
+      "detail": "منصةالمئة قدرات & تحصيلي لوحة الإدارة مركز الاختبارات معلم قبول الدمج لوحة الإدارة التحكم الكامل بالمنصة الأقسام المتاحة نظرة عامة إدارة المحتوى التعليمي مركز بنك الأسئلة مركز الاختبارات مركز الإشعارات أقسام قيد النقل (5) ASSESSMENT CENTER مركز الاختبارات إنشاء الاختبارات وإدارتها ومراجعتها وتو"
+    },
+    {
+      "name": "saved exam appears in list by code",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reopened exam still contains same school question",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no page errors or 5xx in picker journey",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "header 820 no overflow, account and search reachable",
+      "ok": true,
+      "detail": "{\"overflow\":0,\"menu\":true,\"account\":true,\"search\":true,\"nav\":false}"
+    },
+    {
+      "name": "header 820 menu button instead of clipped nav",
+      "ok": true,
+      "detail": "{\"overflow\":0,\"menu\":true,\"account\":true,\"search\":true,\"nav\":false}"
+    },
+    {
+      "name": "header 820 menu opens navigation panel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "header 820 Escape closes menu",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "header 820 keyboard reaches account menu",
+      "ok": true,
+      "detail": "منصة\nالمئة\nقدرات & تحصيلي > تفعيل الوضع الداكن > فتح البحث > 0 > الإشعارات > قائمة المستخدم"
+    },
+    {
+      "name": "header 820 Enter opens account menu",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "header 1440 no overflow, account and search reachable",
+      "ok": true,
+      "detail": "{\"overflow\":0,\"menu\":false,\"account\":true,\"search\":true,\"nav\":true}"
+    },
+    {
+      "name": "header 1440 full nav visible",
+      "ok": true,
+      "detail": "{\"overflow\":0,\"menu\":false,\"account\":true,\"search\":true,\"nav\":true}"
+    },
+    {
+      "name": "header 1440 keyboard reaches account menu",
+      "ok": true,
+      "detail": "منصة\nالمئة\nقدرات & تحصيلي > الرئيسية > اختبارات محاكية > مسار\nمحاكاة > مسار تجريبي\nمحاكاة > test\nمحاكاة > مسار باقات\nمحاكاة > مسار باقات\nمحاكاة > مسار قدرات\nمحاكاة > مسار باقات\nمحاكاة > مسار قدرات\nمحاكاة > مسار تجريبي\nمحاكاة > test\nمحاكاة > مسار باقات\nمحاكاة > مسار قدرات\nمحاكاة > مسار\nمحاكاة > مسار\n"
+    },
+    {
+      "name": "header 1440 Enter opens account menu",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "saved exam readable by teacher",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "teacher submits for review",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27652-b13c-7323-8e40-45c727fa7702\",\"code\":\"IMRG-MXNQYJJJ-EXAM\",\"ownerType\":\"teacher\",\"ownerUserId\":\"01a27652-3ffc-76f5-ae7d-c11d0aabff7f\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"01a27652-3ffc-76f5-ae7d-c11d0aabff7f\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":2,\"createdAt"
+    },
+    {
+      "name": "fixture notes exceed byte limit within character limit",
+      "ok": true,
+      "detail": "chars=2610 bytes=4770"
+    },
+    {
+      "name": "long Arabic rejection saved and author notified",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27652-b13c-7323-8e40-45c727fa7702\",\"code\":\"IMRG-MXNQYJJJ-EXAM\",\"ownerType\":\"teacher\",\"ownerUserId\":\"01a27652-3ffc-76f5-ae7d-c11d0aabff7f\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"01a27652-3ffc-76f5-ae7d-c11d0aabff7f\",\"workflowStatus\":\"rejected\",\"reviewerNotes\":\"راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإرسال. راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإر"
+    },
+    {
+      "name": "author inbox gained exactly one rejection notification",
+      "ok": true,
+      "detail": "before=0 after=1"
+    },
+    {
+      "name": "resend notification without rejecting again succeeds",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27652-b13c-7323-8e40-45c727fa7702\",\"code\":\"IMRG-MXNQYJJJ-EXAM\",\"ownerType\":\"teacher\",\"ownerUserId\":\"01a27652-3ffc-76f5-ae7d-c11d0aabff7f\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"01a27652-3ffc-76f5-ae7d-c11d0aabff7f\",\"workflowStatus\":\"rejected\",\"reviewerNotes\":\"راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإرسال. راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإر"
+    },
+    {
+      "name": "resend does not duplicate notification",
+      "ok": true,
+      "detail": "afterReject=1 afterResend=1"
+    },
+    {
+      "name": "rejection notes remain visible to author",
+      "ok": true,
+      "detail": "rejected"
+    }
+  ]
+}

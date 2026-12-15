@@ -1,0 +1,904 @@
+{
+  "director": {
+    "loginUrl": "http://127.0.0.1:5173/school-director-dashboard",
+    "loginHeadings": [
+      "لوحة مدير المدرسة",
+      "مدرسة موجه أ mxm9koyq",
+      "إدارة الاختبارات المركزية",
+      "التصدير التنفيذي للبيانات",
+      "مقارنة أداء فصول المدرسة",
+      "مركز التشغيل الأكاديمي"
+    ],
+    "pages": [
+      {
+        "path": "/school-director-dashboard",
+        "url": "http://127.0.0.1:5173/school-director-dashboard",
+        "headings": [
+          "لوحة مدير المدرسة",
+          "مدرسة موجه أ mxm9koyq",
+          "إدارة الاختبارات المركزية",
+          "التصدير التنفيذي للبيانات",
+          "مقارنة أداء فصول المدرسة",
+          "مركز التشغيل الأكاديمي"
+        ],
+        "buttons": [
+          "تفعيل الوضع الداكن",
+          "فتح البحث",
+          "الإشعارات",
+          "حسابي موجه director",
+          "الملخص العام",
+          "لوحة مدير المدرسة",
+          "عرض الاختبارات ← إدارة الاختبارات المركزية نظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.",
+          "تصدير التقارير ← التصدير التنفيذي للبيانات تصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.",
+          "المساعد الذكي الصوتي"
+        ],
+        "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nأخرى\n0\nحسابي\nموجه director\nنطاق مفوض من مدير المنصة\nلوحة مدير المدرسة\nمدرسة موجه أ mxm9koyq\nلوحة إدارة المدرسة والعمليات التشغيلية والأكاديمية المتقدمة\nالمدرسة\nمدرسة موجه أ mxm9koyq\nالبداية\nالملخص العام\nإدارة المدرسة\nالتعلم والمتابعة\nلوحة مدير المدرسة\nالملخص العام\nالطلاب\n3\nالفصول\n2\nالمعلمون\n1\nالمشرفون\n2\nاختبارات المدرسة\n0\nفصول ذكية مكتملة\n0\nعرض الاختبارات ←\nإدارة الاختبارات المركزية\nنظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.\nتصدير التقارير ←\nالتصدير التنفيذي للبيانات\nتصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.\nمقارنة أداء فصول المدرسة\nمؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل\n2 فصول معتمدة\nالفصل الدراسي\tالمرحلة / الصف\tالطلاب\tالحصص المكتملة\tنسبة الإتقان الأكاديمي\tالحالة\nفصل ب موجه\tCLS-2D241D9C7766\t1 طلاب\tغير متاح\tغير مقاس بعد\tنشط\nفصل أ موجه\tCLS-794867C4136E\t2 طلاب\tغير متاح\tغير مقاس بعد\tنشط\nمركز التشغيل الأكاديمي\nأقسام التقارير والتدخلات والحصص الذكية والاختبارات قيد النقل والتحقق من صلاحياتها في نسخة Go؛ ستظهر روابطها هنا بعد اكتمال خدماتها، دون فتح صفحة لا يملك مدير المدرسة تفويضها."
+      }
+    ]
+  },
+  "supervisor": {
+    "loginUrl": "http://127.0.0.1:5173/supervisor-dashboard",
+    "loginHeadings": [
+      "لوحة الإشراف",
+      "تعلم الطلاب وجاهزيتهم"
+    ],
+    "pages": [
+      {
+        "path": "/supervisor-dashboard?tab=tests",
+        "url": "http://127.0.0.1:5173/supervisor-dashboard?tab=tests",
+        "headings": [
+          "لوحة الإشراف",
+          "بطاقات وإدارة الاختبارات الميدانية"
+        ],
+        "buttons": [
+          "تفعيل الوضع الداكن",
+          "فتح البحث",
+          "الإشعارات",
+          "حسابي موجه supervisor",
+          "الاختبارات والتحليل",
+          "المراقبة الحية",
+          "لوحة الإشراف",
+          "بطاقات",
+          "جدول منظم",
+          "توليد من PDF / صورة (AI)",
+          "إنشاء اختبار جديد",
+          "الكل (0)",
+          "اختبارات تخصصية",
+          "محاكيات قياس ونافس",
+          "تدريبات علاجية",
+          "عرض جميع الاختبارات",
+          "المساعد الذكي الصوتي"
+        ],
+        "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nأخرى\n0\nحسابي\nموجه supervisor\nلوحة الإشراف\nمتابعة الفصول والمهارات والتقارير\nالرئيسية\nالطلاب والحصص\nالاختبارات والمراقبة\nالاختبارات والتحليل\nالمراقبة الحية\nالمهارات والتقارير\nلوحة الإشراف\nالاختبارات والمراقبة\nالاختبارات والتحليل\nالمدرسة\nمدرسة موجه أ mxm9koyq\nبطاقات وإدارة الاختبارات الميدانية\nمنظومة الفلترة المتقدمة للأداء حسب المسارات والمواد والمراحل والفصول · سهولة وبساطة العرض بدون تكدس.\nبطاقات\nجدول منظم\nتوليد من PDF / صورة (AI)\nإنشاء اختبار جديد\nإجمالي الاختبارات\n0\nاختبارات ومحاكيات وتدريبات\nنسبة المشاركة المدرسية\nغير متاح\nمتوسط تفاعل الطلاب\nمتوسط نتائج الاختبارات\nغير متاح\nمستوى التحصيل العام\nاختبارات تحتاج تدخلاً\nغير متاح\nمتوسطها أقل من 65%\nالكل (0)\nاختبارات تخصصية\nمحاكيات قياس ونافس\nتدريبات علاجية\nنظام الفلترة الشامل لمنع التكدس\nالمسار التعليمي\nكل المسارات\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nالمادة الدراسية\nكل المواد\nمادة تجريبية\ntest\nاختبار العزل\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nمادة E2E MXKYX828\nالمرحلة الدراسية\nكل المراحل\nالفصل الدراسي\nكل الفصول\nفصل أ موجه\nمستوى التحصيل\nكل المستويات\nمتميز ومتقن (≥ 75%)\nمتوسط (60% - 74%)\nيحتاج تدخل علاجي (< 60%)\nحالة الاعتماد\nكل الحالات\nمعتمد فقط\nمرفوض / مراجعة\nالفلاتر النشطة:\nلا توجد فلاتر نشطة (عرض الكل)\nعرض 0 من أصل 0 اختباراً\nلا توجد اختبارات تطابق هذه التصفية\nجرّب إلغاء بعض الفلاتر أو استخدام زر \"إعادة ضبط الفلاتر\".\nعرض جميع الاختبارات"
+      }
+    ]
+  },
+  "teacher": {
+    "loginUrl": "http://127.0.0.1:5173/school-teacher-dashboard",
+    "loginHeadings": [
+      "لوحة معلم المدرسة",
+      "مرحباً بك، موجه teacher 👋",
+      "ابدأ من فصلك، ثم راجع الفجوات.",
+      "فصولي المسندة وجدول الحصص",
+      "قائمة طلاب فصولي المسندة"
+    ],
+    "pages": [
+      {
+        "path": "/school-teacher-dashboard?tab=assessments",
+        "url": "http://127.0.0.1:5173/school-teacher-dashboard?tab=assessments",
+        "headings": [
+          "لوحة معلم المدرسة",
+          "اختباراتي وتكليفاتي الصفية"
+        ],
+        "buttons": [
+          "تفعيل الوضع الداكن",
+          "فتح البحث",
+          "الإشعارات",
+          "حسابي موجه teacher",
+          "نظرة عامة",
+          "إدارة الحصص والجدول بث حي",
+          "بنك التحضير المسبق",
+          "تقارير الحصص والمهارات",
+          "رادار فجوات الفصول",
+          "التعلم والجاهزية",
+          "اختباراتي وتكليفاتي",
+          "شهادات التقدير والتحفيز",
+          "بدء حصة ذكية فورية 🚀",
+          "بطاقات",
+          "جدول منظم",
+          "توليد من PDF / صورة (AI)",
+          "إنشاء اختبار جديد",
+          "الكل (0)",
+          "اختبارات تخصصية",
+          "محاكيات قياس ونافس",
+          "تدريبات علاجية",
+          "عرض جميع الاختبارات",
+          "المساعد الذكي الصوتي"
+        ],
+        "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nأخرى\n0\nحسابي\nموجه teacher\nمساحة مدرسة معتمدة (B2B)\nلوحة معلم المدرسة\nمدرسة موجه أ mxm9koyq\nنظرة عامة\nإدارة الحصص والجدول\nبث حي\nبنك التحضير المسبق\nتقارير الحصص والمهارات\nرادار فجوات الفصول\nالتعلم والجاهزية\nاختباراتي وتكليفاتي\nشهادات التقدير والتحفيز\nبدء حصة ذكية فورية 🚀\nاختباراتي وتكليفاتي الصفية\nإدارة وتكليف ومتابعة الاختبارات والتدريبات الموجهة لفصولك المسندة · سهولة وبساطة العرض بدون تكدس.\nبطاقات\nجدول منظم\nتوليد من PDF / صورة (AI)\nإنشاء اختبار جديد\nإجمالي الاختبارات\n0\nاختبارات ومحاكيات وتدريبات\nنسبة المشاركة المدرسية\nغير متاح\nمتوسط تفاعل الطلاب\nمتوسط نتائج الاختبارات\nغير متاح\nمستوى التحصيل العام\nاختبارات تحتاج تدخلاً\nغير متاح\nمتوسطها أقل من 65%\nالكل (0)\nاختبارات تخصصية\nمحاكيات قياس ونافس\nتدريبات علاجية\nنظام الفلترة الشامل لمنع التكدس\nالمسار التعليمي\nكل المسارات\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nالمادة الدراسية\nكل المواد\nمادة تجريبية\ntest\nاختبار العزل\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nمادة E2E MXKYX828\nالمرحلة الدراسية\nكل المراحل\nالفصل الدراسي\nكل الفصول\nفصل أ موجه\nمستوى التحصيل\nكل المستويات\nمتميز ومتقن (≥ 75%)\nمتوسط (60% - 74%)\nيحتاج تدخل علاجي (< 60%)\nحالة الاعتماد\nكل الحالات\nمعتمد فقط\nمرفوض / مراجعة\nالفلاتر النشطة:\nلا توجد فلاتر نشطة (عرض الكل)\nعرض 0 من أصل 0 اختباراً\nلا توجد اختبارات تطابق هذه التصفية\nجرّب إلغاء بعض الفلاتر أو استخدام زر \"إعادة ضبط الفلاتر\".\nعرض جميع الاختبارات"
+      }
+    ]
+  },
+  "stuTarget": {
+    "loginUrl": "http://127.0.0.1:5173/dashboard",
+    "loginHeadings": [
+      "موجه target",
+      "مرحباً يا بطل! 👋",
+      "تابع تعلمك",
+      "حاسبة النسبة الموزونة",
+      "كود ربط ولي الأمر",
+      "أكمل مساراتك التعليمية"
+    ],
+    "pages": [
+      {
+        "path": "/dashboard?tab=school-tests",
+        "url": "http://127.0.0.1:5173/dashboard?tab=school-tests",
+        "headings": [
+          "موجه target",
+          "الاختبارات الموجهة لك"
+        ],
+        "buttons": [
+          "تفعيل الوضع الداكن",
+          "فتح البحث",
+          "حساب تجريبي مجاني",
+          "الإشعارات",
+          "حسابي موجه target",
+          "اختيار المسار",
+          "المساعد الذكي الصوتي"
+        ],
+        "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nموجه target\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\nاختيار المسار\nمt\nموجه target\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nالاختبارات الموجهة لك\nاختبارات أرسلتها مدرستك — قد تكون عادية أو محاكية. تظهر فقط التكليفات الفعالة الموجهة لك أو لفصلك.\nلا توجد تكليفات اختبار فعالة الآن."
+      },
+      {
+        "path": "/assessment-assignments",
+        "url": "http://127.0.0.1:5173/assessment-assignments",
+        "headings": [
+          "الاختبارات الموجهة لك"
+        ],
+        "buttons": [
+          "تفعيل الوضع الداكن",
+          "فتح البحث",
+          "حساب تجريبي مجاني",
+          "الإشعارات",
+          "حسابي موجه target",
+          "اختيار المسار",
+          "المساعد الذكي الصوتي"
+        ],
+        "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nموجه target\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\nاختيار المسار\nالاختبارات الموجهة لك\nاختبارات أرسلتها مدرستك — قد تكون عادية أو محاكية. تظهر فقط التكليفات الفعالة الموجهة لك أو لفصلك.\nلا توجد تكليفات اختبار فعالة الآن."
+      }
+    ]
+  },
+  "parent": {
+    "loginUrl": "http://127.0.0.1:5173/parent-dashboard",
+    "loginHeadings": [
+      "متابعة الأبناء ببساطة",
+      "الأبناء المسجلون في المنصة",
+      "موجه target",
+      "رسالة الموجه والمدرب الموصى بها للابن",
+      "خطة متابعة ولي الأمر والتدخلات المعتمدة"
+    ],
+    "pages": [
+      {
+        "path": "/parent-dashboard",
+        "url": "http://127.0.0.1:5173/parent-dashboard",
+        "headings": [
+          "متابعة الأبناء ببساطة",
+          "الأبناء المسجلون في المنصة",
+          "موجه target",
+          "رسالة الموجه والمدرب الموصى بها للابن",
+          "خطة متابعة ولي الأمر والتدخلات المعتمدة"
+        ],
+        "buttons": [
+          "تفعيل الوضع الداكن",
+          "فتح البحث",
+          "الإشعارات",
+          "حسابي موجه parent",
+          "التقرير",
+          "تحديث",
+          "متابعة الأبناء",
+          "نتائج الأبناء",
+          "المهارات الضعيفة",
+          "تقرير الأسبوع",
+          "ربط ابن جديد",
+          "الموافقات (0)",
+          "ملخصات واتساب الأسبوعية",
+          "طلب التقرير",
+          "النتائج",
+          "المهارات",
+          "نسخ الرسالة للابن",
+          "المساعد الذكي الصوتي"
+        ],
+        "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار تجريبي\ntest\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nمسار E2E MXKYSR1Y\nمسار E2E MXKYX828\nأخرى\n0\nحسابي\nموجه parent\nلوحة ولي الأمر المعتمدة\nمتابعة الأبناء ببساطة\nدرجة، مهارة تحتاج متابعة، وخطوة واحدة واضحة.\nالتقرير\nتحديث\nمتابعة الأبناء\nنتائج الأبناء\nالمهارات الضعيفة\nتقرير الأسبوع\nربط ابن جديد\nالموافقات (0)\nالأبناء المرتبطون\n1 طالب\nعلاقة نشطة وموثقة ✓\nاختبارات 7 أيام\n0 اختبار\nمحاولات مكتملة\nمتوسط الأسبوع العام\n0%\nمستوى إتقان جيد\nمهارات تحتاج متابعة\n0 مهارة\nتحت الملاحظة\nملخصات واتساب الأسبوعية\nتلقي تقرير فوري بنتائج واختبارات الأبناء أسبوعياً عبر واتساب (يتطلب رقم هاتف ومزود مهيأ).\nطلب التقرير الشامل الفوري\nتوليد ملف التقرير الأكاديمي المعتمد لجميع الأبناء الآن.\nطلب التقرير\nالأبناء المسجلون في المنصة\nم\nموجه target\nمدارس المئة النموذجية الأهلية\nآخر نتيجة اختبار\n—\nوقت التقييم الأسبوعي\n0 دقيقة\nلا توجد خطوة علاجية مطلوبة حالياً.\nالنتائج\nالمهارات\nرسالة الموجه والمدرب الموصى بها للابن\nخطوة توجيهية محددة يمكنك مشاركتها مع ابنك اليوم لدعمه وتشجيعه.\nنسخ الرسالة للابن\n« مستوى الطالب متقدم وثابت؛ نوصي باستمرار التدريب على المحاكيات الكاملة لضبط إدارة الوقت. »\nخطة متابعة ولي الأمر والتدخلات المعتمدة\nترتيب هادئ مبني على الأدلة التعليمية الرسمية لتوجيه الطالب نحو المهارات الحرجة.\nلا توجد مهارات أقل من حد الإتقان المطلوب حالياً. استمر في المتابعة الإيجابية والتحفيز!"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "director",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "director",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "director",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/schools/context",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/schools/context",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "supervisor",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "supervisor",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "supervisor",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/schools/context",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessments?limit=100&schoolId=01a270fa-0d0b-75ea-a3e7-c36686498454",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "supervisor",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessments?limit=100&ownerSchoolId=01a270fa-0d0b-75ea-a3e7-c36686498454",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "stuTarget",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "stuTarget",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "stuTarget",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-assignments/mine?page=1&limit=4",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-assignments/mine?page=1&limit=30",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "stuTarget",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/login"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/parents/dashboard?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/preferences",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

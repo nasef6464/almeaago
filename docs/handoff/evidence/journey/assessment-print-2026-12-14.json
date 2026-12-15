@@ -1,0 +1,170 @@
+{
+  "stamp": "mxn3ycbb",
+  "steps": [
+    {
+      "name": "login admin",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login supervisor",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login supervisorWhole",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login director",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login director2",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login teacher",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login student",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login parent",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create school exam",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a27404-a59d-7bc6-803b-c56b69127524\",\"code\":\"PRINT-MXN3YCBB\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-14T10:06:31.323454Z\",\"updatedAt\":\"2026-12-14T10:06:31.323454Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"اختبار طباعة mxn3ycbb"
+    },
+    {
+      "name": "setup workflow pending_review",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup workflow approved",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup publish",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup assign classA",
+      "ok": true,
+      "detail": "201 {\"assignment\":{\"id\":\"01a27404-a617-7642-9bdb-bf4773efb3c5\",\"assessmentId\":\"01a27404-a59d-7bc6-803b-c56b69127524\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"opensAt\":\"2026-12-14T10:05:31.44Z\",\"closesAt\":null,\"maxAttemptsOverride\":2,\"supervisorMessage\":\"print-mxn3ycbb\",\"userIds\":null,\"classIds\":[\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\"],\"createdAt\":\"2026-12-14T10:06:31.442773Z\",\"updatedAt\":\"2026-12-14T10:06:31.442773Z\"}}\n"
+    },
+    {
+      "name": "setup teacher teaching assignment",
+      "ok": true,
+      "detail": "200 {\"assignment\":{\"id\":\"01a27404-a700-7950-bc2c-36ec0aae33d7\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"teacherId\":\"01a27404-a655-7eaa-8c9a-f0e6434183c0\",\"classId\":\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"status\":\"active\"}}\n"
+    },
+    {
+      "name": "supervisor student copy",
+      "ok": true,
+      "detail": "200 questions=2"
+    },
+    {
+      "name": "student copy carries no key or explanation",
+      "ok": true,
+      "detail": "bytes=549"
+    },
+    {
+      "name": "supervisor answer key separate",
+      "ok": true,
+      "detail": "200 variant=answer-key"
+    },
+    {
+      "name": "platform admin key allowed",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "school director key allowed",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "assigned teacher key allowed",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "student student refused",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "student answer-key refused",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "parent student refused",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "parent answer-key refused",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "other school director student refused",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "other school director answer-key refused",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "guest key refused",
+      "ok": true,
+      "detail": "401"
+    },
+    {
+      "name": "invalid variant refused",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "UI supervisor sees exam",
+      "ok": true,
+      "detail": "منصة المئة قدرات & تحصيلي الرئيسية اختبارات محاكية مسار مسار تجريبي test مسار مسار مسار مسار مسار مسار مسار مسار مسار القدرات العامة مسار التحصيلي العلمي مسار SAMAR-TEST المعدّل مسار P3 SAMAR-TEST مسا"
+    },
+    {
+      "name": "UI student print button present",
+      "ok": true,
+      "detail": "14"
+    },
+    {
+      "name": "UI print sheet header name class date",
+      "ok": true,
+      "detail": "مدرسة موجه أ mxm9koyq اختبار طباعة mxn3ycbb الكمي · رمز الاختبار: PRINT-MXN3YCBB · الإصدار 1 · 2 سؤالًا الاسم: ……………………… الفصل: ……………………… التاريخ: ١٤‏/١٢‏/٢٠٢٦ 1. سؤال موجه 1: ما ناتج 1+1؟ (1 درجة) أ) 1 ب) 2 ج) 3 2. سؤال موجه 2: ما ناتج 2+2؟ (1 درجة) أ) 2 ب) 4 ج) 6"
+    },
+    {
+      "name": "UI student sheet has no key label",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "browser PDF saved non-empty",
+      "ok": true,
+      "detail": "bytes=50500"
+    }
+  ]
+}

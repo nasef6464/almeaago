@@ -1,0 +1,152 @@
+{
+  "after": {
+    "url": "http://127.0.0.1:5173/school-director-dashboard",
+    "headings": [
+      "لوحة مدير المدرسة",
+      "مدارس المئة النموذجية الأهلية"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "الإشعارات",
+      "حسابي أ. عبدالله الشمري - مدير المدرسة",
+      "لوحة مدير المدرسة",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "مسار SAMAR-TEST المعدّل",
+        "href": "/category/01a26b80-c874-742b-aede-a75fbf4ef9da"
+      },
+      {
+        "t": "أخرى",
+        "href": "/school-director-dashboard"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      }
+    ],
+    "inputs": [
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "المدرسة",
+        "opts": [
+          "مدارس المئة النموذجية الأهلية"
+        ]
+      }
+    ],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحسابي\nأ. عبدالله الشمري - مدير المدرسة\nنطاق مفوض من مدير المنصة\nلوحة مدير المدرسة\nمدارس المئة النموذجية الأهلية\nلوحة إدارة المدرسة والعمليات التشغيلية والأكاديمية المتقدمة\nالمدرسة\nمدارس المئة النموذجية الأهلية\nلوحة مدير المدرسة\nليس لديك أقسام مفعّلة في لوحة هذه المدرسة حاليًا."
+  },
+  "events": [
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "director",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "director",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "director",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "director",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/schools/context",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

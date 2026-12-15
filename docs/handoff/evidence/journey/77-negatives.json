@@ -1,0 +1,107 @@
+{
+  "studentAdmin": {
+    "url": "http://127.0.0.1:5173/admin-dashboard",
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nنظرة عامة\nفيصل بن سعد - طالب ثانوي\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nهذه الصفحة مخصصة لمدير المنصة.",
+    "headings": [
+      "لوحة الإدارة"
+    ]
+  },
+  "apiChecks": {
+    "enrollInvalidIdNoCsrf": {
+      "status": 403,
+      "body": "{\"message\":\"Invalid CSRF token\"}\n"
+    },
+    "enrollInvalidIdWithBadCsrf": {
+      "status": 403,
+      "body": "{\"message\":\"Invalid CSRF token\"}\n"
+    },
+    "aiChatNoCsrf": {
+      "status": 403,
+      "body": "{\"message\":\"Invalid CSRF token\"}\n"
+    },
+    "questionAssistantNoCsrf": {
+      "status": 403,
+      "body": "{\"message\":\"Invalid CSRF token\"}\n"
+    }
+  },
+  "events": [
+    {
+      "label": "student-admin-attempt",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "http",
+      "status": 403,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/courses/not-a-valid-id/enroll"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/admin-dashboard"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "http",
+      "status": 403,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/courses/not-a-valid-id/enroll"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/admin-dashboard"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "http",
+      "status": 403,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/ai/chat"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/admin-dashboard"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "http",
+      "status": 403,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/ai/question-assistant"
+    },
+    {
+      "label": "student-admin-attempt",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/admin-dashboard"
+    }
+  ]
+}

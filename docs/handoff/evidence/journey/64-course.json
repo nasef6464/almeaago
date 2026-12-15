@@ -1,0 +1,60 @@
+{
+  "calls": [],
+  "detail": {
+    "url": "http://127.0.0.1:5173/course/01a26b8d-3440-7d3b-beb5-9c836287146b?learn=1&lesson=01a26b8a-ec1e-798e-812b-59c3e6f3fa37",
+    "body": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n0%\n\n0 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 0 مكتمل\nدرس SAMAR-TEST الثاني\nالدرس الحالي\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nلم يبدأ بعد\n\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+    "buttons": [
+      "الرجوع لتفاصيل الدورة",
+      "تفعيل الوضع الليلي",
+      "إغلاق قائمة الدروس",
+      "1 قسم SAMAR-TEST الثالث 1 درس · 0 مكتمل",
+      "درس SAMAR-TEST الثاني الدرس الحالي",
+      "تحديد كمكتمل",
+      "الدرس السابق",
+      "الدرس التالي",
+      "الشرح والملاحظات",
+      "الملفات والمرفقات (0)",
+      "الملاحظات والنقاش",
+      "اختبارات الدورة",
+      "الشهادة والإنجاز"
+    ],
+    "links": [
+      {
+        "t": "المراجعة الذكية",
+        "href": "/review"
+      },
+      {
+        "t": "خطة الدراسة",
+        "href": "/plan"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "student-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

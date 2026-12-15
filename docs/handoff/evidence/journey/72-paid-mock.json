@@ -1,0 +1,66 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 403,
+      "url": "/api/v1/assessments/01a26b9b-c5a3-74b5-86ed-a811f99deef4/attempts",
+      "res": "{\"message\":\"Forbidden\"}\n"
+    }
+  ],
+  "before": "الاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nالاختبارات المحاكية\nعلى مستوى المسار\n\nنماذج كاملة تحاكي بيئة الاختبار الرسمي، وقد يضم النموذج الواحد أكثر من مادة.\n\nمسار SAMAR-TEST المعدّل\n1 نموذج\nمحاكي SAMAR-TEST المدفوع\n4 سؤال\n10 دقيقة\n2 أقسام\nابدأ المحاكية",
+  "after": {
+    "url": "http://127.0.0.1:5173/dashboard?tab=mock-exams",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\nمساري الحالي\nكل المسارات\nمسار SAMAR-TEST المعدّل\nإضافة مسار أو تغيير المرحلة\nفب\nفيصل بن سعد - طالب ثانوي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nالاختبارات المحاكية\nعلى مستوى المسار\n\nنماذج كاملة تحاكي بيئة الاختبار الرسمي، وقد يضم النموذج الواحد أكثر من مادة.\n\nForbidden\nمسار SAMAR-TEST المعدّل\n1 نموذج\nمحاكي SAMAR-TEST المدفوع\n4 سؤال\n10 دقيقة\n2 أقسام\nابدأ المحاكية",
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "حساب تجريبي مجاني",
+      "الإشعارات",
+      "حسابي فيصل بن سعد - طالب ثانوي",
+      "إضافة مسار أو تغيير المرحلة",
+      "ابدأ المحاكية",
+      "المساعد الذكي الصوتي"
+    ]
+  },
+  "events": [
+    {
+      "label": "student-paid-mock",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-paid-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-paid-mock",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-paid-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-paid-mock",
+      "type": "http",
+      "status": 403,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/assessments/01a26b9b-c5a3-74b5-86ed-a811f99deef4/attempts"
+    },
+    {
+      "label": "student-paid-mock",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/dashboard?tab=mock-exams"
+    }
+  ]
+}

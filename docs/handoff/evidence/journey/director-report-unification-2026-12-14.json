@@ -1,0 +1,64 @@
+{
+  "steps": [
+    {
+      "name": "login director school A",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login other-school student",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "director result-summary (new contract)",
+      "ok": true,
+      "detail": "200 {\"assignmentId\":\"\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"targetCount\":3,\"submittedCount\":1,\"participationRate\":33.33,\"averageScore\":0,\"highestScore\":0,\"lowestScore\":0,\"passedCount\":0}"
+    },
+    {
+      "name": "director aggregate report (legacy contract)",
+      "ok": true,
+      "detail": "200 {\"coverage\":{\"complete\":false,\"missingEvidence\":[\"subject_totals\"],\"subjects\":{\"completed\":1,\"withEvidence\":0,\"complete\":false}},\"audience\":{\"targeted\":3},\"participation\":{\"completed\":1,\"notCompleted\":2,\"started\":1,\"rate\":33.33},\"scores\":{\"average\":0,\"passRate\":0,\"highest\":0,\"lowest\":0},\"subjects\":[],\"sections\":[],\"skills\":[],\"subjectBreakdowns\":[]}"
+    },
+    {
+      "name": "targeted agrees, no double count",
+      "ok": true,
+      "detail": "report=3 summary=3"
+    },
+    {
+      "name": "completed agrees",
+      "ok": true,
+      "detail": "report=1 summary=1"
+    },
+    {
+      "name": "participation rate agrees",
+      "ok": true,
+      "detail": "report=33.33 summary=33.33"
+    },
+    {
+      "name": "average agrees, no false zero",
+      "ok": true,
+      "detail": "report=0 summary=0"
+    },
+    {
+      "name": "started loaded and >= completed",
+      "ok": true,
+      "detail": "started=1 completed=1"
+    },
+    {
+      "name": "started_attempts no longer missing evidence",
+      "ok": true,
+      "detail": "{\"complete\":false,\"missingEvidence\":[\"subject_totals\"],\"subjects\":{\"completed\":1,\"withEvidence\":0,\"complete\":false}}"
+    },
+    {
+      "name": "director denied through other-school context",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "other-school student denied report",
+      "ok": true,
+      "detail": "403"
+    }
+  ]
+}

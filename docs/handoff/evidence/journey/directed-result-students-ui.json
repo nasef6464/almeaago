@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "name": "analysis button present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "results modal opens",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "modal shows summary and statuses",
+      "ok": true,
+      "detail": "المستهدفون | 3 | سلّموا | 2 | المشاركة | 66.67% | المتوسط | 25% | الطالب\tالفصل\tالحالة\tالدرجة\tالمحاولات | موجه classb\tفصل ب موجه\tسلّم\t50%\t1 | موجه sameclass\tفصل أ موجه\tسلّم\t0%\t1 | موجه target\tفصل أ موجه\tلم يبدأ\t—\t0"
+    },
+    {
+      "name": "no placeholder message",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

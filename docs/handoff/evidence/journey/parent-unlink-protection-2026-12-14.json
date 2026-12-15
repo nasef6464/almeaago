@@ -1,0 +1,125 @@
+{
+  "stamp": "mxoxndui",
+  "startedAt": "2026-12-15T16:45:33.786Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup school",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create child",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create parent",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "parent login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "child linked before",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "unlink without name refused 400",
+      "ok": true,
+      "detail": "400 اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط."
+    },
+    {
+      "name": "unlink wrong name refused 400",
+      "ok": true,
+      "detail": "400 اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط."
+    },
+    {
+      "name": "link unchanged after refused attempts",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "unlink with exact name succeeds",
+      "ok": true,
+      "detail": "200 undoUntil=2026-12-22T16:45:34.676434103Z"
+    },
+    {
+      "name": "undo window is 7 days",
+      "ok": true,
+      "detail": "7.000"
+    },
+    {
+      "name": "child gone after unlink",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "recently-unlinked lists child",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "undo unlink succeeds",
+      "ok": true,
+      "detail": "200 تمت استعادة ربط الطالب كما كان."
+    },
+    {
+      "name": "child restored after undo",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "recently-unlinked empty after undo",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "ui unlink button visible",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/parent-dashboard"
+    },
+    {
+      "name": "ui confirm disabled before typing name",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui confirm enabled after exact name",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui undo offered after unlink",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui child back after undo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui no page errors or 5xx",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "ids": {
+    "schoolId": "01a27a98-58cd-72b0-9264-158fac964828",
+    "childId": "01a27a98-5942-7024-9a40-a3a6000898a7",
+    "parentId": "01a27a98-5983-7d61-a962-0cf26a9fdf17",
+    "childName": "ابن حماية الفك mxoxndui"
+  },
+  "finishedAt": "2026-12-15T16:45:53.490Z",
+  "passed": 22,
+  "total": 22
+}

@@ -1,0 +1,39 @@
+{
+  "assessment": {
+    "id": "01a270ff-af16-7563-b677-a10a5b4f6579",
+    "code": "SUP-MXM9SLW6",
+    "title": "اختبار موجه مشرف mxm9koyq",
+    "pathId": "018f0000-0000-7000-a000-000000000001",
+    "subjectId": "018f0000-0000-7000-b000-000000000001",
+    "kind": "normal",
+    "normalMode": "exam",
+    "workflowStatus": "approved",
+    "ownerType": "school",
+    "revision": 4,
+    "currentVersion": 1,
+    "isPublished": true,
+    "updatedAt": "2026-12-13T20:02:14.585134Z"
+  },
+  "assignments": {
+    "items": [
+      {
+        "id": "01a270ff-afd9-78a7-a740-65845058346a",
+        "assessmentId": "01a270ff-af16-7563-b677-a10a5b4f6579",
+        "assessmentVersion": 1,
+        "schoolId": "01a270fa-0d0b-75ea-a3e7-c36686498454",
+        "status": "active",
+        "opensAt": "2026-12-13T20:02:14.608Z",
+        "closesAt": null,
+        "maxAttemptsOverride": 2,
+        "supervisorMessage": "",
+        "userIds": null,
+        "classIds": null,
+        "createdAt": "2026-12-13T20:02:14.613001Z",
+        "updatedAt": "2026-12-13T20:02:14.613001Z"
+      }
+    ],
+    "page": 1,
+    "limit": 50,
+    "hasMore": false
+  }
+}

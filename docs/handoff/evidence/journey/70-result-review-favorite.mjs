@@ -1,0 +1,36 @@
+import {launch,newPage,login,dump,shot,save,events,BASE} from './lib.mjs';
+const browser=await launch();
+const {page}=await newPage(browser,'student-review');
+const log={calls:[]};
+page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('login')){ let b=''; try{b=(await r.text()).slice(0,250);}catch(e){} log.calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b}); } });
+await login(page,'<redacted-email>');
+await page.waitForTimeout(1200);
+await page.goto(BASE+'/assessment-results/01a26ba8-2acf-7067-b24d-0b5319a27daf',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(3200);
+await page.locator('button').filter({hasText:/مراجعة الأسئلة/}).first().click();
+await page.waitForTimeout(3000);
+let body=await page.locator('body').innerText();
+log.review={url:page.url(),body:body.slice(0,4000),buttons:(await dump(page)).buttons};
+console.log('review',JSON.stringify(log.review));
+await shot(page,'student-result-review');
+// favorite/save buttons
+const fav=page.locator('button').filter({hasText:/حفظ|مراجعة لاحق|مفضلة|نجمة/});
+console.log('fav-like buttons',await fav.count(),JSON.stringify((await dump(page)).buttons));
+await page.locator('button').filter({hasText:/^حفظ للمراجعة$/}).first().click();
+await page.waitForTimeout(2800);
+body=await page.locator('body').innerText();
+log.afterFav=body.slice(0,1500);
+console.log('afterFav',log.afterFav);
+console.log('buttons after fav',JSON.stringify((await dump(page)).buttons));
+await shot(page,'student-question-favorited');
+// favorites tab
+await page.goto(BASE+'/dashboard?tab=favorites',{waitUntil:'domcontentloaded'});
+await page.waitForTimeout(3200);
+body=await page.locator('body').innerText();
+log.favorites={hasQ1:body.includes('سؤال SAMAR-TEST الأول'),tail:body.slice(-2200),buttons:(await dump(page)).buttons};
+console.log('favorites',JSON.stringify(log.favorites));
+await shot(page,'student-favorites');
+console.log('calls',JSON.stringify(log.calls));
+log.events=events.filter(e=>e.type!=='reqfailed');
+save('70-review.json',log);
+await browser.close();

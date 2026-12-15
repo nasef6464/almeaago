@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import pg from '/home/hatch/workspace/tools/almeaa-stack/node_modules/pg/lib/index.js';
+const env=fs.readFileSync('/home/hatch/workspace/tools/almeaa-stack/stack.env','utf8');
+const url=env.split('\n').find(l=>l.startsWith('DATABASE_URL=')).slice('DATABASE_URL='.length).replace(/^"|"$/g,'');
+const client=new pg.Client({connectionString:url});
+await client.connect();
+const sql=process.argv[2];
+const res=await client.query(sql);
+for(const row of res.rows) console.log(JSON.stringify(row));
+await client.end();

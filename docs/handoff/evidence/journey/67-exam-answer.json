@@ -1,0 +1,80 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/assessment-placements/01a26b9a-4872-7670-a94a-9bf2dea07323/start",
+      "res": "{\"attempt\":{\"id\":\"01a26ba7-79ff-7ca9-8672-29dc7e0780aa\",\"assessmentId\":\"01a26b98-07ff-7cb6-b59e-98a8dda7c058\",\"assessmentVersion\":1,\"attemptNumber\":2,\"status\":\"in_progress\",\"title\":\"اختبار SAMAR-TEST "
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa/answers/01a26b8f-123c-76e9-841c-74070e6f31b7",
+      "res": "{\"attempt\":{\"id\":\"01a26ba7-79ff-7ca9-8672-29dc7e0780aa\",\"assessmentId\":\"01a26b98-07ff-7cb6-b59e-98a8dda7c058\",\"assessmentVersion\":1,\"attemptNumber\":2,\"status\":\"in_progress\",\"title\":\"اختبار SAMAR-TEST "
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa/answers/01a26b8f-123c-76e9-841c-74070e6f31b7",
+      "res": "{\"attempt\":{\"id\":\"01a26ba7-79ff-7ca9-8672-29dc7e0780aa\",\"assessmentId\":\"01a26b98-07ff-7cb6-b59e-98a8dda7c058\",\"assessmentVersion\":1,\"attemptNumber\":2,\"status\":\"in_progress\",\"title\":\"اختبار SAMAR-TEST "
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa/questions/01a26b8f-123c-76e9-841c-74070e6f31b7/time",
+      "res": "{\"timeSpentSeconds\":7}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa/answers/01a26b8f-f0a6-7f47-b7a7-1daed65d24af",
+      "res": "{\"attempt\":{\"id\":\"01a26ba7-79ff-7ca9-8672-29dc7e0780aa\",\"assessmentId\":\"01a26b98-07ff-7cb6-b59e-98a8dda7c058\",\"assessmentVersion\":1,\"attemptNumber\":2,\"status\":\"in_progress\",\"title\":\"اختبار SAMAR-TEST "
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa/questions/01a26b8f-f0a6-7f47-b7a7-1daed65d24af/time",
+      "res": "{\"timeSpentSeconds\":4}\n"
+    }
+  ],
+  "examCard": "اختبار SAMAR-TEST العادي المجاني\nمجاني\nأنجز (1 محاولة)\nاختبار مادة\n•\nالمحاولات: 1 من 3\nv1\nمتابعة الاختبار\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+  "resumed": {
+    "url": "http://127.0.0.1:5173/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa",
+    "body": "اختبار جاري\n\nاختبار SAMAR-TEST العادي المجاني\nليلي\nمتبقي: 09:57\nمراجعة لاحقاً\nحفظ والاستكمال لاحقًا\nإنهاء الاختبار\n\nوقت الاختبار يستمر بعد الحفظ والخروج.\n\nالسؤال 1 من 4\nلم تُجب بعد\nبنك SAMAR-TEST\nسؤال SAMAR-TEST الأول: ما ناتج 2 + 3؟\nأ4\nب5\nج6\nد7\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n4 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2\n3\n4"
+  },
+  "afterQ1": "السؤال 1 من 4\nتمت الإجابة\nبنك SAMAR-TEST\nسؤال SAMAR-TEST الأول: ما ناتج 2 + 3؟\nأ4\nب5\nج6\nد7\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n4 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2\n3\n4",
+  "q2": "السؤال 2 من 4\nلم تُجب بعد\nبنك SAMAR-TEST\nسؤال SAMAR-TEST الثاني: ما ناتج 4 × 5؟\nأ9\nب15\nج20\nد25\nالسابق\nالتالي\nتسليم الاختبار\nلوحة الأسئلة\n4 سؤال\nتمت الإجابة\nللمراجعة\nلم يجب\n1\n2\n3\n4",
+  "afterSaveExit": {
+    "url": "http://127.0.0.1:5173/dashboard?tab=platform-assessments",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\nمساري الحالي\nكل المسارات\nمسار SAMAR-TEST المعدّل\nإضافة مسار أو تغيير المرحلة\nفب\nفيصل بن سعد - طالب ثانوي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nاختبارات المنصة\nالاختبارات الموجهة\nنتائجي\nاختبارات المنصة\n\nاختر مكان التعلم نفسه، ثم ابدأ فقط الاختبارات التي يصرح بها الخادم لهذا السياق.\n\nاختبارات للاستكمال\n\nالمحاولات التي حفظتها على هذا المتصفح. إذا كان للاختبار وقت محدد، فالوقت يستمر بعد الخروج.\n\nاستكمال اختبار SAMAR-TEST العادي المجاني\nاختبارات موجهة لك\n\nتكليفات مباشرة من المدرسة أو المعلم.\n\nافتح\nسجل اختباراتي\n\nنتائج ومحاولاتك السابقة المسموح بعرضها.\n\nافتح السجل\nاختبارات المنصة\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nاختر المادة\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nتدريبات\nاختبارات\nالتأسيس\nالدورات\nحدد المسار والمادة أولًا\n\nبعد اختيار السياق تظهر فقط اختبارات التعلم المتاحة لك.\n\nالسابق\nصفحة 1\nالتالي"
+  },
+  "attemptUrl": "http://127.0.0.1:5173/assessment-attempts/01a26ba7-79ff-7ca9-8672-29dc7e0780aa",
+  "events": [
+    {
+      "label": "student-exam-answer",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-exam-answer",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-exam-answer",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-exam-answer",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

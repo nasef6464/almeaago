@@ -1,0 +1,210 @@
+{
+  "steps": [
+    {
+      "name": "parent results linked target",
+      "ok": true,
+      "detail": "200 {\"items\":[{\"attemptId\":\"01a27101-750e-7d9c-a2c9-73546da301a2\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"title\":\"اختبار موجه مشرف mxm9koyq\",\"attemptNumber\":2,\"score\":0,\"totalQuestions\":2,\"correctAnswers\":0,\"wrongAnswers\":2,\"unanswered\":0,\"passed\":false,\"timeSpentSeconds\":0,\"finalizedAt\":\"2026-12-13T20:04:10.689934Z\"},{\"attemptId\":\"01a27101-72ee-78b1-8031-3624e72166d9\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"title\":\"اختبار موجه مشرف mxm9koyq\",\"attemptNumber\":1,\"score\":100,\"totalQuestions\":2,\"correctAnswers\":2,\"wrongAnswers\":0,\"unanswered\":0,\"passed\":true,\"timeSpentSeconds\":0,\"finalizedAt\":\"2026-12-13T20:04:10.352044Z\"}],\"page\":1,\"limit\":20,\"hasMore\":false}\n"
+    },
+    {
+      "name": "parent results same class unlinked",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "parent results other school",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "director report",
+      "ok": true,
+      "detail": "200 {\"coverage\":{\"complete\":false,\"missingEvidence\":[\"started_attempts\",\"subject_totals\"],\"subjects\":{\"completed\":1,\"withEvidence\":0,\"complete\":false}},\"audience\":{\"targeted\":2},\"participation\":{\"completed\":1,\"notCompleted\":1,\"started\":null},\"scores\":{\"average\":0,\"passRate\":0,\"highest\":0,\"lowest\":0},\"subjects\":[],\"sections\":[],\"skills\":[],\"subjectBreakdowns\":[]}\n"
+    },
+    {
+      "name": "director learners",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "director learner result",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "supervisor director-report",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "teacher director-report",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "director2 report school1",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "assignments list supervisor",
+      "ok": true,
+      "detail": "200 count=1 {\"items\":[{\"id\":\"01a270ff-afd9-78a7-a740-65845058346a\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\""
+    },
+    {
+      "name": "assignments list supervisorWhole",
+      "ok": true,
+      "detail": "200 count=1 {\"items\":[{\"id\":\"01a270ff-afd9-78a7-a740-65845058346a\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\""
+    },
+    {
+      "name": "assignments list teacher",
+      "ok": true,
+      "detail": "200 count=1 {\"items\":[{\"id\":\"01a270ff-afd9-78a7-a740-65845058346a\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\""
+    },
+    {
+      "name": "assignments list director",
+      "ok": true,
+      "detail": "200 count=1 {\"items\":[{\"id\":\"01a270ff-afd9-78a7-a740-65845058346a\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\""
+    },
+    {
+      "name": "create reject-flow draft",
+      "ok": true,
+      "detail": "201 DIR-MXM9VESY-177"
+    },
+    {
+      "name": "wf pending_review by dir-supervisor-mxm9koyq",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"submit\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":2,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.168564Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"رفض وإعادة mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"showProgressBar\":true,\""
+    },
+    {
+      "name": "wf rejected by dir-director-mxm9koyq",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"rejected\",\"reviewerNotes\":\"ملاحظة رفض: عدّل العنوان\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":3,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.191608Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"رفض وإعادة mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"showProgres"
+    },
+    {
+      "name": "rejected state notes persisted",
+      "ok": true,
+      "detail": "{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"rejected\",\"reviewerNotes\":\"ملاحظة رفض: عدّل العنوان\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":3,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.191608Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"رفض وإعادة"
+    },
+    {
+      "name": "edit rejected assessment",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"rejected\",\"reviewerNotes\":\"ملاحظة رفض: عدّل العنوان\",\"currentVersion\":2,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":4,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.213357Z\",\"version\":{\"version\":2,\"accessType\":\"private\",\"title\":\"رفض وإعادة معدّل mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"showP"
+    },
+    {
+      "name": "wf pending_review by dir-supervisor-mxm9koyq",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"resubmit after edit\",\"currentVersion\":2,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":5,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.236774Z\",\"version\":{\"version\":2,\"accessType\":\"private\",\"title\":\"رفض وإعادة معدّل mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"show"
+    },
+    {
+      "name": "wf approved by dir-director-mxm9koyq",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"approved after edit\",\"currentVersion\":2,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":6,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.256027Z\",\"version\":{\"version\":2,\"accessType\":\"private\",\"title\":\"رفض وإعادة معدّل mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"showProgre"
+    },
+    {
+      "name": "director publish reject-flow",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"approved after edit\",\"currentVersion\":2,\"publishedVersion\":2,\"isPublished\":true,\"isVisible\":true,\"revision\":7,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.275253Z\",\"version\":{\"version\":2,\"accessType\":\"private\",\"title\":\"رفض وإعادة معدّل mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"showProgressBa"
+    },
+    {
+      "name": "assign future open",
+      "ok": true,
+      "detail": "201 {\"assignment\":{\"id\":\"01a27101-ae4d-7d17-8992-3561906abc81\",\"assessmentId\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"assessmentVersion\":2,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"opensAt\":\"2026-12-13T21:04:25.291Z\",\"closesAt\":null,\"maxAttemptsOverride\":1,\"supervisorMessage\":\"\",\"userIds\":[\"01a270fa-0f04-73b1-af0d-053e36174131\"],\"classIds\":null,\"createdAt\":\"2026-12-13T20:04:25.293303Z\",\"updatedAt\":\"2026-12-13T20:04:25.293303Z\"}}\n"
+    },
+    {
+      "name": "assign past close",
+      "ok": true,
+      "detail": "201 {\"assignment\":{\"id\":\"01a27101-ae5e-7a85-a711-bd3b76b44bbb\",\"assessmentId\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"assessmentVersion\":2,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"opensAt\":\"2026-12-13T18:04:25.291Z\",\"closesAt\":\"2026-12-13T19:04:25.291Z\",\"maxAttemptsOverride\":1,\"supervisorMessage\":\"\",\"userIds\":[\"01a270fa-0f3f-73f6-aa12-d68923ce4c6d\"],\"classIds\":null,\"createdAt\":\"2026-12-13T20:04:25.310147Z\",\"updatedAt\":\"2026-12-13T20:04:25.310147Z\"}}\n"
+    },
+    {
+      "name": "assign invalid window",
+      "ok": true,
+      "detail": "400 {\"message\":\"Invalid assessment request\"}\n"
+    },
+    {
+      "name": "mine after time windows stuSame",
+      "ok": true,
+      "detail": "0 reject-flow assignments visible"
+    },
+    {
+      "name": "mine after time windows stuB",
+      "ok": true,
+      "detail": "0 reject-flow assignments visible"
+    },
+    {
+      "name": "mine after time windows stuTarget",
+      "ok": true,
+      "detail": "0 reject-flow assignments visible"
+    },
+    {
+      "name": "wf archived by dir-director-mxm9koyq",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"archived\",\"reviewerNotes\":\"archive\",\"currentVersion\":2,\"publishedVersion\":2,\"isPublished\":false,\"isVisible\":true,\"revision\":8,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:04:25.342197Z\",\"version\":{\"version\":2,\"accessType\":\"private\",\"title\":\"رفض وإعادة معدّل mxm9koyq\",\"description\":\"\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"kind\":\"normal\",\"normalMode\":\"exam\",\"showExplanations\":true,\"showAnswers\":true,\"showResultsReport\":true,\"returnToSourceOnFinish\":true,\"maxAttempts\":1,\"passingScore\":50,\"timeLimitSeconds\":600,\"randomizeQuestions\":false,\"randomizeOptions\":false,\"showProgressBar\":true,\"re"
+    },
+    {
+      "name": "archived state",
+      "ok": true,
+      "detail": "{\"id\":\"01a27101-adb4-7ea0-90e4-b0a6368858f2\",\"code\":\"DIR-MXM9VESY-177\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"archived\",\"reviewerNotes\":\"archive\",\"currentVersion\":2,\"publishedVersion\":2,\"isPublished\":false,\"isVisible\":true,\"revision\":8,\"createdAt\":\"2026-12-13T20:04:25.140079Z\",\"updatedAt\":\"2026-12-13T20:"
+    },
+    {
+      "name": "assign archived assessment",
+      "ok": true,
+      "detail": "404 {\"message\":\"Assessment not found\"}\n"
+    },
+    {
+      "name": "teacher create draft",
+      "ok": true,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "guest mine",
+      "ok": true,
+      "detail": "401"
+    },
+    {
+      "name": "guest school question read",
+      "ok": true,
+      "detail": "401"
+    },
+    {
+      "name": "question direct read stuTarget",
+      "ok": true,
+      "detail": "403 hasCorrect=false hasExplanation=false {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "question direct read parent",
+      "ok": true,
+      "detail": "403 hasCorrect=false hasExplanation=false {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "question direct read independent",
+      "ok": true,
+      "detail": "403 hasCorrect=false hasExplanation=false {\"message\":\"Forbidden\"}\n"
+    }
+  ],
+  "ids": {
+    "school1": "01a270fa-0d0b-75ea-a3e7-c36686498454",
+    "school2": "01a270fa-0d38-795a-8ef4-98d05b9c4cad",
+    "classA": "01a270fa-0d5e-79b2-971b-fe92480d3a9e",
+    "classB": "01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca",
+    "classC": "01a270fa-0d82-7da0-a4c2-57ff9d20ccdf",
+    "director": "01a270fa-0dbc-7831-895c-2bf246ee4e5f",
+    "supervisor": "01a270fa-0dfd-7364-94a4-f2ec918bebc4",
+    "supervisorWhole": "01a270fa-0e3a-71e3-8fa0-a0cd9ef51a86",
+    "teacher": "01a270fa-0e77-7f85-8794-abc4ea6ce63d",
+    "stuTarget": "01a270fa-0eb9-7163-aeff-502512c43592",
+    "stuSame": "01a270fa-0f04-73b1-af0d-053e36174131",
+    "stuB": "01a270fa-0f3f-73f6-aa12-d68923ce4c6d",
+    "stuOther": "01a270fa-0f81-76c8-8ed9-fc0dadc5379f",
+    "parent": "01a270fa-0fc0-7321-86fe-022fe25b32a7",
+    "independent": "01a270fa-0ff9-74b9-a903-d1cabc8c76c6",
+    "subject": "018f0000-0000-7000-b000-000000000001",
+    "director2": "01a270fd-a81e-7ce9-9205-4f0f04a2d5b1",
+    "path": "018f0000-0000-7000-a000-000000000001",
+    "skill": "018f0000-0000-7000-c000-000000000001",
+    "questions": [
+      "01a270fe-174e-72d1-967f-3332ebdf98a0",
+      "01a270fe-176a-719e-847b-00e9d1587ed9"
+    ],
+    "aReject": "01a27101-adb4-7ea0-90e4-b0a6368858f2"
+  }
+}

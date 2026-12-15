@@ -1,0 +1,407 @@
+{
+  "stamp": "mxmadge1",
+  "startedAt": "2026-12-13T20:18:27.001Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup create director",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create supervisor",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create teacher",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student1",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup create student2",
+      "ok": true,
+      "detail": "201"
+    },
+    {
+      "name": "setup place five-student1-mxmadge1",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup place five-student2-mxmadge1",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup taxonomy",
+      "ok": true,
+      "detail": "مسار القدرات العامة/الكمي/skill=الأعداد والعمليات"
+    },
+    {
+      "name": "setup teacher assignment",
+      "ok": true,
+      "detail": "200 {\"assignment\":{\"id\":\"01a2710e-89b2-7eda-b819-0387ece88009\",\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"status\":\"active\"}}\n"
+    },
+    {
+      "name": "setup 7 approved school questions",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "teacher question picker lists approved",
+      "ok": true,
+      "detail": "200 count=17 keys=difficulty,id,questionType,text,version"
+    },
+    {
+      "name": "picker exposes skill for filtering",
+      "ok": false,
+      "detail": "{\"difficulty\":\"easy\",\"id\":\"01a2710e-8bf2-7606-affe-affc11146a22\",\"questionType\":\"mcq\",\"text\":\"سؤال خمسة 7: ما ناتج 7+7؟\",\"version\":1}"
+    },
+    {
+      "name": "create prepared package of 5 (API)",
+      "ok": true,
+      "detail": "201 {\"template\":{\"id\":\"01a2710e-8c8a-72c6-a0f2-c3e35f296100\",\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"title\":\"حزمة خمسة mxmadge1\",\"questionIds\":[\"01a2710e-8a26-74c4-afe8-65f8f9461213\",\"01a2710e-8ab0-79d8-98e3-b0337f4a581e\",\"01a2710e-8af0-7230-9810-cca97128e7b9\",\"01a2710e-8b2c-7633-ab50-a5505f245710\",\"01a2710e-8b64-7e0e-bc27-f1b8f0eaad62\"],\"challengeIds\":[],\"createdAt\":\"2026-12-13T20:18:28.617197Z\",\"updatedAt\":\"2026-12-13T20:18:28.617197Z\"}}\n"
+    },
+    {
+      "name": "list prepared packages contains 5",
+      "ok": true,
+      "detail": "200 count=1"
+    },
+    {
+      "name": "UI teacher prepared journey",
+      "ok": false,
+      "detail": "TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /تسجيل الدخول/ }).first()\n    - locator resolved to <button class=\"flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-3 sm:px-4 py-2 rounded-lg font-bold transition-colors\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and s"
+    },
+    {
+      "name": "create session from package 5 batch mode",
+      "ok": true,
+      "detail": "201 {\"pin\":\"766157\",\"session\":{\"activeBatchId\":\"\",\"activeQuestionOrdinal\":null,\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"createdAt\":\"2026-12-13T20:18:52.166622Z\",\"day\":\"sunday\",\"endedAt\":null,\"id\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"period\":1,\"pinExpiresAt\":\"2026-12-13T20:48:52.166565Z\",\"publishedMode\":\"batch\",\"revision\":1,\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"startedAt\":null,\"status\":\"draft\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"updatedAt\":\"2026-12-13T20:18:52.166622Z\"}}\n"
+    },
+    {
+      "name": "start session",
+      "ok": true,
+      "detail": "200 {\"session\":{\"activeBatchId\":\"\",\"activeQuestionOrdinal\":null,\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"createdAt\":\"2026-12-13T20:18:52.166622Z\",\"day\":\"sunday\",\"endedAt\":null,\"id\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"period\":1,\"pinExpiresAt\":\"2026-12-13T20:48:52.166565Z\",\"publishedMode\":\"batch\",\"revision\":2,\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"startedAt\":\"2026-12-13T20:18:52.22903Z\",\"status\":\"live\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"updatedAt\":\"2026-12-13T20:18:52.22903Z\"}}\n"
+    },
+    {
+      "name": "student1 joins by PIN",
+      "ok": true,
+      "detail": "200 {\"participant\":{\"attendanceOverriddenAt\":null,\"attendanceOverriddenBy\":\"\",\"attendanceStatus\":\"present\",\"joinedAt\":\"2026-12-13T20:18:52.516977Z\",\"joinedMethod\":\"pin\",\"sessionId\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"studentId\":\"01a2710e-88b1-7229-8176-b524e570eab1\"},\"session\":{\"activeBatchId\":\"\",\"activeQuestionOrdinal\":null,\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"createdAt\":\"2026-12-13T20:18:52.166622Z\",\"day\":\"sunday\",\"endedAt\":null,\"id\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"period\":1,\"pinExpiresAt\":\"2026-12-13T20:48:52.166565Z\",\"publishedMode\":\"batch\",\"revision\":2,\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"startedAt\":\"2026-12-13T20:18:52.22903Z\",\"status\":\"live\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"u"
+    },
+    {
+      "name": "student1 sees questions instantly",
+      "ok": false,
+      "detail": "count=0 ordinals="
+    },
+    {
+      "name": "student1 no answer key before reveal",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "student2 joins by PIN",
+      "ok": true,
+      "detail": "200 {\"participant\":{\"attendanceOverriddenAt\":null,\"attendanceOverriddenBy\":\"\",\"attendanceStatus\":\"present\",\"joinedAt\":\"2026-12-13T20:18:52.561357Z\",\"joinedMethod\":\"pin\",\"sessionId\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"studentId\":\"01a2710e-88ef-7d3b-91f7-8d6bc5fabf7a\"},\"session\":{\"activeBatchId\":\"\",\"activeQuestionOrdinal\":null,\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"createdAt\":\"2026-12-13T20:18:52.166622Z\",\"day\":\"sunday\",\"endedAt\":null,\"id\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"period\":1,\"pinExpiresAt\":\"2026-12-13T20:48:52.166565Z\",\"publishedMode\":\"batch\",\"revision\":2,\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"startedAt\":\"2026-12-13T20:18:52.22903Z\",\"status\":\"live\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"u"
+    },
+    {
+      "name": "student2 sees questions instantly",
+      "ok": false,
+      "detail": "count=0 ordinals="
+    },
+    {
+      "name": "student2 no answer key before reveal",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "teacher publishes question 1",
+      "ok": true,
+      "detail": "200 {\"session\":{\"activeBatchId\":\"01a2710e-e889-71cd-8354-60ec2ddc7dc1\",\"activeQuestionOrdinal\":1,\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"createdAt\":\"2026-12-13T20:18:52.166622Z\",\"day\":\"sunday\",\"endedAt\":null,\"id\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"period\":1,\"pinExpiresAt\":\"2026-12-13T20:48:52.166565Z\",\"publishedMode\":\"batch\",\"revision\":3,\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"startedAt\":\"2026-12-13T20:18:52.22903Z\",\"status\":\"live\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"updatedAt\":\"2026-12-13T20:18:52.595331Z\"}}\n"
+    },
+    {
+      "name": "student sees after publish",
+      "ok": true,
+      "detail": "0,1,2,3,4"
+    },
+    {
+      "name": "student1 answers",
+      "ok": true,
+      "detail": "200 {\"response\":{\"questionOrdinal\":1,\"selectedOptionIndex\":1,\"submittedAt\":\"2026-12-13T20:18:52.631195Z\"}}\n"
+    },
+    {
+      "name": "answer response hides correctness",
+      "ok": true,
+      "detail": "{\"response\":{\"questionOrdinal\":1,\"selectedOptionIndex\":1,\"submittedAt\":\"2026-12-13T20:18:52.631195Z\"}}\n"
+    },
+    {
+      "name": "student2 answers",
+      "ok": true,
+      "detail": "200 {\"response\":{\"questionOrdinal\":1,\"selectedOptionIndex\":0,\"submittedAt\":\"2026-12-13T20:18:52.661393Z\"}}\n"
+    },
+    {
+      "name": "teacher live aggregate counts",
+      "ok": false,
+      "detail": "{\"activeBatchId\":\"01a2710e-e889-71cd-8354-60ec2ddc7dc1\",\"activeQuestionOrdinal\":1,\"joinedCount\":2,\"questions\":[{\"correctCount\":0,\"distribution\":{},\"ordinal\":0,\"questionId\":\"01a2710e-8a26-74c4-afe8-65f8f9461213\",\"responseCount\":0},{\"correctCount\":2,\"distribution\":{\"1\":2},\"ordinal\":1,\"questionId\":\"01a2710e-8ab0-79d8-98e3-b0337f4a581e\",\"responseCount\":2},{\"correctCount\":2,\"distribution\":{\"1\":2},\"ordi"
+    },
+    {
+      "name": "aggregate has no student names",
+      "ok": true,
+      "detail": "names absent check"
+    },
+    {
+      "name": "presentation no names/key before reveal",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "append batch during session",
+      "ok": true,
+      "detail": "201 {\"batch\":{\"batchNumber\":2,\"challengeDurationSeconds\":null,\"competitionEnabled\":false,\"createdAt\":\"2026-12-13T20:18:52.986593Z\",\"endedAt\":null,\"id\":\"01a2710e-ebc1-7c76-854e-6edd32af427f\",\"label\":\"دفعة أثناء الحصة\",\"questions\":[{\"batchId\":\"01a2710e-ebc1-7c76-854e-6edd32af427f\",\"challengeDurationSeconds\":null,\"ordinal\":5,\"publishedAt\":null,\"questionId\":\"01a2710e-8b9b-7f05-aec3-25bce307d654\",\"questionVersion\":1,\"revealedAt\":null},{\"batchId\":\"01a2710e-ebc1-7c76-854e-6edd32af427f\",\"challengeDurationSeconds\":null,\"ordinal\":6,\"publishedAt\":null,\"questionId\":\"01a2710e-8bf2-7606-affe-affc11146a22\",\"questionVersion\":1,\"revealedAt\":null}],\"sessionId\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"startedAt\":null,\"timerEndsAt\":null,\"timerStartedAt\":null}}\n"
+    },
+    {
+      "name": "student sees appended batch instantly",
+      "ok": false,
+      "detail": "before=0,1,2,3,4 after=0,1,2,3,4"
+    },
+    {
+      "name": "publish appended question",
+      "ok": true,
+      "detail": "200 {\"session\":{\"activeBatchId\":\"01a2710e-ebc1-7c76-854e-6edd32af427f\",\"activeQuestionOrdinal\":5,\"classId\":\"01a2710e-8766-7551-b6e7-f792790c9cfa\",\"createdAt\":\"2026-12-13T20:18:52.166622Z\",\"day\":\"sunday\",\"endedAt\":null,\"id\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"period\":1,\"pinExpiresAt\":\"2026-12-13T20:48:52.166565Z\",\"publishedMode\":\"batch\",\"revision\":4,\"schoolId\":\"01a2710e-870a-79a8-9219-15a823d5c7a5\",\"startedAt\":\"2026-12-13T20:18:52.22903Z\",\"status\":\"live\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"teacherId\":\"01a2710e-8868-751d-96f7-e22363e49518\",\"updatedAt\":\"2026-12-13T20:18:53.070699Z\"}}\n"
+    },
+    {
+      "name": "student sees appended after publish",
+      "ok": false,
+      "detail": "5,6"
+    },
+    {
+      "name": "teacher reveals result",
+      "ok": true,
+      "detail": "200 {\"question\":{\"batchId\":\"01a2710e-e889-71cd-8354-60ec2ddc7dc1\",\"challengeDurationSeconds\":null,\"ordinal\":1,\"publishedAt\":\"2026-12-13T20:18:52.595331Z\",\"questionId\":\"01a2710e-8ab0-79d8-98e3-b0337f4a581e\",\"questionVersion\":1,\"revealedAt\":\"2026-12-13T20:18:53.187474666Z\"}}\n"
+    },
+    {
+      "name": "student sees key/explanation after reveal",
+      "ok": false,
+      "detail": "{}"
+    },
+    {
+      "name": "end session returns report",
+      "ok": true,
+      "detail": "200 {\"finalizedAt\":\"2026-12-13T20:18:53.221456Z\",\"report\":{\"roster\":{\"late\":0,\"absent\":0,\"joined\":2,\"excused\":0,\"present\":2,\"expected\":2,\"absentFromSession\":0},\"status\":\"ended\",\"totals\":{\"correct\":12,\"responses\":12},\"batches\":[{\"label\":\"الدفعة 1\",\"number\":1,\"totals\":{\"wrong\":0,\"correct\":8,\"accuracy\":100,\"answered\":8,\"unanswered\":2},\"batchId\":\"01a2710e-e889-71cd-8354-60ec2ddc7dc1\",\"endedAt\":\"2026-12-13T20:18:53.221456Z\",\"startedAt\":\"2026-12-13T20:18:52.595331Z\",\"questionOrdinals\":[0,1,2,3,4]},{\"label\":\"دفعة أثناء الحصة\",\"number\":2,\"totals\":{\"wrong\":0,\"correct\":4,\"accuracy\":100,\"answered\":4,\"unanswered\":0},\"batchId\":\"01a2710e-ebc1-7c76-854e-6edd32af427f\",\"endedAt\":\"2026-12-13T20:18:53.221456Z\",\"startedAt\":\"2026-12-13T20:18:53.070699Z\",\"questionOrdinals\":[5,6]}],\"classId\":\"01a2710e-8766-7551-"
+    },
+    {
+      "name": "report totals responses",
+      "ok": true,
+      "detail": "{\"correct\":12,\"responses\":12}"
+    },
+    {
+      "name": "report questions carry skillIds",
+      "ok": true,
+      "detail": "[[\"018f0000-0000-7000-c000-000000000001\"],[\"018f0000-0000-7000-c000-000000000001\"],[\"018f0000-0000-7000-c000-000000000001\"],[\"018f0000-0000-7000-c000-000000000001\"],[\"018f0000-0000-7000-c000-000000000001\"],[\"018f0000-0000-7000-c000-000000000001\"],[\"018f0000-0000-7000-c000-000000000001\"]]"
+    },
+    {
+      "name": "report attendance both students",
+      "ok": true,
+      "detail": "{\"late\":0,\"absent\":0,\"joined\":2,\"excused\":0,\"present\":2,\"expected\":2,\"absentFromSession\":0}"
+    },
+    {
+      "name": "student can read own session after end",
+      "ok": true,
+      "detail": "200 {\"state\":{\"activeBatchId\":\"\",\"activeQuestionOrdinal\":null,\"challenge\":null,\"publishedMode\":\"batch\",\"questions\":[],\"serverNow\":\"2026-12-13T20:18:53.269435947Z\",\"sessionId\":\"01a2710e-e887-74f8-9161-93ab4988ee7b\",\"status\":\"ended\"}}\n"
+    }
+  ],
+  "ids": {
+    "schoolId": "01a2710e-870a-79a8-9219-15a823d5c7a5",
+    "classId": "01a2710e-8766-7551-b6e7-f792790c9cfa",
+    "pathId": "018f0000-0000-7000-a000-000000000001",
+    "subjectId": "018f0000-0000-7000-b000-000000000001",
+    "skillId": "018f0000-0000-7000-c000-000000000001",
+    "teacherId": "01a2710e-8868-751d-96f7-e22363e49518",
+    "stu1": "01a2710e-88b1-7229-8176-b524e570eab1",
+    "stu2": "01a2710e-88ef-7d3b-91f7-8d6bc5fabf7a",
+    "questionIds": [
+      "01a2710e-8a26-74c4-afe8-65f8f9461213",
+      "01a2710e-8ab0-79d8-98e3-b0337f4a581e",
+      "01a2710e-8af0-7230-9810-cca97128e7b9",
+      "01a2710e-8b2c-7633-ab50-a5505f245710",
+      "01a2710e-8b64-7e0e-bc27-f1b8f0eaad62",
+      "01a2710e-8b9b-7f05-aec3-25bce307d654",
+      "01a2710e-8bf2-7606-affe-affc11146a22"
+    ],
+    "sessionId": "01a2710e-e887-74f8-9161-93ab4988ee7b"
+  },
+  "ui": {},
+  "reportSummary": {
+    "totals": {
+      "correct": 12,
+      "responses": 12
+    },
+    "roster": {
+      "late": 0,
+      "absent": 0,
+      "joined": 2,
+      "excused": 0,
+      "present": 2,
+      "expected": 2,
+      "absentFromSession": 0
+    },
+    "questions": [
+      {
+        "ordinal": 0,
+        "answered": 0,
+        "correct": 0,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      },
+      {
+        "ordinal": 1,
+        "answered": 2,
+        "correct": 2,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      },
+      {
+        "ordinal": 2,
+        "answered": 2,
+        "correct": 2,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      },
+      {
+        "ordinal": 3,
+        "answered": 2,
+        "correct": 2,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      },
+      {
+        "ordinal": 4,
+        "answered": 2,
+        "correct": 2,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      },
+      {
+        "ordinal": 5,
+        "answered": 2,
+        "correct": 2,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      },
+      {
+        "ordinal": 6,
+        "answered": 2,
+        "correct": 2,
+        "skillIds": [
+          "018f0000-0000-7000-c000-000000000001"
+        ]
+      }
+    ],
+    "batches": [
+      {
+        "label": "الدفعة 1",
+        "ordinals": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "totals": {
+          "wrong": 0,
+          "correct": 8,
+          "accuracy": 100,
+          "answered": 8,
+          "unanswered": 2
+        }
+      },
+      {
+        "label": "دفعة أثناء الحصة",
+        "ordinals": [
+          5,
+          6
+        ],
+        "totals": {
+          "wrong": 0,
+          "correct": 4,
+          "accuracy": 100,
+          "answered": 4,
+          "unanswered": 0
+        }
+      }
+    ]
+  },
+  "finishedAt": "2026-12-13T20:18:53.270Z",
+  "events": [
+    {
+      "label": "teacher-five",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher-five",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher-five",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher-five",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher-five",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher-five",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "teacher-five",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "teacher-five",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "teacher-five",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

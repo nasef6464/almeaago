@@ -1,0 +1,99 @@
+{
+  "stamp": "mxm9koyq",
+  "steps": [
+    {
+      "name": "setup place other-school student in class C by own director",
+      "ok": true,
+      "detail": "200 {\"idempotent\":true,\"student\":{\"classId\":\"01a270fa-0d82-7da0-a4c2-57ff9d20ccdf\",\"className\":\"فصل ج موجه\",\"email\":\"<redacted-email>\",\"isActive\":true,\"name\":\"موجه otherschool\",\"phone\":\"\",\"studentId\":\"01a270fa-0f81-76c8-8ed9-fc0dadc5379f\"}}\n"
+    },
+    {
+      "name": "setup taxonomy path subject",
+      "ok": true,
+      "detail": "مسار القدرات العامة / الكمي skill=الأعداد والعمليات"
+    },
+    {
+      "name": "setup supervisor creates school question 1",
+      "ok": true,
+      "detail": "201 {\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a270fe-174e-72d1-967f-3332ebdf98a0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"1\"},{\"assetId\":\"\",\"index\":1,\"text\":\"2\"},{\"assetId\":\"\",\"index\":2,\"text\":\"3\"}],\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qde1-1\",\"revenueSharePercentage\":null,\"reviewerNotes\":\"\",\"skillLinks\":[{\"relationType\":\"main\",\"skillId\":\"018f0000-0000-7000-c000-000000000001\"}],\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"version\":{\"aiContext\":{},\"correctOptionIndex\":1,\"difficulty\":\"easy\",\"e"
+    },
+    {
+      "name": "setup supervisor creates school question 2",
+      "ok": true,
+      "detail": "201 {\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a270fe-176a-719e-847b-00e9d1587ed9\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"2\"},{\"assetId\":\"\",\"index\":1,\"text\":\"4\"},{\"assetId\":\"\",\"index\":2,\"text\":\"6\"}],\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qdeu-2\",\"revenueSharePercentage\":null,\"reviewerNotes\":\"\",\"skillLinks\":[{\"relationType\":\"main\",\"skillId\":\"018f0000-0000-7000-c000-000000000001\"}],\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"version\":{\"aiContext\":{},\"correctOptionIndex\":1,\"difficulty\":\"easy\",\"e"
+    },
+    {
+      "name": "question workflow supervisor submit -> pending_review",
+      "ok": true,
+      "detail": "status=200 {\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a270fe-174e-72d1-967f-3332ebdf98a0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"1\"},{\"assetId\":\"\",\"index\":1,\"text\":\"2\"},{\"assetId\":\"\",\"index\":2,\"text\":\"3\"}],\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qde1-1\",\"revenueSharePercentage\":null,\"reviewerNotes\":\"supervisor submit\",\"skillLinks\":[{\"relationType\":\"main\",\"skillId\":\"018f0000-0000-7000-c000-000000000001\"}],\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"version\":{\"aiContext\":{},\"correctOptionIndex\":"
+    },
+    {
+      "name": "question workflow teacher approve attempt -> approved",
+      "ok": true,
+      "detail": "status=403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "question workflow director approve -> approved",
+      "ok": true,
+      "detail": "status=200 {\"question\":{\"approvedAt\":\"2026-12-13T20:00:30.120861Z\",\"approvedBy\":\"01a270fa-0dbc-7831-895c-2bf246ee4e5f\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a270fe-174e-72d1-967f-3332ebdf98a0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"1\"},{\"assetId\":\"\",\"index\":1,\"text\":\"2\"},{\"assetId\":\"\",\"index\":2,\"text\":\"3\"}],\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qde1-1\",\"revenueSharePercentage\":null,\"reviewerNotes\":\"director approve\",\"skillLinks\":[{\"relationType\":\"main\",\"skillId\":\"018f0000-0000-7000-c000-000000000001\"}],\"subjectId\":\"018f0000-0000-7000-b000-0"
+    },
+    {
+      "name": "question workflow supervisor submit -> pending_review",
+      "ok": true,
+      "detail": "status=200 {\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a270fe-176a-719e-847b-00e9d1587ed9\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"2\"},{\"assetId\":\"\",\"index\":1,\"text\":\"4\"},{\"assetId\":\"\",\"index\":2,\"text\":\"6\"}],\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qdeu-2\",\"revenueSharePercentage\":null,\"reviewerNotes\":\"supervisor submit\",\"skillLinks\":[{\"relationType\":\"main\",\"skillId\":\"018f0000-0000-7000-c000-000000000001\"}],\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"version\":{\"aiContext\":{},\"correctOptionIndex\":"
+    },
+    {
+      "name": "question workflow teacher approve attempt -> approved",
+      "ok": true,
+      "detail": "status=403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "question workflow director approve -> approved",
+      "ok": true,
+      "detail": "status=200 {\"question\":{\"approvedAt\":\"2026-12-13T20:00:30.190946Z\",\"approvedBy\":\"01a270fa-0dbc-7831-895c-2bf246ee4e5f\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a270fe-176a-719e-847b-00e9d1587ed9\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"2\"},{\"assetId\":\"\",\"index\":1,\"text\":\"4\"},{\"assetId\":\"\",\"index\":2,\"text\":\"6\"}],\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qdeu-2\",\"revenueSharePercentage\":null,\"reviewerNotes\":\"director approve\",\"skillLinks\":[{\"relationType\":\"main\",\"skillId\":\"018f0000-0000-7000-c000-000000000001\"}],\"subjectId\":\"018f0000-0000-7000-b000-0"
+    },
+    {
+      "name": "supervisor approved school questions list",
+      "ok": true,
+      "detail": "200 count=2 {\"hasMore\":false,\"items\":[{\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"difficulty\":\"easy\",\"examType\":\"\",\"hasExplanation\":true,\"hasImage\":false,\"hasVideo\":false,\"id\":\"01a270fe-176a-719e-847b-00e9d1587ed9\",\"imageAssetId\":\"\",\"imageUrl\":\"\",\"mainSkillId\":\"018f0000-0000-7000-c000-000000000001\",\"optionsEmbeddedInImage\":false,\"ownerId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"ownerType\":\"school\",\"pathId\":\"018f0000-0000-7000-a000-000000000001\",\"questionCode\":\"DIRQ-mxm9koyq-mxm9qdeu-2\",\"skillIds\":[\"018f0000-0000-7000-c000-000000000001\"],\"source\":\"\",\"subjectId\":\"018f0000-0000-7000-b000-000000000001\",\"text\":\"سؤال موجه 2: ما ناتج 2+2؟\",\"type\":\"mcq\",\"updatedAt\":\"2026-12-1"
+    }
+  ],
+  "ui": {},
+  "ids": {
+    "school1": "01a270fa-0d0b-75ea-a3e7-c36686498454",
+    "school2": "01a270fa-0d38-795a-8ef4-98d05b9c4cad",
+    "classA": "01a270fa-0d5e-79b2-971b-fe92480d3a9e",
+    "classB": "01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca",
+    "classC": "01a270fa-0d82-7da0-a4c2-57ff9d20ccdf",
+    "director": "01a270fa-0dbc-7831-895c-2bf246ee4e5f",
+    "supervisor": "01a270fa-0dfd-7364-94a4-f2ec918bebc4",
+    "supervisorWhole": "01a270fa-0e3a-71e3-8fa0-a0cd9ef51a86",
+    "teacher": "01a270fa-0e77-7f85-8794-abc4ea6ce63d",
+    "stuTarget": "01a270fa-0eb9-7163-aeff-502512c43592",
+    "stuSame": "01a270fa-0f04-73b1-af0d-053e36174131",
+    "stuB": "01a270fa-0f3f-73f6-aa12-d68923ce4c6d",
+    "stuOther": "01a270fa-0f81-76c8-8ed9-fc0dadc5379f",
+    "parent": "01a270fa-0fc0-7321-86fe-022fe25b32a7",
+    "independent": "01a270fa-0ff9-74b9-a903-d1cabc8c76c6",
+    "subject": "018f0000-0000-7000-b000-000000000001",
+    "director2": "01a270fd-a81e-7ce9-9205-4f0f04a2d5b1",
+    "path": "018f0000-0000-7000-a000-000000000001",
+    "skill": "018f0000-0000-7000-c000-000000000001",
+    "questions": [
+      "01a270fe-174e-72d1-967f-3332ebdf98a0",
+      "01a270fe-176a-719e-847b-00e9d1587ed9"
+    ]
+  },
+  "emails": {
+    "director": "<redacted-email>",
+    "supervisor": "<redacted-email>",
+    "supervisorWhole": "<redacted-email>",
+    "teacher": "<redacted-email>",
+    "stuTarget": "<redacted-email>",
+    "stuSame": "<redacted-email>",
+    "stuB": "<redacted-email>",
+    "stuOther": "<redacted-email>",
+    "parent": "<redacted-email>",
+    "independent": "<redacted-email>",
+    "director2": "<redacted-email>"
+  }
+}

@@ -1,0 +1,247 @@
+{
+  "stamp": "mxoxkei9",
+  "steps": [
+    {
+      "name": "login admin",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login supervisor",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login supervisorWhole",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login director",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login student",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "create حالة طالب تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a27a96-3a01-75a9-b6cf-5171a4b79edb\",\"code\":\"INS-MXOXKEI9-5654\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-15T16:43:15.312748Z\",\"updatedAt\":\"2026-12-15T16:43:15.312748Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة طالب تجريبي m"
+    },
+    {
+      "name": "workflow حالة طالب تجريبي mxoxkei9 pending_review",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27a96-3a01-75a9-b6cf-5171a4b79edb\",\"code\":\"INS-MXOXKEI9-5654\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":2,\"createdAt\":\"2026-12-15T16:43:15.312748Z\",\"updatedAt\":\"2026-12-15T16:43:15.397189Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة طالب"
+    },
+    {
+      "name": "workflow حالة طالب تجريبي mxoxkei9 approved",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27a96-3a01-75a9-b6cf-5171a4b79edb\",\"code\":\"INS-MXOXKEI9-5654\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":3,\"createdAt\":\"2026-12-15T16:43:15.312748Z\",\"updatedAt\":\"2026-12-15T16:43:15.42565Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة طالب تجريبي"
+    },
+    {
+      "name": "publish حالة طالب تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27a96-3a01-75a9-b6cf-5171a4b79edb\",\"code\":\"INS-MXOXKEI9-5654\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":1,\"isPublished\":true,\"isVisible\":true,\"revision\":4,\"createdAt\":\"2026-12-15T16:43:15.312748Z\",\"updatedAt\":\"2026-12-15T16:43:15.448181Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة طالب تجريبي mx"
+    },
+    {
+      "name": "assign حالة طالب تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "201 {\"assignment\":{\"id\":\"01a27a96-3ad3-78aa-adc5-9353ab0ca03e\",\"assessmentId\":\"01a27a96-3a01-75a9-b6cf-5171a4b79edb\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"opensAt\":\"2026-12-15T16:42:15.503Z\",\"closesAt\":null,\"maxAttemptsOverride\":2,\"supervisorMessage\":\"instinct-mxoxkei9\",\"userIds\":[\"01a270fa-0eb9-7163-aeff-502512c43592\"],\"classIds\":null,\"createdAt\":\"2026-12-15T16:43:15.513848Z\",\"updatedAt\":\"2026-12-15T16:43:15.513848Z\"}}\n"
+    },
+    {
+      "name": "create حالة فصل تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a27a96-3afb-769a-9a1d-fceabda095db\",\"code\":\"INS-MXOXKEI9-4259\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-15T16:43:15.577664Z\",\"updatedAt\":\"2026-12-15T16:43:15.577664Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة فصل تجريبي mx"
+    },
+    {
+      "name": "workflow حالة فصل تجريبي mxoxkei9 pending_review",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27a96-3afb-769a-9a1d-fceabda095db\",\"code\":\"INS-MXOXKEI9-4259\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":2,\"createdAt\":\"2026-12-15T16:43:15.577664Z\",\"updatedAt\":\"2026-12-15T16:43:15.601642Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة فصل "
+    },
+    {
+      "name": "workflow حالة فصل تجريبي mxoxkei9 approved",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27a96-3afb-769a-9a1d-fceabda095db\",\"code\":\"INS-MXOXKEI9-4259\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":3,\"createdAt\":\"2026-12-15T16:43:15.577664Z\",\"updatedAt\":\"2026-12-15T16:43:15.628538Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة فصل تجريبي"
+    },
+    {
+      "name": "publish حالة فصل تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "200 {\"assessment\":{\"id\":\"01a27a96-3afb-769a-9a1d-fceabda095db\",\"code\":\"INS-MXOXKEI9-4259\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":1,\"isPublished\":true,\"isVisible\":true,\"revision\":4,\"createdAt\":\"2026-12-15T16:43:15.577664Z\",\"updatedAt\":\"2026-12-15T16:43:15.657542Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"حالة فصل تجريبي mxo"
+    },
+    {
+      "name": "assign حالة فصل تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "201 {\"assignment\":{\"id\":\"01a27a96-3b63-7d02-a0bb-a2885b8ff3e0\",\"assessmentId\":\"01a27a96-3afb-769a-9a1d-fceabda095db\",\"assessmentVersion\":1,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"status\":\"active\",\"opensAt\":\"2026-12-15T16:42:15.677Z\",\"closesAt\":null,\"maxAttemptsOverride\":2,\"supervisorMessage\":\"instinct-mxoxkei9\",\"userIds\":null,\"classIds\":[\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\"],\"createdAt\":\"2026-12-15T16:43:15.678896Z\",\"updatedAt\":\"2026-12-15T16:43:15.678896Z\"}}\n"
+    },
+    {
+      "name": "create whole-school حالة مدرسة تجريبي mxoxkei9",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"assessmentId\":\"01a27a96-3b96-74f6-881e-f4fa324baab2\",\"title\":\"حالة مدرسة تجريبي mxoxkei9\",\"classId\":\"\",\"targetScope\":\"school\",\"assessmentKind\":\"normal\"}}\n"
+    },
+    {
+      "name": "student one student card",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "student student start",
+      "ok": true,
+      "detail": "201 {\"attempt\":{\"id\":\"01a27a96-3bbf-7c42-b893-0ef6ac022fc7\",\"assessmentId\":\"01a27a96-3a01-75a9-b6cf-5171a4b79edb\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"حالة طالب تجريبي mxoxkei9\",\"startedAt\":\"2026-12-15T16:43:15.768204Z\",\"expiresAt\":\"2026-12-15T16:53:15.768204Z\",\"serverTime\":\"2026-12-15T16:43:15.867377Z\",\"submittedAt\":null,\"showProgressBar\":true,\"requireAnswerBeforeNext\":false,\"allowQuestionReview\":true,\"showResultsReport\":true,\"randomizeOptions\":false,\"optionLa"
+    },
+    {
+      "name": "student student submit and score",
+      "ok": true,
+      "detail": "submit=200 score=100"
+    },
+    {
+      "name": "student supervisor API one row correct score",
+      "ok": true,
+      "detail": "200 rows=1 score=100 expected=100 total=1"
+    },
+    {
+      "name": "class one student card",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "class student start",
+      "ok": true,
+      "detail": "201 {\"attempt\":{\"id\":\"01a27a96-3d99-719e-af5a-a60a5db7acc0\",\"assessmentId\":\"01a27a96-3afb-769a-9a1d-fceabda095db\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"حالة فصل تجريبي mxoxkei9\",\"startedAt\":\"2026-12-15T16:43:16.245719Z\",\"expiresAt\":\"2026-12-15T16:53:16.245719Z\",\"serverTime\":\"2026-12-15T16:43:16.275247Z\",\"submittedAt\":null,\"showProgressBar\":true,\"requireAnswerBeforeNext\":false,\"allowQuestionReview\":true,\"showResultsReport\":true,\"randomizeOptions\":false,\"optionLay"
+    },
+    {
+      "name": "class student submit and score",
+      "ok": true,
+      "detail": "submit=200 score=100"
+    },
+    {
+      "name": "class supervisor API one row correct score",
+      "ok": true,
+      "detail": "200 rows=1 score=100 expected=100 total=2"
+    },
+    {
+      "name": "school one student card",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "school student start",
+      "ok": true,
+      "detail": "201 {\"attempt\":{\"id\":\"01a27a96-3e88-7a19-81c6-eee6bb32fb3a\",\"assessmentId\":\"01a27a96-3b96-74f6-881e-f4fa324baab2\",\"assessmentVersion\":1,\"attemptNumber\":1,\"status\":\"in_progress\",\"title\":\"حالة مدرسة تجريبي mxoxkei9\",\"startedAt\":\"2026-12-15T16:43:16.485415Z\",\"expiresAt\":\"2026-12-15T16:53:16.485415Z\",\"serverTime\":\"2026-12-15T16:43:16.506456Z\",\"submittedAt\":null,\"showProgressBar\":true,\"requireAnswerBeforeNext\":false,\"allowQuestionReview\":true,\"showResultsReport\":true,\"randomizeOptions\":false,\"optionL"
+    },
+    {
+      "name": "school student submit and score",
+      "ok": true,
+      "detail": "submit=200 score=100"
+    },
+    {
+      "name": "school supervisor API one row correct score",
+      "ok": true,
+      "detail": "200 rows=1 score=100 expected=100 total=3"
+    },
+    {
+      "name": "student supervisor analysis button",
+      "ok": true,
+      "detail": "حالة طالب تجريبي mxoxkei9"
+    },
+    {
+      "name": "student supervisor UI one trial row correct score",
+      "ok": true,
+      "detail": "موجه target فصل أ موجه سلّم 100% 1"
+    },
+    {
+      "name": "class supervisor analysis button",
+      "ok": true,
+      "detail": "حالة فصل تجريبي mxoxkei9"
+    },
+    {
+      "name": "class supervisor UI one trial row correct score",
+      "ok": true,
+      "detail": "موجه target فصل أ موجه سلّم 100% 1"
+    },
+    {
+      "name": "school supervisor analysis button",
+      "ok": true,
+      "detail": "حالة مدرسة تجريبي mxoxkei9"
+    },
+    {
+      "name": "school supervisor UI one trial row correct score",
+      "ok": true,
+      "detail": "موجه target فصل أ موجه سلّم 100% 1"
+    },
+    {
+      "name": "supervisor admin edit button found",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "supervisor failed list is shown as error",
+      "ok": true,
+      "detail": "school-scope-classes-error"
+    },
+    {
+      "name": "supervisor save disabled on failed list",
+      "ok": true,
+      "detail": "حفظ التعديلات"
+    },
+    {
+      "name": "supervisor forced submit sends no update",
+      "ok": true,
+      "detail": "updates=0"
+    },
+    {
+      "name": "parent admin edit button found",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "parent failed list is shown as error",
+      "ok": true,
+      "detail": "school-scope-students-error"
+    },
+    {
+      "name": "parent save disabled on failed list",
+      "ok": true,
+      "detail": "حفظ التعديلات"
+    },
+    {
+      "name": "parent forced submit sends no update",
+      "ok": true,
+      "detail": "updates=0"
+    }
+  ],
+  "cases": [
+    {
+      "kind": "student",
+      "id": "01a27a96-3a01-75a9-b6cf-5171a4b79edb",
+      "title": "حالة طالب تجريبي mxoxkei9",
+      "expectedScore": 100,
+      "apiRows": 1,
+      "apiScore": 100,
+      "uiRows": 1,
+      "uiRowText": "موجه target فصل أ موجه سلّم 100% 1"
+    },
+    {
+      "kind": "class",
+      "id": "01a27a96-3afb-769a-9a1d-fceabda095db",
+      "title": "حالة فصل تجريبي mxoxkei9",
+      "expectedScore": 100,
+      "apiRows": 1,
+      "apiScore": 100,
+      "uiRows": 1,
+      "uiRowText": "موجه target فصل أ موجه سلّم 100% 1"
+    },
+    {
+      "kind": "school",
+      "id": "01a27a96-3b96-74f6-881e-f4fa324baab2",
+      "title": "حالة مدرسة تجريبي mxoxkei9",
+      "expectedScore": 100,
+      "apiRows": 1,
+      "apiScore": 100,
+      "uiRows": 1,
+      "uiRowText": "موجه target فصل أ موجه سلّم 100% 1"
+    }
+  ]
+}

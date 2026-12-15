@@ -1,0 +1,141 @@
+{
+  "stamp": "mxm9koyq",
+  "startedAt": "2026-12-13T19:56:05.090Z",
+  "steps": [
+    {
+      "name": "setup admin login",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup two schools three classes",
+      "ok": true,
+      "detail": "{\"school1\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"school2\":\"01a270fa-0d38-795a-8ef4-98d05b9c4cad\",\"classA\":\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\",\"classB\":\"01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca\",\"classC\":\"01a270fa-0d82-7da0-a4c2-57ff9d20ccdf\"}"
+    },
+    {
+      "name": "setup create director school_admin",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0dbc-7831-895c-2bf246ee4e5f\",\"email\":\"<redacted-email>\",\"name\":\"موجه director\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"school_admin\",\"roles\":[\"school_admin\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"school_admin\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create supervisor supervisor",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0dfd-7364-94a4-f2ec918bebc4\",\"email\":\"<redacted-email>\",\"name\":\"موجه supervisor\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"supervisor\",\"roles\":[\"supervisor\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\"],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"supervisor\",\"perm"
+    },
+    {
+      "name": "setup create supwhole supervisor",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0e3a-71e3-8fa0-a0cd9ef51a86\",\"email\":\"<redacted-email>\",\"name\":\"موجه supwhole\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"supervisor\",\"roles\":[\"supervisor\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"supervisor\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create teacher teacher",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0e77-7f85-8794-abc4ea6ce63d\",\"email\":\"<redacted-email>\",\"name\":\"موجه teacher\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"teacher\",\"roles\":[\"teacher\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"teacher\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create target student",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0eb9-7163-aeff-502512c43592\",\"email\":\"<redacted-email>\",\"name\":\"موجه target\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"student\",\"roles\":[\"student\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"student\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create sameclass student",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0f04-73b1-af0d-053e36174131\",\"email\":\"<redacted-email>\",\"name\":\"موجه sameclass\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"student\",\"roles\":[\"student\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"student\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create classb student",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0f3f-73f6-aa12-d68923ce4c6d\",\"email\":\"<redacted-email>\",\"name\":\"موجه classb\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"student\",\"roles\":[\"student\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"student\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create otherschool student",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0f81-76c8-8ed9-fc0dadc5379f\",\"email\":\"<redacted-email>\",\"name\":\"موجه otherschool\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"student\",\"roles\":[\"student\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d38-795a-8ef4-98d05b9c4cad\",\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d38-795a-8ef4-98d05b9c4cad\",\"role\":\"student\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create parent parent",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0fc0-7321-86fe-022fe25b32a7\",\"email\":\"<redacted-email>\",\"name\":\"موجه parent\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"parent\",\"roles\":[\"parent\"],\"isActive\":true,\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"groupIds\":[],\"linkedStudentIds\":[\"01a270fa-0eb9-7163-aeff-502512c43592\"],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[{\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"role\":\"parent\",\"permissions\":[]}]}}\n"
+    },
+    {
+      "name": "setup create independent student",
+      "ok": true,
+      "detail": "status=201 {\"user\":{\"id\":\"01a270fa-0ff9-74b9-a903-d1cabc8c76c6\",\"email\":\"<redacted-email>\",\"name\":\"موجه independent\",\"status\":\"active\",\"avatarUrl\":\"\",\"emailVerified\":false,\"role\":\"student\",\"roles\":[\"student\"],\"isActive\":true,\"groupIds\":[],\"linkedStudentIds\":[],\"managedPathIds\":[],\"managedSubjectIds\":[],\"schoolContexts\":[]}}\n"
+    },
+    {
+      "name": "setup director grant",
+      "ok": true,
+      "detail": "200 {\"director\":{\"membership\":{\"id\":\"01a270fa-0dbf-70d6-ad39-37bc0f553824\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"userId\":\"01a270fa-0dbc-7831-895c-2bf246ee4e5f\",\"role\":\"school_admin\",\"status\":\"active\",\"permissions\":[\"SCHOOL_ASSESSMENTS_MANAGE\",\"SCHOOL_CLASSES_MANAGE\",\"SCHOOL_OVERVIEW_VIEW\",\"SCHOOL_REPORTS_AGGREGATE_VIEW\",\"SCHOOL_REPORTS_DETAILED_VIEW\",\"SCHOOL_STUDENTS_ADD\",\"SCHOOL_STUDENTS_MOVE_CLASS\",\"SCHOOL_STUDENTS_VIEW\",\"SCHOOL_TEACHERS_ASSIGN\"]},\"user\":{\"name\":\"موجه director\",\"email"
+    },
+    {
+      "name": "setup place target A",
+      "ok": true,
+      "detail": "200 {\"idempotent\":false,\"student\":{\"classId\":\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\",\"className\":\"فصل أ موجه\",\"email\":\"<redacted-email>\",\"isActive\":true,\"name\":\"موجه target\",\"phone\":\"\",\"studentId\":\"01a270fa-0eb9-7163-aeff-502512c43592\"}}\n"
+    },
+    {
+      "name": "setup place same A",
+      "ok": true,
+      "detail": "200 {\"idempotent\":false,\"student\":{\"classId\":\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\",\"className\":\"فصل أ موجه\",\"email\":\"<redacted-email>\",\"isActive\":true,\"name\":\"موجه sameclass\",\"phone\":\"\",\"studentId\":\"01a270fa-0f04-73b1-af0d-053e36174131\"}}\n"
+    },
+    {
+      "name": "setup place B",
+      "ok": true,
+      "detail": "200 {\"idempotent\":false,\"student\":{\"classId\":\"01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca\",\"className\":\"فصل ب موجه\",\"email\":\"<redacted-email>\",\"isActive\":true,\"name\":\"موجه classb\",\"phone\":\"\",\"studentId\":\"01a270fa-0f3f-73f6-aa12-d68923ce4c6d\"}}\n"
+    },
+    {
+      "name": "setup place other C",
+      "ok": false,
+      "detail": "403 {\"message\":\"Forbidden\"}\n"
+    },
+    {
+      "name": "setup teacher assignment A subject",
+      "ok": true,
+      "detail": "200 {\"assignment\":{\"id\":\"01a270fa-10d3-75d4-8669-0c6c604e9990\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"teacherId\":\"01a270fa-0e77-7f85-8794-abc4ea6ce63d\",\"classId\":\"01a270fa-0d5e-79b2-971b-fe92480d3a9e\",\"subjectId\":\"01a26c4c-b8ad-7191-ad22-272a81d38b9a\",\"status\":\"active\"}}\n"
+    },
+    {
+      "name": "probe approved questions admin",
+      "ok": false,
+      "detail": "{\"status\":500,\"keys\":[\"message\"],\"count\":0,\"text\":\"{\\\"message\\\":\\\"Internal server error\\\"}\\n\"}"
+    }
+  ],
+  "ui": {},
+  "ids": {
+    "school1": "01a270fa-0d0b-75ea-a3e7-c36686498454",
+    "school2": "01a270fa-0d38-795a-8ef4-98d05b9c4cad",
+    "classA": "01a270fa-0d5e-79b2-971b-fe92480d3a9e",
+    "classB": "01a270fa-0d70-7cf5-93b1-7b6e4bb3bcca",
+    "classC": "01a270fa-0d82-7da0-a4c2-57ff9d20ccdf",
+    "director": "01a270fa-0dbc-7831-895c-2bf246ee4e5f",
+    "supervisor": "01a270fa-0dfd-7364-94a4-f2ec918bebc4",
+    "supervisorWhole": "01a270fa-0e3a-71e3-8fa0-a0cd9ef51a86",
+    "teacher": "01a270fa-0e77-7f85-8794-abc4ea6ce63d",
+    "stuTarget": "01a270fa-0eb9-7163-aeff-502512c43592",
+    "stuSame": "01a270fa-0f04-73b1-af0d-053e36174131",
+    "stuB": "01a270fa-0f3f-73f6-aa12-d68923ce4c6d",
+    "stuOther": "01a270fa-0f81-76c8-8ed9-fc0dadc5379f",
+    "parent": "01a270fa-0fc0-7321-86fe-022fe25b32a7",
+    "independent": "01a270fa-0ff9-74b9-a903-d1cabc8c76c6",
+    "subject": "01a26c4c-b8ad-7191-ad22-272a81d38b9a"
+  },
+  "emails": {
+    "director": "<redacted-email>",
+    "supervisor": "<redacted-email>",
+    "supervisorWhole": "<redacted-email>",
+    "teacher": "<redacted-email>",
+    "stuTarget": "<redacted-email>",
+    "stuSame": "<redacted-email>",
+    "stuB": "<redacted-email>",
+    "stuOther": "<redacted-email>",
+    "parent": "<redacted-email>",
+    "independent": "<redacted-email>"
+  },
+  "subjectName": "مادة تجريبية",
+  "questionProbe": {
+    "status": 500,
+    "keys": [
+      "message"
+    ],
+    "count": 0,
+    "text": "{\"message\":\"Internal server error\"}\n"
+  }
+}

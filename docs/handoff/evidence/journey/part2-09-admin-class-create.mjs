@@ -1,0 +1,10 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'admin');
+await login(page,'<redacted-email>');
+await clickText(page,/تشغيل المدارس/); await clickText(page,'فتح مساحة العمل التشغيلية');
+await clickText(page,/الفصول وكشف الطلاب/);
+console.log('new class',await clickText(page,'فصل جديد'));
+let d=await dump(page); await shot(page,'p2-admin-class-form');
+console.log(d.bodyStart.slice(-1800)); console.log('INPUTS',JSON.stringify(d.inputs)); console.log('BTNS',d.buttons.slice(-15).join(' | '));
+save('part2-09.json',{d:brief(d),events});
+await browser.close();

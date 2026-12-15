@@ -1,0 +1,63 @@
+{
+  "stamp": "MXOXPB2I",
+  "prefix": "AVIDEO-MXOXPB2I",
+  "steps": [
+    {
+      "name": "login admin",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "create synthetic students",
+      "ok": true,
+      "detail": "201/201"
+    },
+    {
+      "name": "fixtures placed",
+      "ok": true,
+      "detail": "course=01a27a99-b763-79b9-b867-83e87981ef23"
+    },
+    {
+      "name": "entitled sees approved video listed unlocked, draft hidden",
+      "ok": true,
+      "detail": "200 summary={\"commerceLocked\":false,\"description\":\"\",\"durationSeconds\":120,\"id\":\"01a27a99-b7a3-700d-ae01-cccf8f09d823\",\"isLocked\":false,\"isPreview\":false,\"sortOrder\":0,\"title\":\"AVIDEO-MXOXPB2I درس فيديو معتمد\",\"type\":\"video\"}"
+    },
+    {
+      "name": "entitled opens approved video lesson with URL",
+      "ok": true,
+      "detail": "200 videoUrl=present"
+    },
+    {
+      "name": "entitled cannot open draft lesson",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "unentitled sees lesson commerce-locked, draft hidden",
+      "ok": true,
+      "detail": "200 summary={\"commerceLocked\":true,\"description\":\"\",\"durationSeconds\":120,\"id\":\"01a27a99-b7a3-700d-ae01-cccf8f09d823\",\"isLocked\":true,\"isPreview\":false,\"sortOrder\":0,\"title\":\"AVIDEO-MXOXPB2I درس فيديو معتمد\",\"type\":\"video\"}"
+    },
+    {
+      "name": "unentitled cannot open lesson or get URL",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "guest cannot open paid lesson",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "browser: entitled student sees approved lesson title, no draft",
+      "ok": true,
+      "detail": "http://127.0.0.1:5173/course/01a27a99-b763-79b9-b867-83e87981ef23"
+    },
+    {
+      "name": "browser: lesson opens with player",
+      "ok": true,
+      "detail": "player=false url=http://127.0.0.1:5173/course/01a27a99-b763-79b9-b867-83e87981ef23?learn=1&lesson=01a27a99-b7a3-700d-ae01-cccf8f09d823"
+    }
+  ],
+  "passed": 11,
+  "total": 11
+}

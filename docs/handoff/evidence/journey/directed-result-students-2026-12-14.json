@@ -1,0 +1,49 @@
+{
+  "steps": [
+    {
+      "name": "director student rows",
+      "ok": true,
+      "detail": "200 total=3 rows=3 statuses=not_started:null,not_started:null,submitted:0"
+    },
+    {
+      "name": "director rows carry no answers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "whole supervisor student rows",
+      "ok": true,
+      "detail": "200 total=3 rows=3 statuses=not_started:null,not_started:null,submitted:0"
+    },
+    {
+      "name": "whole supervisor rows carry no answers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "class supervisor student rows",
+      "ok": true,
+      "detail": "200 total=2 rows=2 statuses=not_started:null,submitted:0"
+    },
+    {
+      "name": "class supervisor rows carry no answers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wrong-subject teacher denied rows",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "student denied rows",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "other-school student denied rows",
+      "ok": true,
+      "detail": "403"
+    }
+  ]
+}

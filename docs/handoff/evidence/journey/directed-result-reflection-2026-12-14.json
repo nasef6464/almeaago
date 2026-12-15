@@ -1,0 +1,84 @@
+{
+  "steps": [
+    {
+      "name": "login director",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login supervisor",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login supervisorWhole",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login teacher",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login stuTarget",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "login stuOther",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "director result-summary",
+      "ok": true,
+      "detail": "200 {\"assignmentId\":\"\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"targetCount\":3,\"submittedCount\":1,\"participationRate\":33.33,\"averageScore\":0,\"highestScore\":0,\"lowestScore\":0,\"passedCount\":0}"
+    },
+    {
+      "name": "supervisorWhole result-summary",
+      "ok": true,
+      "detail": "200 {\"assignmentId\":\"\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"targetCount\":3,\"submittedCount\":1,\"participationRate\":33.33,\"averageScore\":0,\"highestScore\":0,\"lowestScore\":0,\"passedCount\":0}"
+    },
+    {
+      "name": "supervisor result-summary",
+      "ok": true,
+      "detail": "200 {\"assignmentId\":\"\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"targetCount\":2,\"submittedCount\":1,\"participationRate\":50,\"averageScore\":0,\"highestScore\":0,\"lowestScore\":0,\"passedCount\":0}"
+    },
+    {
+      "name": "wrong-subject teacher denied summary",
+      "ok": true,
+      "detail": "404"
+    },
+    {
+      "name": "director sees at least supervisor scope",
+      "ok": true,
+      "detail": "director=3 supervisor=2"
+    },
+    {
+      "name": "submitted never exceeds target",
+      "ok": true,
+      "detail": "[[1,3],[1,3],[1,2]]"
+    },
+    {
+      "name": "director batch summaries",
+      "ok": true,
+      "detail": "200 [{\"assignmentId\":\"\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"targetCount\":3,\"submittedCount\":1,\"participationRate\":33.33,\"averageScore\":0,\"highestScore\":0,\"lowestScore\":0,\"passedCount\":0}]"
+    },
+    {
+      "name": "student denied summary",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "other-school student denied batch",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "supervisor assignment results",
+      "ok": true,
+      "detail": "200 {\"summary\":{\"assignmentId\":\"01a273b2-b35d-7f4c-9c37-a8ea01ea578e\",\"assessmentId\":\"01a270ff-af16-7563-b677-a10a5b4f6579\",\"schoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"targetCount\":2,\"submittedCount\":0,\"participationRate\":0,\"averageScore\":null,\"highestScore\":null,\"lowestScore\":null,\"passedCount\":0}}\n"
+    }
+  ]
+}

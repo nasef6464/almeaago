@@ -1,0 +1,13 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'admin');
+await login(page,'<redacted-email>');
+await clickText(page,/تشغيل المدارس/); await clickText(page,'فتح مساحة العمل التشغيلية');
+await clickText(page,'تعديل',true);
+const sel=page.locator('select').last(); await sel.selectOption({index:1}); await page.waitForTimeout(600);
+await shot(page,'p2-admin-director-grant-filled');
+console.log('confirm',await clickText(page,'تأكيد التعيين والتفعيل'));
+await page.waitForTimeout(2000);
+let d=await dump(page); await shot(page,'p2-admin-director-granted');
+console.log(d.bodyStart.slice(-1200)); console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-06.json',{d:brief(d),events});
+await browser.close();

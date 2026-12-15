@@ -1,0 +1,68 @@
+{
+  "stamp": "mxn7qp5p",
+  "steps": [
+    {
+      "name": "login school student",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "fake provider success recorded usage",
+      "ok": true,
+      "detail": "200 {\"userDailyLimit\":80,\"userRequestsUsed\":3,\"userRequestsRemaining\":77,\"schoolTokenLimit\":649,\"schoolTokensUsed\":7,\"schoolTokensRemaining\":642}"
+    },
+    {
+      "name": "provider called once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "duplicate request same response no provider call",
+      "ok": true,
+      "detail": "200 calls=1"
+    },
+    {
+      "name": "school quota blocks before provider",
+      "ok": true,
+      "detail": "200 {\"userDailyLimit\":80,\"userRequestsUsed\":3,\"userRequestsRemaining\":77,\"schoolTokenLimit\":649,\"schoolTokensUsed\":7,\"schoolTokensRemaining\":642,\"blockedScope\":\"school\"} calls=1"
+    },
+    {
+      "name": "db one success one blocked fallback tokens once",
+      "ok": true,
+      "detail": "[{\"status\":\"fallback\",\"n\":1,\"tokens\":0},{\"status\":\"success\",\"n\":1,\"tokens\":7}]"
+    },
+    {
+      "name": "school quota used exactly actual tokens",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "independent student isolated from school quota",
+      "ok": true,
+      "detail": "200 {\"userDailyLimit\":80,\"userRequestsUsed\":2,\"userRequestsRemaining\":78}"
+    },
+    {
+      "name": "provider second call only independent",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "UI shows honest remaining usage",
+      "ok": true,
+      "detail": "تيجية التالية: 1. **قراءة السؤال وتحديد المعطيات والمطلوب:** اقرأ السؤال بدقة وافصل المعطيات عن المطلوب لتفادي التسرع. 2. **التمثيل الرياضي أو التقدير التقريبي:** حوّل المسألة اللفظية إلى علاقة رياضية مثل  𝑥 + 𝑦 = 𝑘 x+y=k أو استخدم الرسم التقريبي للأشكال الهندسية. 3. **استبعاد الخيارات المستحيلة:** استبعد فوراً الخيارات التي تخالف المنطق الحسابي لرفع نسبة الاختيار الصحيح. 4. **التعويض بالخيارات"
+    },
+    {
+      "name": "UI quota blocked without provider call",
+      "ok": true,
+      "detail": "calls=2"
+    },
+    {
+      "name": "UI no page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 12,
+  "total": 12,
+  "providerCalls": 2
+}

@@ -1,0 +1,85 @@
+{
+  "checks": {
+    "loginStatus": 200,
+    "hasCsrf": true,
+    "enrollInvalidFormat": {
+      "status": 500,
+      "body": "{\"message\":\"Internal server error\"}\n"
+    },
+    "enrollUuidNotFound": {
+      "status": 404,
+      "body": "{\"message\":\"Content not found\"}\n"
+    },
+    "joinInvalidFormat": {
+      "status": 500,
+      "body": "{\"message\":\"Internal server error\"}\n"
+    }
+  },
+  "events": [
+    {
+      "label": "neg-enroll-id",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "http",
+      "status": 500,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/courses/not-a-valid-id/enroll"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "url": "http://127.0.0.1:5173/dashboard"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "http",
+      "status": 404,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/courses/018f0000-0000-7000-a000-000000000099/enroll"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5173/dashboard"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "http",
+      "status": 500,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/courses/not-a-valid-id/join"
+    },
+    {
+      "label": "neg-enroll-id",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "url": "http://127.0.0.1:5173/dashboard"
+    }
+  ]
+}
