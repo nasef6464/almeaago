@@ -1,0 +1,288 @@
+{
+  "steps": [
+    {
+      "n": "subskill-ui",
+      "ok": false,
+      "note": "no subskill button in detail"
+    },
+    {
+      "n": "topic-create",
+      "ok": true,
+      "note": "صرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nموضوع SAMAR-TEST التأسيسي\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nactive\n\tظاهر\tSAMARTOPIC\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٢:١٦ م\t\nتعديل / روابط\nحذف\n\n\t\nموضوع P3 التأسيسي SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nactive\n\tظاهر\tP3TOPIC\t١٢‏/١٢‏/٢٠٢٦، ٩:٠٩:١٧ م\t\nتعديل / روابط\nحذف\nالسابق\nصفحة ١\nالتالي"
+    }
+  ],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/foundation/topics",
+      "res": "{\"topic\":{\"code\":\"P3TOPIC\",\"createdAt\":\"2026-12-12T21:09:17.849612Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"وصف موضوع P3 التأسيسي\",\"id\":\"01a26c16-b79e-7c7e-a9c4-4a58ccd74584\",\"isLocked\":false,\"isVisible\":true,\"parentTopicId\":\"\",\"pathId\":\"01a26c13-44c5-7a32-bd7e-622fee7020d"
+    }
+  ],
+  "skillDetail": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إضافة مهارة رئيسة",
+      "مهارة SAMAR-TEST 0 مهارات فرعية · مادة SAMAR-TEST المعدّلة · مسار SAMAR-TEST المعدّل",
+      "تعديل المهارة الرئيسة مهارة SAMAR-TEST",
+      "حذف المهارة الرئيسة مهارة SAMAR-TEST",
+      "مهارة P3 SAMAR-TEST 0 مهارات فرعية · مادة P3 SAMAR-TEST · مسار P3 SAMAR-TEST",
+      "تعديل المهارة الرئيسة مهارة P3 SAMAR-TEST",
+      "حذف المهارة الرئيسة مهارة P3 SAMAR-TEST",
+      "الأعداد والعمليات 0 مهارات فرعية · الكمي · مسار القدرات العامة",
+      "تعديل المهارة الرئيسة الأعداد والعمليات",
+      "حذف المهارة الرئيسة الأعداد والعمليات",
+      "استيعاب المقروء 0 مهارات فرعية · اللفظي · مسار القدرات العامة",
+      "تعديل المهارة الرئيسة استيعاب المقروء",
+      "حذف المهارة الرئيسة استيعاب المقروء",
+      "الجبر والدوال 0 مهارات فرعية · الرياضيات · مسار التحصيلي العلمي",
+      "تعديل المهارة الرئيسة الجبر والدوال",
+      "حذف المهارة الرئيسة الجبر والدوال",
+      "الهندسة 0 مهارات فرعية · الكمي · مسار القدرات العامة",
+      "تعديل المهارة الرئيسة الهندسة",
+      "حذف المهارة الرئيسة الهندسة",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز المهارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nمركز المهارات\n\nالمصدر الحقيقي للمهارات في المنصة: المهارات الرئيسة والمهارات الفرعية وربطها بالدروس والأسئلة.\n\nإضافة مهارة رئيسة\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\n\nالمهارات الرئيسة\n\n6\n\nالمهارات الفرعية\n\n0\nمهارة SAMAR-TEST\n0 مهارات فرعية · مادة SAMAR-TEST المعدّلة · مسار SAMAR-TEST المعدّل\nمهارة P3 SAMAR-TEST\n0 مهارات فرعية · مادة P3 SAMAR-TEST · مسار P3 SAMAR-TEST\nالأعداد والعمليات\n0 مهارات فرعية · الكمي · مسار القدرات العامة\nاستيعاب المقروء\n0 مهارات فرعية · اللفظي · مسار القدرات العامة\nالجبر والدوال\n0 مهارات فرعية · الرياضيات · مسار التحصيلي العلمي\nالهندسة\n0 مهارات فرعية · الكمي · مسار القدرات العامة"
+  },
+  "events": [
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-foundation",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ],
+  "foundationAfter": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إضافة موضوع",
+      "الدورات",
+      "الدروس",
+      "التأسيس",
+      "المكتبة",
+      "اعتماد المحتوى",
+      "تحديث",
+      "تحديث",
+      "تعديل / روابط",
+      "حذف",
+      "تعديل / روابط",
+      "حذف",
+      "السابق",
+      "التالي",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nإدارة المحتوى التعليمي\nإضافة موضوع\nالدورات\nالدروس\nالتأسيس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nتحديث\nالتأسيس\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nموضوع SAMAR-TEST التأسيسي\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nactive\n\tظاهر\tSAMARTOPIC\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٢:١٦ م\t\nتعديل / روابط\nحذف\n\n\t\nموضوع P3 التأسيسي SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nactive\n\tظاهر\tP3TOPIC\t١٢‏/١٢‏/٢٠٢٦، ٩:٠٩:١٧ م\t\nتعديل / روابط\nحذف\nالسابق\nصفحة ١\nالتالي"
+  },
+  "error": "TimeoutError: locator.fill: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('input[type=url]').first()\n    - locator resolved to <input value=\"\" disabled type=\"url\" maxlength=\"2048\" placeholder=\"https://...\" class=\"w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold disabled:bg-gray-50\"/>\n    - fill(\"https://example.com/p3-video.mp4\")\n  - attempting fill action\n    2 × waiting for element to be visible, enabled and editable\n      - element is not enabled\n    - retrying fill action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and editable\n      - element is not enabled\n    - retrying fill action\n      - waiting 100ms\n    56 × waiting for"
+}

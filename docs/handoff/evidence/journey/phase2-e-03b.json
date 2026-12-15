@@ -1,0 +1,286 @@
+{
+  "steps": [
+    {
+      "n": "library-create",
+      "ok": true,
+      "note": "وى التعليمي\nإضافة للمكتبة\nالدورات\nالدروس\nالتأسيس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nإدارة أقسام المكتبة\nكل الأقسام\nالمكتبة\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nعنصر مكتبة P3 SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمسودة\n\tظاهر\tpdf\t١٢‏/١٢‏/٢٠٢٦، ٩:١٣:٤٥ م\t\nتعديل\nإرسال للمراجعة\nحذف\nالسابق\nصفحة ١\nالتالي"
+    },
+    {
+      "n": "topic-link-library",
+      "ok": true,
+      "note": "عنصر مكتبة P3 SAMAR-TEST"
+    }
+  ],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/media/uploads/presign",
+      "res": "{\"asset\":{\"id\":\"01a26c1a-bce3-7e24-b926-747aebd0f1f7\",\"mimeType\":\"application/pdf\",\"publicUrl\":\"\",\"sha256\":\"f49033131e9800fa6afbbbdf14bcd0cfec8114950fe0d2c5a899325d4ac9224c\",\"sizeBytes\":390,\"status\":\"pending_upload\",\"verifiedAt\":null,\"version\":1},\"upload\":{\"expiresAt\":\"2026-12-12T21:28:41.449814742Z"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "http://127.0.0.1:19000/almeaa-local-private/library/documents/v1/LIB-1797110021162/f49033131e9800fa6afbbbdf14bcd0cfec8114950fe0d2c5a899325d4ac9224c.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=localtestaccess%2F20261212%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261212T211341Z&X-Amz-Expires=900&X-Amz-Signature=068780566e04c71660ce4c875d3bcca032e8393cf956c85e31f4233f7c4e9e34&X-Amz-SignedHeaders=cache-control%3Bcontent-type%3Bhost%3Bx-amz-meta-sha256",
+      "res": ""
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/media/uploads/01a26c1a-bce3-7e24-b926-747aebd0f1f7/complete",
+      "res": "{\"asset\":{\"id\":\"01a26c1a-bce3-7e24-b926-747aebd0f1f7\",\"mimeType\":\"application/pdf\",\"publicUrl\":\"\",\"sha256\":\"f49033131e9800fa6afbbbdf14bcd0cfec8114950fe0d2c5a899325d4ac9224c\",\"sizeBytes\":390,\"status\":\"active\",\"verifiedAt\":\"2026-12-12T21:13:42.07152Z\",\"version\":1}}\n"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/library",
+      "res": "{\"item\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"\",\"collectionIds\":[],\"createdAt\":\"2026-12-12T21:13:45.881946Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"وصف عنصر مكتبة P3\",\"externalUrl\":\"\",\"id\":\"01a26c1a-cea1-765b-98b6-af03876692da\",\"isLocked\":false,\"isVisible"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/library/01a26c1a-cea1-765b-98b6-af03876692da/workflow",
+      "res": "{\"item\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"\",\"collectionIds\":[],\"createdAt\":\"2026-12-12T21:13:45.881946Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"وصف عنصر مكتبة P3\",\"externalUrl\":\"\",\"id\":\"01a26c1a-cea1-765b-98b6-af03876692da\",\"isLocked\":false,\"isVisible"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/library/01a26c1a-cea1-765b-98b6-af03876692da/workflow",
+      "res": "{\"item\":{\"approvedAt\":\"2026-12-12T21:13:52.856347Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedTeacherId\":\"\",\"collectionIds\":[],\"createdAt\":\"2026-12-12T21:13:45.881946Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"وصف عنصر مكتبة P3\",\"externalUrl\":\"\",\"id\":\"01a2"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/foundation/topics/01a26c16-b79e-7c7e-a9c4-4a58ccd74584/library/01a26c1a-cea1-765b-98b6-af03876692da",
+      "res": "{\"topicRevision\":3}\n"
+    }
+  ],
+  "afterUpload": "صيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nLibrary Manager\nإضافة عنصر للمكتبة\n\nالمكتبة تحفظ البيانات الوصفية والمراجع؛ البايتات الكبيرة تظل في Media/R2.\n\nرجوع\nالعنوان *\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة *\nاختر المادة\nمادة P3 SAMAR-TEST\nالنوع\nرابط\nPDF\nمستند\nفيديو\nرابط المصدر (اختياري مع ملف مرفوع)\nرفع ملف PDF إلى الوسائط\n\nتم رفع الملف بنجاح (phase2-e-p3-library.pdf)\n\nمعرف الأصل المرتبط: 01a26c1a-bce3-7e24-b926-747aebd0f1f7\n\nالوصف\nالمهارات *\nمهارة P3 SAMAR-TEST\nأقسام المكتبة والتصنيفات المشتركة\n\nلا توجد أقسام مضافة لهذه المادة بعد.\n\nظاهر على المنصة\nمغلق حسب الوصول\nالحفظ لا يعتمد العنصر تلقائيًا.\nحفظ",
+  "events": [
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-library-create",
+      "type": "console-error",
+      "text": "Maximum update depth exceeded. This can happen when a component calls setState inside useEffect, but useEffect either doesn't have a dependency array, or one of the dependencies changes on every render.",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=library"
+    }
+  ],
+  "rowBefore": "\t\nعنصر مكتبة P3 SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمسودة\n\tظاهر\tpdf\t١٢‏/١٢‏/٢٠٢٦، ٩:١٣:٤٥ م\t\nتعديل\nإرسال للمراجعة\nحذف",
+  "rowAfter": "\t\nعنصر مكتبة P3 SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمعتمد\n\tظاهر\tpdf\t١٢‏/١٢‏/٢٠٢٦، ٩:١٣:٥٢ م\t\nتعديل\nحذف",
+  "libLinkOpts": [
+    "اختر عنصرًا...",
+    "عنصر مكتبة P3 SAMAR-TEST"
+  ],
+  "topicAfterLibLink": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nFoundation Manager\nتعديل موضوع التأسيس\n\nالتأسيس هيكل مستقل عن الدورات؛ الروابط إلى الدروس والمكتبة تحفظ كعلاقات فقط.\n\nمعاينة كما يراه الطالب\nرجوع\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة *\nاختر المادة\nمادة P3 SAMAR-TEST\nالكود الثابت *\nالموضوع الأب\nبدون أب\nالعنوان *\nالترتيب\nالحالة\nنشط\nغير نشط\nمؤرشف\nالوصف\nالمهارات *\nمهارة P3 SAMAR-TEST\nظاهر للمتعلم\nمغلق حسب الوصول\nحفظ الموضوع\nروابط التأسيس\n\nRevision 3 · الروابط متاحة فقط والموضوع نشط.\n\nخيارات الربط تُبحث خادميًا داخل نفس المسار والمادة وبحد أقصى 50 نتيجة لكل قائمة، بدل تحميل كل المحتوى.\nالدروس\nدرس P3 نصي SAMAR-TEST\nترتيب 1\nاختر درسًا...\nدرس P3 فيديو SAMAR-TEST\nالتدريب القصير\nاختر تدريبًا...\nالمكتبة\nعنصر مكتبة P3 SAMAR-TEST\nترتيب 1\nاختر عنصرًا..."
+}

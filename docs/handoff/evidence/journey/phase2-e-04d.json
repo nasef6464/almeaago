@@ -1,0 +1,258 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/media/uploads/presign",
+      "res": "{\"asset\":{\"id\":\"01a26c1f-f62b-7085-9b48-eb0188acd91c\",\"mimeType\":\"image/webp\",\"publicUrl\":\"http://127.0.0.1:19000/almeaa-local-public/questions/v2/P3-Q7/e91c6dab09dcaa0bd7ae9f8f8e796aab7581c0d9021b29c1c2cfce3bec92c889.webp\",\"sha256\":\"e91c6dab09dcaa0bd7ae9f8f8e796aab7581c0d9021b29c1c2cfce3bec92c889\","
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "http://127.0.0.1:19000/almeaa-local-public/questions/v2/P3-Q7/e91c6dab09dcaa0bd7ae9f8f8e796aab7581c0d9021b29c1c2cfce3bec92c889.webp?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=localtestaccess%2F20261212%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261212T211923Z&X-Amz-Expires=900&X-Amz-Signature=24a5bda383328c84dd1c343af3e47b2b240a563ff372a22288ef9941b223133b&X-Amz-SignedHeaders=cache-control%3Bcontent-type%3Bhost%3Bx-amz-meta-sha256",
+      "res": ""
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/media/uploads/01a26c1f-f62b-7085-9b48-eb0188acd91c/complete",
+      "res": "{\"asset\":{\"id\":\"01a26c1f-f62b-7085-9b48-eb0188acd91c\",\"mimeType\":\"image/webp\",\"publicUrl\":\"http://127.0.0.1:19000/almeaa-local-public/questions/v2/P3-Q7/e91c6dab09dcaa0bd7ae9f8f8e796aab7581c0d9021b29c1c2cfce3bec92c889.webp\",\"sha256\":\"e91c6dab09dcaa0bd7ae9f8f8e796aab7581c0d9021b29c1c2cfce3bec92c889\","
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/questions/",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c20-0165-7dee-8b2c-b5aed87995d0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"5\"},{\"assetId\":\"\",\"index\":1,\"text\":\"6\"},{\"assetId\":\"\",\"index\":2,\"text\":\"7\"},{\"assetId\":\"\",\"index\":3,"
+    }
+  ],
+  "P3-Q7 saveEnabledAfter2s": true,
+  "P3-Q7 imageArea": " المادة\nمادة P3 SAMAR-TEST\nبنوك السؤال\nبنك P3 SAMAR-TEST\nقسم السؤال (اختياري)\nبدون قسم\nالمهارة الرئيسية\nمهارة P3 SAMAR-TEST\nمهارة فرعية اختيارية\nرابط فيديو شرح السؤال (اختياري)\nالاختيارات وقيمها داخل صورة السؤال\nطريقة عرض السؤال والخيارات\nرقم السؤال (اختياري)\nحروف الاختيارات الافتراضية\nأ، ب، ج، د\nA, B, C, D\n إظهار رقم السؤال\n إظهار رموز الاختيارات\n إظهار نص الاختيارات\nالخيار أ\nالخيار ب\nالخيار ج\nالخيار د\nصورة السؤال — لصق أو رفع فوري\n📐 رسم شكل هندسي\nإزالة الصورة\nوصف صورة السؤال (النص البديل)\nرفع وتحقق\nphase2-e-p3-test.png\n\nتم التحقق من الصورة وهي جاهزة للحفظ.\n\nحفظ السؤال كمسودة\n\tنص السؤال\tالمهارات الفرعية\tالصعوبة\tالاستخدام والأداء\tالحالة\tالإجراءات\n\t\nسؤال P3 الخامس المقالي: اشرح فائدة التدريب اليومي.\nP3-Q5\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TES",
+  "events": [
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-rest",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    }
+  ],
+  "error": "Error: page.waitForTimeout: Page crashed"
+}

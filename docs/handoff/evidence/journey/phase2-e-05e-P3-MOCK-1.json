@@ -1,0 +1,274 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/assessments/01a26c33-0429-7f7a-a031-58c9017c8ff3/placements",
+      "res": "{\"placement\":{\"id\":\"01a26c34-1e9d-7eb6-a41c-3bbb0f702dc4\",\"assessmentId\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"assessmentVersion\":1,\"slot\":\"tests\",\"accessType\":\"free\",\"pathId\":\"01a26c13-44c5-7a32-bd7e-622fee7020d1\",\"subjectId\":\"01a26c13-5cd9-72de-a847-0c2cd48fc72e\",\"courseId\":\"\",\"lessonId\":\"\",\"top"
+    }
+  ],
+  "code": "P3-MOCK-1",
+  "place": "الاختبارات",
+  "clicked": true,
+  "form": {
+    "inputs": [
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مكان الظهور",
+        "opts": [
+          "التدريب",
+          "الاختبارات",
+          "التأسيس",
+          "الدورة"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "سياسة وصول مكان الظهور",
+        "opts": [
+          "يرث الاختبار",
+          "مجاني في هذا المكان",
+          "مدفوع",
+          "يتطلب باقة"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "number",
+        "name": "",
+        "ph": "",
+        "label": "ترتيب الظهور"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      }
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nLEARNING PLACEMENTS\n\nأماكن ظهور الاختبار\n\nمحاكي P3 SAMAR-TEST · v1\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا المكان\nمدفوع\nيتطلب باقة\nالترتيب\nظاهر للطالب\nإضافة مكان الظهور\nالمواضع الحالية\n0\nلا توجد أماكن ظهور بعد."
+  },
+  "events": [
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-place-P3-MOCK-1",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ],
+  "after": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nLEARNING PLACEMENTS\n\nأماكن ظهور الاختبار\n\nمحاكي P3 SAMAR-TEST · v1\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا المكان\nمدفوع\nيتطلب باقة\nالترتيب\nظاهر للطالب\nإضافة مكان الظهور\nالمواضع الحالية\n1\nالاختبارات\nظاهر\nv1\n\n01a26c13-44c5-7a32-bd7e-622fee7020d1 / 01a26c13-5cd9-72de-a847-0c2cd48fc72e · ترتيب 0\n\nيرث الاختبار\nمجاني\nمدفوع\nباقة\nإخفاء"
+}

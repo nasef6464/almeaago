@@ -1,0 +1,449 @@
+{
+  "steps": [
+    {
+      "n": "lesson-text-create",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "n": "topic-link-lesson",
+      "ok": true,
+      "note": "درس P3 نصي SAMAR-TEST"
+    }
+  ],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/lessons",
+      "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"محتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\",\"createdAt\":\"2026-12-12T21:11:44.285701Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"محتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\",\"dura"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/lessons/01a26c18-f3a5-7575-9ae0-d2fe930fc6ce/workflow",
+      "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"محتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\",\"createdAt\":\"2026-12-12T21:11:44.285701Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"محتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\",\"dura"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/lessons/01a26c18-37af-7a07-9b4f-7cb02857fc93/workflow",
+      "res": "{\"lesson\":{\"approvedAt\":\"2026-12-12T21:11:48.26447Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"{\\\"text\\\":\\\"\\\",\\\"interactiveQuestions\\\":[]}\",\"createdAt\":\"2026-12-12T21:10:56.167749Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"desc"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/lessons/01a26c18-f3a5-7575-9ae0-d2fe930fc6ce/workflow",
+      "res": "{\"lesson\":{\"approvedAt\":\"2026-12-12T21:11:51.37226Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"محتوى درس P3 النصي: شرح تجريبي يظهر للطالب.\",\"createdAt\":\"2026-12-12T21:11:44.285701Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"desc"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/foundation/topics/01a26c16-b79e-7c7e-a9c4-4a58ccd74584/lessons/01a26c18-f3a5-7575-9ae0-d2fe930fc6ce",
+      "res": "{\"topicRevision\":2}\n"
+    }
+  ],
+  "events": [
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    },
+    {
+      "label": "e-approve-lib",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    }
+  ],
+  "درس P3 فيديو before": "\t\nدرس P3 فيديو SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nبانتظار المراجعة\n\tظاهر\tvideo\t١٢‏/١٢‏/٢٠٢٦، ٩:١٠:٥٦ م\t\nتعديل\nاعتماد\nرفض\nحذف",
+  "درس P3 فيديو after": "\t\nدرس P3 فيديو SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمعتمد\n\tظاهر\tvideo\t١٢‏/١٢‏/٢٠٢٦، ٩:١١:٤٨ م\t\nتعديل\nحذف",
+  "درس P3 نصي before": "\t\nدرس P3 نصي SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nبانتظار المراجعة\n\tظاهر\ttext\t١٢‏/١٢‏/٢٠٢٦، ٩:١١:٤٤ م\t\nتعديل\nاعتماد\nرفض\nحذف",
+  "درس P3 نصي after": "\t\nدرس P3 نصي SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمعتمد\n\tظاهر\ttext\t١٢‏/١٢‏/٢٠٢٦، ٩:١١:٥١ م\t\nتعديل\nحذف",
+  "lessonLinkOpts": [
+    "اختر درسًا...",
+    "درس P3 نصي SAMAR-TEST",
+    "درس P3 فيديو SAMAR-TEST"
+  ],
+  "topicAfterLink": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nFoundation Manager\nتعديل موضوع التأسيس\n\nالتأسيس هيكل مستقل عن الدورات؛ الروابط إلى الدروس والمكتبة تحفظ كعلاقات فقط.\n\nمعاينة كما يراه الطالب\nرجوع\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة *\nاختر المادة\nمادة P3 SAMAR-TEST\nالكود الثابت *\nالموضوع الأب\nبدون أب\nالعنوان *\nالترتيب\nالحالة\nنشط\nغير نشط\nمؤرشف\nالوصف\nالمهارات *\nمهارة P3 SAMAR-TEST\nظاهر للمتعلم\nمغلق حسب الوصول\nحفظ الموضوع\nروابط التأسيس\n\nRevision 2 · الروابط متاحة فقط والموضوع نشط.\n\nخيارات الربط تُبحث خادميًا داخل نفس المسار والمادة وبحد أقصى 50 نتيجة لكل قائمة، بدل تحميل كل المحتوى.\nالدروس\nدرس P3 نصي SAMAR-TEST\nترتيب 1\nاختر درسًا...\nدرس P3 فيديو SAMAR-TEST\nالتدريب القصير\nاختر تدريبًا...\nالمكتبة\nاختر عنصرًا...",
+  "library": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إضافة للمكتبة",
+      "الدورات",
+      "الدروس",
+      "التأسيس",
+      "المكتبة",
+      "اعتماد المحتوى",
+      "إدارة أقسام المكتبة",
+      "تحديث",
+      "السابق",
+      "التالي",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "search",
+        "name": "",
+        "ph": "ابحث في المكتبة...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المسارات",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل",
+          "مسار P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المواد",
+          "الكمي",
+          "اللفظي",
+          "الرياضيات",
+          "مادة SAMAR-TEST المعدّلة",
+          "مادة P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل الحالات",
+          "مسودة",
+          "بانتظار المراجعة",
+          "معتمد",
+          "مرفوض",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "فلتر قسم المكتبة",
+        "opts": [
+          "كل الأقسام"
+        ]
+      }
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nإدارة المحتوى التعليمي\nإضافة للمكتبة\nالدورات\nالدروس\nالتأسيس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nإدارة أقسام المكتبة\nكل الأقسام\nالمكتبة\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\nلا توجد عناصر مطابقة للفلاتر الحالية.\nالسابق\nصفحة ١\nالتالي",
+    "fileInputs": 0
+  }
+}

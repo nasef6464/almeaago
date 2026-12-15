@@ -1,0 +1,542 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/lessons",
+      "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"\",\"contentText\":\"{\\\"text\\\":\\\"\\\",\\\"interactiveQuestions\\\":[]}\",\"createdAt\":\"2026-12-12T21:10:56.167749Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"محتوى درس P3 فيديو SAMAR-TEST للتحقق من الانعكاس ع"
+    }
+  ],
+  "skillEdit": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إضافة مهارة رئيسة",
+      "مهارة SAMAR-TEST 0 مهارات فرعية · مادة SAMAR-TEST المعدّلة · مسار SAMAR-TEST المعدّل",
+      "تعديل المهارة الرئيسة مهارة SAMAR-TEST",
+      "حذف المهارة الرئيسة مهارة SAMAR-TEST",
+      "مهارة P3 SAMAR-TEST 0 مهارات فرعية · مادة P3 SAMAR-TEST · مسار P3 SAMAR-TEST",
+      "تعديل المهارة الرئيسة مهارة P3 SAMAR-TEST",
+      "حذف المهارة الرئيسة مهارة P3 SAMAR-TEST",
+      "الأعداد والعمليات 0 مهارات فرعية · الكمي · مسار القدرات العامة",
+      "تعديل المهارة الرئيسة الأعداد والعمليات",
+      "حذف المهارة الرئيسة الأعداد والعمليات",
+      "استيعاب المقروء 0 مهارات فرعية · اللفظي · مسار القدرات العامة",
+      "تعديل المهارة الرئيسة استيعاب المقروء",
+      "حذف المهارة الرئيسة استيعاب المقروء",
+      "الجبر والدوال 0 مهارات فرعية · الرياضيات · مسار التحصيلي العلمي",
+      "تعديل المهارة الرئيسة الجبر والدوال",
+      "حذف المهارة الرئيسة الجبر والدوال",
+      "الهندسة 0 مهارات فرعية · الكمي · مسار القدرات العامة",
+      "تعديل المهارة الرئيسة الهندسة",
+      "حذف المهارة الرئيسة الهندسة",
+      "إغلاق المحرر",
+      "حفظ المهارة",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "فلتر المسار",
+        "opts": [
+          "كل المسارات",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل",
+          "مسار P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "فلتر المادة - اختر المسار أولا",
+        "opts": [
+          "كل المواد",
+          "الكمي",
+          "اللفظي",
+          "الرياضيات",
+          "مادة SAMAR-TEST المعدّلة",
+          "مادة P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد المهارة الرئيسة مهارة SAMAR-TEST"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد المهارة الرئيسة مهارة P3 SAMAR-TEST"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد المهارة الرئيسة الأعداد والعمليات"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد المهارة الرئيسة استيعاب المقروء"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد المهارة الرئيسة الجبر والدوال"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد المهارة الرئيسة الهندسة"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "اسم المهارة",
+        "label": "اسم المهارة"
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "name": "",
+        "ph": "الوصف",
+        "label": "وصف المهارة"
+      }
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز المهارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nمركز المهارات\n\nالمصدر الحقيقي للمهارات في المنصة: المهارات الرئيسة والمهارات الفرعية وربطها بالدروس والأسئلة.\n\nإضافة مهارة رئيسة\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\n\nالمهارات الرئيسة\n\n6\n\nالمهارات الفرعية\n\n0\nمهارة SAMAR-TEST\n0 مهارات فرعية · مادة SAMAR-TEST المعدّلة · مسار SAMAR-TEST المعدّل\nمهارة P3 SAMAR-TEST\n0 مهارات فرعية · مادة P3 SAMAR-TEST · مسار P3 SAMAR-TEST\nالأعداد والعمليات\n0 مهارات فرعية · الكمي · مسار القدرات العامة\nاستيعاب المقروء\n0 مهارات فرعية · اللفظي · مسار القدرات العامة\nالجبر والدوال\n0 مهارات فرعية · الرياضيات · مسار التحصيلي العلمي\nالهندسة\n0 مهارات فرعية · الكمي · مسار القدرات العامة\nتعديل المهارة\nحفظ المهارة"
+  },
+  "events": [
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-lessons",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=lessons"
+    }
+  ],
+  "topicLinks": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "معاينة كما يراه الطالب",
+      "رجوع",
+      "حفظ الموضوع",
+      "ربط الدرس",
+      "ربط التدريب",
+      "ربط عنصر المكتبة",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "اختر المسار",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل",
+          "مسار P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "اختر المادة",
+          "مادة P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث عن موضوع أب...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "بدون أب"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "number",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "نشط",
+          "غير نشط",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث عن درس...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "اختر درسًا للربط",
+        "opts": [
+          "اختر درسًا..."
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث عن اختبار معتمد...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "اختر تدريبًا للربط",
+        "opts": [
+          "اختر تدريبًا..."
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث في المكتبة...",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "اختر عنصر مكتبة للربط",
+        "opts": [
+          "اختر عنصرًا..."
+        ]
+      }
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nFoundation Manager\nتعديل موضوع التأسيس\n\nالتأسيس هيكل مستقل عن الدورات؛ الروابط إلى الدروس والمكتبة تحفظ كعلاقات فقط.\n\nمعاينة كما يراه الطالب\nرجوع\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة *\nاختر المادة\nمادة P3 SAMAR-TEST\nالكود الثابت *\nالموضوع الأب\nبدون أب\nالعنوان *\nالترتيب\nالحالة\nنشط\nغير نشط\nمؤرشف\nالوصف\nالمهارات *\nمهارة P3 SAMAR-TEST\nظاهر للمتعلم\nمغلق حسب الوصول\nحفظ الموضوع\nروابط التأسيس\n\nRevision 1 · الروابط متاحة فقط والموضوع نشط.\n\nخيارات الربط تُبحث خادميًا داخل نفس المسار والمادة وبحد أقصى 50 نتيجة لكل قائمة، بدل تحميل كل المحتوى.\nالدروس\nاختر درسًا...\nالتدريب القصير\nاختر تدريبًا...\nالمكتبة\nاختر عنصرًا..."
+  },
+  "mediaR2": {
+    "fileInputs": 1,
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "معاينة كما يراه الطالب",
+      "إغلاق منشئ الدرس",
+      "اختيار من بنك الأسئلة",
+      "إضافة سؤال يدوي",
+      "حفظ وإرسال للمراجعة",
+      "حفظ كمسودة",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "لي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nمنشئ الدروس الموحد\nإضافة درس جديد\n\nدرس P3 فيديو SAMAR-TEST\n\nمعاينة كما يراه الطالب\nعنوان الدرس *\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة *\nاختر المادة\nمادة P3 SAMAR-TEST\nنوع الدرس\nفيديو\nنص / مقال\nتكليف\nملف\nبث يوتيوب مباشر\nZoom\nGoogle Meet\nMicrosoft Teams\nالمدة بالثواني\nالوصف\nمصدر الفيديو\nYouTube\nVimeo\nMedia/R2\nرابط الفيديو\n\nرفع فيديو مباشرة إلى R2 (MP4 / WebM)\n\nيرفع الملف مباشرة عبر رابط موقّع دون تمرير البايتات عبر خادم التطبيق.\n\nاختيار ورفع فيديو\nأسئلة داخل الفيديو (Interactive Video)\n\nتظهر للطالب عند توقيت محدد أثناء تشغيل الفيديو لتثبيت المفهوم وتجميد الفيديو للمتابعة.\n\nاختيار من بنك الأسئلة\nإضافة سؤال يدوي\nلا توجد أسئلة تفاعلية مضافة لهذا الفيديو بعد. أضف سؤالاً ليظهر في توقيت محدد أثناء المشاهدة.\nالمهارات *\nمهارة P3 SAMAR-TEST\nظاهر على المنصة\nمغلق حسب الوصول\nالحفظ لا يعتمد الدرس تلقائيًا؛ الاعتماد يظل خطوة مراجعة مستقلة.\nحفظ وإرسال للمراجعة\nحفظ كمسودة"
+  },
+  "error": "Error: page.waitForTimeout: Page crashed"
+}

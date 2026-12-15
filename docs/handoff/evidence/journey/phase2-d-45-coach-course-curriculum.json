@@ -1,0 +1,157 @@
+{
+  "out": {
+    "editor": {
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nتعديل الدورة (Master Builder)\nدورة P2 من المدرب\n•\nRevision 1\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد، لا توجد أقسام، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nنطاق المعلم مثبت على مسار ومادة هذه الدورة؛ تغيير التصنيف من هذه الشاشة غير متاح للمعلم.\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nلا توجد أقسام بعد.",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إغلاق باني الدورة",
+        "معاينة الطالب",
+        "المنهج (0)",
+        "إعدادات الدورة",
+        "الأسعار والتجارة",
+        "ملفات الدورة (0)",
+        "الاختبارات المرتبطة (0)",
+        "مناقشات الدروس",
+        "إضافة قسم",
+        "المساعد الذكي الصوتي"
+      ],
+      "inputs": [
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "name": "",
+          "ph": "اسم درس...",
+          "label": ""
+        }
+      ]
+    },
+    "calls": []
+  },
+  "events": [
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-curriculum",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

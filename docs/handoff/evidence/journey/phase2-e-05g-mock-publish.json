@@ -1,0 +1,239 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c33-0429-7f7a-a031-58c9017c8ff3/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"code\":\"P3-MOCK-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revisi"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c33-0429-7f7a-a031-58c9017c8ff3/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"code\":\"P3-MOCK-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":3,"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c33-0429-7f7a-a031-58c9017c8ff3/publication",
+      "res": "{\"assessment\":{\"id\":\"01a26c33-0429-7f7a-a031-58c9017c8ff3\",\"code\":\"P3-MOCK-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":1,\"isPublished\":true,\"isVisible\":true,\"revision\":4,\"cre"
+    }
+  ],
+  "afterSave": "\nمعتمد\nمنشور\n\nLC3-TIMED-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nمعتمد\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nمحاكي SAMAR-TEST المدفوع\nمحاكي قياس\nمعتمد\nمنشور\n\nSAMAR-MOCK-1 · الإصدار 2\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار SAMAR-TEST العادي المجاني\nاختبار عادي\nمعتمد\nمنشور\n\nSAMAR-EXAM-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي",
+  "events": [
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ],
+  "listState": "ة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الاختبار\nإعادة للمسودة وإلغاء النشر\nإلغاء النشر\nحفظ الاختبار\nMOCK EXAM · محاكي قياس\nP3-MOCK-1 · v1\n\nمحاكي P3 SAMAR-TEST\n\nمنشئ الاختبارات الموحد — يدعم الاختبارات العادية، محاكيات قياس الصارمة بالأقسام، والتوليد الآلي للأسئلة.\n\nاختبار عادي (تقييم / تدريب)\nمحاكي قياس رسمي (أقسام ومؤقت)\nالمعلومات الأساسية\nالأسئلة\nالإعدادات\nالصلاحيات وا"
+}

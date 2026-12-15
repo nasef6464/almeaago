@@ -1,0 +1,221 @@
+{
+  "out": {
+    "sectionForm": {
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nتعديل الدورة (Master Builder)\nدورة P2 من المدرب\n•\nRevision 2\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nنطاق المعلم مثبت على مسار ومادة هذه الدورة؛ تغيير التصنيف من هذه الشاشة غير متاح للمعلم.\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nاسم القسم\nالترتيب\nحفظ\nلا توجد دروس في هذا القسم.\nاستدعاء درس مرئي / نصي موجود...\nدرس P2 فيديو من المدرب\nمعاينة مجانية\nربط الدرس\nإرفاق اختبار معتمد من مركز الاختبارات (Quiz / Assessment)...\n📝 اختبار P2 من المدرب (تقييمي • P2-EXAM-1)\nمعاينة مجانية\nإرفاق الاختبار بالقسم",
+      "inputs": [
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "name": "",
+          "ph": "اسم درس...",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "text",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "استدعاء درس مرئي / نصي موجود...",
+            "درس P2 فيديو من المدرب"
+          ]
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "إرفاق اختبار معتمد من مركز الاختبارات (Quiz / Assessment)...",
+            "📝 اختبار P2 من المدرب (تقييمي • P2-EXAM-1)"
+          ]
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        }
+      ],
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إغلاق باني الدورة",
+        "معاينة الطالب",
+        "المنهج (0)",
+        "إعدادات الدورة",
+        "الأسعار والتجارة",
+        "ملفات الدورة (0)",
+        "الاختبارات المرتبطة (0)",
+        "مناقشات الدروس",
+        "إضافة قسم",
+        "نقل القسم للأعلى: قسم جديد",
+        "نقل القسم للأسفل: قسم جديد",
+        "حفظ",
+        "ربط الدرس",
+        "إرفاق الاختبار بالقسم",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "afterSection": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nتعديل الدورة (Master Builder)\nدورة P2 من المدرب\n•\nRevision 3\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nنطاق المعلم مثبت على مسار ومادة هذه الدورة؛ تغيير التصنيف من هذه الشاشة غير متاح للمعلم.\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nاسم القسم\nالترتيب\nحفظ\nلا توجد دروس في هذا القسم.\nاستدعاء درس مرئي / نصي موجود...\nمعاينة مجانية\nربط الدرس\nإرفاق اختبار معتمد من مركز الاختبارات (Quiz / Assessment)...\n📝 اختبار P2 من المدرب (تقييمي • P2-EXAM-1)\nمعاينة مجانية\nإرفاق الاختبار بالقسم",
+    "search": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nتعديل الدورة (Master Builder)\nدورة P2 من المدرب\n•\nRevision 3\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nنطاق المعلم مثبت على مسار ومادة هذه الدورة؛ تغيير التصنيف من هذه الشاشة غير متاح للمعلم.\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nاسم القسم\nالترتيب\nحفظ\nلا توجد دروس في هذا القسم.\nاستدعاء درس مرئي / نصي موجود...\nدرس P2 فيديو من المدرب\nمعاينة مجانية\nربط الدرس\nإرفاق اختبار معتمد من مركز الاختبارات (Quiz / Assessment)...\n📝 اختبار P2 من المدرب (تقييمي • P2-EXAM-1)\nمعاينة مجانية\nإرفاق الاختبار بالقسم",
+    "calls": [
+      {
+        "m": "POST",
+        "s": 201,
+        "url": "/api/v1/courses/01a26c38-b4ee-7c5e-8d3b-18284ae42a62/modules",
+        "res": "{\"courseRevision\":2,\"module\":{\"courseId\":\"01a26c38-b4ee-7c5e-8d3b-18284ae42a62\",\"createdAt\":\"2026-12-12T21:47:34.789063Z\",\"description\":\"\",\"id\":\"01a26c39-c406-7ab3-853e-80690da96e31\",\"lessons\":[],\"sortOrder\":1,\"status\":\"active\",\"title\":\"قسم جديد\",\"updatedAt\":\"2026-12-12T21:47:34.789063Z\"}}\n"
+      },
+      {
+        "m": "PUT",
+        "s": 200,
+        "url": "/api/v1/courses/01a26c38-b4ee-7c5e-8d3b-18284ae42a62/modules/01a26c39-c406-7ab3-853e-80690da96e31",
+        "res": "{\"courseRevision\":3,\"module\":{\"courseId\":\"01a26c38-b4ee-7c5e-8d3b-18284ae42a62\",\"createdAt\":\"2026-12-12T21:47:34.789063Z\",\"description\":\"\",\"id\":\"01a26c39-c406-7ab3-853e-80690da96e31\",\"lessons\":[],\"sortOrder\":1,\"status\":\"active\",\"title\":\"قسم جديد\",\"updatedAt\":\"2026-12-12T21:47:37.942604Z\"}}\n"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-link-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

@@ -1,0 +1,260 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c2b-6846-722d-b764-c3aa8ceca250/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c2b-6846-722d-b764-c3aa8ceca250\",\"code\":\"P3-TRAIN-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":2,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":8,\"c"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c2b-6846-722d-b764-c3aa8ceca250",
+      "res": "{\"assessment\":{\"id\":\"01a26c2b-6846-722d-b764-c3aa8ceca250\",\"code\":\"P3-TRAIN-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":3,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":9,\"c"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c2b-6846-722d-b764-c3aa8ceca250/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c2b-6846-722d-b764-c3aa8ceca250\",\"code\":\"P3-TRAIN-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"\",\"currentVersion\":3,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revis"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c2b-6846-722d-b764-c3aa8ceca250/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c2b-6846-722d-b764-c3aa8ceca250\",\"code\":\"P3-TRAIN-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":3,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c2b-6846-722d-b764-c3aa8ceca250/publication",
+      "res": "{\"assessment\":{\"id\":\"01a26c2b-6846-722d-b764-c3aa8ceca250\",\"code\":\"P3-TRAIN-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":3,\"publishedVersion\":3,\"isPublished\":true,\"isVisible\":true,\"revision\":12,\"c"
+    }
+  ],
+  "q5Index": 4,
+  "afterDelete": " الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.\nبنك الأسئلة وانتقاء أسئلة الاختبار\n\nإجمالي الأسئلة في الاختبار حالياً: 3 سؤال\n\nالتوليد التلقائي للأسئلة من البنك\nالبحث في بنك الأسئلة المعتمد\n6 سؤال متاح\nكل بنوك المادة\nبنك P3 SAMAR-TEST\nكل الصعوبات\nEasy (سهل)\nMedium (متوسط)\nHard (صعب)\nP3-Q7\nMedium\nتكبير\n✓ مضاف\n\nسؤال P3 السابع بالصورة: ما ناتج 9 - 3؟\n\nP3-Q5\nMedium\n+ إضافة للاختبار\n\nسؤال P3 الخامس المقالي: اشرح فائدة التدريب اليومي.\n\nP3-Q4\nMedium\n✓ مضاف\n\nسؤال P3 الرابع: الشمس تشرق من الشرق.\n\nP3-Q3\nMedium\n✓ مضاف\n\nسؤال P3 الثالث بالصورة: ما ناتج 10 - 4؟\n\nP3-Q2\nMedium\n+ إضافة للاختبار\n\nسؤال P3 الثاني: ما ناتج 6 × 3؟\n\nP3-Q1\nMedium\n+ إضافة للاختبار\n\nسؤال P3 الأول: ما ناتج 3 + 4؟\n\nالسابق\nالصفحة 1\nالتالي\nالأسئلة المختارة للاختبار\n3 سؤال\n1\n\nP3-Q7\n\nالإصدار v1 · يحتوي صورة\n\nدرجة:\n2\n\nP3-Q4\n\nالإصدار v1\n\nدرجة:\n3\n\nP3-Q3\n\nالإصدار v1\n\nدرجة:\nالسابق\nالانتقال للخطوة 4: الإعدادات والسياسات",
+  "selectedAfter": " الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.\nبنك الأسئلة وانتقاء أسئلة الاختبار\n\nإجمالي الأسئلة في الاختبار حالياً: 3 سؤال\n\nالتوليد التلقائي للأسئلة من البنك\nالبحث في بنك الأسئلة المعتمد\n6 سؤال متاح\nكل بنوك المادة\nبنك P3 SAMAR-TEST\nكل الصعوبات\nEasy (سهل)\nMedium (متوسط)\nHard (صعب)\nP3-Q7\nMedium\nتكبير\n✓ مضاف\n\nسؤال P3 السابع بالصورة: ما ناتج 9 - 3؟\n\nP3-Q5\nMedium\n+ إضافة للاختبار\n\nسؤال P3 الخامس المقالي: اشرح فائدة التدريب اليومي.\n\nP3-Q4\nMedium\n✓ مضاف\n\nسؤال P3 الرابع: الشمس تشرق من الشرق.\n\nP3-Q3\nMedium\n✓ مضاف\n\nسؤال P3 الثالث بالصورة: ما ناتج 10 - 4؟\n\nP3-Q2\nMedium\n+ إضافة للاختبار\n\nسؤال P3 الثاني: ما ناتج 6 × 3؟\n\nP3-Q1\nMedium\n+ إضافة للاختبار\n\nسؤال P3 الأول: ما ناتج 3 + 4؟\n\nالسابق\nالصفحة 1\nالتالي\nالأسئلة المختارة للاختبار\n3 سؤال\n1\n\nP3-Q7\n\nالإصدار v1 · يحتوي صورة\n\nدرجة:\n2\n\nP3-Q4\n\nالإصدار v1\n\nدرجة:\n3\n\nP3-Q3\n\nالإصدار v1\n\nدرجة:\nالسابق\nالانتقال للخطوة 4: الإعدادات والسياسات",
+  "events": [
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-train-pub",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ],
+  "afterSave": "\nمعتمد\nمنشور\n\nLC3-TIMED-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nمعتمد\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nمحاكي SAMAR-TEST المدفوع\nمحاكي قياس\nمعتمد\nمنشور\n\nSAMAR-MOCK-1 · الإصدار 2\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار SAMAR-TEST العادي المجاني\nاختبار عادي\nمعتمد\nمنشور\n\nSAMAR-EXAM-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي",
+  "listState": "فحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الاختبار\nإعادة للمسودة وإلغاء النشر\nإلغاء النشر\nحفظ الاختبار\nREGULAR EXAM · اختبار قياسي\nP3-TRAIN-1 · v3\n\nتدريب P3 SAMAR-TEST المرن\n\nمنشئ الاختبارات الموحد — يدعم الاختبارات العادية، محاكيات قياس الصارمة بالأقسام، والتوليد الآلي للأسئلة.\n\nاختبار عادي (تقييم / تدريب)\nمحاكي قياس رسمي (أقسام ومؤقت)\nالمعلومات الأساسية\nالأسئلة\nالإعدادات\nالصلا"
+}

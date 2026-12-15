@@ -1,0 +1,448 @@
+{
+  "steps": [],
+  "calls": [
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1c-54b5-71ce-b664-ca27d0d53e62/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1c-54b5-71ce-b664-ca27d0d53e62\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"12\"},{\"assetId\":\"\",\"index\":1,\"text\":\"15\"},{\"assetId\":\"\",\"index\":2,\"text\":\"18\"},{\"assetId\":\"\",\"index\""
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1c-54b5-71ce-b664-ca27d0d53e62/workflow",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T21:27:27.969247Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1c-54b5-71ce-b664-ca27d0d53e62\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"12\"},{\"assetId\":\"\",\"index\":1,\"text\":\"15"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1e-b954-74ee-acd1-edc51888e853/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1e-b954-74ee-acd1-edc51888e853\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"4\"},{\"assetId\":\"\",\"index\":1,\"text\":\"5\"},{\"assetId\":\"\",\"index\":2,\"text\":\"6\"},{\"assetId\":\"\",\"index\":3,"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1e-b954-74ee-acd1-edc51888e853/workflow",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T21:27:34.657476Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1e-b954-74ee-acd1-edc51888e853\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"4\"},{\"assetId\":\"\",\"index\":1,\"text\":\"5\"}"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1e-f822-734d-ac6c-a412075f0926/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1e-f822-734d-ac6c-a412075f0926\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"صح\"},{\"assetId\":\"\",\"index\":1,\"text\":\"خطأ\"}],\"ownerId\":\"\",\"ownerType\":\"platform\",\"pathId\":\"01a26c13-4"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1e-f822-734d-ac6c-a412075f0926/workflow",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T21:27:41.067143Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1e-f822-734d-ac6c-a412075f0926\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"صح\"},{\"assetId\":\"\",\"index\":1,\"text\":\"خط"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1f-3635-74c1-a836-98dcca0fac53/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1f-3635-74c1-a836-98dcca0fac53\",\"options\":[],\"ownerId\":\"\",\"ownerType\":\"platform\",\"pathId\":\"01a26c13-44c5-7a32-bd7e-622fee7020d1\",\"questionCode\":\"P3-Q5\",\"revenueSharePercentage"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c1f-3635-74c1-a836-98dcca0fac53/workflow",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T21:27:47.868999Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1f-3635-74c1-a836-98dcca0fac53\",\"options\":[],\"ownerId\":\"\",\"ownerType\":\"platform\",\"pathId\":\"01a26c13-44c5-7a32-bd7e"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c20-0165-7dee-8b2c-b5aed87995d0/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c20-0165-7dee-8b2c-b5aed87995d0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"5\"},{\"assetId\":\"\",\"index\":1,\"text\":\"6\"},{\"assetId\":\"\",\"index\":2,\"text\":\"7\"},{\"assetId\":\"\",\"index\":3,"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c20-0165-7dee-8b2c-b5aed87995d0/workflow",
+      "res": "{\"question\":{\"approvedAt\":\"2026-12-12T21:27:53.872342Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c20-0165-7dee-8b2c-b5aed87995d0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"5\"},{\"assetId\":\"\",\"index\":1,\"text\":\"6\"}"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c25-8402-7a80-98e4-461a659264f0/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c25-8402-7a80-98e4-461a659264f0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"1\"},{\"assetId\":\"\",\"index\":1,\"text\":\"2\"},{\"assetId\":\"\",\"index\":2,\"text\":\"3\"},{\"assetId\":\"\",\"index\":3,"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/questions/01a26c25-8402-7a80-98e4-461a659264f0/workflow",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c25-8402-7a80-98e4-461a659264f0\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"1\"},{\"assetId\":\"\",\"index\":1,\"text\":\"2\"},{\"assetId\":\"\",\"index\":2,\"text\":\"3\"},{\"assetId\":\"\",\"index\":3,"
+    }
+  ],
+  "P3-Q2 click": {
+    "topTag": "BUTTON",
+    "topClass": "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-po",
+    "isSelf": true
+  },
+  "P3-Q2 after": "\t\nسؤال P3 الثاني: ما ناتج 6 × 3؟\nA\n12\nB\n15\nC\n18\nD\n21\nP3-Q2\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل",
+  "events": [
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-q-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    }
+  ],
+  "P3-Q3 click": {
+    "topTag": "BUTTON",
+    "topClass": "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-po",
+    "isSelf": true
+  },
+  "P3-Q3 after": "\t\nسؤال P3 الثالث بالصورة: ما ناتج 10 - 4؟\nA\n4\nB\n5\nC\n6\nD\n7\nP3-Q3\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل",
+  "P3-Q4 click": {
+    "topTag": "BUTTON",
+    "topClass": "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-po",
+    "isSelf": true
+  },
+  "P3-Q4 after": "\t\nسؤال P3 الرابع: الشمس تشرق من الشرق.\nA\nصح\nB\nخطأ\nP3-Q4\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل",
+  "P3-Q5 click": {
+    "topTag": "BUTTON",
+    "topClass": "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-po",
+    "isSelf": true
+  },
+  "P3-Q5 after": "\t\nسؤال P3 الخامس المقالي: اشرح فائدة التدريب اليومي.\nP3-Q5\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل",
+  "P3-Q7 click": {
+    "topTag": "BUTTON",
+    "topClass": "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-po",
+    "isSelf": true
+  },
+  "P3-Q7 after": "\t\nسؤال P3 السابع بالصورة: ما ناتج 9 - 3؟\nاضغط معاينة لرؤية السؤال كاملاً.\nA\n5\nB\n6\nC\n7\nD\n8\nP3-Q7\nسؤال المنصة\nبدون فيديو\nيحتوي شرح نصي\n\t\nمهارة P3 SAMAR-TEST\nP3SKILL\nمهارة P3 SAMAR-TEST\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمعتمد\t\nرفض\nفتح وتفاصيل",
+  "q6detailButtons": [
+    "تفعيل الوضع الداكن",
+    "بحث",
+    "الإشعارات",
+    "تحديث",
+    "سؤال جديد",
+    "إدارة البنوك",
+    "الكل",
+    "يحتوي فيديو شرح",
+    "لا يحتوي فيديو",
+    "الكل",
+    "موجود",
+    "بدون شرح",
+    "الكل",
+    "سهل",
+    "متوسط",
+    "صعب",
+    "الكل",
+    "مصور فقط",
+    "نصي فقط",
+    "أسئلة التحصيلي المصورة",
+    "إعادة ضبط الفلاتر",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "الصفحة السابقة",
+    "الصفحة التالية",
+    "حفظ قسم السؤال",
+    "حفظ بنوك السؤال",
+    "تعديل طريقة عرض السؤال",
+    "إرسال للمراجعة",
+    "أرشفة",
+    "فحص الدفعة قبل الاستيراد",
+    "استيراد الأسئلة كمسودات",
+    "فحص حالة الدفعة",
+    "المساعد الذكي الصوتي"
+  ],
+  "q6pendingButtons": [
+    "تفعيل الوضع الداكن",
+    "بحث",
+    "الإشعارات",
+    "تحديث",
+    "سؤال جديد",
+    "إدارة البنوك",
+    "الكل",
+    "يحتوي فيديو شرح",
+    "لا يحتوي فيديو",
+    "الكل",
+    "موجود",
+    "بدون شرح",
+    "الكل",
+    "سهل",
+    "متوسط",
+    "صعب",
+    "الكل",
+    "مصور فقط",
+    "نصي فقط",
+    "أسئلة التحصيلي المصورة",
+    "إعادة ضبط الفلاتر",
+    "اعتماد",
+    "فتح",
+    "فتح وتفاصيل",
+    "أرشفة",
+    "الصفحة السابقة",
+    "الصفحة التالية",
+    "حفظ قسم السؤال",
+    "حفظ بنوك السؤال",
+    "تعديل طريقة عرض السؤال",
+    "اعتماد",
+    "رفض",
+    "أرشفة",
+    "فحص الدفعة قبل الاستيراد",
+    "استيراد الأسئلة كمسودات",
+    "فحص حالة الدفعة",
+    "المساعد الذكي الصوتي"
+  ],
+  "q6rejectDialog": {
+    "buttons": [
+      "الكل",
+      "مصور فقط",
+      "نصي فقط",
+      "أسئلة التحصيلي المصورة",
+      "إعادة ضبط الفلاتر",
+      "اعتماد",
+      "فتح",
+      "فتح وتفاصيل",
+      "أرشفة",
+      "الصفحة السابقة",
+      "الصفحة التالية",
+      "حفظ قسم السؤال",
+      "حفظ بنوك السؤال",
+      "تعديل طريقة عرض السؤال",
+      "إرسال للمراجعة",
+      "أرشفة",
+      "فحص الدفعة قبل الاستيراد",
+      "استيراد الأسئلة كمسودات",
+      "فحص حالة الدفعة",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "اد الأسئلة\n\nافحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.\n\nمصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)\nالمؤلف المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nالمراجع العلمي المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nسهل\nمتوسط\nصعب\nاختر الإجابة...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nمهارة P3 SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ بالمعرفات والعلاقات والإصدارات فقط."
+  },
+  "error": "TimeoutError: locator.fill: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByLabel('بحث بنك الأسئلة')\n"
+}

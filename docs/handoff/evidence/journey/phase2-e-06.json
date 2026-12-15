@@ -1,0 +1,339 @@
+{
+  "steps": [
+    {
+      "n": "course-create",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "n": "course-section",
+      "ok": false,
+      "note": ""
+    },
+    {
+      "n": "course-price-free",
+      "ok": true,
+      "note": "attempted"
+    }
+  ],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/courses",
+      "res": "{\"course\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"createdAt\":\"2026-12-12T21:41:55.773226Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000001\",\"description\":\"\",\"dripContentEnabled\":false,\"durationMinutes\":0,\"id\":\"01a26c34-97bf-74ce-abf7-60a48437531e\",\"ins"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/modules",
+      "res": "{\"courseRevision\":2,\"module\":{\"courseId\":\"01a26c34-97bf-74ce-abf7-60a48437531e\",\"createdAt\":\"2026-12-12T21:42:02.643618Z\",\"description\":\"\",\"id\":\"01a26c34-b297-7329-bc09-57bc3dfbdd54\",\"lessons\":[],\"sortOrder\":1,\"status\":\"active\",\"title\":\"قسم جديد\",\"updatedAt\":\"2026-12-12T21:42:02.643618Z\"}}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/modules/01a26c34-b297-7329-bc09-57bc3dfbdd54",
+      "res": "{\"courseRevision\":3,\"module\":{\"courseId\":\"01a26c34-97bf-74ce-abf7-60a48437531e\",\"createdAt\":\"2026-12-12T21:42:02.643618Z\",\"description\":\"\",\"id\":\"01a26c34-b297-7329-bc09-57bc3dfbdd54\",\"lessons\":[],\"sortOrder\":1,\"status\":\"active\",\"title\":\"قسم P3 الأول\",\"updatedAt\":\"2026-12-12T21:42:04.332251Z\"}}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/modules/01a26c34-b297-7329-bc09-57bc3dfbdd54/lessons/01a26c18-f3a5-7575-9ae0-d2fe930fc6ce",
+      "res": "{\"courseRevision\":4}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/modules/01a26c34-b297-7329-bc09-57bc3dfbdd54/lessons/01a26c18-37af-7a07-9b4f-7cb02857fc93",
+      "res": "{\"courseRevision\":5}\n"
+    },
+    {
+      "m": "PUT",
+      "s": 200,
+      "url": "/api/v1/commerce/admin/courses/01a26c34-97bf-74ce-abf7-60a48437531e/offer",
+      "res": "{\"product\":{\"id\":\"01a26c34-e671-74af-932b-095bbb809305\",\"code\":\"COURSE-01A26C3497BF74CEABF760A48437531E\",\"productType\":\"course\",\"name\":\"دورة P3 SAMAR-TEST\",\"description\":\"\",\"status\":\"active\",\"accessMode\":\"free\",\"priceMinor\":0,\"currency\":\"SAR\",\"courseId\":\"01a26c34-97bf-74ce-abf7-60a48437531e\",\"isVisi"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/workflow",
+      "res": "{\"course\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"commerceOffer\":{\"accessMode\":\"free\",\"code\":\"COURSE-01A26C3497BF74CEABF760A48437531E\",\"currency\":\"SAR\",\"isVisible\":true,\"priceMinor\":0,\"productId\":\"01a26c34-e671-74af-932b-095bbb809305\",\"revision\":1,\"statu"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/workflow",
+      "res": "{\"course\":{\"approvedAt\":\"2026-12-12T21:42:33.38021Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"commerceOffer\":{\"accessMode\":\"free\",\"code\":\"COURSE-01A26C3497BF74CEABF760A48437531E\",\"currency\":\"SAR\",\"isVisible\":true,\"priceMinor\":0,\"productId"
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/courses/01a26c34-97bf-74ce-abf7-60a48437531e/publication",
+      "res": "{\"course\":{\"approvedAt\":\"2026-12-12T21:42:33.38021Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assignedTeacherId\":\"\",\"certificateEnabled\":false,\"commerceOffer\":{\"accessMode\":\"free\",\"code\":\"COURSE-01A26C3497BF74CEABF760A48437531E\",\"currency\":\"SAR\",\"isVisible\":true,\"priceMinor\":0,\"productId"
+    }
+  ],
+  "courseForm": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "رجوع",
+      "إلغاء",
+      "حفظ كمسودة",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nCourse Builder\nإنشاء دورة جديدة\n\nتُحفظ الدورة كمسودة. الظهور للطالب منفصل عن الاعتماد والنشر، كما في دورة العمل المرجعية.\n\nرجوع\nاسم الدورة *\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة *\nاختر المادة\nمادة P3 SAMAR-TEST\nاسم المدرب\nالمستوى\nمبتدئ\nمتوسط\nمتقدم\nالمدة بالدقائق\nالوصف\nالمهارات *\n\nيتم تحميل المهارات فقط عند فتح نموذج الإنشاء لتقليل حجم شاشة القائمة.\n\nمهارة P3 SAMAR-TEST\nmain\nإظهار على المنصة\nفتح المحتوى تدريجيًا\nتفعيل الشهادة\nالحفظ ينشئ مسودة فقط؛ الاعتماد والنشر خطوات مستقلة.\nإلغاء\nحفظ كمسودة"
+  },
+  "events": [
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ],
+  "builderOpened": true,
+  "builder": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "إغلاق باني الدورة",
+      "معاينة الطالب",
+      "المنهج (0)",
+      "إعدادات الدورة",
+      "الأسعار والتجارة",
+      "ملفات الدورة (0)",
+      "الاختبارات المرتبطة (0)",
+      "مناقشات الدروس",
+      "إضافة قسم",
+      "المساعد الذكي الصوتي"
+    ],
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الدورة (Master Builder)\nدورة P3 SAMAR-TEST\n•\nRevision 1\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد، لا توجد أقسام، لا توجد دروس مضافة\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nالمنهج (0)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nلا توجد أقسام بعد."
+  },
+  "builderInputs": 2,
+  "opts_درس P3 نصي": [
+    "استدعاء درس مرئي / نصي موجود...",
+    "درس P3 نصي SAMAR-TEST",
+    "درس P3 فيديو SAMAR-TEST"
+  ],
+  "opts_درس P3 فيديو": [
+    "استدعاء درس مرئي / نصي موجود...",
+    "درس P3 فيديو SAMAR-TEST"
+  ],
+  "builderAfterLink": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الدورة (Master Builder)\nدورة P3 SAMAR-TEST\n•\nRevision 5\n•\ndraft\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nالمنهج (2)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nباني المناهج (Curriculum Builder)\n\nقم بإضافة الأقسام والدروس. الروابط تحفظ مراجع Content الحقيقية ولا تنسخ محتوى الدرس.\n\nإضافة قسم\nابحث في دروس نفس المسار والمادة\nاسم القسم\nالترتيب\nحفظ\nأرشفة\nدرس P3 نصي SAMAR-TEST\nترتيب 1\nمعاينة مجانية (اضغط للتحويل لمدفوع)\nإزالة\nدرس P3 فيديو SAMAR-TEST\nترتيب 2\nضمن الاشتراك (اضغط للإتاحة كمعاينة)\nإزالة\nاستدعاء درس مرئي / نصي موجود...\nمعاينة مجانية\nربط الدرس\nإرفاق اختبار معتمد من مركز الاختبارات (Quiz / Assessment)...\n📝 محاكي P3 SAMAR-TEST (محاكي قياس • P3-MOCK-1)\n📝 تدريب P3 SAMAR-TEST المرن (تقييمي • P3-TRAIN-1)\nمعاينة مجانية\nإرفاق الاختبار بالقسم",
+  "previewBtn": 1,
+  "preview": {
+    "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=courses",
+    "tail": " عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الدورة (Master Builder)\nدورة P3 SAMAR-TEST\n•\nRevision 5\n•\ndraft\nحفظ عرض التجارة\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد\nإغلاق معاينة الطالب\nمعاينة صفحة الطالب ↗\nمعاينة منهج وتجربة الطالب\nدورة P3 SAMAR-TEST\n\nفريق المنصة • مجانية • 1 أقسام\n\nمسودة قبل النشر\nقسم P3 الأول\nدرس P3 نصي SAMAR-TEST\nمعاينة مجانية\nدرس P3 فيديو SAMAR-TEST\nضمن الباقة / الاشتراك\nتم حفظ عرض التجارة.\nالمنهج (2)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nالأسعار والتجارة (Commerce & Pricing)\n\nحدد نوع العرض صراحةً. يحفظ سعر التجارة مستقلًا عن إعدادات العرض التسويقي.\n\nنوع العرض *\nاختر نوع العرض\nمجاني\nمدفوع\nالسعر الفعلي الحالي *\nالعملة\nSAR (ريال سعودي)\nر.س (ريال سعودي)\nعرض مجاني صريح.\nعرض التجارة المعتمد: COURSE-01A26C3497BF74CEABF760A48437531E — مجاني (نشط وظاهر)\nحفظ الأسعار\nأرقام الظهور والتسويق (Social Proof & Stats)\n\nحدد أعداد الطلاب المعروضة والتقييمات الإضافية لتعزيز ثقة الطلاب وإبراز الإقبال، وفيديو الإعلان التشويقي.\n\nالسعر الأصلي (قبل الخصم)للظهور التسويقي فقط، ولا يغير سعر الشراء\nالطلاب المسجلون المعروضون (Fake Students)يضاف إلى العدد الفعلي للظهور للزوار والطلاب\nالتقييم المعروض (Fake Rating)التقييم بالنجوم المعروض على بطاقة الدورة (1 - 5)\nتصنيف الدورة (Category)يظهر كشارة تصنيفية على بطاقة الدورة\nفيديو البرومو / المعاينة (Trailer URL)فيديو تعريفي تشويقي يفتح مجاناً للزوار\nحفظ إعدادات العرض التسويقي"
+  },
+  "after_إرسال للمراجعة": "0 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nدورة P3 SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nبانتظار المراجعة\nيحتاج ضبط\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٩:٤٢:٣٠ م\t\nتعديل / المنهج\nمعاينة\nتجهيز للطالب\nاعتماد\nرفض\nحذف\n\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٢٨ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST ا",
+  "after_اعتماد": "0 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nدورة P3 SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمعتمد\nيحتاج ضبط\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٩:٤٢:٣٣ م\t\nتعديل / المنهج\nمعاينة\nتجهيز للطالب\nنشر\nحذف\n\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٢٨ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-",
+  "after_نشر": "0 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nدورة P3 SAMAR-TEST\n\t\nمسار P3 SAMAR-TEST\nمادة P3 SAMAR-TEST\n\t\nمعتمد\nجاهز للطالب\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٩:٤٢:٣٦ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST الثالثة\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TEST المعدّلة\n\t\nمعتمد\nجاهز للطالب\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٦:٣٩:٢٨ م\t\nتعديل / المنهج\nمعاينة\nإلغاء النشر\nحذف\n\n\t\nدورة SAMAR-TEST الثانية\n\t\nمسار SAMAR-TEST المعدّل\nمادة SAMAR-TES"
+}

@@ -1,0 +1,709 @@
+{
+  "steps": [
+    {
+      "n": "bank-create",
+      "ok": true,
+      "note": "...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nمهارة P3 SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ بالمعرفات والعلاقات والإصدارات فقط."
+    },
+    {
+      "n": "q-create-P3-Q1",
+      "ok": true,
+      "note": "created"
+    },
+    {
+      "n": "q-create-P3-Q2",
+      "ok": true,
+      "note": "created"
+    }
+  ],
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/questions/collections",
+      "res": "{\"item\":{\"id\":\"01a26c1b-c1ed-708b-841f-9d4444b6ea26\",\"pathId\":\"01a26c13-44c5-7a32-bd7e-622fee7020d1\",\"subjectId\":\"01a26c13-5cd9-72de-a847-0c2cd48fc72e\",\"name\":\"بنك P3 SAMAR-TEST\",\"color\":\"blue\",\"showPractice\":true,\"showSkills\":true,\"showExams\":true,\"showMocks\":true,\"showLibrary\":true}}\n"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/questions/",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1c-0837-7115-8939-1182a19fafcc\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"6\"},{\"assetId\":\"\",\"index\":1,\"text\":\"7\"},{\"assetId\":\"\",\"index\":2,\"text\":\"8\"},{\"assetId\":\"\",\"index\":3,"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/questions/",
+      "res": "{\"question\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedReviewerId\":\"\",\"assignedTeacherId\":\"\",\"currentVersion\":1,\"id\":\"01a26c1c-54b5-71ce-b664-ca27d0d53e62\",\"options\":[{\"assetId\":\"\",\"index\":0,\"text\":\"12\"},{\"assetId\":\"\",\"index\":1,\"text\":\"15\"},{\"assetId\":\"\",\"index\":2,\"text\":\"18\"},{\"assetId\":\"\",\"index\""
+    }
+  ],
+  "bankPanel": {
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "تحديث",
+      "سؤال جديد",
+      "إدارة البنوك",
+      "حفظ البنك",
+      "الكل",
+      "يحتوي فيديو شرح",
+      "لا يحتوي فيديو",
+      "الكل",
+      "موجود",
+      "بدون شرح",
+      "الكل",
+      "سهل",
+      "متوسط",
+      "صعب",
+      "الكل",
+      "مصور فقط",
+      "نصي فقط",
+      "أسئلة التحصيلي المصورة",
+      "إعادة ضبط الفلاتر",
+      "الصفحة السابقة",
+      "الصفحة التالية",
+      "فحص الدفعة قبل الاستيراد",
+      "استيراد الأسئلة كمسودات",
+      "فحص حالة الدفعة",
+      "المساعد الذكي الصوتي"
+    ],
+    "inputs": [
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "إضافة بنك جديد"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "أزرق",
+          "أحمر",
+          "أخضر",
+          "رمادي",
+          "بنفسجي"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "number",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث بالكود أو نص السؤال...",
+        "label": "بحث بنك الأسئلة"
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مسار فلتر الأسئلة",
+        "opts": [
+          "كل المسارات",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل",
+          "مسار P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مادة فلتر الأسئلة",
+        "opts": [
+          "كل المواد",
+          "مادة P3 SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "بنك فلتر الأسئلة",
+        "opts": [
+          "كل البنوك"
+        ]
+      }
+    ],
+    "tail": "السؤال يطابق المصدر والسنة معًا. لو تركتهما فارغين، يبقى البنك يدويًا فقط. للإضافة أو الاستبعاد يدويًا، حدِّد الأسئلة من قائمة المركز.\n\nأماكن العرض\nالتدريبات\nالمهارات\nالاختبارات\nالمحاكيات\nالمكتبة\n\nتُحفظ إعدادات الظهور، دون نشر أي سؤال أو اختبار تلقائيًا.\n\nحفظ البنك\n\nإجمالي مطابق\n\n0\n\nمعتمد\n\n0\n\nبانتظار المراجعة\n\n0\n\nغير مرتبط مهارياً\n\n0\n\nتغطية رئيسية\n\n0\n\nتغطية فرعية\n\n0\n\nالبحث وفلاتر التصفية المتقدمة\n0 سؤال معروض\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nمادة P3 SAMAR-TEST\nكل البنوك\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختيار من متعدد\nصح / خطأ\nمقالي\nكل المهارات الرئيسية\nمهارة P3 SAMAR-TEST\nالارتباط المهاري: الكل\nمرتبط بمهارة\nغير مرتبط بمهارة\nفيديو الشرح:\nالكل\nيحتوي فيديو شرح\nلا يحتوي فيديو\nالشرح النصي:\nالكل\nموجود\nبدون شرح\nالصعوبة:\nالكل\nسهل\nمتوسط\nصعب\nالصور:\nالكل\nمصور فقط\nنصي فقط\nأسئلة التحصيلي المصورة\nإعادة ضبط الفلاتر\n\tنص السؤال\tالمهارات الفرعية\tالصعوبة\tالاستخدام والأداء\tالحالة\tالإجراءات\nلا توجد أسئلة تطابق معايير الفلترة المحددة.\nالصفحة السابقة\nصفحة 1\nالصفحة التالية\nاستيراد الأسئلة\n\nافحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.\n\nمصنع الصور الجماعي (تحويل WebP + بصمة SHA-256 + رفع R2)\nالمؤلف المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nالمراجع العلمي المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nسهل\nمتوسط\nصعب\nاختر الإجابة...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nمهارة P3 SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ بالمعرفات والعلاقات والإصدارات فقط."
+  },
+  "events": [
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    },
+    {
+      "label": "e-bank-q",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    }
+  ],
+  "P3-Q1 subOpts": [
+    "مهارة فرعية اختيارية"
+  ],
+  "P3-Q2 subOpts": [
+    "مهارة فرعية اختيارية"
+  ],
+  "P3-Q3 subOpts": [
+    "مهارة فرعية اختيارية"
+  ],
+  "P3-Q3 afterImage": "almeaa.com)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nالمراجع العلمي المكلف (اختياري)\nمدرب LC1 المستقل التجريبي (<redacted-email>)\nمعلم رياضيات LC1 التجريبي (<redacted-email>)\nأ. طارق المحمدي - مدرب المنصة (<redacted-email>)\nأ. فهد القحطاني - معلم القدرات (<redacted-email>)\nسهل\nمتوسط\nصعب\nاختر الإجابة...\nأ (0)\nب (1)\nج (2)\nد (3)\nاختر المهارة الرئيسية...\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nمهارة P3 SAMAR-TEST\nرفع صور الأسئلة (WebP/R2)\nاستوديو قص الأسئلة من الصفحة (WebP + حفظ بصمة الأصل وإحداثيات القص)\nفتح PDF أو صفحة للقص\nمعرف دفعة الاستيراد\nعناصر الدفعة بصيغة JSON\nالسماح بصورة سبق إدراجها من مصدر مختلف. يظل المصدر نفسه غير قابل للتكرار.\nفحص الدفعة قبل الاستيراد\nاستيراد الأسئلة كمسودات\nفحص حالة الدفعة\nحدود الملكية: Taxonomy يملك شجرة التصنيف، Media يملك دورة حياة الملف وR2، Question Bank يحتفظ بالمعرفات والعلاقات والإصدارات فقط.",
+  "error": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'حفظ السؤال كمسودة', exact: true })\n    - locator resolved to <button disabled type=\"button\" class=\"w-full rounded-xl bg-slate-950 py-3 font-black text-white shadow-sm transition hover:bg-slate-900 disabled:opacity-50 cursor-pointer\">حفظ السؤال كمسودة</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n      - waiting 100ms\n    53 × waiting fo"
+}

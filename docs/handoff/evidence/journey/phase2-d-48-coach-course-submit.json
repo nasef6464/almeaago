@@ -1,0 +1,132 @@
+{
+  "out": {
+    "afterPrice": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nتعديل الدورة (Master Builder)\nدورة P2 من المدرب\n•\nRevision 4\n•\ndraft\nحفظ عرض التجارة\nجاهزية العرض تحتاج ضبط: غير منشور، ظاهر قبل الاعتماد\nمعاينة الطالب\nمعاينة صفحة الطالب ↗\nنطاق المعلم مثبت على مسار ومادة هذه الدورة؛ تغيير التصنيف من هذه الشاشة غير متاح للمعلم.\nالمنهج (1)\nإعدادات الدورة\nالأسعار والتجارة\nملفات الدورة (0)\nالاختبارات المرتبطة (0)\nمناقشات الدروس\nالأسعار والتجارة (Commerce & Pricing)\n\nحدد نوع العرض صراحةً. يحفظ سعر التجارة مستقلًا عن إعدادات العرض التسويقي.\n\nنوع العرض *\nاختر نوع العرض\nمجاني\nمدفوع\nالسعر الفعلي الحالي *\nالعملة\nSAR (ريال سعودي)\nر.س (ريال سعودي)\nلم يتم تحديد عرض التجارة.\nهذه الدورة دون منتج تجارة نشط؛ لن تُعتمد أو تُنشر حتى يفعّل المشرف عرض التجارة.\nحفظ الأسعار\nأرقام الظهور والتسويق (Social Proof & Stats)\n\nحدد أعداد الطلاب المعروضة والتقييمات الإضافية لتعزيز ثقة الطلاب وإبراز الإقبال، وفيديو الإعلان التشويقي.\n\nالسعر الأصلي (قبل الخصم)للظهور التسويقي فقط، ولا يغير سعر الشراء\nالطلاب المسجلون المعروضون (Fake Students)يضاف إلى العدد الفعلي للظهور للزوار والطلاب\nالتقييم المعروض (Fake Rating)التقييم بالنجوم المعروض على بطاقة الدورة (1 - 5)\nتصنيف الدورة (Category)يظهر كشارة تصنيفية على بطاقة الدورة\nفيديو البرومو / المعاينة (Trailer URL)فيديو تعريفي تشويقي يفتح مجاناً للزوار\nحفظ إعدادات العرض التسويقي",
+    "afterSubmit": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإنشاء دورة جديدة\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nالدورات\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nدورة P2 من المدرب\n\t\nمسار القدرات العامة\nالكمي\n\t\nبانتظار المراجعة\nيحتاج ضبط\n\tظاهر\tbeginner\t١٢‏/١٢‏/٢٠٢٦، ٩:٥٠:١٦ م\t\nتعديل / المنهج\nمعاينة\nسحب للمسودة\nحذف\nالسابق\nصفحة ١\nالتالي",
+    "calls": [
+      {
+        "m": "PATCH",
+        "s": 200,
+        "url": "/api/v1/courses/01a26c38-b4ee-7c5e-8d3b-18284ae42a62/workflow",
+        "res": "{\"course\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assignedTeacherId\":\"018f0000-0000-7000-8000-000000000007\",\"certificateEnabled\":false,\"createdAt\":\"2026-12-12T21:46:25.38962Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000007\",\"description\":\"دورة P2 تجريبية من المدرب داخل نطاق الكمي.\",\"dripContentEnabled\":false,\"durationMinutes\":0,\"id\":\"01a26c38-b4ee-7c5e-8d3b-18284ae42a62\",\"instructorName\":\"مدرب P2\",\"isPublished\":false,\"isVisible\":true,\"level\":\"beginner\",\"ownerSchoolId\":\"\",\"ownerType\":\"teacher\",\"ow"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-course-submit",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}
