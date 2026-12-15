@@ -104,8 +104,6 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [smartLoginLoading, setSmartLoginLoading] = useState(false);
-  const [logoutBusy, setLogoutBusy] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
 
   const toAsciiDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
 
@@ -363,7 +361,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                   />
                 ))}
               </div>
-            ) : navigationMenu.slice(0, 4).map((item, index) => {
+            ) : navigationMenu.slice(0, 6).map((item, index) => {
               const icon = item.iconName ? NavIcons[item.iconName] : null;
 
               return (
@@ -547,7 +545,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                 </div>
               );
             })}
-            {navigationMenu.length > 4 ? (
+            {navigationMenu.length > 6 ? (
               <button type="button" onClick={() => setIsMobileMenuOpen(true)}
                 aria-expanded={isMobileMenuOpen} aria-haspopup="menu"
                 className="flex items-center gap-1 px-2 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
@@ -597,9 +595,9 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                       aria-expanded={isUserMenuOpen}
                       aria-haspopup="menu"
                     >
-                      <div className="hidden 2xl:block text-right">
+                      <div className="hidden lg:block text-right">
                         <span className="block text-[10px] text-gray-400 font-medium leading-none">{text.account}</span>
-                        <span className="block text-xs font-black text-gray-800 dark:text-gray-100 leading-tight mt-0.5 max-w-[120px] truncate" title={user.displayName || text.guest}>
+                        <span className="block text-xs font-black text-gray-800 dark:text-gray-100 leading-tight mt-0.5 max-w-[200px] xl:max-w-[260px] truncate" title={user.displayName || text.guest}>
                           {user.displayName || text.guest}
                         </span>
                       </div>
@@ -645,33 +643,17 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                       ) : null}
 
                       <div className="border-t border-gray-100 dark:border-slate-800 mt-2 pt-2">
-                        {logoutError ? (
-                          <p role="alert" className="mx-4 mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-rose-950/40 dark:text-rose-300">
-                            {logoutError}
-                          </p>
-                        ) : null}
                         <button
-                          type="button"
                           data-logout-explicit="true"
-                          disabled={logoutBusy}
                           onClick={async () => {
-                            if (logoutBusy) return;
-                            setLogoutBusy(true);
-                            setLogoutError('');
-                            try {
-                              await logout();
-                              setIsUserMenuOpen(false);
-                              navigate('/?auth=login', { replace: true });
-                            } catch {
-                              setLogoutError('تعذر تسجيل الخروج؛ لم يتم إنهاء جلستك. حاول مرة أخرى.');
-                            } finally {
-                              setLogoutBusy(false);
-                            }
+                            await logout();
+                            setIsUserMenuOpen(false);
+                            navigate('/?auth=login', { replace: true });
                           }}
-                          className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                          className="w-full flex items-center gap-3 px-4 py-2 text-sm text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 font-medium transition-colors"
                         >
                           <LogOut size={18} />
-                          {logoutBusy ? 'جارٍ تسجيل الخروج…' : text.logout}
+                          {text.logout}
                         </button>
                       </div>
                     </div>

@@ -400,6 +400,12 @@ func (r *Repository) learningTaxonomyExists(ctx context.Context, pathID, subject
 	return ok, nil
 }
 
+// GetLearnerCourseLesson returns an approved, visible lesson placed in an
+// approved, published, visible course, including subscription-locked
+// lessons. The lock flag travels with the row; entitlement is enforced by
+// the application layer before any content reaches the learner, exactly as
+// on the foundation path. Filtering locked lessons here made an entitled
+// student unable to open an approved published video lesson at all.
 func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lessonID string) (content.LearnerLessonDetail, error) {
 	var row content.LearnerLessonDetail
 	var pathID, subjectID string
@@ -415,7 +421,6 @@ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lesso
 		  AND c.workflow_status='approved' AND c.is_published=true AND c.is_visible=true
 		  AND l.path_id=c.path_id AND l.subject_id=c.subject_id
 		  AND l.workflow_status='approved' AND l.is_visible=true
-		  AND (l.is_locked=false OR cl.is_preview=true)
 		ORDER BY cm.sort_order,cm.id,cl.sort_order
 		LIMIT 1
 	`, courseID, lessonID).Scan(

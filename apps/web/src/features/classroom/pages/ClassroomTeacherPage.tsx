@@ -47,6 +47,7 @@ import { ClassroomRosterDrawer } from '../components/session/ClassroomRosterDraw
 import { ClassroomSessionHeader } from '../components/session/ClassroomSessionHeader';
 import { ClassroomTeacherMobileRemote } from '../components/session/ClassroomTeacherMobileRemote';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { useClassroomLiveRefresh } from '../utils/useClassroomLiveRefresh';
 
 type Scope = { school: TeacherWorkspaceSchool; assignment: TeacherWorkspaceAssignment };
 const attendanceLabel: Record<ClassroomAttendanceStatus, string> = {
@@ -65,6 +66,8 @@ export function ClassroomTeacherPage() {
   const [workspace, setWorkspace] = useState<TeacherWorkspace | null>(null);
   const [subjectNames, setSubjectNames] = useState<Record<string, string>>({});
   const [skillNames, setSkillNames] = useState<Record<string, string>>({});
+  const [subjectSkills, setSubjectSkills] = useState<Array<{ id: string; subjectId: string; name: string }>>([]);
+  const [skillId, setSkillId] = useState('');
   const [scope, setScope] = useState<Scope | null>(null);
   const [questions, setQuestions] = useState<ClassroomQuestionSummary[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -144,6 +147,7 @@ export function ClassroomTeacherPage() {
         .then((full) => {
           if (epoch === scopeEpoch.current) {
             setSkillNames(Object.fromEntries((full.skills || []).map((s) => [s.id, s.name])));
+            setSubjectSkills((full.skills || []).map((s) => ({ id: s.id, subjectId: s.subjectId, name: s.name })));
           }
         })
         .catch(() => {});
@@ -205,6 +209,7 @@ export function ClassroomTeacherPage() {
             classId: scope.assignment.classId,
             subjectId: scope.assignment.subjectId,
             search,
+            skillId: skillId || undefined,
             limit: 30,
           },
           signal
@@ -217,7 +222,7 @@ export function ClassroomTeacherPage() {
         }
       }
     },
-    [scope, search]
+    [scope, search, skillId]
   );
 
   useEffect(() => {
@@ -329,6 +334,11 @@ export function ClassroomTeacherPage() {
     }
   }, [session?.id, session?.status]);
 
+  const { requestRefresh, setSocketOpen } = useClassroomLiveRefresh(
+    refreshLive,
+    session?.status === 'live'
+  );
+
   useEffect(() => {
     socketRef.current?.close();
     socketRef.current = null;
@@ -347,9 +357,10 @@ export function ClassroomTeacherPage() {
       try {
         const ws = classroomClient.websocket(session.id);
         socketRef.current = ws;
-        ws.onmessage = () => void refreshLive();
-        ws.onopen = () => void refreshLive();
+        ws.onmessage = () => requestRefresh();
+        ws.onopen = () => setSocketOpen(true);
         ws.onclose = () => {
+          setSocketOpen(false);
           if (!closed) timer = window.setTimeout(connect, 1500);
         };
         ws.onerror = () => ws.close();
@@ -359,15 +370,14 @@ export function ClassroomTeacherPage() {
     };
     connect();
     void refreshLive();
-    const poll = window.setInterval(() => void refreshLive(), 5000);
     return () => {
       closed = true;
       if (timer) window.clearTimeout(timer);
-      window.clearInterval(poll);
       socketRef.current?.close();
       socketRef.current = null;
+      setSocketOpen(false);
     };
-  }, [session?.id, session?.status, refreshLive]);
+  }, [session?.id, session?.status, refreshLive, requestRefresh, setSocketOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockTick((x) => x + 1), 1000);
@@ -484,7 +494,11 @@ export function ClassroomTeacherPage() {
       const csrf = await getCsrfToken();
       const out = await classroomClient.start(session.id, session.revision, csrf);
       setSession(out.session);
-      setNotice('الحصة مباشرة الآن. يمكن للطلاب الانضمام بالرمز أو QR.');
+      setNotice(
+        out.session.publishedMode === 'batch'
+          ? 'الحصة مباشرة والدفعة الأولى ظاهرة عند الطلاب الآن.'
+          : 'الحصة مباشرة الآن. يمكن للطلاب الانضمام بالرمز أو QR.'
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر بدء الحصة');
     } finally {
@@ -618,8 +632,12 @@ export function ClassroomTeacherPage() {
       );
       setSelected([]);
       setShowPushDrawer(false);
-      setNotice('تمت إضافة الدفعة.');
-      if (out.batch.questions[0]) await publish(out.batch.questions[0].ordinal);
+      setNotice(
+        out.batch.questions[0]?.publishedAt
+          ? 'نُشرت الدفعة عند الطلاب فورًا، والأسئلة السابقة باقية عندهم.'
+          : 'تمت إضافة الدفعة.'
+      );
+      await refreshLive();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر إضافة الدفعة');
     } finally {
@@ -1193,6 +1211,21 @@ export function ClassroomTeacherPage() {
                       اختر حتى 30 سؤالًا معتمدًا من المادة المعيّنة.
                     </p>
                   </div>
+                  <select
+                    aria-label="تصفية أسئلة الحصة حسب المهارة"
+                    value={skillId}
+                    onChange={(e) => setSkillId(e.target.value)}
+                    className="w-full rounded-xl border p-2.5 font-bold sm:w-64"
+                  >
+                    <option value="">كل المهارات</option>
+                    {subjectSkills
+                      .filter((s) => s.subjectId === scope.assignment.subjectId)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                  </select>
                   <div className="relative w-full sm:w-80">
                     <Search className="absolute right-3 top-3 text-gray-400" size={17} />
                     <input
@@ -1221,8 +1254,18 @@ export function ClassroomTeacherPage() {
                           v{q.version}
                         </span>
                       </div>
-                      <div className="mt-1 text-[11px] font-bold text-gray-400">
-                        {q.questionType} · {q.difficulty || '—'}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-400">
+                        <span>
+                          {q.questionType} · {q.difficulty || '—'}
+                        </span>
+                        {(q.skills || []).map((skill) => (
+                          <span
+                            key={skill.id}
+                            className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700"
+                          >
+                            {skill.name}
+                          </span>
+                        ))}
                       </div>
                     </button>
                   ))}
@@ -1298,6 +1341,9 @@ export function ClassroomTeacherPage() {
           }
           onClearSelection={() => setSelected([])}
           onSubmitBatch={(label) => void appendBatch(label)}
+          skillId={skillId}
+          skillOptions={subjectSkills.filter((s) => s.subjectId === scope?.assignment.subjectId)}
+          onSkillChange={setSkillId}
           busy={busy === 'append' || busy === 'publish'}
         />
 

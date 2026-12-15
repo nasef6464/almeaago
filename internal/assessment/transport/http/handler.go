@@ -90,6 +90,7 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Post("/{id}/submit", h.singleShotSubmit)
 	r.Get("/{id}/assignments", h.listAssignments)
 	r.Post("/{id}/assignments", h.createAssignment)
+	r.Get("/{id}/print", h.printDocument)
 	r.Get("/{id}/placements", h.listPlacements)
 	r.Post("/{id}/placements", h.createPlacement)
 	return r
@@ -335,6 +336,8 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):
 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
+	case errors.Is(e, assessment.ErrPrintTooLarge):
+		writeJSON(w, 409, map[string]string{"message": "الاختبار أكبر من حد الطباعة الفورية (200 سؤال). قسّمه أو اطبع أقسامه منفصلة."})
 	case errors.Is(e, app.ErrHasDependencies):
 		writeJSON(w, 409, map[string]string{"message": "لا يمكن حذف هذا الاختبار لارتباطه بمحاولات أو تعيينات نشطة"})
 	case errors.Is(e, app.ErrWorkflow), errors.Is(e, assessment.ErrConflict), errors.Is(e, assessment.ErrVersionConflict):
@@ -519,4 +522,25 @@ func (h *Handler) bulkDeleteAssessments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// printDocument serves one printable copy: ?variant=student (default, no
+// answer or explanation in the payload) or ?variant=answer-key (separate
+// key, in-scope staff only). Private, never cached.
+func (h *Handler) printDocument(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	variant := assessment.PrintVariant(r.URL.Query().Get("variant"))
+	if variant == "" {
+		variant = assessment.PrintStudent
+	}
+	doc, e := h.service.PrintDocument(r.Context(), a.User, chi.URLParam(r, "id"), variant)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"document": doc})
 }
