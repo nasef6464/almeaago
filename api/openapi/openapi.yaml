@@ -511,9 +511,6 @@ paths:
         The optional normalMode selects normal assessments by their current version.
         With pathId, subjectId and normalMode, a current published platform version
         may include subjectPlacement for its matching public training or tests slot.
-        Each summary also carries questionCount (current version), timeLimitSeconds
-        (nullable) and targetClassNames (distinct active-assignment class names
-        restricted to the owner school; empty when not targeted to a class).
       parameters:
         - { in: query, name: pathId, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, schema: { type: string, format: uuid } }
