@@ -411,10 +411,16 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		i := len(args)
 		parts = append(parts, fmt.Sprintf("(a.owner_type <> 'school' AND (a.owner_user_id=$%d::uuid OR a.assigned_teacher_id=$%d::uuid))", i, i))
 	} else if q.TeacherScopeUserID != "" && q.OwnerSchoolID != "" {
-		args = append(args, q.TeacherScopeUserID)
-		i := len(args)
-		parts = append(parts, fmt.Sprintf(`(
-			EXISTS (
+		// Teacher list inside a school context: school-owned assessments in
+		// the teacher's active scope, plus the teacher's own teacher-owned
+		// assessments (the compose flow saves those and submits them for
+		// review; without this they vanish from his list after reload).
+		// Another teacher's own assessments never match.
+		args = append(args, q.TeacherScopeUserID, q.OwnerSchoolID)
+		ti, si := len(args)-1, len(args)
+		parts = append(parts, fmt.Sprintf(`((
+			a.owner_type = 'school' AND a.owner_school_id = $%d::uuid
+			AND EXISTS (
 				SELECT 1 FROM schools s
 				JOIN school_memberships sm ON sm.school_id = s.id
 				WHERE s.id = a.owner_school_id AND s.status = 'active'
@@ -445,9 +451,9 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 					  AND (v.subject_id IS NULL OR ta.subject_id IS NULL OR ta.subject_id = v.subject_id)
 				)
 			)
-		)`, i, i, i))
+		) OR (a.owner_type <> 'school' AND (a.owner_user_id = $%d::uuid OR a.assigned_teacher_id = $%d::uuid)))`, si, ti, ti, ti, ti, ti))
 	}
-	if q.OwnerSchoolID != "" {
+	if q.OwnerSchoolID != "" && q.TeacherScopeUserID == "" {
 		parts = append(parts, "a.owner_type='school'")
 		add("a.owner_school_id=$%d::uuid", q.OwnerSchoolID)
 	}

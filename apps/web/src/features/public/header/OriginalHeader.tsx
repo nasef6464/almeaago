@@ -83,9 +83,17 @@ const text = {
 };
 export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIntentConsumed?:()=>void;onAuthClose?:()=>void}> = ({requestedAuthMode,onAuthIntentConsumed,onAuthClose}) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mobileMenuToggleRef = React.useRef<HTMLButtonElement | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [activeStageId, setActiveStageId] = useState<string | null>(null);
   const [expandedMobileStageId, setExpandedMobileStageId] = useState<string | null>(null);
+  // Escape must close the mobile navigation panel wherever focus sits inside
+  // it, reset any expanded stage, and return focus to the toggle button.
+  const closeMobileMenu = React.useCallback(() => {
+    setIsMobileMenuOpen(false);
+    setExpandedMobileStageId(null);
+    mobileMenuToggleRef.current?.focus();
+  }, []);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -192,7 +200,7 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsMobileMenuOpen(false);
+        closeMobileMenu();
         setIsUserMenuOpen(false);
         setActiveDropdown(null);
         setActiveStageId(null);
@@ -204,7 +212,7 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [closeMobileMenu]);
 
 const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
   const brandLogoAlt = String(homepageSettings?.brand?.logoAlt || 'منصة المئة').trim();
@@ -320,10 +328,13 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
         <div className="flex justify-between items-center h-16 sm:h-20 gap-3">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
             <button
+              ref={mobileMenuToggleRef}
+              type="button"
               className="xl:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
               onClick={() => setIsMobileMenuOpen((value) => !value)}
               aria-label={isMobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
               aria-expanded={isMobileMenuOpen}
+              aria-controls="header-mobile-navigation"
             >
               {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -692,7 +703,8 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
       </div>
 
       {isMobileMenuOpen ? (
-        <div role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
+        <div id="header-mobile-navigation" role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in"
+          onKeyDownCapture={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeMobileMenu(); } }}>
           <div className="p-4 pt-20">
             {navigationMenu.map((item, index) => {
               const icon = item.iconName ? NavIcons[item.iconName] : null;
