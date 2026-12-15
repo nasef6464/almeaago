@@ -9,12 +9,14 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { notificationClient } from '../../notifications/api/notification-client';
 import type { NotificationPreferences } from '../../notifications/api/notification-types';
 import { parentsClient } from '../api/parents-client';
+import { MonthlySessionRecordPanel } from '../../classroom/components/MonthlySessionRecordPanel';
 import type {
   ParentChildSummary,
   ParentDashboard,
   ParentPaymentApproval,
   ParentResultPage,
   ParentWeeklyReport,
+  RecentlyUnlinkedStudent,
 } from '../api/parents-types';
 
 type Tab = 'overview' | 'results' | 'skills' | 'report' | 'link' | 'approvals';
@@ -49,6 +51,7 @@ export function ParentDashboardPage() {
   const [prefError, setPrefError] = useState('');
   const [requestReportLoading, setRequestReportLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [feedbackPartial, setFeedbackPartial] = useState(false);
 
   // Parent Approvals State (populated from GET /api/v1/parents/approvals)
   const [approvals, setApprovals] = useState<ParentPaymentApproval[]>([]);
@@ -57,6 +60,9 @@ export function ParentDashboardPage() {
   const [approvalBusyId, setApprovalBusyId] = useState('');
   const [unlinkBusyId, setUnlinkBusyId] = useState('');
   const [linkError, setLinkError] = useState('');
+  const [unlinkTarget, setUnlinkTarget] = useState<{ studentId: string; name: string } | null>(null);
+  const [unlinkConfirmName, setUnlinkConfirmName] = useState('');
+  const [recentlyUnlinked, setRecentlyUnlinked] = useState<RecentlyUnlinkedStudent[]>([]);
 
   useEffect(() => {
     if (authLoading || !user || !user.roles.includes('parent')) return;
@@ -67,6 +73,9 @@ export function ParentDashboardPage() {
     setResults(null);
     setResultsStudentId('');
     setWeekly(null);
+    parentsClient.recentlyUnlinked(controller.signal)
+      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
+      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
     parentsClient.dashboard(1, 20, controller.signal)
       .then((row) => {
         if (!controller.signal.aborted) {
@@ -238,6 +247,7 @@ export function ParentDashboardPage() {
         csrf,
       );
       setPreferences(out.preferences);
+      setFeedbackPartial(false);
       setFeedback(
         out.preferences.parentWhatsAppDigestEnabled
           ? '✅ تم حفظ تفعيل ملخصات واتساب الأسبوعية (يتطلب رقم هاتف ومزود واتساب مهيأ).'
@@ -260,6 +270,7 @@ export function ParentDashboardPage() {
       const rep = await parentsClient.weeklyReport(1, 20);
       setWeekly(rep);
       setTab('report');
+      setFeedbackPartial(false);
       setFeedback(sent.message || '✅ تم إرسال التقرير الأسبوعي إلى صندوق الإشعارات بنجاح.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر إرسال التقرير الأسبوعي حالياً.');
@@ -277,6 +288,7 @@ export function ParentDashboardPage() {
       const csrf = await getCsrfToken();
       const res = await parentsClient.decideApproval(item.id, decision, item.revision, csrf);
       setApprovals((prev) => prev.filter((row) => row.id !== item.id));
+      setFeedbackPartial(false);
       setFeedback(res.message || (decision === 'approved' ? 'تم اعتماد الطلب بنجاح.' : 'تم رفض الطلب بنجاح.'));
       setTimeout(() => setFeedback(''), 3500);
     } catch (e) {
@@ -286,18 +298,48 @@ export function ParentDashboardPage() {
     }
   };
 
-  const handleUnlinkStudent = async (studentId: string) => {
+  const handleUnlinkStudent = async () => {
+    if (!unlinkTarget || unlinkBusyId) return;
+    if (unlinkConfirmName.trim() !== unlinkTarget.name.trim()) {
+      setLinkError('اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط.');
+      return;
+    }
+    setUnlinkBusyId(unlinkTarget.studentId);
+    setLinkError('');
+    try {
+      const csrf = await getCsrfToken();
+      const res = await parentsClient.unlinkStudent(unlinkTarget.studentId, unlinkConfirmName.trim(), csrf);
+      setFeedbackPartial(false);
+      setFeedback(res.message || 'تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.');
+      setUnlinkTarget(null);
+      setUnlinkConfirmName('');
+      setReload((x) => x + 1);
+    } catch (e) {
+      setLinkError(e instanceof Error ? e.message : 'تعذر إلغاء ربط الطالب');
+    } finally {
+      setUnlinkBusyId('');
+    }
+  };
+
+  const handleUndoUnlink = async (studentId: string) => {
     if (unlinkBusyId) return;
     setUnlinkBusyId(studentId);
     setLinkError('');
     try {
       const csrf = await getCsrfToken();
-      const res = await parentsClient.unlinkStudent(studentId, csrf);
-      setFeedback(res.message || 'تم إلغاء ربط الطالب');
+      const res = await parentsClient.undoUnlinkStudent(studentId, csrf);
+      if (res.partialRestore) {
+        // Explicit partial outcome with counts; the server never names
+        // which school withheld a link.
+        setFeedbackPartial(true);
+        setFeedback(`تمت استعادة ربط الطالب جزئيًا: عدد الروابط المستعادة ${res.restoredLinks ?? 0}، وعدد الروابط التي تعذّرت استعادتها ${res.blockedLinks ?? 0} لأن بعض روابط المدارس لم تعد متاحة للاستعادة حاليًا. تواصل مع إدارة المدرسة إن احتجت إعادة ربطها.`);
+      } else {
+        setFeedbackPartial(false);
+        setFeedback(res.message || 'تمت استعادة ربط الطالب كما كان.');
+      }
       setReload((x) => x + 1);
-      setTimeout(() => setFeedback(''), 3500);
     } catch (e) {
-      setLinkError(e instanceof Error ? e.message : 'تعذر إلغاء ربط الطالب');
+      setLinkError(e instanceof Error ? e.message : 'تعذر التراجع عن إلغاء الربط');
     } finally {
       setUnlinkBusyId('');
     }
@@ -347,9 +389,9 @@ export function ParentDashboardPage() {
 
         {/* Global Feedback Banner */}
         {feedback && (
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-black text-emerald-800 animate-fade-in flex items-center justify-between">
+          <div role={feedbackPartial ? 'alert' : undefined} className={`rounded-2xl border p-4 text-xs font-black animate-fade-in flex items-center justify-between ${feedbackPartial ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
             <span>{feedback}</span>
-            <button type="button" onClick={() => setFeedback('')} className="text-emerald-600 hover:text-emerald-800">
+            <button type="button" onClick={() => { setFeedback(''); setFeedbackPartial(false); }} className="text-emerald-600 hover:text-emerald-800">
               <X size={16} />
             </button>
           </div>
@@ -401,6 +443,27 @@ export function ParentDashboardPage() {
             <p className="mt-2 text-sm leading-7 text-gray-500">
               لا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية. يمكنك مراجعة تبويب <b>«ربط ابن جديد»</b> للاطلاع على إجراءات التوثيق النظامية.
             </p>
+            {recentlyUnlinked.length > 0 ? (
+              <div className="mx-auto mt-6 max-w-md space-y-3 text-right">
+                <h3 className="text-xs font-black text-amber-900">أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع خلال 7 أيام:</h3>
+                {recentlyUnlinked.map((child) => (
+                  <div key={child.studentId} className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <div>
+                      <div className="text-xs font-black text-slate-900">{child.name}</div>
+                      <div className="text-[11px] font-bold text-slate-500">يمكن التراجع حتى {date(child.undoUntil)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={unlinkBusyId === child.studentId}
+                      onClick={() => void handleUndoUnlink(child.studentId)}
+                      className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                    >
+                      {unlinkBusyId === child.studentId ? 'جاري الاستعادة...' : 'التراجع واستعادة الربط'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </section>
         ) : (
           <>
@@ -670,6 +733,9 @@ export function ParentDashboardPage() {
             )}
 
             {/* TAB 4: WEEKLY REPORT */}
+            {tab === 'report' && selected && (
+              <div className="mb-5"><MonthlySessionRecordPanel studentId={selected.studentId} studentName={selected.name} /></div>
+            )}
             {tab === 'report' && (
               <section className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs animate-fade-in">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-4">
@@ -780,7 +846,7 @@ export function ParentDashboardPage() {
                           <button
                             type="button"
                             disabled={unlinkBusyId === child.studentId}
-                            onClick={() => void handleUnlinkStudent(child.studentId)}
+                            onClick={() => { setUnlinkTarget({ studentId: child.studentId, name: child.name }); setUnlinkConfirmName(''); setLinkError(''); }}
                             className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                           >
                             {unlinkBusyId === child.studentId ? 'جاري الإلغاء...' : 'إلغاء الربط'}
@@ -789,6 +855,64 @@ export function ParentDashboardPage() {
                       ))}
                     </div>
                   </div>
+
+                  {unlinkTarget ? (
+                    <div role="alertdialog" aria-label="تأكيد إلغاء الربط" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 space-y-3">
+                      <h3 className="text-xs font-black text-rose-800">تأكيد إلغاء ربط {unlinkTarget.name}</h3>
+                      <p className="text-xs font-bold text-rose-700 leading-relaxed">
+                        لن يتم إلغاء الربط إلا بعد كتابة اسم الابن كما هو ظاهر: <strong>{unlinkTarget.name}</strong>.
+                        وبعد الإلغاء يمكنك التراجع واستعادة الربط كما كان خلال 7 أيام.
+                      </p>
+                      <input
+                        value={unlinkConfirmName}
+                        onChange={(e) => setUnlinkConfirmName(e.target.value)}
+                        placeholder="اكتب اسم الابن للتأكيد"
+                        aria-label="اسم الابن للتأكيد"
+                        className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-bold text-slate-900"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={unlinkBusyId === unlinkTarget.studentId || unlinkConfirmName.trim() !== unlinkTarget.name.trim()}
+                          onClick={() => void handleUnlinkStudent()}
+                          className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
+                        >
+                          {unlinkBusyId === unlinkTarget.studentId ? 'جاري الإلغاء...' : 'تأكيد إلغاء الربط'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setUnlinkTarget(null); setUnlinkConfirmName(''); }}
+                          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700"
+                        >
+                          تراجع عن الإجراء
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {recentlyUnlinked.length > 0 ? (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
+                      <h3 className="text-xs font-black text-amber-900">أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع:</h3>
+                      <div className="divide-y divide-amber-200/70 rounded-xl border border-amber-200 bg-white">
+                        {recentlyUnlinked.map((child) => (
+                          <div key={child.studentId} className="flex items-center justify-between gap-3 p-3">
+                            <div>
+                              <div className="text-xs font-black text-slate-900">{child.name}</div>
+                              <div className="text-[11px] font-bold text-slate-500">يمكن التراجع حتى {date(child.undoUntil)}</div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={unlinkBusyId === child.studentId}
+                              onClick={() => void handleUndoUnlink(child.studentId)}
+                              className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              {unlinkBusyId === child.studentId ? 'جاري الاستعادة...' : 'التراجع واستعادة الربط'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200/80 space-y-3">
                     <h3 className="text-xs font-black text-slate-900">خطوات إضافة ابن غير ظاهر في حسابك:</h3>

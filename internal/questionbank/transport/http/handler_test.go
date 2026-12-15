@@ -86,7 +86,9 @@ func approvedQuestion() question.Question {
 func TestLearnerProjectionStripsAnswerAndPrivateAIFields(t *testing.T) {
 	repo := &repoStub{current: approvedQuestion()}
 	service := questionapp.NewService(repo)
-	auth := identityapp.Authenticated{User: identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}}
+	// D6: approved preview is a staff consumer; a student ID lookup without
+	// entitlement context is forbidden (covered in application tests).
+	auth := identityapp.Authenticated{User: identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}}
 	handler := New(service, authStub{auth: auth})
 
 	request := httptest.NewRequest(http.MethodGet, "/11111111-1111-4111-8111-111111111111", nil)

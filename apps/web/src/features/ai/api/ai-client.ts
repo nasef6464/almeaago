@@ -15,6 +15,7 @@ import type {
 } from './ai-types';
 
 export interface AiChatInput {
+  requestId?: string;
   message: string;
   tutorSessionId?: string;
   image?: { data: string; mimeType: string };
@@ -32,6 +33,15 @@ export interface AiChatResult {
   model?: string;
   usedFallback?: boolean;
   recommendedLinks?: Array<{ label: string; href: string; skillId: string }>;
+  usage?: {
+    userDailyLimit: number;
+    userRequestsUsed: number;
+    userRequestsRemaining: number;
+    schoolTokenLimit?: number;
+    schoolTokensUsed?: number;
+    schoolTokensRemaining?: number;
+    blockedScope?: string;
+  };
 }
 
 export interface GeneratedQuestion {

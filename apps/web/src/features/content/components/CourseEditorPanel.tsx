@@ -1104,7 +1104,7 @@ export function CourseEditorPanel({
                     placeholder="مثال: 1250"
                     className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
                   />
-                  <span className="text-[10px] text-gray-400">يضاف إلى العدد الفعلي للظهور للزوار والطلاب</span>
+                  <span className="text-[10px] text-gray-400">رقم تسويقي محفوظ في الإعدادات فقط؛ لا يُعرض للزوار أو الطلاب كعدد حقيقي</span>
                 </label>
 
                 <label className="space-y-1.5">
@@ -1120,7 +1120,7 @@ export function CourseEditorPanel({
                     placeholder="5.0"
                     className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
                   />
-                  <span className="text-[10px] text-gray-400">التقييم بالنجوم المعروض على بطاقة الدورة (1 - 5)</span>
+                  <span className="text-[10px] text-gray-400">تقييم تسويقي محفوظ في الإعدادات فقط؛ لا يُعرض للزوار أو الطلاب كتقييم حقيقي (1 - 5)</span>
                 </label>
 
                 <label className="space-y-1.5">

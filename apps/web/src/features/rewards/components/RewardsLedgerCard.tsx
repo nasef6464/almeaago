@@ -31,6 +31,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
   const [badges, setBadges] = useState<RewardAchievementItem[]>([]);
   const [loading, setLoading] = useState(Boolean(userId));
   const [error, setError] = useState('');
+  const [partialError, setPartialError] = useState('');
   const [retryNonce, setRetryNonce] = useState(0);
   const requestSeqRef = useRef(0);
 
@@ -39,6 +40,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
     setSummary(null);
     setBadges([]);
     setError('');
+    setPartialError('');
 
     if (!userId) {
       setLoading(false);
@@ -47,20 +49,26 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
 
     const controller = new AbortController();
     setLoading(true);
-    Promise.all([
+    // allSettled: a failed achievements call must not hide a real balance,
+    // and a failed summary must not hide real badges. Each part reports
+    // its own failure honestly instead of blanking the whole card.
+    Promise.allSettled([
       rewardsClient.mySummary(10, controller.signal),
       rewardsClient.myAchievements(controller.signal),
     ])
       .then(([sumRes, achRes]) => {
         if (controller.signal.aborted || seq !== requestSeqRef.current) return;
-        setSummary(sumRes);
-        setBadges(achRes.achievements ?? []);
-      })
-      .catch((err) => {
-        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
-        setSummary(null);
-        setBadges([]);
-        setError(err instanceof Error ? err.message : 'تعذر تحميل سجل التميز والمكافآت.');
+        if (sumRes.status === 'fulfilled') setSummary(sumRes.value);
+        if (achRes.status === 'fulfilled') setBadges(achRes.value.achievements ?? []);
+        if (sumRes.status === 'rejected' && achRes.status === 'rejected') {
+          setError('تعذر تحميل سجل التميز والمكافآت.');
+        } else if (sumRes.status === 'rejected') {
+          const detail = sumRes.reason instanceof Error ? sumRes.reason.message : '';
+          setPartialError(`${detail} تعذر تحميل رصيد النقاط وسجل الحركات، والأوسمة المعروضة حقيقية من الخادم.`.trim());
+        } else if (achRes.status === 'rejected') {
+          const detail = achRes.reason instanceof Error ? achRes.reason.message : '';
+          setPartialError(`${detail} تعذر تحميل أوسمة التميز، والرصيد والحركات المعروضة حقيقية من الخادم.`.trim());
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted && seq === requestSeqRef.current) {
@@ -111,8 +119,17 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
             إعادة المحاولة
           </button>
         </div>
-      ) : summary ? (
+      ) : summary || badges.length > 0 || partialError ? (
         <>
+          {partialError && (
+            <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800 flex flex-wrap items-center justify-between gap-3">
+              <span>{partialError}</span>
+              <button type="button" onClick={() => setRetryNonce((n) => n + 1)} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 px-3 py-1.5 text-white font-black transition-colors">
+                <RefreshCw size={13} /> إعادة المحاولة
+              </button>
+            </div>
+          )}
+          {summary && (
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3.5">
               <div className="text-[11px] font-bold text-indigo-600">نقاط الخبرة (XP)</div>
@@ -137,8 +154,9 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
               <div className="mt-1 text-xl font-black text-slate-800">{summary.account.apSpent}</div>
             </div>
           </div>
+          )}
 
-          {badges.length > 0 && (
+          {badges.length > 0 ? (
             <div className="space-y-2.5">
               <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
                 <Award size={16} className="text-amber-500" />
@@ -163,17 +181,25 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
                         )}
                       </div>
                       <p className="mt-0.5 text-[11px] font-medium text-slate-500 line-clamp-2">{b.description}</p>
+                      {!b.unlocked && b.minXp > 0 && (
+                        <p className="mt-1 text-[11px] font-black text-indigo-600">يُفتح عند {b.minXp} XP</p>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             </div>
-          )}
+          ) : !partialError ? (
+            <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs font-bold text-slate-500 text-center">
+              لا توجد أوسمة تميز معرّفة بعد على المنصة.
+            </p>
+          ) : null}
 
+          {summary && (
           <div className="space-y-2">
             <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">
               <History size={16} className="text-indigo-500" />
-              سجل الحركات الموثق
+              سجل الحركات الموثق (آخر 10 حركات)
             </h3>
             {summary.entries.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs font-bold text-slate-500 text-center">
@@ -209,6 +235,7 @@ export const RewardsLedgerCard: React.FC<{ userId: string }> = ({ userId }) => {
               </div>
             )}
           </div>
+          )}
         </>
       ) : null}
     </section>

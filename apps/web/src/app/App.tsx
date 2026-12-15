@@ -252,6 +252,21 @@ export function App() {
   const { user, loading } = useAuth();
   const [manualMode, setManualMode] = useState<ModalMode>(null);
 
+  // SPA navigation otherwise keeps the previous page's scroll offset, so a
+  // footer link can land the visitor mid-page. Query-only changes (tabs,
+  // filters) intentionally keep their position.
+  useEffect(() => {
+    if (location.hash) {
+      const scrollToHash = () => {
+        document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      };
+      scrollToHash();
+      const timer = window.setTimeout(scrollToHash, 300);
+      return () => window.clearTimeout(timer);
+    }
+    window.scrollTo(0, 0);
+  }, [location.pathname, location.hash]);
+
   useEffect(() => {
     const normalizedPath = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '');
     const isPublicIndexable = PUBLIC_INDEXABLE_PATTERNS.some((pattern) => Boolean(matchPath({ path: pattern, end: true }, normalizedPath)));
@@ -379,8 +394,8 @@ export function App() {
         <Route path="/admin-dashboard/assessments" element={<AdminDashboardShell><AssessmentAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/assessments/:assessmentId/prepared" element={<AdminDashboardShell><PreparedQuizAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/commerce" element={<AdminDashboardShell><CommerceAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/users" element={<AdminDashboardShell><UsersAdminPage /></AdminDashboardShell>} />
-        <Route path="/admin-dashboard/trainers" element={<AdminDashboardShell><UsersAdminPage defaultRoleFilter="platform_trainer" pageTitle="إدارة المدربين والمعلمين" /></AdminDashboardShell>} />
+        <Route path="/admin-dashboard/users" element={<AdminDashboardShell><UsersAdminPage key="users" /></AdminDashboardShell>} />
+        <Route path="/admin-dashboard/trainers" element={<AdminDashboardShell><UsersAdminPage key="trainers" defaultRoleFilter="platform_trainer" pageTitle="إدارة المدربين والمعلمين" /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/schools" element={<AdminDashboardShell><SchoolsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/notifications" element={<AdminDashboardShell><NotificationsAdminPage /></AdminDashboardShell>} />
         <Route path="/admin-dashboard/classroom" element={<AdminDashboardShell><ClassroomContractsAdminPage /></AdminDashboardShell>} />

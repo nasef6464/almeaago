@@ -3010,6 +3010,16 @@ export function TaxonomyAdminPage() {
                 try {
                   setBusy(true);
                   const csrf = await getCsrfToken();
+                  // mock_category must be qudrat/tahsili/specialized (DB check
+                  // constraint). Derive it from the path code/name exactly as
+                  // AssessmentEditorPanel does; anything else is specialized.
+                  const pathCode = (selectedPath.code || '').toUpperCase();
+                  const mockCategory =
+                    pathCode.includes('TAHSILI') || selectedPath.name.includes('تحصيلي')
+                      ? 'tahsili'
+                      : pathCode.includes('QUDRAT') || selectedPath.name.includes('قدرات')
+                        ? 'qudrat'
+                        : 'specialized';
                   await assessmentClient.create({
                     code: mockForm.code || `${selectedPath.code}-MOCK-${Date.now().toString().slice(-4)}`,
                     ownerType: 'platform',
@@ -3025,7 +3035,7 @@ export function TaxonomyAdminPage() {
                       pathId: selectedPath.id,
                       subjectId: '',
                       kind: 'mock',
-                      normalMode: 'exam',
+                      normalMode: '',
                       showExplanations: true,
                       showAnswers: true,
                       showResultsReport: true,
@@ -3038,11 +3048,11 @@ export function TaxonomyAdminPage() {
                       showProgressBar: true,
                       requireAnswerBeforeNext: false,
                       allowQuestionReview: true,
-                      optionLayout: 'vertical',
-                      mockCategory: 'simulation',
-                      mockTargetScore: null,
-                      mockStrictSectionLock: null,
-                      mockPresentationMode: 'standard',
+                      optionLayout: 'auto',
+                      mockCategory,
+                      mockTargetScore: mockForm.passingScore,
+                      mockStrictSectionLock: true,
+                      mockPresentationMode: 'qiyas_strict',
                       presentation: {},
                       revisionNote: 'إنشاء أولي للاختبار المحاكي',
                     },

@@ -77,6 +77,7 @@ func New(
 	r.Post("/sessions/{sessionId}/competition/end", h.endCompetition)
 	r.Post("/sessions/{sessionId}/end", h.endSession)
 	r.Get("/sessions/{sessionId}/report", h.report)
+	r.Get("/students/{studentId}/monthly-record", h.monthlySessionRecord)
 	r.Get("/sessions/{sessionId}/whiteboard", h.getWhiteboard)
 	r.Put("/sessions/{sessionId}/whiteboard", h.saveWhiteboard)
 	r.Get("/sessions/{sessionId}/polls/active", h.activePoll)
@@ -146,6 +147,7 @@ func (h *Handler) questions(w http.ResponseWriter, r *http.Request) {
 		r.URL.Query().Get("classId"),
 		r.URL.Query().Get("subjectId"),
 		r.URL.Query().Get("search"),
+		r.URL.Query().Get("skillId"),
 		page, limit,
 	)
 	if err != nil {
@@ -154,9 +156,13 @@ func (h *Handler) questions(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(out.Items))
 	for _, item := range out.Items {
+		skills := make([]map[string]any, 0, len(item.Skills))
+		for _, skill := range item.Skills {
+			skills = append(skills, map[string]any{"id": skill.ID, "name": skill.Name})
+		}
 		items = append(items, map[string]any{
 			"id": item.ID, "version": item.Version, "questionType": item.QuestionType,
-			"text": item.TextContent, "difficulty": item.Difficulty,
+			"text": item.TextContent, "difficulty": item.Difficulty, "skills": skills,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -571,6 +577,59 @@ func (h *Handler) report(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"report": json.RawMessage(out.Snapshot), "finalizedAt": out.FinalizedAt,
 	})
+}
+
+func (h *Handler) monthlySessionRecord(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	out, err := h.service.MonthlySessionRecord(
+		r.Context(), authenticated.User,
+		chi.URLParam(r, "studentId"), r.URL.Query().Get("month"),
+	)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"record": presentMonthlySessionRecord(out)})
+}
+
+func presentMonthlySessionRecord(item realtime.MonthlySessionRecord) map[string]any {
+	sessions := make([]map[string]any, 0, len(item.Sessions))
+	for _, row := range item.Sessions {
+		sessions = append(sessions, map[string]any{
+			"sessionId": row.SessionID, "startedAt": row.StartedAt, "endedAt": row.EndedAt,
+			"subjectName": row.SubjectName, "className": row.ClassName,
+			"attendanceStatus": row.AttendanceStatus,
+			"answered":         row.Answered, "correct": row.Correct, "accuracy": row.Accuracy,
+		})
+	}
+	skills := make([]map[string]any, 0, len(item.Skills))
+	for _, row := range item.Skills {
+		skills = append(skills, map[string]any{
+			"skillId": row.SkillID, "skillName": row.SkillName,
+			"answered": row.Answered, "correct": row.Correct, "accuracy": row.Accuracy,
+			"sessions": row.Sessions, "lastSeen": row.LastSeen,
+		})
+	}
+	trend := make([]map[string]any, 0, len(item.DailyTrend))
+	for _, row := range item.DailyTrend {
+		trend = append(trend, map[string]any{
+			"date": row.Date, "sessions": row.Sessions,
+			"answered": row.Answered, "correct": row.Correct, "accuracy": row.Accuracy,
+		})
+	}
+	return map[string]any{
+		"studentId": item.StudentID, "source": "smart_classroom_only",
+		"periodStart": item.PeriodStart, "periodEnd": item.PeriodEnd,
+		"sessionsAttended": item.SessionsAttended,
+		"presentCount":     item.PresentCount, "lateCount": item.LateCount,
+		"absentCount": item.AbsentCount, "excusedCount": item.ExcusedCount,
+		"questionsAnswered": item.QuestionsAnswered, "correctAnswers": item.CorrectAnswers,
+		"accuracy": item.Accuracy, "sessions": sessions, "skills": skills, "dailyTrend": trend,
+	}
 }
 
 func (h *Handler) getWhiteboard(w http.ResponseWriter, r *http.Request) {
@@ -1003,7 +1062,7 @@ func safeStreamEvent(user identity.User, event realtime.StreamEvent) (realtime.S
 		return event, true
 	}
 	switch event.Type {
-	case "session.started", "question.published", "question.revealed", "batch.ended", "session.ended",
+	case "session.started", "question.published", "question.revealed", "batch.appended", "batch.ended", "session.ended",
 		"presence.count", "competition.updated", "whiteboard.updated", "poll.opened", "poll.updated", "poll.closed":
 		return event, true
 	case "hand.lowered":
@@ -1096,7 +1155,8 @@ func presentStudentState(item realtime.StudentState) map[string]any {
 			})
 		}
 		row := map[string]any{
-			"ordinal": item.Ordinal, "questionId": item.QuestionID,
+			"ordinal": item.Ordinal, "batchId": item.BatchID, "active": item.Active,
+			"questionId":      item.QuestionID,
 			"questionVersion": item.QuestionVersion, "text": item.Text,
 			"imageAssetId": item.ImageAssetID, "imageAlt": item.ImageAlt,
 			"optionsEmbeddedInImage": item.OptionsEmbeddedInImage,
@@ -1128,7 +1188,8 @@ func presentPresentation(item realtime.Presentation) map[string]any {
 			})
 		}
 		questionRow := map[string]any{
-			"ordinal": row.Ordinal, "questionId": row.QuestionID, "questionVersion": row.QuestionVersion,
+			"ordinal": row.Ordinal, "batchId": row.BatchID, "active": row.Active,
+			"questionId": row.QuestionID, "questionVersion": row.QuestionVersion,
 			"text": row.Text, "imageAssetId": row.ImageAssetID, "imageAlt": row.ImageAlt,
 			"optionsEmbeddedInImage": row.OptionsEmbeddedInImage, "options": options,
 			"difficulty": row.Difficulty, "revealed": row.Revealed,
@@ -1190,6 +1251,7 @@ func presentCompetition(item realtime.Competition) map[string]any {
 	return map[string]any{
 		"state":            presentCompetitionState(item.State),
 		"participantCount": item.ParticipantCount,
+		"resultsRevealed":  item.ResultsRevealed || item.State.Expired,
 		"leaderboard":      leaderboard,
 		"podium":           leaderboard[:minInt(3, len(leaderboard))],
 		"scoring":          map[string]any{"correctAnswerPoints": 100, "speedBonus": false},
@@ -1316,6 +1378,10 @@ func writeIdentityError(w http.ResponseWriter, err error) {
 
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, realtime.ErrSessionQuestionLimit):
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"message": "لا يمكن إضافة هذه الدفعة: الحد الأقصى لأسئلة الحصة الواحدة 200 سؤال. ابدأ حصة جديدة لإضافة أسئلة أخرى.",
+		})
 	case errors.Is(err, realtimeapp.ErrInvalidInput), errors.Is(err, questionapp.ErrInvalidInput),
 		errors.Is(err, questionapp.ErrClassroomQuestionUnavailable):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid classroom request"})

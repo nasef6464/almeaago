@@ -44,3 +44,14 @@ test('header logout surfaces errors and navigates only after success', () => {
   assert.match(handler, /catch/);
   assert.match(handler, /disabled=\{logoutBusy\}/);
 });
+
+// On mobile the navigation panel must close with Escape wherever focus sits
+// inside it, reset expanded stages, and return focus to the toggle.
+test('mobile navigation panel closes with Escape and returns focus', () => {
+  const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const closeMobileMenu = React\.useCallback/);
+  assert.match(source, /setExpandedMobileStageId\(null\)/);
+  assert.match(source, /mobileMenuToggleRef\.current\?\.focus\(\)/);
+  assert.match(source, /aria-controls="header-mobile-navigation"/);
+  assert.match(source, /id="header-mobile-navigation"[\s\S]*onKeyDownCapture=\{\(event\) => \{ if \(event\.key === 'Escape'\)/);
+});

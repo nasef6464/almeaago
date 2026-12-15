@@ -54,12 +54,16 @@ func (s *Service) applyCourseAccess(ctx context.Context, actor identity.User, ro
 	row.AccessAllowed = allowed
 	row.AccessConfigured = configured
 	row.AccessReason = reason
-	if !allowed {
-		for mi := range row.Modules {
-			for li := range row.Modules[mi].Lessons {
-				if !row.Modules[mi].Lessons[li].IsPreview {
-					row.Modules[mi].Lessons[li].CommerceLocked = true
-				}
+	for mi := range row.Modules {
+		for li := range row.Modules[mi].Lessons {
+			lesson := &row.Modules[mi].Lessons[li]
+			if allowed {
+				// Entitlement opens subscription-locked lessons too; the
+				// learner projection must not keep showing them locked.
+				lesson.IsLocked = false
+				lesson.CommerceLocked = false
+			} else if !lesson.IsPreview {
+				lesson.CommerceLocked = true
 			}
 		}
 	}

@@ -21,6 +21,9 @@ interface ClassroomPushQuestionsDrawerProps {
   onSelectCount: (count: number) => void;
   onClearSelection: () => void;
   onSubmitBatch: (batchLabel: string) => void;
+  skillId?: string;
+  skillOptions?: Array<{ id: string; name: string }>;
+  onSkillChange?: (skillId: string) => void;
   busy?: boolean;
 }
 
@@ -33,6 +36,9 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
   onSelectCount,
   onClearSelection,
   onSubmitBatch,
+  skillId = '',
+  skillOptions = [],
+  onSkillChange,
   busy = false,
 }) => {
   const [search, setSearch] = useState('');
@@ -134,7 +140,7 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
           </div>
 
           {/* Filters */}
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-2">
             <div className="relative">
               <Search className="absolute right-3 top-2.5 text-slate-400" size={15} />
               <input
@@ -145,6 +151,20 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
                 className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-9 text-xs font-bold focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
+
+            <select
+              aria-label="تصفية حسب المهارة"
+              value={skillId}
+              onChange={(e) => onSkillChange?.(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white p-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            >
+              <option value="">كل المهارات</option>
+              {skillOptions.map((skill) => (
+                <option key={skill.id} value={skill.id}>
+                  {skill.name}
+                </option>
+              ))}
+            </select>
 
             <select
               aria-label="تصفية حسب الصعوبة"
@@ -213,6 +233,14 @@ export const ClassroomPushQuestionsDrawer: React.FC<ClassroomPushQuestionsDrawer
                     <span>{q.questionType === 'mcq' ? 'اختيار من متعدد' : 'صح/خطأ'}</span>
                     <span>·</span>
                     <span>صعوبة: {q.difficulty || 'متوسط'}</span>
+                    {(q.skills || []).map((skill) => (
+                      <span
+                        key={skill.id}
+                        className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300"
+                      >
+                        {skill.name}
+                      </span>
+                    ))}
                   </div>
                 </button>
               );

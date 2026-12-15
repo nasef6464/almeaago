@@ -138,7 +138,7 @@ export function CourseCreatePanel({
       <form onSubmit={submit} className="mx-auto max-w-5xl space-y-5">
         <section className="flex flex-col gap-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="text-xs font-black text-indigo-600">Course Builder</div>
+            <div className="text-xs font-black text-indigo-600">منشئ الدورات</div>
             <h1 className="mt-1 text-2xl font-black text-gray-900">إنشاء دورة جديدة</h1>
             <p className="mt-2 text-sm font-medium leading-7 text-gray-500">
               تُحفظ الدورة كمسودة. الظهور للطالب منفصل عن الاعتماد والنشر، كما في دورة العمل المرجعية.

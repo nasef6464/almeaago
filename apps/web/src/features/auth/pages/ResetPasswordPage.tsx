@@ -84,7 +84,7 @@ export function ResetPasswordPage() {
               onChange={(event) => setToken(event.target.value)}
               className="w-full rounded-xl border border-gray-200 px-4 py-3 text-left outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
               dir="ltr"
-              placeholder="reset token"
+              placeholder="الصق رمز الاستعادة هنا"
             />
           </div>
 

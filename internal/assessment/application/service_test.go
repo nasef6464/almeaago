@@ -85,8 +85,8 @@ func TestPublicationRequiresAdminApprovedAndQuestions(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000010"
 	r := &stubRepo{item: assessment.Assessment{ID: id, WorkflowStatus: assessment.WorkflowApproved, Revision: 1}}
 	s := NewService(r)
-	if _, err := s.SetPublication(context.Background(), admin(), id, 1, true); err != ErrWorkflow {
-		t.Fatalf("expected workflow failure, got %v", err)
+	if _, err := s.SetPublication(context.Background(), admin(), id, 1, true); err != ErrQuestionsRequired {
+		t.Fatalf("expected questions-required failure, got %v", err)
 	}
 	r.item.Questions = []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}
 	if _, err := s.SetPublication(context.Background(), admin(), id, 1, true); err != nil {

@@ -160,9 +160,10 @@ type DirectorAssessmentReport struct {
 		Targeted int `json:"targeted"`
 	} `json:"audience"`
 	Participation struct {
-		Completed    int  `json:"completed"`
-		NotCompleted int  `json:"notCompleted"`
-		Started      *int `json:"started"`
+		Completed    int     `json:"completed"`
+		NotCompleted int     `json:"notCompleted"`
+		Started      *int    `json:"started"`
+		Rate         float64 `json:"rate"`
 	} `json:"participation"`
 	Scores struct {
 		Average  *float64 `json:"average"`

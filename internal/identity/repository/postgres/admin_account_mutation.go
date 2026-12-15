@@ -26,86 +26,38 @@ func (r *Repository) AdminUpsertUser(
 		return domain.AdminUserRecord{}, err
 	}
 
-	var userID string
-	var currentStatus string
-	var currentRole domain.Role
-	var currentIsAdmin bool
+	// Create-only: POST /admin/users must never rewrite an existing account.
+	// Editing an account goes through AdminUpdateUser by id. A duplicate
+	// email is rejected without touching the existing name, password, role,
+	// status, or sessions.
+	var existingID string
 	err = tx.QueryRow(ctx, `
-		SELECT
-			u.id::text,
-			u.status,
-			COALESCE((
-				SELECT ur.role
-				FROM user_roles ur
-				WHERE ur.user_id = u.id
-				ORDER BY ur.role
-				LIMIT 1
-			), 'student'),
-			EXISTS (
-				SELECT 1
-				FROM user_roles ur
-				WHERE ur.user_id = u.id AND ur.role = 'admin'
-			)
+		SELECT u.id::text
 		FROM users u
 		WHERE lower(u.email) = lower($1)
 		FOR UPDATE OF u
-	`, input.Email).Scan(&userID, &currentStatus, &currentRole, &currentIsAdmin)
-
-	existing := true
+	`, input.Email).Scan(&existingID)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		existing = false
-		currentRole = input.Role
-		err = tx.QueryRow(ctx, `
-			INSERT INTO users (email, name, password_hash, status)
-			VALUES ($1, $2, $3, 'active')
-			RETURNING id::text
-		`, input.Email, input.Name, input.PasswordHash).Scan(&userID)
-		if err != nil {
-			if isUniqueViolation(err) {
-				return domain.AdminUserRecord{}, domain.ErrConflict
-			}
-			return domain.AdminUserRecord{}, fmt.Errorf("admin create user: %w", err)
-		}
-	case err != nil:
+	case err == nil:
+		return domain.AdminUserRecord{}, domain.ErrConflict
+	case !errors.Is(err, pgx.ErrNoRows):
 		return domain.AdminUserRecord{}, err
-	default:
-		if currentIsAdmin && currentStatus == "active" && input.Role != domain.RoleAdmin {
-			if err := ensureAnotherActiveAdmin(ctx, tx, userID); err != nil {
-				return domain.AdminUserRecord{}, err
-			}
-		}
-
-		_, err = tx.Exec(ctx, `
-			UPDATE users
-			SET name = $2,
-			    email = $3,
-			    password_hash = $4,
-			    status = 'active',
-			    failed_login_attempts = 0,
-			    last_failed_login_at = NULL,
-			    login_locked_until = NULL,
-			    updated_at = now()
-			WHERE id::text = $1
-		`, userID, input.Name, input.Email, input.PasswordHash)
-		if err != nil {
-			if isUniqueViolation(err) {
-				return domain.AdminUserRecord{}, domain.ErrConflict
-			}
-			return domain.AdminUserRecord{}, fmt.Errorf("admin update existing user: %w", err)
-		}
-
-		if _, err := tx.Exec(ctx, `
-			UPDATE auth_sessions
-			SET revoked_at = COALESCE(revoked_at, now())
-			WHERE user_id::text = $1
-			  AND revoked_at IS NULL
-		`, userID); err != nil {
-			return domain.AdminUserRecord{}, err
-		}
 	}
 
-	roleChanged := existing && currentRole != input.Role
+	var userID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO users (email, name, password_hash, status)
+		VALUES ($1, $2, $3, 'active')
+		RETURNING id::text
+	`, input.Email, input.Name, input.PasswordHash).Scan(&userID)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return domain.AdminUserRecord{}, domain.ErrConflict
+		}
+		return domain.AdminUserRecord{}, fmt.Errorf("admin create user: %w", err)
+	}
+
+	roleChanged := false
 	if err := replaceAdminRoleTx(ctx, tx, userID, input.Role); err != nil {
 		return domain.AdminUserRecord{}, err
 	}
@@ -141,7 +93,7 @@ func (r *Repository) AdminUpsertUser(
 	if err := insertAudit(ctx, tx, actorID, "auth.admin_user.upsert", "user", userID, "success", map[string]any{
 		"targetEmail": input.Email,
 		"targetRole":  input.Role,
-		"existing":    existing,
+		"existing":    false,
 	}); err != nil {
 		return domain.AdminUserRecord{}, err
 	}

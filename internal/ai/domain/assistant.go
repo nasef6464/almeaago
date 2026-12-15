@@ -76,6 +76,7 @@ type QuestionAssistResult struct {
 }
 
 type StudentChatInput struct {
+	RequestID      string
 	Message        string
 	Image          *ChatImageData
 	TutorSessionID string
@@ -109,6 +110,60 @@ type StudentChatResult struct {
 	Model            string             `json:"model"`
 	UsedFallback     bool               `json:"usedFallback"`
 	RecommendedLinks []StudentTutorLink `json:"recommendedLinks"`
+	Usage            *ChatUsageSummary  `json:"usage,omitempty"`
+}
+
+type ChatUsageSummary struct {
+	UserDailyLimit        int    `json:"userDailyLimit"`
+	UserRequestsUsed      int    `json:"userRequestsUsed"`
+	UserRequestsRemaining int    `json:"userRequestsRemaining"`
+	SchoolTokenLimit      *int64 `json:"schoolTokenLimit,omitempty"`
+	SchoolTokensUsed      *int64 `json:"schoolTokensUsed,omitempty"`
+	SchoolTokensRemaining *int64 `json:"schoolTokensRemaining,omitempty"`
+	BlockedScope          string `json:"blockedScope,omitempty"`
+}
+
+type ChatUsageReservationRequest struct {
+	UserID           string
+	RequestID        string
+	EstimatedTokens  int
+	UserDailyLimit   int
+	GlobalDailyLimit int
+}
+
+type ChatUsageReservation struct {
+	Allowed               bool
+	Duplicate             bool
+	Completed             bool
+	BlockedScope          string
+	InteractionID         string
+	UserID                string
+	SchoolID              string
+	RequestID             string
+	EstimatedTokens       int
+	UserDailyLimit        int
+	GlobalDailyLimit      int
+	UserRequestsUsed      int
+	UserRequestsRemaining int
+	SchoolTokenLimit      *int64
+	SchoolTokensUsed      *int64
+	SchoolTokensRemaining *int64
+	ResponseText          string
+	Provider              Provider
+	Model                 string
+	Status                InteractionStatus
+}
+
+type ChatUsageSettlement struct {
+	Provider       Provider
+	Model          string
+	Status         InteractionStatus
+	UsedFallback   bool
+	Usage          ProviderUsage
+	ResponseText   string
+	ResponseLength int
+	LatencyMS      int
+	ErrorCategory  string
 }
 
 type StudentTutorLink struct {
@@ -139,11 +194,13 @@ const (
 	InteractionSuccess  InteractionStatus = "success"
 	InteractionFallback InteractionStatus = "fallback"
 	InteractionError    InteractionStatus = "error"
+	InteractionPending  InteractionStatus = "pending"
 )
 
 type Interaction struct {
 	ID              string
 	UserID          string
+	SchoolID        string
 	Audience        string
 	Endpoint        string
 	Capability      string

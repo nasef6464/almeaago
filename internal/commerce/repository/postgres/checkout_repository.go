@@ -621,6 +621,16 @@ WHERE payment_request_id=$1::uuid AND status='reserved'
 }
 
 func grantPaymentEntitlementTx(ctx context.Context, tx pgx.Tx, p commerce.PaymentRequest, sourceType, grantedBy string) error {
+	if err := lockUserProductEntitlementTx(ctx, tx, p.UserID, p.ProductID); err != nil {
+		return err
+	}
+	duplicate, err := hasActiveUserEntitlementTx(ctx, tx, p.UserID, p.ProductID, "payment:"+p.ID)
+	if err != nil {
+		return err
+	}
+	if duplicate {
+		return commerce.ErrDuplicateEntitlement
+	}
 	var validityDays *int
 	if err := tx.QueryRow(ctx, `
 SELECT pk.validity_days
@@ -630,7 +640,7 @@ WHERE cp.id=$1::uuid
 `, p.ProductID).Scan(&validityDays); err != nil {
 		return mapError(err)
 	}
-	_, err := tx.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 INSERT INTO commerce_entitlements(
  subject_type,user_id,product_id,source_type,source_id,status,granted_by_user_id,starts_at,expires_at,idempotency_key
 ) VALUES(

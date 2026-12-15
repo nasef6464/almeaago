@@ -23,6 +23,7 @@ type repoStub struct {
 	answerCorrect   bool
 	answerSelection int
 	answerCalls     int
+	appendCalls     int
 	finalizeRoster  []string
 	participants    []realtime.Participant
 	competition     realtime.Competition
@@ -82,6 +83,7 @@ func (r *repoStub) QuestionByOrdinal(_ context.Context, _ string, ordinal int) (
 	return realtime.PinnedQuestion{}, realtime.ErrNotFound
 }
 func (r *repoStub) AppendBatch(context.Context, realtime.AppendBatchRecord) (realtime.Batch, error) {
+	r.appendCalls++
 	return realtime.Batch{ID: "batch-2", SessionID: r.session.ID, BatchNumber: 2}, nil
 }
 func (r *repoStub) StartSession(context.Context, string, string, int) (realtime.Session, error) {
@@ -262,6 +264,9 @@ func (r *repoStub) ListSchoolAdminRemedialSchedules(context.Context, string, str
 func (r *repoStub) ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error) {
 	return r.remedialList, nil
 }
+func (r *repoStub) MonthlySessionRecord(context.Context, string, []string, string, time.Time, time.Time) (realtime.MonthlySessionRecord, error) {
+	return realtime.MonthlySessionRecord{}, nil
+}
 func (r *repoStub) SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error) {
 	return r.xapiStatements, nil
 }
@@ -298,7 +303,7 @@ type questionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q *questionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q *questionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{Items: []question.ClassroomQuestionSummary{}, Page: 1, Limit: 30}, nil
 }
 func (q *questionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {

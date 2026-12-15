@@ -2,7 +2,7 @@ import type{
  ClassroomAggregate,ClassroomAttendance,ClassroomAttendanceStatus,ClassroomBatch,ClassroomChallenge,
  ClassroomCompetition,ClassroomHandRaiseSummary,ClassroomLivePoll,ClassroomParticipant,ClassroomPresentation,
  ClassroomPublishedMode,ClassroomQuestionPage,ClassroomRemedialSchedule,ClassroomReport,
- ClassroomSession,ClassroomStudentState,ClassroomWhiteboardState,PollType,SchoolContract,
+ ClassroomSession,ClassroomStudentState,MonthlySessionRecord,ClassroomWhiteboardState,PollType,SchoolContract,
  WhiteboardElement,WhiteboardTheme,XAPIStatement
 }from'./classroom-types';
 
@@ -16,8 +16,11 @@ function query(values:Record<string,string|number|undefined>){
  const p=new URLSearchParams();Object.entries(values).forEach(([k,v])=>{if(v!==undefined&&v!=='')p.set(k,String(v))});return p.toString();
 }
 export const classroomClient={
- questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;page?:number;limit?:number},signal?:AbortSignal){
+ questions(input:{schoolId:string;classId:string;subjectId:string;search?:string;skillId?:string;page?:number;limit?:number},signal?:AbortSignal){
   return request<ClassroomQuestionPage>('/api/v1/classroom/questions?'+query({...input,page:input.page||1,limit:input.limit||30}),{},signal);
+ },
+ monthlyRecord(studentId:string,month:string,signal?:AbortSignal){
+  return request<{record:MonthlySessionRecord}>(`/api/v1/classroom/students/${encodeURIComponent(studentId)}/monthly-record?month=${encodeURIComponent(month)}`,{},signal);
  },
  teacherSessions(schoolIdOrSignal?:string|AbortSignal,signal?:AbortSignal){
   let schoolId:string|undefined;

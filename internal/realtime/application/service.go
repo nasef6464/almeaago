@@ -72,6 +72,7 @@ type Repository interface {
 	ListSchoolAdminRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
 	ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error)
 	SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error)
+	MonthlySessionRecord(context.Context, string, []string, string, time.Time, time.Time) (realtime.MonthlySessionRecord, error)
 }
 
 type OrganizationResolver interface {
@@ -84,7 +85,7 @@ type OrganizationResolver interface {
 }
 
 type QuestionResolver interface {
-	List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
+	List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error)
 	Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error)
 	ResolveOne(context.Context, string, int) (question.ClassroomQuestion, error)
 	ResolveRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
@@ -244,12 +245,13 @@ func (s *Service) canView(ctx context.Context, actor identity.User, session real
 func (s *Service) Questions(
 	ctx context.Context,
 	actor identity.User,
-	schoolID, classID, subjectID, search string,
+	schoolID, classID, subjectID, search, skillID string,
 	page, limit int,
 ) (question.ClassroomQuestionPage, error) {
 	schoolID = strings.TrimSpace(schoolID)
 	classID = strings.TrimSpace(classID)
 	subjectID = strings.TrimSpace(subjectID)
+	skillID = strings.TrimSpace(skillID)
 	if schoolID == "" || classID == "" || subjectID == "" {
 		return question.ClassroomQuestionPage{}, ErrInvalidInput
 	}
@@ -271,7 +273,7 @@ func (s *Service) Questions(
 	if s.questions == nil {
 		return question.ClassroomQuestionPage{}, ErrUnavailable
 	}
-	return s.questions.List(ctx, subjectID, search, page, limit)
+	return s.questions.List(ctx, subjectID, search, skillID, page, limit)
 }
 
 func (s *Service) Create(
@@ -497,6 +499,17 @@ func (s *Service) AppendBatch(
 	if len(input.Label) > 160 || len(input.QuestionIDs) < 1 || len(input.QuestionIDs) > 20 {
 		return realtime.Batch{}, ErrInvalidInput
 	}
+	// Reject before resolving questions (bandwidth) when the append would
+	// push the session past the total state reads can resolve. The
+	// repository re-checks inside its transaction, which serializes
+	// concurrent appends on the session row lock.
+	pinned, err := s.repo.SessionQuestions(ctx, session.ID)
+	if err != nil {
+		return realtime.Batch{}, err
+	}
+	if len(pinned)+len(input.QuestionIDs) > realtime.MaxSessionQuestions {
+		return realtime.Batch{}, realtime.ErrSessionQuestionLimit
+	}
 	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, session.SubjectID)
 	if err != nil {
 		return realtime.Batch{}, err
@@ -510,6 +523,11 @@ func (s *Service) AppendBatch(
 	})
 	if err == nil {
 		s.emit(ctx, "batch.appended", session.ID, map[string]any{"batchId": out.ID, "batchNumber": out.BatchNumber})
+		if len(out.Questions) > 0 && out.Questions[0].PublishedAt != nil {
+			s.emit(ctx, "question.published", session.ID, map[string]any{
+				"ordinal": out.Questions[0].Ordinal, "mode": session.PublishedMode, "batchId": out.ID,
+			})
+		}
 	}
 	return out, err
 }
@@ -719,6 +737,8 @@ func (s *Service) StudentState(
 		}
 		studentQuestion := realtime.StudentQuestion{
 			Ordinal:                item.Ordinal,
+			BatchID:                item.BatchID,
+			Active:                 session.ActiveBatchID != "" && item.BatchID == session.ActiveBatchID,
 			QuestionID:             item.QuestionID,
 			QuestionVersion:        item.QuestionVersion,
 			Text:                   row.TextContent,
@@ -833,6 +853,8 @@ func (s *Service) Presentation(
 		}
 		presented := realtime.StudentQuestion{
 			Ordinal:                item.Ordinal,
+			BatchID:                item.BatchID,
+			Active:                 session.ActiveBatchID != "" && item.BatchID == session.ActiveBatchID,
 			QuestionID:             item.QuestionID,
 			QuestionVersion:        item.QuestionVersion,
 			Text:                   row.TextContent,
@@ -1041,7 +1063,17 @@ func (s *Service) Competition(
 	if err = s.canView(ctx, actor, session); err != nil {
 		return realtime.Competition{}, err
 	}
-	return s.repo.Competition(ctx, session.ID)
+	out, err := s.repo.Competition(ctx, session.ID)
+	if err != nil {
+		return realtime.Competition{}, err
+	}
+	if !out.ResultsRevealed && !out.State.Expired {
+		// Solving is still running: names and per-student results stay
+		// locked for students and the projector; only the respondent
+		// count is visible until the teacher ends/reveals.
+		out.Leaderboard = []realtime.CompetitionStanding{}
+	}
+	return out, nil
 }
 
 func (s *Service) ChallengeState(
@@ -1644,6 +1676,42 @@ func (s *Service) XAPIStatements(
 	return s.repo.SynthesizeXAPIStatements(ctx, session.ID)
 }
 
+// MonthlySessionRecord returns one calendar month (Asia/Riyadh) of the
+// student's ended smart-classroom work. Authorization and aggregation live
+// in the repository query; teacher-only actors are rejected here.
+func (s *Service) MonthlySessionRecord(
+	ctx context.Context,
+	actor identity.User,
+	studentID, month string,
+) (realtime.MonthlySessionRecord, error) {
+	studentID = strings.TrimSpace(studentID)
+	month = strings.TrimSpace(month)
+	if !sessionSchoolUUIDPattern.MatchString(studentID) {
+		return realtime.MonthlySessionRecord{}, ErrInvalidInput
+	}
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleStudent) &&
+		!actor.HasRole(identity.RoleParent) && !actor.HasRole(identity.RoleSupervisor) &&
+		!actor.HasRole(identity.RoleSchoolAdmin) {
+		return realtime.MonthlySessionRecord{}, ErrForbidden
+	}
+	location, err := time.LoadLocation("Asia/Riyadh")
+	if err != nil {
+		location = time.FixedZone("Asia/Riyadh", 3*60*60)
+	}
+	if month == "" {
+		month = s.now().In(location).Format("2006-01")
+	}
+	start, err := time.ParseInLocation("2006-01", month, location)
+	if err != nil || start.Format("2006-01") != month {
+		return realtime.MonthlySessionRecord{}, ErrInvalidInput
+	}
+	roles := make([]string, 0, len(actor.Roles))
+	for _, role := range actor.Roles {
+		roles = append(roles, string(role))
+	}
+	return s.repo.MonthlySessionRecord(ctx, actor.ID, roles, studentID, start.UTC(), start.AddDate(0, 1, 0).UTC())
+}
+
 func selectPublishedQuestions(
 	session realtime.Session,
 	pinned []realtime.PinnedQuestion,
@@ -1659,9 +1727,12 @@ func selectPublishedQuestions(
 			}
 			continue
 		}
-		if session.ActiveBatchID != "" && item.BatchID == session.ActiveBatchID {
-			selected = append(selected, item)
-		}
+		// Batch mode: every published question stays visible so earlier
+		// batches remain readable (and revealed keys stay on screen) when
+		// a new batch is pushed; StudentQuestion.Active marks the current
+		// batch. Answering is still restricted to the active batch by the
+		// repository.
+		selected = append(selected, item)
 	}
 	return selected
 }

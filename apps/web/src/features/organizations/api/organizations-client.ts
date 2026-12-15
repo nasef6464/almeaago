@@ -84,7 +84,7 @@ export interface DirectorAssessmentWorkspace {
 export interface DirectorAssessmentReport {
   coverage: { complete: boolean; missingEvidence: string[]; subjects: { completed: number; withEvidence: number; complete: boolean } };
   audience: { targeted: number };
-  participation: { completed: number; notCompleted: number; started: number | null };
+  participation: { completed: number; notCompleted: number; started: number | null; rate: number };
   scores: { average: number | null; passRate: number | null; highest: number | null; lowest: number | null };
   subjects: unknown[]; sections: unknown[]; skills: unknown[]; subjectBreakdowns: unknown[];
 }

@@ -81,8 +81,6 @@ export interface CourseOverviewData {
   };
   rating?: number;
   studentsCount?: number;
-  fakeStudentsCount?: number;
-  fakeRating?: number;
   trailerVideoUrl?: string;
   reviews?: Array<{
     id: string;
@@ -214,13 +212,19 @@ export function CourseOverview({
     loadCourseQA(controller.signal);
     return () => controller.abort();
   }, [activeTab, loadCourseQA, user]);
-  const [isFavorite, setIsFavorite] = useState(() => {
+  // No server-side course-favorites API exists yet, so the favorite is
+  // device-local only. Scope it per user so accounts sharing a browser do
+  // not inherit each other's favorites, and re-read it when the course or
+  // signed-in user changes.
+  const favoriteKey = `course_fav_${user?.id || 'guest'}_${course.id}`;
+  const [isFavorite, setIsFavorite] = useState(false);
+  useEffect(() => {
     try {
-      return localStorage.getItem(`course_fav_${course.id}`) === 'true';
+      setIsFavorite(localStorage.getItem(favoriteKey) === 'true');
     } catch {
-      return false;
+      setIsFavorite(false);
     }
-  });
+  }, [favoriteKey]);
   const [shareNotice, setShareNotice] = useState('');
   const [showTrailerModal, setShowTrailerModal] = useState(false);
   const [expandedModules, setExpandedModules] = useState<string[]>(() =>
@@ -248,9 +252,10 @@ export function CourseOverview({
     const next = !isFavorite;
     setIsFavorite(next);
     try {
-      localStorage.setItem(`course_fav_${course.id}`, String(next));
+      localStorage.setItem(favoriteKey, String(next));
+      setShareNotice(next ? 'أُضيفت الدورة إلى مفضلتك على هذا الجهاز.' : 'أُزيلت الدورة من مفضلتك على هذا الجهاز.');
     } catch {
-      // ignore
+      setShareNotice('تعذر حفظ المفضلة على هذا الجهاز.');
     }
   };
 
@@ -306,9 +311,7 @@ export function CourseOverview({
   const firstPreview = allLessons.find(lesson => lesson.isPreview);
   const priceLabel = isFree ? 'مجاناً' : isPaid && Number.isFinite(coursePrice) && coursePrice > 0 ? `${coursePrice} ${displayCurrency}` : isPaid ? 'السعر عند الشراء' : 'غير متاح';
   const audienceCount = Math.max(0, Math.floor(Number(course.studentsCount) || 0));
-  const demoAudience = Math.max(0, Math.floor(Number(course.fakeStudentsCount) || 0));
   const displayRating = Math.max(0, Math.min(Number(course.rating) || 0, 5));
-  const demoRating = Math.max(0, Math.min(Number(course.fakeRating) || 0, 5));
 
 
   const filesList = useMemo(() => course.files || course.presentation?.files || [], [course.files, course.presentation?.files]);
@@ -443,9 +446,6 @@ export function CourseOverview({
                     </div>
                   </div>
                 </div>
-                {import.meta.env.DEV && (demoAudience > 0 || demoRating > 0) && (
-                  <p className="rounded-lg border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-100" data-testid="course-demo-stats">بيانات تجريبية (للتطوير فقط): {demoAudience.toLocaleString()} طالب · {demoRating.toFixed(1)} / 5</p>
-                )}
               </div>
             </div>
 
@@ -729,11 +729,13 @@ export function CourseOverview({
                             >
                               <div>
                                 <h4 className="font-black text-gray-900 text-sm md:text-base">{test.title}</h4>
-                                <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium">
-                                  <span>{test.questionsCount || 20} سؤال</span>
-                                  <span>•</span>
-                                  <span>{test.durationMinutes || 30} دقيقة</span>
-                                </div>
+                                {(test.questionsCount || test.durationMinutes) ? (
+                                  <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium">
+                                    {test.questionsCount ? <span>{test.questionsCount} سؤال</span> : null}
+                                    {test.questionsCount && test.durationMinutes ? <span>•</span> : null}
+                                    {test.durationMinutes ? <span>{test.durationMinutes} دقيقة</span> : null}
+                                  </div>
+                                ) : null}
                               </div>
                               <button
                                 type="button"

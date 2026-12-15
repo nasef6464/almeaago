@@ -107,7 +107,7 @@ export function VerifyEmailPage() {
               onChange={(event) => setToken(event.target.value)}
               className="w-full rounded-xl border border-gray-200 px-4 py-3 text-left outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100"
               dir="ltr"
-              placeholder="verification token"
+              placeholder="الصق رمز التحقق هنا"
             />
           </div>
 

@@ -483,7 +483,10 @@ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id st
 	if !allowed {
 		return assessment.Assessment{}, ErrForbidden
 	}
-	if published && (a.WorkflowStatus != assessment.WorkflowApproved || len(a.Questions) == 0) {
+	if published && len(a.Questions) == 0 {
+		return assessment.Assessment{}, ErrQuestionsRequired
+	}
+	if published && a.WorkflowStatus != assessment.WorkflowApproved {
 		return assessment.Assessment{}, ErrWorkflow
 	}
 	if published && a.Version.Kind == assessment.KindMock && a.Version.MockPresentationMode != "flexible" && a.Version.MockStrictSectionLock != nil && *a.Version.MockStrictSectionLock {

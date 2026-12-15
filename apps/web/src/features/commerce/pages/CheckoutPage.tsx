@@ -588,7 +588,7 @@ export function CheckoutPage() {
           <Link to="/" className="inline-flex items-center gap-1 text-xs font-black text-indigo-700 hover:text-indigo-900">
             العودة للصفحة الرئيسية <ChevronLeft size={16} />
           </Link>
-          <Link to="/learning/paths" className="text-xs font-black text-slate-500 hover:text-slate-800">
+          <Link to="/courses" className="text-xs font-black text-slate-500 hover:text-slate-800">
             استعراض جميع المسارات
           </Link>
         </div>

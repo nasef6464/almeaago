@@ -89,6 +89,25 @@ func (r *repoStub) InsertInteraction(_ context.Context, row ai.Interaction) erro
 	r.interactions = append(r.interactions, row)
 	return nil
 }
+func (r *repoStub) ReserveChatUsage(_ context.Context, req ai.ChatUsageReservationRequest) (ai.ChatUsageReservation, error) {
+	remaining := req.UserDailyLimit - 1
+	if remaining < 0 {
+		remaining = 0
+	}
+	return ai.ChatUsageReservation{Allowed: true, InteractionID: "chat-1", UserID: req.UserID, RequestID: req.RequestID, EstimatedTokens: req.EstimatedTokens, UserDailyLimit: req.UserDailyLimit, GlobalDailyLimit: req.GlobalDailyLimit, UserRequestsUsed: 1, UserRequestsRemaining: remaining, Status: ai.InteractionPending}, nil
+}
+func (r *repoStub) SettleChatUsage(_ context.Context, reservation ai.ChatUsageReservation, settlement ai.ChatUsageSettlement) (ai.ChatUsageReservation, error) {
+	reservation.Completed = true
+	reservation.Status = settlement.Status
+	reservation.Provider = settlement.Provider
+	reservation.Model = settlement.Model
+	reservation.ResponseText = settlement.ResponseText
+	if settlement.Status != ai.InteractionSuccess {
+		reservation.UserRequestsUsed = 0
+		reservation.UserRequestsRemaining = reservation.UserDailyLimit
+	}
+	return reservation, nil
+}
 func (r *repoStub) ListInteractions(_ context.Context, page, limit int) (ai.InteractionPage, error) {
 	return ai.InteractionPage{Items: append([]ai.Interaction(nil), r.interactions...), Page: page, Limit: limit}, nil
 }

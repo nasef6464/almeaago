@@ -473,7 +473,7 @@ export function FoundationEditorPanel({
       <div className="mx-auto max-w-6xl space-y-5">
         <form onSubmit={submit} className="space-y-5">
           <section className="flex flex-col gap-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-            <div><div className="text-xs font-black text-indigo-600">Foundation Manager</div><h1 className="mt-1 text-2xl font-black text-gray-900">{editing ? 'تعديل موضوع التأسيس' : 'إضافة موضوع تأسيس'}</h1><p className="mt-2 text-sm font-medium text-gray-500">التأسيس هيكل مستقل عن الدورات؛ الروابط إلى الدروس والمكتبة تحفظ كعلاقات فقط.</p></div>
+            <div><div className="text-xs font-black text-indigo-600">إدارة التأسيس</div><h1 className="mt-1 text-2xl font-black text-gray-900">{editing ? 'تعديل موضوع التأسيس' : 'إضافة موضوع تأسيس'}</h1><p className="mt-2 text-sm font-medium text-gray-500">التأسيس هيكل مستقل عن الدورات؛ الروابط إلى الدروس والمكتبة تحفظ كعلاقات فقط.</p></div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"

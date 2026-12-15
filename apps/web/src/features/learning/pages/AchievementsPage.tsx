@@ -38,6 +38,7 @@ export const AchievementsPage: React.FC = () => {
   const [summary, setSummary] = useState<LearnerAchievementsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const userId = user?.id ?? '';
 
@@ -65,7 +66,7 @@ export const AchievementsPage: React.FC = () => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [userId]);
+  }, [userId, retryNonce]);
 
   const studentName = user?.name || 'طالب المئة';
 
@@ -198,17 +199,17 @@ export const AchievementsPage: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-4 text-center min-w-[90px]">
-                <div className="text-2xl font-black text-amber-300">{unlockedCount} / {badges.length}</div>
+                <div className="text-2xl font-black text-amber-300">{summary ? `${unlockedCount} / ${badges.length}` : '—'}</div>
                 <div className="text-[11px] font-bold text-indigo-200">أوسمة محققة</div>
               </div>
 
               <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-4 text-center min-w-[90px]">
-                <div className="text-2xl font-black text-orange-400">{summary?.streakDays ?? 0} أيام</div>
+                <div className="text-2xl font-black text-orange-400">{summary ? `${summary.streakDays} أيام` : '—'}</div>
                 <div className="text-[11px] font-bold text-indigo-200">استمرارية</div>
               </div>
 
               <div className="bg-white/10 backdrop-blur-md border border-white/10 rounded-2xl p-4 text-center min-w-[90px]">
-                <div className="text-2xl font-black text-emerald-400">{summary?.certificatesCount ?? 0}</div>
+                <div className="text-2xl font-black text-emerald-400">{summary ? summary.certificatesCount : '—'}</div>
                 <div className="text-[11px] font-bold text-indigo-200">شهادات رسمية</div>
               </div>
             </div>
@@ -216,11 +217,15 @@ export const AchievementsPage: React.FC = () => {
         </header>
 
         {error && (
-          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">
-            {error}
+          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 flex flex-wrap items-center justify-between gap-3">
+            <span>{error} لا نعرض أرقامًا بديلة حتى يصل رد الخادم.</span>
+            <button type="button" onClick={() => setRetryNonce((n) => n + 1)} className="rounded-xl bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-xs font-black text-white transition-colors">
+              إعادة المحاولة
+            </button>
           </div>
         )}
 
+        {summary && (
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -260,13 +265,14 @@ export const AchievementsPage: React.FC = () => {
             <ArrowRight size={14} className="rotate-180" />
           </Link>
         </div>
+        )}
 
         {loading ? (
           <div role="status" className="flex items-center justify-center gap-2 rounded-3xl border border-slate-200 bg-white p-12 text-sm font-bold text-slate-500">
             <Loader2 size={18} className="animate-spin text-indigo-600" />
             <span>جاري حساب إنجازاتك...</span>
           </div>
-        ) : (
+        ) : !summary ? null : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {filteredBadges.map((badge) => (
               <div

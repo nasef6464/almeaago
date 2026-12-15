@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -203,6 +204,9 @@ func (r *httpRepoStub) ListSchoolAdminRemedialSchedules(context.Context, string,
 func (r *httpRepoStub) ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error) {
 	return r.schedules, nil
 }
+func (r *httpRepoStub) MonthlySessionRecord(context.Context, string, []string, string, time.Time, time.Time) (realtime.MonthlySessionRecord, error) {
+	return realtime.MonthlySessionRecord{}, nil
+}
 func (r *httpRepoStub) SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error) {
 	return r.xapi, nil
 }
@@ -232,7 +236,7 @@ type httpQuestionStub struct {
 	rows []question.ClassroomQuestion
 }
 
-func (q httpQuestionStub) List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error) {
+func (q httpQuestionStub) List(context.Context, string, string, string, int, int) (question.ClassroomQuestionPage, error) {
 	return question.ClassroomQuestionPage{}, nil
 }
 func (q httpQuestionStub) Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error) {
@@ -267,7 +271,7 @@ func TestSafeStreamEventFiltering(t *testing.T) {
 	studentUser := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
 	teacherUser := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
 
-	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published"} {
+	for _, allowed := range []string{"whiteboard.updated", "poll.opened", "poll.updated", "poll.closed", "question.published", "batch.appended"} {
 		if _, ok := safeStreamEvent(studentUser, realtime.StreamEvent{Type: allowed}); !ok {
 			t.Fatalf("expected student to receive %s", allowed)
 		}
@@ -425,5 +429,19 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 	}
 	if rec := doReq(h, http.MethodGet, "/sessions/session-1/xapi", "teacher-token", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 teacher xAPI, got %d", rec.Code)
+	}
+}
+
+// The session-total cap must reach the teacher as an actionable Arabic
+// message (the web client surfaces body.message), not a generic error.
+func TestWriteErrorSessionQuestionLimitIsArabic(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeError(rec, realtime.ErrSessionQuestionLimit)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "الحد الأقصى لأسئلة الحصة") || !strings.Contains(body, "200") {
+		t.Fatalf("body = %s, want Arabic limit message naming the 200 cap", body)
 	}
 }

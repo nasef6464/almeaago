@@ -610,7 +610,37 @@ func (s *Service) LearnerGet(ctx context.Context, actor identity.User, questionI
 	if row.WorkflowStatus != question.WorkflowApproved {
 		return question.Question{}, question.ErrNotFound
 	}
-	return row, nil
+	// D6: this endpoint carries no learning context or entitlement proof, so
+	// knowing an approved question ID (for example from public search) must
+	// not unlock the full question. Learners reach questions through their
+	// assessment/training flows, which embed them server-side. Approved
+	// preview here stays with staff, and school/teacher-owned questions stay
+	// with their owners.
+	if actor.HasRole(identity.RoleAdmin) {
+		return row, nil
+	}
+	switch row.OwnerType {
+	case question.OwnerTeacher:
+		if actor.HasRole(identity.RoleTeacher) && row.OwnerID == actor.ID {
+			return row, nil
+		}
+		return question.Question{}, ErrForbidden
+	case question.OwnerSchool:
+		if actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor) {
+			if err := s.requireSchoolScope(ctx, actor, row.OwnerID); err != nil {
+				return question.Question{}, err
+			}
+			return row, nil
+		}
+		return question.Question{}, ErrForbidden
+	default: // platform-owned approved preview for staff consumers
+		if actor.HasRole(identity.RoleTeacher) ||
+			actor.HasRole(identity.RoleSupervisor) ||
+			actor.HasRole(identity.RoleSchoolAdmin) {
+			return row, nil
+		}
+		return question.Question{}, ErrForbidden
+	}
 }
 
 func (s *Service) prepareTeacherListScope(

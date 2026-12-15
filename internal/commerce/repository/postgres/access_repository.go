@@ -12,6 +12,30 @@ import (
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
+// lockUserProductEntitlementTx serializes every grant path (manual, code,
+// payment, school seat) for one student+product under the same advisory lock
+// GrantEntitlement uses, so duplicate checks cannot race each other.
+func lockUserProductEntitlementTx(ctx context.Context, tx pgx.Tx, userID, productID string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
+		"commerce-entitlement:user:"+strings.ToLower(userID)+":"+strings.ToLower(productID))
+	return err
+}
+
+// hasActiveUserEntitlementTx reports an overlapping active grant, optionally
+// ignoring one idempotency key (the caller's own replay).
+func hasActiveUserEntitlementTx(ctx context.Context, tx pgx.Tx, userID, productID, exceptIdempotencyKey string) (bool, error) {
+	var duplicate bool
+	err := tx.QueryRow(ctx, `
+SELECT EXISTS(
+  SELECT 1 FROM commerce_entitlements
+  WHERE subject_type='user' AND user_id=$1::uuid AND product_id=$2::uuid
+    AND status='active' AND starts_at<=now()
+    AND (expires_at IS NULL OR expires_at>now())
+    AND ($3='' OR COALESCE(idempotency_key,'')<>$3)
+)`, userID, productID, exceptIdempotencyKey).Scan(&duplicate)
+	return duplicate, err
+}
+
 func scanAccessCode(row scanner) (commerce.AccessCode, error) {
 	var c commerce.AccessCode
 	err := row.Scan(&c.ID, &c.Code, &c.ProductID, &c.SchoolID, &c.Status, &c.MaxUses, &c.CurrentUses, &c.StartsAt, &c.ExpiresAt, &c.Revision, &c.CreatedAt, &c.UpdatedAt)
@@ -149,6 +173,18 @@ FOR UPDATE OF c,pk
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return commerce.AccessCodeRedemption{}, err
+	}
+	// Already owning this package (bought, granted, or another code) must not
+	// stack a second entitlement or consume this code.
+	if err = lockUserProductEntitlementTx(ctx, tx, userID, c.ProductID); err != nil {
+		return commerce.AccessCodeRedemption{}, err
+	}
+	duplicate, err := hasActiveUserEntitlementTx(ctx, tx, userID, c.ProductID, "")
+	if err != nil {
+		return commerce.AccessCodeRedemption{}, err
+	}
+	if duplicate {
+		return commerce.AccessCodeRedemption{}, commerce.ErrDuplicateEntitlement
 	}
 
 	now := time.Now().UTC()
@@ -324,6 +360,16 @@ WHERE school_entitlement_id=$1::uuid AND user_id=$2::uuid AND status='active'
 		return commerce.SchoolSeatAssignment{}, commerce.ErrConflict
 	}
 
+	if err = lockUserProductEntitlementTx(ctx, tx, userID, productID); err != nil {
+		return commerce.SchoolSeatAssignment{}, err
+	}
+	duplicate, err := hasActiveUserEntitlementTx(ctx, tx, userID, productID, "")
+	if err != nil {
+		return commerce.SchoolSeatAssignment{}, err
+	}
+	if duplicate {
+		return commerce.SchoolSeatAssignment{}, commerce.ErrDuplicateEntitlement
+	}
 	var seatID string
 	if err = tx.QueryRow(ctx, `SELECT uuidv7()::text`).Scan(&seatID); err != nil {
 		return commerce.SchoolSeatAssignment{}, err

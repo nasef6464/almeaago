@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -90,6 +91,10 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Post("/{id}/submit", h.singleShotSubmit)
 	r.Get("/{id}/assignments", h.listAssignments)
 	r.Post("/{id}/assignments", h.createAssignment)
+	r.Get("/{id}/print", h.printDocument)
+	r.Get("/result-summaries", h.assignmentResultSummaries)
+	r.Get("/{id}/result-summary", h.assignmentResultSummary)
+	r.Get("/{id}/result-students", h.assignmentResultStudents)
 	r.Get("/{id}/placements", h.listPlacements)
 	r.Post("/{id}/placements", h.createPlacement)
 	return r
@@ -332,9 +337,13 @@ func writeError(w http.ResponseWriter, e error) {
 	case errors.Is(e, app.ErrReviewNotesRequired):
 		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(e, app.ErrQuestionsRequired):
-		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "لا يمكن إرسال أو اعتماد أو نشر اختبار بلا أسئلة. أضف سؤالًا واحدًا على الأقل ثم حاول مرة أخرى."})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):
 		writeJSON(w, 409, map[string]string{"message": assessment.ErrUnscorableQuestion.Error()})
+	case errors.Is(e, assessment.ErrPrintNotPublished):
+		writeJSON(w, 409, map[string]string{"message": "الطباعة للتوزيع للإصدارات المنشورة فقط. انشر الإصدار أولًا، أو افتح معاينة مسودة للطاقم."})
+	case errors.Is(e, assessment.ErrPrintTooLarge):
+		writeJSON(w, 409, map[string]string{"message": "الاختبار أكبر من حد الطباعة الفورية (200 سؤال). قسّمه أو اطبع أقسامه منفصلة."})
 	case errors.Is(e, app.ErrHasDependencies):
 		writeJSON(w, 409, map[string]string{"message": "لا يمكن حذف هذا الاختبار لارتباطه بمحاولات أو تعيينات نشطة"})
 	case errors.Is(e, app.ErrWorkflow), errors.Is(e, assessment.ErrConflict), errors.Is(e, assessment.ErrVersionConflict):
@@ -442,6 +451,73 @@ func (h *Handler) createAssignment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, map[string]any{"assignment": x})
 }
 
+func (h *Handler) assignmentResultSummary(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	x, e := h.assignments.AssessmentResults(r.Context(), a.User, chi.URLParam(r, "id"))
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"summary": x})
+}
+func (h *Handler) assignmentResultSummaries(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("ids"))
+	var ids []string
+	if raw != "" {
+		ids = strings.Split(raw, ",")
+	}
+	x, e := h.assignments.ResultSummaries(r.Context(), a.User, ids)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, map[string]any{"items": x})
+}
+
+func (h *Handler) assignmentResultStudents(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	if h.assignments == nil {
+		writeJSON(w, 503, map[string]string{"message": "Assignment service unavailable"})
+		return
+	}
+	page, e := atoi(r.URL.Query().Get("page"))
+	if e != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	limit, e := atoi(r.URL.Query().Get("limit"))
+	if e != nil {
+		writeJSON(w, 400, map[string]string{"message": "Invalid pagination"})
+		return
+	}
+	x, e := h.assignments.ResultStudents(r.Context(), a.User, chi.URLParam(r, "id"), page, limit)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, 200, x)
+}
 func (h *Handler) listPlacements(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, false)
 	if !ok {
@@ -519,4 +595,71 @@ func (h *Handler) bulkDeleteAssessments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// parsePrintVersion reads the optional ?version= pin: absent means the
+// published/current version, a positive integer pins that exact version
+// for the sheet and the key alike, and anything else is invalid input
+// rather than a silent fallback to a different version.
+func parsePrintVersion(query url.Values) (*int, error) {
+	values, present := query["version"]
+	if !present {
+		return nil, nil
+	}
+	if len(values) != 1 {
+		return nil, errors.New("invalid print version")
+	}
+	version, err := strconv.Atoi(values[0])
+	if err != nil || version < 1 {
+		return nil, errors.New("invalid print version")
+	}
+	return &version, nil
+}
+
+// parsePrintMode reads ?mode=: absent or distribution prints published
+// versions only; preview is the separate staff draft preview labelled
+// draft on the sheet. Anything else is invalid, never a silent fallback.
+func parsePrintMode(query url.Values) (assessment.PrintMode, error) {
+	values, present := query["mode"]
+	if !present {
+		return assessment.PrintDistribution, nil
+	}
+	if len(values) != 1 || !assessment.ValidPrintMode(assessment.PrintMode(values[0])) {
+		return "", errors.New("invalid print mode")
+	}
+	return assessment.PrintMode(values[0]), nil
+}
+
+// printDocument serves one printable copy: ?variant=student (default, no
+// answer or explanation in the payload) or ?variant=answer-key (separate
+// key, in-scope staff only). Optional ?version=N pins that exact
+// assessment version. ?mode=distribution (default) serves published
+// versions only; ?mode=preview is the labelled staff draft preview.
+// Private, never cached.
+func (h *Handler) printDocument(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	variant := assessment.PrintVariant(r.URL.Query().Get("variant"))
+	if variant == "" {
+		variant = assessment.PrintStudent
+	}
+	version, err := parsePrintVersion(r.URL.Query())
+	if err != nil {
+		writeError(w, app.ErrInvalidInput)
+		return
+	}
+	mode, err := parsePrintMode(r.URL.Query())
+	if err != nil {
+		writeError(w, app.ErrInvalidInput)
+		return
+	}
+	doc, e := h.service.PrintDocument(r.Context(), a.User, chi.URLParam(r, "id"), variant, version, mode)
+	if e != nil {
+		writeError(w, e)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"document": doc})
 }
