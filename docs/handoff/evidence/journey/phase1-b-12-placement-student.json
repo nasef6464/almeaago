@@ -1,0 +1,97 @@
+{
+  "calls": [],
+  "steps": {
+    "vc_0": 4,
+    "title_0": "أماكن ظهور الاختبار\n\nاختبار LC3 مؤقت محاولة واحدة · v1\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا",
+    "vc_1": 0,
+    "student": {
+      "hasLC2": true,
+      "tail": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nفيصل بن سعد - طالب ثانوي\nمساري الحالي\nكل المسارات\nمسار SAMAR-TEST المعدّل\nإضافة مسار أو تغيير المرحلة\nمسار مسار SAMAR-TEST المعدّل\nمسار SAMAR-TEST المعدّل (مادة SAMAR-TEST المعدّلة)\nمادة SAMAR-TEST المعدّلة\n\nمساحة التعلم الذكية: تأسيس، تدريب، واختبارات\n\nعودة لصفحة المسار\nحالة الوصول لهذه المادة\nالدورات\nمفتوح، يوجد مجاني\nالتأسيس\nمفتوح، يوجد مجاني\nالاختبارات\nمفتوح، محتوى موجّه، يوجد مجاني\nالدورات\nالتأسيس\nالتدريب\nالاختبارات\nالمكتبة\nاختبارات المادة الدورية\nاختبارات تقييم مادة SAMAR-TEST المعدّلة\n\nاختبارات دورية وقصيرة لتقييم مدى استيعابك للمفاهيم والموضوعات الخاصة بهذه المادة أولاً بأول.\n\nهل تبحث عن الاختبارات المحاكية الشاملة؟ الاختبارات المحاكية الكاملة (التي تشمل جميع أقسام المسار بالوقت الفعلي) متوفرة على مستوى المسار بالكامل.\n\nفتح محاكيات المسار\nالكل\nبنك SAMAR-TEST\nاختبار SAMAR-TEST العادي المجاني\nمجاني\nمكتمل (3/3)\nاختبار مادة\n•\nالمحاولات: 3 من 3\nv1\nاستُنفدت المحاولات\nاختبار LC2 دورة الحياة\nضمن باقة\nلم يبدأ\nاختبار مادة\n•\nالمحاولات: 0 من 3\nv2\nغير متاح\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "حساب تجريبي مجاني",
+        "الإشعارات",
+        "حسابي فيصل بن سعد - طالب ثانوي",
+        "إضافة مسار أو تغيير المرحلة",
+        "عودة لصفحة المسار",
+        "الدورات",
+        "التأسيس",
+        "التدريب",
+        "الاختبارات",
+        "المكتبة",
+        "الكل",
+        "بنك SAMAR-TEST",
+        "استُنفدت المحاولات",
+        "غير متاح",
+        "المساعد الذكي الصوتي"
+      ]
+    }
+  },
+  "events": [
+    {
+      "label": "admin-placement-v3",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-placement-v3",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-placement-v3",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-placement-v3",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-placement-v3",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "admin-placement-v3",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "student-vis-free",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-vis-free",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-vis-free",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student-vis-free",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

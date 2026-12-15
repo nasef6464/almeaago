@@ -1,0 +1,83 @@
+{
+  "steps": {
+    "error": "TimeoutError: locator.fill: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('input[placeholder*=\"example.com\"]').first()\n",
+    "schools": {
+      "url": "http://127.0.0.1:5173/admin-dashboard/schools",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "تحديث",
+        "إضافة مدرسة جديدة",
+        "الكل",
+        "جاهز",
+        "قريب",
+        "بحاجة تجهيز",
+        "فتح مساحة العمل التشغيلية",
+        "العقد والباقة",
+        "الفصول",
+        "الأكواد",
+        "التقارير",
+        "فتح مساحة العمل التشغيلية",
+        "العقد والباقة",
+        "الفصول",
+        "الأكواد",
+        "التقارير",
+        "المساعد الذكي الصوتي"
+      ],
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nتشغيل المدارس\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتشغيل وإدارة المدارس (Schools Management)\nإدارة المدارس والشركاء (محفظة المدارس والشراكات التعليمية)\n\nإدارة شاملة لتعاقدات المدارس، الفصول، توزيع الطلاب، باقات B2B، وتقارير الجاهزية التشغيلية.\n\nتحديث\nإضافة مدرسة جديدة\nإجمالي المدارس\n2\nالمدارس النشطة\nجاهزة تشغيلياً\n1\nقريبة من الجاهزية\n0\nتحتاج تجهيز\n1\nإجمالي الطلاب\n2\nإجمالي الفصول\n1\nالتصفية:\nالكل\nجاهز\nقريب\nبحاجة تجهيز\nSCH-LC1-01\nيحتاج تدخل\nمدرسة LC1 التجريبية\nنسبة الجاهزية التشغيلية\n20%\nالفصول\n0\nالطلاب\n0\nالمعلمون\n0\nفتح مساحة العمل التشغيلية\nالعقد والباقة\nالفصول\nالأكواد\nالتقارير\nSCH-ALMEAA-01\nجاهز تشغيلياً\nمدارس المئة النموذجية الأهلية\nنسبة الجاهزية التشغيلية\n80%\nالفصول\n1\nالطلاب\n2\nالمعلمون\n1\nفتح مساحة العمل التشغيلية\nالعقد والباقة\nالفصول\nالأكواد\nالتقارير"
+    }
+  },
+  "events": [
+    {
+      "label": "student-vis2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-vis2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-vis2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student-vis2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-schools-assign",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-schools-assign",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-schools-assign",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-schools-assign",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

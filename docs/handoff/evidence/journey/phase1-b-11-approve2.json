@@ -1,0 +1,159 @@
+{
+  "calls": [
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/assessment-placements/01a26c17-692b-73b8-8c3f-ae09bf6825aa"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4/workflow"
+    },
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4/publication"
+    }
+  ],
+  "steps": {
+    "codes0": [
+      "LC3-TIMED-1",
+      "LC2-EXAM-1",
+      "LC3-EMPTY-1",
+      "SAMAR-FIX-MOCK-1",
+      "SAMAR-MOCK-1",
+      "SAMAR-EXAM-1"
+    ],
+    "visCount": 2,
+    "visTitle_0": "أماكن ظهور الاختبار\n\nمحاكي SAMAR-TEST المدفوع · v2\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا المكان\nمدفوع\nيتطلب باقة",
+    "hideClicked": true,
+    "afterHide": "مي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nLEARNING PLACEMENTS\n\nأماكن ظهور الاختبار\n\nمحاكي SAMAR-TEST المدفوع · v2\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا المكان\nمدفوع\nيتطلب باقة\nالترتيب\nظاهر للطالب\nإضافة مكان الظهور\nالمواضع الحالية\n1\nالاختبارات\nمخفي\nv2\n\n01a26b80-c874-742b-aede-a75fbf4ef9da / 01a26b81-8de9-7037-814f-81e24dfab515 · ترتيب 0\n\nيرث الاختبار\nمجاني\nمدفوع\nباقة\nإظهار",
+    "codes_/فتح \\/ تعديل/": [
+      "LC2-EXAM-1",
+      "LC3-TIMED-1",
+      "LC3-EMPTY-1",
+      "SAMAR-FIX-MOCK-1",
+      "SAMAR-MOCK-1",
+      "SAMAR-EXAM-1"
+    ],
+    "idx_LC2-EXAM-1": 0,
+    "openPending": true,
+    "pendingButtons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "العودة لمركز الاختبارات",
+      "إرسال للمراجعة",
+      "اعتماد",
+      "حفظ الاختبار",
+      "اختبار عادي (تقييم / تدريب)",
+      "محاكي قياس رسمي (أقسام ومؤقت)",
+      "المعلومات الأساسية",
+      "الأسئلة",
+      "الإعدادات",
+      "الصلاحيات والنشر",
+      "الأقسام والمؤقت",
+      "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+      "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+      "الانتقال للخطوة 2: الأقسام والمؤقت",
+      "المساعد الذكي الصوتي"
+    ],
+    "approve": true,
+    "openApproved": true,
+    "approvedButtons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "العودة لمركز الاختبارات",
+      "إعادة للمسودة وإلغاء النشر",
+      "نشر الاختبار",
+      "حفظ الاختبار",
+      "اختبار عادي (تقييم / تدريب)",
+      "محاكي قياس رسمي (أقسام ومؤقت)",
+      "المعلومات الأساسية",
+      "الأسئلة",
+      "الإعدادات",
+      "الصلاحيات والنشر",
+      "الأقسام والمؤقت",
+      "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+      "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+      "الانتقال للخطوة 2: الأقسام والمؤقت",
+      "المساعد الذكي الصوتي"
+    ],
+    "publish": true,
+    "visCount2": 4
+  },
+  "error": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('button').filter({ hasText: /أماكن الظهور/ }).first()\n",
+  "errorBody": "",
+  "events": [
+    {
+      "label": "lc2-approve2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ]
+}

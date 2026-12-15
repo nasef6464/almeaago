@@ -1,0 +1,182 @@
+{
+  "out": {
+    "directorCreated": {
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المستخدمين\nمدير المنصة العام\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nUSER & ROLE MANAGEMENT\nإدارة المستخدمين\nإدارة حسابات الطلاب، المعلمين والمدربين، مدراء المدارس، والمشرفين والتحكم بصلاحيات الوصول.\nتحديث\nإضافة مستخدم جديد\nتم إنشاء المستخدم بنجاح.\nإجمالي الحسابات\n9\nالطلاب\n2\nالمعلمون والمدربون\n2\nأولياء الأمور\n1\nحسابات متوقفة\n0\nكافة الأدوار\nالطلاب\nكافة المعلمين والمدربين\nمدربو المنصة فقط\nمعلمو المدارس فقط\nالمشرفون\nمدراء المدارس\nأولياء الأمور\nمدراء المنصة\nكل الحالات\nالحسابات النشطة\nالحسابات المتوقفة\nالمستخدم\tالدور والتصنيف\tالانتماء / النطاق\tالهوية / الجوال\tالحالة\tالإجراءات\nم\nمدير مدرسة LC1 التجريبي\<redacted-email>\n\tمدير مدرسة\t—\t\n—\n\t\nنشط\n\t\nط\nطالب SAMAR-TEST2 التجريبي\<redacted-email>\n\tطالب\t\nمدارس المئة النموذجية الأهلية\t\n—\n\t\nنشط\n\t\nأ\nأ. طارق المحمدي - مدرب المنصة\<redacted-email>\n\tمدرب منصة\tمسارات: مسار القدرات العامة\t\nجوال: 966500000007\n\t\nنشط\n\t\nس\nسعد بن ناصر - ولي أمر\<redacted-email>\n\tولي أمر\t—\t\nجوال: 966500000006\n\t\nنشط\n\t\nف\nفيصل بن سعد - طالب ثانوي\<redacted-email>\n\tطالب\t\nمدارس المئة النموذجية الأهلية\t\nجوال: 966500000005\n\t\nنشط\n\t\nأ\nأ. فهد القحطاني - معلم القدرات\<redacted-email>\n\tمعلم مدرسة\t\nمدارس المئة النموذجية الأهلية\t\nجوال: 966500000004\n\t\nنشط\n\t\nد\nد. خالد العتيبي - المشرف الأكاديمي\<redacted-email>\n\tمشرف\t\nمدارس المئة النموذجية الأهلية\t\nجوال: 966500000003\n\t\nنشط\n\t\nأ\nأ. عبدالله الشمري - مدير المدرسة\<redacted-email>\n\tمدير مدرسة\t\nمدارس المئة النموذجية الأهلية\t\nجوال: 966500000002\n\t\nنشط\n\t\nم\nمدير المنصة العام\<redacted-email>\n\tمدير المنصة\t—\t\nجوال: 966500000001\n\t\nنشط\n\t\nصفحة 1 من 1 (إجمالي: 9 مستخدم)\nالسابق\nالتالي",
+      "hasLC1": true
+    },
+    "vipChecked": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "directorOpts": [
+      "ربط المدير لاحقًا",
+      "مدير مدرسة LC1 التجريبي · <redacted-email>",
+      "أ. عبدالله الشمري - مدير المدرسة · <redacted-email>"
+    ],
+    "afterCreate": {
+      "url": "http://127.0.0.1:5173/admin-dashboard/schools",
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nتشغيل المدارس\nمدير المنصة العام\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتم إنشاء المدرسة «الرياض» بنجاح.\nالعودة لمحفظة المدارس\nالرياض\nإدارة المدارس والشركاء\nSCH-LC1-01\nنشط تشغيلياً\nتغيير مدير المدرسة\nتعديل الاسم\nطباعة التقرير\nأرشفة\nالفصول: 0\nالطلاب: 0\nالمعلمون: 0\nالأكواد النشطة: 0\nالجاهزية: 20% (1/5)\n🏠 نظرة عامة والعمليات\n🏫 الفصول وكشف الطلاب\n📦 باقات الوصول والأكواد\n👥 المجتمع المدرسي والعلاقات\n📥 الاستيراد الجماعي\n📊 تقارير التسليم والجاهزية\n⚙️ العقد والإعدادات\nالملخص التنفيذي للمدرسة\nمدير المدرسة المفوض\nتعديل\nمدير مدرسة LC1 التجريبي\<redacted-email>\nصلاحيات نشطة\nحالة التشغيل الأكاديمي\nالمدرسة مربوطة بالكامل بنظام الفصول الذكية، والمنهج الوطني متوافق مع خطط التدريب.\nتوزيع المنسوبين\n0 فصول معتمدة، 0 طالب مسجل، 0 معلمين مسندين.\nتراخيص B2B والأكواد\nلم يتم إصدار أكواد تفعيل لهذه المدرسة بعد.\nالفصول النشطة في المدرسة\nعرض التفاصيل وإدارة الفصول ←\nلا توجد فصول مضافة بعد.",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "العودة لمحفظة المدارس",
+        "تغيير مدير المدرسة",
+        "تعديل الاسم",
+        "طباعة التقرير",
+        "أرشفة",
+        "🏠 نظرة عامة والعمليات",
+        "🏫 الفصول وكشف الطلاب",
+        "📦 باقات الوصول والأكواد",
+        "👥 المجتمع المدرسي والعلاقات",
+        "📥 الاستيراد الجماعي",
+        "📊 تقارير التسليم والجاهزية",
+        "⚙️ العقد والإعدادات",
+        "تعديل",
+        "عرض التفاصيل وإدارة الفصول ←",
+        "المساعد الذكي الصوتي"
+      ]
+    }
+  },
+  "events": [
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 404,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/01a26c0d-f6fd-79f1-bf84-df964849269a/contract"
+    },
+    {
+      "label": "admin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/schools"
+    },
+    {
+      "label": "admin",
+      "type": "http",
+      "status": 404,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/school-contracts/01a26c0d-f6fd-79f1-bf84-df964849269a"
+    },
+    {
+      "label": "admin",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/schools"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-8295-7c8d-91bc-0208dc1105d8/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c0c-8295-7c8d-91bc-0208dc1105d8\",\"code\":\"LC3-EMPTY-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"pending_review\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":5,\"createdAt\":\"2026-12-12T20:58:08.916615Z\",\"updatedAt\":\"2026-12-12T21:00:42.794712Z\",\"version"
+    }
+  ],
+  "submitExists": true,
+  "afterSubmit": {
+    "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nASSESSMENT CENTER\n\nمركز الاختبارات\n\nإنشاء الاختبارات وإدارتها ومراجعتها وتوزيعها على المسارات والمدارس.\n\nاختبار جديد\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختبار عادي\nمحاكي قياس\nالاختبارات المعروضة\n1\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nبانتظار المراجعة\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي",
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "اختبار جديد",
+      "تحديث",
+      "فتح / تعديل",
+      "حذف",
+      "السابق",
+      "التالي",
+      "المساعد الذكي الصوتي"
+    ]
+  },
+  "reopenButtons": [
+    "تفعيل الوضع الداكن",
+    "بحث",
+    "الإشعارات",
+    "العودة لمركز الاختبارات",
+    "إرسال للمراجعة",
+    "اعتماد",
+    "حفظ الاختبار",
+    "اختبار عادي (تقييم / تدريب)",
+    "محاكي قياس رسمي (أقسام ومؤقت)",
+    "المعلومات الأساسية",
+    "الأسئلة",
+    "الإعدادات",
+    "الصلاحيات والنشر",
+    "الأقسام والمؤقت",
+    "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+    "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+    "الانتقال للخطوة 2: الأقسام والمؤقت",
+    "المساعد الذكي الصوتي"
+  ],
+  "enableExists": true,
+  "enableEnabled": false,
+  "error": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('button').filter({ hasText: /^إتاحة الاختبار$/ }).first()\n    - locator resolved to <button disabled type=\"button\" class=\"rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50\">إتاحة الاختبار</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action\n      - waiting 100ms\n    57 × waiting for element to be visible, enabled and stable\n       - element is not enabled\n     - retrying click action\n       - waiting 500ms\n",
+  "events": [
+    {
+      "label": "c-empty-enable",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-empty-enable",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-empty-enable",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-empty-enable",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-empty-enable",
+      "type": "http",
+      "status": 404,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/assessments/01a26c0c-8295-7c8d-91bc-0208dc1105d8/prepared-staging"
+    },
+    {
+      "label": "c-empty-enable",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ]
+}

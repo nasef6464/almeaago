@@ -1,0 +1,176 @@
+{
+  "calls": [],
+  "steps": {
+    "listHead": "الاختبارات المعروضة\n6\nاختبار LC3 مؤقت محاولة واحدة\nاختبار عادي\nمسودة\n\nLC3-TIMED-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC2 دورة الحياة المعدّل\nاختبار عادي\nبانتظار المراجعة\n\nLC2-EXAM-1 · الإصدار 3\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nمعتمد\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nمحاكي SAMAR-TEST المدفوع\nمحاكي قياس\nمعتمد\nمنشور\n\nSAMAR-MOCK-1 · الإصدار 2\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار SAMAR-TEST العادي المجاني\nاختبار عادي\nمعتمد\nمنشور\n\nSAMAR-EXAM-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي",
+    "visCount": 2
+  },
+  "note": "phase1-b-09 placement selector hit SAMAR-MOCK-1 and added free tests placement; hide it here. Then approve/publish LC2 via first-card verification.",
+  "error": "TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('button').filter({ hasText: /^أماكن الظهور$/ }).first()\n",
+  "errorBody": "",
+  "events": [
+    {
+      "label": "lc2-fix-approve",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-fix-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ]
+}

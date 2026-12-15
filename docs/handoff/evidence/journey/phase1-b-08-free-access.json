@@ -1,0 +1,109 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c0c-819a-72c9-8d4f-cc921065fdb4\",\"code\":\"LC2-EXAM-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":2,\"publishedVersion\":2,\"isPublished\":false,\"isVisible\":true,\"revision\":6,\"createdAt\":\"2026-12-12T20:58:08.648556Z\",\"updatedAt\":\""
+    },
+    {
+      "m": "PATCH",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4",
+      "res": "{\"assessment\":{\"id\":\"01a26c0c-819a-72c9-8d4f-cc921065fdb4\",\"code\":\"LC2-EXAM-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":3,\"publishedVersion\":2,\"isPublished\":false,\"isVisible\":true,\"revision\":7,\"createdAt\":\"2026-12-12T20:58:08.648556Z\",\"updatedAt\":\""
+    }
+  ],
+  "steps": {
+    "open": {
+      "len": 128,
+      "text": "اختبار LC2 دورة الحياة\nاختبار عادي\nمعتمد\nمنشور\n\nLC2-EXAM-1 · الإصدار 2\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف"
+    },
+    "buttonsPublished": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "العودة لمركز الاختبارات",
+      "إعادة للمسودة وإلغاء النشر",
+      "إلغاء النشر",
+      "حفظ الاختبار",
+      "اختبار عادي (تقييم / تدريب)",
+      "محاكي قياس رسمي (أقسام ومؤقت)",
+      "المعلومات الأساسية",
+      "الأسئلة",
+      "الإعدادات",
+      "الصلاحيات والنشر",
+      "الأقسام والمؤقت",
+      "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+      "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+      "الانتقال للخطوة 2: الأقسام والمؤقت",
+      "المساعد الذكي الصوتي"
+    ],
+    "returnDraft": true,
+    "afterReturn": {
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "العودة لمركز الاختبارات",
+        "إرسال للمراجعة",
+        "حفظ الاختبار",
+        "اختبار عادي (تقييم / تدريب)",
+        "محاكي قياس رسمي (أقسام ومؤقت)",
+        "المعلومات الأساسية",
+        "الأسئلة",
+        "الإعدادات",
+        "الصلاحيات والنشر",
+        "الأقسام والمؤقت",
+        "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+        "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+        "الانتقال للخطوة 2: الأقسام والمؤقت",
+        "المساعد الذكي الصوتي"
+      ],
+      "tail": "التسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nتعديل الاختبار\nإرسال للمراجعة\nحفظ الاختبار\nREGULAR EXAM · اختبار قياسي\nLC2-EXAM-1 · v2\n\nاختبار LC2 دورة الحياة\n\nمنشئ الاختبارات الموحد — يدعم الاختبارات العادية، محاكيات قياس الصارمة بالأقسام، والتوليد الآلي للأسئلة.\n\nاختبار عادي (تقييم / تدريب)\nمحاكي قياس رسمي (أقسام ومؤقت)\nالمعلومات الأساسية\nالأسئلة\nالإعدادات\nالصلاحيات والنشر\nالأقسام والمؤقت\nأُعيد الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.\nبيانات وتصنيف الاختبار\nكود الاختبار الفريد *\nعنوان الاختبار *\nالوصف والتعليمات\nالمسار *\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nالمادة الأساسية *\nاختر المادة\nمادة SAMAR-TEST المعدّلة\nنمط الاختبار\nنمط الاختبار العادي\nوضع تدريب مرن\nبدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.\nوضع اختبار رسمي\nيخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.\nالانتقال للخطوة 2: الأقسام والمؤقت"
+    },
+    "save": true
+  },
+  "note": "Targeted assignment UI not found in exam editor/placement/sessions/teacher tests; switching access to free to continue lifecycle. This does NOT prove assignment.",
+  "error": "Error: page.waitForTimeout: Page crashed",
+  "events": [
+    {
+      "label": "lc2-free",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-free",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-free",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-free",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-free",
+      "type": "http",
+      "status": 404,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4/prepared-staging"
+    },
+    {
+      "label": "lc2-free",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ]
+}

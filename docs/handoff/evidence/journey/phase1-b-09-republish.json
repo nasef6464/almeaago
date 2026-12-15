@@ -1,0 +1,327 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4/workflow"
+    },
+    {
+      "m": "POST",
+      "s": 201,
+      "url": "/api/v1/assessments/01a26b9b-c5a3-74b5-86ed-a811f99deef4/placements"
+    }
+  ],
+  "steps": {
+    "open": {
+      "len": 109,
+      "text": "اختبار LC2 دورة الحياة المعدّل\nاختبار عادي\nمسودة\n\nLC2-EXAM-1 · الإصدار 3\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف"
+    },
+    "draftButtons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "العودة لمركز الاختبارات",
+      "إرسال للمراجعة",
+      "حفظ الاختبار",
+      "اختبار عادي (تقييم / تدريب)",
+      "محاكي قياس رسمي (أقسام ومؤقت)",
+      "المعلومات الأساسية",
+      "الأسئلة",
+      "الإعدادات",
+      "الصلاحيات والنشر",
+      "الأقسام والمؤقت",
+      "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+      "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+      "الانتقال للخطوة 2: الأقسام والمؤقت",
+      "المساعد الذكي الصوتي"
+    ],
+    "submit": true,
+    "open2": null,
+    "pendingButtons": [],
+    "approve": false,
+    "open3": null,
+    "approvedButtons": [],
+    "publish": false,
+    "placementOpen": {
+      "len": 604,
+      "text": "اختبار LC2 دورة الحياة المعدّل\nاختبار عادي\nبانتظار المراجعة\n\nLC2-EXAM-1 · الإصدار 3\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nمعتمد\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاخ"
+    },
+    "placementTail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nLEARNING PLACEMENTS\n\nأماكن ظهور الاختبار\n\nمحاكي SAMAR-TEST المدفوع · v2\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا المكان\nمدفوع\nيتطلب باقة\nالترتيب\nظاهر للطالب\nإضافة مكان الظهور\nالمواضع الحالية\n0\nلا توجد أماكن ظهور بعد.",
+    "placementAdd": true,
+    "placementAfter": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nLEARNING PLACEMENTS\n\nأماكن ظهور الاختبار\n\nمحاكي SAMAR-TEST المدفوع · v2\n\nرجوع\nالمكان\nالتدريب\nالاختبارات\nالتأسيس\nالدورة\nسياسة الوصول\nيرث الاختبار\nمجاني في هذا المكان\nمدفوع\nيتطلب باقة\nالترتيب\nظاهر للطالب\nإضافة مكان الظهور\nالمواضع الحالية\n1\nالاختبارات\nظاهر\nv2\n\n01a26b80-c874-742b-aede-a75fbf4ef9da / 01a26b81-8de9-7037-814f-81e24dfab515 · ترتيب 0\n\nيرث الاختبار\nمجاني\nمدفوع\nباقة\nإخفاء"
+  },
+  "events": [
+    {
+      "label": "lc2-republish",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-republish",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ]
+}

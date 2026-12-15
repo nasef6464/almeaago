@@ -1,0 +1,522 @@
+{
+  "calls": [
+    {
+      "m": "POST",
+      "s": 200,
+      "url": "/api/v1/assessments/01a26c0c-819a-72c9-8d4f-cc921065fdb4/workflow",
+      "res": "{\"assessment\":{\"id\":\"01a26c0c-819a-72c9-8d4f-cc921065fdb4\",\"code\":\"LC2-EXAM-1\",\"ownerType\":\"platform\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"approved\",\"reviewerNotes\":\"\",\"currentVersion\":2,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":4,\"createdAt\":\"2026-12-12T20:58:08.648556Z\",\"updatedAt\":\"2026-12-12T21:01:08.752606Z\",\"version\":{\"ver"
+    }
+  ],
+  "steps": {
+    "approvalLinkCount": 1,
+    "contentApproval": {
+      "url": "http://127.0.0.1:5173/admin-dashboard/content?tab=review",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "إضافة موضوع",
+        "الدورات",
+        "الدروس",
+        "التأسيس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "تحديث",
+        "اعتماد",
+        "رفض",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ],
+      "hasLC2": false,
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nإدارة المحتوى التعليمي\nإضافة موضوع\nالدورات\nالدروس\nالتأسيس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nاعتماد المحتوى\n\nصفحة ١ · 50 عنصرًا لكل نوع كحد أقصى\n\nتحديث\nدورة\nدورة SAMAR-TEST\n١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\nاعتماد\nرفض\nالسابق\nصفحة ١\nالتالي"
+    },
+    "open": {
+      "len": 112,
+      "text": "اختبار LC2 دورة الحياة\nاختبار عادي\nبانتظار المراجعة\n\nLC2-EXAM-1 · الإصدار 2\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف"
+    },
+    "pendingButtons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "العودة لمركز الاختبارات",
+      "إرسال للمراجعة",
+      "اعتماد",
+      "حفظ الاختبار",
+      "اختبار عادي (تقييم / تدريب)",
+      "محاكي قياس رسمي (أقسام ومؤقت)",
+      "المعلومات الأساسية",
+      "الأسئلة",
+      "الإعدادات",
+      "الصلاحيات والنشر",
+      "الأقسام والمؤقت",
+      "وضع تدريب مرن بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.",
+      "وضع اختبار رسمي يخضع لوقت محدد ولا تظهر الإجابات إلا بعد التسليم.",
+      "الانتقال للخطوة 2: الأقسام والمؤقت",
+      "المساعد الذكي الصوتي"
+    ],
+    "hasReject": false,
+    "approveClicked": true,
+    "afterApprove": {
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "اختبار جديد",
+        "تحديث",
+        "فتح / تعديل",
+        "حذف",
+        "فتح / تعديل",
+        "حذف",
+        "فتح / تعديل",
+        "حذف",
+        "أماكن الظهور",
+        "الجلسات",
+        "فتح / تعديل",
+        "حذف",
+        "أماكن الظهور",
+        "الجلسات",
+        "فتح / تعديل",
+        "حذف",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ],
+      "tail": "\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nASSESSMENT CENTER\n\nمركز الاختبارات\n\nإنشاء الاختبارات وإدارتها ومراجعتها وتوزيعها على المسارات والمدارس.\n\nاختبار جديد\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختبار عادي\nمحاكي قياس\nالاختبارات المعروضة\n5\nاختبار LC2 دورة الحياة\nاختبار عادي\nمعتمد\n\nLC2-EXAM-1 · الإصدار 2\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nبانتظار المراجعة\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nمحاكي SAMAR-TEST المدفوع\nمحاكي قياس\nمعتمد\nمنشور\n\nSAMAR-MOCK-1 · الإصدار 2\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار SAMAR-TEST العادي المجاني\nاختبار عادي\nمعتمد\nمنشور\n\nSAMAR-EXAM-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي"
+    },
+    "publishClicked": false,
+    "afterPublish": {
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "اختبار جديد",
+        "تحديث",
+        "فتح / تعديل",
+        "حذف",
+        "فتح / تعديل",
+        "حذف",
+        "فتح / تعديل",
+        "حذف",
+        "أماكن الظهور",
+        "الجلسات",
+        "فتح / تعديل",
+        "حذف",
+        "أماكن الظهور",
+        "الجلسات",
+        "فتح / تعديل",
+        "حذف",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ],
+      "tail": "ت\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\n\nASSESSMENT CENTER\n\nمركز الاختبارات\n\nإنشاء الاختبارات وإدارتها ومراجعتها وتوزيعها على المسارات والمدارس.\n\nاختبار جديد\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختبار عادي\nمحاكي قياس\nالاختبارات المعروضة\n5\nاختبار LC2 دورة الحياة\nاختبار عادي\nمعتمد\n\nLC2-EXAM-1 · الإصدار 2\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nبانتظار المراجعة\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nمحاكي SAMAR-TEST المدفوع\nمحاكي قياس\nمعتمد\nمنشور\n\nSAMAR-MOCK-1 · الإصدار 2\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار SAMAR-TEST العادي المجاني\nاختبار عادي\nمعتمد\nمنشور\n\nSAMAR-EXAM-1 · الإصدار 1\n\nأماكن الظهور\nالجلسات\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nالسابق\nصفحة 1\nالتالي"
+    },
+    "listTail": "",
+    "placementOpen": null,
+    "placement": {
+      "buttons": [],
+      "inputs": [],
+      "tail": ""
+    },
+    "placementAdd": false,
+    "placementAfter": "",
+    "sessionsOpen": {
+      "len": 596,
+      "text": "اختبار LC2 دورة الحياة\nاختبار عادي\nمعتمد\n\nLC2-EXAM-1 · الإصدار 2\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nاختبار LC3 فارغ بلا أسئلة\nاختبار عادي\nبانتظار المراجعة\n\nLC3-EMPTY-1 · الإصدار 1\n\nالاختبارات المُعدّة\nفتح / تعديل\nحذف\nSAMAR-FIX محاكي تحقق\nمحاكي قياس\nمسودة\n\nSAMAR-FIX-MOCK-1 · الإصدار 1\n\nالاختبارات ا"
+    },
+    "sessions": {
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "الرجوع لقائمة الاختبارات",
+        "إنشاء جلسة الباركود",
+        "المساعد الذكي الصوتي"
+      ],
+      "inputs": [
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "قناة الجلسة",
+          "opts": [
+            "عام (رابط مباشر)",
+            "اختبار باركود QR",
+            "جلسة حية مباشرة"
+          ]
+        },
+        {
+          "tag": "INPUT",
+          "type": "datetime-local",
+          "name": "",
+          "ph": "",
+          "label": "وقت الفتح"
+        },
+        {
+          "tag": "INPUT",
+          "type": "datetime-local",
+          "name": "",
+          "ph": "",
+          "label": "وقت الإغلاق"
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "name": "",
+          "ph": "بدون حد",
+          "label": "حد المشاركات"
+        }
+      ],
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nجلسات واختبارات الباركود\nمحاكي SAMAR-TEST المدفوع\n\nكود الاختبار: SAMAR-MOCK-1 · الإصدار 2 المنشور\n\nالرجوع لقائمة الاختبارات\nإنشاء جلسة اختبار جديدة\n\nتُنشأ الجلسة مجدولة أولًا؛ قم بتفعيلها عندما ترغب بإتاحة الرابط والباركود للطلاب.\n\nنوع القناة\nعام (رابط مباشر)\nاختبار باركود QR\nجلسة حية مباشرة\nتفتح في (اختياري)\nتغلق في (اختياري)\nالحد الأقصى للإجابات\nإنشاء جلسة الباركود\nالجلسات المنشأة للطلاب\n0 جلسة\nلا توجد جلسات بعد. قم بإنشاء أول جلسة باركود أعلاه لإتاحة الاختبار."
+    }
+  },
+  "events": [
+    {
+      "label": "lc2-approve",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    },
+    {
+      "label": "lc2-approve",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments"
+    }
+  ]
+}

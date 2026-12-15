@@ -1,0 +1,64 @@
+{
+  "steps": {
+    "parent": {
+      "hasLC2": true,
+      "tail": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\n1\nحسابي\nسعد بن ناصر - ولي أمر\nلوحة ولي الأمر المعتمدة\nمتابعة الأبناء ببساطة\n\nدرجة، مهارة تحتاج متابعة، وخطوة واحدة واضحة.\n\nالتقرير\nتحديث\nمتابعة الأبناء\nنتائج الأبناء\nالمهارات الضعيفة\nتقرير الأسبوع\nربط ابن جديد\nالموافقات (0)\nالأبناء المرتبطون\n1 طالب\nعلاقة نشطة وموثقة ✓\nاختبارات 7 أيام\n4 اختبار\nمحاولات مكتملة\nمتوسط الأسبوع العام\n81%\nمستوى إتقان جيد\nمهارات تحتاج متابعة\n0 مهارة\nتحت الملاحظة\nسجل نتائج الاختبارات المعتمدة\n\nملخص النتيجة فقط؛ لا تعرض لوحة ولي الأمر إجابات الطالب أو مفاتيح الإجابة.\n\nفيصل بن سعد - طالب ثانوي\nاختبار LC2 دورة الحياة المعدّل\nالمحاولة #3 · تاريخ الإتمام: ١٢ ديسمبر ٢٠٢٦ · استغرق: 0 دقيقة\nصحيح: 4 ✓\nخطأ: 0 ✗\nدون إجابة: 0\n100%\nاختبار LC2 دورة الحياة المعدّل\nالمحاولة #2 · تاريخ الإتمام: ١٢ ديسمبر ٢٠٢٦ · استغرق: 0 دقيقة\nصحيح: 2 ✓\nخطأ: 1 ✗\nدون إجابة: 1\n50%\nاختبار LC3 مؤقت محاولة واحدة\nالمحاولة #1 · تاريخ الإتمام: ١٢ ديسمبر ٢٠٢٦ · استغرق: 1 دقيقة\nصحيح: 1 ✓\nخطأ: 0 ✗\nدون إجابة: 0\n100%\nاختبار SAMAR-TEST العادي المجاني\nالمحاولة #3 · تاريخ الإتمام: ١٢ ديسمبر ٢٠٢٦ · استغرق: 0 دقيقة\nصحيح: 3 ✓\nخطأ: 1 ✗\nدون إجابة: 0\n75%"
+    },
+    "studentError": "Error: page.goto: net::ERR_INSUFFICIENT_RESOURCES at http://127.0.0.1:5173/category/01a26b80-c874-742b-aede-a75fbf4ef9da?subject=01a26b81-8de9-7037-814f-81e24dfab515\nCall log:\n  - navigating to \"http://127.0.0.1:5173/category/01a26b80-c874-742b-aede-a75fbf4ef9da?subject=01a26b81-8de9-7037-814f-81e24dfab515\", waiting until \"domcontentloaded\"\n"
+  },
+  "note": "LC2 unpublished in phase1-b-18 (script crashed on context close before save; DB confirms is_published=false). Verify history persistence.",
+  "events": [
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "student",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

@@ -1,0 +1,405 @@
+{
+  "out": {
+    "<redacted-email>": {
+      "url": "http://127.0.0.1:5173/school-director-dashboard",
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nمدير مدرسة LC1 التجريبي\nنطاق مفوض من مدير المنصة\nلوحة مدير المدرسة\nمدرسة LC1 التجريبية\nلوحة إدارة المدرسة والعمليات التشغيلية والأكاديمية المتقدمة\nالمدرسة\nمدرسة LC1 التجريبية\nالبداية\nالملخص العام\nإدارة المدرسة\nلوحة مدير المدرسة\nالملخص العام\nالطلاب\n3\nالفصول\n2\nالمعلمون\n0\nالمشرفون\n0\nاختبارات المدرسة\n0\nفصول ذكية مكتملة\n0\nعرض الاختبارات ←\nإدارة الاختبارات المركزية\nنظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.\nتصدير التقارير ←\nالتصدير التنفيذي للبيانات\nتصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.\nمقارنة أداء فصول المدرسة\nمؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل\n0 فصول معتمدة\nالفصل الدراسي\tالمرحلة / الصف\tالطلاب\tالحصص المكتملة\tنسبة الإتقان الأكاديمي\tالحالة\nلا توجد فصول مفعلة للعرض حاليًا.\nمركز التشغيل الأكاديمي\nأقسام التقارير والتدخلات والحصص الذكية والاختبارات قيد النقل والتحقق من صلاحياتها في نسخة Go؛ ستظهر روابطها هنا بعد اكتمال خدماتها، دون فتح صفحة لا يملك مدير المدرسة تفويضها.",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "الإشعارات",
+        "حسابي مدير مدرسة LC1 التجريبي",
+        "الملخص العام",
+        "لوحة مدير المدرسة",
+        "عرض الاختبارات ← إدارة الاختبارات المركزية نظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.",
+        "تصدير التقارير ← التصدير التنفيذي للبيانات تصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "<redacted-email>": {
+      "url": "http://127.0.0.1:5173/school-director-dashboard",
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nمدير مدرسة LC1B التجريبي\nنطاق مفوض من مدير المنصة\nلوحة مدير المدرسة\nمدرسة LC1B التجريبية\nلوحة إدارة المدرسة والعمليات التشغيلية والأكاديمية المتقدمة\nالمدرسة\nمدرسة LC1B التجريبية\nالبداية\nالملخص العام\nإدارة المدرسة\nلوحة مدير المدرسة\nالملخص العام\nالطلاب\n1\nالفصول\n1\nالمعلمون\n0\nالمشرفون\n0\nاختبارات المدرسة\n0\nفصول ذكية مكتملة\n0\nعرض الاختبارات ←\nإدارة الاختبارات المركزية\nنظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.\nتصدير التقارير ←\nالتصدير التنفيذي للبيانات\nتصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.\nمقارنة أداء فصول المدرسة\nمؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل\n0 فصول معتمدة\nالفصل الدراسي\tالمرحلة / الصف\tالطلاب\tالحصص المكتملة\tنسبة الإتقان الأكاديمي\tالحالة\nلا توجد فصول مفعلة للعرض حاليًا.\nمركز التشغيل الأكاديمي\nأقسام التقارير والتدخلات والحصص الذكية والاختبارات قيد النقل والتحقق من صلاحياتها في نسخة Go؛ ستظهر روابطها هنا بعد اكتمال خدماتها، دون فتح صفحة لا يملك مدير المدرسة تفويضها.",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "الإشعارات",
+        "حسابي مدير مدرسة LC1B التجريبي",
+        "الملخص العام",
+        "لوحة مدير المدرسة",
+        "عرض الاختبارات ← إدارة الاختبارات المركزية نظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.",
+        "تصدير التقارير ← التصدير التنفيذي للبيانات تصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "<redacted-email>": {
+      "url": "http://127.0.0.1:5173/dashboard",
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nطالب LC1B التجريبي\nسجّل في مسارك لنرتّب محتواك ونتابع تقدمك.\nاختيار المسار\nطL\nطالب LC1B التجريبي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nطL\nمرحباً يا بطل! 👋\nجاهز تحقق أهدافك وتتفوق اليوم؟\n🔥\nشريط الاستمرارية\n0 أيام متتالية\nالإشعارات\nخطوتك اليوم\nتابع تعلمك\nافتح المسار الذكي لعرض توصياتك حسب أدائك.\nافتح المسار الذكي\nحاسبة النسبة الموزونة\nقياس\nاحسب نسبتك الموزونة وفرصتك بالجامعات السعودية.\n🔗\nكود ربط ولي الأمر\nشاركه مع ولي أمرك لمتابعة تقدمك ونتائجك.\n9F384E\nأكمل مساراتك التعليمية\nتابع تقدمك بالتأسيس والدورات والتدريبات\nعرض كل المسارات ←\nqudrat\n0%\nمسار القدرات العامة\nمتابعة التعلم\ntahsili\n0%\nمسار التحصيلي العلمي\nمتابعة التعلم\nSAMARTEST\n0%\nمسار SAMAR-TEST المعدّل\nمتابعة التعلم",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "حساب تجريبي مجاني",
+        "الإشعارات",
+        "حسابي طالب LC1B التجريبي",
+        "اختيار المسار",
+        "حاسبة النسبة الموزونة قياس احسب نسبتك الموزونة وفرصتك بالجامعات السعودية.",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "<redacted-email>": {
+      "url": "http://127.0.0.1:5173/parent-dashboard",
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nولي أمر LC1 التجريبي\nلوحة ولي الأمر المعتمدة\nمتابعة الأبناء ببساطة\nدرجة، مهارة تحتاج متابعة، وخطوة واحدة واضحة.\nالتقرير\nتحديث\nمتابعة الأبناء\nنتائج الأبناء\nالمهارات الضعيفة\nتقرير الأسبوع\nربط ابن جديد\nالموافقات (0)\nلا يوجد أبناء مرتبطون بالحساب\nلا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية. يمكنك مراجعة تبويب «ربط ابن جديد» للاطلاع على إجراءات التوثيق النظامية.",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "الإشعارات",
+        "حسابي ولي أمر LC1 التجريبي",
+        "التقرير",
+        "تحديث",
+        "متابعة الأبناء",
+        "نتائج الأبناء",
+        "المهارات الضعيفة",
+        "تقرير الأسبوع",
+        "ربط ابن جديد",
+        "الموافقات (0)",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "parentLink": {
+      "inputs": [],
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nولي أمر LC1 التجريبي\nلوحة ولي الأمر المعتمدة\nمتابعة الأبناء ببساطة\nدرجة، مهارة تحتاج متابعة، وخطوة واحدة واضحة.\nالتقرير\nتحديث\nمتابعة الأبناء\nنتائج الأبناء\nالمهارات الضعيفة\nتقرير الأسبوع\nربط ابن جديد\nالموافقات (0)\nلا يوجد أبناء مرتبطون بالحساب\nلا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية. يمكنك مراجعة تبويب «ربط ابن جديد» للاطلاع على إجراءات التوثيق النظامية."
+    }
+  },
+  "events": [
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/schools/context",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/schools/context",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-assignments/mine?page=1&limit=4",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/parents/dashboard?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "<redacted-email>",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/preferences",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}
