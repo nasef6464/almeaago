@@ -28,3 +28,50 @@
 - آخر نسخة مدمجة ومنشورة: `main` عند `e227fd06`. آخر نسخة محلية: تركيب 24 ساعة عند `f6dadfb5ee8640916e9316fdc8cb0c3b0a08343b` (غير مرفوع).
 - لا CI موثق على الرؤوس الدقيقة المحلية أو المرفوعة للمراجعة ما لم يُذكر صراحة في الملف ٢؛ فحص Vercel لا يثبت نجاح الاختبارات.
 - تقارير وسجلات وحزم محلية بتاريخ 2026-12-15 متاحة منفصلًا عند سمر، وليس لها رابط GitHub؛ مذكورة بأسمائها في الملف ٢ دون اختراع روابط.
+
+## تحديث الرفع الكامل — 2026-12-15 مساءً (بأمر ناصف: ارفع الكل في ملف واحد)
+
+كل الشغل والصور والفحوصات مرفوعة الآن، بلا دمج أو نشر، وبلا أسرار أو بيانات حسابات (حُجبت فقط).
+
+### ملف واحد لكل الباقي والأدلة والصور
+
+- **الأرشيف الواحد**: https://muse.ai/files/1502871409570929/1028314777015148/lvosqmrehg9th52o2zkq3huw/samar-all-in-one-2026-12-15.zip
+  - الحجم 63,123,615 بايت، SHA-256 `0fa75557bcee8c58f9caa3599722d743cf1aaecb03b5686ac3b8f81205d9b96f`
+  - رابط تخزين Muse ينتهي **2026-12-17T19:47:10Z** وأي شخص معه الرابط يقدر يفتحه — نزّله قبل الانتهاء.
+  - داخله `INDEX.md` فهرس، و`code/` ثماني مجموعات كود كباتشات مقابل `82dd3aea` + ملفات untracked (15 مدخلًا)، و`evidence-text/` ‏816 ملفًا، و`images-webp/` ‏889 صورة PNG حُوّلت WebP جودة 88 لتصغير الحجم، و`binaries/` ‏23 ملفًا أصليًا (PDF/webm/zip وصورة واحدة لم تتحول). المجموع الثنائي 912.
+  - المستبعد فقط: أسرار وبيانات حسابات وسجلات مزامنة.
+
+### فروع كود مرفوعة للمراجعة (snapshot فوق main عند e227fd06، محتوى مقابل أساس أقدم — لا تُدمج كما هي دون مقارنة ثلاثية)
+
+| الفرع | ملفات | الرأس |
+|---|---:|---|
+| samar/24h-assembly-2026-12-15 | 226 | e140ae69c1e9659be33d9051f8d10eae5d4cb7ba |
+| samar/review-next-2026-12-15 | 114 | bf5e62354c29603475c86705d49cf88868b4663f |
+| samar/fix-existing-base-2026-12-15 | 115 | 5b5832e4a124eb86742be77358959b99e716f0c2 |
+| samar/integration-next-archive-2026-12-15 | 87 | 8b5140762769c7d9d80211e025061cacd86ee7ce |
+| samar/24h-frontend-draft-2026-12-15 | 127 | 2a6426d02e8d45436a7731b503525fccaee23a72 |
+| samar/24h-backend-draft-2026-12-15 | 118 | 422ea8bcacfde80836ef7836e712be998d474e2e |
+| samar/live-fix-c-archive-2026-12-15 | 40 | 42951ef2b09dc4e8bc5d208cdd6dcc9f778264f4 |
+| samar/local-main-tree-archive-2026-12-15 | 229 | e615bbc5744558dfbb1338a3052bda390c92942b |
+| samar/pdf-published-only-archive-2026-12-15 | 90 | bd2db494a7a1ee0d0c0355f91f575ad387fd3e96 |
+| samar/para-classroom-draft-2026-12-14 | 26 | 9bf01b7ab3f7d9cc411bab257987ab1b718e2a01 |
+| samar/para-parent-unlink-draft-2026-12-14 | 14 | 8964dee8bc6d4f8fe72ab19541f139c898f6ce16 |
+| samar/para-password-email-draft-2026-12-14 | 10 | f0d74626f6492957fa669f1c975f40be200d909b |
+| samar/para-pdf-draft-2026-12-14 | 12 | a818da897ca852424a7858ce8e7e3a70313fa53b |
+| samar/para-video-rewards-draft-2026-12-14 | 16 | ac0a7c37bd28fcad9554b415bc99f7256708d7bd |
+
+### أدلة على هذا الفرع
+
+- 816 ملف أدلة نصية تحت `docs/handoff/evidence/` على هذا الفرع، رأسها `155f1caa053fa9913060db5ca27bbc66887b7d9d` (10 كوميتات فوق كوميت التوثيق 41378a6e).
+- الصور والثنائيات الأصلية (912 ملفًا، PNG أصلية) في 6 أجزاء تخزين Muse تنتهي 2026-12-17 مساءً UTC:
+  - part01: https://muse.ai/files/1502871409570929/1840988290485495/zilbxc33fm18sr61bvk9yxev/samar-evidence-binaries-2026-12-15-part01.zip
+  - part02: https://muse.ai/files/1502871409570929/1154784017195566/xrjuzoz61ucryrpycbqv559v/samar-evidence-binaries-2026-12-15-part02.zip
+  - part03: https://muse.ai/files/1502871409570929/2379304166163087/g48cbexyqfwjmxnzidubwjeb/samar-evidence-binaries-2026-12-15-part03.zip
+  - part04: https://muse.ai/files/1502871409570929/1660554938429437/8c2d5ilxny3v4ca2gq45ic8f/samar-evidence-binaries-2026-12-15-part04.zip
+  - part05: https://muse.ai/files/1502871409570929/1712046060452737/6p140o8zud0htxspmlnvzsa1/samar-evidence-binaries-2026-12-15-part05.zip
+  - part06: https://muse.ai/files/1502871409570929/1848652459510467/9oub4h0ilis1kw7dw9db9rfn/samar-evidence-binaries-2026-12-15-part06.zip
+
+### الباقي بدقة
+
+- مجموعتا كود لم تُرفعا كفرعين منفردين بأمر «ملف واحد»: merge1 (23 ملفًا، فرع samar/merge1-draft-2026-12-14 موجود فارغًا عند e227fd06) وlive-fix-a (31 ملفًا، لا فرع) — كلتاهما داخل الأرشيف الواحد كباتش. المجموع 54 ملفًا.
+- لا شيء آخر باقٍ من الشغل الموثق. لا دمج ولا نشر تم في هذا الرفع.
