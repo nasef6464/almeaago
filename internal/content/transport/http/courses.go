@@ -134,12 +134,19 @@ func (h *Handler) courseWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	row, err := h.service.SetCourseWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+	result, err := h.service.SetCourseWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
 	if err != nil {
+		if errors.Is(err, contentapp.ErrAuthorNotification) {
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"course": presentCourse(result.Course), "authorNotified": false,
+				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح الدورة.",
+			})
+			return
+		}
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"course": presentCourse(row)})
+	writeJSON(w, http.StatusOK, map[string]any{"course": presentCourse(result.Course), "authorNotified": result.AuthorNotified})
 }
 
 func (h *Handler) coursePublication(w http.ResponseWriter, r *http.Request) {

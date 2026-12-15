@@ -35,6 +35,21 @@ const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, 
 interface ErrorBody {
   message?: string;
   error?: { message?: string };
+  authorNotified?: boolean;
+  course?: CourseSummary;
+  lesson?: LessonDetail;
+  item?: LibraryDetail;
+}
+
+export class ContentRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body: ErrorBody,
+  ) {
+    super(message);
+    this.name = 'ContentRequestError';
+  }
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -55,7 +70,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       body = {};
     }
 
-    throw new Error(
+    throw new ContentRequestError(
       body.error?.message ||
         body.message ||
         (response.status === 401
@@ -65,6 +80,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
             : response.status === 409
               ? 'تعارضت العملية مع حالة المحتوى الحالية. حدّث الصفحة وحاول مرة أخرى.'
               : 'تعذر تنفيذ الطلب الآن.'),
+      response.status,
+      body,
     );
   }
 
@@ -197,7 +214,7 @@ export const contentClient = {
     reviewerNotes: string,
     csrfToken: string,
   ) {
-    return request<{ lesson: LessonDetail }>(
+    return request<{ lesson: LessonDetail; authorNotified?: boolean }>(
       `/api/v1/lessons/${encodeURIComponent(lessonId)}/workflow`,
       {
         method: 'PATCH',
@@ -293,7 +310,7 @@ export const contentClient = {
     reviewerNotes: string,
     csrfToken: string,
   ) {
-    return request<{ item: LibraryDetail }>(
+    return request<{ item: LibraryDetail; authorNotified?: boolean }>(
       `/api/v1/library/${encodeURIComponent(itemId)}/workflow`,
       {
         method: 'PATCH',
@@ -563,7 +580,7 @@ export const contentClient = {
     reviewerNotes: string,
     csrfToken: string,
   ) {
-    return request<{ course: CourseSummary }>(
+    return request<{ course: CourseSummary; authorNotified?: boolean }>(
       `/api/v1/courses/${encodeURIComponent(courseId)}/workflow`,
       {
         method: 'PATCH',

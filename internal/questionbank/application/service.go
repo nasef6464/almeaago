@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
@@ -15,6 +18,12 @@ var (
 	ErrForbidden       = errors.New("question operation forbidden")
 	ErrVersionConflict = errors.New("question version conflict")
 	ErrWorkflow        = errors.New("invalid question workflow transition")
+	// ErrReviewNotesRequired blocks rejecting a question without telling
+	// its author what to fix, for every reviewer role.
+	ErrReviewNotesRequired = errors.New("reviewer notes are required to reject a question")
+	// ErrAuthorNotification means the rejection was saved but the in-app
+	// notification to the author could not be delivered.
+	ErrAuthorNotification = errors.New("question author notification failed")
 )
 
 type Repository interface {
@@ -42,10 +51,20 @@ type SchoolAuthorizer interface {
 	CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error)
 }
 
+// AuthorNotifier delivers one in-app notification to a single user through
+// the platform notification system. The idempotency key makes a repeated
+// delivery of the same event reuse the first notification instead of
+// duplicating it. It reports whether a notification actually reached the
+// recipient (false when the account cannot receive one).
+type AuthorNotifier interface {
+	NotifyAuthor(ctx context.Context, authorUserID, idempotencyKey, title, body string) (bool, error)
+}
+
 type Service struct {
 	repo          Repository
 	scope         AuthorScope
 	reviewerScope ReviewerScope
+	notifier      AuthorNotifier
 }
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
@@ -56,6 +75,13 @@ func NewServiceWithAuthorScope(repo Repository, scope AuthorScope) *Service {
 
 func (s *Service) WithReviewerScope(scope ReviewerScope) *Service {
 	s.reviewerScope = scope
+	return s
+}
+
+// WithAuthorNotifier wires the in-app notification port used when a review
+// rejection must reach the question author.
+func (s *Service) WithAuthorNotifier(notifier AuthorNotifier) *Service {
+	s.notifier = notifier
 	return s
 }
 
@@ -413,75 +439,145 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 	return row, err
 }
 
+// WorkflowResult is the outcome of a workflow transition. AuthorNotified
+// is true only when a rejection notification actually reached the author,
+// so callers never claim a notification that did not happen.
+type WorkflowResult struct {
+	Question       question.Question
+	AuthorNotified bool
+}
+
 func (s *Service) SetWorkflow(ctx context.Context, actor identity.User, questionID string, input WorkflowInput) (question.Question, error) {
+	result, err := s.SetWorkflowResult(ctx, actor, questionID, input)
+	return result.Question, err
+}
+
+func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, questionID string, input WorkflowInput) (WorkflowResult, error) {
 	questionID = strings.TrimSpace(questionID)
 	input.ReviewerNotes = strings.TrimSpace(input.ReviewerNotes)
-	if !validUUID(questionID) || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || len(input.ReviewerNotes) > 4000 {
-		return question.Question{}, ErrInvalidInput
+	if !validUUID(questionID) || input.ExpectedCurrentVersion < 1 || !question.ValidWorkflowStatus(input.Status) || utf8.RuneCountInString(input.ReviewerNotes) > 4000 {
+		return WorkflowResult{}, ErrInvalidInput
+	}
+	// No reviewer role may reject silently: the author must be told what
+	// to fix, whether the reviewer is a platform admin, a school manager
+	// or the assigned reviewer.
+	if input.Status == question.WorkflowRejected && input.ReviewerNotes == "" {
+		return WorkflowResult{}, ErrReviewNotesRequired
 	}
 	current, err := s.repo.Get(ctx, questionID)
 	if err != nil {
-		return question.Question{}, err
+		return WorkflowResult{}, err
 	}
 	if current.WorkflowStatus == question.WorkflowArchived {
-		return question.Question{}, ErrWorkflow
+		return WorkflowResult{}, ErrWorkflow
 	}
 	isManager, err := s.requireRowAccess(ctx, actor, current)
 	if err != nil {
-		return question.Question{}, err
+		return WorkflowResult{}, err
 	}
-	if isManager {
+	var row question.Question
+	switch {
+	case isManager:
 		if !validAdminTransition(current.WorkflowStatus, input.Status) {
-			return question.Question{}, ErrWorkflow
+			return WorkflowResult{}, ErrWorkflow
 		}
 		if input.Status == question.WorkflowApproved || input.Status == question.WorkflowPendingReview {
 			if err := validatePublishable(current); err != nil {
-				return question.Question{}, err
+				return WorkflowResult{}, err
 			}
 		}
-		row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
-		if errors.Is(err, question.ErrVersionConflict) {
-			return question.Question{}, ErrVersionConflict
+		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+	case current.AssignedReviewerID == actor.ID && !canEdit(actor, current):
+		if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
+			return WorkflowResult{}, ErrWorkflow
 		}
-		return row, err
-	}
-	if !isManager {
-		isAuthor := canEdit(actor, current)
-		isReviewer := current.AssignedReviewerID == actor.ID
-		if isReviewer && !isAuthor {
-			if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
-				return question.Question{}, ErrWorkflow
+		if input.Status == question.WorkflowApproved {
+			if err := validatePublishable(current); err != nil {
+				return WorkflowResult{}, err
 			}
-			if input.Status == question.WorkflowRejected && input.ReviewerNotes == "" {
-				return question.Question{}, ErrInvalidInput
-			}
-			if input.Status == question.WorkflowApproved {
-				if err := validatePublishable(current); err != nil {
-					return question.Question{}, err
-				}
-			}
-			row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
-			if errors.Is(err, question.ErrVersionConflict) {
-				return question.Question{}, ErrVersionConflict
-			}
-			return row, err
 		}
-	}
-	allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
-	allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)
-	if !allowed {
-		return question.Question{}, ErrWorkflow
-	}
-	if input.Status == question.WorkflowPendingReview {
-		if err := validatePublishable(current); err != nil {
-			return question.Question{}, err
+		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+	default:
+		allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
+		allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)
+		if !allowed {
+			return WorkflowResult{}, ErrWorkflow
 		}
+		if input.Status == question.WorkflowPendingReview {
+			if err := validatePublishable(current); err != nil {
+				return WorkflowResult{}, err
+			}
+		}
+		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
 	}
-	row, err := s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
 	if errors.Is(err, question.ErrVersionConflict) {
-		return question.Question{}, ErrVersionConflict
+		return WorkflowResult{}, ErrVersionConflict
 	}
-	return row, err
+	if err != nil {
+		return WorkflowResult{}, err
+	}
+	result := WorkflowResult{Question: row}
+	if input.Status != question.WorkflowRejected {
+		return result, nil
+	}
+	return s.notifyRejectionAuthor(ctx, row, input.ReviewerNotes)
+}
+
+// notifyRejectionAuthor sends the single in-app rejection notification to
+// the author only. A workflow transition does not bump the question
+// version, so the idempotency key binds the question and the updatedAt
+// the rejection produced; resending the same rejection reuses the first
+// notification instead of duplicating it.
+func (s *Service) notifyRejectionAuthor(ctx context.Context, row question.Question, notes string) (WorkflowResult, error) {
+	result := WorkflowResult{Question: row}
+	if s.notifier == nil {
+		return result, nil
+	}
+	authorID := questionAuthorID(row)
+	if authorID == "" {
+		return result, nil
+	}
+	notified, err := s.notifier.NotifyAuthor(
+		ctx, authorID,
+		fmt.Sprintf("question:%s:%s", row.ID, row.UpdatedAt.UTC().Format(time.RFC3339Nano)),
+		"رُفض سؤالك في المراجعة",
+		rejectionNotificationBody(row, notes),
+	)
+	if err != nil {
+		return result, fmt.Errorf("%w: %v", ErrAuthorNotification, err)
+	}
+	result.AuthorNotified = notified
+	return result, nil
+}
+
+// questionAuthorID resolves the single author a rejection notification
+// belongs to: whoever created the question, falling back to the assigned
+// teacher, then the owning teacher. Nobody else receives the notes.
+func questionAuthorID(row question.Question) string {
+	candidates := []string{row.CreatedBy, row.AssignedTeacherID}
+	if row.OwnerType == question.OwnerTeacher {
+		candidates = append(candidates, row.OwnerID)
+	}
+	for _, id := range candidates {
+		if strings.TrimSpace(id) != "" {
+			return strings.TrimSpace(id)
+		}
+	}
+	return ""
+}
+
+// rejectionNotificationBody fits the stored notification body limit (4000
+// characters); the full notes always remain readable in the editor.
+func rejectionNotificationBody(row question.Question, notes string) string {
+	label := strings.TrimSpace(row.QuestionCode)
+	if label == "" {
+		label = strings.TrimSpace(row.Version.TextContent)
+	}
+	body := fmt.Sprintf("رُفض سؤال «%s» في المراجعة.\nملاحظات المراجع: %s\nعدّل السؤال بناءً على الملاحظات ثم أعد إرساله للمراجعة.", label, notes)
+	if runes := []rune(body); len(runes) > 4000 {
+		body = string(runes[:3999]) + "…"
+	}
+	return body
 }
 
 func (s *Service) StaffGet(ctx context.Context, actor identity.User, questionID string) (question.Question, error) {

@@ -132,12 +132,20 @@ func (h *Handler) setWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	row, err := h.service.SetWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+	result, err := h.service.SetWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
 	if err != nil {
+		if errors.Is(err, questionapp.ErrAuthorNotification) {
+			// The rejection is saved; say so and return its state.
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"question": presentStaff(result.Question), "authorNotified": false,
+				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح السؤال.",
+			})
+			return
+		}
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"question": presentStaff(row)})
+	writeJSON(w, http.StatusOK, map[string]any{"question": presentStaff(result.Question), "authorNotified": result.AuthorNotified})
 }
 
 func (h *Handler) staffGet(w http.ResponseWriter, r *http.Request) {
@@ -269,6 +277,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, questionapp.ErrReviewNotesRequired):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض السؤال حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(err, questionapp.ErrInvalidInput), errors.Is(err, question.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid question request"})
 	case errors.Is(err, questionapp.ErrForbidden):

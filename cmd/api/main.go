@@ -176,14 +176,16 @@ func main() {
 		GatewayMode:  checkoutMode,
 		ProviderCode: strings.TrimSpace(os.Getenv("COMMERCE_PAYMENT_PROVIDER_CODE")),
 	}, contentRepository, tapClient)
-	contentService := contentapp.NewServiceWithAuthorScope(contentRepository, authorScope, commerceService)
+	contentService := contentapp.NewServiceWithAuthorScope(contentRepository, authorScope, commerceService).
+		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	organizationsService := orgapp.NewServiceWithOptions(organizationsRepository, orgapp.ServiceOptions{
 		DirectorDirectory:       directorDirectory,
 		PlatformTrainerResolver: contentRepository,
 	})
 	taxonomyService := taxonomyapp.NewService(taxonomyRepository)
 	questionRepository := questionrepo.New(db, auditWriter)
-	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository)
+	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
+		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 
 	// Public discovery is a read-only composition over Content, Question Bank and
@@ -236,7 +238,7 @@ func main() {
 	assessmentRepository := assessmentrepo.New(db, auditWriter)
 	aiService.SetResultReviewReader(assessmentRepository)
 	assessmentService := assessmentapp.NewService(assessmentRepository).
-		WithAuthorNotifier(assessmentAuthorNotifier{comm: communicationService})
+		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
 	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
@@ -462,15 +464,15 @@ func (p parentWeeklySender) SendParentWeeklySummary(
 	return res.CampaignID, res.Recipients, res.Created, nil
 }
 
-// assessmentAuthorNotifier delivers a review-rejection notification to the
-// assessment author only, through the existing in-app notification system.
-// The idempotency key binds the assessment and the revision the rejection
-// produced, so a repeated delivery reuses the first notification.
-type assessmentAuthorNotifier struct {
+// authorNotifier delivers a review-rejection notification to the entity
+// author only, through the existing in-app notification system. The
+// idempotency key binds the entity and the state the rejection produced,
+// so a repeated delivery reuses the first notification.
+type authorNotifier struct {
 	comm *communicationapp.Service
 }
 
-func (n assessmentAuthorNotifier) NotifyAssessmentAuthor(
+func (n authorNotifier) NotifyAuthor(
 	ctx context.Context,
 	authorUserID, idempotencyKey, title, body string,
 ) (bool, error) {
@@ -484,6 +486,13 @@ func (n assessmentAuthorNotifier) NotifyAssessmentAuthor(
 		return false, err
 	}
 	return res.Recipients > 0, nil
+}
+
+func (n authorNotifier) NotifyAssessmentAuthor(
+	ctx context.Context,
+	authorUserID, idempotencyKey, title, body string,
+) (bool, error) {
+	return n.NotifyAuthor(ctx, authorUserID, idempotencyKey, title, body)
 }
 
 type rewardsProducerAdapter struct {

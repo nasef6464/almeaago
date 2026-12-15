@@ -1,6 +1,7 @@
 package contenthttp
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -99,10 +100,17 @@ func (h *Handler) lessonWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	row, err := h.service.SetLessonWorkflow(r.Context(), auth.User, chi.URLParam(r, "id"), input)
+	result, err := h.service.SetLessonWorkflowResult(r.Context(), auth.User, chi.URLParam(r, "id"), input)
 	if err != nil {
+		if errors.Is(err, contentapp.ErrAuthorNotification) {
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"lesson": presentLesson(result.Lesson), "authorNotified": false,
+				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. المؤلف هيرى ملاحظات المراجعة عند فتح الدرس.",
+			})
+			return
+		}
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"lesson": presentLesson(row)})
+	writeJSON(w, http.StatusOK, map[string]any{"lesson": presentLesson(result.Lesson), "authorNotified": result.AuthorNotified})
 }

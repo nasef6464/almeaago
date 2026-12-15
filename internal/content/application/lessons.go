@@ -61,23 +61,38 @@ func (s *Service) UpdateLesson(ctx context.Context, actor identity.User, lessonI
 }
 
 func (s *Service) SetLessonWorkflow(ctx context.Context, actor identity.User, lessonID string, input WorkflowInput) (content.Lesson, error) {
+	result, err := s.SetLessonWorkflowResult(ctx, actor, lessonID, input)
+	return result.Lesson, err
+}
+
+func (s *Service) SetLessonWorkflowResult(ctx context.Context, actor identity.User, lessonID string, input WorkflowInput) (LessonWorkflowResult, error) {
 	current, err := s.repo.GetLesson(ctx, strings.TrimSpace(lessonID))
 	if err != nil {
-		return content.Lesson{}, err
+		return LessonWorkflowResult{}, err
 	}
 	if err := validateWorkflowInput(input); err != nil {
-		return content.Lesson{}, err
+		return LessonWorkflowResult{}, err
 	}
 	if err := s.requireAuthorScope(ctx, actor, current.PathID, current.SubjectID); err != nil {
-		return content.Lesson{}, err
+		return LessonWorkflowResult{}, err
 	}
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
-		return content.Lesson{}, err
+		return LessonWorkflowResult{}, err
 	}
 	if input.Status == content.WorkflowApproved && !lessonPublishable(current) {
-		return content.Lesson{}, ErrWorkflow
+		return LessonWorkflowResult{}, ErrWorkflow
 	}
-	return s.repo.SetLessonWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, strings.TrimSpace(input.ReviewerNotes))
+	notes := strings.TrimSpace(input.ReviewerNotes)
+	row, err := s.repo.SetLessonWorkflow(ctx, actor.ID, current.ID, input.ExpectedRevision, input.Status, notes)
+	if err != nil {
+		return LessonWorkflowResult{}, err
+	}
+	result := LessonWorkflowResult{Lesson: row}
+	if input.Status != content.WorkflowRejected {
+		return result, nil
+	}
+	result.AuthorNotified, err = s.notifyRejectionAuthor(ctx, "lesson", "رُفض درسك", row.ID, row.Revision, row.Title, notes, row.CreatedBy, row.OwnerUserID, row.AssignedTeacherID)
+	return result, err
 }
 
 func (s *Service) StaffLesson(ctx context.Context, actor identity.User, lessonID string) (content.Lesson, error) {

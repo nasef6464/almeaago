@@ -230,7 +230,7 @@ async function convertQuestionImageToWebP(file:File,failClosed=false):Promise<Fi
     URL.revokeObjectURL(objectUrl);
   }
 }
-class QuestionBankRequestError extends Error {
+export class QuestionBankRequestError extends Error {
   constructor(message:string, readonly status:number, readonly body:unknown) {
     super(message);
   }
@@ -354,7 +354,7 @@ export const questionBankClient={
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/versions`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,version})});
   },
   workflow(id:string,expectedCurrentVersion:number,status:QuestionWorkflowStatus,reviewerNotes:string,csrf:string){
-    return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/workflow`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,status,reviewerNotes})});
+    return request<{question:QuestionDetail;authorNotified?:boolean}>(`/api/v1/questions/${encodeURIComponent(id)}/workflow`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,status,reviewerNotes})});
   },
   assignQuestion(id:string,input:{assignedTeacherId:string;assignedReviewerId:string},csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/assignment`,{method:'PATCH',headers:csrfHeaders(csrf),body:JSON.stringify(input)});

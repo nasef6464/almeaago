@@ -432,8 +432,8 @@ func TestAcademicAuthorReviewerAssignmentAndWorkflow(t *testing.T) {
 	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
 		ExpectedCurrentVersion: 1,
 		Status:                 question.WorkflowRejected,
-	}); !errors.Is(err, ErrInvalidInput) {
-		t.Fatalf("expected ErrInvalidInput for reviewer reject without notes, got %v", err)
+	}); !errors.Is(err, ErrReviewNotesRequired) {
+		t.Fatalf("expected ErrReviewNotesRequired for reviewer reject without notes, got %v", err)
 	}
 	if _, err := svc.SetWorkflow(context.Background(), reviewer, qID, WorkflowInput{
 		ExpectedCurrentVersion: 1,
