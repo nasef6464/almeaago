@@ -108,11 +108,29 @@ function load(code, user, { includeSchools = false, includeBadge = false } = {})
 const original = readFileSync(new URL('../../docs/migration/baselines/legacy-Header.tsx.txt', import.meta.url), 'utf8');
 const target = () => readFileSync(new URL('header/OriginalHeader.tsx', base), 'utf8');
 
-// Normalize only the intentional ARIA accessibility label on desktop <nav> and empty StudentMembershipBadge host wrapper when stubbed.
+// Normalize only intentional shell deviations from the frozen legacy markup:
+// the ARIA label on desktop <nav>, the empty StudentMembershipBadge host wrapper
+// when stubbed, and the approved responsive/accessibility header fix (full menu
+// below xl so tablet widths keep every control reachable, overflow clipping,
+// non-shrinking brand/nav items, and aria-expanded/aria-haspopup state).
 const normalizeIntentionalShell = (html) =>
   html
     .replace('<nav aria-label="التنقل الرئيسي" ', '<nav ')
-    .replace('<div class="hidden lg:inline-flex items-center"></div>', '');
+    .replace('<div class="hidden lg:inline-flex items-center"></div>', '')
+    .replace('font-sans overflow-x-clip dark:', 'font-sans dark:')
+    .replace('gap-2 sm:gap-4 min-w-0 shrink-0', 'gap-2 sm:gap-4 min-w-0')
+    .replace('class="xl:hidden p-2', 'class="md:hidden p-2')
+    .replace('aria-label="فتح القائمة" aria-expanded="false"', 'aria-label="فتح القائمة"')
+    .replace(
+      'class="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center"',
+      'class="hidden md:flex items-center gap-1"',
+    )
+    .replaceAll('class="relative group px-2 py-2 shrink-0"', 'class="relative group px-3 py-2"')
+    .replaceAll('text-sm whitespace-nowrap"', 'text-sm"')
+    .replace(
+      'aria-label="قائمة المستخدم" aria-expanded="false" aria-haspopup="menu"',
+      'aria-label="قائمة المستخدم"',
+    );
 
 for (const role of ['guest', 'student', 'admin', 'teacher', 'supervisor', 'school_admin', 'parent']) {
   test(`original complete header shell and controls for ${role}`, () => {
