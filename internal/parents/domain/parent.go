@@ -83,6 +83,33 @@ type WeeklyReportSendResult struct {
 }
 
 type UnlinkStudentResult struct {
-	StudentID string `json:"studentId"`
-	Message   string `json:"message"`
+	StudentID  string    `json:"studentId"`
+	Message    string    `json:"message"`
+	UnlinkedAt time.Time `json:"unlinkedAt"`
+	UndoUntil  time.Time `json:"undoUntil"`
+	// Undo outcome counts. PartialRestore is true when some relationship
+	// rows were restored and others stayed blocked (for example a school
+	// link whose school authority was withdrawn). Counts only: which
+	// school blocked a row is never disclosed to the parent.
+	PartialRestore bool `json:"partialRestore,omitempty"`
+	RestoredLinks  int  `json:"restoredLinks,omitempty"`
+	BlockedLinks   int  `json:"blockedLinks,omitempty"`
+}
+
+// RestoreStudentLinkResult reports how many revoked relationship rows an
+// undo restored and how many remained blocked inside the undo window.
+type RestoreStudentLinkResult struct {
+	RestoredLinks int
+	BlockedLinks  int
+}
+
+func (r RestoreStudentLinkResult) Partial() bool {
+	return r.RestoredLinks > 0 && r.BlockedLinks > 0
+}
+
+type RecentlyUnlinkedStudent struct {
+	StudentID  string    `json:"studentId"`
+	Name       string    `json:"name"`
+	UnlinkedAt time.Time `json:"unlinkedAt"`
+	UndoUntil  time.Time `json:"undoUntil"`
 }
