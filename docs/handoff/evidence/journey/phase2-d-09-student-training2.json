@@ -1,0 +1,198 @@
+{
+  "out": {
+    "bankChip": {
+      "url": "http://127.0.0.1:5173/category/01a26b80-c874-742b-aede-a75fbf4ef9da?subject=01a26b81-8de9-7037-814f-81e24dfab515&tab=questions",
+      "main": "حالة الوصول لهذه المادة\nالدورات\nمفتوح، يوجد مجاني\nالتأسيس\nمفتوح، يوجد مجاني\nالاختبارات\nمفتوح، يوجد مجاني\nالدورات\nالتأسيس\nالتدريب\nالاختبارات\nالمكتبة\nالكل\nبنك SAMAR-TEST\nتدرّب من البنك المحدد\nبنوك التدريب الشاملة\n\nاختر أي مهارة من الأسفل للبدء في حل تدريباتها المباشرة.\n\nتدريب المهارات التأسيسية (1 مهارة)\n\nتدرب على مهارات المادة بشكل تفاعلي وتراكمي\n\nموضوع SAMAR-TEST التأسيسي\nمجاني\nتدريب مهارة\n\nوصف موضوع SAMAR-TEST\n\nتأسيس وتدريب\nتدرب على هذه المهارة\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "حساب تجريبي مجاني",
+        "الإشعارات",
+        "حسابي طالب P2 مستقل تجريبي",
+        "إضافة مسار أو تغيير المرحلة",
+        "عودة لصفحة المسار",
+        "الدورات",
+        "التأسيس",
+        "التدريب",
+        "الاختبارات",
+        "المكتبة",
+        "الكل",
+        "بنك SAMAR-TEST",
+        "تدرب على هذه المهارة",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "afterTrainBtn": {
+      "url": "http://127.0.0.1:5173/category/01a26b80-c874-742b-aede-a75fbf4ef9da?subject=01a26b81-8de9-7037-814f-81e24dfab515&tab=skills&topic=01a26b86-f3de-78ef-8692-ccfe4e2c67e1&content=quizzes",
+      "tail": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nطالب P2 مستقل تجريبي\nمساري الحالي\nكل المسارات\nمسار القدرات العامة\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nإضافة مسار أو تغيير المرحلة\nمسار مسار SAMAR-TEST المعدّل\nمسار SAMAR-TEST المعدّل (مادة SAMAR-TEST المعدّلة)\nمادة SAMAR-TEST المعدّلة\n\nمساحة التعلم الذكية: تأسيس، تدريب، واختبارات\n\nعودة لصفحة المسار\nحالة الوصول لهذه المادة\nالدورات\nمفتوح، يوجد مجاني\nالتأسيس\nمفتوح، يوجد مجاني\nالاختبارات\nمفتوح، يوجد مجاني\nالدورات\nالتأسيس\nالتدريب\nالاختبارات\nالمكتبة\nمواضيع التأسيس الرئيسية\n\nتأسيس ممنهج وشامل لكل مهارات ومفاهيم المادة\n\nالكل (1)\nالمجاني (1)\nضمن باقة (0)\nموضوع SAMAR-TEST التأسيسي\n\nوصف موضوع SAMAR-TEST\n\nمجاني\n•\nموضوع تأسيسي\nابدأ التأسيس\nالتأسيس\nموضوع SAMAR-TEST التأسيسي\nالموضوعات الفرعية\nعام (للموضوع الرئيسي)\nالشروحات\nالتدريبات القصيرة\nملف الدعم\n\nلا توجد تدريبات قصيرة لهذا الجزء بعد.\n\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "حساب تجريبي مجاني",
+        "الإشعارات",
+        "حسابي طالب P2 مستقل تجريبي",
+        "إضافة مسار أو تغيير المرحلة",
+        "عودة لصفحة المسار",
+        "الدورات",
+        "التأسيس",
+        "التدريب",
+        "الاختبارات",
+        "المكتبة",
+        "الكل (1)",
+        "المجاني (1)",
+        "ضمن باقة (0)",
+        "موضوع SAMAR-TEST التأسيسي وصف موضوع SAMAR-TEST",
+        "ابدأ التأسيس",
+        "إغلاق",
+        "عام (للموضوع الرئيسي)",
+        "الشروحات",
+        "التدريبات القصيرة",
+        "ملف الدعم",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "quizzesTab": {
+      "url": "http://127.0.0.1:5173/dashboard?tab=quizzes",
+      "tail": "",
+      "buttons": [],
+      "links": []
+    },
+    "calls": []
+  },
+  "events": [
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-training2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-training2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-training2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/subject-access-guide?pathId=01a26b80-c874-742b-aede-a75fbf4ef9da&subjectId=01a26b81-8de9-7037-814f-81e24dfab515",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-spaces/foundation/01a26b86-f3de-78ef-8692-ccfe4e2c67e1",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/available?page=1&limit=30&slot=foundation&pathId=01a26b80-c874-742b-aede-a75fbf4ef9da&subjectId=01a26b81-8de9-7037-814f-81e24dfab515&topicId=01a26b86-f3de-78ef-8692-ccfe4e2c67e1",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/arabic-900.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "p2-training2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/dashboard?tab=quizzes"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/@fontsource/tajawal/latin-300.css",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "p2-training2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/dashboard?tab=quizzes"
+    },
+    {
+      "label": "p2-training2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/node_modules/vite/dist/client/env.mjs",
+      "err": "net::ERR_INSUFFICIENT_RESOURCES"
+    },
+    {
+      "label": "p2-training2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/dashboard?tab=quizzes"
+    }
+  ]
+}

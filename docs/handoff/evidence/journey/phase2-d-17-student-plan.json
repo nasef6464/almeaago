@@ -1,0 +1,134 @@
+{
+  "out": {
+    "steps": [],
+    "planForm": "\nخططي\n\nابدأ بمهمة اليوم، والباقي نمشيه معك خطوة بخطوة.\n\nاختر المسار أولاً:\nخطة مسار القدرات العامة\nخطة مسار التحصيلي العلمي\nخطة مسار SAMAR-TEST المعدّل\nخطة مسار P3 SAMAR-TEST\nنشطة\nمؤرشفة\n⚙️ إعدادات الخطة (إنشاء وتعديل)\nإضافة خطة مسار SAMAR-TEST المعدّل\n\nاملأ البيانات التالية لإنشاء أو تعديل الخطة الدراسية الوقتية.\n\nاسم الخطة الدراسية\nيمكنك اختيار مواد من نفس المسار، ويمكنك أيضًا تخصيص الخطة على دورات محددة. إذا لم تختر دورات بعينها، يعتمد النظام على المحتوى المتاح داخل النطاق المصرح به.\nاختر المواد\nمادة SAMAR-TEST المعدّلة\nمادة داخل مسار SAMAR-TEST المعدّل\nاختر الدورات\nاختر مادة لعرض دوراتها\nمادة SAMAR-TEST المعدّلة\nاختر مادة لعرض الدورات المتاحة فقط عند الحاجة.\nتاريخ البداية\nتاريخ النهاية\nعدد دقائق المذاكرة اليومية\nوقت بدء جلسة المذاكرة\nالنافذة الوقتية اليومية\n17:00\nمدة الخطة\n2026-12-12 ← 2026-12-25\nأيام الإجازة\n0\nتخطي الاختبارات المنجزة\nإذا كان عندك اختبارات أنهيتها سابقًا، فلن تدخل ضمن الخطة الجديدة.\nأيام الإجازة في الأسبوع\n\nاختر أيام الراحة داخل الخطة الوقتية.\n\n0\nالسبت\nالأحد\nالإثنين\nالثلاثاء\nالأربعاء\nالخميس\nالجمعة\nإنشاء الخطة الدراسية\nإعادة تعيين / إلغاء\nلا توجد خطة نشطة لهذا المسار بعد.",
+    "planAfter": "\nخططي\n\nابدأ بمهمة اليوم، والباقي نمشيه معك خطوة بخطوة.\n\nاختر المسار أولاً:\nخطة مسار القدرات العامة\nخطة مسار التحصيلي العلمي\nخطة مسار SAMAR-TEST المعدّل\nخطة مسار P3 SAMAR-TEST\nنشطة\nمؤرشفة\nتم حفظ الخطة وتوليد الجدول.\n⚙️ إعدادات الخطة (إنشاء وتعديل)\nخطة P2 التجريبية\nمن 2026-12-12 إلى 2026-12-25\n•\n90 دقيقة يومياً\n•\n3 مهمة إجمالاً\nنسبة الإنجاز\n33%\nالاستمرارية تصنع الفرق، واصل التقدم!\nالجدول الزمني\nاليوم\nالأسبوع\nالكل\nالسبت، ١٢ ديسمبر\n1/3 ✓\n17:00\nتأسيس\n10 دقيقة\nاختبار LC2 دورة الحياة المعدّل\nفتح المهمة\n17:10\nتأسيس\n10 دقيقة\nاختبار LC3 مؤقت محاولة واحدة\nفتح المهمة\n17:20\nتأسيس\n10 دقيقة\nدرس SAMAR-TEST الثاني\nفتح المهمة",
+    "planReload": "\nجارٍ تحميل الخطة…",
+    "calls": [
+      {
+        "m": "POST",
+        "s": 201,
+        "url": "/api/v1/study-plans",
+        "res": "{\"plan\":{\"id\":\"01a26c20-787d-7a0a-98e5-37ffb37a2d34\",\"studentId\":\"01a26c13-2a57-7445-b287-e8660a683488\",\"name\":\"خطة P2 التجريبية\",\"pathId\":\"01a26b80-c874-742b-aede-a75fbf4ef9da\",\"startDate\":\"2026-12-12\",\"endDate\":\"2026-12-25\",\"skipCompletedQuizzes\":true,\"dailyMinutes\":90,\"preferredStartTime\":\"17:00\",\"status\":\"active\",\"itemCount\":3,\"createdAt\":\"2026-12-12T21:19:57.0531Z\",\"updatedAt\":\"2026-12-12T21:"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-plan",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

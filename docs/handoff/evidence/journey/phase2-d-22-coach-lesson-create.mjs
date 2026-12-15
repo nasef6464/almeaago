@@ -1,0 +1,17 @@
+import {launch,litePage,dump,events,BASE,login,save,evSummary,clickText,dshot,bodyText} from './phase2-d-lib.mjs';
+const browser=await launch(); const {page}=await litePage(browser,'coach-lesson');
+const calls=[]; page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('/auth/login')){let b='';try{b=(await r.text()).slice(0,400)}catch(e){} calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b});}});
+const out={};
+await login(page,'<redacted-email>'); await page.waitForTimeout(1500);
+await page.goto(BASE+'/admin-dashboard/content',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(4000);
+console.log('lessons tab',await clickText(page,/^الدروس$/,true,3500));
+console.log('new lesson',await clickText(page,/إضافة درس جديد/,false,3000));
+let d=await dump(page); out.form={body:(await bodyText(page)).slice(-4000),inputs:d.inputs,buttons:d.buttons.slice(0,60)};
+await dshot(page,'phase2-d-22-coach-lesson-form');
+console.log('FORM\n',out.form.body.slice(-3000));
+console.log('INPUTS',JSON.stringify(d.inputs,null,1));
+console.log('BTNS',d.buttons.join(' | '));
+out.calls=calls;
+console.log('EV',JSON.stringify(evSummary(events)));
+save('phase2-d-22-coach-lesson-form.json',{out,events});
+await browser.close();

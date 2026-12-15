@@ -1,0 +1,14 @@
+import {launch,dump,events,BASE,save,brief,evSummary,clickText,dshot} from './phase2-d-lib.mjs';
+const browser=await launch();
+const ctx=await browser.newContext({viewport:{width:1280,height:800},locale:'ar-EG'});
+const page=await ctx.newPage();
+page.on('response',r=>{if(r.status()>=400)events.push({type:'http',status:r.status(),method:r.request().method(),url:r.url()});});
+page.on('pageerror',e=>events.push({type:'pageerror',text:String(e).slice(0,400)}));
+const out={};
+await page.goto(BASE+'/',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(2500);
+console.log('login click',await clickText(page,'تسجيل الدخول',true));
+let d=await dump(page); out.loginModal=brief(d); await dshot(page,'phase2-d-02-login-modal');
+console.log(d.bodyStart.slice(0,2500)); console.log('BTNS',d.buttons.join(' | ')); console.log('LINKS',d.links.map(l=>l.t+'->'+l.href).join(' | ')); console.log('INPUTS',JSON.stringify(d.inputs));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('phase2-d-02-register-explore.json',{out,events});
+await browser.close();

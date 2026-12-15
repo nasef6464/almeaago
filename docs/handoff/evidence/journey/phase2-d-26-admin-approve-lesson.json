@@ -1,0 +1,141 @@
+{
+  "out": {
+    "mapping": [
+      {
+        "i": 0,
+        "ctx": "دورة\nدورة SAMAR-TEST\n١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\nاعتماد\nرفض"
+      },
+      {
+        "i": 1,
+        "ctx": "درس\nدرس P2 فيديو من المدرب\n١٢‏/١٢‏/٢٠٢٦، ٩:٢٨:٤٧ م\nاعتماد\nرفض"
+      }
+    ],
+    "after": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nمدير المنصة العام\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nإدارة المسارات\nمركز التأسيس\nمركز المهارات\nاعتماد المحتوى\nمركز بنك الأسئلة\nمركز الدروس\nمركز المكتبة وملفات الدعم\nمركز الاختبارات\nاختبارات باركود\nالتجارة والصلاحيات\nإدارة المستخدمين\nإدارة المدربين\nتشغيل المدارس\nمركز الإشعارات\nالفصل الذكي\nإدارة الذكاء الاصطناعي\nالتقارير والتحليلات\nمركز العمليات والتدقيق\nإدارة الصفحة الرئيسية\nإدارة الإعلانات\nإدارة خطوط المنصة\nإدارة التكاملات والتسجيل\nالنسخ الاحتياطي\nالإعدادات العامة\nإدارة المحتوى التعليمي\nإضافة موضوع\nالدورات\nالدروس\nالتأسيس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nاعتماد المحتوى\n\nصفحة ١ · 50 عنصرًا لكل نوع كحد أقصى\n\nتحديث\nدورة\nدورة SAMAR-TEST\n١٢‏/١٢‏/٢٠٢٦، ٦:٣٥:٢٤ م\nاعتماد\nرفض\nالسابق\nصفحة ١\nالتالي",
+    "calls": [
+      {
+        "m": "PATCH",
+        "s": 200,
+        "url": "/api/v1/lessons/01a26c28-901b-70f9-bfd1-2cc8957fa7b1/workflow",
+        "res": "{\"lesson\":{\"approvedAt\":\"2026-12-12T21:31:21.566682Z\",\"approvedBy\":\"018f0000-0000-7000-8000-000000000001\",\"assetIds\":[],\"assignedTeacherId\":\"018f0000-0000-7000-8000-000000000007\",\"contentText\":\"{\\\"text\\\":\\\"\\\",\\\"interactiveQuestions\\\":[]}\",\"createdAt\":\"2026-12-12T21:28:47.367916Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000007\",\"description\":\"درس فيديو P2 تجريبي من المدرب داخل نطاق الكمي.\",\"dura"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "admin-approve-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

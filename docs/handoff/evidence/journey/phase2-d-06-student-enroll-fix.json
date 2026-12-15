@@ -1,0 +1,147 @@
+{
+  "out": {
+    "steps": [
+      {
+        "n": "enroll-SAMAR",
+        "ok": true,
+        "note": "تم حفظ تسجيلك في مسار SAMAR-TEST المعدّل"
+      },
+      {
+        "n": "enroll-قدرات",
+        "ok": true,
+        "note": "تم حفظ تسجيلك في مسار القدرات العامة"
+      }
+    ],
+    "preselect_SAMAR": [
+      "كل المسارات",
+      "مسار SAMAR-TEST المعدّل",
+      "مسار SAMAR-TEST المعدّل"
+    ],
+    "preselect_قدرات": [
+      "مسار SAMAR-TEST المعدّل",
+      "مسار القدرات العامة",
+      "مسار القدرات العامة"
+    ],
+    "pathsFinal": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nطالب P2 مستقل تجريبي\nمساري الحالي\nكل المسارات\nمسار القدرات العامة\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nإضافة مسار أو تغيير المرحلة\n\nتم حفظ تسجيلك في مسار القدرات العامة\n\nطP\nطالب P2 مستقل تجريبي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nمساراتي التعليمية والخطط الدراسية\n\nتابع تقدمك في مساراتك التعليمية المسجل بها، واستكشف مسارات تدريبية جديدة تناسب أهدافك مع إمكانية متابعة الدروس والاختبارات التأسيسية خطوة بخطوة.\n\nالمسارات الحالية المسجلة\nمسار القدرات العامة\n\nتأسيس وتدريب شامل لاختبار القدرات العامة (كمي ولفظي)\n\nنسبة الإنجاز\n0%\n0%\n\n0 دورات · 0 اختبارات محسوبة\n\nمتابعة المسار\nإلغاء التسجيل\nمسار SAMAR-TEST المعدّل\n\nوصف مسار SAMAR-TEST للتحقق من الانعكاس\n\nنسبة الإنجاز\n0%\n0%\n\n0 دورات · 0 اختبارات محسوبة\n\nمتابعة المسار\nإلغاء التسجيل\nمسار P3 SAMAR-TEST\n\nمسار P3 لفحص أنظمة المحتوى\n\nنسبة الإنجاز\n0%\n0%\n\n0 دورات · 0 اختبارات محسوبة\n\nمتابعة المسار\nإلغاء التسجيل\nجميع المسارات المتاحة للتسجيل\nمسار التحصيلي العلمي\n\nتأسيس واختبارات محاكية لاختبار التحصيلي لطلاب العلمي\n\nتسجيل في المسار",
+    "calls": [
+      {
+        "m": "PATCH",
+        "s": 200,
+        "url": "/api/v1/learning/navigation-preferences",
+        "res": "{\"user\":{\"enrolledPaths\":[\"01a26c13-44c5-7a32-bd7e-622fee7020d1\",\"01a26b80-c874-742b-aede-a75fbf4ef9da\"],\"id\":\"01a26c13-2a57-7445-b287-e8660a683488\",\"pathStageSelections\":[]}}\n"
+      },
+      {
+        "m": "PATCH",
+        "s": 200,
+        "url": "/api/v1/learning/navigation-preferences",
+        "res": "{\"user\":{\"enrolledPaths\":[\"01a26c13-44c5-7a32-bd7e-622fee7020d1\",\"01a26b80-c874-742b-aede-a75fbf4ef9da\",\"018f0000-0000-7000-a000-000000000001\"],\"id\":\"01a26c13-2a57-7445-b287-e8660a683488\",\"pathStageSelections\":[]}}\n"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-assignments/mine?page=1&limit=4",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-student-enroll2",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

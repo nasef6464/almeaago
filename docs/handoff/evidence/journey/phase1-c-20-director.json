@@ -1,0 +1,97 @@
+{
+  "landing": {
+    "url": "http://127.0.0.1:5173/school-director-dashboard",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nأ. عبدالله الشمري - مدير المدرسة\n\nنطاق مفوض من مدير المنصة\n\nلوحة مدير المدرسة\nمدارس المئة النموذجية الأهلية\n\nلوحة إدارة المدرسة والعمليات التشغيلية والأكاديمية المتقدمة\n\nالمدرسة\nمدارس المئة النموذجية الأهلية\nالبداية\nالملخص العام\nإدارة المدرسة\nلوحة مدير المدرسة\nالملخص العام\n\nالطلاب\n\n2\n\nالفصول\n\n1\n\nالمعلمون\n\n0\n\nالمشرفون\n\n0\n\nاختبارات المدرسة\n\n0\n\nفصول ذكية مكتملة\n\n0\n\nعرض الاختبارات ←\nإدارة الاختبارات المركزية\n\nنظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.\n\nتصدير التقارير ←\nالتصدير التنفيذي للبيانات\n\nتصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.\n\nمقارنة أداء فصول المدرسة\n\nمؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل\n\n0 فصول معتمدة\nالفصل الدراسي\tالمرحلة / الصف\tالطلاب\tالحصص المكتملة\tنسبة الإتقان الأكاديمي\tالحالة\nلا توجد فصول مفعلة للعرض حاليًا.\nمركز التشغيل الأكاديمي\n\nأقسام التقارير والتدخلات والحصص الذكية والاختبارات قيد النقل والتحقق من صلاحياتها في نسخة Go؛ ستظهر روابطها هنا بعد اكتمال خدماتها، دون فتح صفحة لا يملك مدير المدرسة تفويضها."
+  },
+  "ui": {
+    "url": "http://127.0.0.1:5173/school-director-dashboard",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nأ. عبدالله الشمري - مدير المدرسة\n\nنطاق مفوض من مدير المنصة\n\nلوحة مدير المدرسة\nمدارس المئة النموذجية الأهلية\n\nلوحة إدارة المدرسة والعمليات التشغيلية والأكاديمية المتقدمة\n\nالمدرسة\nمدارس المئة النموذجية الأهلية\nالبداية\nالملخص العام\nإدارة المدرسة\nلوحة مدير المدرسة\nالملخص العام\n\nالطلاب\n\n2\n\nالفصول\n\n1\n\nالمعلمون\n\n0\n\nالمشرفون\n\n0\n\nاختبارات المدرسة\n\n0\n\nفصول ذكية مكتملة\n\n0\n\nعرض الاختبارات ←\nإدارة الاختبارات المركزية\n\nنظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.\n\nتصدير التقارير ←\nالتصدير التنفيذي للبيانات\n\nتصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.\n\nمقارنة أداء فصول المدرسة\n\nمؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل\n\n0 فصول معتمدة\nالفصل الدراسي\tالمرحلة / الصف\tالطلاب\tالحصص المكتملة\tنسبة الإتقان الأكاديمي\tالحالة\nلا توجد فصول مفعلة للعرض حاليًا.\nمركز التشغيل الأكاديمي\n\nأقسام التقارير والتدخلات والحصص الذكية والاختبارات قيد النقل والتحقق من صلاحياتها في نسخة Go؛ ستظهر روابطها هنا بعد اكتمال خدماتها، دون فتح صفحة لا يملك مدير المدرسة تفويضها.",
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "الإشعارات",
+      "حسابي أ. عبدالله الشمري - مدير المدرسة",
+      "الملخص العام",
+      "لوحة مدير المدرسة",
+      "عرض الاختبارات ← إدارة الاختبارات المركزية نظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.",
+      "تصدير التقارير ← التصدير التنفيذي للبيانات تصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.",
+      "المساعد الذكي الصوتي"
+    ]
+  },
+  "api": {
+    "rosterOwn": {
+      "status": 200,
+      "body": "{\"members\":[{\"userId\":\"01a26bb3-e514-763b-bf9e-4861315c6bcc\",\"name\":\"طالب SAMAR-TEST2 التجريبي\",\"email\":\"<redacted-email>\",\"status\":\"active\",\"roles\":[\"student\"],\"classIds\":[\"01a26bb3-7cd3-75d6-ae25-58b22db6700e\"]},{\"userId\":\"018f0000-0000-7000-8000-000000000005\",\"name\":\"فيصل بن سعد - ط"
+    },
+    "rosterOther": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "classesOwn": {
+      "status": 200,
+      "body": "{\"classes\":[{\"id\":\"01a26bb3-7cd3-75d6-ae25-58b22db6700e\",\"schoolId\":\"018f0000-0000-7000-9000-000000000001\",\"code\":\"CLS-4732\",\"name\":\"فصل SAMAR-TEST2\",\"status\":\"active\",\"metadata\":{},\"createdAt\":\"2026-12-12T19:20:54Z\",\"updatedAt\":\"2026-12-12T19:20:54Z\"}],\"pagination\":{\"limit\":100,\"page\":1,\"total\":1,\""
+    },
+    "classesOther": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "context": {
+      "status": 200,
+      "body": "{\"contexts\":[{\"schoolId\":\"018f0000-0000-7000-9000-000000000001\",\"schoolName\":\"مدارس المئة النموذجية الأهلية\",\"role\":\"school_admin\",\"permissions\":[\"SCHOOL_OVERVIEW_VIEW\",\"SCHOOL_REPORTS_AGGREGATE_VIEW\",\"SCHOOL_STUDENTS_VIEW\"],\"modules\":[\"PATHS_AND_COURSES\",\"QUESTION_BANK\",\"SCHOOL_ASSESSMENTS\",\"SCHOOL"
+    }
+  },
+  "events": [
+    {
+      "label": "c-director-school",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-director-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-director-school",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-director-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-director-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000099/roster?page=1&limit=20&role=student"
+    },
+    {
+      "label": "c-director-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/school-director-dashboard"
+    },
+    {
+      "label": "c-director-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000099/classes?page=1&limit=100"
+    },
+    {
+      "label": "c-director-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/school-director-dashboard"
+    }
+  ]
+}

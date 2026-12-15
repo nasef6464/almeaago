@@ -1,0 +1,191 @@
+{
+  "out": {
+    "form": {
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإضافة درس جديد\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nاختر المسار ثم المادة لقراءة نطاق المدرسة/المدرب المصرح لك به. لا يتم تنفيذ طلب واسع للمعلم قبل تحديد النطاق.",
+      "inputs": [
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "name": "",
+          "ph": "ابحث في الدروس...",
+          "label": ""
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "كل المسارات",
+            "مسار القدرات العامة",
+            "مسار التحصيلي العلمي",
+            "مسار SAMAR-TEST المعدّل",
+            "مسار P3 SAMAR-TEST"
+          ]
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "كل المواد",
+            "الكمي",
+            "اللفظي",
+            "الرياضيات",
+            "مادة SAMAR-TEST المعدّلة",
+            "مادة P3 SAMAR-TEST"
+          ]
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "كل الحالات",
+            "مسودة",
+            "بانتظار المراجعة",
+            "معتمد",
+            "مرفوض",
+            "مؤرشف"
+          ]
+        }
+      ],
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إضافة درس جديد",
+        "الدورات",
+        "الدروس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "calls": []
+  },
+  "events": [
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-lesson",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

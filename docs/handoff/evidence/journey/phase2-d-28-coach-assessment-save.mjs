@@ -1,0 +1,50 @@
+import {launch,litePage,dump,events,BASE,login,save,evSummary,clickText,dshot,bodyText} from './phase2-d-lib.mjs';
+const browser=await launch(); const {page}=await litePage(browser,'coach-exam2');
+const calls=[]; page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('/auth/login')){let b='';try{b=(await r.text()).slice(0,500)}catch(e){} calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,''),res:b});}});
+const out={};
+await login(page,'<redacted-email>'); await page.waitForTimeout(1500);
+await page.goto(BASE+'/admin-dashboard/assessments',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(4000);
+let body=await bodyText(page);
+if(body.includes('P2-EXAM-1')){ console.log('already exists, stop'); out.already=true; }
+else{
+  await clickText(page,/اختبار جديد/,false,3000);
+  await page.locator('input[placeholder*="EXAM-TAH"]').fill('P2-EXAM-1');
+  await page.locator('input[placeholder*="الاختبار المحاكي الشامل"]').fill('اختبار P2 من المدرب');
+  const ta=page.locator('textarea:visible').first(); if(await ta.count()) await ta.fill('تعليمات اختبار P2 التجريبي من المدرب.');
+  await page.getByLabel('مسار الاختبار').selectOption({label:'مسار القدرات العامة'}); await page.waitForTimeout(1000);
+  await page.getByLabel('مادة الاختبار').selectOption({label:'الكمي'}); await page.waitForTimeout(800);
+  const mode=page.locator('button').filter({hasText:'وضع اختبار رسمي'}).first(); if(await mode.count()) await mode.click().catch(()=>{});
+  await clickText(page,/الانتقال للخطوة 2/,false,2500);
+  await clickText(page,/الانتقال للخطوة 3/,false,4000);
+  console.log('add q',await clickText(page,/إضافة للاختبار/,false,2500));
+  body=await bodyText(page); out.afterAdd=body.slice(body.indexOf('إجمالي الأسئلة'),body.indexOf('إجمالي الأسئلة')+300);
+  console.log('after add',out.afterAdd);
+  await dshot(page,'phase2-d-28-coach-exam-q-added');
+  await clickText(page,/الانتقال للخطوة 4/,false,3500);
+  body=await bodyText(page); out.step4={tail:body.slice(-4000),inputs:(await dump(page)).inputs.slice(0,30),buttons:(await dump(page)).buttons.slice(0,50)};
+  await dshot(page,'phase2-d-28-coach-exam-step4');
+  console.log('STEP4 tail\n',body.slice(-3000));
+  console.log('inputs',JSON.stringify(out.step4.inputs));
+  const nums=page.locator('input[type=number]:visible'); const vals=['10','50','3'];
+  for(let i=0;i<Math.min(3,await nums.count());i++) await nums.nth(i).fill(vals[i]).catch(()=>{});
+  console.log('publish tab',await clickText(page,/الصلاحيات والنشر/,false,3500));
+  body=await bodyText(page); out.publish={tail:body.slice(-4500),inputs:(await dump(page)).inputs.slice(0,30),buttons:(await dump(page)).buttons.slice(0,50)};
+  await dshot(page,'phase2-d-28-coach-exam-publish');
+  console.log('PUBLISH tail\n',body.slice(-3400));
+  console.log('inputs',JSON.stringify(out.publish.inputs));
+  const pol=page.getByLabel('سياسة وصول الاختبار');
+  if(await pol.count()) await pol.selectOption({label:'مجاني للجميع'}).catch(e=>console.log('policy err',String(e).slice(0,150)));
+  const cbs=page.locator('input[type=checkbox]:visible');
+  const cbInfo=await page.evaluate(()=>[...document.querySelectorAll('input[type=checkbox]')].filter(c=>c.offsetParent).map((c,i)=>({i,label:(c.closest('label')?.innerText||c.parentElement?.innerText||'').trim().slice(0,80),checked:c.checked})));
+  console.log('checkboxes',JSON.stringify(cbInfo)); out.cbInfo=cbInfo;
+  for(const info of cbInfo){ if(/إظهار|ظاهر/.test(info.label)&&!info.checked) await cbs.nth(info.i).check().catch(()=>{}); }
+  await dshot(page,'phase2-d-28-coach-exam-publish-filled');
+  console.log('save exam',await clickText(page,'حفظ الاختبار',true,5000));
+  body=await bodyText(page); out.afterSave={url:page.url(),tail:body.slice(-4000),buttons:(await dump(page)).buttons.slice(0,60)};
+  await dshot(page,'phase2-d-28-coach-exam-saved');
+  console.log('AFTER SAVE',page.url(),'\n',body.slice(-3000));
+}
+out.calls=calls; console.log('CALLS',JSON.stringify(calls,null,1));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('phase2-d-28-coach-assessment-save.json',{out,events});
+await browser.close();

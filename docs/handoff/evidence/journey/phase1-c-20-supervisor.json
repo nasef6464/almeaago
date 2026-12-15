@@ -1,0 +1,176 @@
+{
+  "landing": {
+    "url": "http://127.0.0.1:5173/supervisor-dashboard",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nد. خالد العتيبي - المشرف الأكاديمي\nلوحة الإشراف\n\nمتابعة الفصول والمهارات والتقارير\n\nالرئيسية\nالطلاب والحصص\nتعلم الطلاب وجاهزيتهم\nالحصص المباشرة\nالاختبارات والمراقبة\nالمهارات والتقارير\nلوحة الإشراف\nالطلاب والحصص\nتعلم الطلاب وجاهزيتهم\nالمدرسة\nمدارس المئة النموذجية الأهلية\nتعلم الطلاب وجاهزيتهم\nتعذر تحميل الفصول المتاحة للنقل.إعادة تحميل الفصول\nبحث عن طالب\nForbiddenإعادة المحاولة"
+  },
+  "ui": {
+    "url": "http://127.0.0.1:5173/supervisor-dashboard",
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحسابي\nد. خالد العتيبي - المشرف الأكاديمي\nلوحة الإشراف\n\nمتابعة الفصول والمهارات والتقارير\n\nالرئيسية\nالطلاب والحصص\nتعلم الطلاب وجاهزيتهم\nالحصص المباشرة\nالاختبارات والمراقبة\nالمهارات والتقارير\nلوحة الإشراف\nالطلاب والحصص\nتعلم الطلاب وجاهزيتهم\nالمدرسة\nمدارس المئة النموذجية الأهلية\nتعلم الطلاب وجاهزيتهم\nتعذر تحميل الفصول المتاحة للنقل.إعادة تحميل الفصول\nبحث عن طالب\nForbiddenإعادة المحاولة",
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "الإشعارات",
+      "حسابي د. خالد العتيبي - المشرف الأكاديمي",
+      "تعلم الطلاب وجاهزيتهم",
+      "الحصص المباشرة",
+      "لوحة الإشراف",
+      "إعادة تحميل الفصول",
+      "إعادة المحاولة",
+      "المساعد الذكي الصوتي"
+    ]
+  },
+  "api": {
+    "rosterOwn": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "rosterOther": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "classesOwn": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "classesOther": {
+      "status": 403,
+      "body": "{\"message\":\"Forbidden\"}\n"
+    },
+    "context": {
+      "status": 200,
+      "body": "{\"contexts\":[{\"schoolId\":\"018f0000-0000-7000-9000-000000000001\",\"schoolName\":\"مدارس المئة النموذجية الأهلية\",\"role\":\"supervisor\",\"permissions\":[],\"modules\":[\"PATHS_AND_COURSES\",\"QUESTION_BANK\",\"SCHOOL_ASSESSMENTS\",\"SCHOOL_CORE\",\"SMART_CLASSROOM\"],\"allowedPaths\":[],\"logoUrl\":\"\",\"source\":\"membership\"}"
+    }
+  },
+  "events": [
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/classes?page=1&limit=100&status=active"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/roster?page=1&limit=20&role=student&isActive=true&search="
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/roster?page=1&limit=20&role=student&isActive=true&search="
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/classes?page=1&limit=100&status=active"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/roster?page=1&limit=20&role=student"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000099/roster?page=1&limit=20&role=student"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/classes?page=1&limit=100"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000099/classes?page=1&limit=100"
+    },
+    {
+      "label": "c-supervisor-school",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/supervisor-dashboard"
+    }
+  ]
+}

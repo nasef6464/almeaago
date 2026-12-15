@@ -1,0 +1,299 @@
+{
+  "out": {
+    "steps": [
+      {
+        "n": "lesson-open",
+        "ok": true,
+        "note": "videoElements=0"
+      },
+      {
+        "n": "lesson-complete",
+        "ok": true,
+        "note": "إنجاز الدورة\n100%"
+      },
+      {
+        "n": "lesson-persist-reload",
+        "ok": true,
+        "note": "دورة SAMAR-TEST الثالثة /  / الدرس 1 من 1 /  / محتوى الدورة / دورة SAMAR-TEST الثالثة /  / فريق المنصة /  / إنجاز الدورة / 100% /  / 1 من 1 درس مكتمل /  / 1 / قسم SAMAR-TEST الثالث / 1 درس · 1 مكتمل / درس SAMAR-TEST الثاني / مكتمل / دورة SAMAR-TEST الثالثة / درس SAMAR-TEST الثاني /  / مكتمل /  / مكتمل / درس SAMAR-TEST الثاني /  / محتوى الدرس الثاني SAMAR-TEST للطالب. /  / محتوى الدرس الثاني SAMAR-TEST للطالب. / بدون مدة محددة / تحديد كمكتمل / الدرس السابق / الدرس التالي / الشرح والملاحظات / الملفات والمرفقات (0) / الملاحظات والنقاش / اختبارات الدورة / الشهادة والإنجاز / درس SAMAR-TEST الثاني /  / محتوى الدرس الثاني SAMAR-TEST للطالب. /  / المراجعة الذكية / خطة الدراسة"
+      }
+    ],
+    "preview": {
+      "url": "http://127.0.0.1:5173/course/01a26b8d-3440-7d3b-beb5-9c836287146b",
+      "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nطالب P2 مستقل تجريبي\nمساري الحالي\nكل المسارات\nمسار القدرات العامة\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nإضافة مسار أو تغيير المرحلة\nجديد ومحدّث\nدورة مجانية\nالقدرات العامة\nدورة SAMAR-TEST الثالثة\n\nالمدرب\n\nفريق المنصة\n\nالتقييم\n\nلا تقييمات بعد\n\nالطلاب المسجلون\n\nغير متاح\n\nالمنهج والمدة\n\n1 درس\n\nالمحتوى (1)\nوصف الدورة\nالاختبارات\nسؤال وجواب\nملفات الدورة (0)\nمحتوى الدورة\n\n1 وحدة · 1 درس · 0 دقيقة\n\n1\nقسم SAMAR-TEST الثالث\n\n1 درس • 0 مكتمل\n\n1\n\nدرس SAMAR-TEST الثاني\n\nمعاينة مجانية\n\nدرس نصي\n\nابدأ الآن ←\nدورة مجانية\nمجاناً\nنسبة الإنجاز\n0%\nابدأ التعلم الآن\nالمفضلة\nمشاركة\nتفاصيل الدورة\nالمدة الإجمالية\n0 دقيقة\nدروس الفيديو\n0 درس\nالاختبارات المحاكية\nاختبارات الدورة\nعدد الوحدات\n1 وحدة\nمن نحن\nتواصل معنا\nالأسئلة الشائعة\nسياسة الخصوصية\nالشروط والأحكام\nمنصة المئة للقدرات والتحصيلي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "فتح البحث",
+        "حساب تجريبي مجاني",
+        "الإشعارات",
+        "حسابي طالب P2 مستقل تجريبي",
+        "إضافة مسار أو تغيير المرحلة",
+        "المحتوى (1)",
+        "وصف الدورة",
+        "الاختبارات",
+        "سؤال وجواب",
+        "ملفات الدورة (0)",
+        "1 قسم SAMAR-TEST الثالث 1 درس • 0 مكتمل",
+        "1 درس SAMAR-TEST الثاني معاينة مجانية درس نصي ابدأ الآن ←",
+        "بدء المعاينة أو مشاهدة البرومو",
+        "ابدأ التعلم الآن",
+        "المفضلة",
+        "مشاركة",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "lesson": {
+      "url": "http://127.0.0.1:5173/course/01a26b8d-3440-7d3b-beb5-9c836287146b?learn=1&lesson=01a26b8a-ec1e-798e-812b-59c3e6f3fa37",
+      "body": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n0%\n\n0 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 0 مكتمل\nدرس SAMAR-TEST الثاني\nالدرس الحالي\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nلم يبدأ بعد\n\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+      "buttons": [
+        "الرجوع لتفاصيل الدورة",
+        "تفعيل الوضع الليلي",
+        "إغلاق قائمة الدروس",
+        "1 قسم SAMAR-TEST الثالث 1 درس · 0 مكتمل",
+        "درس SAMAR-TEST الثاني الدرس الحالي",
+        "تحديد كمكتمل",
+        "الدرس السابق",
+        "الدرس التالي",
+        "الشرح والملاحظات",
+        "الملفات والمرفقات (0)",
+        "الملاحظات والنقاش",
+        "اختبارات الدورة",
+        "الشهادة والإنجاز"
+      ],
+      "media": {
+        "videos": 0,
+        "iframes": []
+      }
+    },
+    "afterComplete": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n100%\n\n1 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 1 مكتمل\nدرس SAMAR-TEST الثاني\nمكتمل\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nمكتمل\n\nمكتمل\nتم تسجيل الدرس كمكتمل.\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+    "afterReload": "دورة SAMAR-TEST الثالثة\n\nالدرس 1 من 1\n\nمحتوى الدورة\nدورة SAMAR-TEST الثالثة\n\nفريق المنصة\n\nإنجاز الدورة\n100%\n\n1 من 1 درس مكتمل\n\n1\nقسم SAMAR-TEST الثالث\n1 درس · 1 مكتمل\nدرس SAMAR-TEST الثاني\nمكتمل\nدورة SAMAR-TEST الثالثة\nدرس SAMAR-TEST الثاني\n\nمكتمل\n\nمكتمل\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\nبدون مدة محددة\nتحديد كمكتمل\nالدرس السابق\nالدرس التالي\nالشرح والملاحظات\nالملفات والمرفقات (0)\nالملاحظات والنقاش\nاختبارات الدورة\nالشهادة والإنجاز\nدرس SAMAR-TEST الثاني\n\nمحتوى الدرس الثاني SAMAR-TEST للطالب.\n\nالمراجعة الذكية\nخطة الدراسة",
+    "myCourses": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nأخرى\n0\nحساب تجريبي مجاني\nحسابي\nطالب P2 مستقل تجريبي\nمساري الحالي\nكل المسارات\nمسار القدرات العامة\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nإضافة مسار أو تغيير المرحلة\nطP\nطالب P2 مستقل تجريبي\nلوحة تحكم الطالب\nنظرة عامة\nمساراتي\nدوراتي\nجلساتي\nرحلتي التعليمية\nالمسار الذكي\nتقاريري\nخططي\nالاختبارات\nالاختبارات السابقة\nنتائجك ومحاولاتك التي أنجزتها\nالاختبارات المدرسية\nما تطلبه منك مدرستك\nالاختبارات المحاكية\nنماذج للتدرب على الاختبار\nالأدوات\nأسئلتي للمراجعة\nبطاقات التذكر\nالدعم\nسؤال وجواب\nطلباتي\nدوراتي التعليمية\n\nالدورات والمحاضرات المسجل بها لمتابعة الدروس والتدريبات خطوة بخطوة.\n\nاستعراض كل المسارات\nمسار SAMAR-TEST المعدّل\n100%\nدورة SAMAR-TEST الثالثة\n1 / 1 درس\n100%\nمتابعة الدورة",
+    "calls": [
+      {
+        "m": "POST",
+        "s": 200,
+        "url": "/api/v1/learning-progress/lessons/01a26b8a-ec1e-798e-812b-59c3e6f3fa37/complete",
+        "res": "{\"progress\":{\"lessonId\":\"01a26b8a-ec1e-798e-812b-59c3e6f3fa37\",\"contextType\":\"course\",\"courseId\":\"01a26b8d-3440-7d3b-beb5-9c836287146b\",\"topicId\":\"\",\"status\":\"completed\",\"positionSeconds\":0,\"completedAt\":\"2026-12-12T21:08:34.982541Z\",\"updatedAt\":\"2026-12-12T21:08:34.982541Z\"}}\n"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-course",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "p2-course",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-assignments/mine?page=1&limit=4",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/subject-access-guide?pathId=01a26b80-c874-742b-aede-a75fbf4ef9da&subjectId=01a26b81-8de9-7037-814f-81e24dfab515",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/courses/01a26b8d-3440-7d3b-beb5-9c836287146b/completed",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-spaces/courses/01a26b8d-3440-7d3b-beb5-9c836287146b",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=60",
+      "err": "net::ERR_TUNNEL_CONNECTION_FAILED"
+    },
+    {
+      "label": "p2-course",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+      "url": "http://127.0.0.1:5173/course/01a26b8d-3440-7d3b-beb5-9c836287146b"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/stream",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-spaces/courses/01a26b8d-3440-7d3b-beb5-9c836287146b",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/available?page=1&limit=30&slot=course&pathId=01a26b80-c874-742b-aede-a75fbf4ef9da&subjectId=01a26b81-8de9-7037-814f-81e24dfab515&courseId=01a26b8d-3440-7d3b-beb5-9c836287146b&lessonId=01a26b8a-ec1e-798e-812b-59c3e6f3fa37",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-spaces/courses/01a26b8d-3440-7d3b-beb5-9c836287146b",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/available?page=1&limit=30&slot=course&pathId=01a26b80-c874-742b-aede-a75fbf4ef9da&subjectId=01a26b81-8de9-7037-814f-81e24dfab515&courseId=01a26b8d-3440-7d3b-beb5-9c836287146b&lessonId=01a26b8a-ec1e-798e-812b-59c3e6f3fa37",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/commerce/access/summary",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/achievements",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "p2-course",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/learning-progress/courses/summary",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

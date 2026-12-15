@@ -1,0 +1,66 @@
+{
+  "calls": [],
+  "steps": {
+    "teacherResult": {
+      "url": "http://127.0.0.1:5173/assessment-results/01a26c21-c4f2-78a2-a36b-8406346a8a03",
+      "showsScore": false,
+      "showsTitle": false,
+      "body": "Forbidden",
+      "buttons": []
+    }
+  },
+  "events": [
+    {
+      "label": "c-teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-teacher",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-attempts/01a26c21-c4f2-78a2-a36b-8406346a8a03/review"
+    },
+    {
+      "label": "c-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/assessment-results/01a26c21-c4f2-78a2-a36b-8406346a8a03"
+    },
+    {
+      "label": "c-teacher",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-attempts/01a26c21-c4f2-78a2-a36b-8406346a8a03/review"
+    },
+    {
+      "label": "c-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/assessment-results/01a26c21-c4f2-78a2-a36b-8406346a8a03"
+    }
+  ]
+}

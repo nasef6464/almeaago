@@ -1,0 +1,173 @@
+{
+  "student": {
+    "csrfCaptured": true,
+    "startLC3AgainMax1": {
+      "status": 400,
+      "body": "{\"message\":\"Invalid attempt request\"}\n"
+    },
+    "startSAMARAgainMax3": {
+      "status": 400,
+      "body": "{\"message\":\"Invalid attempt request\"}\n"
+    },
+    "doubleSubmitLC3": {
+      "status": 400,
+      "body": "{\"message\":\"Invalid attempt request\"}\n"
+    }
+  },
+  "teacher": {
+    "api": {
+      "otherResult": {
+        "status": 403,
+        "body": "{\"message\":\"Forbidden\"}\n"
+      },
+      "classesOwnSchool": {
+        "status": 403,
+        "body": "{\"message\":\"Forbidden\"}\n"
+      },
+      "rosterOwnSchool": {
+        "status": 403,
+        "body": "{\"message\":\"Forbidden\"}\n"
+      }
+    },
+    "uiBody": "",
+    "url": "http://127.0.0.1:5173/school-teacher-dashboard"
+  },
+  "events": [
+    {
+      "label": "c-api2-student",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "http",
+      "status": 400,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/01a26c1f-777c-7c5a-a934-e89e14880942/start"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+      "url": "http://127.0.0.1:5173/dashboard"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "http",
+      "status": 400,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-placements/01a26b9a-4872-7670-a94a-9bf2dea07323/start"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+      "url": "http://127.0.0.1:5173/dashboard"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "http",
+      "status": 400,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-attempts/01a26c21-c4f2-78a2-a36b-8406346a8a03/submit"
+    },
+    {
+      "label": "c-api2-student",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+      "url": "http://127.0.0.1:5173/dashboard"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/assessment-attempts/01a26c21-c4f2-78a2-a36b-8406346a8a03/result"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/school-teacher-dashboard"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/classes?page=1&limit=100"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/school-teacher-dashboard"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/schools/018f0000-0000-7000-9000-000000000001/roster?page=1&limit=20&role=student"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/school-teacher-dashboard"
+    },
+    {
+      "label": "c-api2-teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/school-teacher-dashboard"
+    }
+  ]
+}

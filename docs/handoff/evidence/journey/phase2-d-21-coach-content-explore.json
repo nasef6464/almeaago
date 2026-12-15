@@ -1,0 +1,245 @@
+{
+  "out": {
+    "coursesScoped": {
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإنشاء دورة جديدة\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nالدورات\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\nلا توجد عناصر مطابقة للفلاتر الحالية.\nالسابق\nصفحة ١\nالتالي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إنشاء دورة جديدة",
+        "الدورات",
+        "الدروس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "تحديث",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "lessons": {
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإضافة درس جديد\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nالدروس\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\nلا توجد عناصر مطابقة للفلاتر الحالية.\nالسابق\nصفحة ١\nالتالي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إضافة درس جديد",
+        "الدورات",
+        "الدروس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "تحديث",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ],
+      "inputs": [
+        {
+          "tag": "INPUT",
+          "type": "search",
+          "name": "",
+          "ph": "ابحث في الدروس...",
+          "label": ""
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "كل المسارات",
+            "مسار القدرات العامة",
+            "مسار التحصيلي العلمي",
+            "مسار SAMAR-TEST المعدّل",
+            "مسار P3 SAMAR-TEST"
+          ]
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "كل المواد",
+            "الكمي",
+            "اللفظي"
+          ]
+        },
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "",
+          "opts": [
+            "كل الحالات",
+            "مسودة",
+            "بانتظار المراجعة",
+            "معتمد",
+            "مرفوض",
+            "مؤرشف"
+          ]
+        }
+      ]
+    },
+    "المكتبة": {
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإضافة للمكتبة\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nالمكتبة\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\nلا توجد عناصر مطابقة للفلاتر الحالية.\nالسابق\nصفحة ١\nالتالي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إضافة للمكتبة",
+        "الدورات",
+        "الدروس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "تحديث",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "اعتماد المحتوى": {
+      "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإضافة موضوع\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nاعتماد المحتوى\n\nصفحة ١ · 50 عنصرًا لكل نوع كحد أقصى\n\nتحديث\nلا توجد عناصر بانتظار المراجعة.\nالسابق\nصفحة ١\nالتالي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إضافة موضوع",
+        "الدورات",
+        "الدروس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "تحديث",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "calls": []
+  },
+  "events": [
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-content",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

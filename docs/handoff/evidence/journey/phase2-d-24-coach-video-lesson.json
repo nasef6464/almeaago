@@ -1,0 +1,185 @@
+{
+  "out": {
+    "cbInfo": [
+      {
+        "i": 0,
+        "label": "الأعداد والعمليات",
+        "checked": false
+      },
+      {
+        "i": 1,
+        "label": "الهندسة",
+        "checked": false
+      },
+      {
+        "i": 2,
+        "label": "ظاهر على المنصة",
+        "checked": false
+      },
+      {
+        "i": 3,
+        "label": "مغلق حسب الوصول",
+        "checked": false
+      }
+    ],
+    "afterSave": {
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nإدارة المحتوى التعليمي\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإدارة المحتوى التعليمي\nإضافة درس جديد\nالدورات\nالدروس\nالمكتبة\nاعتماد المحتوى\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nالدروس\n\nصفحة ١ · 50 عنصرًا كحد أقصى\n\nتحديث\n\tالعنوان\tالمسار / المادة\tالحالة\tالظهور\tالنوع / المستوى\tآخر تحديث\tإجراءات\n\t\nدرس P2 فيديو من المدرب\n\t\nمسار القدرات العامة\nالكمي\n\t\nبانتظار المراجعة\n\tظاهر\tvideo\t١٢‏/١٢‏/٢٠٢٦، ٩:٢٨:٤٧ م\t\nتعديل\nسحب للمسودة\nحذف\nالسابق\nصفحة ١\nالتالي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "إضافة درس جديد",
+        "الدورات",
+        "الدروس",
+        "المكتبة",
+        "اعتماد المحتوى",
+        "تحديث",
+        "تعديل",
+        "سحب للمسودة",
+        "حذف",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "calls": [
+      {
+        "m": "POST",
+        "s": 201,
+        "url": "/api/v1/lessons",
+        "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"018f0000-0000-7000-8000-000000000007\",\"contentText\":\"{\\\"text\\\":\\\"\\\",\\\"interactiveQuestions\\\":[]}\",\"createdAt\":\"2026-12-12T21:28:47.367916Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000007\",\"description\":\"درس فيديو P2 تجريبي من المدرب داخل نطاق الكمي.\",\"durationSeconds\":5,\"id\":\"01a26c28-901b-70f9-bfd1-2cc8957fa7b1\",\"isLocked\":false,\"isVisible\":true,\"joinInstructions\""
+      },
+      {
+        "m": "PATCH",
+        "s": 200,
+        "url": "/api/v1/lessons/01a26c28-901b-70f9-bfd1-2cc8957fa7b1/workflow",
+        "res": "{\"lesson\":{\"approvedAt\":null,\"approvedBy\":\"\",\"assetIds\":[],\"assignedTeacherId\":\"018f0000-0000-7000-8000-000000000007\",\"contentText\":\"{\\\"text\\\":\\\"\\\",\\\"interactiveQuestions\\\":[]}\",\"createdAt\":\"2026-12-12T21:28:47.367916Z\",\"createdBy\":\"018f0000-0000-7000-8000-000000000007\",\"description\":\"درس فيديو P2 تجريبي من المدرب داخل نطاق الكمي.\",\"durationSeconds\":5,\"id\":\"01a26c28-901b-70f9-bfd1-2cc8957fa7b1\",\"isLocked\":false,\"isVisible\":true,\"joinInstructions\""
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-video",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_INSUFFICIENT_RESOURCES",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+import {launch,newPage,dump,events,BASE,login,save,evSummary,clickText,dshot,bodyText} from './phase2-d-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'p2-training2');
+const calls=[]; page.on('response',async r=>{ if(r.request().method()!=='GET'&&!r.url().includes('/auth/login')) calls.push({m:r.request().method(),s:r.status(),url:r.url().replace(BASE,'')});});
+const out={};
+await login(page,'<redacted-email>'); await page.waitForTimeout(1000);
+await page.locator('a').filter({hasText:'مسار SAMAR-TEST المعدّل'}).first().click(); await page.waitForTimeout(2800);
+await clickText(page,/مادة SAMAR-TEST/,false,2800);
+await page.locator('button').filter({hasText:/^التدريب$/}).first().click(); await page.waitForTimeout(2600);
+console.log('bank chip',await clickText(page,/^بنك SAMAR-TEST$/,false,3000));
+let body=await bodyText(page); out.bankChip={url:page.url(),main:body.slice(body.indexOf('حالة الوصول')).slice(0,2500),buttons:(await dump(page)).buttons.slice(0,40)};
+await dshot(page,'phase2-d-09-bank-chip');
+console.log('BANK CHIP\n',out.bankChip.main);
+console.log('train skill',await clickText(page,/تدرب على هذه المهارة/,false,4000));
+body=await bodyText(page); out.afterTrainBtn={url:page.url(),tail:body.slice(-1800),buttons:(await dump(page)).buttons.slice(0,40)};
+console.log('AFTER TRAIN BTN',page.url(),'\n',body.slice(-1500));
+// dashboard quizzes tab
+await page.goto(BASE+'/dashboard?tab=quizzes',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(3200);
+body=await bodyText(page); out.quizzesTab={url:page.url(),tail:body.slice(-2800),buttons:(await dump(page)).buttons.slice(0,50),links:(await dump(page)).links.slice(0,30)};
+await dshot(page,'phase2-d-09-quizzes-tab');
+console.log('QUIZZES TAB\n',body.slice(-2400));
+console.log('BTNS',(await dump(page)).buttons.join(' | '));
+out.calls=calls; console.log('CALLS',JSON.stringify(calls));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('phase2-d-09-student-training2.json',{out,events});
+await browser.close();

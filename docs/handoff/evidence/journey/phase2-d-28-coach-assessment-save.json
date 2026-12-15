@@ -1,0 +1,280 @@
+{
+  "out": {
+    "afterAdd": "إجمالي الأسئلة في الاختبار حالياً: 1 سؤال\n\nالتوليد التلقائي للأسئلة من البنك\nالبحث في بنك الأسئلة المعتمد\n1 سؤال متاح\nكل الصعوبات\nEasy (سهل)\nMedium (متوسط)\nHard (صعب)\nP2-Q1\nMedium\n✓ مضاف\n\nسؤال P2 من المدرب: ما ناتج 7 + 8؟\n\nالسابق\nالصفحة 1\nالتالي\nالأسئلة المختارة للاختبار\n1 سؤال\n1\n\nP2-Q1\n\nالإصدار v1\n",
+    "step4": {
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإنشاء اختبار جديد\nحفظ الاختبار\nREGULAR EXAM · اختبار قياسي\n\nمنشئ الاختبارات الموحد — يدعم الاختبارات العادية، محاكيات قياس الصارمة بالأقسام، والتوليد الآلي للأسئلة.\n\nاختبار عادي (تقييم / تدريب)\nمحاكي قياس رسمي (أقسام ومؤقت)\nالمعلومات الأساسية\nالأسئلة\nالإعدادات\nالصلاحيات والنشر\nالأقسام والمؤقت\nالوقت والدرجات\nالوقت الإجمالي للاختبار (بالدقائق)\n\nفي الاختبارات المحاكية ذات الأقسام المستقلة، يُحسب الوقت الإجمالي من مجموع أوقات الأقسام.\n\nدرجة النجاح (%)\nالحد الأقصى للمحاولات\nسلوك الأسئلة وعرض النتائج\nترتيب عشوائي للأسئلة في كل محاولة (Shuffle Questions)\nترتيب عشوائي للخيارات (Shuffle Options)\nإظهار التفسيرات والشروحات بعد انتهاء الاختبار\nإظهار تقرير النتيجة والتفاصيل للطالب فوراً\nالسماح بمراجعة الأسئلة وتحديدها للمراجعة (Flag for Review)\nإلزام الطالب بالإجابة قبل الانتقال للسؤال التالي\nالسابق\nحفظ وإرسال للمراجعة",
+      "inputs": [
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "number",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        }
+      ],
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "العودة لمركز الاختبارات",
+        "حفظ الاختبار",
+        "اختبار عادي (تقييم / تدريب)",
+        "محاكي قياس رسمي (أقسام ومؤقت)",
+        "المعلومات الأساسية",
+        "الأسئلة",
+        "الإعدادات",
+        "الصلاحيات والنشر",
+        "الأقسام والمؤقت",
+        "السابق",
+        "حفظ وإرسال للمراجعة",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "publish": {
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nإنشاء اختبار جديد\nحفظ الاختبار\nREGULAR EXAM · اختبار قياسي\n\nمنشئ الاختبارات الموحد — يدعم الاختبارات العادية، محاكيات قياس الصارمة بالأقسام، والتوليد الآلي للأسئلة.\n\nاختبار عادي (تقييم / تدريب)\nمحاكي قياس رسمي (أقسام ومؤقت)\nالمعلومات الأساسية\nالأسئلة\nالإعدادات\nالصلاحيات والنشر\nالأقسام والمؤقت\nالصلاحيات والنشر\nنوع الوصول\nمجاني للجميع\nضمن باقة / يحتاج تفعيل\nخاص وموجه\nداخل الدورات فقط\nإظهار الاختبار للطلاب\n\nتُحفظ إعدادات الظهور والوصول مع الاختبار؛ يلزم اعتماد الاختبار ونشره قبل إتاحته.",
+      "inputs": [
+        {
+          "tag": "SELECT",
+          "type": "select-one",
+          "name": "",
+          "ph": "",
+          "label": "سياسة وصول الاختبار",
+          "opts": [
+            "مجاني للجميع",
+            "ضمن باقة / يحتاج تفعيل",
+            "خاص وموجه",
+            "داخل الدورات فقط"
+          ]
+        },
+        {
+          "tag": "INPUT",
+          "type": "checkbox",
+          "name": "",
+          "ph": "",
+          "label": ""
+        }
+      ],
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "العودة لمركز الاختبارات",
+        "حفظ الاختبار",
+        "اختبار عادي (تقييم / تدريب)",
+        "محاكي قياس رسمي (أقسام ومؤقت)",
+        "المعلومات الأساسية",
+        "الأسئلة",
+        "الإعدادات",
+        "الصلاحيات والنشر",
+        "الأقسام والمؤقت",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "cbInfo": [
+      {
+        "i": 0,
+        "label": "إظهار الاختبار للطلاب",
+        "checked": true
+      }
+    ],
+    "afterSave": {
+      "url": "http://127.0.0.1:5173/admin-dashboard/assessments",
+      "tail": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز الاختبارات\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\n\nالتحكم الكامل بالمنصة\n\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\n\nASSESSMENT CENTER\n\nمركز الاختبارات\n\nإنشاء الاختبارات وإدارتها ومراجعتها وتوزيعها على المسارات والمدارس.\n\nاختبار جديد\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nمسار P3 SAMAR-TEST\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nمادة P3 SAMAR-TEST\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختبار عادي\nمحاكي قياس\nاختر المسار ثم المادة لعرض اختبارات نطاقك فقط.\nالاختبارات المعروضة\n0\nالسابق\nصفحة 1\nالتالي",
+      "buttons": [
+        "تفعيل الوضع الداكن",
+        "بحث",
+        "الإشعارات",
+        "أقسام قيد النقل (5)",
+        "اختبار جديد",
+        "تحديث",
+        "السابق",
+        "التالي",
+        "المساعد الذكي الصوتي"
+      ]
+    },
+    "calls": [
+      {
+        "m": "POST",
+        "s": 201,
+        "url": "/api/v1/assessments",
+        "res": "{\"assessment\":{\"id\":\"01a26c2c-8310-77ec-a9b4-d950ecc7e28a\",\"code\":\"P2-EXAM-1\",\"ownerType\":\"teacher\",\"ownerUserId\":\"018f0000-0000-7000-8000-000000000007\",\"ownerSchoolId\":\"\",\"assignedTeacherId\":\"018f0000-0000-7000-8000-000000000007\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-12T21:33:06.189225Z\",\"updatedAt\":\"2026-12-12T21:33:06.189225Z\",\"version\":{\"version\":1,\"accessType\":\"free\",\"titl"
+      }
+    ]
+  },
+  "events": [
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach-exam2",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_FAILED",
+      "url": "http://127.0.0.1:5173/"
+    }
+  ]
+}
