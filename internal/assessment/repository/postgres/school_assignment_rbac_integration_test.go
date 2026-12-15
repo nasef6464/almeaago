@@ -309,8 +309,18 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 			t.Fatalf("school should NOT embed %s: err=%v want ErrConflict", badQ, err)
 		}
 	}
-	if _, err := repo.Create(ctx, teacherUser, makeWrite("TCH-OK-OWN", assessment.OwnerTeacher, teacherUser, "", qTeacherA)); err != nil {
+	ownPending, err := repo.Create(ctx, teacherUser, makeWrite("TCH-OK-OWN", assessment.OwnerTeacher, teacherUser, "", qTeacherA))
+	if err != nil {
 		t.Fatalf("teacher should embed own question: %v", err)
+	}
+	// The teacher compose flow saves a teacher-owned assessment and submits it
+	// for review; it must stay visible in the teacher's own list afterwards.
+	if _, err := db.Exec(ctx, `UPDATE assessments SET workflow_status='pending_review' WHERE id=$1::uuid`, ownPending.ID); err != nil {
+		t.Fatal(err)
+	}
+	foreignPending, err := repo.Create(ctx, foreignTeacher, makeWrite("TCH-FOREIGN-OWN", assessment.OwnerTeacher, foreignTeacher, "", qTeacherB))
+	if err != nil {
+		t.Fatalf("foreign teacher should embed own question: %v", err)
 	}
 	for _, badQ := range []string{qPlatformDraft, qSchoolA, qTeacherB} {
 		if _, err := repo.Create(ctx, teacherUser, makeWrite("TCH-BAD-"+badQ[:8], assessment.OwnerTeacher, teacherUser, "", badQ)); !errors.Is(err, assessment.ErrConflict) {
@@ -375,15 +385,21 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("teacher list schoolA failed: %v", err)
 	}
-	if len(pageA.Items) != 1 || pageA.Items[0].ID != schAssigned.ID {
-		t.Fatalf("expected only assigned schoolA assessment %s, got %+v", schAssigned.ID, pageA.Items)
+	{
+		ids := map[string]bool{}
+		for _, it := range pageA.Items {
+			ids[it.ID] = true
+		}
+		if len(pageA.Items) != 2 || !ids[schAssigned.ID] || !ids[ownPending.ID] || ids[foreignPending.ID] {
+			t.Fatalf("expected assigned schoolA assessment %s plus own pending-review %s (not foreign %s), got %+v", schAssigned.ID, ownPending.ID, foreignPending.ID, pageA.Items)
+		}
 	}
 
 	pageB, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolB, TeacherScopeUserID: teacherUser})
 	if err != nil {
 		t.Fatalf("teacher list schoolB failed: %v", err)
 	}
-	if len(pageB.Items) != 0 {
+	if len(pageB.Items) != 1 || pageB.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected 0 items for unassigned schoolB (including %s), got %+v", schBOnly.ID, pageB.Items)
 	}
 
@@ -394,7 +410,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("teacher list after revoke failed: %v", err)
 	}
-	if len(pageRevoked.Items) != 0 {
+	if len(pageRevoked.Items) != 1 || pageRevoked.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected 0 items after membership revoked, got %+v", pageRevoked.Items)
 	}
 
@@ -410,14 +426,14 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageWrongSubj, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
-	if err != nil || len(pageWrongSubj.Items) != 0 {
+	if err != nil || len(pageWrongSubj.Items) != 1 || pageWrongSubj.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected 0 items for wrong subject in same class, got %+v err=%v", pageWrongSubj.Items, err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET subject_id = $1::uuid, status = 'ended' WHERE school_id = $2::uuid AND teacher_id = $3::uuid AND class_id = $4::uuid`, subj1, schoolA, teacherUser, classA1); err != nil {
 		t.Fatal(err)
 	}
 	pageEndedTA, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
-	if err != nil || len(pageEndedTA.Items) != 0 {
+	if err != nil || len(pageEndedTA.Items) != 1 || pageEndedTA.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected 0 items for ended teaching assignment, got %+v err=%v", pageEndedTA.Items, err)
 	}
 	// End the original class teaching assignment too. Otherwise it remains a
@@ -431,14 +447,14 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageEndedExplicit, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
-	if err != nil || len(pageEndedExplicit.Items) != 0 {
+	if err != nil || len(pageEndedExplicit.Items) != 1 || pageEndedExplicit.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected no explicitly assigned assessment without active teaching scope, got %+v err=%v", pageEndedExplicit.Items, err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'active' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA1); err != nil {
 		t.Fatal(err)
 	}
 	pageMatching, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
-	if err != nil || len(pageMatching.Items) != 2 {
+	if err != nil || len(pageMatching.Items) != 3 {
 		t.Fatalf("expected explicit assessment and class-assigned assessment with matching active subject, got %+v err=%v", pageMatching.Items, err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE assessments SET assigned_teacher_id = NULL WHERE id = $1::uuid`, schUnassigned.ID); err != nil {
@@ -452,7 +468,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageCreatedByOnly, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
-	if err != nil || len(pageCreatedByOnly.Items) != 0 {
+	if err != nil || len(pageCreatedByOnly.Items) != 1 || pageCreatedByOnly.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected 0 items for unassigned created_by assessment, got %+v err=%v", pageCreatedByOnly.Items, err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE teaching_assignments SET status = 'active' WHERE school_id = $1::uuid AND teacher_id = $2::uuid AND class_id = $3::uuid`, schoolA, teacherUser, classA1); err != nil {
@@ -462,7 +478,7 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	pageArchivedClass, err := repo.List(ctx, assessment.ListQuery{Page: 1, Limit: 50, OwnerSchoolID: schoolA, TeacherScopeUserID: teacherUser})
-	if err != nil || len(pageArchivedClass.Items) != 0 {
+	if err != nil || len(pageArchivedClass.Items) != 1 || pageArchivedClass.Items[0].ID != ownPending.ID {
 		t.Fatalf("expected 0 items for archived class, got %+v err=%v", pageArchivedClass.Items, err)
 	}
 }

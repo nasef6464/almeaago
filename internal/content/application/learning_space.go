@@ -161,6 +161,8 @@ func (s *Service) LearnerFoundationLesson(ctx context.Context, actor identity.Us
 	if err := s.resolveUploadedVideoURL(ctx, &row.Lesson); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}
+	row.Lesson.IsLocked = false
+	row.Lesson.CommerceLocked = false
 	return row.Lesson, nil
 }
 
@@ -247,7 +249,14 @@ func (s *Service) LearnerTopic(ctx context.Context, actor identity.User, topicID
 		return content.LearnerTopic{}, err
 	}
 	row.Topic.IsFree = !row.Topic.IsLocked
-	if row.Topic.IsLocked && strings.TrimSpace(actor.ID) != "" && actor.HasRole(identity.RoleStudent) {
+	lockedLesson := false
+	for _, lesson := range row.Lessons {
+		if lesson.IsLocked {
+			lockedLesson = true
+			break
+		}
+	}
+	if (row.Topic.IsLocked || lockedLesson) && strings.TrimSpace(actor.ID) != "" && actor.HasRole(identity.RoleStudent) {
 		if access, ok := s.courseAccess.(foundationAccessResolver); ok {
 			decision, err := access.CheckFoundationAccess(ctx, actor.ID, row.PathID, row.SubjectID)
 			if err != nil {
@@ -255,6 +264,10 @@ func (s *Service) LearnerTopic(ctx context.Context, actor identity.User, topicID
 			}
 			if decision.Allowed {
 				row.Topic.IsLocked = false
+				for i := range row.Lessons {
+					row.Lessons[i].IsLocked = false
+					row.Lessons[i].CommerceLocked = false
+				}
 			}
 		}
 	}
@@ -277,6 +290,9 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, 
 	if err := s.checkCourseLessonAccess(ctx, actor, courseID, row); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}
+	// Access granted (entitlement or preview): the opened lesson is unlocked.
+	row.IsLocked = false
+	row.CommerceLocked = false
 	if err := s.resolveUploadedVideoURL(ctx, &row); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}

@@ -7,6 +7,7 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
 import { questionBankClient } from '../../questionbank/api/questionbank-client';
 import { mapAssessmentSummary, resolveTeacherComposeScope, workflowActionFor } from './supervisorTestsManagerLogic';
+import { AssessmentPrintView, type PrintVariant } from '../../assessment/components/AssessmentPrintView';
 import {
   Activity, AlertTriangle, ArrowRight, Award, BarChart, BarChart3, Bell,
   CheckCircle, CheckCircle2, ClipboardList, Clock, Copy, Download, Dumbbell,
@@ -128,6 +129,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   // Modals
   const [assignQuiz, setAssignQuiz] = useState<AssessmentItem | null>(null);
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentItem | null>(null);
+  const [printQuiz, setPrintQuiz] = useState<{ quiz: AssessmentItem; variant: PrintVariant } | null>(null);
   const [feedback, setFeedback] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [composeModalOpen, setComposeModalOpen] = useState(false);
@@ -1481,6 +1483,20 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                           >
                             <Download size={13} />
                           </button>
+                          <button
+                            onClick={() => setPrintQuiz({ quiz, variant: 'student' })}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                            title="طباعة نسخة الطالب PDF"
+                          >
+                            <FileText size={13} />
+                          </button>
+                          <button
+                            onClick={() => setPrintQuiz({ quiz, variant: 'answer-key' })}
+                            className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
+                            title="طباعة مفتاح الإجابة"
+                          >
+                            <FileText size={13} />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1620,6 +1636,21 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                     </button>
                   </div>
 
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setPrintQuiz({ quiz, variant: 'student' })}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 transition-all cursor-pointer shadow-2xs"
+                    >
+                      <FileText size={13} className="text-slate-500" /> نسخة الطالب PDF
+                    </button>
+                    <button
+                      onClick={() => setPrintQuiz({ quiz, variant: 'answer-key' })}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 transition-all cursor-pointer shadow-2xs"
+                    >
+                      <FileText size={13} className="text-rose-600" /> مفتاح الإجابة
+                    </button>
+                  </div>
+
                   {quiz.stats && partRate < 100 && (
                     <button onClick={() => handleRemindAbsent(quiz)} className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100">
                       <Bell size={14} /> تذكير المتأخرين
@@ -1630,6 +1661,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             );
           })}
         </div>
+      )}
+
+      {printQuiz && (
+        <AssessmentPrintView assessmentId={printQuiz.quiz.id} variant={printQuiz.variant} onClose={() => setPrintQuiz(null)} />
       )}
 
       {/* 1. PREVIEW MODAL */}

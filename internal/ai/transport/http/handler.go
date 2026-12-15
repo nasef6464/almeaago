@@ -370,7 +370,7 @@ func (h *Handler) adminCopilot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) questionAssistant(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r, false)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -481,6 +481,14 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 		if token != "" {
 			auth, err := h.auth.Authenticate(r.Context(), token)
 			if err == nil {
+				// An authenticated chat is attributed to the student and
+				// consumes their quota, so it needs CSRF like every other
+				// authenticated mutation. Guests (no valid session) keep
+				// the public path below.
+				if h.auth.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")) != nil {
+					writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
+					return
+				}
 				studentID = auth.User.ID
 			}
 		}

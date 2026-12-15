@@ -15,12 +15,18 @@ type ClassroomQuestion struct {
 	Options                []Option
 }
 
+type ClassroomQuestionSkill struct {
+	ID   string
+	Name string
+}
+
 type ClassroomQuestionSummary struct {
 	ID           string
 	Version      int
 	QuestionType QuestionType
 	TextContent  string
 	Difficulty   string
+	Skills       []ClassroomQuestionSkill
 }
 
 type ClassroomQuestionPage struct {
