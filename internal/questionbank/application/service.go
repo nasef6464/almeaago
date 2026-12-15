@@ -543,8 +543,28 @@ func (s *Service) StaffList(ctx context.Context, actor identity.User, query ques
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) && !isSchoolStaff {
 		return question.QuestionPage{}, ErrForbidden
 	}
+	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) && query.Limit > 50 {
+		query.Limit = 50
+	}
 	if err := normalizeListQuery(&query); err != nil {
 		return question.QuestionPage{}, err
+	}
+	if query.TeacherPicker && actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
+		// Assessment picker: exact path+subject is mandatory, approval is
+		// forced server-side, and the page stays bounded for bandwidth.
+		if query.PathID == "" || query.SubjectID == "" || query.OwnerSchoolID != "" {
+			return question.QuestionPage{}, ErrForbidden
+		}
+		if err := s.requireAuthorScope(ctx, actor, query.PathID, query.SubjectID); err != nil {
+			return question.QuestionPage{}, err
+		}
+		query.WorkflowStatus = question.WorkflowApproved
+		query.TeacherPickerUserID = actor.ID
+		query.TeacherScopeUserID = ""
+		if query.Limit > 50 {
+			query.Limit = 50
+		}
+		return s.repo.List(ctx, query)
 	}
 	switch {
 	case actor.HasRole(identity.RoleAdmin):

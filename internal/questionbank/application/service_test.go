@@ -449,3 +449,23 @@ func TestAcademicAuthorReviewerAssignmentAndWorkflow(t *testing.T) {
 		t.Fatalf("expected reviewer approve to succeed, got %v", err)
 	}
 }
+
+func TestTeacherPickerForcesApprovedExactScope(t *testing.T) {
+	repo := &repoStub{}
+	service := NewServiceWithAuthorScope(repo, scopeStub{allowed: true})
+	teacher := identity.User{ID: "11111111-1111-7111-8111-111111111111", Roles: []identity.Role{identity.RoleTeacher}}
+	_, err := service.StaffList(context.Background(), teacher, question.ListQuery{
+		PathID: "22222222-2222-7222-8222-222222222222", SubjectID: "33333333-3333-7333-8333-333333333333",
+		WorkflowStatus: question.WorkflowDraft, TeacherPicker: true, Limit: 500,
+	})
+	if err != nil {
+		t.Fatalf("teacher picker list: %v", err)
+	}
+	got := repo.lastListQuery
+	if got.WorkflowStatus != question.WorkflowApproved || got.TeacherPickerUserID != teacher.ID || got.TeacherScopeUserID != "" || got.Limit != 50 {
+		t.Fatalf("picker scope not forced: %#v", got)
+	}
+	if _, err := service.StaffList(context.Background(), teacher, question.ListQuery{TeacherPicker: true}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("picker without exact path/subject must be forbidden, got %v", err)
+	}
+}

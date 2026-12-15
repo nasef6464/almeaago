@@ -79,6 +79,7 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Delete("/{id}", h.deleteAssessment)
 	r.Post("/bulk-delete", h.bulkDeleteAssessments)
 	r.Post("/{id}/workflow", h.workflow)
+	r.Post("/{id}/workflow/rejection-notification", h.resendRejectionNotification)
 	r.Post("/{id}/publication", h.publication)
 	r.Post("/{id}/visibility", h.visibility)
 	r.Put("/{id}/prepared-staging", h.stagePreparedQuiz)
@@ -244,12 +245,40 @@ func (h *Handler) workflow(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &i) {
 		return
 	}
-	x, e := h.service.SetWorkflow(r.Context(), a.User, chi.URLParam(r, "id"), i.ExpectedRevision, i.Status, i.ReviewerNotes)
+	result, e := h.service.SetWorkflowResult(r.Context(), a.User, chi.URLParam(r, "id"), i.ExpectedRevision, i.Status, i.ReviewerNotes)
 	if e != nil {
+		if errors.Is(e, app.ErrAuthorNotification) {
+			// The rejection is saved; say so and return its state so the
+			// editor can offer resending the notification alone.
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"assessment": result.Assessment, "authorNotified": false,
+				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.",
+			})
+			return
+		}
 		writeError(w, e)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"assessment": x})
+	writeJSON(w, 200, map[string]any{"assessment": result.Assessment, "authorNotified": result.AuthorNotified})
+}
+func (h *Handler) resendRejectionNotification(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	result, e := h.service.ResendRejectionNotification(r.Context(), a.User, chi.URLParam(r, "id"))
+	if e != nil {
+		if errors.Is(e, app.ErrAuthorNotification) {
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"assessment": result.Assessment, "authorNotified": false,
+				"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض.",
+			})
+			return
+		}
+		writeError(w, e)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"assessment": result.Assessment, "authorNotified": result.AuthorNotified})
 }
 func (h *Handler) publication(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, true)
@@ -298,6 +327,10 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})
 	case errors.Is(e, assessment.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Assessment not found"})
+	case errors.Is(e, app.ErrAuthorNotification):
+		writeJSON(w, http.StatusBadGateway, map[string]string{"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض."})
+	case errors.Is(e, app.ErrReviewNotesRequired):
+		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(e, app.ErrQuestionsRequired):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):

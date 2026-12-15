@@ -248,6 +248,31 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 			index,
 		))
 	}
+	if query.TeacherPickerUserID != "" {
+		// Approved picker universe for a teacher: platform questions, the
+		// teacher own approved questions, and approved questions of a school
+		// where the teacher holds an active teaching assignment for this exact
+		// subject/path. Another school or another teacher never qualifies.
+		args = append(args, query.TeacherPickerUserID)
+		index := len(args)
+		clauses = append(clauses, fmt.Sprintf(`(
+			q.workflow_status='approved' AND (
+				q.owner_type='platform'
+				OR (q.owner_type='teacher' AND q.owner_id=$%d::uuid)
+				OR (q.owner_type='school' AND EXISTS(
+					SELECT 1 FROM teaching_assignments ta
+					JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+					JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+					JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
+					JOIN schools school ON school.id=ta.school_id AND school.status='active'
+					JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
+					JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=q.path_id AND subject.status='active'
+					WHERE ta.teacher_id=$%d::uuid AND ta.school_id=q.owner_id
+					  AND ta.subject_id=q.subject_id AND ta.status='active'
+				))
+			)
+		)`, index, index))
+	}
 	if query.TeacherScopeUserID != "" {
 		args = append(args, query.TeacherScopeUserID)
 		index := len(args)
@@ -278,10 +303,19 @@ func buildListFilters(query question.ListQuery) ([]string, []any) {
 		pattern := literalLikePattern(query.Search)
 		args = append(args, pattern)
 		index := len(args)
-		clauses = append(clauses, fmt.Sprintf(
-			"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR qv.explanation ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
-			index, index, index, index,
-		))
+		if query.TeacherPickerUserID != "" {
+			// Picker summaries carry no explanation or key; search must not
+			// become an oracle into either.
+			clauses = append(clauses, fmt.Sprintf(
+				"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
+				index, index, index,
+			))
+		} else {
+			clauses = append(clauses, fmt.Sprintf(
+				"(q.question_code ILIKE $%d ESCAPE '\\' OR qv.text_content ILIKE $%d ESCAPE '\\' OR qv.explanation ILIKE $%d ESCAPE '\\' OR q.id::text ILIKE $%d ESCAPE '\\')",
+				index, index, index, index,
+			))
+		}
 	}
 	if query.PathID != "" {
 		add("q.path_id=$%d::uuid", query.PathID)

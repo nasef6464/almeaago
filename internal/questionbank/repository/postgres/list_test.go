@@ -37,3 +37,27 @@ func TestQuestionPrevalidatedTeacherScopeSkipsPlatformTaxonomyTables(t *testing.
 		t.Fatalf("unexpected args: %#v", args)
 	}
 }
+
+func TestTeacherPickerFilterIsApprovedSchoolPlatformAndOwnOnly(t *testing.T) {
+	clauses, args := buildListFilters(question.ListQuery{
+		TeacherPickerUserID: "teacher-1", Search: "needle",
+		PathID: "path-1", SubjectID: "subject-1",
+	})
+	where := strings.Join(clauses, " AND ")
+	for _, want := range []string{
+		"q.workflow_status='approved'", "q.owner_type='platform'",
+		"q.owner_type='teacher'", "q.owner_type='school'",
+		"teaching_assignments", "ta.subject_id=q.subject_id",
+		"subject.path_id=q.path_id", "sm.role='teacher'",
+	} {
+		if !strings.Contains(where, want) {
+			t.Fatalf("picker filter missing %q: %s", want, where)
+		}
+	}
+	if strings.Contains(where, "qv.explanation ILIKE") {
+		t.Fatalf("picker search must not probe explanations: %s", where)
+	}
+	if len(args) != 4 {
+		t.Fatalf("unexpected picker args: %#v", args)
+	}
+}

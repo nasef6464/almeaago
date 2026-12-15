@@ -235,7 +235,8 @@ func main() {
 	sessionBookingService := learningapp.NewSessionBookingService(learningRepository)
 	assessmentRepository := assessmentrepo.New(db, auditWriter)
 	aiService.SetResultReviewReader(assessmentRepository)
-	assessmentService := assessmentapp.NewService(assessmentRepository)
+	assessmentService := assessmentapp.NewService(assessmentRepository).
+		WithAuthorNotifier(assessmentAuthorNotifier{comm: communicationService})
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
 	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
@@ -459,6 +460,30 @@ func (p parentWeeklySender) SendParentWeeklySummary(
 		return "", 0, 0, err
 	}
 	return res.CampaignID, res.Recipients, res.Created, nil
+}
+
+// assessmentAuthorNotifier delivers a review-rejection notification to the
+// assessment author only, through the existing in-app notification system.
+// The idempotency key binds the assessment and the revision the rejection
+// produced, so a repeated delivery reuses the first notification.
+type assessmentAuthorNotifier struct {
+	comm *communicationapp.Service
+}
+
+func (n assessmentAuthorNotifier) NotifyAssessmentAuthor(
+	ctx context.Context,
+	authorUserID, idempotencyKey, title, body string,
+) (bool, error) {
+	res, err := n.comm.SendSystemCampaign(ctx, idempotencyKey, communication.CampaignWrite{
+		Title:    title,
+		Body:     body,
+		Channels: []communication.Channel{communication.ChannelInApp},
+		UserIDs:  []string{authorUserID},
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.Recipients > 0, nil
 }
 
 type rewardsProducerAdapter struct {

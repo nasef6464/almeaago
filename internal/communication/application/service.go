@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -117,6 +118,10 @@ func normalizePage(page, limit, maxLimit int) (int, int, error) {
 	return page, limit, nil
 }
 
+// charLen counts characters, matching the database char_length checks.
+// Byte counting would reject Arabic text well inside the stated limits.
+func charLen(value string) int { return utf8.RuneCountInString(value) }
+
 func normalizeTemplateWrite(write communication.TemplateWrite) (communication.TemplateWrite, error) {
 	write.Key = strings.TrimSpace(write.Key)
 	write.Name = strings.TrimSpace(write.Name)
@@ -124,11 +129,11 @@ func normalizeTemplateWrite(write communication.TemplateWrite) (communication.Te
 	write.Title = strings.TrimSpace(write.Title)
 	write.Body = strings.TrimSpace(write.Body)
 	if !templateKeyPattern.MatchString(write.Key) ||
-		len(write.Name) < 2 || len(write.Name) > 160 ||
+		charLen(write.Name) < 2 || charLen(write.Name) > 160 ||
 		!communication.ValidChannel(write.Channel) ||
-		len(write.Subject) > 220 ||
-		len(write.Title) < 2 || len(write.Title) > 220 ||
-		len(write.Body) < 2 || len(write.Body) > 4000 ||
+		charLen(write.Subject) > 220 ||
+		charLen(write.Title) < 2 || charLen(write.Title) > 220 ||
+		charLen(write.Body) < 2 || charLen(write.Body) > 4000 ||
 		write.ExpectedRevision < 0 {
 		return communication.TemplateWrite{}, ErrInvalidInput
 	}
@@ -311,7 +316,7 @@ func (s *Service) resolveMessage(
 	if err != nil {
 		return communication.CampaignMessage{}, err
 	}
-	if len(title) < 2 || len(title) > 220 || len(subject) > 220 || len(body) < 2 || len(body) > 4000 {
+	if charLen(title) < 2 || charLen(title) > 220 || charLen(subject) > 220 || charLen(body) < 2 || charLen(body) > 4000 {
 		return communication.CampaignMessage{}, ErrInvalidInput
 	}
 

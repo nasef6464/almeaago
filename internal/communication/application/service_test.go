@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -462,5 +463,28 @@ func TestPreviewTokenRejectsEqualCountAudienceReplacement(t *testing.T) {
 	input.PreviewToken = preview.PreviewToken
 	if _, err := service.SendCampaign(context.Background(), admin, input); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected ErrConflict when recipient set changes with same count, got %v", err)
+	}
+}
+
+// Notification limits are character limits (the database checks
+// char_length), so a long Arabic body within 4000 characters must pass
+// even though its UTF-8 byte length is far larger.
+func TestNotificationLimitsCountCharactersNotBytes(t *testing.T) {
+	body := strings.Repeat("ملاحظة ", 400) // 2800 characters, >4000 bytes
+	if len(body) <= 4000 {
+		t.Fatalf("fixture must exceed byte limit: %d", len(body))
+	}
+	if _, err := normalizeTemplateWrite(communication.TemplateWrite{
+		Key: "review.rejected", Name: "رفض مراجعة", Channel: communication.ChannelInApp,
+		Title: strings.Repeat("عنوان ", 30), Body: body,
+	}); err != nil {
+		t.Fatalf("arabic template within character limits rejected: %v", err)
+	}
+	tooLong := strings.Repeat("أ", 4001)
+	if _, err := normalizeTemplateWrite(communication.TemplateWrite{
+		Key: "review.rejected", Name: "رفض مراجعة", Channel: communication.ChannelInApp,
+		Title: "عنوان صالح", Body: tooLong,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("body over 4000 characters must be rejected, got %v", err)
 	}
 }

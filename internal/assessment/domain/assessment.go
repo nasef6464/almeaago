@@ -82,6 +82,9 @@ type Assessment struct {
 	Version           Version             `json:"version"`
 	Sections          []Section           `json:"sections"`
 	Questions         []QuestionPlacement `json:"questions"`
+	// CreatedBy is the author who created the assessment. It stays out of
+	// API payloads; the application layer uses it to notify the author.
+	CreatedBy string `json:"-"`
 }
 
 type Version struct {

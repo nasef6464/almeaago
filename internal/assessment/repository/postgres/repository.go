@@ -29,6 +29,16 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(SELECT 1 FROM content_trainer_path_scopes ps JOIN paths p ON p.id=ps.path_id WHERE ps.user_id=$1::uuid AND ps.path_id=$2::uuid AND p.status='active')
 		OR EXISTS(SELECT 1 FROM content_trainer_subject_scopes ss JOIN subjects s ON s.id=ss.subject_id WHERE ss.user_id=$1::uuid AND ss.subject_id=NULLIF($3,'')::uuid AND s.path_id=$2::uuid AND s.status='active')
+		OR EXISTS(
+			SELECT 1 FROM teaching_assignments ta
+			JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+			JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
+			JOIN schools school ON school.id=ta.school_id AND school.status='active'
+			JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
+			JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=$2::uuid AND subject.status='active'
+			WHERE ta.teacher_id=$1::uuid AND ta.subject_id=NULLIF($3,'')::uuid AND ta.status='active'
+		)
 	`, userID, pathID, subjectID).Scan(&ok)
 	return ok, mapError(err)
 }
@@ -129,6 +139,20 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 					  WHEN 'teacher' THEN (
 						(q.owner_type='platform' AND q.workflow_status='approved')
 						OR (q.owner_type='teacher' AND (q.owner_id=NULLIF($6,'')::uuid OR q.assigned_teacher_id=NULLIF($6,'')::uuid))
+						OR (q.owner_type='school' AND q.workflow_status='approved'
+						  AND q.path_id=$7::uuid
+						  AND q.subject_id=COALESCE(NULLIF($3,'')::uuid,NULLIF($8,'')::uuid)
+						  AND EXISTS(
+							SELECT 1 FROM teaching_assignments ta
+							JOIN users u ON u.id=ta.teacher_id AND u.status='active'
+							JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
+							JOIN school_memberships sm ON sm.school_id=ta.school_id AND sm.user_id=ta.teacher_id AND sm.role='teacher' AND sm.status='active'
+							JOIN schools school ON school.id=ta.school_id AND school.status='active'
+							JOIN classes class ON class.id=ta.class_id AND class.school_id=ta.school_id AND class.status='active'
+							JOIN subjects subject ON subject.id=ta.subject_id AND subject.path_id=q.path_id AND subject.status='active'
+							WHERE ta.teacher_id=NULLIF($6,'')::uuid AND ta.school_id=q.owner_id
+							  AND ta.subject_id=q.subject_id AND ta.status='active'
+						  ))
 					  )
 					  ELSE (
 						q.owner_type='platform'
@@ -137,7 +161,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 					END
 				  )
 			)
-		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID).Scan(&ok); err != nil {
+		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {
@@ -249,7 +273,7 @@ func (r *Repository) SetWorkflow(ctx context.Context, actor, id string, rev int,
 	}
 	defer tx.Rollback(ctx)
 	var out string
-	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=$4,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
+	err = tx.QueryRow(ctx, `UPDATE assessments SET workflow_status=$3,reviewer_notes=CASE WHEN $4='' THEN reviewer_notes ELSE $4 END,approved_by=CASE WHEN $3='approved' THEN $5::uuid ELSE NULL END,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END,is_published=CASE WHEN $3='approved' THEN is_published ELSE false END,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 RETURNING id::text`, id, rev, string(status), notes, actor).Scan(&out)
 	if err != nil {
 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
 	}
@@ -322,7 +346,7 @@ func (r *Repository) Get(ctx context.Context, id string) (assessment.Assessment,
 	var a assessment.Assessment
 	var ownerUser, ownerSchool, assigned string
 	var published *int
-	err := r.db.QueryRow(ctx, `SELECT a.id::text,a.assessment_code,a.owner_type,COALESCE(a.owner_user_id::text,''),COALESCE(a.owner_school_id::text,''),COALESCE(a.assigned_teacher_id::text,''),a.workflow_status,a.reviewer_notes,a.current_version,a.published_version,a.is_published,a.is_visible,a.revision,a.created_at,a.updated_at,v.title,v.description,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,v.access_type,COALESCE(v.normal_mode,''),v.max_attempts,v.passing_score,v.show_explanations,v.show_answers,v.show_results_report,v.return_to_source_on_finish,v.time_limit_seconds,v.randomize_questions,v.randomize_options,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.option_layout,COALESCE(v.mock_category,''),v.mock_target_score,v.mock_strict_section_lock,COALESCE(v.mock_presentation_mode,''),v.presentation,v.revision_note FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE a.id=$1::uuid`, id).Scan(&a.ID, &a.Code, &a.OwnerType, &ownerUser, &ownerSchool, &assigned, &a.WorkflowStatus, &a.ReviewerNotes, &a.CurrentVersion, &published, &a.IsPublished, &a.IsVisible, &a.Revision, &a.CreatedAt, &a.UpdatedAt, &a.Version.Title, &a.Version.Description, &a.Version.PathID, &a.Version.SubjectID, &a.Version.Kind, &a.Version.AccessType, &a.Version.NormalMode, &a.Version.MaxAttempts, &a.Version.PassingScore, &a.Version.ShowExplanations, &a.Version.ShowAnswers, &a.Version.ShowResultsReport, &a.Version.ReturnToSourceOnFinish, &a.Version.TimeLimitSeconds, &a.Version.RandomizeQuestions, &a.Version.RandomizeOptions, &a.Version.ShowProgressBar, &a.Version.RequireAnswerBeforeNext, &a.Version.AllowQuestionReview, &a.Version.OptionLayout, &a.Version.MockCategory, &a.Version.MockTargetScore, &a.Version.MockStrictSectionLock, &a.Version.MockPresentationMode, &a.Version.Presentation, &a.Version.RevisionNote)
+	err := r.db.QueryRow(ctx, `SELECT a.id::text,a.assessment_code,a.owner_type,COALESCE(a.owner_user_id::text,''),COALESCE(a.owner_school_id::text,''),COALESCE(a.assigned_teacher_id::text,''),COALESCE(a.created_by::text,''),a.workflow_status,a.reviewer_notes,a.current_version,a.published_version,a.is_published,a.is_visible,a.revision,a.created_at,a.updated_at,v.title,v.description,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,v.access_type,COALESCE(v.normal_mode,''),v.max_attempts,v.passing_score,v.show_explanations,v.show_answers,v.show_results_report,v.return_to_source_on_finish,v.time_limit_seconds,v.randomize_questions,v.randomize_options,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.option_layout,COALESCE(v.mock_category,''),v.mock_target_score,v.mock_strict_section_lock,COALESCE(v.mock_presentation_mode,''),v.presentation,v.revision_note FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE a.id=$1::uuid`, id).Scan(&a.ID, &a.Code, &a.OwnerType, &ownerUser, &ownerSchool, &assigned, &a.CreatedBy, &a.WorkflowStatus, &a.ReviewerNotes, &a.CurrentVersion, &published, &a.IsPublished, &a.IsVisible, &a.Revision, &a.CreatedAt, &a.UpdatedAt, &a.Version.Title, &a.Version.Description, &a.Version.PathID, &a.Version.SubjectID, &a.Version.Kind, &a.Version.AccessType, &a.Version.NormalMode, &a.Version.MaxAttempts, &a.Version.PassingScore, &a.Version.ShowExplanations, &a.Version.ShowAnswers, &a.Version.ShowResultsReport, &a.Version.ReturnToSourceOnFinish, &a.Version.TimeLimitSeconds, &a.Version.RandomizeQuestions, &a.Version.RandomizeOptions, &a.Version.ShowProgressBar, &a.Version.RequireAnswerBeforeNext, &a.Version.AllowQuestionReview, &a.Version.OptionLayout, &a.Version.MockCategory, &a.Version.MockTargetScore, &a.Version.MockStrictSectionLock, &a.Version.MockPresentationMode, &a.Version.Presentation, &a.Version.RevisionNote)
 	if err != nil {
 		return assessment.Assessment{}, mapError(err)
 	}
@@ -378,7 +402,9 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		add("a.workflow_status=$%d", string(q.WorkflowStatus))
 	}
 	if q.Search != "" {
-		add("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", q.Search)
+		args = append(args, q.Search)
+		i := len(args)
+		parts = append(parts, fmt.Sprintf("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", i, i))
 	}
 	if q.TeacherScopeUserID != "" && q.OwnerSchoolID == "" {
 		args = append(args, q.TeacherScopeUserID)

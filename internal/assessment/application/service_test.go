@@ -168,9 +168,27 @@ func TestWorkflowRequiresQuestionsOnlyForReviewAndApproval(t *testing.T) {
 		if tc.hasQuestion {
 			item.Questions = []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}
 		}
-		_, err := NewService(&stubRepo{item: item}).SetWorkflow(context.Background(), admin(), id, 1, tc.to, "")
+		notes := ""
+		if tc.to == assessment.WorkflowRejected {
+			notes = "راجع صياغة الأسئلة"
+		}
+		_, err := NewService(&stubRepo{item: item}).SetWorkflow(context.Background(), admin(), id, 1, tc.to, notes)
 		if (tc.reject && err != ErrQuestionsRequired) || (!tc.reject && err != nil) {
 			t.Errorf("%s to %s (question=%t): got %v, reject=%t", tc.from, tc.to, tc.hasQuestion, err, tc.reject)
 		}
+	}
+}
+
+func TestRejectingAssessmentRequiresReviewerNotes(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000013"
+	r := &stubRepo{item: assessment.Assessment{ID: id, OwnerType: assessment.OwnerPlatform, WorkflowStatus: assessment.WorkflowPendingReview, Revision: 1, Questions: []assessment.QuestionPlacement{{QuestionID: "00000000-0000-4000-8000-000000000020", QuestionVersion: 1, Points: 1}}}}
+	s := NewService(r)
+	for _, notes := range []string{"", "   "} {
+		if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, notes); err != ErrReviewNotesRequired {
+			t.Fatalf("rejecting without reviewer notes (%q) must fail with ErrReviewNotesRequired, got %v", notes, err)
+		}
+	}
+	if _, err := s.SetWorkflow(context.Background(), admin(), id, 1, assessment.WorkflowRejected, "راجع صياغة السؤال الثاني"); err != nil {
+		t.Fatalf("rejecting with reviewer notes must succeed: %v", err)
 	}
 }

@@ -135,6 +135,7 @@ func parseListQuery(r *http.Request) (question.ListQuery, bool) {
 		WithVideo:       withVideo,
 		WithExplanation: withExplanation,
 		OwnerSchoolID:   values.Get("schoolId"),
+		TeacherPicker:   values.Get("picker") == "true",
 	}, true
 }
 
