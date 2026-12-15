@@ -27,6 +27,7 @@ import (
 	communicationapp "github.com/nasef6464/almeaago/internal/communication/application"
 	communication "github.com/nasef6464/almeaago/internal/communication/domain"
 	communicationredis "github.com/nasef6464/almeaago/internal/communication/infrastructure/redis"
+	communicationprovider "github.com/nasef6464/almeaago/internal/communication/provider"
 	communicationrepo "github.com/nasef6464/almeaago/internal/communication/repository/postgres"
 	communicationhttp "github.com/nasef6464/almeaago/internal/communication/transport/http"
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
@@ -35,6 +36,7 @@ import (
 	discoveryapp "github.com/nasef6464/almeaago/internal/discovery/application"
 	discoveryhttp "github.com/nasef6464/almeaago/internal/discovery/transport/http"
 	"github.com/nasef6464/almeaago/internal/identity/application"
+	emaildelivery "github.com/nasef6464/almeaago/internal/identity/provider/emaildelivery"
 	googleprovider "github.com/nasef6464/almeaago/internal/identity/provider/google"
 	whatsappprovider "github.com/nasef6464/almeaago/internal/identity/provider/whatsapp"
 	identityrepo "github.com/nasef6464/almeaago/internal/identity/repository/postgres"
@@ -176,16 +178,14 @@ func main() {
 		GatewayMode:  checkoutMode,
 		ProviderCode: strings.TrimSpace(os.Getenv("COMMERCE_PAYMENT_PROVIDER_CODE")),
 	}, contentRepository, tapClient)
-	contentService := contentapp.NewServiceWithAuthorScope(contentRepository, authorScope, commerceService).
-		WithAuthorNotifier(authorNotifier{comm: communicationService})
+	contentService := contentapp.NewServiceWithAuthorScope(contentRepository, authorScope, commerceService)
 	organizationsService := orgapp.NewServiceWithOptions(organizationsRepository, orgapp.ServiceOptions{
 		DirectorDirectory:       directorDirectory,
 		PlatformTrainerResolver: contentRepository,
 	})
 	taxonomyService := taxonomyapp.NewService(taxonomyRepository)
 	questionRepository := questionrepo.New(db, auditWriter)
-	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
-		WithAuthorNotifier(authorNotifier{comm: communicationService})
+	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository)
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
 
 	// Public discovery is a read-only composition over Content, Question Bank and
@@ -237,8 +237,7 @@ func main() {
 	sessionBookingService := learningapp.NewSessionBookingService(learningRepository)
 	assessmentRepository := assessmentrepo.New(db, auditWriter)
 	aiService.SetResultReviewReader(assessmentRepository)
-	assessmentService := assessmentapp.NewService(assessmentRepository).
-		WithAuthorNotifier(authorNotifier{comm: communicationService})
+	assessmentService := assessmentapp.NewService(assessmentRepository)
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
 	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
@@ -275,7 +274,24 @@ func main() {
 		cfg.WhatsAppOTPEndpoint,
 		cfg.WhatsAppOTPToken,
 	)
+	// Identity mail (password reset / verification) leaves through the same
+	// real provider as notifications. Config validation already failed
+	// closed in hosted environments without a provider; a construction
+	// error here is likewise fatal instead of silently discarding mail.
+	identityEmailSender := communicationprovider.New(communicationprovider.Config{
+		EmailProvider:     cfg.EmailProvider,
+		EmailFrom:         cfg.EmailFrom,
+		ResendAPIKey:      cfg.ResendAPIKey,
+		EmailWebhookURL:   cfg.EmailWebhookURL,
+		EmailWebhookToken: cfg.EmailWebhookToken,
+	})
+	identityEmailDelivery, err := emaildelivery.New(identityEmailSender, cfg.WebOrigin)
+	if err != nil {
+		logger.Error("identity_email_delivery_config_error", "error", err)
+		os.Exit(1)
+	}
 	identityService := application.NewServiceWithOptions(identityRepository, application.ServiceOptions{
+		EmailDelivery:    identityEmailDelivery,
 		WhatsAppDelivery: whatsAppDelivery,
 		OTPPepper:        cfg.OTPPepper,
 	})
@@ -462,37 +478,6 @@ func (p parentWeeklySender) SendParentWeeklySummary(
 		return "", 0, 0, err
 	}
 	return res.CampaignID, res.Recipients, res.Created, nil
-}
-
-// authorNotifier delivers a review-rejection notification to the entity
-// author only, through the existing in-app notification system. The
-// idempotency key binds the entity and the state the rejection produced,
-// so a repeated delivery reuses the first notification.
-type authorNotifier struct {
-	comm *communicationapp.Service
-}
-
-func (n authorNotifier) NotifyAuthor(
-	ctx context.Context,
-	authorUserID, idempotencyKey, title, body string,
-) (bool, error) {
-	res, err := n.comm.SendSystemCampaign(ctx, idempotencyKey, communication.CampaignWrite{
-		Title:    title,
-		Body:     body,
-		Channels: []communication.Channel{communication.ChannelInApp},
-		UserIDs:  []string{authorUserID},
-	})
-	if err != nil {
-		return false, err
-	}
-	return res.Recipients > 0, nil
-}
-
-func (n authorNotifier) NotifyAssessmentAuthor(
-	ctx context.Context,
-	authorUserID, idempotencyKey, title, body string,
-) (bool, error) {
-	return n.NotifyAuthor(ctx, authorUserID, idempotencyKey, title, body)
 }
 
 type rewardsProducerAdapter struct {
