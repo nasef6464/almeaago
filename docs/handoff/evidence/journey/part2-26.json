@@ -1,0 +1,550 @@
+{
+  "d": {
+    "url": "http://127.0.0.1:5173/admin-dashboard/questions",
+    "headings": [
+      "لوحة الإدارة",
+      "مركز بنك الأسئلة",
+      "البحث وفلاتر التصفية المتقدمة",
+      "منشئ الأسئلة الموحد (يدعم لصق الصور مباشرة Ctrl+V وفيديو الشرح وسياق AI)",
+      "صورة السؤال — لصق أو رفع فوري"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "أقسام قيد النقل (5)",
+      "تحديث",
+      "سؤال جديد",
+      "الكل",
+      "يحتوي فيديو شرح",
+      "لا يحتوي فيديو",
+      "الكل",
+      "موجود",
+      "بدون شرح",
+      "الكل",
+      "سهل",
+      "متوسط",
+      "صعب",
+      "الكل",
+      "مصور فقط",
+      "نصي فقط",
+      "أسئلة التحصيلي المصورة",
+      "إعادة ضبط الفلاتر",
+      "إغلاق إنشاء السؤال",
+      "+ إضافة قطعة للسؤال",
+      "كود تلقائي",
+      "📐 رسم شكل هندسي",
+      "رفع وتحقق",
+      "حفظ السؤال كمسودة",
+      "فتح",
+      "فتح وتفاصيل",
+      "أرشفة",
+      "الصفحة السابقة",
+      "الصفحة التالية",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصةالمئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "السلة",
+        "href": "/cart"
+      },
+      {
+        "t": "نظرة عامة",
+        "href": "/admin-dashboard"
+      },
+      {
+        "t": "إدارة المحتوى التعليمي",
+        "href": "/admin-dashboard/content"
+      },
+      {
+        "t": "مركز بنك الأسئلة",
+        "href": "/admin-dashboard/questions"
+      },
+      {
+        "t": "مركز الاختبارات",
+        "href": "/admin-dashboard/assessments"
+      },
+      {
+        "t": "مركز الإشعارات",
+        "href": "/admin-dashboard/notifications"
+      }
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث بالكود أو نص السؤال...",
+        "label": "بحث بنك الأسئلة"
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مسار فلتر الأسئلة",
+        "opts": [
+          "كل المسارات",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مادة فلتر الأسئلة",
+        "opts": [
+          "كل المواد",
+          "الكمي",
+          "اللفظي",
+          "الرياضيات",
+          "مادة SAMAR-TEST المعدّلة"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حالة فلتر الأسئلة",
+        "opts": [
+          "كل الحالات",
+          "مسودة",
+          "بانتظار المراجعة",
+          "معتمد",
+          "مرفوض",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "نوع فلتر الأسئلة",
+        "opts": [
+          "كل الأنواع",
+          "اختيار من متعدد",
+          "صح / خطأ",
+          "مقالي"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مهارة رئيسية فلتر الأسئلة",
+        "opts": [
+          "كل المهارات الرئيسية",
+          "الأعداد والعمليات",
+          "الهندسة",
+          "استيعاب المقروء",
+          "الجبر والدوال",
+          "مهارة SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "ارتباط مهاري فلتر الأسئلة",
+        "opts": [
+          "الارتباط المهاري: الكل",
+          "مرتبط بمهارة",
+          "غير مرتبط بمهارة"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "الكود الثابت (مثال: Q-ALG-01)",
+        "label": "كود السؤال الجديد"
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "نوع السؤال الجديد",
+        "opts": [
+          "اختيار من متعدد",
+          "صح / خطأ",
+          "مقالي"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مسار السؤال الجديد",
+        "opts": [
+          "اختر المسار",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مادة السؤال الجديد",
+        "opts": [
+          "اختر المادة",
+          "الرياضيات"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "المهارة الرئيسية للسؤال",
+        "opts": [
+          "المهارة الرئيسية",
+          "الجبر والدوال"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "المهارة الفرعية للسؤال",
+        "opts": [
+          "مهارة فرعية اختيارية"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "url",
+        "name": "",
+        "ph": "https://... فيديو شرح حل المسألة",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "الاختيارات وقيمها داخل صورة السؤال"
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "name": "",
+        "ph": "نص السؤال... يمكنك لصق صورة السؤال مباشرة هنا بالضغط على Ctrl+V",
+        "label": "نص السؤال الجديد"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "اتركه فارغاً لاستخدام ترقيم الاختبار",
+        "label": "رقم السؤال الاختياري"
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حروف الاختيارات الافتراضية",
+        "opts": [
+          "أ، ب، ج، د",
+          "A, B, C, D"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "إظهار رقم السؤال"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "إظهار رموز الاختيارات"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "إظهار نص الاختيارات"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "أ",
+        "label": "رمز الخيار 1"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "محتوى الخيار 1",
+        "label": "نص الخيار 1"
+      },
+      {
+        "tag": "INPUT",
+        "type": "radio",
+        "name": "correct-option",
+        "ph": "",
+        "label": "الإجابة الصحيحة 1"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ب",
+        "label": "رمز الخيار 2"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "محتوى الخيار 2",
+        "label": "نص الخيار 2"
+      },
+      {
+        "tag": "INPUT",
+        "type": "radio",
+        "name": "correct-option",
+        "ph": "",
+        "label": "الإجابة الصحيحة 2"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ج",
+        "label": "رمز الخيار 3"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "محتوى الخيار 3",
+        "label": "نص الخيار 3"
+      },
+      {
+        "tag": "INPUT",
+        "type": "radio",
+        "name": "correct-option",
+        "ph": "",
+        "label": "الإجابة الصحيحة 3"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "د",
+        "label": "رمز الخيار 4"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "محتوى الخيار 4",
+        "label": "نص الخيار 4"
+      },
+      {
+        "tag": "INPUT",
+        "type": "radio",
+        "name": "correct-option",
+        "ph": "",
+        "label": "الإجابة الصحيحة 4"
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "name": "",
+        "ph": "الشرح وتوضيح الإجابة الصحيحة...",
+        "label": "شرح السؤال الجديد"
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "name": "",
+        "ph": "استراتيجية قياس والحل السريع...",
+        "label": "استراتيجية الحل السريع للسؤال"
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "وصف صورة السؤال أو النص البديل...",
+        "label": "وصف صورة السؤال"
+      },
+      {
+        "tag": "INPUT",
+        "type": "file",
+        "name": "",
+        "ph": "",
+        "label": "ملف صورة السؤال"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد جميع الأسئلة المعروضة"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      }
+    ],
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز بنك الأسئلة\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nQUESTION BANK\nمركز بنك الأسئلة\nالتأليف بإصدارات ثابتة، التصنيف المهاري، المراجعة والاعتماد، وعرض مصور فوري للسؤال مطابق لنظام قياس 1:1.\nتحديث\nسؤال جديد\nForbidden\nإجمالي مطابق\n1\nمعتمد\n0\nبانتظار المراجعة\n1\nغير مرتبط مهارياً\n0\nتغطية رئيسية\n1\nتغطية فرعية\n0\nالبحث وفلاتر التصفية المتقدمة\n1 سؤال معروض\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختيار من متعدد\nصح / خطأ\nمقالي\nكل المهارات الرئيسية\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nالارتباط المهاري: الكل\nمرتبط بمهارة\nغير مرتبط بمهارة\nفيديو الشرح:\nالكل\nيحتوي فيديو شرح\nلا يحتوي فيديو\nالشرح النصي:\nالكل\nموجود\nبدون شرح\nالصعوبة:\nالكل\nسهل\nمتوسط\nصعب\nالصور:\nالكل\nمصور فقط\nنصي فقط\nأسئلة التحصيلي المصورة\nإعادة ضبط الفلاتر\nAUTHORING · UNIFIED BUILDER\nمنشئ الأسئلة الموحد (يدعم لصق الصور مباشرة Ctrl+V وفيديو الشرح وسياق AI)\nالنص القرائي / قطعة الفهم (استيعاب المقروء - اختياري)\n+ إضافة قطعة للسؤال\nكود تلقائي\nاختيار من متعدد\nصح / خطأ\nمقالي\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nاختر المادة\nالرياضيات\nالمهارة الرئيسية\nالجبر والدوال\nمهارة فرعية اختيارية\nرابط فيديو شرح السؤال (اختياري)\nالاختيارات وقيمها داخل صورة السؤال\nطريقة عرض السؤال والخيارات\nرقم السؤال (اختياري)\nحروف الاختيارات الافتراضية\nأ، ب، ج، د\nA, B, C, D\n إظهار رقم السؤال\n إظهار رموز الاختيارات\n إظهار نص الاختيارات\nالخيار أ\nالخيار ب\nالخيار ج\nالخيار د\nصورة السؤال — لصق أو رفع فوري\n📐 رسم شكل هندسي\nوصف صورة السؤال (النص البديل)\nرفع "
+  },
+  "events": [
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=full",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/questions?page=1&limit=50",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/questions/coverage?page=1&limit=50&skillPage=1&skillLimit=50",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 403,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/questions/"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/admin-dashboard/questions"
+    }
+  ]
+}

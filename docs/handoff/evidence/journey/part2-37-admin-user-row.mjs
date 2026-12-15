@@ -1,0 +1,10 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText,BASE} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'admin');
+await login(page,'<redacted-email>');
+await page.goto(BASE+'/admin-dashboard/trainers',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(3000);
+console.log('row click',await clickText(page,/طارق المحمدي/)); await page.waitForTimeout(1500);
+let d=await dump(page); await shot(page,'p2-admin-coach-row');
+console.log(d.bodyStart.slice(-1800)); console.log('INPUTS',JSON.stringify(d.inputs).slice(0,1200)); console.log('BTNS',d.buttons.slice(-20).join(' | '));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-37.json',{d:brief(d),events});
+await browser.close();

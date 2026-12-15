@@ -1,0 +1,10 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'teacher');
+await login(page,'<redacted-email>');
+await clickText(page,/بدء حصة ذكية فورية/);
+console.log('launch',await clickText(page,/إطلاق الحصة الذكية الآن/)); await page.waitForTimeout(2500);
+let d=await dump(page); await shot(page,'p2-teacher-classroom-launched');
+console.log('URL',d.url); console.log(d.bodyStart.slice(-1800));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-19.json',{d:brief(d),events});
+await browser.close();

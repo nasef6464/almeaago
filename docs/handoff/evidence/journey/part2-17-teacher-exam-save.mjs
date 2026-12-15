@@ -1,0 +1,15 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'teacher');
+await login(page,'<redacted-email>');
+await clickText(page,/اختباراتي وتكليفاتي/); await clickText(page,'إنشاء اختبار جديد'); await clickText(page,/إنشاء بالمواصفات/);
+await page.getByLabel('عنوان الاختبار المركب').fill('اختبار SAMAR-TEST2 من المعلم');
+await page.getByLabel('المسار التعليمي للاختبار').selectOption({index:1});
+await page.waitForTimeout(800);
+await page.getByLabel('المادة الدراسية للاختبار').selectOption({index:1});
+await page.waitForTimeout(1500);
+let d=await dump(page); console.log('BEFORE SAVE tail',d.bodyStart.slice(-700));
+console.log('save',await clickText(page,'حفظ وإرسال للمراجعة')); await page.waitForTimeout(2000);
+d=await dump(page); await shot(page,'p2-teacher-exam-save-result');
+console.log(d.bodyStart.slice(-1200)); console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-17.json',{d:brief(d),events});
+await browser.close();

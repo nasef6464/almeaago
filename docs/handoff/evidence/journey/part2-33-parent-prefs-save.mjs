@@ -1,0 +1,13 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText,BASE} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'parent');
+await login(page,'<redacted-email>');
+await page.goto(BASE+'/profile',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(2500);
+const boxes=page.locator('input[type=checkbox]'); console.log('boxes',await boxes.count());
+console.log('before',[await boxes.nth(0).isChecked(),await boxes.nth(1).isChecked()]);
+await boxes.nth(0).click(); await page.waitForTimeout(1500);
+let d=await dump(page); console.log('after toggle tail',d.bodyStart.slice(-600));
+console.log('save',await clickText(page,'حفظ التعديلات')); await page.waitForTimeout(2000);
+d=await dump(page); await shot(page,'p2-parent-prefs-saved'); console.log(d.bodyStart.slice(-700));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-33.json',{d:brief(d),events});
+await browser.close();

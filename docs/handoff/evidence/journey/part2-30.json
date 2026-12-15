@@ -1,0 +1,151 @@
+{
+  "d": {
+    "url": "http://127.0.0.1:5173/parent-dashboard",
+    "headings": [
+      "متابعة الأبناء ببساطة",
+      "إجراءات توثيق وربط الأبناء",
+      "الأبناء المرتبطون حالياً (1):",
+      "خطوات إضافة ابن غير ظاهر في حسابك:"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "1",
+      "حسابي سعد بن ناصر - ولي أمر",
+      "التقرير",
+      "تحديث",
+      "متابعة الأبناء",
+      "نتائج الأبناء",
+      "المهارات الضعيفة",
+      "تقرير الأسبوع",
+      "ربط ابن جديد",
+      "الموافقات (0)",
+      "إلغاء الربط",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "مسار SAMAR-TEST المعدّل",
+        "href": "/category/01a26b80-c874-742b-aede-a75fbf4ef9da"
+      },
+      {
+        "t": "أخرى",
+        "href": "/parent-dashboard"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      }
+    ],
+    "inputs": [],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\n1\nحسابي\nسعد بن ناصر - ولي أمر\nلوحة ولي الأمر المعتمدة\nمتابعة الأبناء ببساطة\nدرجة، مهارة تحتاج متابعة، وخطوة واحدة واضحة.\nالتقرير\nتحديث\nمتابعة الأبناء\nنتائج الأبناء\nالمهارات الضعيفة\nتقرير الأسبوع\nربط ابن جديد\nالموافقات (0)\nالأبناء المرتبطون\n1 طالب\nعلاقة نشطة وموثقة ✓\nاختبارات 7 أيام\n1 اختبار\nمحاولات مكتملة\nمتوسط الأسبوع العام\n75%\nمستوى إتقان جيد\nمهارات تحتاج متابعة\n0 مهارة\nتحت الملاحظة\nإجراءات توثيق وربط الأبناء\nيتم ربط حساب ولي الأمر بالطلاب مركزياً عبر إدارة المدرسة وسجلات نظام نور لحماية خصوصية بيانات الطلاب وضمان صحة السجلات الأكاديمية.\nالأبناء المرتبطون حالياً (1):\nفيصل بن سعد - طالب ثانوي\nعلاقة موثقة\nإلغاء الربط\nخطوات إضافة ابن غير ظاهر في حسابك:\nتواصل مع إدارة المدرسة أو المشرف الأكاديمي التابع لها الابن.\nتزويد المدرسة برقم السجل المدني لولي الأمر ورقم الهوية الوطنية للطالب لمطابقة بيانات نظام نور.\nبمجرد اعتماد المشرف للعلاقة في نظام إدارة المدرسة، ستظهر بيانات الابن ونتائجه وتقاريره الأسبوعية تلقائياً في هذه اللوحة دون الحاجة لأي إدخال يدوي.\nℹ️ حماية الخصوصية: منصة المئة لا تتيح الربط الذاتي المفتوح عبر المتصفح لمنع الوصول غير المصرح به إلى سجلات درجات وتقارير الطلاب."
+  },
+  "events": [
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/parents/dashboard?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/preferences",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

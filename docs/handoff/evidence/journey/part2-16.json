@@ -1,0 +1,321 @@
+{
+  "d": {
+    "url": "http://127.0.0.1:5173/school-teacher-dashboard?tab=assessments",
+    "headings": [
+      "لوحة معلم المدرسة",
+      "اختباراتي وتكليفاتي الصفية",
+      "اختبار تخصصي بالمواصفات من بنك الأسئلة"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "الإشعارات",
+      "حسابي أ. فهد القحطاني - معلم القدرات",
+      "نظرة عامة",
+      "إدارة الحصص والجدول بث حي",
+      "بنك التحضير المسبق",
+      "تقارير الحصص والمهارات",
+      "رادار فجوات الفصول",
+      "التعلم والجاهزية",
+      "اختباراتي وتكليفاتي",
+      "شهادات التقدير والتحفيز",
+      "بدء حصة ذكية فورية 🚀",
+      "بطاقات",
+      "جدول منظم",
+      "توليد من PDF / صورة (AI)",
+      "إنشاء اختبار جديد",
+      "الكل (0)",
+      "اختبارات تخصصية",
+      "محاكيات قياس ونافس",
+      "تدريبات علاجية",
+      "عرض جميع الاختبارات",
+      "5",
+      "10",
+      "15",
+      "20",
+      "30",
+      "إلغاء",
+      "حفظ وإرسال للمراجعة",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "مسار SAMAR-TEST المعدّل",
+        "href": "/category/01a26b80-c874-742b-aede-a75fbf4ef9da"
+      },
+      {
+        "t": "أخرى",
+        "href": "/school-teacher-dashboard"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      }
+    ],
+    "inputs": [
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المسارات",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المواد",
+          "الكمي",
+          "اللفظي",
+          "الرياضيات",
+          "مادة SAMAR-TEST المعدّلة"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المراحل"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل الفصول"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل المستويات",
+          "متميز ومتقن (≥ 75%)",
+          "متوسط (60% - 74%)",
+          "يحتاج تدخل علاجي (< 60%)"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "كل الحالات",
+          "معتمد فقط",
+          "مرفوض / مراجعة"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "بحث سريع بالعنوان، الكود، المادة، أو اسم الفصل...",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "",
+        "label": "عنوان الاختبار المركب"
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "المسار التعليمي للاختبار",
+        "opts": [
+          "اختر المسار",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "المادة الدراسية للاختبار",
+        "opts": [
+          "اختر المادة",
+          "الكمي",
+          "اللفظي"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "الفصل المستهدف للاختبار",
+        "opts": [
+          "بدون توجيه فوري لفصل محدد"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مستوى صعوبة الاختبار",
+        "opts": [
+          "كل المستويات",
+          "متوسط",
+          "سهل",
+          "صعب"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "number",
+        "name": "",
+        "ph": "",
+        "label": ""
+      }
+    ],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحسابي\nأ. فهد القحطاني - معلم القدرات\nمساحة مدرسة معتمدة (B2B)\nلوحة معلم المدرسة\nمدارس المئة النموذجية\nنظرة عامة\nإدارة الحصص والجدول\nبث حي\nبنك التحضير المسبق\nتقارير الحصص والمهارات\nرادار فجوات الفصول\nالتعلم والجاهزية\nاختباراتي وتكليفاتي\nشهادات التقدير والتحفيز\nبدء حصة ذكية فورية 🚀\nاختباراتي وتكليفاتي الصفية\nإدارة وتكليف ومتابعة الاختبارات والتدريبات الموجهة لفصولك المسندة · سهولة وبساطة العرض بدون تكدس.\nبطاقات\nجدول منظم\nتوليد من PDF / صورة (AI)\nإنشاء اختبار جديد\nإجمالي الاختبارات\n0\nاختبارات ومحاكيات وتدريبات\nنسبة المشاركة المدرسية\nغير متاح\nمتوسط تفاعل الطلاب\nمتوسط نتائج الاختبارات\nغير متاح\nمستوى التحصيل العام\nاختبارات تحتاج تدخلاً\nغير متاح\nمتوسطها أقل من 65%\nالكل (0)\nاختبارات تخصصية\nمحاكيات قياس ونافس\nتدريبات علاجية\nنظام الفلترة الشامل لمنع التكدس\nالمسار التعليمي\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nالمادة الدراسية\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nالمرحلة الدراسية\nكل المراحل\nالفصل الدراسي\nكل الفصول\nمستوى التحصيل\nكل المستويات\nمتميز ومتقن (≥ 75%)\nمتوسط (60% - 74%)\nيحتاج تدخل علاجي (< 60%)\nحالة الاعتماد\nكل الحالات\nمعتمد فقط\nمرفوض / مراجعة\nالفلاتر النشطة:\nلا توجد فلاتر نشطة (عرض الكل)\nعرض 0 من أصل 0 اختباراً\nلا توجد اختبارات تطابق هذه التصفية\nجرّب إلغاء بعض الفلاتر أو استخدام زر \"إعادة ضبط الفلاتر\".\nعرض جميع الاختبارات\nتجهيز الاختبار المركزي المعتمد\nاختبار تخصصي بالمواصفات من بنك الأسئلة\nForbidden\nعنوان الاختبار\nالمسار التعليمي\nاختر المسار\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nالمادة الدراسية\nاختر المادة\nالكمي\nاللفظي\nالفصل المستهدف\nبدون توجيه فوري لفصل محدد\nمستوى الصعوبة\nكل المستويات\nمتوسط\nسهل\nصعب\nعدد الأسئلة المستهدفة\n5\n10\n15\n20\n30\nالمدة الزمنية (دقيقة)\nالأسئلة "
+  },
+  "events": [
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "teacher",
+      "type": "http",
+      "status": 403,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/questions?page=1&limit=50&pathId=018f0000-0000-7000-a000-000000000001&subjectId=018f0000-0000-7000-b000-000000000001&workflowStatus=approved"
+    },
+    {
+      "label": "teacher",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:5173/school-teacher-dashboard?tab=assessments"
+    }
+  ]
+}

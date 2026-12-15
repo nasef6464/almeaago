@@ -1,0 +1,15 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'parent');
+await login(page,'<redacted-email>');
+console.log('whatsapp toggle',await clickText(page,'ملخصات واتساب الأسبوعية')); await page.waitForTimeout(1500);
+let d=await dump(page); console.log(d.bodyStart.slice(d.bodyStart.indexOf('ملخصات واتساب'),d.bodyStart.indexOf('ملخصات واتساب')+500));
+console.log('request report',await clickText(page,'طلب التقرير')); await page.waitForTimeout(2500);
+d=await dump(page); await shot(page,'p2-parent-report-request');
+console.log(d.bodyStart.slice(d.bodyStart.indexOf('متابعة الأبناء ببساطة'),d.bodyStart.indexOf('متابعة الأبناء ببساطة')+1600));
+console.log('link tab',await clickText(page,'ربط ابن جديد')); await page.waitForTimeout(1200);
+d=await dump(page); await shot(page,'p2-parent-link-form');
+console.log(d.bodyStart.slice(d.bodyStart.indexOf('متابعة الأبناء ببساطة'),d.bodyStart.indexOf('متابعة الأبناء ببساطة')+2000));
+console.log('INPUTS',JSON.stringify(d.inputs)); console.log('BTNS',d.buttons.slice(6).join(' | '));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-30.json',{d:brief(d),events});
+await browser.close();

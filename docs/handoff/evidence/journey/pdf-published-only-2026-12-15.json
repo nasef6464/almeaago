@@ -1,0 +1,55 @@
+{
+  "stamp": "mxoxo0y8",
+  "steps": [
+    {
+      "name": "login admin/supervisor/student",
+      "ok": true,
+      "detail": "200/200/200"
+    },
+    {
+      "name": "setup create draft exam",
+      "ok": true,
+      "detail": "201 {\"assessment\":{\"id\":\"01a27a98-cda1-7503-b3c6-93a8ebee1609\",\"code\":\"PUBONLY-MXOXO0Y8\",\"ownerType\":\"school\",\"ownerUserId\":\"\",\"ownerSchoolId\":\"01a270fa-0d0b-75ea-a3e7-c36686498454\",\"assignedTeacherId\":\"\",\"workflowStatus\":\"draft\",\"reviewerNotes\":\"\",\"currentVersion\":1,\"publishedVersion\":null,\"isPublished\":false,\"isVisible\":true,\"revision\":1,\"createdAt\":\"2026-12-15T16:46:04.187262Z\",\"updatedAt\":\"2026-12-15T16:46:04.187262Z\",\"version\":{\"version\":1,\"accessType\":\"private\",\"title\":\"طباعة منشور فقط mxo"
+    },
+    {
+      "name": "API distribution of draft refused 409",
+      "ok": true,
+      "detail": "409 {\"message\":\"الطباعة للتوزيع للإصدارات المنشورة فقط. انشر الإصدار أولًا، أو افتح معاينة مسودة للطاقم.\"}\n"
+    },
+    {
+      "name": "API staff preview labelled draft",
+      "ok": true,
+      "detail": "200 isDraft=true"
+    },
+    {
+      "name": "API draft preview student copy has no key material",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "API student preview refused",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "name": "API invalid mode refused 400",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "UI print button present",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "UI draft distribution refusal shown",
+      "ok": true,
+      "detail": "منصة المئة قدرات & تحصيلي 0 7 حسابي موجه supervisor لوحة الإشراف متابعة الفصول والمهارات والتقارير الرئيسية الطلاب والحصص الاختبارات والمراقبة الاختبارات والتحليل المراقبة الحية المهارات والتقارير ل"
+    },
+    {
+      "name": "UI draft preview button offered",
+      "ok": false,
+      "detail": "0"
+    }
+  ]
+}

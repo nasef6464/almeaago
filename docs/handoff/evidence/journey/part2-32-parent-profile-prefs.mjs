@@ -1,0 +1,11 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText,BASE} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'parent');
+await login(page,'<redacted-email>');
+console.log('account',await clickText(page,/حسابي/));
+let d=await dump(page); console.log('MENU LINKS',JSON.stringify(d.links.slice(-10))); console.log(d.bodyStart.slice(0,900));
+console.log('profile',await clickText(page,'الملف الشخصي')); await page.waitForTimeout(2000);
+d=await dump(page); await shot(page,'p2-parent-profile');
+console.log('URL',d.url); console.log(d.bodyStart.slice(-2500)); console.log('INPUTS',JSON.stringify(d.inputs).slice(0,1500)); console.log('BTNS',d.buttons.slice(-20).join(' | '));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-32.json',{d:brief(d),events});
+await browser.close();

@@ -1,0 +1,10 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText,BASE} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'coach');
+await login(page,'<redacted-email>');
+await page.goto(BASE+'/admin-dashboard/questions',{waitUntil:'domcontentloaded'}); await page.waitForTimeout(3000);
+console.log('new q',await clickText(page,'سؤال جديد'));
+let d=await dump(page); await shot(page,'p2-coach-question-form');
+console.log(d.bodyStart.slice(-3000)); console.log('INPUTS',JSON.stringify(d.inputs).slice(0,2500)); console.log('BTNS',d.buttons.slice(-30).join(' | '));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-22.json',{d:brief(d),events});
+await browser.close();

@@ -1,0 +1,14 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'admin');
+const li=await login(page,'<redacted-email>');
+console.log('LAND',li.after.url, li.after.headings.join(' | '));
+console.log('click schools',await clickText(page,/تشغيل المدارس/));
+let d=await dump(page); await shot(page,'phase1-a-01-admin-schools');
+console.log('URL',d.url); console.log('HEADINGS',d.headings.join(' | '));
+console.log('BTNS',d.buttons.join(' | '));
+console.log('LINKS',JSON.stringify(d.links));
+console.log('INPUTS',JSON.stringify(d.inputs));
+console.log('BODY',d.bodyStart);
+console.log('EV',JSON.stringify(evSummary(events)));
+save('phase1-a-01-admin-schools.json',{d:brief(d),body:d.bodyStart,events});
+await browser.close();

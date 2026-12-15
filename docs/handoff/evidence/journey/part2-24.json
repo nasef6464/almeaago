@@ -1,0 +1,309 @@
+{
+  "d": {
+    "url": "http://127.0.0.1:5173/admin-dashboard/questions",
+    "headings": [
+      "لوحة الإدارة",
+      "مركز بنك الأسئلة",
+      "البحث وفلاتر التصفية المتقدمة",
+      "مراجعة وتعديل عرض السؤال",
+      "سؤال SAMAR-TEST2 من المدرب: ما ناتج ٢ + ٢؟"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "بحث",
+      "الإشعارات",
+      "أقسام قيد النقل (5)",
+      "تحديث",
+      "سؤال جديد",
+      "الكل",
+      "يحتوي فيديو شرح",
+      "لا يحتوي فيديو",
+      "الكل",
+      "موجود",
+      "بدون شرح",
+      "الكل",
+      "سهل",
+      "متوسط",
+      "صعب",
+      "الكل",
+      "مصور فقط",
+      "نصي فقط",
+      "أسئلة التحصيلي المصورة",
+      "إعادة ضبط الفلاتر",
+      "فتح",
+      "فتح وتفاصيل",
+      "أرشفة",
+      "الصفحة السابقة",
+      "الصفحة التالية",
+      "تعديل طريقة عرض السؤال",
+      "إرسال للمراجعة",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصةالمئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "السلة",
+        "href": "/cart"
+      },
+      {
+        "t": "نظرة عامة",
+        "href": "/admin-dashboard"
+      },
+      {
+        "t": "إدارة المحتوى التعليمي",
+        "href": "/admin-dashboard/content"
+      },
+      {
+        "t": "مركز بنك الأسئلة",
+        "href": "/admin-dashboard/questions"
+      },
+      {
+        "t": "مركز الاختبارات",
+        "href": "/admin-dashboard/assessments"
+      },
+      {
+        "t": "مركز الإشعارات",
+        "href": "/admin-dashboard/notifications"
+      }
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "",
+        "ph": "ابحث بالكود أو نص السؤال...",
+        "label": "بحث بنك الأسئلة"
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مسار فلتر الأسئلة",
+        "opts": [
+          "كل المسارات",
+          "مسار القدرات العامة",
+          "مسار التحصيلي العلمي",
+          "مسار SAMAR-TEST المعدّل"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مادة فلتر الأسئلة",
+        "opts": [
+          "كل المواد",
+          "الكمي",
+          "اللفظي",
+          "الرياضيات",
+          "مادة SAMAR-TEST المعدّلة"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "حالة فلتر الأسئلة",
+        "opts": [
+          "كل الحالات",
+          "مسودة",
+          "بانتظار المراجعة",
+          "معتمد",
+          "مرفوض",
+          "مؤرشف"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "نوع فلتر الأسئلة",
+        "opts": [
+          "كل الأنواع",
+          "اختيار من متعدد",
+          "صح / خطأ",
+          "مقالي"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "مهارة رئيسية فلتر الأسئلة",
+        "opts": [
+          "كل المهارات الرئيسية",
+          "الأعداد والعمليات",
+          "الهندسة",
+          "استيعاب المقروء",
+          "الجبر والدوال",
+          "مهارة SAMAR-TEST"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "",
+        "ph": "",
+        "label": "ارتباط مهاري فلتر الأسئلة",
+        "opts": [
+          "الارتباط المهاري: الكل",
+          "مرتبط بمهارة",
+          "غير مرتبط بمهارة"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": "تحديد جميع الأسئلة المعروضة"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      }
+    ],
+    "body": "منصةالمئة\nقدرات & تحصيلي\nلوحة الإدارة\nمركز بنك الأسئلة\nأ. طارق المحمدي - مدرب المنصة\nلوحة الإدارة\nالتحكم الكامل بالمنصة\nالأقسام المتاحة\nنظرة عامة\nإدارة المحتوى التعليمي\nمركز بنك الأسئلة\nمركز الاختبارات\nمركز الإشعارات\nأقسام قيد النقل (5)\nQUESTION BANK\nمركز بنك الأسئلة\nالتأليف بإصدارات ثابتة، التصنيف المهاري، المراجعة والاعتماد، وعرض مصور فوري للسؤال مطابق لنظام قياس 1:1.\nتحديث\nسؤال جديد\nتم إنشاء السؤال كمسودة بإصدار أول. تم حفظ السؤال الجديد كمسودة معتمدة.\nإجمالي مطابق\n1\nمعتمد\n0\nبانتظار المراجعة\n0\nغير مرتبط مهارياً\n0\nتغطية رئيسية\n1\nتغطية فرعية\n0\nالبحث وفلاتر التصفية المتقدمة\n1 سؤال معروض\nكل المسارات\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nكل المواد\nالكمي\nاللفظي\nالرياضيات\nمادة SAMAR-TEST المعدّلة\nكل الحالات\nمسودة\nبانتظار المراجعة\nمعتمد\nمرفوض\nمؤرشف\nكل الأنواع\nاختيار من متعدد\nصح / خطأ\nمقالي\nكل المهارات الرئيسية\nالأعداد والعمليات\nالهندسة\nاستيعاب المقروء\nالجبر والدوال\nمهارة SAMAR-TEST\nالارتباط المهاري: الكل\nمرتبط بمهارة\nغير مرتبط بمهارة\nفيديو الشرح:\nالكل\nيحتوي فيديو شرح\nلا يحتوي فيديو\nالشرح النصي:\nالكل\nموجود\nبدون شرح\nالصعوبة:\nالكل\nسهل\nمتوسط\nصعب\nالصور:\nالكل\nمصور فقط\nنصي فقط\nأسئلة التحصيلي المصورة\nإعادة ضبط الفلاتر\n\tنص السؤال\tالمهارات الفرعية\tالصعوبة\tالاستخدام والأداء\tالحالة\tالإجراءات\n\t\nسؤال SAMAR-TEST2 من المدرب: ما ناتج ٢ + ٢؟\nA\n3\nB\n4\nC\n5\nD\n6\nSAMAR-TEST2-Q1\nسؤال معلم\nبدون فيديو\nيحتوي شرح نصي\n\t\nالأعداد والعمليات\nNUM\nالأعداد والعمليات\n\t\nمتوسط\t\nالمحاولات:\n١\nالدقة:\n١٠٠٪\nمتوسط الوقت:\n٠ ث\n\tمسودة\t\nفتح وتفاصيل\nالصفحة السابقة\nصفحة 1\nالصفحة التالية\nSAMAR-TEST2-Q1 · v1\nمراجعة وتعديل عرض السؤال\nتعديل طريقة عرض السؤال\nمعاينة السؤال\nمسودة\nسؤال SAMAR-TEST2 من المدرب: ما ناتج ٢ + ٢؟\nاختيار من متعدد\n•\nالصعوبة: Medium\n•\nالمصدر: manual\nالخيارات والإجابة المعتمدة:\nأ\n3\nب\n4\nالإجابة الصحيحة ✓\nج\n5\nد\n6\nالشرح وتوضيح الإجابة: لأن ٢+٢=٤. SAMAR-TEST2\nإرسال للمراجعة\nحدود الملكية: "
+  },
+  "events": [
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=full",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/questions?page=1&limit=50",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/questions/coverage?page=1&limit=50&skillPage=1&skillLimit=50",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

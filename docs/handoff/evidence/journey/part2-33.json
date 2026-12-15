@@ -1,0 +1,286 @@
+{
+  "d": {
+    "url": "http://127.0.0.1:5173/profile",
+    "headings": [
+      "الملف الشخصي للطالب",
+      "سعد بن ناصر - ولي أمر",
+      "البيانات الشخصية",
+      "البيانات الأكاديمية والمدرسة"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "1",
+      "حسابي سعد بن ناصر - ولي أمر",
+      "حفظ التعديلات",
+      "🔑 تغيير كلمة المرور",
+      "نسخ الرمز",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "مسار SAMAR-TEST المعدّل",
+        "href": "/category/01a26b80-c874-742b-aede-a75fbf4ef9da"
+      },
+      {
+        "t": "أخرى",
+        "href": "/profile"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      },
+      {
+        "t": "العودة للوحة التحكم",
+        "href": "/dashboard"
+      }
+    ],
+    "inputs": [
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "firstName",
+        "ph": "محمد",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "lastName",
+        "ph": "الغامدي",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "email",
+        "name": "email",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "tel",
+        "name": "phone",
+        "ph": "05XXXXXXXX",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "nationalId",
+        "ph": "1XXXXXXXXX",
+        "label": ""
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "academicStage",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "اختر المرحلة الدراسية",
+          "المرحلة الثانوية",
+          "المرحلة المتوسطة",
+          "المرحلة الجامعية"
+        ]
+      },
+      {
+        "tag": "SELECT",
+        "type": "select-one",
+        "name": "classNumber",
+        "ph": "",
+        "label": "",
+        "opts": [
+          "اختر الصف الدراسي",
+          "الصف الأول الثانوي",
+          "الصف الثاني الثانوي",
+          "الصف الثالث الثانوي"
+        ]
+      },
+      {
+        "tag": "INPUT",
+        "type": "text",
+        "name": "schoolName",
+        "ph": "مثال: ثانوية الفيصلية بالرياض",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "name": "",
+        "ph": "",
+        "label": ""
+      }
+    ],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\n1\nحسابي\nسعد بن ناصر - ولي أمر\nإدارة الحساب الشخصي\nالملف الشخصي للطالب\nبياناتك الأكاديمية والشخصية، الشهادات المعتمدة، وإعدادات الربط.\n50%\nنسبة اكتمال الملف\nأكمل باقي البيانات للاعتماد\nتغيير الصورة\nسعد بن ناصر - ولي أمر\nحساب نشط وموثق\<redacted-email>\n⭐ مسار القدرات العامة\nالبيانات الشخصية\nالاسم الأول *\nاسم العائلة *\nالبريد الإلكتروني *\nالبريد الإلكتروني هو معرّف تسجيل الدخول الأساسي ولا يمكن تغييره يدوياً.\nرقم الجوال (واتساب) *\nرقم الهوية الوطنية / الإقامة (10 أرقام)\nيُستخدم رقم الهوية لربط حسابك بشهادات قياس المعتمدة ومطابقة بيانات المدرسة.\nالبيانات الأكاديمية والمدرسة\nالمرحلة الدراسية\nاختر المرحلة الدراسية\nالمرحلة الثانوية\nالمرحلة المتوسطة\nالمرحلة الجامعية\nالصف الدراسي\nاختر الصف الدراسي\nالصف الأول الثانوي\nالصف الثاني الثانوي\nالصف الثالث الثانوي\nاسم المدرسة الحالية\nحفظ التعديلات\nالعودة للوحة التحكم\n🔑\nتغيير كلمة المرور\n🔗\nكود ربط ولي الأمر\nأعط هذا الرمز لولي أمرك لمتابعة درجاتك وإنجازاتك\nرمز الربط الخاص بك\n000006\nنسخ الرمز\nتفضيلات الإشعارات\nاختر التنبيهات التي ترغب في استلامها\nتنبيهات الحصص المباشرة والجلسات\nتذكير تدريب السرعة اليومي (60 ثانية)"
+  },
+  "events": [
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "parent",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/parents/dashboard?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/preferences",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=faces",
+      "err": "net::ERR_TUNNEL_CONNECTION_FAILED"
+    },
+    {
+      "label": "parent",
+      "type": "console-error",
+      "text": "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+      "url": "http://127.0.0.1:5173/profile"
+    },
+    {
+      "label": "parent",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}

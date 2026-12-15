@@ -1,0 +1,10 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'teacher');
+await login(page,'<redacted-email>');
+await clickText(page,/اختباراتي وتكليفاتي/); await clickText(page,'إنشاء اختبار جديد');
+console.log('spec',await clickText(page,/إنشاء بالمواصفات/));
+let d=await dump(page); await shot(page,'p2-teacher-exam-wizard1');
+console.log(d.bodyStart.slice(-2800)); console.log('INPUTS',JSON.stringify(d.inputs).slice(0,2000)); console.log('BTNS',d.buttons.slice(-25).join(' | '));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('part2-16.json',{d:brief(d),events});
+await browser.close();

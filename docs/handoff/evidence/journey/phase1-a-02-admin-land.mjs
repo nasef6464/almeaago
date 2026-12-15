@@ -1,0 +1,14 @@
+import {launch,newPage,dump,shot,events,login,save,brief,evSummary,clickText} from './part2-lib.mjs';
+const browser=await launch(); const {page}=await newPage(browser,'admin');
+await login(page,'<redacted-email>');
+await page.waitForTimeout(6000);
+let d=await dump(page); console.log('after wait URL',d.url); console.log('BTNS',d.buttons.join(' | ')); console.log('BODY',d.bodyStart.slice(0,1500));
+await page.reload({waitUntil:'domcontentloaded'}); await page.waitForTimeout(6000);
+d=await dump(page); await shot(page,'phase1-a-02-admin-land');
+console.log('after reload URL',d.url); console.log('BTNS2',d.buttons.join(' | ')); console.log('BODY2',d.bodyStart.slice(0,2500));
+console.log('click schools',await clickText(page,/تشغيل المدارس/));
+d=await dump(page); await shot(page,'phase1-a-02-admin-schools');
+console.log('schools URL',d.url); console.log('BTNS3',d.buttons.join(' | ')); console.log('BODY3',d.bodyStart.slice(0,3000)); console.log('INPUTS',JSON.stringify(d.inputs));
+console.log('EV',JSON.stringify(evSummary(events)));
+save('phase1-a-02-admin-land.json',{d:brief(d),body:d.bodyStart,events});
+await browser.close();

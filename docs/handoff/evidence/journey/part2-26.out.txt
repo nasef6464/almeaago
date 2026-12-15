@@ -1,0 +1,55 @@
+subj opts [ 'اختر المادة', 'الرياضيات' ]
+skill opts [ 'المهارة الرئيسية', 'الجبر والدوال' ]
+save out button
+تحديث
+سؤال جديد
+Forbidden
+إجمالي مطابق
+1
+معتمد
+0
+بانتظار المراجعة
+1
+غير مرتبط مهارياً
+0
+تغطية رئيسية
+1
+تغطية فرعية
+0
+البحث وفلاتر التصفية المتقدمة
+1 سؤال معروض
+كل المسارات
+مسار القدرات العامة
+مسار التحصيلي العلمي
+مسار SAMAR-TEST المعدّل
+كل المواد
+الكمي
+اللفظي
+الرياضيات
+مادة SAMAR-TEST المعدّلة
+كل الحالات
+مسودة
+بانتظار المراجعة
+معتمد
+مرفوض
+مؤرشف
+كل الأنواع
+اختيار من متعدد
+صح / خطأ
+مقالي
+كل المهارات الرئيسية
+الأعداد والعمليات
+الهندسة
+استيعاب المقروء
+الجبر والدوال
+مهارة SAMAR-TEST
+الارتباط المهاري: الكل
+مرتبط بمهارة
+غير مرتبط بمهارة
+فيديو الشرح:
+الكل
+يحتوي فيديو شرح
+لا يحتوي فيديو
+الشرح النصي:
+ال
+EV {"reqfailed   /api/v1/taxonomy/bootstrap?phase=core":3,"reqfailed   /api/v1/courses/public?limit=100":1,"reqfailed   /api/v1/content/public-announcement-ads":2,"reqfailed   /api/v1/content/public-contact-widget":2,"http 401 GET /api/v1/auth/me":2,"console-error   /":2,"reqfailed   /api/v1/notifications/me?page=1&limit=20":2,"reqfailed   /api/v1/notifications/me/unread-count":2,"reqfailed   /api/v1/taxonomy/bootstrap?phase=full":1,"reqfailed   /api/v1/questions?page=1&limit=50":1,"reqfailed   /api/v1/questions/coverage?page=1&limit=50&skillPage=1&skillLimit=50":1,"http 403 POST /api/v1/questions/":1,"console-error   /admin-dashboard/questions":1}

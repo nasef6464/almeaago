@@ -1,0 +1,169 @@
+{
+  "d": {
+    "url": "http://127.0.0.1:5173/school-teacher-dashboard",
+    "headings": [
+      "لوحة معلم المدرسة",
+      "مرحباً بك، أ. طارق المحمدي - مدرب المنصة 👋",
+      "ابدأ من فصلك، ثم راجع الفجوات.",
+      "فصولي المسندة وجدول الحصص",
+      "قائمة طلاب فصولي المسندة"
+    ],
+    "buttons": [
+      "تفعيل الوضع الداكن",
+      "فتح البحث",
+      "الإشعارات",
+      "حسابي أ. طارق المحمدي - مدرب المنصة",
+      "تسجيل الخروج",
+      "نظرة عامة",
+      "إدارة الحصص والجدول بث حي",
+      "بنك التحضير المسبق",
+      "تقارير الحصص والمهارات",
+      "رادار فجوات الفصول",
+      "التعلم والجاهزية",
+      "اختباراتي وتكليفاتي",
+      "شهادات التقدير والتحفيز",
+      "بدء حصة ذكية فورية 🚀",
+      "بدء حصة ذكية",
+      "إصدار شهادة تقدير",
+      "ابدأ حصة",
+      "راجع الفجوات",
+      "المساعد الذكي الصوتي"
+    ],
+    "links": [
+      {
+        "t": "منصة المئة قدرات & تحصيلي",
+        "href": "/"
+      },
+      {
+        "t": "الرئيسية",
+        "href": "/"
+      },
+      {
+        "t": "اختبارات محاكية",
+        "href": "/mock-exams"
+      },
+      {
+        "t": "مسار القدرات العامة",
+        "href": "/category/018f0000-0000-7000-a000-000000000001"
+      },
+      {
+        "t": "مسار التحصيلي العلمي",
+        "href": "/category/018f0000-0000-7000-a000-000000000002"
+      },
+      {
+        "t": "مسار SAMAR-TEST المعدّل",
+        "href": "/category/01a26b80-c874-742b-aede-a75fbf4ef9da"
+      },
+      {
+        "t": "أخرى",
+        "href": "/school-teacher-dashboard"
+      },
+      {
+        "t": "0",
+        "href": "/cart"
+      },
+      {
+        "t": "لوحة معلم المدرسة",
+        "href": "/school-teacher-dashboard"
+      },
+      {
+        "t": "دوراتي",
+        "href": "/dashboard?tab=paths"
+      },
+      {
+        "t": "اختباراتي",
+        "href": "/dashboard?tab=assessments"
+      },
+      {
+        "t": "أوسمتي وإنجازاتي",
+        "href": "/achievements"
+      },
+      {
+        "t": "الملف الشخصي",
+        "href": "/profile"
+      },
+      {
+        "t": "لوحة التحكم",
+        "href": "/school-teacher-dashboard"
+      }
+    ],
+    "inputs": [],
+    "body": "منصة\nالمئة\nقدرات & تحصيلي\nالرئيسية\nاختبارات محاكية\nمسار القدرات العامة\nمسار التحصيلي العلمي\nمسار SAMAR-TEST المعدّل\nأخرى\n0\nحسابي\nأ. طارق المحمدي - مدرب المنصة\nأ. طارق المحمدي - مدرب المنصة\<redacted-email>\nلوحة معلم المدرسة\nدوراتي\nاختباراتي\nأوسمتي وإنجازاتي\nالملف الشخصي\nلوحة التحكم\nتسجيل الخروج\nمساحة مدرسة معتمدة (B2B)\nلوحة معلم المدرسة\nمدارس المئة النموذجية\nنظرة عامة\nإدارة الحصص والجدول\nبث حي\nبنك التحضير المسبق\nتقارير الحصص والمهارات\nرادار فجوات الفصول\nالتعلم والجاهزية\nاختباراتي وتكليفاتي\nشهادات التقدير والتحفيز\nبدء حصة ذكية فورية 🚀\nمساحة تعليمية مدرسية معتمدة\nمرحباً بك، أ. طارق المحمدي - مدرب المنصة 👋\nمن هنا تدير فصولك المسندة في المدرسة، وتبدأ الحصص التفاعلية، وتتابع الفجوات الصفية.\nبدء حصة ذكية\nإصدار شهادة تقدير\nالأولوية اليوم\nابدأ من فصلك، ثم راجع الفجوات.\nالحصة أولًا، والمتابعة بعد ظهور الأدلة.\nابدأ حصة\nراجع الفجوات\nطلاب فصولي\n0\nمسجلون فعلياً في فصولك\nالحصص الذكية\nمفعلة 🟢\nجاهزة للبث التفاعلي\nاختبارات المدرسة\n0\nاختبارات موجهة لفصولك\nالمدرسة الحالية\nمدارس المئة\nكود الإسناد الرسمي\nفصولي المسندة وجدول الحصص\nاضغط على أي فصل لبدء الحصة الذكية مباشرة\nقائمة طلاب فصولي المسندة\nتقرأ من إسنادك المدرسي فقط؛ لا تظهر طلاب أي مدرسة أو فصل آخر.\nفيصل بن سعد\nالصف الثالث الثانوي (أ)\n94%\nنشط 🟢\nسارة خالد المنصور\nالصف الثالث الثانوي (أ)\n88%\nنشط 🟢\nمحمد الدوسري\nالصف الثالث الثانوي (ب)\n52%\nبحاجة لدعم 🟡\nريان الغامدي\nالصف الثالث الثانوي (ب)\n76%\nنشط 🟢"
+  },
+  "events": [
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/taxonomy/bootstrap?phase=core",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/courses/public?limit=100",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-announcement-ads",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/content/public-contact-widget",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach",
+      "type": "http",
+      "status": 401,
+      "method": "GET",
+      "url": "http://127.0.0.1:5173/api/v1/auth/me"
+    },
+    {
+      "label": "coach",
+      "type": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me/unread-count",
+      "err": "net::ERR_ABORTED"
+    },
+    {
+      "label": "coach",
+      "type": "reqfailed",
+      "url": "http://127.0.0.1:5173/api/v1/notifications/me?page=1&limit=20",
+      "err": "net::ERR_ABORTED"
+    }
+  ]
+}
