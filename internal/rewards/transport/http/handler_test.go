@@ -29,6 +29,8 @@ func (s stubAuth) VerifyCSRF(identityapp.Authenticated, string) error { return n
 
 type stubRepo struct {
 	lastSubjectID string
+	summary       *rewards.AccountSummary
+	achievements  []rewards.AchievementItem
 }
 
 func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (rewards.Account, error) {
@@ -36,6 +38,9 @@ func (s *stubRepo) EnsureAccount(context.Context, rewards.SubjectType, string) (
 }
 func (s *stubRepo) GetAccountSummary(_ context.Context, _ rewards.SubjectType, subjectID string, _ int) (rewards.AccountSummary, error) {
 	s.lastSubjectID = subjectID
+	if s.summary != nil {
+		return *s.summary, nil
+	}
 	return rewards.AccountSummary{
 		Account: rewards.Account{ID: "acct-1", SubjectType: rewards.SubjectUser, UserID: subjectID, APAvailable: 50, LevelCode: rewards.LevelBronze},
 		Entries: []rewards.LedgerEntry{},
@@ -79,7 +84,7 @@ func (s *stubRepo) SetKillSwitch(_ context.Context, enabled bool, actorUserID, r
 	return rewards.KillSwitchState{Enabled: enabled, UpdatedBy: actorUserID, Reason: reason}, nil
 }
 func (s *stubRepo) ListAchievements(context.Context, string) ([]rewards.AchievementItem, error) {
-	return nil, nil
+	return s.achievements, nil
 }
 func (s *stubRepo) UnlockMatchingAchievements(context.Context, string, string, string, int64) error {
 	return nil

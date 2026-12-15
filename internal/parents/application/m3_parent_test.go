@@ -71,9 +71,15 @@ func (s *stubApprovals) DecideApproval(_ context.Context, id, _, decision string
 
 type stubLinks struct{ revokedStudent string }
 
-func (s *stubLinks) RevokeStudentLink(_ context.Context, _, studentID string) error {
+func (s *stubLinks) RevokeStudentLink(_ context.Context, _, studentID string, undoUntil time.Time) (time.Time, error) {
 	s.revokedStudent = studentID
-	return nil
+	return undoUntil.Add(-UnlinkUndoWindow), nil
+}
+func (s *stubLinks) RestoreStudentLink(context.Context, string, string) (parents.RestoreStudentLinkResult, error) {
+	return parents.RestoreStudentLinkResult{RestoredLinks: 1}, nil
+}
+func (s *stubLinks) RecentlyUnlinkedStudents(context.Context, string) ([]parents.RecentlyUnlinkedStudent, error) {
+	return nil, nil
 }
 
 type stubSender struct {
@@ -137,10 +143,10 @@ func TestParentM3Actions(t *testing.T) {
 	if err := svc.LinkStudentFailClosed(context.Background(), parentActor); !errors.Is(err, ErrSelfLinkRequiresVerification) {
 		t.Fatalf("expected ErrSelfLinkRequiresVerification, got %v", err)
 	}
-	if _, err := svc.UnlinkStudent(context.Background(), parentActor, "other-child"); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.UnlinkStudent(context.Background(), parentActor, "other-child", "سارة"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden unlinking non-child, got %v", err)
 	}
-	unlinkOut, err := svc.UnlinkStudent(context.Background(), parentActor, "child-1")
+	unlinkOut, err := svc.UnlinkStudent(context.Background(), parentActor, "child-1", "سارة")
 	if err != nil || links.revokedStudent != "child-1" || unlinkOut.StudentID != "child-1" {
 		t.Fatalf("expected unlink success, got %+v err=%v", unlinkOut, err)
 	}
