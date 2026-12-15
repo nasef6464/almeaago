@@ -191,7 +191,51 @@ func (r *Repository) Competition(
 		return realtime.Competition{}, err
 	}
 	if state == nil {
-		return realtime.Competition{State: realtime.CompetitionState{SessionID: sessionID}}, nil
+		return realtime.Competition{
+			State:       realtime.CompetitionState{SessionID: sessionID},
+			Leaderboard: []realtime.CompetitionStanding{},
+		}, nil
+	}
+
+	// Standings stay locked while solving runs: no names, correct counts
+	// or scores leave the repository until the teacher ends the
+	// competition, its timer expires, the session ends, or every question
+	// in the active batch has been explicitly revealed.
+	var sessionStatus realtime.SessionStatus
+	var batchQuestions, revealedQuestions int
+	if err = r.db.QueryRow(ctx, `
+		SELECT s.status,
+			count(q.ordinal)::int,
+			count(q.ordinal) FILTER (WHERE q.revealed_at IS NOT NULL)::int
+		FROM classroom_sessions s
+		LEFT JOIN classroom_questions q
+		  ON q.session_id=s.id AND q.batch_id=$2::uuid
+		WHERE s.id=$1::uuid
+		GROUP BY s.status
+	`, sessionID, state.ActiveBatchID).Scan(&sessionStatus, &batchQuestions, &revealedQuestions); err != nil {
+		return realtime.Competition{}, mapError(err)
+	}
+	revealed := state.Expired ||
+		sessionStatus == realtime.SessionEnded ||
+		sessionStatus == realtime.SessionArchived ||
+		(batchQuestions > 0 && revealedQuestions == batchQuestions)
+	if !revealed {
+		var respondents int
+		if err = r.db.QueryRow(ctx, `
+			SELECT count(DISTINCT r.student_id)::int
+			FROM classroom_responses r
+			JOIN classroom_questions q
+			  ON q.session_id=r.session_id AND q.ordinal=r.question_ordinal
+			WHERE r.session_id=$1::uuid AND q.batch_id=$2::uuid
+		`, sessionID, state.ActiveBatchID).Scan(&respondents); err != nil {
+			return realtime.Competition{}, err
+		}
+		return realtime.Competition{
+			State:            *state,
+			ParticipantCount: respondents,
+			ResultsRevealed:  false,
+			Leaderboard:      []realtime.CompetitionStanding{},
+		}, nil
 	}
 
 	rows, err := r.db.Query(ctx, `
@@ -221,7 +265,11 @@ func (r *Repository) Competition(
 	}
 	defer rows.Close()
 
-	out := realtime.Competition{State: *state, Leaderboard: []realtime.CompetitionStanding{}}
+	out := realtime.Competition{
+		State:           *state,
+		ResultsRevealed: true,
+		Leaderboard:     []realtime.CompetitionStanding{},
+	}
 	for rows.Next() {
 		var item realtime.CompetitionStanding
 		if err = rows.Scan(

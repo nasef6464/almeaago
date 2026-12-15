@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -73,7 +74,84 @@ func (h *Handler) getMySummary(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, studentSummaryDTO(out))
+}
+
+// Student-facing DTOs carry only what the rewards UI renders. Internal
+// ledger bookkeeping (idempotency keys, metadata, actor ids, campaign and
+// rule linkage, funding source) stays server-side: narrower payload, less
+// bandwidth, nothing for a learner to probe.
+type studentAccountDTO struct {
+	XPBalance   int64             `json:"xpBalance"`
+	APAvailable int64             `json:"apAvailable"`
+	APPending   int64             `json:"apPending"`
+	APReserved  int64             `json:"apReserved"`
+	APSpent     int64             `json:"apSpent"`
+	APExpired   int64             `json:"apExpired"`
+	APReversed  int64             `json:"apReversed"`
+	LevelCode   rewards.LevelCode `json:"levelCode"`
+}
+
+type studentEntryDTO struct {
+	ID              string            `json:"id"`
+	Currency        rewards.Currency  `json:"currency"`
+	EntryType       rewards.EntryType `json:"entryType"`
+	SignedDelta     int64             `json:"signedDelta"`
+	SourceEventType string            `json:"sourceEventType"`
+	Reason          string            `json:"reason,omitempty"`
+	CreatedAt       string            `json:"createdAt"`
+}
+
+type studentSummaryResponse struct {
+	Account studentAccountDTO `json:"account"`
+	Entries []studentEntryDTO `json:"entries"`
+}
+
+func studentSummaryDTO(out rewards.AccountSummary) studentSummaryResponse {
+	entries := make([]studentEntryDTO, 0, len(out.Entries))
+	for _, e := range out.Entries {
+		entries = append(entries, studentEntryDTO{
+			ID: e.ID, Currency: e.Currency, EntryType: e.EntryType,
+			SignedDelta: e.SignedDelta, SourceEventType: e.SourceEventType,
+			Reason: e.Reason, CreatedAt: e.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	a := out.Account
+	return studentSummaryResponse{
+		Account: studentAccountDTO{
+			XPBalance: a.XPBalance, APAvailable: a.APAvailable, APPending: a.APPending,
+			APReserved: a.APReserved, APSpent: a.APSpent, APExpired: a.APExpired,
+			APReversed: a.APReversed, LevelCode: a.LevelCode,
+		},
+		Entries: entries,
+	}
+}
+
+type studentAchievementDTO struct {
+	ID          string  `json:"id"`
+	Code        string  `json:"code"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	BadgeIcon   string  `json:"badgeIcon"`
+	MinXP       int64   `json:"minXp"`
+	Unlocked    bool    `json:"unlocked"`
+	UnlockedAt  *string `json:"unlockedAt,omitempty"`
+}
+
+func studentAchievementsDTO(items []rewards.AchievementItem) []studentAchievementDTO {
+	out := make([]studentAchievementDTO, 0, len(items))
+	for _, item := range items {
+		dto := studentAchievementDTO{
+			ID: item.ID, Code: item.Code, Title: item.Title, Description: item.Description,
+			BadgeIcon: item.BadgeIcon, MinXP: item.MinXP, Unlocked: item.Unlocked,
+		}
+		if item.UnlockedAt != nil {
+			formatted := item.UnlockedAt.Format(time.RFC3339)
+			dto.UnlockedAt = &formatted
+		}
+		out = append(out, dto)
+	}
+	return out
 }
 
 func (h *Handler) listMyAchievements(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +165,7 @@ func (h *Handler) listMyAchievements(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"achievements": items})
+	writeJSON(w, http.StatusOK, map[string]any{"achievements": studentAchievementsDTO(items)})
 }
 
 func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {
