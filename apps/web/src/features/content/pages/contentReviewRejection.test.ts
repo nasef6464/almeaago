@@ -7,6 +7,10 @@ const questionPage = readFileSync(
   new URL('../../questionbank/pages/QuestionBankAdminPage.tsx', import.meta.url),
   'utf8',
 );
+const questionRejectionDialog = readFileSync(
+  new URL('../../questionbank/components/QuestionRejectionDialog.tsx', import.meta.url),
+  'utf8',
+);
 const contentClient = readFileSync(new URL('../api/content-client.ts', import.meta.url), 'utf8');
 const questionClient = readFileSync(
   new URL('../../questionbank/api/questionbank-client.ts', import.meta.url),
@@ -38,8 +42,9 @@ test('approval queue includes bounded pending questions in separate state', () =
 // send the written notes instead of an empty reviewerNotes.
 test('question bank rejection collects notes for row, detail and bulk', () => {
   assert.match(questionPage, /rejectionTarget/);
-  assert.match(questionPage, /<textarea[^>]*value=\{rejectionNotes\}/s);
-  assert.match(questionPage, /disabled=\{[^}]*!rejectionNotes\.trim\(\)/);
+  assert.match(questionPage, /<QuestionRejectionDialog/);
+  assert.match(questionRejectionDialog, /<textarea[^>]*value=\{rejectionNotes\}/s);
+  assert.match(questionRejectionDialog, /disabled=\{[^}]*!rejectionNotes\.trim\(\)/);
   assert.doesNotMatch(questionPage, /workflow\('rejected', id\)/);
   assert.doesNotMatch(questionPage, /workflow\('rejected', row\.id\)/);
   assert.doesNotMatch(questionPage, /workflow\('rejected'\)/);
