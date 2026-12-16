@@ -63,13 +63,13 @@
 ### أدلة على هذا الفرع
 
 - 816 ملف أدلة نصية تحت `docs/handoff/evidence/` على هذا الفرع، رأسها `155f1caa053fa9913060db5ca27bbc66887b7d9d` (10 كوميتات فوق كوميت التوثيق 41378a6e).
-- الصور والثنائيات الأصلية (912 ملفًا، PNG أصلية) في 6 أجزاء تخزين Muse تنتهي 2026-12-17 مساءً UTC:
-  - part01: https://muse.ai/files/1502871409570929/1840988290485495/zilbxc33fm18sr61bvk9yxev/samar-evidence-binaries-2026-12-15-part01.zip
-  - part02: https://muse.ai/files/1502871409570929/1154784017195566/xrjuzoz61ucryrpycbqv559v/samar-evidence-binaries-2026-12-15-part02.zip
-  - part03: https://muse.ai/files/1502871409570929/2379304166163087/g48cbexyqfwjmxnzidubwjeb/samar-evidence-binaries-2026-12-15-part03.zip
-  - part04: https://muse.ai/files/1502871409570929/1660554938429437/8c2d5ilxny3v4ca2gq45ic8f/samar-evidence-binaries-2026-12-15-part04.zip
-  - part05: https://muse.ai/files/1502871409570929/1712046060452737/6p140o8zud0htxspmlnvzsa1/samar-evidence-binaries-2026-12-15-part05.zip
-  - part06: https://muse.ai/files/1502871409570929/1848652459510467/9oub4h0ilis1kw7dw9db9rfn/samar-evidence-binaries-2026-12-15-part06.zip
+- الصور والثنائيات الأصلية (912 ملفًا، PNG أصلية) في 6 أجزاء تخزين Muse جُدّدت روابطها 2026-12-16 من نفس النسخ المحلية، وتنتهي 2026-12-18T09:31:25Z إلى 2026-12-18T09:31:30Z (12:31 بتوقيت الرياض)، وأي شخص معه الرابط يقدر يفتحه — نزّلها قبل الانتهاء:
+  - part01: https://muse.ai/files/1502871409570929/2430366041040533/5sfwjhomsq8uh192xzfxcgxq/samar-evidence-binaries-2026-12-15-part01.zip
+  - part02: https://muse.ai/files/1502871409570929/2600382803803889/2ele5s9jv23n2moq12r39inm/samar-evidence-binaries-2026-12-15-part02.zip
+  - part03: https://muse.ai/files/1502871409570929/1197527222628676/yq5s8bwcbg7p4egtbmkprjcp/samar-evidence-binaries-2026-12-15-part03.zip
+  - part04: https://muse.ai/files/1502871409570929/1212598974780608/cm3o3hpt2sex7ygxhpl4hogk/samar-evidence-binaries-2026-12-15-part04.zip
+  - part05: https://muse.ai/files/1502871409570929/29147647951598675/6s3elp5d5p5zneez600ph7hy/samar-evidence-binaries-2026-12-15-part05.zip
+  - part06: https://muse.ai/files/1502871409570929/1065463219940051/u3ilida3yd7o6to5yq66zk1i/samar-evidence-binaries-2026-12-15-part06.zip
 
 ### الباقي بدقة
 
