@@ -9,7 +9,8 @@ import test from 'node:test';
 test('header keeps every control reachable at tablet and desktop widths', () => {
   const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
   assert.match(source, /aria-label="التنقل الرئيسي" className="hidden xl:flex/);
-  assert.match(source, /className="xl:hidden[^"]*"[^>]*\n?\s*onClick=\{\(\) => setIsMobileMenuOpen/);
+  assert.match(source, /className="xl:hidden relative [^"]*aria-expanded:z-50/);
+  assert.match(source, /navigationOpenerRef\.current = event\.currentTarget/);
   assert.match(source, /aria-label="قائمة التنقل الكاملة" className="fixed/);
   assert.match(source, /aria-expanded=\{isMobileMenuOpen\}/);
   assert.match(source, /aria-expanded=\{isUserMenuOpen\}/);
@@ -20,13 +21,15 @@ test('header keeps every control reachable at tablet and desktop widths', () => 
 
 // Brand + account are shrink-0, so six shrink-0 nav items plus a 260px user
 // name overflow the max-w-7xl container at desktop widths. At most four nav
-// items stay inline; the rest remain reachable from "المزيد" (which opens the
+// items are measured for fit; the rest remain reachable from "المزيد" (which opens the
 // full navigation panel), and the user name is shortened and deferred.
 test('header inline navigation and user name cannot overflow the container', () => {
   const source = readFileSync(new URL('./OriginalHeader.tsx', import.meta.url), 'utf8');
   assert.match(source, /navigationMenu\.slice\(0, 4\)/);
   assert.doesNotMatch(source, /navigationMenu\.slice\(0, 6\)/);
-  assert.match(source, /navigationMenu\.length > 4/);
+  assert.match(source, /navigationMenu\.length > visibleDesktopItems/);
+  assert.match(source, /used \+ gap \+ width > available/);
+  assert.match(source, /ref=\{desktopDrawerCloseRef\}\s*onClick=\{closeNavigation\}/);
   assert.doesNotMatch(source, /max-w-\[260px\]/);
   assert.doesNotMatch(source, /max-w-\[200px\]/);
   assert.match(source, /hidden 2xl:block text-right/);

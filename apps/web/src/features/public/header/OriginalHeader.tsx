@@ -1,6 +1,6 @@
 import {buildHeaderNavigation} from './navigation';
 import { useStudentExperience } from '../../learning/navigation';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -33,6 +33,10 @@ import { ThemeToggle } from './dependencies/ThemeToggle';
 import { SearchModal } from './dependencies/SearchModal';
 import { NotificationBell } from './dependencies/NotificationBell';
 import { StudentMembershipBadge } from '../../commerce/components/StudentMembershipBadge';
+
+// These nodes keep intrinsic width for ResizeObserver, never take up inline
+// space, and are not interactive or exposed to assistive technology.
+const hiddenDesktopItem: React.CSSProperties = { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', width: 'max-content', top: 0, left: 0 };
 
 const NavIcons: Record<string, React.ReactNode> = {
   home: <Home size={18} />,
@@ -83,6 +87,14 @@ const text = {
 };
 export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIntentConsumed?:()=>void;onAuthClose?:()=>void}> = ({requestedAuthMode,onAuthIntentConsumed,onAuthClose}) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const desktopMoreRef = useRef<HTMLButtonElement | null>(null);
+  const navigationOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const desktopDrawerCloseRef = useRef<HTMLButtonElement | null>(null);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const [visibleDesktopItems, setVisibleDesktopItems] = useState(4);
+  const [desktopMeasured, setDesktopMeasured] = useState(false);
+  const userMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [activeStageId, setActiveStageId] = useState<string | null>(null);
   const [expandedMobileStageId, setExpandedMobileStageId] = useState<string | null>(null);
@@ -174,6 +186,58 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
   const navigationMenu = useMemo(() => buildHeaderNavigation({homepageSettings,paths,levels,subjects,user,scope}), [homepageSettings?.navigation,levels,paths,subjects,user?.role,scope]);
   const isPrivilegedUser = user?.role === 'admin' || user?.role === 'teacher' || user?.role === 'supervisor' || user?.role === 'school_admin';
   const showNavigationLoading = Boolean(user) && paths.length === 0 && navigationMenu.length <= 2 && !navigationLoadingExpired;
+  const inlineItems = navigationMenu.slice(0, 4);
+  const hasDesktopOverflow = navigationMenu.length > visibleDesktopItems;
+  // Measure the same inline items even when they are hidden, so labels and
+  // account controls can change without reintroducing an overlap.
+  useLayoutEffect(() => {
+    const nav = desktopNavRef.current;
+    if (!nav || showNavigationLoading) return;
+    const items = Array.from(nav.children).slice(0, inlineItems.length);
+    const measure = () => {
+      const available = nav.getBoundingClientRect().width;
+      if (!available) return;
+      setDesktopMeasured(true);
+      const more = desktopMoreRef.current?.getBoundingClientRect().width || 0;
+      const gap = Number.parseFloat(getComputedStyle(nav).columnGap) || 0;
+      const widths = items.map((item) => item.getBoundingClientRect().width);
+      const total = widths.reduce((sum, width) => sum + width, 0);
+      if (navigationMenu.length === widths.length && total + gap * Math.max(0, widths.length - 1) <= available) {
+        setVisibleDesktopItems(widths.length);
+        return;
+      }
+      // Wait until the desktop-only measurement button has mounted.
+      if (!more) return;
+      let used = more;
+      let count = 0;
+      for (const width of widths) {
+        if (used + gap + width > available) break;
+        used += gap + width;
+        count++;
+      }
+      setVisibleDesktopItems(count);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    items.forEach((item) => observer.observe(item));
+    if (desktopMoreRef.current) observer.observe(desktopMoreRef.current);
+    measure();
+    return () => observer.disconnect();
+  }, [navigationMenu, inlineItems.length, showNavigationLoading, desktopMeasured]);
+  const closeNavigation = useCallback(() => {
+    setIsMobileMenuOpen(false);
+    for (const trigger of [navigationOpenerRef.current, mobileMenuTriggerRef.current, desktopMoreRef.current]) {
+      if (trigger?.getClientRects().length && getComputedStyle(trigger).visibility === 'visible') {
+        trigger.focus();
+        break;
+      }
+    }
+  }, []);
+  useEffect(() => {
+    if (isMobileMenuOpen && navigationOpenerRef.current === desktopMoreRef.current) {
+      desktopDrawerCloseRef.current?.focus();
+    }
+  }, [isMobileMenuOpen]);
   const isStrongPassword = (value: string) => value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value);
 
   useEffect(() => {
@@ -192,10 +256,17 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        const wasMobileMenuOpen = isMobileMenuOpen;
+        const wasUserMenuOpen = isUserMenuOpen;
         setIsMobileMenuOpen(false);
         setIsUserMenuOpen(false);
         setActiveDropdown(null);
         setActiveStageId(null);
+        if (wasMobileMenuOpen) {
+          closeNavigation();
+        } else if (wasUserMenuOpen) {
+          userMenuButtonRef.current?.focus();
+        }
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -204,7 +275,7 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [isMobileMenuOpen, isUserMenuOpen, closeNavigation]);
 
 const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
   const brandLogoAlt = String(homepageSettings?.brand?.logoAlt || 'منصة المئة').trim();
@@ -320,8 +391,15 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
         <div className="flex justify-between items-center h-16 sm:h-20 gap-3">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
             <button
-              className="xl:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
-              onClick={() => setIsMobileMenuOpen((value) => !value)}
+              ref={mobileMenuTriggerRef}
+              className="xl:hidden relative p-2 text-gray-600 hover:bg-gray-100 rounded-lg aria-expanded:z-50 aria-expanded:bg-white"
+              onClick={(event) => {
+                if (isMobileMenuOpen) closeNavigation();
+                else {
+                  navigationOpenerRef.current = event.currentTarget;
+                  setIsMobileMenuOpen(true);
+                }
+              }}
               aria-label={isMobileMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
               aria-expanded={isMobileMenuOpen}
             >
@@ -353,7 +431,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
             </Link>
           </div>
 
-          <nav aria-label="التنقل الرئيسي" className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center">
+          <nav ref={desktopNavRef} aria-label="التنقل الرئيسي" className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center">
             {showNavigationLoading ? (
               <div className="flex items-center gap-3 px-3 py-2" aria-label="جارٍ تجهيز قائمة المنصة">
                 {Array.from({ length: 4 }).map((_, index) => (
@@ -363,13 +441,16 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                   />
                 ))}
               </div>
-            ) : navigationMenu.slice(0, 4).map((item, index) => {
+            ) : inlineItems.map((item, index) => {
+              const clipped = index >= visibleDesktopItems;
               const icon = item.iconName ? NavIcons[item.iconName] : null;
 
               return (
                 <div
                   key={`nav-${item.id}-${index}`}
                   className="relative group px-2 py-2 shrink-0"
+                  aria-hidden={clipped || undefined}
+                  style={clipped ? hiddenDesktopItem : undefined}
                   onMouseEnter={() => setActiveDropdown(item.id)}
                   onMouseLeave={() => {
                     setActiveDropdown(null);
@@ -394,7 +475,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                     {item.children ? <ChevronDown size={14} /> : null}
                   </Link>
 
-                  {item.children && activeDropdown === item.id ? (
+                  {!clipped && item.children && activeDropdown === item.id ? (
                     <div className="absolute top-full right-0 w-72 sm:w-80 bg-white dark:bg-slate-900 shadow-2xl rounded-2xl border border-slate-100 dark:border-slate-800 border-t-2 border-t-amber-500 py-2.5 animate-fade-in z-50 backdrop-blur-md">
                       {item.children.map((child: Record<string, any>, childIndex: number) => {
                         if (child.isDivider) {
@@ -547,8 +628,10 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                 </div>
               );
             })}
-            {navigationMenu.length > 4 ? (
-              <button type="button" onClick={() => setIsMobileMenuOpen(true)}
+            {!showNavigationLoading && (hasDesktopOverflow || desktopMeasured) ? (
+              <button type="button" ref={desktopMoreRef} onClick={(event) => { navigationOpenerRef.current = event.currentTarget; setIsMobileMenuOpen(true); }}
+                aria-hidden={!hasDesktopOverflow || undefined}
+                style={!hasDesktopOverflow ? hiddenDesktopItem : undefined}
                 aria-expanded={isMobileMenuOpen} aria-haspopup="menu"
                 className="flex items-center gap-1 px-2 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
                 المزيد <ChevronDown size={14} />
@@ -591,6 +674,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                     <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-700" />
 
                     <button
+                      ref={userMenuButtonRef}
                       onClick={() => setIsUserMenuOpen((value) => !value)}
                       className="flex items-center gap-2 hover:opacity-85 transition-opacity"
                       aria-label="قائمة المستخدم"
@@ -693,7 +777,17 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
 
       {isMobileMenuOpen ? (
         <div role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
-          <div className="p-4 pt-20">
+          <div className="sticky top-0 z-10 hidden border-b border-slate-100 bg-white px-4 py-3 xl:flex">
+            <button
+              type="button"
+              ref={desktopDrawerCloseRef}
+              onClick={closeNavigation}
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:bg-slate-100"
+            >
+              <X size={20} aria-hidden="true" /> إغلاق القائمة
+            </button>
+          </div>
+          <div className="p-4 pt-20 xl:pt-4">
             {navigationMenu.map((item, index) => {
               const icon = item.iconName ? NavIcons[item.iconName] : null;
 
@@ -1332,4 +1426,3 @@ const UserMenuItem = ({ to, icon, label }: { to: string; icon: React.ReactNode; 
 );
 
 export { Header as OriginalHeader };
-
