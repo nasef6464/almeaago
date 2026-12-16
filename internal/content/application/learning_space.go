@@ -265,6 +265,19 @@ func (s *Service) LearnerTopic(ctx context.Context, actor identity.User, topicID
 }
 
 func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, courseID, lessonID string) (content.LearnerLessonDetail, error) {
+	row, err := s.authorizedCourseLesson(ctx, actor, courseID, lessonID)
+	if err != nil {
+		return content.LearnerLessonDetail{}, err
+	}
+	if err := s.resolveUploadedVideoURL(ctx, &row); err != nil {
+		return content.LearnerLessonDetail{}, err
+	}
+	return row, nil
+}
+
+// authorizedCourseLesson shares exact placement and entitlement checks without
+// issuing a media URL for requests that only need the lesson definition.
+func (s *Service) authorizedCourseLesson(ctx context.Context, actor identity.User, courseID, lessonID string) (content.LearnerLessonDetail, error) {
 	courseID = strings.TrimSpace(courseID)
 	lessonID = strings.TrimSpace(lessonID)
 	if courseID == "" || lessonID == "" {
@@ -275,9 +288,6 @@ func (s *Service) LearnerCourseLesson(ctx context.Context, actor identity.User, 
 		return content.LearnerLessonDetail{}, err
 	}
 	if err := s.checkCourseLessonAccess(ctx, actor, courseID, row); err != nil {
-		return content.LearnerLessonDetail{}, err
-	}
-	if err := s.resolveUploadedVideoURL(ctx, &row); err != nil {
 		return content.LearnerLessonDetail{}, err
 	}
 	return row, nil

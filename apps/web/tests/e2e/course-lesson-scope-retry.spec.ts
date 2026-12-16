@@ -257,6 +257,7 @@ test('interactive video answers are scoped to the signed-in student', async ({ p
   const video = { ...detail('lesson-a'), type: 'video', durationSeconds: 120, videoUrl: '/media/test.mp4', videoSource: 'upload', contentText: JSON.stringify({interactiveQuestions: [{id:'question-one',timestamp:1,mustPass:true,actionOnFail:'continue',rewatchTimestamp:0,inlineQuestion:{text:'سؤال',options:['أ','ب'],correctOptionIndex:0}}]}) };
   await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a', route => json(route, { lesson: video }));
   await page.route('**/media/test.mp4', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'video/mp4' }, body: '' }));
+  await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a/interactive-answers', route => route.request().method() === 'GET' ? json(route, { accountId: 'student-1', answeredQuestionIds: [] }) : json(route, { accountId: 'student-1' }));
   await page.addInitScript(() => {
     localStorage.setItem('almeaa_answered:course-1:lesson-a', JSON.stringify(['question-one']));
     localStorage.setItem(`almeaa_answered_v2:${JSON.stringify(['other-student','course-1','lesson-a'])}`, JSON.stringify(['question-one']));
@@ -266,6 +267,28 @@ test('interactive video answers are scoped to the signed-in student', async ({ p
   await page.evaluate(() => localStorage.setItem(`almeaa_answered_v2:${JSON.stringify(['student-1','course-1','lesson-a'])}`, JSON.stringify(['question-one'])));
   await page.reload();
   await expect(page.getByText('تم إجابة 1 من 1')).toBeVisible();
+});
+
+test('interactive video answers restore authored server progress for the signed-in student', async ({ page }) => {
+  test.setTimeout(120_000);
+  await setup(page);
+  const video = { ...detail('lesson-a'), type: 'video', durationSeconds: 120, videoUrl: '/media/test.mp4', videoSource: 'upload', contentText: JSON.stringify({interactiveQuestions: [{id:'question-one',timestamp:1,mustPass:true,actionOnFail:'continue',rewatchTimestamp:0,inlineQuestion:{text:'سؤال',options:['أ','ب'],correctOptionIndex:0}}]}) };
+  await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a', route => json(route, { lesson: video }));
+  await page.route('**/media/test.mp4', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'video/mp4' }, body: '' }));
+  let answerReads = 0;
+  await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-a/interactive-answers', route => {
+    if (route.request().method() === 'GET') {
+      answerReads += 1;
+      return json(route, { accountId: 'student-1', answeredQuestionIds: ['question-one', 'retired-question'] });
+    }
+    return json(route, { accountId: 'student-1' });
+  });
+  await page.goto('/learning/courses/course-1');
+  await expect(page.getByText('تم إجابة 1 من 1')).toBeVisible();
+  expect(answerReads).toBeGreaterThan(0);
+  const stored = await page.evaluate(() => localStorage.getItem(`almeaa_answered_v2:${JSON.stringify(['student-1','course-1','lesson-a'])}`));
+  expect(stored).toBeTruthy();
+  expect(JSON.parse(stored || '[]')).toEqual(['question-one']);
 });
 
 test('course exam starts only through its authorized course placement', async ({ page }) => {
