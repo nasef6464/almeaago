@@ -99,6 +99,10 @@ function listQuery(filters: ContentListFilters) {
   return params.toString();
 }
 
+function interactiveAnswersPath(courseId: string, lessonId: string) {
+  return `/api/v1/learning-spaces/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/interactive-answers`;
+}
+
 export const contentClient = {
   taxonomyCore(signal?: AbortSignal) {
     return request<TaxonomyCore>('/api/v1/taxonomy/bootstrap?phase=core', { signal });
@@ -144,6 +148,20 @@ export const contentClient = {
       `/api/v1/learning-spaces/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`,
       { signal, cache: 'no-store' },
     );
+  },
+
+  lessonInteractiveAnswers(courseId: string, lessonId: string, signal: AbortSignal) {
+    return request<{ accountId: string; answeredQuestionIds: string[] }>(
+      interactiveAnswersPath(courseId, lessonId), { signal, cache: 'no-store' },
+    );
+  },
+
+  addLessonInteractiveAnswers(courseId: string, lessonId: string, accountId: string, questionIds: string[], csrfToken: string, signal: AbortSignal) {
+    return request<{ accountId: string }>(interactiveAnswersPath(courseId, lessonId), {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ accountId, questionIds }),
+    });
   },
 
   learnerTopic(topicId: string, signal?: AbortSignal) {

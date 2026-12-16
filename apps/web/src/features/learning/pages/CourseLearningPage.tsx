@@ -48,6 +48,7 @@ import { CourseLessonDiscussion } from '../components/CourseLessonDiscussion';
 import { CourseAssessmentList } from '../components/CourseAssessmentList';
 import { courseFileURL } from '../courseFileURL';
 import { useCourseCompletion } from '../useCourseCompletion';
+import { useInteractiveAnswers } from '../useInteractiveAnswers';
 
 function flattenLessons(course: LearnerCourse | null) {
   if (!course) return [] as LearnerLessonSummary[];
@@ -108,6 +109,7 @@ function CourseLearningWorkspace() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const [playbackSave, setPlaybackSave] = useState<{ scope: string; status: 'saved' | 'failed' } | null>(null);
   const [error, setError] = useState('');
   const [isDarkMode, setIsDarkMode] = useState(() => {
     try {
@@ -131,20 +133,6 @@ function CourseLearningWorkspace() {
 
   const videoRef = useRef<SharedVideoPlayerHandle | null>(null);
   const lastSaved = useRef(0);
-
-  // Interactive answers belong to one learner and one exact course lesson.
-  const answerScope = JSON.stringify([user?.id || '', courseId, lessonId]);
-  const answerStorageKey = `almeaa_answered_v2:${answerScope}`;
-  const [answerState, setAnswerState] = useState<{ scope: string; ids: Set<string> }>({ scope: '', ids: new Set() });
-  const answeredQuestionIds = answerState.scope === answerScope ? answerState.ids : new Set<string>();
-  useEffect(() => {
-    let ids: string[] = [];
-    try {
-      const parsed: unknown = user ? JSON.parse(localStorage.getItem(answerStorageKey) || '[]') : [];
-      if (Array.isArray(parsed)) ids = parsed.filter((id): id is string => typeof id === 'string');
-    } catch {}
-    setAnswerState({ scope: answerScope, ids: new Set(ids) });
-  }, [answerScope, answerStorageKey, user]);
 
   const lessons = useMemo(() => flattenLessons(course), [course]);
   const selectedSummary = lessons.find((item) => item.id === lessonId) || null;
@@ -213,6 +201,11 @@ function CourseLearningWorkspace() {
     return [];
   }, [activeDetail]);
 
+  const interactiveQuestionIds = useMemo(() => interactiveQuestions.map(({ id }) => id), [interactiveQuestions]);
+  const { answeredQuestionIds, answeredIds, recordAnswer, loadingAnswers, localOnly } = useInteractiveAnswers({
+    accountId: user?.id || '', canSync: canTrack, courseId, lessonId, questionIds: interactiveQuestionIds, getCsrfToken,
+  });
+
   const requiredVideoQuestionIds = useMemo(() => {
     if (!activeDetail || activeDetail.type !== 'video') return [];
     return interactiveQuestions.filter((q) => q.mustPass).map((q) => q.id);
@@ -246,15 +239,6 @@ function CourseLearningWorkspace() {
       rewatchTimestamp: q.rewatchTimestamp,
     }));
   }, [interactiveQuestions]);
-
-  function handleQuestionAnswered(questionId: string, isCorrect: boolean, allAnsweredIds: string[]) {
-    const nextSet = new Set(allAnsweredIds);
-    setAnswerState({ scope: answerScope, ids: nextSet });
-    if (!user) return;
-    try {
-      localStorage.setItem(answerStorageKey, JSON.stringify(allAnsweredIds));
-    } catch {}
-  }
 
   useEffect(() => {
     try {
@@ -323,6 +307,7 @@ function CourseLearningWorkspace() {
     setDetail(null);
     setProgress(null);
     setNotice('');
+    setPlaybackSave(null);
     setError('');
 
     if ((selectedSummary.isLocked || selectedSummary.commerceLocked) && !selectedSummary.isPreview) {
@@ -407,11 +392,12 @@ function CourseLearningWorkspace() {
       if (selectedScopeRef.current === writeScope) {
         setProgress(result.progress);
         lastSaved.current = result.progress.positionSeconds;
-        if (!quiet) setNotice('تم حفظ موضع المشاهدة.');
+        if (!quiet) setPlaybackSave({ scope: writeScope, status: 'saved' });
+        else setPlaybackSave(previous => previous?.status === 'failed' ? null : previous);
       }
-    } catch (reason) {
+    } catch {
       if (!quiet && selectedScopeRef.current === writeScope) {
-        setError(reason instanceof Error ? reason.message : 'تعذر حفظ موضع المشاهدة');
+        setPlaybackSave({ scope: writeScope, status: 'failed' });
       }
     } finally {
       setSaving(false);
@@ -786,6 +772,18 @@ function CourseLearningWorkspace() {
               <div className="rounded-xl bg-emerald-50 p-3 font-bold text-emerald-700">{notice}</div>
             ) : null}
 
+            {playbackSave?.scope === selectedScope ? (
+              playbackSave.status === 'failed' ? (
+                <div role="status" className="rounded-xl bg-rose-50 p-3 font-bold text-rose-700">
+                  تعذّر حفظ موضع المشاهدة.
+                </div>
+              ) : (
+                <div role="status" className="rounded-xl bg-emerald-50 p-3 font-bold text-emerald-700">
+                  تم حفظ موضع المشاهدة.
+                </div>
+              )
+            ) : null}
+
             {!course.access?.allowed ? (
               <div
                 data-testid="course-commerce-lock"
@@ -816,6 +814,11 @@ function CourseLearningWorkspace() {
               </div>
             ) : activeDetail ? (
               <>
+                {localOnly ? (
+                  <p className="mb-2 rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-900" role="status">
+                    تقدّم أسئلة الفيديو متاح على هذا الجهاز. لم تُؤكَّد مزامنته بعد.
+                  </p>
+                ) : null}
                 <article
                   className={`overflow-hidden rounded-3xl border shadow-sm ${
                     isDarkMode ? 'border-slate-800 bg-[#1e293b]' : 'border-slate-200 bg-white'
@@ -828,19 +831,23 @@ function CourseLearningWorkspace() {
                       ? 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-900'
                       : 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-100'
                   }`}>
-                    {activeDetail.type === 'video' && activeDetail.videoUrl ? (
+                    {activeDetail.type === 'video' && activeDetail.videoUrl && loadingAnswers ? (
+                      <div className="absolute inset-0 grid place-items-center text-sm font-bold text-white" role="status">
+                        جارٍ تحميل تقدّم أسئلة الفيديو…
+                      </div>
+                    ) : activeDetail.type === 'video' && activeDetail.videoUrl ? (
                       <SharedVideoPlayer
                         key={`${user?.id || 'guest'}:${selectedScope}:${activeDetail.videoUrl}`}
                         ref={videoRef}
                         url={activeDetail.videoUrl}
                         title={activeDetail.title}
                         initialPositionSeconds={activeProgress?.positionSeconds || 0}
-                        initialAnsweredQuestionIds={Array.from(answeredQuestionIds)}
+                        initialAnsweredQuestionIds={answeredIds}
                         interactiveQuestions={playerQuestions}
                         requireControllable={interactiveQuestions.some((question) => question.mustPass)}
                         onTimeUpdate={onTimeUpdate}
                         onPause={(seconds) => void persistVideoPosition(seconds)}
-                        onQuestionAnswered={handleQuestionAnswered}
+                        onQuestionAnswered={recordAnswer}
                       />
                     ) : activeDetail.type === 'video' ? (
                       <div className="max-w-xl p-8 text-center text-white">

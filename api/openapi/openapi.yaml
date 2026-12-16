@@ -4424,6 +4424,55 @@ paths:
         "403": { description: Course access denied }
         "404": { description: Course or lesson unavailable in this exact placement }
 
+  /api/v1/learning-spaces/courses/{courseId}/lessons/{lessonId}/interactive-answers:
+    get:
+      operationId: contentLearnerInteractiveAnswersRead
+      description: >
+        Authenticated student progress for the authored interactive questions of one
+        video lesson. Uses the same exact course/module placement and entitlement checks
+        as the lesson read; IDs no longer present in the lesson's current
+        interactiveQuestions are filtered out. Responses are private, no-store.
+      parameters:
+        - { in: path, name: courseId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Account id and answered question ids in the current authored set }
+        "401": { description: Authentication required }
+        "403": { description: Student role or course entitlement denied }
+        "404": { description: Video lesson unavailable in this exact placement }
+    post:
+      operationId: contentLearnerInteractiveAnswersAdd
+      description: >
+        CSRF-protected idempotent progress for 1..100 interactive question ids authored in
+        this exact video lesson. The accountId must match the signed-in student; the
+        authenticated account is always the sole storage owner. Nothing is stored unless
+        every submitted id is currently authored and the lesson entitlement passes.
+      parameters:
+        - { in: path, name: courseId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accountId, questionIds]
+              properties:
+                accountId: { type: string }
+                questionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string, minLength: 1 }
+      responses:
+        "200": { description: Account id whose interactive-answer progress was acknowledged }
+        "400": { description: Invalid payload or question ids outside the current authored set }
+        "401": { description: Authentication required }
+        "403": { description: Student role, account mismatch, course entitlement or CSRF denied }
+        "404": { description: Video lesson unavailable in this exact placement }
+
   /api/v1/learning-spaces/foundation/{id}:
     get:
       operationId: contentLearnerFoundationProjection

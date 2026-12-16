@@ -31,6 +31,8 @@ func NewLearningSpaces(service *contentapp.Service, auth Authenticator) http.Han
 	r.Get("/courses/{id}", h.getLearnerCourse)
 	r.Get("/courses/{courseId}/files/{assetId}/download", h.downloadLearnerCourseFile)
 	r.Get("/courses/{courseId}/lessons/{lessonId}", h.getLearnerCourseLesson)
+	r.Get("/courses/{courseId}/lessons/{lessonId}/interactive-answers", h.getInteractiveAnswers)
+	r.Post("/courses/{courseId}/lessons/{lessonId}/interactive-answers", h.addInteractiveAnswers)
 	r.Get("/courses/{courseId}/lessons/{lessonId}/discussion", h.getLessonDiscussion)
 	r.Post("/courses/{courseId}/lessons/{lessonId}/discussion", h.addLessonDiscussion)
 	r.Get("/foundation/{id}", h.getLearnerTopic)
