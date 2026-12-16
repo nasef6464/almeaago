@@ -39,6 +39,8 @@ function load(relative, initialStates = []) {
     if (id.endsWith('/api/assessment-client')) return { assessmentClient: {} };
     if (id.endsWith('/components/AdminBreadcrumbHeader')) return { AdminBreadcrumbHeader: () => null };
     if (id.endsWith('/components/EducationalIconPicker')) return { EducationalIconPicker: () => null };
+    if (id.endsWith('/components/TaxonomyPathModal')) return { TaxonomyPathModal: () => null };
+    if (id.endsWith('/components/TaxonomyLevelModal')) return { TaxonomyLevelModal: () => null };
     if (id.endsWith('/components/pathDisplayPresentation')) return {
       getPathIcon: (_path, className) => React.createElement('span', { className }, '📚'),
       getSubjectIcon: (_subject, className) => React.createElement('span', { className }, '📖'),
