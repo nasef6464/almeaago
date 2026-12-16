@@ -161,10 +161,13 @@ export function TeacherWorkspacePage() {
   }, [workspace, selectedSchoolId]);
 
   const teacherClasses = useMemo(() => {
-    return (selectedSchool?.assignments || []).map((a) => ({
-      id: a.classId,
-      name: a.className,
-    }));
+    const unique = new Map<string, { id: string; name: string }>();
+    for (const assignment of selectedSchool?.assignments || []) {
+      if (!unique.has(assignment.classId)) {
+        unique.set(assignment.classId, { id: assignment.classId, name: assignment.className });
+      }
+    }
+    return Array.from(unique.values());
   }, [selectedSchool]);
 
   const [teacherStudents, setTeacherStudents] = useState<Array<{ id: string; name: string; className: string }>>([]);

@@ -176,9 +176,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   }, [schoolPublishExam]);
   const [supervisorPublishChoices, setSupervisorPublishChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [supervisorPublishLoading, setSupervisorPublishLoading] = useState(false);
-  const schoolPublishOptions = roleMode === 'teacher'
+  const schoolPublishOptions = (roleMode === 'teacher'
     ? classes.filter(c => teacherAssignments.some(a => a.classId === c.id && a.subjectId === schoolPublishExam?.subjectId))
-    : supervisorPublishChoices;
+    : supervisorPublishChoices)
+    .filter((c, index, all) => all.findIndex((x) => x.id === c.id) === index);
   useEffect(() => {
     if (!schoolPublishExam || roleMode !== 'supervisor') return;
     const controller = new AbortController();

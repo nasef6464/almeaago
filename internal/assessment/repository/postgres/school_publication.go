@@ -32,6 +32,21 @@ func schoolDraftQuestionsInScope(ctx context.Context, tx pgx.Tx, id string, vers
   SELECT 1 FROM assessment_version_questions avq JOIN questions q ON q.id=avq.question_id
   WHERE avq.assessment_id=$1::uuid AND avq.assessment_version=$2 AND q.owner_type='school'
    AND (q.owner_id IS DISTINCT FROM $3::uuid OR q.workflow_status <> 'approved')
+)`, id, version, school).Scan(&allowed)
+	return allowed, mapError(err)
+}
+
+// schoolDraftQuestionsPublishable is the publish-time content gate. Unlike
+// draft saving, every learner-facing question must already be approved and
+// any school-owned question must belong to the draft's school. It runs for both
+// teacher and supervisor publication paths.
+func schoolDraftQuestionsPublishable(ctx context.Context, tx pgx.Tx, id string, version int, school string) (bool, error) {
+	var allowed bool
+	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (
+  SELECT 1 FROM assessment_version_questions avq JOIN questions q ON q.id=avq.question_id
+  WHERE avq.assessment_id=$1::uuid AND avq.assessment_version=$2
+   AND (q.workflow_status <> 'approved'
+    OR (q.owner_type='school' AND q.owner_id IS DISTINCT FROM $3::uuid))
  )`, id, version, school).Scan(&allowed)
 	return allowed, mapError(err)
 }
@@ -87,13 +102,6 @@ func (r *Repository) PublishSchoolDraft(ctx context.Context, actor, id string, r
 		if err != nil {
 			return mapError(err)
 		}
-		allowed, err := schoolDraftQuestionsInScope(ctx, tx, id, version, school)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return assessment.ErrConflict
-		}
 	} else {
 		allowed, err := canManageSchoolScope(ctx, tx, actor, school)
 		if err != nil {
@@ -108,6 +116,13 @@ func (r *Repository) PublishSchoolDraft(ctx context.Context, actor, id string, r
 		}
 	}
 	if allowedCount != len(classes) || allowedCount == 0 {
+		return assessment.ErrConflict
+	}
+	publishable, err := schoolDraftQuestionsPublishable(ctx, tx, id, version, school)
+	if err != nil {
+		return err
+	}
+	if !publishable {
 		return assessment.ErrConflict
 	}
 	if err = publishAssessmentVersion(ctx, tx, id, actor); err != nil {

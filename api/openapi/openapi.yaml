@@ -577,6 +577,9 @@ paths:
         subject in every selected class. A supervisor can publish only a
         school-owned draft in their existing school scope. Saving alone does
         not publish. Existing platform and personal workflows do not use this path.
+        School-tagged assessments are assigned only through this endpoint; the
+        generic assignment route rejects them, so all target classes must be
+        selected in this one publication.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }

@@ -96,6 +96,8 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 		return assessment.Assignment{}, assessment.ErrConflict
 	}
 	var ver int
+	// School-tagged assessments are assigned only by PublishSchoolDraft; the
+	// generic assignment path intentionally refuses them.
 	e = tx.QueryRow(ctx, `SELECT published_version FROM assessments WHERE id=$1::uuid AND workflow_status='approved' AND is_published AND is_visible AND school_draft_school_id IS NULL`, aid).Scan(&ver)
 	if e != nil {
 		return assessment.Assignment{}, mapError(e)
