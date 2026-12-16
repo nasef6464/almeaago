@@ -238,7 +238,7 @@ func (r *Repository) RevokeStudentLink(ctx context.Context, parentUserID, studen
 }
 
 // RestoreStudentLink undoes a revocation inside its undo window, restoring
-// the rows exactly as they were, with a matching audit entry.
+// one latest row per (parent, student, school), with matching audit entries.
 func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, studentUserID string) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -246,25 +246,53 @@ func (r *Repository) RestoreStudentLink(ctx context.Context, parentUserID, stude
 	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
+		WITH eligible AS (
+			SELECT DISTINCT ON (COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid))
+				ps.id
+			FROM parent_student_relationships ps
+			WHERE ps.parent_user_id::text = $1
+			  AND ps.student_user_id::text = $2
+			  AND ps.status = 'revoked'
+			  AND ps.undo_until IS NOT NULL
+			  AND ps.undo_until > now()
+			  AND ps.revoked_by_user_id = ps.parent_user_id
+			  AND EXISTS (
+				SELECT 1 FROM users student
+				JOIN user_roles role ON role.user_id = student.id
+				WHERE student.id = ps.student_user_id
+				  AND student.status = 'active'
+				  AND role.role = 'student'
+			  )
+			  AND (
+				ps.school_id IS NULL OR (
+					EXISTS (SELECT 1 FROM schools school WHERE school.id = ps.school_id AND school.status = 'active')
+					AND EXISTS (
+						SELECT 1 FROM school_memberships sm
+						WHERE sm.school_id = ps.school_id
+						  AND sm.user_id = ps.student_user_id
+						  AND sm.role = 'student'
+						  AND sm.status = 'active'
+					)
+				)
+			  )
+			  AND NOT EXISTS (
+				SELECT 1 FROM parent_student_relationships active
+				WHERE active.parent_user_id = ps.parent_user_id
+				  AND active.student_user_id = ps.student_user_id
+				  AND COALESCE(active.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
+				    = COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
+				  AND active.status = 'active'
+			  )
+			ORDER BY COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid),
+				ps.revoked_at DESC NULLS LAST, ps.id DESC
+		)
 		UPDATE parent_student_relationships ps
 		SET status = 'active',
 			revoked_at = NULL,
 			revoked_by_user_id = NULL,
 			undo_until = NULL,
 			updated_at = now()
-		WHERE ps.parent_user_id::text = $1
-		  AND ps.student_user_id::text = $2
-		  AND ps.status = 'revoked'
-		  AND ps.undo_until IS NOT NULL
-		  AND ps.undo_until > now()
-		  AND NOT EXISTS (
-			SELECT 1 FROM parent_student_relationships active
-			WHERE active.parent_user_id = ps.parent_user_id
-			  AND active.student_user_id = ps.student_user_id
-			  AND COALESCE(active.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
-			    = COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
-			  AND active.status = 'active'
-		  )
+		WHERE ps.id IN (SELECT id FROM eligible)
 		RETURNING ps.id::text
 	`, strings.TrimSpace(parentUserID), strings.TrimSpace(studentUserID))
 	if err != nil {
@@ -305,11 +333,33 @@ func (r *Repository) RecentlyUnlinkedStudents(ctx context.Context, parentUserID 
 			MAX(ps.revoked_at),
 			MAX(ps.undo_until)
 		FROM parent_student_relationships ps
-		JOIN users u ON u.id = ps.student_user_id
+		JOIN users u ON u.id = ps.student_user_id AND u.status = 'active'
 		WHERE ps.parent_user_id::text = $1
 		  AND ps.status = 'revoked'
 		  AND ps.undo_until IS NOT NULL
 		  AND ps.undo_until > now()
+		  AND ps.revoked_by_user_id = ps.parent_user_id
+		  AND EXISTS (SELECT 1 FROM user_roles role WHERE role.user_id = u.id AND role.role = 'student')
+		  AND (
+			ps.school_id IS NULL OR (
+				EXISTS (SELECT 1 FROM schools school WHERE school.id = ps.school_id AND school.status = 'active')
+				AND EXISTS (
+					SELECT 1 FROM school_memberships sm
+					WHERE sm.school_id = ps.school_id
+					  AND sm.user_id = ps.student_user_id
+					  AND sm.role = 'student'
+					  AND sm.status = 'active'
+				)
+			)
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM parent_student_relationships active
+			WHERE active.parent_user_id = ps.parent_user_id
+			  AND active.student_user_id = ps.student_user_id
+			  AND COALESCE(active.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
+			    = COALESCE(ps.school_id, '00000000-0000-0000-0000-000000000000'::uuid)
+			  AND active.status = 'active'
+		  )
 		GROUP BY ps.student_user_id, u.name, u.email
 		ORDER BY MAX(ps.revoked_at) DESC
 		LIMIT 50

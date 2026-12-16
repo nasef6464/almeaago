@@ -48,7 +48,12 @@ jobs:
       - name: Verify parent unlink protection and undo window against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: go test ./internal/parents/repository/postgres -run '^TestParentUnlinkProtectionPostgresIntegration$' -count=1 -v
+        run: go test ./internal/parents/repository/postgres -run '^TestParent(UnlinkProtectionPostgresIntegration|RestoreRespectsCurrentSchoolMembershipPostgres)$' -count=1 -v
+
+      - name: Verify admin re-link supersedes pending parent unlink undo
+        env:
+          DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: go test ./internal/organizations/repository/postgres -run '^TestParentUndoRespectsAdminRelinkPostgresIntegration$' -count=1 -v
 
 
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL

@@ -40,12 +40,7 @@ func (w *AdminScopeWriter) SyncTx(
 		`, command.UserID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-			UPDATE parent_student_relationships
-			SET status = 'revoked', updated_at = now()
-			WHERE parent_user_id::text = $1
-			  AND status = 'active'
-		`, command.UserID); err != nil {
+		if err := revokeParentLinksForAccount(ctx, tx, command.UserID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -164,12 +159,7 @@ func (w *AdminScopeWriter) SyncTx(
 	}
 
 	if command.LinkedStudentIDs != nil || command.RoleChanged {
-		if _, err := tx.Exec(ctx, `
-			UPDATE parent_student_relationships
-			SET status = 'revoked', updated_at = now()
-			WHERE parent_user_id::text = $1
-			  AND status = 'active'
-		`, command.UserID); err != nil {
+		if err := revokeParentLinksForAccount(ctx, tx, command.UserID); err != nil {
 			return err
 		}
 
@@ -216,6 +206,9 @@ func (w *AdminScopeWriter) SyncTx(
 			}
 		}
 	} else if command.SchoolID != nil && command.Role == identity.RoleParent {
+		if err := invalidateParentUndoForAccount(ctx, tx, command.UserID); err != nil {
+			return err
+		}
 		schoolID := strings.TrimSpace(*command.SchoolID)
 		if schoolID == "" {
 			_, err := tx.Exec(ctx, `

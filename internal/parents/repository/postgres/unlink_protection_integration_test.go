@@ -43,15 +43,19 @@ func TestParentUnlinkProtectionPostgresIntegration(t *testing.T) {
 		defer cleanCancel()
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM audit_logs WHERE resource_id=$1`, relID)
 		_, _ = pool.Exec(cleanCtx, `DELETE FROM parent_student_relationships WHERE id=$1::uuid`, relID)
-		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{parentID, studentID})
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM user_roles WHERE user_id=$1::uuid OR user_id=$2::uuid`, parentID, studentID)
+		_, _ = pool.Exec(cleanCtx, `DELETE FROM users WHERE id=$1::uuid OR id=$2::uuid`, parentID, studentID)
 	})
 	for _, u := range []struct{ id, name, email string }{
 		{parentID, "ولي أمر تجريبي", fmt.Sprintf("unlink-parent-%d@example.invalid", stamp)},
 		{studentID, "ابن تجريبي", fmt.Sprintf("unlink-child-%d@example.invalid", stamp)},
 	} {
-		if _, err = pool.Exec(ctx, `INSERT INTO users(id,name,email,status) VALUES($1::uuid,$2,$3,'active')`, u.id, u.name, u.email); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO users(id,name,email,password_hash,status) VALUES($1::uuid,$2,$3,'not-a-login','active')`, u.id, u.name, u.email); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO user_roles(user_id,role) VALUES($1::uuid,'parent'),($2::uuid,'student')`, parentID, studentID); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = pool.Exec(ctx, `INSERT INTO parent_student_relationships(id,parent_user_id,student_user_id,status,source) VALUES($1::uuid,$2::uuid,$3::uuid,'active','admin')`, relID, parentID, studentID); err != nil {
 		t.Fatal(err)

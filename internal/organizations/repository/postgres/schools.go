@@ -345,14 +345,14 @@ func (r *Repository) ArchiveSchool(
 		`UPDATE school_supervisor_scopes
 		  SET status = 'revoked', updated_at = now()
 		  WHERE school_id = $1::uuid AND status = 'active'`,
-		`UPDATE parent_student_relationships
-		  SET status = 'revoked', updated_at = now()
-		  WHERE school_id = $1::uuid AND status = 'active'`,
 	}
 	for _, statement := range statements {
 		if _, err := tx.Exec(ctx, statement, schoolID); err != nil {
 			return org.School{}, fmt.Errorf("archive school scope: %w", err)
 		}
+	}
+	if err := revokeParentLinksForSchool(ctx, tx, schoolID); err != nil {
+		return org.School{}, fmt.Errorf("archive school scope: %w", err)
 	}
 
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
