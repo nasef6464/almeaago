@@ -29,6 +29,10 @@ func (f *assignmentFake) SetAssignmentStatus(context.Context, string, []identity
 func (f *assignmentFake) ListLearnerAssignments(context.Context, string, int, int) ([]assessment.LearnerAssignment, bool, error) {
 	return f.learner, f.more, nil
 }
+func (f *assignmentFake) ResumeAssigned(context.Context, string, string) (assessment.Attempt, error) {
+	return assessment.Attempt{}, nil
+}
+
 func (f *assignmentFake) StartAssigned(context.Context, string, string, string) (assessment.Attempt, error) {
 	return assessment.Attempt{ID: "a"}, nil
 }
@@ -61,5 +65,20 @@ func TestAssignmentStudentCannotManage(t *testing.T) {
 	_, e := s.Status(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleStudent}}, "00000000-0000-4000-8000-000000000001", assessment.AssignmentClosed)
 	if e != ErrForbidden {
 		t.Fatalf("got %v", e)
+	}
+}
+
+func TestAssignmentResumeRequiresStudentAndValidID(t *testing.T) {
+	s := NewAssignmentService(&assignmentFake{})
+	const id = "00000000-0000-4000-8000-000000000001"
+	if _, e := s.Resume(context.Background(), identity.User{ID: "u", Roles: []identity.Role{identity.RoleTeacher}}, id); e != ErrForbidden {
+		t.Fatalf("teacher resume must be forbidden, got %v", e)
+	}
+	student := identity.User{ID: "u", Roles: []identity.Role{identity.RoleStudent}}
+	if _, e := s.Resume(context.Background(), student, "not-a-uuid"); e != ErrInvalidInput {
+		t.Fatalf("invalid id must be rejected, got %v", e)
+	}
+	if _, e := s.Resume(context.Background(), student, id); e != nil {
+		t.Fatalf("student resume with valid id: %v", e)
 	}
 }

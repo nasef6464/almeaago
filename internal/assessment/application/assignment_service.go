@@ -14,6 +14,7 @@ type AssignmentRepository interface {
 	SetAssignmentStatus(context.Context, string, []identity.Role, string, assessment.AssignmentStatus) (assessment.Assignment, error)
 	ListLearnerAssignments(context.Context, string, int, int) ([]assessment.LearnerAssignment, bool, error)
 	StartAssigned(context.Context, string, string, string) (assessment.Attempt, error)
+	ResumeAssigned(context.Context, string, string) (assessment.Attempt, error)
 }
 type AssignmentService struct{ repo AssignmentRepository }
 
@@ -107,4 +108,15 @@ func (s *AssignmentService) Start(ctx context.Context, a identity.User, id, star
 		return assessment.Attempt{}, ErrInvalidInput
 	}
 	return s.repo.StartAssigned(ctx, a.ID, id, startKey)
+}
+
+func (s *AssignmentService) Resume(ctx context.Context, a identity.User, id string) (assessment.Attempt, error) {
+	if requireStudent(a) != nil {
+		return assessment.Attempt{}, ErrForbidden
+	}
+	id = strings.TrimSpace(id)
+	if !validUUID(id) {
+		return assessment.Attempt{}, ErrInvalidInput
+	}
+	return s.repo.ResumeAssigned(ctx, a.ID, id)
 }

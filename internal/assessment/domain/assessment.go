@@ -135,16 +135,22 @@ type QuestionPlacement struct {
 	Points          float64 `json:"points"`
 }
 
+type PublicationClass struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type Write struct {
-	Code              string              `json:"code"`
-	OwnerType         OwnerType           `json:"ownerType"`
-	OwnerUserID       string              `json:"ownerUserId"`
-	OwnerSchoolID     string              `json:"ownerSchoolId"`
-	AssignedTeacherID string              `json:"assignedTeacherId"`
-	IsVisible         bool                `json:"isVisible"`
-	Version           Version             `json:"version"`
-	Sections          []Section           `json:"sections"`
-	Questions         []QuestionPlacement `json:"questions"`
+	SchoolDraftSchoolID string              `json:"schoolDraftSchoolId,omitempty"`
+	Code                string              `json:"code"`
+	OwnerType           OwnerType           `json:"ownerType"`
+	OwnerUserID         string              `json:"ownerUserId"`
+	OwnerSchoolID       string              `json:"ownerSchoolId"`
+	AssignedTeacherID   string              `json:"assignedTeacherId"`
+	IsVisible           bool                `json:"isVisible"`
+	Version             Version             `json:"version"`
+	Sections            []Section           `json:"sections"`
+	Questions           []QuestionPlacement `json:"questions"`
 }
 
 type ListQuery struct {
@@ -157,21 +163,24 @@ type ListQuery struct {
 	Search             string
 	OwnerSchoolID      string
 	TeacherScopeUserID string
+	OwnedByMe          bool
 }
 
 type Summary struct {
-	ID             string         `json:"id"`
-	Code           string         `json:"code"`
-	Title          string         `json:"title"`
-	PathID         string         `json:"pathId"`
-	SubjectID      string         `json:"subjectId"`
-	Kind           Kind           `json:"kind"`
-	NormalMode     NormalMode     `json:"normalMode,omitempty"`
-	WorkflowStatus WorkflowStatus `json:"workflowStatus"`
-	OwnerType      OwnerType      `json:"ownerType"`
-	Revision       int            `json:"revision"`
-	CurrentVersion int            `json:"currentVersion"`
-	IsPublished    bool           `json:"isPublished"`
+	AccessType          AccessType     `json:"accessType"`
+	SchoolDraftSchoolID string         `json:"schoolDraftSchoolId,omitempty"`
+	ID                  string         `json:"id"`
+	Code                string         `json:"code"`
+	Title               string         `json:"title"`
+	PathID              string         `json:"pathId"`
+	SubjectID           string         `json:"subjectId"`
+	Kind                Kind           `json:"kind"`
+	NormalMode          NormalMode     `json:"normalMode,omitempty"`
+	WorkflowStatus      WorkflowStatus `json:"workflowStatus"`
+	OwnerType           OwnerType      `json:"ownerType"`
+	Revision            int            `json:"revision"`
+	CurrentVersion      int            `json:"currentVersion"`
+	IsPublished         bool           `json:"isPublished"`
 	// Card fields, populated by List from the current version and its
 	// active assignments so list cards agree with the preview. Always
 	// serialized: zero questions and no targeted class are real values.
@@ -194,8 +203,9 @@ func (s Summary) MarshalJSON() ([]byte, error) {
 }
 
 type Page struct {
-	Items   []Summary `json:"items"`
-	Page    int       `json:"page"`
-	Limit   int       `json:"limit"`
-	HasMore bool      `json:"hasMore"`
+	Items     []Summary `json:"items"`
+	Page      int       `json:"page"`
+	Limit     int       `json:"limit"`
+	HasMore   bool      `json:"hasMore"`
+	OwnedByMe bool      `json:"ownedByMe,omitempty"`
 }

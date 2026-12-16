@@ -96,7 +96,7 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 		return assessment.Assignment{}, assessment.ErrConflict
 	}
 	var ver int
-	e = tx.QueryRow(ctx, `SELECT published_version FROM assessments WHERE id=$1::uuid AND workflow_status='approved' AND is_published AND is_visible`, aid).Scan(&ver)
+	e = tx.QueryRow(ctx, `SELECT published_version FROM assessments WHERE id=$1::uuid AND workflow_status='approved' AND is_published AND is_visible AND school_draft_school_id IS NULL`, aid).Scan(&ver)
 	if e != nil {
 		return assessment.Assignment{}, mapError(e)
 	}
@@ -240,12 +240,15 @@ func learnerAssignmentAudienceSQL(studentPlaceholder string) string {
 	)`, studentPlaceholder)
 }
 
+// The learner's list and entry points agree on which saved attempts may resume.
+const liveAssignedAttempt = `x.status='in_progress' AND (x.expires_at IS NULL OR x.expires_at>clock_timestamp())`
+
 type learnerAssignmentQueryer interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
 func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer, student string, page, limit int) ([]assessment.LearnerAssignment, bool, error) {
-	statement := `SELECT a.id::text,a.assessment_id::text,a.assessment_version,v.title,COALESCE(a.school_id::text,''),a.opens_at,a.closes_at,a.supervisor_message,(SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),COALESCE(a.max_attempts_override,v.max_attempts) FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$1") + ` ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
+	statement := `SELECT a.id::text,a.assessment_id::text,a.assessment_version,v.title,COALESCE(a.school_id::text,''),a.opens_at,a.closes_at,a.supervisor_message,(SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),COALESCE(a.max_attempts_override,v.max_attempts),EXISTS(SELECT 1 FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid AND ` + liveAssignedAttempt + `) FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$1") + ` ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
 	rows, e := q.Query(ctx, statement, student, limit+1, (page-1)*limit)
 	if e != nil {
 		return nil, false, e
@@ -254,7 +257,7 @@ func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer,
 	out := []assessment.LearnerAssignment{}
 	for rows.Next() {
 		var x assessment.LearnerAssignment
-		if e = rows.Scan(&x.AssignmentID, &x.AssessmentID, &x.AssessmentVersion, &x.Title, &x.SchoolID, &x.OpensAt, &x.ClosesAt, &x.SupervisorMessage, &x.AttemptCount, &x.MaxAttempts); e != nil {
+		if e = rows.Scan(&x.AssignmentID, &x.AssessmentID, &x.AssessmentVersion, &x.Title, &x.SchoolID, &x.OpensAt, &x.ClosesAt, &x.SupervisorMessage, &x.AttemptCount, &x.MaxAttempts, &x.CanResume); e != nil {
 			return nil, false, e
 		}
 		x.CanStart = x.AttemptCount < x.MaxAttempts
@@ -276,6 +279,42 @@ func loadStartAssignedTarget(ctx context.Context, q learnerAssignmentRowQueryer,
 	err = q.QueryRow(ctx, statement, assignmentID, student).Scan(&aid, &version, &max, &limit)
 	return
 }
+func activeAssignedAttemptID(ctx context.Context, tx pgx.Tx, student, assignmentID string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `SELECT x.id::text FROM assessment_attempts x
+  WHERE x.assignment_id=$1::uuid AND x.student_id=$2::uuid AND `+liveAssignedAttempt+`
+  ORDER BY x.attempt_number DESC,x.id DESC LIMIT 1`, assignmentID, student).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+func (r *Repository) ResumeAssigned(ctx context.Context, student, assignmentID string) (assessment.Attempt, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return assessment.Attempt{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockStudentStart(ctx, tx, "assigned", assignmentID, student); err != nil {
+		return assessment.Attempt{}, err
+	}
+	if _, _, _, _, err := loadStartAssignedTarget(ctx, tx, student, assignmentID); err != nil {
+		return assessment.Attempt{}, mapError(err)
+	}
+	id, err := activeAssignedAttemptID(ctx, tx, student, assignmentID)
+	if err != nil {
+		return assessment.Attempt{}, err
+	}
+	if id == "" {
+		return assessment.Attempt{}, assessment.ErrConflict
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return assessment.Attempt{}, err
+	}
+	return r.GetAttempt(ctx, id)
+}
+
 func (r *Repository) StartAssigned(ctx context.Context, student, assignmentID, startKey string) (assessment.Attempt, error) {
 	tx, e := r.db.Begin(ctx)
 	if e != nil {
@@ -305,6 +344,14 @@ func (r *Repository) StartAssigned(ctx context.Context, student, assignmentID, s
 	aid, ver, max, limit, e = loadStartAssignedTarget(ctx, tx, student, assignmentID)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
+	}
+	if id, err := activeAssignedAttemptID(ctx, tx, student, assignmentID); err != nil {
+		return assessment.Attempt{}, err
+	} else if id != "" {
+		if err := tx.Commit(ctx); err != nil {
+			return assessment.Attempt{}, err
+		}
+		return r.GetAttempt(ctx, id)
 	}
 	var used int
 	if e = tx.QueryRow(ctx, `SELECT count(*)::int FROM assessment_attempts WHERE assignment_id=$1::uuid AND student_id=$2::uuid`, assignmentID, student).Scan(&used); e != nil {

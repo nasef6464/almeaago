@@ -44,8 +44,14 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 }
 
 func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
+	return canManageSchoolScope(ctx, r.db, userID, schoolID)
+}
+
+func canManageSchoolScope(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, userID, schoolID string) (bool, error) {
 	var ok bool
-	err := r.db.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1
 			FROM schools s
@@ -186,13 +192,31 @@ func (r *Repository) Create(ctx context.Context, actor string, w assessment.Writ
 	if err = r.validateRefs(ctx, tx, w); err != nil {
 		return assessment.Assessment{}, err
 	}
+	if w.SchoolDraftSchoolID != "" {
+		ok, err := teacherHasSchoolSubject(ctx, tx, actor, w.SchoolDraftSchoolID, w.Version.SubjectID, w.Version.PathID)
+		if err != nil {
+			return assessment.Assessment{}, err
+		}
+		if !ok {
+			return assessment.Assessment{}, assessment.ErrConflict
+		}
+	}
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO assessments(assessment_code,owner_type,owner_user_id,owner_school_id,created_by,assigned_teacher_id,is_visible) VALUES($1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5::uuid,NULLIF($6,'')::uuid,$7) RETURNING id::text`, w.Code, string(w.OwnerType), w.OwnerUserID, w.OwnerSchoolID, actor, w.AssignedTeacherID, w.IsVisible).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO assessments(assessment_code,owner_type,owner_user_id,owner_school_id,created_by,assigned_teacher_id,is_visible,school_draft_school_id) VALUES($1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5::uuid,NULLIF($6,'')::uuid,$7,NULLIF($8,'')::uuid) RETURNING id::text`, w.Code, string(w.OwnerType), w.OwnerUserID, w.OwnerSchoolID, actor, w.AssignedTeacherID, w.IsVisible, w.SchoolDraftSchoolID).Scan(&id)
 	if err != nil {
 		return assessment.Assessment{}, mapError(err)
 	}
 	if err = insertVersion(ctx, tx, id, 1, actor, w); err != nil {
 		return assessment.Assessment{}, err
+	}
+	if w.SchoolDraftSchoolID != "" {
+		ok, err := schoolDraftQuestionsInScope(ctx, tx, id, 1, w.SchoolDraftSchoolID)
+		if err != nil {
+			return assessment.Assessment{}, err
+		}
+		if !ok {
+			return assessment.Assessment{}, assessment.ErrConflict
+		}
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "assessment.create", ResourceType: "assessment", ResourceID: id}); err != nil {
 		return assessment.Assessment{}, err
@@ -297,20 +321,8 @@ func (r *Repository) SetPublication(ctx context.Context, actor, id string, rev i
 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
 	}
 	if published {
-		// Attempts are scored against the pinned question version's correct
-		// option. Keep drafts intact but prevent publishing an attempt that
-		// the server would immediately refuse to start.
-		var unscorable bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_version_questions aq JOIN assessments a ON a.id=aq.assessment_id AND a.current_version=aq.assessment_version LEFT JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version WHERE a.id=$1::uuid AND (qv.correct_option_index IS NULL OR NOT EXISTS (SELECT 1 FROM question_options qo WHERE qo.question_id=qv.question_id AND qo.version=qv.version AND qo.option_index=qv.correct_option_index)))`, id).Scan(&unscorable)
-		if err != nil {
+		if err = publishAssessmentVersion(ctx, tx, id, actor); err != nil {
 			return assessment.Assessment{}, err
-		}
-		if unscorable {
-			return assessment.Assessment{}, assessment.ErrUnscorableQuestion
-		}
-		_, err = tx.Exec(ctx, `UPDATE assessment_versions SET version_status=CASE WHEN version=current_version THEN 'published' ELSE CASE WHEN version_status='published' THEN 'superseded' ELSE version_status END END,published_by=CASE WHEN version=current_version THEN $2::uuid ELSE published_by END,published_at=CASE WHEN version=current_version THEN now() ELSE published_at END FROM assessments WHERE assessment_id=$1::uuid AND assessments.id=$1::uuid`, id, actor)
-		if err != nil {
-			return assessment.Assessment{}, mapError(err)
 		}
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "assessment.publication", ResourceType: "assessment", ResourceID: id, Metadata: map[string]any{"isPublished": published}}); err != nil {
@@ -320,6 +332,25 @@ func (r *Repository) SetPublication(ctx context.Context, actor, id string, rev i
 		return assessment.Assessment{}, err
 	}
 	return r.Get(ctx, id)
+}
+
+func publishAssessmentVersion(ctx context.Context, tx pgx.Tx, id, actor string) error {
+	// Attempts are scored against the pinned question version's correct
+	// option. Keep drafts intact but prevent publishing an attempt that
+	// the server would immediately refuse to start.
+	var unscorable bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_version_questions aq JOIN assessments a ON a.id=aq.assessment_id AND a.current_version=aq.assessment_version LEFT JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version WHERE a.id=$1::uuid AND (qv.correct_option_index IS NULL OR NOT EXISTS (SELECT 1 FROM question_options qo WHERE qo.question_id=qv.question_id AND qo.version=qv.version AND qo.option_index=qv.correct_option_index)))`, id).Scan(&unscorable)
+	if err != nil {
+		return err
+	}
+	if unscorable {
+		return assessment.ErrUnscorableQuestion
+	}
+	_, err = tx.Exec(ctx, `UPDATE assessment_versions SET version_status=CASE WHEN version=current_version THEN 'published' ELSE CASE WHEN version_status='published' THEN 'superseded' ELSE version_status END END,published_by=CASE WHEN version=current_version THEN $2::uuid ELSE published_by END,published_at=CASE WHEN version=current_version THEN now() ELSE published_at END FROM assessments WHERE assessment_id=$1::uuid AND assessments.id=$1::uuid`, id, actor)
+	if err != nil {
+		return mapError(err)
+	}
+	return nil
 }
 
 func (r *Repository) SetVisibility(ctx context.Context, actor, id string, rev int, visible bool) (assessment.Assessment, error) {
@@ -406,7 +437,13 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 		i := len(args)
 		parts = append(parts, fmt.Sprintf("(v.title ILIKE '%%'||$%d||'%%' OR a.assessment_code ILIKE '%%'||$%d||'%%')", i, i))
 	}
-	if q.TeacherScopeUserID != "" && q.OwnerSchoolID == "" {
+	if q.OwnedByMe {
+		if q.TeacherScopeUserID == "" || q.OwnerSchoolID != "" {
+			return assessment.Page{}, assessment.ErrInvalidInput
+		}
+		parts = append(parts, "a.owner_type='teacher'")
+		add("a.owner_user_id=$%d::uuid", q.TeacherScopeUserID)
+	} else if q.TeacherScopeUserID != "" && q.OwnerSchoolID == "" {
 		args = append(args, q.TeacherScopeUserID)
 		i := len(args)
 		parts = append(parts, fmt.Sprintf("(a.owner_type <> 'school' AND (a.owner_user_id=$%d::uuid OR a.assigned_teacher_id=$%d::uuid))", i, i))
@@ -473,8 +510,12 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	// class names of active assignments, restricted to the owner school so
 	// a foreign school's classes can never leak into the card.
 	cardFields := `(SELECT count(*)::int FROM assessment_version_questions aq WHERE aq.assessment_id=a.id AND aq.assessment_version=a.current_version),v.time_limit_seconds,COALESCE((SELECT array_agg(DISTINCT c.name ORDER BY c.name) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id WHERE aa.assessment_id=a.id AND aa.status='active' AND aa.school_id=a.owner_school_id AND c.school_id=a.owner_school_id AND c.status='active'),ARRAY[]::text[])`
+	schoolContext := "''::text"
+	if q.OwnedByMe {
+		schoolContext = "COALESCE(a.school_draft_school_id::text,'')"
+	}
 	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
-	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,`+subjectPlacement+` FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
+	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,`+subjectPlacement+`,`+schoolContext+`,v.access_type FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	if err != nil {
 		return assessment.Page{}, mapError(err)
 	}
@@ -482,7 +523,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	items := make([]assessment.Summary, 0, q.Limit+1)
 	for rows.Next() {
 		var x assessment.Summary
-		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.SubjectPlacement); err != nil {
+		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.SubjectPlacement, &x.SchoolDraftSchoolID, &x.AccessType); err != nil {
 			return assessment.Page{}, err
 		}
 		items = append(items, x)

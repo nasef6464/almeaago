@@ -1,9 +1,10 @@
 import { apiFetch } from '../../../shared/api/http';
-import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
-import { assessmentClient } from '../../assessment/api/assessment-client';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { AssessmentHttpError, assessmentClient } from '../../assessment/api/assessment-client';
 import type { QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { TeacherOwnedAssessments } from './TeacherOwnedAssessments';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../content/api/content-types';
 import { questionBankClient } from '../../questionbank/api/questionbank-client';
@@ -63,6 +64,7 @@ export interface AssessmentItem {
   workflowStatus: string;
   revision?: number;
   isPublished: boolean;
+  accessType?: string;
   durationMinutes?: number;
   totalQuestions?: number;
   targetClassNames?: string[];
@@ -96,7 +98,7 @@ interface SupervisorTestsManagerProps {
   roleMode?: 'supervisor' | 'teacher' | 'director';
   // Teacher mode only: teaching assignments whose subjectId bounds every
   // path/subject option and picker request. The server still enforces scope.
-  teacherAssignments?: Array<{ subjectId?: string | null }>;
+  teacherAssignments?: Array<{ subjectId?: string | null; classId?: string }>;
 }
 
 export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
@@ -110,6 +112,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const { user, getCsrfToken } = useAuth();
   // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
   const schoolListReadOnly = roleMode === 'teacher';
+  const directSchoolDraft = Boolean(schoolId) && (roleMode === 'teacher' || roleMode === 'supervisor');
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -130,6 +133,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const [assignQuiz, setAssignQuiz] = useState<AssessmentItem | null>(null);
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentItem | null>(null);
   const [feedback, setFeedback] = useState('');
+  const [publicationWarning, setPublicationWarning] = useState('');
+  const publicationWarningRef = useRef<HTMLDivElement>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [composeModalOpen, setComposeModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -157,6 +162,33 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [workflowBusyId, setWorkflowBusyId] = useState('');
   const [workflowConfirm, setWorkflowConfirm] = useState<AssessmentItem | null>(null);
+
+  type SchoolPublishExam = Pick<AssessmentItem, 'id' | 'title' | 'revision' | 'subjectId'>;
+  const [schoolPublishExam, setSchoolPublishExam] = useState<SchoolPublishExam | null>(null);
+  const [schoolPublishClasses, setSchoolPublishClasses] = useState<string[]>([]);
+  const [schoolPublishBusy, setSchoolPublishBusy] = useState(false);
+  const [schoolPublishError, setSchoolPublishError] = useState('');
+  const schoolPublishBusyRef = useRef(false);
+  const schoolPublishDialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = schoolPublishDialogRef.current;
+    if (schoolPublishExam && dialog && !dialog.open) dialog.showModal();
+  }, [schoolPublishExam]);
+  const [supervisorPublishChoices, setSupervisorPublishChoices] = useState<Array<{ id: string; name: string }>>([]);
+  const [supervisorPublishLoading, setSupervisorPublishLoading] = useState(false);
+  const schoolPublishOptions = roleMode === 'teacher'
+    ? classes.filter(c => teacherAssignments.some(a => a.classId === c.id && a.subjectId === schoolPublishExam?.subjectId))
+    : supervisorPublishChoices;
+  useEffect(() => {
+    if (!schoolPublishExam || roleMode !== 'supervisor') return;
+    const controller = new AbortController();
+    setSupervisorPublishLoading(true);
+    assessmentClient.schoolPublicationClasses(schoolPublishExam.id, controller.signal)
+      .then(({ classes }) => { if (!controller.signal.aborted) setSupervisorPublishChoices(classes); })
+      .catch((err) => { if (!controller.signal.aborted) setSchoolPublishError(err instanceof Error ? err.message : 'تعذر تحميل الفصول المتاحة للنشر.'); })
+      .finally(() => { if (!controller.signal.aborted) setSupervisorPublishLoading(false); });
+    return () => controller.abort();
+  }, [schoolPublishExam, roleMode]);
 
   // Teacher mode: options/defaults come from the teaching assignments only,
   // never from the first taxonomy entry (which the server rightly rejects).
@@ -188,6 +220,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   useEffect(() => () => {
     previewControllerRef.current?.abort();
   }, []);
+
+  useEffect(() => {
+    if (publicationWarning) publicationWarningRef.current?.focus();
+  }, [publicationWarning]);
 
   useEffect(() => {
     if (roleMode === 'teacher' && !schoolId) {
@@ -341,7 +377,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
       )
       .then((page) => {
         if (controller.signal.aborted) return;
-        const items = page.items || [];
+        const items = (page.items || []).filter(q =>
+          !directSchoolDraft || roleMode !== 'teacher' || q.ownerType !== 'school' || q.ownerId === schoolId,
+        );
         setAvailableComposeQuestions(items);
         setSelectedComposeQuestionIds(items.slice(0, composeCount).map((q) => q.id));
       })
@@ -355,7 +393,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         if (!controller.signal.aborted) setComposeQuestionsLoading(false);
       });
     return () => controller.abort();
-  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId, teacherScope]);
+  }, [composeModalOpen, composePathId, composeSubjectId, composeDifficulty, composeCount, roleMode, schoolId, teacherScope, directSchoolDraft]);
 
   const gradeOptions = useMemo(
     () => Array.from(new Set(assessments.map((a) => a.gradeName).filter((g): g is string => Boolean(g)))),
@@ -467,7 +505,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   };
 
   // Explicit, confirmed workflow step: the status badge is display-only,
-  // draft/rejected only rise to pending review, and approving publishes.
+  // draft/rejected only rise to pending review. Approval and publication are separate writes.
   const runWorkflowAction = async (quiz: AssessmentItem) => {
     const action = workflowActionFor(quiz.workflowStatus);
     if (!action || workflowBusyId) return;
@@ -478,6 +516,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     }
     setWorkflowBusyId(quiz.id);
     setFeedback('');
+    setPublicationWarning('');
     try {
       const csrf = await getCsrf();
       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
@@ -490,7 +529,17 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         csrf,
       );
       if (action.publish) {
-        await assessmentClient.publication(quiz.id, result.assessment.revision || rev + 1, true, csrf);
+        try {
+          await assessmentClient.publication(quiz.id, result.assessment.revision || rev + 1, true, csrf);
+        } catch (err) {
+          const reason = err instanceof AssessmentHttpError && err.status >= 400 && err.status < 500
+            ? err.message
+            : 'تعذّر التحقق من نتيجة طلب النشر. راجع الحالة المحدثة للاختبار.';
+          setPublicationWarning(`تم اعتماد «${quiz.title}»، لكن لم يُؤكَّد نشره. ${reason}`);
+          setWorkflowConfirm(null);
+          setReloadTick((t) => t + 1);
+          return;
+        }
       }
       setFeedback(`✅ ${action.successText(quiz.title)}`);
       setWorkflowConfirm(null);
@@ -502,30 +551,66 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     }
   };
 
-  const workflowStatusBadge = (quiz: AssessmentItem) => (
-    <span
-      data-testid="workflow-status-badge"
-      className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-black border ${
-        quiz.workflowStatus === 'approved'
-          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+  const workflowStatusBadge = (quiz: AssessmentItem) => {
+    const approvedUnpublished = !schoolListReadOnly && quiz.workflowStatus === 'approved' && !quiz.isPublished;
+    return (
+      <span
+        data-testid="workflow-status-badge"
+        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-black border ${
+          quiz.workflowStatus === 'approved' && !approvedUnpublished
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : quiz.workflowStatus === 'pending_review' || approvedUnpublished
+              ? 'bg-amber-50 text-amber-700 border-amber-200'
+              : quiz.workflowStatus === 'draft'
+                ? 'bg-slate-50 text-slate-700 border-slate-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200'
+        }`}
+      >
+        {quiz.workflowStatus === 'approved'
+          ? (approvedUnpublished ? 'معتمد، غير منشور' : 'معتمد')
           : quiz.workflowStatus === 'pending_review'
-            ? 'bg-amber-50 text-amber-700 border-amber-200'
+            ? 'قيد المراجعة'
             : quiz.workflowStatus === 'draft'
-              ? 'bg-slate-50 text-slate-700 border-slate-200'
-              : 'bg-rose-50 text-rose-700 border-rose-200'
-      }`}
-    >
-      {quiz.workflowStatus === 'approved'
-        ? 'معتمد'
-        : quiz.workflowStatus === 'pending_review'
-          ? 'قيد المراجعة'
-          : quiz.workflowStatus === 'draft'
-            ? 'مسودة'
-            : 'مرفوض'}
-    </span>
-  );
+              ? 'مسودة'
+              : 'مرفوض'}
+      </span>
+    );
+  };
+
+  const openSchoolPublish = (exam: SchoolPublishExam) => {
+    setSchoolPublishExam(exam);
+    setSchoolPublishClasses([]);
+    setSupervisorPublishChoices([]);
+    setSupervisorPublishLoading(roleMode === 'supervisor');
+    setSchoolPublishError('');
+    setFeedback('');
+  };
+
+  const confirmSchoolPublish = async () => {
+    if (!schoolPublishExam?.revision || schoolPublishClasses.length === 0 || schoolPublishBusyRef.current) return;
+    schoolPublishBusyRef.current = true;
+    setSchoolPublishBusy(true);
+    setSchoolPublishError('');
+    try {
+      const csrf = await getCsrf();
+      if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
+      const response = await assessmentClient.publishSchoolDraft(schoolPublishExam.id, schoolPublishExam.revision, schoolPublishClasses, csrf);
+      if (!response.published) throw new Error('تعذر تأكيد النشر. راجع حالة الاختبار.');
+      setFeedback(`✅ تم نشر «${schoolPublishExam.title}» للفصول المحددة.`);
+      setSchoolPublishExam(null);
+      setReloadTick(value => value + 1);
+    } catch (err) {
+      setSchoolPublishError(err instanceof Error ? err.message : 'تعذر تأكيد النشر. راجع حالة الاختبار.');
+    } finally {
+      schoolPublishBusyRef.current = false;
+      setSchoolPublishBusy(false);
+    }
+  };
 
   const workflowActionButton = (quiz: AssessmentItem) => {
+    if (directSchoolDraft && roleMode === 'supervisor' && quiz.workflowStatus === 'draft' && quiz.accessType === 'private') {
+      return <button type="button" onClick={() => openSchoolPublish(quiz)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10px] font-black text-indigo-800">نشر للفصول</button>;
+    }
     const action = workflowActionFor(quiz.workflowStatus);
     if (!action || schoolListReadOnly) return null;
     return (
@@ -668,7 +753,8 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           ownerUserId: roleMode === 'teacher' ? (user?.id || '') : '',
           ownerSchoolId: roleMode === 'teacher' ? '' : (schoolId || ''),
           assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
-          isVisible: roleMode !== 'teacher',
+          schoolDraftSchoolId: directSchoolDraft && roleMode === 'teacher' ? schoolId : undefined,
+          isVisible: !directSchoolDraft && roleMode !== 'teacher',
           version: {
             version: 1,
             accessType: 'private',
@@ -724,7 +810,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
       let rev = createdRes.assessment.revision || 1;
       createdId = createdRes.assessment.id;
-      if (roleMode === 'teacher') {
+      if (directSchoolDraft) {
+        setFeedback(`✅ تم حفظ «${composeTitle.trim()}» كمسودة. لم يُنشر للطلاب.`);
+      } else if (roleMode === 'teacher') {
         await assessmentClient.workflow(createdId, rev, 'pending_review', 'رفع مسودة المعلم للمراجعة', csrf);
         setFeedback(`✅ تم حفظ "${composeTitle.trim()}" في الخادم وإرساله للمراجعة.`);
       } else {
@@ -777,6 +865,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     } finally {
       setSavingCompose(false);
     }
+  };
+
+  const handleRemindAbsent = async (_quiz: AssessmentItem) => {
+    setFeedback('تعذر إرسال التذكير: قائمة الطلاب المتأخرين غير متاحة حاليًا.');
   };
 
   const handleAiCreated = async ({ title, targetPath, questions }: AiExamGeneratorResult) => {
@@ -975,10 +1067,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     }
   };
 
-  const handleRemindAbsent = async (_quiz: AssessmentItem) => {
-    setFeedback('تعذر إرسال التذكير: قائمة الطلاب المتأخرين غير متاحة حاليًا.');
-  };
-
   const handleOpenAssign = (quiz: AssessmentItem) => {
     setAssignQuiz(quiz);
     setFeedback('');
@@ -1085,6 +1173,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             <Sparkles size={18} /> توليد من PDF / صورة (AI)
           </button>
 
+
           <button
             type="button"
             onClick={() => {
@@ -1106,6 +1195,17 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
           {feedback}
         </div>
       )}
+
+      {publicationWarning && (
+        <div ref={publicationWarningRef} tabIndex={-1} role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-xs font-bold text-amber-900 sm:text-sm">
+          {publicationWarning}
+        </div>
+      )}
+
+      {roleMode === 'teacher' && user?.id && (
+        <TeacherOwnedAssessments key={`${user.id}:${reloadTick}`} schoolId={schoolId} onPublish={openSchoolPublish} />
+      )}
+      {roleMode === 'teacher' && <h3 className="text-lg font-black text-gray-900">اختبارات المدرسة المسندة إليّ</h3>}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
@@ -1970,7 +2070,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                {!directSchoolDraft && <div>
                   <label className="text-xs font-black text-gray-700 mb-1.5 block">الفصل المستهدف</label>
                   <select
                     aria-label="الفصل المستهدف للاختبار"
@@ -1983,7 +2083,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
-                </div>
+                </div>}
 
                 <div>
                   <label className="text-xs font-black text-gray-700 mb-1.5 block">مستوى الصعوبة</label>
@@ -2084,12 +2184,41 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
                 className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {savingCompose ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                <span>{roleMode === 'teacher' ? 'حفظ وإرسال للمراجعة' : 'اعتماد ونشر الاختبار بالمدرسة'}</span>
+                <span>{directSchoolDraft ? 'حفظ مسودة' : roleMode === 'teacher' ? 'حفظ وإرسال للمراجعة' : 'اعتماد ونشر الاختبار بالمدرسة'}</span>
               </button>
             </div>
           </div>
         </div>
       )}
+      {schoolPublishExam && (
+        <dialog
+          ref={schoolPublishDialogRef}
+          aria-labelledby="school-publish-title"
+          onCancel={e => { e.preventDefault(); if (!schoolPublishBusy) setSchoolPublishExam(null); }}
+          className="m-auto max-h-[85vh] w-11/12 max-w-md space-y-4 overflow-y-auto rounded-3xl bg-white p-6 text-right shadow-2xl backdrop:bg-black/50"
+        >
+            <h3 id="school-publish-title" className="text-base font-black">نشر للفصول: {schoolPublishExam.title}</h3>
+            <p className="text-sm text-slate-700">اختَر الفصول. بعد التأكيد سيظهر الاختبار لطلاب الفصول المحددة فقط.</p>
+            <fieldset disabled={schoolPublishBusy} className="space-y-2">
+              <legend className="mb-2 text-sm font-bold">الفصول المستهدفة</legend>
+              {supervisorPublishLoading ? <p role="status" className="text-sm">جاري تحميل الفصول المتاحة…</p> : schoolPublishOptions.length === 0 ? <p className="text-sm">لا توجد فصول متاحة لهذا الاختبار.</p> : schoolPublishOptions.map(c => (
+                <label key={c.id} className="flex items-center gap-2 rounded-lg border p-2 text-sm">
+                  <input type="checkbox" checked={schoolPublishClasses.includes(c.id)} onChange={e => {
+                    const checked = e.target.checked;
+                    setSchoolPublishClasses(ids => checked ? [...ids, c.id] : ids.filter(id => id !== c.id));
+                  }} />
+                  {c.name}
+                </label>
+              ))}
+            </fieldset>
+            {schoolPublishError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{schoolPublishError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={schoolPublishBusy} onClick={() => setSchoolPublishExam(null)} className="rounded-xl border px-4 py-2 text-sm">إلغاء</button>
+              <button type="button" disabled={schoolPublishBusy || schoolPublishClasses.length === 0} onClick={() => void confirmSchoolPublish()} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{schoolPublishBusy ? 'جارٍ النشر…' : 'تأكيد النشر'}</button>
+            </div>
+        </dialog>
+      )}
+
       {/* Workflow confirmation: names the exact effect before it happens */}
       {workflowConfirm && workflowActionFor(workflowConfirm.workflowStatus) ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
@@ -2131,6 +2260,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         schoolId={schoolId}
         onCreated={handleAiCreated}
       />
+
     </div>
   );
 };

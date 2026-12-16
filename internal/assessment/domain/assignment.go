@@ -52,4 +52,5 @@ type LearnerAssignment struct {
 	AttemptCount      int        `json:"attemptCount"`
 	MaxAttempts       int        `json:"maxAttempts"`
 	CanStart          bool       `json:"canStart"`
+	CanResume         bool       `json:"canResume"`
 }

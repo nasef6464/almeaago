@@ -55,6 +55,11 @@ jobs:
           DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/organizations/repository/postgres -run '^TestParentUndoRespectsAdminRelinkPostgresIntegration$' -count=1 -v
 
+      - name: Verify school draft publication and class assignment against PostgreSQL
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: go test ./internal/assessment/repository/postgres -run '^TestSchoolDraftPublicationPostgres$' -count=1 -v
+
 
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
         env:
