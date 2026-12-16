@@ -30,7 +30,6 @@ import {
   Sparkles,
   Target,
   Trash2,
-  X,
 } from 'lucide-react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -62,6 +61,9 @@ import { TaxonomyLevelModal } from '../components/TaxonomyLevelModal';
 import { TaxonomySubjectModal } from '../components/TaxonomySubjectModal';
 import { TaxonomySkillModal } from '../components/TaxonomySkillModal';
 import { TaxonomyPackageModal } from '../components/TaxonomyPackageModal';
+import { TaxonomyMockModal } from '../components/TaxonomyMockModal';
+import { TaxonomyLibraryModal } from '../components/TaxonomyLibraryModal';
+import { TaxonomyDeleteModal } from '../components/TaxonomyDeleteModal';
 import { packageAppliesToPath } from '../components/packageScope';
 import {
   getPathIcon,
@@ -106,6 +108,10 @@ function StatusSelect({
       <option value="archived">مؤرشف</option>
     </select>
   );
+}
+
+function taxonomyDeleteTypeLabel(type: 'path' | 'level' | 'subject' | 'skill') {
+  return type === 'path' ? 'المسار' : type === 'level' ? 'المرحلة' : type === 'subject' ? 'المادة' : 'المهارة';
 }
 
 export function TaxonomyAdminPage() {
@@ -748,6 +754,134 @@ export function TaxonomyAdminPage() {
       (csrf) => taxonomyAdminClient.updatePath(selectedPath.id, { [key]: nextVal }, csrf).then(() => undefined),
       'تم تحديث إعدادات المسار.'
     );
+  }
+
+  async function createMockExam() {
+    if (!selectedPath) return;
+    try {
+      setBusy(true);
+      const csrf = await getCsrfToken();
+      await assessmentClient.create({
+        code: mockForm.code || `${selectedPath.code}-MOCK-${Date.now().toString().slice(-4)}`,
+        ownerType: 'platform',
+        ownerUserId: user?.id || '',
+        ownerSchoolId: '',
+        assignedTeacherId: '',
+        isVisible: true,
+        version: {
+          version: 1,
+          accessType: 'free',
+          title: mockForm.title,
+          description: `اختبار محاكي معتمد لمسار ${selectedPath.name}`,
+          pathId: selectedPath.id,
+          subjectId: '',
+          kind: 'mock',
+          normalMode: 'exam',
+          showExplanations: true,
+          showAnswers: true,
+          showResultsReport: true,
+          returnToSourceOnFinish: true,
+          maxAttempts: 10,
+          passingScore: mockForm.passingScore,
+          timeLimitSeconds: mockForm.durationMinutes * 60,
+          randomizeQuestions: true,
+          randomizeOptions: true,
+          showProgressBar: true,
+          requireAnswerBeforeNext: false,
+          allowQuestionReview: true,
+          optionLayout: 'vertical',
+          mockCategory: 'simulation',
+          mockTargetScore: null,
+          mockStrictSectionLock: null,
+          mockPresentationMode: 'standard',
+          presentation: {},
+          revisionNote: 'إنشاء أولي للاختبار المحاكي',
+        },
+        sections: [],
+        questions: [],
+      }, csrf);
+      setIsMockModalOpen(false);
+      setNotice('تم إنشاء الاختبار المحاكي بنجاح');
+      setReload((r) => r + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إنشاء الاختبار المحاكي');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createLibraryItem() {
+    if (!selectedPath || !selectedSubject) return;
+    try {
+      setBusy(true);
+      const csrf = await getCsrfToken();
+      await contentClient.createLibraryItem({
+        title: libraryForm.title,
+        pathId: selectedPath.id,
+        subjectId: selectedSubject.id,
+        type: 'pdf',
+        externalUrl: libraryForm.url,
+        description: libraryForm.description,
+        isVisible: true,
+        isLocked: false,
+        skillIds: [],
+        primaryAssetId: '',
+      }, csrf);
+      setIsLibraryModalOpen(false);
+      setNotice('تمت إضافة الملف إلى مكتبة المادة بنجاح');
+      setReload((r) => r + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إضافة الملف للمكتبة');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archiveDeleteTarget() {
+    if (!deleteConfirm) return;
+    const typeLabel = taxonomyDeleteTypeLabel(deleteConfirm.type);
+    if (taxonomyConfirmInFlight.current) return;
+    taxonomyConfirmInFlight.current = true;
+    try {
+      const target = deleteConfirm;
+      const saved = await patchStatus(target.type, target.id, 'archived');
+      if (saved) {
+        setDeleteConfirm(null);
+        setNotice(`تمت أرشفة ${typeLabel} بنجاح`);
+      }
+    } finally {
+      taxonomyConfirmInFlight.current = false;
+    }
+  }
+
+  async function confirmDeleteTarget() {
+    if (!deleteConfirm) return;
+    const typeLabel = taxonomyDeleteTypeLabel(deleteConfirm.type);
+    if (taxonomyConfirmInFlight.current) return;
+    taxonomyConfirmInFlight.current = true;
+    try {
+    const target = deleteConfirm;
+    if (target.action === 'delete') {
+      const saved = await run(`delete-${target.type}-${target.id}`, (csrf) => taxonomyAdminClient.deleteRecord(target.type as 'path' | 'level' | 'subject' | 'skill', target.id, csrf).then(() => undefined), `تم حذف ${typeLabel} نهائيًا.`);
+      if (saved) {
+        setDeleteConfirm(null);
+        if (target.type === 'subject') setSelectedSubjectId(null);
+      }
+      return;
+    }
+    const saved = await patchStatus(target.type, target.id, 'archived');
+    if (saved) {
+      setDeleteConfirm(null);
+      setNotice(`تمت أرشفة ${typeLabel} بنجاح`);
+    }
+    } finally {
+      taxonomyConfirmInFlight.current = false;
+    }
+  }
+
+  function cancelDeleteDialog() {
+    setError('');
+    setDeleteConfirm(null);
   }
 
   if (authLoading) return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;
@@ -1555,8 +1689,28 @@ export function TaxonomyAdminPage() {
           onSave={saveSkill}
         />
       )}
-        {isLibraryModalOpen && renderLibraryModal()}
-        {deleteConfirm?.open && renderDeleteModal()}
+        {isLibraryModalOpen && (
+        <TaxonomyLibraryModal
+          selectedPath={selectedPath}
+          selectedSubject={selectedSubject}
+          libraryForm={libraryForm}
+          setLibraryForm={setLibraryForm}
+          busy={busy}
+          onClose={() => setIsLibraryModalOpen(false)}
+          onSave={createLibraryItem}
+        />
+      )}
+        {deleteConfirm?.open && (
+        <TaxonomyDeleteModal
+          deleteConfirm={deleteConfirm}
+          typeLabel={taxonomyDeleteTypeLabel(deleteConfirm.type)}
+          error={error}
+          pending={pending}
+          onCancel={cancelDeleteDialog}
+          onArchiveInstead={archiveDeleteTarget}
+          onConfirm={confirmDeleteTarget}
+        />
+      )}
       </main>
     );
   }
@@ -2435,8 +2589,27 @@ export function TaxonomyAdminPage() {
           onSave={createPathPackage}
         />
       )}
-      {isMockModalOpen && renderMockModal()}
-      {isLibraryModalOpen && renderLibraryModal()}
+      {isMockModalOpen && (
+        <TaxonomyMockModal
+          selectedPath={selectedPath}
+          mockForm={mockForm}
+          setMockForm={setMockForm}
+          busy={busy}
+          onClose={() => setIsMockModalOpen(false)}
+          onSave={createMockExam}
+        />
+      )}
+      {isLibraryModalOpen && (
+        <TaxonomyLibraryModal
+          selectedPath={selectedPath}
+          selectedSubject={selectedSubject}
+          libraryForm={libraryForm}
+          setLibraryForm={setLibraryForm}
+          busy={busy}
+          onClose={() => setIsLibraryModalOpen(false)}
+          onSave={createLibraryItem}
+        />
+      )}
       {isSkillModalOpen && (
         <TaxonomySkillModal
           selectedSubject={selectedSubject}
@@ -2449,7 +2622,17 @@ export function TaxonomyAdminPage() {
           onSave={saveSkill}
         />
       )}
-      {deleteConfirm?.open && renderDeleteModal()}
+      {deleteConfirm?.open && (
+        <TaxonomyDeleteModal
+          deleteConfirm={deleteConfirm}
+          typeLabel={taxonomyDeleteTypeLabel(deleteConfirm.type)}
+          error={error}
+          pending={pending}
+          onCancel={cancelDeleteDialog}
+          onArchiveInstead={archiveDeleteTarget}
+          onConfirm={confirmDeleteTarget}
+        />
+      )}
     </main>
   );
 
@@ -2457,310 +2640,4 @@ export function TaxonomyAdminPage() {
   // MODAL RENDERS
   // ══════════════════════════════════════════════════════════════════════
 
-  function renderMockModal() {
-    if (!selectedPath) return null;
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fade-in" dir="rtl">
-        <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between border-b pb-3">
-            <h3 className="text-lg font-black text-slate-900">إنشاء اختبار محاكي لمسار {selectedPath.name}</h3>
-            <button type="button" onClick={() => setIsMockModalOpen(false)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-              <X size={20} />
-            </button>
-          </div>
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">عنوان الاختبار المحاكي</label>
-              <input
-                value={mockForm.title}
-                onChange={(e) => setMockForm({ ...mockForm, title: e.target.value })}
-                placeholder="مثال: الاختبار المحاكي الشامل الأول"
-                className="w-full rounded-xl border p-2.5 text-xs font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">كود الاختبار</label>
-              <input
-                value={mockForm.code}
-                onChange={(e) => setMockForm({ ...mockForm, code: e.target.value.toUpperCase() })}
-                placeholder="مثال: QUDRAT-MOCK-01"
-                className="w-full rounded-xl border p-2.5 text-xs font-mono font-bold uppercase"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">المدة بالدقائق</label>
-                <input
-                  type="number"
-                  min={10}
-                  value={mockForm.durationMinutes}
-                  onChange={(e) => setMockForm({ ...mockForm, durationMinutes: Number(e.target.value) || 60 })}
-                  className="w-full rounded-xl border p-2.5 text-xs font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">درجة الاجتياز (%)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={mockForm.passingScore}
-                  onChange={(e) => setMockForm({ ...mockForm, passingScore: Number(e.target.value) || 60 })}
-                  className="w-full rounded-xl border p-2.5 text-xs font-bold"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <button
-              type="button"
-              onClick={() => setIsMockModalOpen(false)}
-              className="rounded-xl border px-4 py-2 text-xs font-black text-slate-600 hover:bg-slate-50"
-            >
-              إلغاء
-            </button>
-            <button
-              type="button"
-              disabled={busy || !mockForm.title.trim()}
-              onClick={async () => {
-                try {
-                  setBusy(true);
-                  const csrf = await getCsrfToken();
-                  await assessmentClient.create({
-                    code: mockForm.code || `${selectedPath.code}-MOCK-${Date.now().toString().slice(-4)}`,
-                    ownerType: 'platform',
-                    ownerUserId: user?.id || '',
-                    ownerSchoolId: '',
-                    assignedTeacherId: '',
-                    isVisible: true,
-                    version: {
-                      version: 1,
-                      accessType: 'free',
-                      title: mockForm.title,
-                      description: `اختبار محاكي معتمد لمسار ${selectedPath.name}`,
-                      pathId: selectedPath.id,
-                      subjectId: '',
-                      kind: 'mock',
-                      normalMode: 'exam',
-                      showExplanations: true,
-                      showAnswers: true,
-                      showResultsReport: true,
-                      returnToSourceOnFinish: true,
-                      maxAttempts: 10,
-                      passingScore: mockForm.passingScore,
-                      timeLimitSeconds: mockForm.durationMinutes * 60,
-                      randomizeQuestions: true,
-                      randomizeOptions: true,
-                      showProgressBar: true,
-                      requireAnswerBeforeNext: false,
-                      allowQuestionReview: true,
-                      optionLayout: 'vertical',
-                      mockCategory: 'simulation',
-                      mockTargetScore: null,
-                      mockStrictSectionLock: null,
-                      mockPresentationMode: 'standard',
-                      presentation: {},
-                      revisionNote: 'إنشاء أولي للاختبار المحاكي',
-                    },
-                    sections: [],
-                    questions: [],
-                  }, csrf);
-                  setIsMockModalOpen(false);
-                  setNotice('تم إنشاء الاختبار المحاكي بنجاح');
-                  setReload((r) => r + 1);
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : 'تعذر إنشاء الاختبار المحاكي');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="rounded-xl bg-purple-700 px-5 py-2 text-xs font-black text-white hover:bg-purple-800 disabled:opacity-50"
-            >
-              إنشاء الاختبار المحاكي
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderLibraryModal() {
-    if (!selectedPath || !selectedSubject) return null;
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fade-in" dir="rtl">
-        <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between border-b pb-3">
-            <h3 className="text-lg font-black text-slate-900">إضافة ملف للمكتبة ({selectedSubject.name})</h3>
-            <button type="button" onClick={() => setIsLibraryModalOpen(false)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-              <X size={20} />
-            </button>
-          </div>
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">عنوان الملف أو المرجع</label>
-              <input
-                value={libraryForm.title}
-                onChange={(e) => setLibraryForm({ ...libraryForm, title: e.target.value })}
-                placeholder="مثال: مذكرة التأسيس الشاملة PDF"
-                className="w-full rounded-xl border p-2.5 text-xs font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">رابط الملف (URL)</label>
-              <input
-                value={libraryForm.url}
-                onChange={(e) => setLibraryForm({ ...libraryForm, url: e.target.value })}
-                placeholder="https://... / ملف PDF"
-                className="w-full rounded-xl border p-2.5 text-xs font-bold font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">وصف الملف</label>
-              <textarea
-                value={libraryForm.description}
-                onChange={(e) => setLibraryForm({ ...libraryForm, description: e.target.value })}
-                placeholder="نبذة عن الملف ومحتواه وملاحظات المذاكرة..."
-                className="w-full rounded-xl border p-2.5 text-xs font-bold"
-                rows={3}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <button
-              type="button"
-              onClick={() => setIsLibraryModalOpen(false)}
-              className="rounded-xl border px-4 py-2 text-xs font-black text-slate-600 hover:bg-slate-50"
-            >
-              إلغاء
-            </button>
-            <button
-              type="button"
-              disabled={busy || !libraryForm.title.trim() || !libraryForm.url.trim()}
-              onClick={async () => {
-                try {
-                  setBusy(true);
-                  const csrf = await getCsrfToken();
-                  await contentClient.createLibraryItem({
-                    title: libraryForm.title,
-                    pathId: selectedPath.id,
-                    subjectId: selectedSubject.id,
-                    type: 'pdf',
-                    externalUrl: libraryForm.url,
-                    description: libraryForm.description,
-                    isVisible: true,
-                    isLocked: false,
-                    skillIds: [],
-                    primaryAssetId: '',
-                  }, csrf);
-                  setIsLibraryModalOpen(false);
-                  setNotice('تمت إضافة الملف إلى مكتبة المادة بنجاح');
-                  setReload((r) => r + 1);
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : 'تعذر إضافة الملف للمكتبة');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-black text-white hover:bg-black disabled:opacity-50"
-            >
-              إضافة الملف للمكتبة
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderDeleteModal() {
-    if (!deleteConfirm) return null;
-    const typeLabel =
-      deleteConfirm.type === 'path'
-        ? 'المسار'
-        : deleteConfirm.type === 'level'
-          ? 'المرحلة'
-          : deleteConfirm.type === 'subject'
-            ? 'المادة'
-            : 'المهارة';
-    return (
-      <div role="dialog" aria-modal="true" aria-label={`تأكيد ${deleteConfirm.action === 'delete' ? 'حذف' : 'أرشفة'} ${typeLabel}`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fade-in" dir="rtl">
-        <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-              <Archive size={24} />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-slate-900">تأكيد {deleteConfirm.action === 'delete' ? 'حذف' : 'أرشفة'} {typeLabel}</h3>
-              <p className="text-xs text-slate-500 font-bold mt-0.5">«{deleteConfirm.name}»</p>
-            </div>
-          </div>
-          <p className="text-xs leading-6 text-slate-600 font-medium">
-            {deleteConfirm.action === 'delete' ? `سيُحذف ${typeLabel} نهائيًا إذا لم تكن له بيانات مرتبطة. إذا وُجدت ارتباطات فلن يتم الحذف، ويمكنك استخدام الأرشفة.` : `سيتم نقل ${typeLabel} إلى الأرشيف وإخفاؤه عن الطلاب والزوار، مع الحفاظ على البيانات.`}
-          </p>
-          {error ? <div role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{error}</div> : null}
-          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t">
-            <button
-              type="button"
-              disabled={!!pending}
-              onClick={() => { setError(''); setDeleteConfirm(null); }}
-              className="rounded-xl border px-4 py-2 text-xs font-black text-slate-600 hover:bg-slate-50"
-            >
-              إلغاء
-            </button>
-            {deleteConfirm.action === 'delete' ? (
-              <button
-                type="button"
-                disabled={!!pending}
-                onClick={async () => {
-                  if (taxonomyConfirmInFlight.current) return;
-                  taxonomyConfirmInFlight.current = true;
-                  try {
-                    const target = deleteConfirm;
-                    const saved = await patchStatus(target.type, target.id, 'archived');
-                    if (saved) {
-                      setDeleteConfirm(null);
-                      setNotice(`تمت أرشفة ${typeLabel} بنجاح`);
-                    }
-                  } finally {
-                    taxonomyConfirmInFlight.current = false;
-                  }
-                }}
-                className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-              >
-                أرشفة {typeLabel} بدلاً من الحذف
-              </button>
-            ) : null}
-            <button
-              type="button"
-              disabled={!!pending}
-              onClick={async () => {
-                if (taxonomyConfirmInFlight.current) return;
-                taxonomyConfirmInFlight.current = true;
-                try {
-                const target = deleteConfirm;
-                if (target.action === 'delete') {
-                  const saved = await run(`delete-${target.type}-${target.id}`, (csrf) => taxonomyAdminClient.deleteRecord(target.type as 'path' | 'level' | 'subject' | 'skill', target.id, csrf).then(() => undefined), `تم حذف ${typeLabel} نهائيًا.`);
-                  if (saved) {
-                    setDeleteConfirm(null);
-                    if (target.type === 'subject') setSelectedSubjectId(null);
-                  }
-                  return;
-                }
-                const saved = await patchStatus(target.type, target.id, 'archived');
-                if (saved) {
-                  setDeleteConfirm(null);
-                  setNotice(`تمت أرشفة ${typeLabel} بنجاح`);
-                }
-                } finally {
-                  taxonomyConfirmInFlight.current = false;
-                }
-              }}
-              className="rounded-xl bg-rose-600 px-5 py-2 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              {deleteConfirm.action === 'delete' ? 'تأكيد الحذف النهائي' : 'تأكيد الأرشفة'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 }
