@@ -455,6 +455,7 @@ test('supervisor leaves Exams for Live Monitoring without reloading', async ({ p
 
  await page.goto('/supervisor-dashboard?tab=tests');
  await expect(page.getByText('اختبار تجريبي قياس', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: /توليد من PDF/ })).toHaveCount(0);
  const nav = page.getByRole('navigation', { name: 'أقسام لوحة المشرف' });
  const exams = nav.getByRole('button', { name: 'الاختبارات والتحليل', exact: true });
  const monitoring = nav.getByRole('button', { name: 'المراقبة الحية', exact: true });

@@ -615,7 +615,7 @@ export function ParentDashboardPage() {
                         </div>
                       ))}
                     </div>
-                  ) : data.children.every((child) => !child.hasLearningEvidence) ? (
+                  ) : data.children.some((child) => !child.hasLearningEvidence) ? (
                     <div className="mt-5 rounded-2xl bg-slate-50 p-5 text-xs sm:text-sm font-bold text-slate-600">
                       بيانات غير كافية عن مهارات هذا الطالب بعد — فلا يمكن الحكم على مستوى الإتقان.
                     </div>

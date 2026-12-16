@@ -141,6 +141,15 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 			FROM users u
 			JOIN user_roles ur ON ur.user_id=u.id AND ur.role='teacher'
 			WHERE u.id=$1::uuid AND u.status='active'
+			  AND EXISTS(
+				SELECT 1
+				FROM subjects path_subject
+				JOIN paths subject_path ON subject_path.id=path_subject.path_id
+				WHERE path_subject.id=$3::uuid
+				  AND path_subject.path_id=$2::uuid
+				  AND path_subject.status='active'
+				  AND subject_path.status='active'
+			  )
 			  AND (
 				EXISTS(
 					SELECT 1

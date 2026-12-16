@@ -72,6 +72,7 @@ func (r *Repository) ParentStudentLearningSnapshots(
 			JOIN skills s ON s.id=sp.skill_id
 			WHERE sp.student_id::text=ANY($1::text[])
 			  AND sp.mastery < 75
+			  AND sp.evidence_count > 0
 			  AND s.status='active'
 		)
 		SELECT student_id::text,path_id::text,subject_id::text,skill_id::text,skill_name,
