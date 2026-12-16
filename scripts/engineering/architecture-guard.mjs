@@ -107,7 +107,10 @@ const FETCH_CALL = /\bfetch\s*\(/;
 
 function featureFiles(root) {
   return walkFiles(join(root, 'apps', 'web', 'src', 'features'))
-    .filter((file) => ['.ts', '.tsx', '.js', '.jsx', '.mjs'].includes(extname(file)));
+    .filter((file) => ['.ts', '.tsx', '.js', '.jsx', '.mjs'].includes(extname(file)))
+    // Unit/parity test harnesses are not runtime feature code; they are
+    // allowed to inject fakes (including a fake apiFetch) for their tests.
+    .filter((file) => !/\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs)$/.test(file));
 }
 
 export function collectFrontendViolations(root, allowlist) {

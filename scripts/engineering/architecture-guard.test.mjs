@@ -92,3 +92,10 @@ test('keeps the repository baseline valid', () => {
   });
   assert.deepEqual(result.violations, []);
 });
+
+test('exempts web test harnesses from the runtime direct-fetch rule', (t) => {
+  const { root, write } = fixture(t);
+  write('apps/web/src/features/demo/api/client.test.ts', 'export const fake = () => fetch("/api/v1/demo");\n');
+  write('apps/web/src/features/demo/api/client.spec.ts', 'export const fake = () => fetch("/api/v1/demo");\n');
+  assert.equal(collectFrontendViolations(root, []).violations.length, 0);
+});
