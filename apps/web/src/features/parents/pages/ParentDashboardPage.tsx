@@ -9,12 +9,15 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { notificationClient } from '../../notifications/api/notification-client';
 import type { NotificationPreferences } from '../../notifications/api/notification-types';
 import { parentsClient } from '../api/parents-client';
+import { ParentUnlinkConfirmPanel } from '../components/ParentUnlinkConfirmPanel';
+import { RecentlyUnlinkedChildren } from '../components/RecentlyUnlinkedChildren';
 import type {
   ParentChildSummary,
   ParentDashboard,
   ParentPaymentApproval,
   ParentResultPage,
   ParentWeeklyReport,
+  RecentlyUnlinkedStudent,
 } from '../api/parents-types';
 
 type Tab = 'overview' | 'results' | 'skills' | 'report' | 'link' | 'approvals';
@@ -57,6 +60,9 @@ export function ParentDashboardPage() {
   const [approvalBusyId, setApprovalBusyId] = useState('');
   const [unlinkBusyId, setUnlinkBusyId] = useState('');
   const [linkError, setLinkError] = useState('');
+  const [unlinkTarget, setUnlinkTarget] = useState<{ studentId: string; name: string } | null>(null);
+  const [unlinkConfirmName, setUnlinkConfirmName] = useState('');
+  const [recentlyUnlinked, setRecentlyUnlinked] = useState<RecentlyUnlinkedStudent[]>([]);
 
   useEffect(() => {
     if (authLoading || !user || !user.roles.includes('parent')) return;
@@ -67,6 +73,9 @@ export function ParentDashboardPage() {
     setResults(null);
     setResultsStudentId('');
     setWeekly(null);
+    parentsClient.recentlyUnlinked(controller.signal)
+      .then((row) => { if (!controller.signal.aborted) setRecentlyUnlinked(row.items); })
+      .catch(() => { if (!controller.signal.aborted) setRecentlyUnlinked([]); });
     parentsClient.dashboard(1, 20, controller.signal)
       .then((row) => {
         if (!controller.signal.aborted) {
@@ -286,18 +295,39 @@ export function ParentDashboardPage() {
     }
   };
 
-  const handleUnlinkStudent = async (studentId: string) => {
+  const handleUnlinkStudent = async () => {
+    if (!unlinkTarget || unlinkBusyId) return;
+    if (unlinkConfirmName.trim() !== unlinkTarget.name.trim()) {
+      setLinkError('اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط.');
+      return;
+    }
+    setUnlinkBusyId(unlinkTarget.studentId);
+    setLinkError('');
+    try {
+      const csrf = await getCsrfToken();
+      const res = await parentsClient.unlinkStudent(unlinkTarget.studentId, unlinkConfirmName.trim(), csrf);
+      setFeedback(res.message || 'تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.');
+      setUnlinkTarget(null);
+      setUnlinkConfirmName('');
+      setReload((x) => x + 1);
+    } catch (e) {
+      setLinkError(e instanceof Error ? e.message : 'تعذر إلغاء ربط الطالب');
+    } finally {
+      setUnlinkBusyId('');
+    }
+  };
+
+  const handleUndoUnlink = async (studentId: string) => {
     if (unlinkBusyId) return;
     setUnlinkBusyId(studentId);
     setLinkError('');
     try {
       const csrf = await getCsrfToken();
-      const res = await parentsClient.unlinkStudent(studentId, csrf);
-      setFeedback(res.message || 'تم إلغاء ربط الطالب');
+      const res = await parentsClient.undoUnlinkStudent(studentId, csrf);
+      setFeedback(res.message || 'تمت استعادة ربط الطالب كما كان.');
       setReload((x) => x + 1);
-      setTimeout(() => setFeedback(''), 3500);
     } catch (e) {
-      setLinkError(e instanceof Error ? e.message : 'تعذر إلغاء ربط الطالب');
+      setLinkError(e instanceof Error ? e.message : 'تعذر التراجع عن إلغاء الربط');
     } finally {
       setUnlinkBusyId('');
     }
@@ -401,6 +431,7 @@ export function ParentDashboardPage() {
             <p className="mt-2 text-sm leading-7 text-gray-500">
               لا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية. يمكنك مراجعة تبويب <b>«ربط ابن جديد»</b> للاطلاع على إجراءات التوثيق النظامية.
             </p>
+            <RecentlyUnlinkedChildren items={recentlyUnlinked} busyId={unlinkBusyId} onUndo={handleUndoUnlink} variant="empty" />
           </section>
         ) : (
           <>
@@ -780,7 +811,7 @@ export function ParentDashboardPage() {
                           <button
                             type="button"
                             disabled={unlinkBusyId === child.studentId}
-                            onClick={() => void handleUnlinkStudent(child.studentId)}
+                            onClick={() => { setUnlinkTarget({ studentId: child.studentId, name: child.name }); setUnlinkConfirmName(''); setLinkError(''); }}
                             className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                           >
                             {unlinkBusyId === child.studentId ? 'جاري الإلغاء...' : 'إلغاء الربط'}
@@ -789,6 +820,19 @@ export function ParentDashboardPage() {
                       ))}
                     </div>
                   </div>
+
+                  {unlinkTarget ? (
+                    <ParentUnlinkConfirmPanel
+                      target={unlinkTarget}
+                      confirmName={unlinkConfirmName}
+                      onConfirmNameChange={setUnlinkConfirmName}
+                      busy={unlinkBusyId === unlinkTarget.studentId}
+                      onConfirm={() => { void handleUnlinkStudent(); }}
+                      onCancel={() => { setUnlinkTarget(null); setUnlinkConfirmName(''); }}
+                    />
+                  ) : null}
+
+                  <RecentlyUnlinkedChildren items={recentlyUnlinked} busyId={unlinkBusyId} onUndo={handleUndoUnlink} variant="link" />
 
                   <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200/80 space-y-3">
                     <h3 className="text-xs font-black text-slate-900">خطوات إضافة ابن غير ظاهر في حسابك:</h3>

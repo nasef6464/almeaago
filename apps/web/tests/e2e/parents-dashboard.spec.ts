@@ -5,6 +5,7 @@ const parent={id:'parent-1',email:'parent@example.com',name:'ولي أمر',stat
 function json(route:Route,body:unknown,status=200){return route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)})}
 async function auth(page:Page){
  await page.route('**/api/v1/auth/me',route=>json(route,{user:parent}));
+ await page.route('**/api/v1/parents/linked-students/recently-unlinked',route=>json(route,{items:[]}));
 }
 
 const result={

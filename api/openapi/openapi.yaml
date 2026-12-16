@@ -1707,16 +1707,49 @@ paths:
         "403": { description: Parent role, link scope, or CSRF denied }
         "404": { description: Approval request not found }
 
-  /api/v1/parents/children/{studentId}:
+  /api/v1/parents/linked-students/{studentId}:
     delete:
       operationId: parentsUnlinkChild
-      description: CSRF-protected revocation of an active parent-student link.
+      description: >-
+        CSRF-protected revocation of an active parent-student link. Requires
+        typing the child's exact name as confirmName; without it nothing
+        changes. The unlink can be undone for 7 days and is audit-logged
+        with actor and time.
+      parameters:
+        - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmName]
+              properties:
+                confirmName: { type: string, description: Child name exactly as displayed }
+      responses:
+        "200": { description: Link revoked with unlinkedAt and undoUntil }
+        "400": { description: Confirmation name missing or mismatched }
+        "403": { description: Parent role, link scope, or CSRF denied }
+        "404": { description: Link not found }
+
+  /api/v1/parents/linked-students/{studentId}/undo-unlink:
+    post:
+      operationId: parentsUndoUnlinkChild
+      description: CSRF-protected undo of an unlink inside its 7-day window, restoring the link exactly; audit-logged.
       parameters:
         - { in: path, name: studentId, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Link revoked }
-        "403": { description: Parent role, link scope, or CSRF denied }
-        "404": { description: Link not found }
+        "200": { description: Link restored }
+        "403": { description: Parent role or CSRF denied }
+        "404": { description: No undoable unlink inside the window }
+
+  /api/v1/parents/linked-students/recently-unlinked:
+    get:
+      operationId: parentsRecentlyUnlinked
+      description: Children unlinked inside the undo window for the authenticated parent only, bounded to 50.
+      responses:
+        "200": { description: Recently unlinked children with undo deadlines }
+        "403": { description: Parent role denied }
 
   /api/v1/notifications/me:
     get:
