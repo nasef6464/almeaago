@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+// Deterministic, dependency-free architecture checks for ALMEAA.
+// It enforces a small set of dependency-direction rules that are already true
+// on main and freezes the existing direct-fetch debt with an explicit baseline.
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const MODULE_PREFIX = 'github.com/nasef6464/almeaago/';
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+export const DEFAULT_ROOT = resolve(SCRIPT_DIR, '..', '..');
+
+const SKIPPED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'test-results', 'playwright-report', '.next']);
+
+export function toPosix(filePath) {
+  return filePath.split(sep).join('/');
+}
+
+function walkFiles(dir, visited = []) {
+  if (!existsSync(dir)) return visited;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIPPED_DIRS.has(entry.name)) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkFiles(full, visited);
+    else if (entry.isFile()) visited.push(full);
+  }
+  return visited;
+}
+
+function readImports(source) {
+  const imports = new Set();
+  const block = /import\s*\(([\s\S]*?)\)/g;
+  let match;
+  while ((match = block.exec(source))) {
+    for (const quoted of match[1].matchAll(/"([^"]+)"/g)) imports.add(quoted[1]);
+  }
+  const single = /^[ \t]*import\s+(?:[\w.]+\s+)?"([^"]+)"/gm;
+  while ((match = single.exec(source))) imports.add(match[1]);
+  return [...imports];
+}
+
+function ruleForGoFile(relPath, importPath) {
+  if (!importPath.startsWith(MODULE_PREFIX)) return null;
+  const target = importPath.slice(MODULE_PREFIX.length);
+  if (relPath.startsWith('internal/platform/') && target.startsWith('internal/') && !target.startsWith('internal/platform/')) {
+    return {
+      rule: 'platform-boundary',
+      message: 'internal/platform must not import an application domain',
+    };
+  }
+
+  const source = relPath.match(/^internal\/([^/]+)\/([^/]+)(?:\/|$)/);
+  if (!source) return null;
+
+  const [, sourceDomain, sourceLayer] = source;
+  const targetParts = target.match(/^internal\/([^/]+)\/([^/]+)(?:\/|$)/);
+  if (!targetParts) return null;
+  const [, targetDomain, targetLayer] = targetParts;
+
+  if (sourceLayer === 'transport' && targetLayer === 'repository') {
+    return {
+      rule: 'transport-to-repository',
+      message: 'transport must not import a repository package',
+    };
+  }
+  if (sourceLayer === 'application' && targetLayer === 'repository') {
+    return {
+      rule: 'application-to-repository',
+      message: 'application must not import a repository package',
+    };
+  }
+  if (sourceLayer === 'domain' && ['application', 'repository', 'transport'].includes(targetLayer)) {
+    return {
+      rule: 'domain-dependency-direction',
+      message: 'domain must not import application, repository, or transport packages',
+    };
+  }
+  // Cross-domain imports are known debt (identity <-> organizations) and are
+  // intentionally not enforced here. See ARCHITECTURE_GUARDRAILS.md.
+  void sourceDomain;
+  void targetDomain;
+  return null;
+}
+
+export function collectGoViolations(root) {
+  const goFiles = [
+    ...walkFiles(join(root, 'internal')),
+    ...walkFiles(join(root, 'cmd')),
+  ].filter((file) => extname(file) === '.go' && !file.endsWith('_test.go'));
+
+  const violations = [];
+  for (const file of goFiles) {
+    const relPath = toPosix(relative(root, file));
+    const source = readFileSync(file, 'utf8');
+    for (const importPath of readImports(source)) {
+      const rule = ruleForGoFile(relPath, importPath);
+      if (rule) {
+        violations.push({ file: relPath, import: importPath, ...rule });
+      }
+    }
+  }
+  return violations;
+}
+
+const FETCH_CALL = /\bfetch\s*\(/;
+
+function featureFiles(root) {
+  return walkFiles(join(root, 'apps', 'web', 'src', 'features'))
+    .filter((file) => ['.ts', '.tsx', '.js', '.jsx', '.mjs'].includes(extname(file)));
+}
+
+export function collectFrontendViolations(root, allowlist) {
+  const allow = new Set(allowlist);
+  const violations = [];
+  const stale = [];
+  const seen = new Set();
+
+  for (const file of featureFiles(root)) {
+    const relPath = toPosix(relative(root, file));
+    if (!FETCH_CALL.test(readFileSync(file, 'utf8'))) continue;
+    seen.add(relPath);
+    if (!allow.has(relPath)) {
+      violations.push({
+        file: relPath,
+        rule: 'direct-fetch-in-feature',
+        message: 'feature code must use a shared API client instead of calling fetch directly',
+      });
+    }
+  }
+  for (const entry of allow) {
+    if (!seen.has(entry)) stale.push(entry);
+  }
+  return { violations, stale };
+}
+
+export function collectMetrics(root) {
+  const goFiles = [
+    ...walkFiles(join(root, 'internal')),
+    ...walkFiles(join(root, 'cmd')),
+  ].filter((file) => extname(file) === '.go');
+  const webFiles = walkFiles(join(root, 'apps', 'web', 'src'))
+    .filter((file) => ['.ts', '.tsx'].includes(extname(file)));
+
+  const countLines = (file) => readFileSync(file, 'utf8').split(/\r?\n/).length;
+  const summarize = (files) => {
+    const sizes = files.map(countLines);
+    return {
+      files: files.length,
+      over500: sizes.filter((n) => n > 500).length,
+      over1000: sizes.filter((n) => n > 1000).length,
+    };
+  };
+  return {
+    note: 'These metrics are trend information, not pass/fail thresholds.',
+    go: summarize(goFiles),
+    web: summarize(webFiles),
+  };
+}
+
+export function loadBaseline(root) {
+  const baselinePath = join(root, 'scripts', 'engineering', 'architecture-baseline.json');
+  if (!existsSync(baselinePath)) {
+    throw new Error('Architecture baseline not found: ' + baselinePath);
+  }
+  const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+  if (!Array.isArray(baseline.directFetchAllowlist)) {
+    throw new Error('Architecture baseline must contain a directFetchAllowlist array.');
+  }
+  return baseline;
+}
+
+export function scanRepository(root, baseline) {
+  const goViolations = collectGoViolations(root);
+  const frontend = collectFrontendViolations(root, baseline.directFetchAllowlist || []);
+  return {
+    violations: [...goViolations, ...frontend.violations],
+    warnings: frontend.stale.map((file) => ({
+      file,
+      rule: 'stale-baseline-entry',
+      message: 'baseline entry no longer calls fetch directly; remove it to keep the ratchet tight',
+    })),
+    metrics: collectMetrics(root),
+  };
+}
+
+function parseArguments(argv) {
+  let root = DEFAULT_ROOT;
+  let json = false;
+  let metrics = false;
+  for (const arg of argv) {
+    if (arg === '--json') json = true;
+    else if (arg === '--metrics') metrics = true;
+    else if (arg === '--help' || arg === '-h') {
+      console.log('Usage: node scripts/engineering/architecture-guard.mjs [--json] [--metrics] [repo-root]');
+      process.exit(0);
+    } else root = resolve(arg);
+  }
+  return { root, json, metrics };
+}
+
+function main() {
+  const { root, json, metrics } = parseArguments(process.argv.slice(2));
+  const result = scanRepository(root, loadBaseline(root));
+
+  if (json) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log('ALMEAA architecture guardrails');
+    console.log('Root: ' + root);
+    if (result.violations.length === 0) {
+      console.log('PASS: no new dependency-direction or direct-fetch violations.');
+    } else {
+      console.log('FAIL: ' + result.violations.length + ' architecture violation(s):');
+      for (const violation of result.violations) {
+        console.log('  - [' + violation.rule + '] ' + violation.file);
+        console.log('    ' + violation.message + (violation.import ? ' (' + violation.import + ')' : ''));
+      }
+    }
+    for (const warning of result.warnings) {
+      console.log('WARN [stale baseline] ' + warning.file);
+    }
+    if (metrics) {
+      console.log('Metrics (informational only):');
+      console.log('  go: ' + JSON.stringify(result.metrics.go));
+      console.log('  web: ' + JSON.stringify(result.metrics.web));
+    }
+  }
+  process.exitCode = result.violations.length === 0 ? 0 : 1;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    console.error('Architecture guard failed to run: ' + error.message);
+    process.exitCode = 2;
+  }
+}

@@ -34,3 +34,14 @@ owner tables. Settings, reference replacement and audit share one transaction;
 reads use one statement/snapshot. `internal/platform` remains infrastructure.
 The current slice exposes an API contract only. Original HomepageManager and
 Header/Landing consumers are the next dependent slice; UI parity is not claimed.
+
+## Architecture guardrails
+
+Enforceable layer rules and the frozen direct-fetch baseline are documented in
+[ARCHITECTURE_GUARDRAILS.md](ARCHITECTURE_GUARDRAILS.md). Run
+`make arch-check` (or `node scripts/engineering/architecture-guard.mjs`). The
+current rules cover transport/application/domain/platform dependency direction
+and forbid new direct `fetch()` calls in `apps/web/src/features`; existing debt
+is recorded in `scripts/engineering/architecture-baseline.json`. Metrics are
+trend information, not hard line-count targets. CI wiring awaits scoped approval
+and is not enabled by this slice.
