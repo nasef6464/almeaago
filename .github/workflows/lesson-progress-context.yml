@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with: { go-version-file: go.mod }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - run: bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply complete schema to isolated CI database
         shell: bash
         run: |

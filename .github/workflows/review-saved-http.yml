@@ -42,7 +42,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply complete migrations to disposable database
         shell: bash
         run: |
