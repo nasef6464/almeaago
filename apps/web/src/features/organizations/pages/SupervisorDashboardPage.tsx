@@ -1,4 +1,3 @@
-import { apiFetch } from '../../../shared/api/http';
 import { Activity, BarChart3, ChevronDown, ChevronLeft, ClipboardList, Loader2, LogOut, Target, Users, Video } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -272,7 +271,7 @@ export function SupervisorDashboardPage() {
       setLiveMonitoringBusy(true);
       setLiveMonitoringError('');
       try {
-        const res = await apiFetch(`/api/v1/classroom/teacher/sessions?schoolId=${encodeURIComponent(schoolId)}`, {
+        const res = await fetch(`/api/v1/classroom/teacher/sessions?schoolId=${encodeURIComponent(schoolId)}`, {
           credentials: 'include',
           headers: { Accept: 'application/json' },
           signal: controller.signal,
@@ -308,7 +307,7 @@ export function SupervisorDashboardPage() {
     setAlertFeedback('');
     try {
       const csrf = await getCsrfToken();
-      const res = await apiFetch('/api/v1/notifications/admin/send', {
+      const res = await fetch('/api/v1/notifications/admin/send', {
         method: 'POST',
         credentials: 'include',
         headers: {

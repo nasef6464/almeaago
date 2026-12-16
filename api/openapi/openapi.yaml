@@ -409,15 +409,12 @@ paths:
       description: >
         Lifecycle transition for draft/pending_review/approved/rejected/archived using
         optimistic expectedCurrentVersion. Approval requires publishable answer metadata.
-        Rejection requires non-empty reviewerNotes for every reviewer role and notifies
-        the question author in-app; the response reports authorNotified.
       responses:
-        "200": { description: Workflow state updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Workflow state updated }
+        "400": { description: Invalid workflow payload }
         "403": { description: Role/scope or CSRF denied }
         "404": { description: Question not found }
         "409": { description: Invalid workflow or version conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved question with authorNotified false }
 
   /api/v1/questions/{id}/assignment:
     patch:
@@ -3903,13 +3900,11 @@ paths:
   /api/v1/courses/{id}/workflow:
     patch:
       operationId: contentSetCourseWorkflow
-      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition. Rejection requires non-empty reviewerNotes and notifies the course author in-app; the response reports authorNotified.
+      description: CSRF-protected workflow transition using expectedRevision. Approval requires publishable course composition.
       responses:
-        "200": { description: Course workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Course workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved course with authorNotified false }
 
   /api/v1/lessons:
     get:
@@ -3954,13 +3949,11 @@ paths:
   /api/v1/lessons/{id}/workflow:
     patch:
       operationId: contentSetLessonWorkflow
-      description: Approval requires lesson-type-specific publishable content and active linked assets. Rejection requires non-empty reviewerNotes and notifies the lesson author in-app; the response reports authorNotified.
+      description: Approval requires lesson-type-specific publishable content and active linked assets.
       responses:
-        "200": { description: Lesson workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Lesson workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved lesson with authorNotified false }
 
   /api/v1/foundation/topics:
     get:
@@ -4067,13 +4060,11 @@ paths:
   /api/v1/library/{id}/workflow:
     patch:
       operationId: contentSetLibraryWorkflow
-      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset. Rejection requires non-empty reviewerNotes and notifies the item author in-app; the response reports authorNotified.
+      description: CSRF-protected lifecycle transition. Approval requires an external URL or verified active primary asset.
       responses:
-        "200": { description: Library workflow updated; authorNotified reports a delivered rejection notification }
-        "400": { description: Invalid workflow payload, or rejection without reviewer notes }
+        "200": { description: Library workflow updated }
         "403": { description: Role/scope or CSRF denied }
         "409": { description: Invalid transition or revision conflict }
-        "502": { description: Rejection saved but author notification could not be delivered; body returns saved item with authorNotified false }
 
 
   /api/v1/content/trainer-scopes/{userId}:

@@ -38,6 +38,21 @@ var templateKeyPattern = regexp.MustCompile("^[A-Za-z0-9_.-]{2,80}$")
 var variableNamePattern = regexp.MustCompile("^[A-Za-z0-9_.-]{1,80}$")
 var templateVariablePattern = regexp.MustCompile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*\\}\\}")
 
+type Repository interface {
+	ListTemplates(context.Context, int, int) (communication.TemplatePage, error)
+	TemplateByKey(context.Context, string, bool) (communication.Template, error)
+	UpsertTemplate(context.Context, string, communication.TemplateWrite) (communication.Template, error)
+	CreateCampaign(context.Context, communication.CampaignCommand) (communication.CampaignResult, error)
+	ListInbox(context.Context, string, int, int) (communication.DeliveryPage, error)
+	UnreadCount(context.Context, string) (int, error)
+	MarkRead(context.Context, string, string) (communication.Delivery, error)
+	MarkAllRead(context.Context, string) (int64, error)
+	ListDeliveries(context.Context, communication.DeliveryFilter) (communication.DeliveryPage, error)
+	GetPreferences(context.Context, string) (communication.Preferences, error)
+	PreferencesForUsers(context.Context, []string) (map[string]communication.Preferences, error)
+	UpdatePreferences(context.Context, string, communication.PreferencesWrite) (communication.Preferences, error)
+}
+
 type AudienceResolver interface {
 	CountNotificationAudience(context.Context, []string, []identity.Role) (int, error)
 	ResolveNotificationAudiencePage(context.Context, []string, []identity.Role, string, int) ([]identity.NotificationRecipient, error)

@@ -1,4 +1,3 @@
-import { apiFetch } from '../../../shared/api/http';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
 import { assessmentClient } from '../../assessment/api/assessment-client';
@@ -107,7 +106,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   roleMode = 'supervisor',
   teacherAssignments = [],
 }) => {
-  const { user, getCsrfToken } = useAuth();
+  const { user } = useAuth();
   // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
   const schoolListReadOnly = roleMode === 'teacher';
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
@@ -160,15 +159,9 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   // Teacher mode: options/defaults come from the teaching assignments only,
   // never from the first taxonomy entry (which the server rightly rejects).
-  // The memo key is the assignment content, not the array identity: callers may
-  // pass a fresh array with the same subject ids (or use the [] default), and
-  // that must not retrigger compose effects that reset empty picker state.
-  const teacherAssignmentKey = teacherAssignments
-    .map((assignment) => (assignment.subjectId || '').trim())
-    .join('|');
   const teacherScope = useMemo(
     () => resolveTeacherComposeScope(teacherAssignments, taxonomyPaths, taxonomySubjects),
-    [teacherAssignmentKey, taxonomyPaths, taxonomySubjects],
+    [teacherAssignments, taxonomyPaths, taxonomySubjects],
   );
   const pathOptions = roleMode === 'teacher' ? teacherScope.pathOptions : taxonomyPaths;
   const subjectOptions = roleMode === 'teacher' ? teacherScope.subjectOptions : taxonomySubjects;
@@ -208,7 +201,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         } else if (roleMode !== 'teacher' && schoolId) {
           params.set('schoolId', schoolId);
         }
-        const res = await apiFetch(`/api/v1/assessments?${params.toString()}`, {
+        const res = await fetch(`/api/v1/assessments?${params.toString()}`, {
           credentials: 'include',
           headers: { Accept: 'application/json' },
           signal: controller.signal,
@@ -460,10 +453,13 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   const getCsrf = async () => {
     try {
-      return (await getCsrfToken()) || '';
-    } catch {
-      return '';
-    }
+      const res = await fetch('/api/v1/auth/csrf', { credentials: 'include' });
+      if (res.ok) {
+        const d = await res.json();
+        return d.csrfToken || '';
+      }
+    } catch {}
+    return '';
   };
 
   // Explicit, confirmed workflow step: the status badge is display-only,
@@ -734,7 +730,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         rev = approvedRes.assessment.revision || rev + 1;
         await assessmentClient.publication(createdId, rev, true, csrf);
         if (composeTargetClass !== 'all' && schoolId) {
-          const assignRes = await apiFetch(`/api/v1/assessments/${encodeURIComponent(createdId)}/assignments`, {
+          const assignRes = await fetch(`/api/v1/assessments/${encodeURIComponent(createdId)}/assignments`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
             credentials: 'include',
@@ -1001,7 +997,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     try {
       const csrf = await getCsrf();
       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
-      const response = await apiFetch(`/api/v1/assessments/${encodeURIComponent(assignQuiz.id)}/assignments`, {
+      const response = await fetch(`/api/v1/assessments/${encodeURIComponent(assignQuiz.id)}/assignments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         credentials: 'include',

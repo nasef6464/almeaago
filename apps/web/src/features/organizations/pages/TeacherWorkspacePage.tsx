@@ -1,4 +1,3 @@
-import { apiFetch } from '../../../shared/api/http';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -253,7 +252,7 @@ export function TeacherWorkspacePage() {
     }
     setTeacherAssessments([]);
     try {
-      const res = await apiFetch(`/api/v1/assessments?limit=100&ownerSchoolId=${encodeURIComponent(selectedSchool.schoolId)}`, {
+      const res = await fetch(`/api/v1/assessments?limit=100&ownerSchoolId=${encodeURIComponent(selectedSchool.schoolId)}`, {
         credentials: 'include',
         headers: { Accept: 'application/json' },
         signal,
@@ -502,7 +501,7 @@ export function TeacherWorkspacePage() {
         sections: [],
         questions: [],
       };
-      const res = await apiFetch('/api/v1/assessments', {
+      const res = await fetch('/api/v1/assessments', {
         method: 'POST',
         credentials: 'include',
         headers: {
