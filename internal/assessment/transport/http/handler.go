@@ -29,16 +29,17 @@ type Handler struct {
 }
 
 type writeInput struct {
-	ExpectedRevision  int                            `json:"expectedRevision"`
-	Code              string                         `json:"code"`
-	OwnerType         assessment.OwnerType           `json:"ownerType"`
-	OwnerUserID       string                         `json:"ownerUserId"`
-	OwnerSchoolID     string                         `json:"ownerSchoolId"`
-	AssignedTeacherID string                         `json:"assignedTeacherId"`
-	IsVisible         bool                           `json:"isVisible"`
-	Version           assessment.Version             `json:"version"`
-	Sections          []assessment.Section           `json:"sections"`
-	Questions         []assessment.QuestionPlacement `json:"questions"`
+	SchoolDraftSchoolID string                         `json:"schoolDraftSchoolId"`
+	ExpectedRevision    int                            `json:"expectedRevision"`
+	Code                string                         `json:"code"`
+	OwnerType           assessment.OwnerType           `json:"ownerType"`
+	OwnerUserID         string                         `json:"ownerUserId"`
+	OwnerSchoolID       string                         `json:"ownerSchoolId"`
+	AssignedTeacherID   string                         `json:"assignedTeacherId"`
+	IsVisible           bool                           `json:"isVisible"`
+	Version             assessment.Version             `json:"version"`
+	Sections            []assessment.Section           `json:"sections"`
+	Questions           []assessment.QuestionPlacement `json:"questions"`
 }
 type workflowInput struct {
 	ExpectedRevision int                       `json:"expectedRevision"`
@@ -81,6 +82,8 @@ func NewWithDistribution(service *app.Service, auth Authenticator, assignmentSer
 	r.Post("/{id}/workflow", h.workflow)
 	r.Post("/{id}/workflow/rejection-notification", h.resendRejectionNotification)
 	r.Post("/{id}/publication", h.publication)
+	r.Post("/{id}/school-publication", h.schoolPublication)
+	r.Get("/{id}/school-publication/classes", h.schoolPublicationClasses)
 	r.Post("/{id}/visibility", h.visibility)
 	r.Put("/{id}/prepared-staging", h.stagePreparedQuiz)
 	r.Get("/{id}/prepared-staging", h.getPreparedQuizStage)
@@ -167,16 +170,25 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if ownerSchoolID == "" {
 		ownerSchoolID = strings.TrimSpace(query.Get("schoolId"))
 	}
+	ownedByMe := false
+	if values, present := query["ownedByMe"]; present {
+		if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
+			writeError(w, app.ErrInvalidInput)
+			return
+		}
+		ownedByMe = values[0] == "true"
+	}
 	out, e := h.service.List(r.Context(), a.User, assessment.ListQuery{
 		Page: page, Limit: limit, PathID: query.Get("pathId"), SubjectID: query.Get("subjectId"),
 		NormalMode:     assessment.NormalMode(query.Get("normalMode")),
 		WorkflowStatus: assessment.WorkflowStatus(query.Get("workflowStatus")), Search: query.Get("search"),
-		OwnerSchoolID: ownerSchoolID,
+		OwnerSchoolID: ownerSchoolID, OwnedByMe: ownedByMe,
 	})
 	if e != nil {
 		writeError(w, e)
 		return
 	}
+	out.OwnedByMe = ownedByMe
 	writeJSON(w, 200, out)
 }
 func atoi(s string) (int, error) {
@@ -202,7 +214,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"assessment": x})
 }
 func toWrite(i writeInput) assessment.Write {
-	return assessment.Write{Code: i.Code, OwnerType: i.OwnerType, OwnerUserID: i.OwnerUserID, OwnerSchoolID: i.OwnerSchoolID, AssignedTeacherID: i.AssignedTeacherID, IsVisible: i.IsVisible, Version: i.Version, Sections: i.Sections, Questions: i.Questions}
+	return assessment.Write{SchoolDraftSchoolID: i.SchoolDraftSchoolID, Code: i.Code, OwnerType: i.OwnerType, OwnerUserID: i.OwnerUserID, OwnerSchoolID: i.OwnerSchoolID, AssignedTeacherID: i.AssignedTeacherID, IsVisible: i.IsVisible, Version: i.Version, Sections: i.Sections, Questions: i.Questions}
 }
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, true)
@@ -296,6 +308,38 @@ func (h *Handler) publication(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"assessment": x})
 }
+func (h *Handler) schoolPublicationClasses(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, false)
+	if !ok {
+		return
+	}
+	classes, err := h.service.SupervisorPublicationClasses(r.Context(), a.User, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"classes": classes})
+}
+
+func (h *Handler) schoolPublication(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	var in struct {
+		ExpectedRevision int      `json:"expectedRevision"`
+		ClassIDs         []string `json:"classIds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := h.service.PublishSchoolDraft(r.Context(), a.User, chi.URLParam(r, "id"), in.ExpectedRevision, in.ClassIDs); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"published": true})
+}
+
 func (h *Handler) visibility(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authenticate(w, r, true)
 	if !ok {

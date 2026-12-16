@@ -1,6 +1,7 @@
 package assessmenthttp
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -20,6 +21,7 @@ func NewAssignments(s *app.AssignmentService, a Authenticator) http.Handler {
 	r := chi.NewRouter()
 	r.Get("/mine", h.mine)
 	r.Post("/{id}/start", h.start)
+	r.Post("/{id}/resume", h.resume)
 	r.Post("/{id}/status", h.status)
 	return r
 }
@@ -79,6 +81,23 @@ func (h *AssignmentHandler) start(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 201, map[string]any{"attempt": x})
 }
+func (h *AssignmentHandler) resume(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	x, err := h.service.Resume(r.Context(), a.User, chi.URLParam(r, "id"))
+	if errors.Is(err, assessment.ErrConflict) {
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "لا توجد محاولة جارية يمكن استكمالها. حدّث قائمة الاختبارات."})
+		return
+	}
+	if err != nil {
+		writeAttemptError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"attempt": x})
+}
+
 func (h *AssignmentHandler) status(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.authn(w, r, true)
 	if !ok {

@@ -133,6 +133,16 @@ func (s *Service) List(ctx context.Context, actor identity.User, q assessment.Li
 	if err := normalizeList(actor, &q); err != nil {
 		return assessment.Page{}, err
 	}
+	if q.OwnedByMe {
+		if !actor.HasRole(identity.RoleTeacher) || !validUUID(actor.ID) {
+			return assessment.Page{}, ErrForbidden
+		}
+		if q.OwnerSchoolID != "" {
+			return assessment.Page{}, ErrInvalidInput
+		}
+		q.TeacherScopeUserID = actor.ID
+		return s.repo.List(ctx, q)
+	}
 	if !actor.HasRole(identity.RoleAdmin) && (actor.HasRole(identity.RoleSchoolAdmin) || actor.HasRole(identity.RoleSupervisor)) {
 		if q.OwnerSchoolID == "" {
 			if actor.HasRole(identity.RoleTeacher) {
@@ -300,9 +310,22 @@ func (s *Service) Create(ctx context.Context, actor identity.User, w assessment.
 	if err := s.normalizeWrite(ctx, actor, &w); err != nil {
 		return assessment.Assessment{}, err
 	}
+	w.SchoolDraftSchoolID = strings.TrimSpace(w.SchoolDraftSchoolID)
+	if w.SchoolDraftSchoolID != "" {
+		if !actor.HasRole(identity.RoleTeacher) || w.OwnerType != assessment.OwnerTeacher || w.OwnerUserID != actor.ID {
+			return assessment.Assessment{}, ErrForbidden
+		}
+		if !validUUID(w.SchoolDraftSchoolID) || !validUUID(w.Version.SubjectID) || w.Version.Kind != assessment.KindNormal || w.Version.AccessType != assessment.AccessPrivate {
+			return assessment.Assessment{}, ErrInvalidInput
+		}
+		w.IsVisible = false
+	}
 	return s.repo.Create(ctx, actor.ID, w)
 }
 func (s *Service) Update(ctx context.Context, actor identity.User, id string, rev int, w assessment.Write) (assessment.Assessment, error) {
+	if w.SchoolDraftSchoolID != "" {
+		return assessment.Assessment{}, ErrInvalidInput
+	}
 	id = strings.TrimSpace(id)
 	if !validUUID(id) || rev < 1 {
 		return assessment.Assessment{}, ErrInvalidInput
@@ -483,33 +506,130 @@ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id st
 	if !allowed {
 		return assessment.Assessment{}, ErrForbidden
 	}
-	if published && (a.WorkflowStatus != assessment.WorkflowApproved || len(a.Questions) == 0) {
-		return assessment.Assessment{}, ErrWorkflow
-	}
-	if published && a.Version.Kind == assessment.KindMock && a.Version.MockPresentationMode != "flexible" && a.Version.MockStrictSectionLock != nil && *a.Version.MockStrictSectionLock {
-		if len(a.Sections) == 0 {
+	if published {
+		if a.WorkflowStatus != assessment.WorkflowApproved {
 			return assessment.Assessment{}, ErrWorkflow
+		}
+		if err := validatePublishableShape(a); err != nil {
+			return assessment.Assessment{}, err
+		}
+	}
+	return s.repo.SetPublication(ctx, actor.ID, id, rev, published)
+}
+
+func validatePublishableShape(a assessment.Assessment) error {
+	if len(a.Questions) == 0 {
+		return ErrWorkflow
+	}
+	if a.Version.Kind == assessment.KindMock && a.Version.MockPresentationMode != "flexible" && a.Version.MockStrictSectionLock != nil && *a.Version.MockStrictSectionLock {
+		if len(a.Sections) == 0 {
+			return ErrWorkflow
 		}
 		counts := make(map[string]int, len(a.Sections))
 		for _, section := range a.Sections {
 			if section.ID == "" {
-				return assessment.Assessment{}, ErrWorkflow
+				return ErrWorkflow
 			}
 			counts[section.ID] = 0
 		}
 		for _, question := range a.Questions {
 			if _, ok := counts[question.SectionID]; !ok {
-				return assessment.Assessment{}, ErrWorkflow
+				return ErrWorkflow
 			}
 			counts[question.SectionID]++
 		}
 		for _, count := range counts {
 			if count == 0 {
-				return assessment.Assessment{}, ErrWorkflow
+				return ErrWorkflow
 			}
 		}
 	}
-	return s.repo.SetPublication(ctx, actor.ID, id, rev, published)
+	return nil
+}
+
+type supervisorPublicationClassReader interface {
+	SupervisorPublicationClasses(ctx context.Context, actor, school string) ([]assessment.PublicationClass, error)
+}
+
+func (s *Service) SupervisorPublicationClasses(ctx context.Context, actor identity.User, id string) ([]assessment.PublicationClass, error) {
+	if !actor.HasRole(identity.RoleSupervisor) {
+		return nil, ErrForbidden
+	}
+	a, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if a.OwnerType != assessment.OwnerSchool || a.WorkflowStatus != assessment.WorkflowDraft || a.Version.AccessType != assessment.AccessPrivate {
+		return nil, ErrForbidden
+	}
+	allowed, err := s.canManageSchool(ctx, actor, a.OwnerSchoolID)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrForbidden
+	}
+	reader, ok := s.repo.(supervisorPublicationClassReader)
+	if !ok {
+		return nil, ErrForbidden
+	}
+	return reader.SupervisorPublicationClasses(ctx, actor.ID, a.OwnerSchoolID)
+}
+
+type schoolDraftPublisher interface {
+	PublishSchoolDraft(ctx context.Context, actor, id string, revision int, ownerType assessment.OwnerType, classes []string) error
+}
+
+// PublishSchoolDraft is a separate, explicitly targeted school journey. It does
+// not give either role the generic approval or publication permissions.
+func (s *Service) PublishSchoolDraft(ctx context.Context, actor identity.User, id string, rev int, classes []string) error {
+	id = strings.TrimSpace(id)
+	if !validUUID(id) || rev < 1 || len(classes) < 1 || len(classes) > 100 {
+		return ErrInvalidInput
+	}
+	seen := make(map[string]bool, len(classes))
+	for i, class := range classes {
+		class = strings.TrimSpace(class)
+		if !validUUID(class) || seen[class] {
+			return ErrInvalidInput
+		}
+		seen[class] = true
+		classes[i] = class
+	}
+	a, err := s.Get(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	switch a.OwnerType {
+	case assessment.OwnerTeacher:
+		if !actor.HasRole(identity.RoleTeacher) || a.OwnerUserID != actor.ID {
+			return ErrForbidden
+		}
+	case assessment.OwnerSchool:
+		if !actor.HasRole(identity.RoleSupervisor) {
+			return ErrForbidden
+		}
+		allowed, err := s.canManageSchool(ctx, actor, a.OwnerSchoolID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrForbidden
+		}
+	default:
+		return ErrForbidden
+	}
+	if a.WorkflowStatus != assessment.WorkflowDraft || a.Version.AccessType != assessment.AccessPrivate {
+		return ErrWorkflow
+	}
+	if err := validatePublishableShape(a); err != nil {
+		return err
+	}
+	publisher, ok := s.repo.(schoolDraftPublisher)
+	if !ok {
+		return ErrForbidden
+	}
+	return publisher.PublishSchoolDraft(ctx, actor.ID, id, rev, a.OwnerType, classes)
 }
 
 func (s *Service) SetVisibility(ctx context.Context, actor identity.User, id string, rev int, visible bool) (assessment.Assessment, error) {

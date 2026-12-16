@@ -89,7 +89,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
       .then((result) => {
         if (!active) return;
         const latest: Record<string, ResultListItem> = {};
-        for (const item of result.items) {
+        for (const item of result.items ?? []) {
           if (!latest[item.assessmentId]) latest[item.assessmentId] = item;
         }
         setResultsByAssessment(latest);
@@ -106,7 +106,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
   }, [authLoading, studentId]);
 
   const pendingRows = useMemo(
-    () => rows.filter((row) => row.attemptCount < 1 || !resultsByAssessment[row.assessmentId]),
+    () => rows.filter((row) => row.canResume || row.attemptCount < 1 || !resultsByAssessment[row.assessmentId]),
     [resultsByAssessment, rows],
   );
   const completedRows = useMemo(
@@ -122,13 +122,18 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
   );
 
   async function start(row: LearnerAssessmentAssignment) {
-    if (startingRef.current || !user?.id || !row.canStart) return;
+    if (startingRef.current || !user?.id || (!row.canStart && !row.canResume)) return;
     startingRef.current = true;
     setStarting(row.assignmentId);
     setError('');
 
     try {
       const csrf = await getCsrfToken();
+      if (row.canResume) {
+        const { attempt } = await assessmentAssignmentClient.resume(row.assignmentId, csrf);
+        navigate(`/assessment-attempts/${attempt.id}`);
+        return;
+      }
       const storageKey = startStorageKey(user.id, row.assignmentId);
       const attempt = await assessmentAssignmentClient.start(
         row.assignmentId,
@@ -211,7 +216,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                               ? 'bg-slate-100 text-slate-600'
                               : 'bg-indigo-50 text-indigo-700'
                           }`}>
-                            {row.attemptCount > 0 ? 'قيد الحل' : 'جديد'}
+                            {row.canResume ? 'قيد الحل' : row.attemptCount > 0 ? 'سبق البدء' : 'جديد'}
                           </span>
                         ) : null}
                       </div>
@@ -236,12 +241,12 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
                       <div className="mt-auto pt-4">
                         <button
                           type="button"
-                          disabled={!row.canStart || Boolean(starting)}
+                          disabled={(!row.canStart && !row.canResume) || Boolean(starting)}
                           onClick={() => void start(row)}
                           className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-black text-white transition hover:bg-indigo-700 disabled:opacity-40"
                         >
                           {starting === row.assignmentId ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} />}
-                          {row.canStart ? 'ابدأ التكليف' : 'استُنفدت المحاولات'}
+                          {row.canResume ? 'استكمل الاختبار' : row.canStart ? 'ابدأ التكليف' : 'استُنفدت المحاولات'}
                         </button>
                       </div>
                     </article>

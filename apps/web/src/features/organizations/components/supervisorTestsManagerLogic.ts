@@ -82,6 +82,7 @@ export interface AssessmentSummaryPayload {
   workflowStatus?: string;
   revision?: number;
   isPublished?: boolean;
+  accessType?: string;
   pathId?: string;
   subjectId?: string;
   questionCount?: number | null;
@@ -104,6 +105,7 @@ export interface MappedAssessmentSummary {
   workflowStatus: string;
   revision: number;
   isPublished: boolean;
+  accessType?: string;
   pathId?: string;
   subjectId?: string;
   durationMinutes?: number;
@@ -128,6 +130,7 @@ export function mapAssessmentSummary(item: AssessmentSummaryPayload): MappedAsse
     workflowStatus: item.workflowStatus || '',
     revision: Number(item.revision ?? 1),
     isPublished: Boolean(item.isPublished),
+    ...(item.accessType ? { accessType: item.accessType } : {}),
     pathId: item.pathId ?? item.version?.pathId,
     subjectId: item.subjectId ?? item.version?.subjectId,
     durationMinutes: timeLimitSeconds != null ? Math.ceil(timeLimitSeconds / 60) : undefined,
