@@ -34,25 +34,6 @@ const (
 	CapabilityAdminCopilot     = "admin_copilot"
 )
 
-type Repository interface {
-	ListProviderSettings(context.Context) ([]ai.ProviderSetting, error)
-	ProviderSetting(context.Context, ai.Provider) (ai.ProviderSetting, error)
-	UpdateProviderSetting(context.Context, string, ai.Provider, ai.ProviderSettingWrite) (ai.ProviderSetting, error)
-	RecordProviderSuccess(context.Context, ai.Provider, time.Time) error
-	RecordProviderFailure(context.Context, ai.Provider, string, *time.Time, time.Time) error
-	CacheEntry(context.Context, string, time.Time) (ai.CacheEntry, error)
-	PutCacheEntry(context.Context, ai.CacheEntry) error
-	InsertInteraction(context.Context, ai.Interaction) error
-	ListInteractions(context.Context, int, int) (ai.InteractionPage, error)
-	CountQuestionAssistSince(context.Context, string, time.Time) (int, error)
-	DailyUsage(context.Context, time.Time, string, string) (ai.DailyUsage, error)
-	UsageSummary(context.Context, time.Time) (ai.UsageSummary, error)
-	ResetCircuitBreakers(context.Context, string) ([]ai.ProviderSetting, error)
-	ListSchoolQuotas(context.Context) ([]ai.SchoolQuota, error)
-	ResetSchoolQuota(context.Context, string, string) (ai.SchoolQuota, error)
-	UpdateSchoolQuota(context.Context, string, string, ai.SchoolQuotaWrite) (ai.SchoolQuota, error)
-}
-
 type LearningReader interface {
 	GetReviewCard(context.Context, string, string) (learning.ReviewCard, error)
 }
