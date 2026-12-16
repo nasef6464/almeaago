@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: npm install --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - run: bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && npx playwright install --with-deps chromium
       - name: Exercise original login failure, retry and RTL at three widths
         run: npx playwright test tests/e2e/public-login-legacy-errors.spec.ts --workers=2
       - name: Upload visitor error-state browser evidence
