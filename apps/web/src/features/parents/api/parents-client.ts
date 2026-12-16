@@ -1,5 +1,5 @@
 import { apiFetch } from '../../../shared/api/http';
-import type{ParentDashboard,ParentPaymentApproval,ParentResultPage,ParentWeeklyReport,ParentWeeklyReportSendResult}from './parents-types';
+import type{ParentDashboard,ParentPaymentApproval,ParentResultPage,ParentUnlinkResult,ParentWeeklyReport,ParentWeeklyReportSendResult,RecentlyUnlinkedStudent}from './parents-types';
 
 async function request<T>(path:string,init:RequestInit={},signal?:AbortSignal):Promise<T>{
  const response=await apiFetch(path,{...init,credentials:'include',headers:{'Content-Type':'application/json',Accept:'application/json',...init.headers},signal});
@@ -17,5 +17,7 @@ export const parentsClient={
  sendWeeklyReport:(csrf:string)=>request<ParentWeeklyReportSendResult>('/api/v1/parents/weekly-report/send',{method:'POST',headers:{'X-CSRF-Token':csrf}}),
  approvals:(signal?:AbortSignal)=>request<{items:ParentPaymentApproval[]}>('/api/v1/parents/approvals',{},signal),
  decideApproval:(requestId:string,decision:'approved'|'rejected',expectedRevision:number,csrf:string)=>request<{approval:ParentPaymentApproval;message:string}>(`/api/v1/parents/approvals/${encodeURIComponent(requestId)}/${decision==='approved'?'approve':'reject'}`,{method:'POST',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision})}),
- unlinkStudent:(studentId:string,csrf:string)=>request<{studentId:string;message:string}>(`/api/v1/parents/linked-students/${encodeURIComponent(studentId)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf}}),
+ unlinkStudent:(studentId:string,confirmName:string,csrf:string)=>request<ParentUnlinkResult>(`/api/v1/parents/linked-students/${encodeURIComponent(studentId)}`,{method:'DELETE',headers:{'X-CSRF-Token':csrf},body:JSON.stringify({confirmName})}),
+ undoUnlinkStudent:(studentId:string,csrf:string)=>request<ParentUnlinkResult>(`/api/v1/parents/linked-students/${encodeURIComponent(studentId)}/undo-unlink`,{method:'POST',headers:{'X-CSRF-Token':csrf}}),
+ recentlyUnlinked:(signal?:AbortSignal)=>request<{items:RecentlyUnlinkedStudent[]}>('/api/v1/parents/linked-students/recently-unlinked',{},signal),
 };

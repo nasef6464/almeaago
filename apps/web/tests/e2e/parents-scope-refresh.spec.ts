@@ -27,6 +27,7 @@ function json(route: Route, body: unknown, status = 200) {
 }
 async function auth(page: Page, roles = ['parent']) {
   await page.route('**/api/v1/auth/me', route => json(route, { user: { ...parent, role: roles[0], roles } }));
+  await page.route('**/api/v1/parents/linked-students/recently-unlinked', route => json(route, { items: [] }));
 }
 
 for (const width of [390, 820, 1440]) {

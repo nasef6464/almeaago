@@ -18,6 +18,7 @@ import (
 
 type Authenticator interface {
 	Authenticate(context.Context, string) (identityapp.Authenticated, error)
+	VerifyCSRF(identityapp.Authenticated, string) error
 }
 
 type Handler struct {
@@ -37,11 +38,13 @@ func New(service *parentapp.Service, auth Authenticator) http.Handler {
 	r.Post("/approvals/{requestId}/approve", h.approveRequest)
 	r.Post("/approvals/{requestId}/reject", h.rejectRequest)
 	r.Post("/linked-students", h.linkStudentFailClosed)
+	r.Get("/linked-students/recently-unlinked", h.recentlyUnlinked)
 	r.Delete("/linked-students/{studentId}", h.unlinkStudent)
+	r.Post("/linked-students/{studentId}/undo-unlink", h.undoUnlinkStudent)
 	return r
 }
 
-func (h *Handler) authn(w http.ResponseWriter, r *http.Request) (identityapp.Authenticated, bool) {
+func (h *Handler) authn(w http.ResponseWriter, r *http.Request, csrf bool) (identityapp.Authenticated, bool) {
 	if h.auth == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "Authentication service unavailable"})
 		return identityapp.Authenticated{}, false
@@ -49,6 +52,10 @@ func (h *Handler) authn(w http.ResponseWriter, r *http.Request) (identityapp.Aut
 	authenticated, err := h.auth.Authenticate(r.Context(), identitysession.Token(r))
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Authentication required"})
+		return identityapp.Authenticated{}, false
+	}
+	if csrf && h.auth.VerifyCSRF(authenticated, r.Header.Get("X-CSRF-Token")) != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
 		return identityapp.Authenticated{}, false
 	}
 	return authenticated, true
@@ -66,7 +73,7 @@ func parsePositive(raw string) (int, error) {
 }
 
 func (h *Handler) authority(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -89,7 +96,7 @@ func (h *Handler) authority(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -112,7 +119,7 @@ func (h *Handler) dashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) results(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -135,7 +142,7 @@ func (h *Handler) results(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) weeklyReport(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -158,7 +165,7 @@ func (h *Handler) weeklyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sendWeeklyReport(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -171,7 +178,7 @@ func (h *Handler) sendWeeklyReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) approvals(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, false)
 	if !ok {
 		return
 	}
@@ -188,7 +195,7 @@ type approvalDecisionPayload struct {
 }
 
 func (h *Handler) decideApproval(w http.ResponseWriter, r *http.Request, decision string) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
@@ -224,19 +231,27 @@ func (h *Handler) rejectRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) linkStudentFailClosed(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
 	writeError(w, h.service.LinkStudentFailClosed(r.Context(), authenticated.User))
 }
 
+type unlinkPayload struct {
+	ConfirmName string `json:"confirmName"`
+}
+
 func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
-	authenticated, ok := h.authn(w, r)
+	authenticated, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
-	out, err := h.service.UnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"))
+	var payload unlinkPayload
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+	}
+	out, err := h.service.UnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"), payload.ConfirmName)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -244,8 +259,36 @@ func (h *Handler) unlinkStudent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+func (h *Handler) undoUnlinkStudent(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, true)
+	if !ok {
+		return
+	}
+	out, err := h.service.UndoUnlinkStudent(r.Context(), authenticated.User, chi.URLParam(r, "studentId"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) recentlyUnlinked(w http.ResponseWriter, r *http.Request) {
+	authenticated, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	items, err := h.service.RecentlyUnlinked(r.Context(), authenticated.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, parentapp.ErrConfirmationMismatch):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب اسم الابن كما هو ظاهر للتأكيد قبل إلغاء الربط."})
 	case errors.Is(err, parentapp.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid parent request"})
 	case errors.Is(err, parentapp.ErrNoLinkedChildren):

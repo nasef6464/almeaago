@@ -12,6 +12,9 @@ for (const width of [390, 820, 1440]) {
     await page.route('**/api/v1/auth/me', route => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify({ user: parent }),
     }));
+    await page.route('**/api/v1/parents/linked-students/recently-unlinked', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }),
+    }));
     await page.route('**/api/v1/parents/dashboard?**', route => route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify({

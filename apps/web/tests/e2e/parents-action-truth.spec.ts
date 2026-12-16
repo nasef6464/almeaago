@@ -52,6 +52,7 @@ for (const width of [390, 820, 1440]) {
     await page.route('**/api/v1/auth/me', (route) => json(route, { user: parent }));
     await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-parent-1' }));
     await page.route('**/api/v1/parents/dashboard?**', (route) => json(route, dashboard));
+    await page.route('**/api/v1/parents/linked-students/recently-unlinked', (route) => json(route, { items: [] }));
     await page.route('**/api/v1/parents/approvals', (route) => json(route, { items: [] }));
     await page.route('**/api/v1/notifications/me/preferences', async (route) => {
       if (route.request().method() === 'GET') {
@@ -128,6 +129,7 @@ test('parent sends weekly report, approves pending payment request, and unlinks 
   await page.route('**/api/v1/auth/me', (route) => json(route, { user: parent }));
   await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-parent-1' }));
   await page.route('**/api/v1/parents/dashboard?**', (route) => json(route, dashboard));
+  await page.route('**/api/v1/parents/linked-students/recently-unlinked', (route) => json(route, { items: [] }));
   await page.route('**/api/v1/notifications/me/preferences', (route) =>
     json(route, {
       preferences: {
@@ -187,7 +189,8 @@ test('parent sends weekly report, approves pending payment request, and unlinks 
     unlinkCalls += 1;
     expect(route.request().method()).toBe('DELETE');
     expect(route.request().headers()['x-csrf-token']).toBe('csrf-parent-1');
-    return json(route, { studentId: 'student-1', message: 'تم إلغاء ربط الطالب' });
+    expect(route.request().postDataJSON()).toEqual({ confirmName: 'سارة' });
+    return json(route, { studentId: 'student-1', message: 'تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.' });
   });
 
   await page.goto('/parent-dashboard');
@@ -203,13 +206,76 @@ test('parent sends weekly report, approves pending payment request, and unlinks 
 
   await page.getByRole('button', { name: 'ربط ابن جديد' }).click();
   await page.getByRole('button', { name: 'إلغاء الربط' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'تأكيد إلغاء الربط' })).toBeVisible();
+  const confirmButton = page.getByRole('button', { name: 'تأكيد إلغاء الربط' });
+  await expect(confirmButton).toBeDisabled();
+  await page.getByLabel('اسم الابن للتأكيد').fill('سارة');
+  await expect(confirmButton).toBeEnabled();
+  await confirmButton.click();
   await expect.poll(() => unlinkCalls).toBe(1);
+});
+
+test('parent confirms unlink by name and restores the link inside the undo window', async ({ page }) => {
+  let linked = true;
+  let unlinkCalls = 0;
+  let undoUnlinkCalls = 0;
+  const emptyDashboard = {
+    ...dashboard,
+    children: [],
+    summary: { ...dashboard.summary, totalChildren: 0, visibleChildren: 0, weeklyAssessmentCount: 0, weeklyAverageScore: 0, weakSkills: 0 },
+  };
+
+  await page.route('**/api/v1/auth/me', (route) => json(route, { user: parent }));
+  await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-parent-1' }));
+  await page.route('**/api/v1/notifications/me/preferences', (route) =>
+    json(route, {
+      preferences: {
+        userId: parent.id,
+        parentWhatsAppDigestEnabled: false,
+        revision: 1,
+        updatedAt: '2026-11-25T09:00:00Z',
+      },
+    }),
+  );
+  await page.route('**/api/v1/parents/dashboard?**', (route) => json(route, linked ? dashboard : emptyDashboard));
+  await page.route('**/api/v1/parents/linked-students/recently-unlinked', (route) => json(route, {
+    items: linked ? [] : [{ studentId: 'student-1', name: 'سارة', unlinkedAt: '2026-11-25T09:00:00Z', undoUntil: '2026-12-02T09:00:00Z' }],
+  }));
+  await page.route('**/api/v1/parents/linked-students/student-1', (route) => {
+    unlinkCalls += 1;
+    expect(route.request().method()).toBe('DELETE');
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-parent-1');
+    expect(route.request().postDataJSON()).toEqual({ confirmName: 'سارة' });
+    linked = false;
+    return json(route, { studentId: 'student-1', message: 'تم إلغاء ربط الطالب. يمكنك التراجع خلال 7 أيام.', unlinkedAt: '2026-11-25T09:00:00Z', undoUntil: '2026-12-02T09:00:00Z' });
+  });
+  await page.route('**/api/v1/parents/linked-students/student-1/undo-unlink', (route) => {
+    undoUnlinkCalls += 1;
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf-parent-1');
+    linked = true;
+    return json(route, { studentId: 'student-1', message: 'تمت استعادة ربط الطالب كما كان.' });
+  });
+
+  await page.goto('/parent-dashboard');
+  await page.getByRole('button', { name: 'ربط ابن جديد' }).click();
+  await page.getByRole('button', { name: 'إلغاء الربط' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'تأكيد إلغاء الربط' })).toBeVisible();
+  await page.getByLabel('اسم الابن للتأكيد').fill('سارة');
+  await page.getByRole('button', { name: 'تأكيد إلغاء الربط' }).click();
+  await expect.poll(() => unlinkCalls).toBe(1);
+  await expect(page.getByRole('heading', { name: 'لا يوجد أبناء مرتبطون بالحساب' })).toBeVisible();
+  await expect(page.getByText('أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع خلال 7 أيام:')).toBeVisible();
+  await page.getByRole('button', { name: 'التراجع واستعادة الربط' }).click();
+  await expect.poll(() => undoUnlinkCalls).toBe(1);
+  await expect(page.getByRole('heading', { name: /الأبناء المرتبطون حالياً/ })).toBeVisible();
 });
 
 test('parent WhatsApp digest toggle stays honest and shows error when PATCH fails', async ({ page }) => {
   await page.route('**/api/v1/auth/me', (route) => json(route, { user: parent }));
   await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-parent-1' }));
   await page.route('**/api/v1/parents/dashboard?**', (route) => json(route, dashboard));
+  await page.route('**/api/v1/parents/linked-students/recently-unlinked', (route) => json(route, { items: [] }));
   await page.route('**/api/v1/notifications/me/preferences', (route) => {
     if (route.request().method() === 'GET') {
       return json(route, {
