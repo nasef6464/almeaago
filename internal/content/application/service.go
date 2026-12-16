@@ -26,52 +26,6 @@ var (
 	ErrAuthorNotification = errors.New("content author notification failed")
 )
 
-type Repository interface {
-	GetTrainerScope(ctx context.Context, userID string) (content.TrainerScope, error)
-	SetTrainerScope(ctx context.Context, actorUserID, userID string, pathIDs, subjectIDs []string) (content.TrainerScope, error)
-	CanAuthor(ctx context.Context, userID, pathID, subjectID string) (bool, error)
-
-	CreateCourse(ctx context.Context, actorUserID string, write content.CourseWrite) (content.Course, error)
-	UpdateCourse(ctx context.Context, actorUserID, courseID string, expectedRevision int, write content.CourseWrite) (content.Course, error)
-	SetCourseWorkflow(ctx context.Context, actorUserID, courseID string, expectedRevision int, status content.WorkflowStatus, reviewerNotes string) (content.Course, error)
-	SetCoursePublication(ctx context.Context, actorUserID, courseID string, expectedRevision int, published bool) (content.Course, error)
-	GetCourse(ctx context.Context, courseID string) (content.Course, error)
-	ListCourses(ctx context.Context, query content.ListQuery) (content.CoursePage, error)
-	EnrollFreeCourse(ctx context.Context, userID, courseID string) (content.CourseEnrollmentResponse, error)
-	CreateCourseModule(ctx context.Context, actorUserID, courseID string, expectedRevision int, title, description string, sortOrder int) (content.CourseModule, int, error)
-	UpdateCourseModule(ctx context.Context, actorUserID, courseID, moduleID string, expectedRevision int, title, description, status string, sortOrder int) (content.CourseModule, int, error)
-	ListCourseModules(ctx context.Context, courseID string) ([]content.CourseModule, error)
-	PlaceCourseLesson(ctx context.Context, actorUserID, courseID, moduleID, lessonID string, expectedRevision, sortOrder int, preview bool) (int, error)
-	RemoveCourseLesson(ctx context.Context, actorUserID, courseID, moduleID, lessonID string, expectedRevision int) (int, error)
-
-	CreateLesson(ctx context.Context, actorUserID string, write content.LessonWrite) (content.Lesson, error)
-	UpdateLesson(ctx context.Context, actorUserID, lessonID string, expectedRevision int, write content.LessonWrite) (content.Lesson, error)
-	SetLessonWorkflow(ctx context.Context, actorUserID, lessonID string, expectedRevision int, status content.WorkflowStatus, reviewerNotes string) (content.Lesson, error)
-	GetLesson(ctx context.Context, lessonID string) (content.Lesson, error)
-	ListLessons(ctx context.Context, query content.ListQuery) (content.LessonPage, error)
-
-	CreateLibraryItem(ctx context.Context, actorUserID string, write content.LibraryWrite) (content.LibraryItem, error)
-	UpdateLibraryItem(ctx context.Context, actorUserID, itemID string, expectedRevision int, write content.LibraryWrite) (content.LibraryItem, error)
-	SetLibraryWorkflow(ctx context.Context, actorUserID, itemID string, expectedRevision int, status content.WorkflowStatus, reviewerNotes string) (content.LibraryItem, error)
-	GetLibraryItem(ctx context.Context, itemID string) (content.LibraryItem, error)
-	ListLibraryItems(ctx context.Context, query content.ListQuery) (content.LibraryPage, error)
-
-	CreateTopic(ctx context.Context, actorUserID string, write content.TopicWrite) (content.FoundationTopic, error)
-	UpdateTopic(ctx context.Context, actorUserID, topicID string, expectedRevision int, write content.TopicWrite) (content.FoundationTopic, error)
-	GetTopic(ctx context.Context, topicID string) (content.FoundationTopic, error)
-	ListTopics(ctx context.Context, query content.TopicQuery) (content.TopicPage, error)
-	ListTopicPlacements(ctx context.Context, topicID string) (content.FoundationPlacements, error)
-	LinkTopicLesson(ctx context.Context, actorUserID, topicID, lessonID string, expectedRevision, sortOrder int) (int, error)
-	UnlinkTopicLesson(ctx context.Context, actorUserID, topicID, lessonID string, expectedRevision int) (int, error)
-	LinkTopicLibrary(ctx context.Context, actorUserID, topicID, itemID string, expectedRevision, sortOrder int) (int, error)
-	UnlinkTopicLibrary(ctx context.Context, actorUserID, topicID, itemID string, expectedRevision int) (int, error)
-
-	GetLearningSpace(ctx context.Context, pathID, subjectID string, limit int) (content.LearningSpace, error)
-	GetLearnerCourse(ctx context.Context, courseID string) (content.LearnerCourse, error)
-	GetLearnerCourseLesson(ctx context.Context, courseID, lessonID string) (content.LearnerLessonDetail, error)
-	GetLearnerTopic(ctx context.Context, topicID string) (content.LearnerTopic, error)
-}
-
 type MediaPresigner interface {
 	PresignGet(ctx context.Context, assetID string, expires time.Duration) (string, error)
 }

@@ -47,32 +47,6 @@ var (
 	otpPattern        = regexp.MustCompile(`^[0-9]{6}$`)
 )
 
-type Repository interface {
-	CreateUser(ctx context.Context, name, email, passwordHash string, role domain.Role) (domain.User, error)
-	UserByEmail(ctx context.Context, email string) (domain.User, error)
-	UserByNationalID(ctx context.Context, nationalID string) (domain.User, error)
-	UserByPhone(ctx context.Context, phone string) (domain.User, error)
-	UserByID(ctx context.Context, id string) (domain.User, error)
-	RecordFailedLogin(ctx context.Context, userID string, threshold int, lockDuration time.Duration) error
-	ClearFailedLogin(ctx context.Context, userID string) error
-	CreateSession(ctx context.Context, userID, tokenHash, csrfHash string, expiresAt time.Time) (domain.Session, error)
-	SessionByTokenHash(ctx context.Context, tokenHash string) (domain.Session, domain.User, error)
-	RotateSessionCSRF(ctx context.Context, sessionID, csrfHash string) error
-	RevokeSessionByTokenHash(ctx context.Context, tokenHash string) error
-	IssueOneTimeToken(ctx context.Context, userID, purpose, tokenHash string, expiresAt time.Time) error
-	ResetPasswordByToken(ctx context.Context, tokenHash, passwordHash string, changedAt time.Time) (domain.User, error)
-	VerifyEmailByToken(ctx context.Context, tokenHash string, verifiedAt time.Time) (domain.User, error)
-
-	CountRecentOTPChallenges(ctx context.Context, phone, channel string, since time.Time) (int, error)
-	CreateOTPChallenge(ctx context.Context, phone, channel, codeHash string, expiresAt time.Time) (domain.OTPChallenge, error)
-	LatestActiveOTPChallenge(ctx context.Context, phone, channel string) (domain.OTPChallenge, error)
-	IncrementOTPAttempts(ctx context.Context, challengeID string) error
-	ConsumeOTPChallenge(ctx context.Context, challengeID string) error
-	ExpireOTPChallenge(ctx context.Context, challengeID string) error
-	ResolveWhatsAppUser(ctx context.Context, phone string, verifiedAt time.Time) (domain.User, error)
-	ResolveGoogleUser(ctx context.Context, profile domain.GoogleProfile, verifiedAt time.Time) (domain.User, error)
-}
-
 type Delivery interface {
 	SendPasswordReset(ctx context.Context, email, rawToken string) error
 	SendEmailVerification(ctx context.Context, email, rawToken string) error
