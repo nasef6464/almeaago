@@ -1,14 +1,12 @@
 import { apiFetch } from '../../../shared/api/http';
 import { Activity, BarChart3, ChevronDown, ChevronLeft, ClipboardList, Loader2, LogOut, Target, Users, Video } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { reportingClient } from '../../reporting/api/reporting-client';
 import type { ReportingOverview } from '../../reporting/api/reporting-types';
 import { OrganizationsApiError, organizationsClient, type RosterMember, type SchoolClass, type SchoolContext } from '../api/organizations-client';
-import { ClassReportPanel } from '../components/ClassReportPanel';
-import { ClassSkillsMapPanel } from '../components/ClassSkillsMapPanel';
 import { LiveSessionsManager } from '../components/LiveSessionsManager';
 import { StudentIntelligenceProfile } from '../components/StudentIntelligenceProfile';
 import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
@@ -113,7 +111,6 @@ export function SupervisorDashboardPage() {
   const [transferNotice, setTransferNotice] = useState<{ schoolId: string; owner: string; failed: boolean; text: string } | null>(null);
   const [overviewReport, setOverviewReport] = useState<ReportingOverview | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
-  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
   const visibleContexts = scopeOwner === user?.id ? contexts : [];
   const currentSchool = visibleContexts.find((item) => item.schoolId === schoolId);
@@ -197,7 +194,7 @@ export function SupervisorDashboardPage() {
   }, [scopeBusy, scopeError, currentSchool?.schoolId, schoolId, authorized, tab, search, page, rosterReload]);
 
   useEffect(() => {
-    if (!currentSchool || !user?.id || !['students', 'tests', 'skills', 'reports'].includes(tab)) {
+    if (!currentSchool || !user?.id || !['students', 'tests'].includes(tab)) {
       return;
     }
     const owner = user.id;
@@ -246,7 +243,7 @@ export function SupervisorDashboardPage() {
   }
 
   useEffect(() => {
-    if (!schoolId || !authorized || !['overview', 'skills', 'reports'].includes(tab)) {
+    if (!schoolId || !authorized || tab !== 'overview') {
       return;
     }
     const controller = new AbortController();
@@ -334,111 +331,13 @@ export function SupervisorDashboardPage() {
     }
   };
 
-  const mappedStudentsForSkills = useMemo(() => {
-    const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
-    const hasSkills = Boolean(overviewReport?.weakestSkills && overviewReport.weakestSkills.length > 0);
-    return visibleRoster.map((m) => {
-      const cls = classes.find((c) => m.classIds?.includes(c.id));
-      return {
-        id: m.userId,
-        name: m.name,
-        className: cls?.name || 'الفصل العام',
-        average: avg,
-        status: avg >= 60 ? 'active' : 'needs_support',
-        resultsList: hasSkills
-          ? [
-              {
-                skillsAnalysis: (overviewReport?.weakestSkills || []).map((sk) => ({
-                  skill: sk.skillName,
-                  mastery: sk.mastery,
-                })),
-              },
-            ]
-          : [],
-      };
-    });
-  }, [visibleRoster, classes, overviewReport]);
-
-  const mappedStudentsForReports = useMemo(() => {
-    const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
-    return visibleRoster.map((m) => {
-      const cls = classes.find((c) => m.classIds?.includes(c.id));
-      return {
-        id: m.userId,
-        name: m.name,
-        className: cls?.name || 'الفصل العام',
-        average: avg,
-        attempts: overviewReport?.assessment.attemptCount ?? 0,
-        status: avg >= 60 ? 'مستقر' : avg > 0 ? 'يحتاج دعم' : 'غير متوفر',
-        weakSkills: (overviewReport?.weakestSkills || []).map((sk) => sk.skillName),
-        resultsList: [],
-      };
-    });
-  }, [visibleRoster, classes, overviewReport]);
-
-  const groupSnapshots = useMemo(() => {
-    const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
-    const failed = overviewReport?.assessment.failed ?? 0;
-    if (classes.length > 0) {
-      return classes.map((c) => {
-        const classStudents = visibleRoster.filter((m) => m.classIds?.includes(c.id));
-        return {
-          id: c.id,
-          name: c.name,
-          studentCount: classStudents.length,
-          average: avg,
-          weakStudents: failed,
-        };
-      });
-    }
-    return [
-      {
-        id: currentSchool?.schoolId || 'default',
-        name: currentSchool?.schoolName || 'الفصل العام',
-        studentCount: visibleRoster.length,
-        average: avg,
-        weakStudents: failed,
-      },
-    ];
-  }, [classes, visibleRoster, currentSchool, overviewReport]);
-
-  const selectedStudent = useMemo(() => {
-    if (!selectedStudentId) return null;
-    const member = visibleRoster.find((m) => m.userId === selectedStudentId);
-    if (!member) return null;
-    const cls = classes.find((c) => member.classIds?.includes(c.id));
-    const avg = overviewReport?.assessment?.averageScore != null ? Math.round(overviewReport.assessment.averageScore) : 0;
-    const hasSkills = Boolean(overviewReport?.weakestSkills && overviewReport.weakestSkills.length > 0);
-    return {
-      id: member.userId,
-      name: member.name,
-      email: member.email,
-      className: cls?.name || 'الفصل العام',
-      schoolName: currentSchool?.schoolName || '',
-      gradeName: 'المرحلة الثانوية',
-      average: avg,
-      attempts: overviewReport?.assessment.attemptCount ?? 0,
-      latestScore: avg,
-      previousScore: avg,
-      latestQuiz: overviewReport?.assessment.attemptCount ? 'اختبار تشخيصي' : 'لا يوجد اختبارات بعد',
-      weakSkills: (overviewReport?.weakestSkills || []).map((sk) => sk.skillName),
-      followUpReason: avg > 0 && avg < 60 ? 'يحتاج دعم في المهارات الأساسية' : avg >= 60 ? 'مستوى متقدم ومستقر' : 'متابعة دورية',
-      status: avg === 0 ? 'good' : avg < 50 ? 'danger' : avg < 70 ? 'watch' : 'good',
-      resultsList: hasSkills
-        ? [
-            {
-              score: avg,
-              quizTitle: 'اختبار تشخيصي',
-              date: new Date().toLocaleDateString('ar-SA'),
-              skillsAnalysis: (overviewReport?.weakestSkills || []).map((sk) => ({
-                skill: sk.skillName,
-                mastery: sk.mastery,
-              })),
-            },
-          ]
-        : [],
-    };
-  }, [selectedStudentId, visibleRoster, classes, currentSchool, overviewReport]);
+  const selectedStudent = selectedStudentId ? visibleRoster.find((member) => member.userId === selectedStudentId) : undefined;
+  const selectedStudentClassNames = selectedStudent
+    ? classes.filter((schoolClass) => selectedStudent.classIds.includes(schoolClass.id)).map((schoolClass) => schoolClass.name)
+    : [];
+  const scopedReportsHref = currentSchool
+    ? `/reports?${new URLSearchParams({ schoolId: currentSchool.schoolId })}`
+    : null;
 
   function selectTab(next: SupervisorTab) {
     if (!enabledTabs.has(next)) return;
@@ -570,22 +469,6 @@ export function SupervisorDashboardPage() {
 
         {!scopeBusy && !scopeError && visibleContexts.length > 0 ? (
           <section className="space-y-4 rounded-2xl border bg-white p-4 sm:p-6">
-            {actionFeedback ? (
-              <div role="status" className="flex items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 p-4 text-xs font-bold text-indigo-900 shadow-xs">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-white font-black text-xs">✓</span>
-                  <span>{actionFeedback}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActionFeedback(null)}
-                  className="text-indigo-600 hover:text-indigo-800 text-xs font-black cursor-pointer"
-                >
-                  إغلاق
-                </button>
-              </div>
-            ) : null}
-
             <label className="block text-sm font-bold text-gray-800">
               المدرسة
               <select
@@ -594,6 +477,7 @@ export function SupervisorDashboardPage() {
                 disabled={Boolean(transferPending)}
                 onChange={(event) => {
                   setTransferNotice(null);
+                  setSelectedStudentId(null);
                   setSchoolId(event.target.value);
                   setRosterSchoolId('');
                   setRoster([]);
@@ -778,7 +662,7 @@ export function SupervisorDashboardPage() {
                                     onClick={() => setSelectedStudentId(member.userId)}
                                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
                                   >
-                                    الملف والمهارات
+                                    ملف الطالب
                                   </button>
                                 </div>
                               </td>
@@ -831,7 +715,7 @@ export function SupervisorDashboardPage() {
                     الحصص التفاعلية المباشرة
                   </h2>
                   <p className="mt-1 text-xs text-gray-500">
-                    متابعة وجدولة الحصص المباشرة عبر منصات Zoom وTeams وMeet
+                    عرض حصص الفصل الذكي داخل المنصة لهذه المدرسة.
                   </p>
                 </div>
                 <LiveSessionsManager schoolId={schoolId} />
@@ -941,84 +825,34 @@ export function SupervisorDashboardPage() {
               </div>
             ) : null}
 
-            {/* ===== SKILLS TAB ===== */}
-            {tab === 'skills' ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                  <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
-                    <Target className="text-indigo-600" size={22} />
-                    خريطة المهارات وتحليل الفجوات
-                  </h2>
-                  <p className="mt-1 text-xs text-gray-500">
-                    متابعة تمكن الطلاب من مهارات القدرات والتحصيلي ومؤشرات الدعم المطلوب
-                  </p>
-                </div>
-                <ClassSkillsMapPanel
-                  students={mappedStudentsForSkills}
-                  groupSnapshots={groupSnapshots}
-                  onSelectStudent={(id) => setSelectedStudentId(id)}
-                />
-              </div>
-            ) : null}
-
-            {/* ===== REPORTS TAB ===== */}
-            {tab === 'reports' ? (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                  <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
-                    <ClipboardList className="text-indigo-600" size={22} />
-                    تقارير الأداء المعتمدة وتوزيع المستويات
-                  </h2>
-                  <p className="mt-1 text-xs text-gray-500">
-                    إحصائيات تفصيلية ومقارنة تحصيل الفصول والمهارات الحرجة
-                  </p>
-                </div>
-                <ClassReportPanel
-                  students={mappedStudentsForReports}
-                  groupSnapshots={groupSnapshots}
-                  overallAverage={overviewReport?.assessment.averageScore ?? 0}
-                  onSelectStudent={(id) => setSelectedStudentId(id)}
-                  onExportCSV={async () => {
-                    try {
-                      const blob = await reportingClient.exportCsv({ schoolId });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `تقرير_المشرف_${schoolId}.csv`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    } catch {
-                      const header = ['اسم الطالب', 'الفصل', 'المتوسط', 'الحالة'].join(',');
-                      const rows = mappedStudentsForReports.map((s) => `"${s.name}","${s.className}",${s.average},"${s.status}"`);
-                      const blob = new Blob(['\uFEFF' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `تقرير_المشرف_${schoolId}.csv`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    }
-                  }}
-                  onPrint={() => window.print()}
-                />
+            {(tab === 'skills' || tab === 'reports') && currentSchool && scopedReportsHref ? (
+              <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
+                  {tab === 'skills' ? <Target className="text-indigo-600" size={22} /> : <ClipboardList className="text-indigo-600" size={22} />}
+                  {tab === 'skills' ? 'المهارات في نطاق الإشراف' : 'تقارير الأداء في نطاق الإشراف'}
+                </h2>
+                <p className="text-sm leading-6 text-gray-600">
+                  {tab === 'skills'
+                    ? 'يعرض التقرير المهارات التي تدعمها أدلة ضمن نطاق التقرير، ولا ينسب مؤشرات المجموعة إلى طالب بعينه.'
+                    : 'يعرض التقرير نتائج الاختبارات المسجلة وملخص النطاق، دون إسناد متوسط المدرسة إلى الطلاب أو الفصول.'}
+                </p>
+                <p className="text-xs text-gray-500">المدرسة: {currentSchool.schoolName}. إذا كان إشرافك على فصول محددة، اختر فصلًا من القائمة داخل التقرير.</p>
+                <Link className="inline-flex min-h-11 items-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700" to={scopedReportsHref}>
+                  فتح التقارير والتحليلات
+                </Link>
               </div>
             ) : null}
           </section>
         ) : null}
 
-        {/* ===== STUDENT PROFILE MODAL ===== */}
-        {selectedStudent ? (
+        {selectedStudent && currentSchool ? (
           <StudentIntelligenceProfile
-            student={selectedStudent}
-            classAverage={overviewReport?.assessment.averageScore ?? 75}
-            classTotalStudents={visibleRoster.length}
+            name={selectedStudent.name}
+            email={selectedStudent.email}
+            schoolName={currentSchool.schoolName}
+            classNames={selectedStudentClassNames}
             onClose={() => setSelectedStudentId(null)}
-            onSendAlert={() => {
-              const name = selectedStudent?.name || 'الطالب';
-              setSelectedStudentId(null);
-              setActionFeedback(`تم تسجيل تنبيه المتابعة الأكاديمية للطالب "${name}" وإدراجه في خطة التدخل المدرسي.`);
-            }}
-            onAssignTest={() => {
+            onOpenTests={() => {
               setSelectedStudentId(null);
               selectTab('tests');
             }}

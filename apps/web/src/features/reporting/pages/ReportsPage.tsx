@@ -18,6 +18,7 @@ function download(blob:Blob,name:string){const url=URL.createObjectURL(blob);con
 export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
  const{user,loading:authLoading}=useAuth();
  const[searchParams,setSearchParams]=useSearchParams();
+ const requestedSchoolId=searchParams.get('schoolId')||'';
  const[contexts,setContexts]=useState<SchoolContext[]>([]);
  const[classes,setClasses]=useState<SchoolClass[]>([]);
  const[schoolId,setSchoolId]=useState('');
@@ -65,10 +66,17 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
   organizationsClient.contexts(controller.signal).then(out=>{
    const rows=out.contexts.filter(x=>['teacher','supervisor','school_admin'].includes(x.role));
    setContexts(rows);
-   setSchoolId(current=>current&&rows.some(x=>x.schoolId===current)?current:(rows[0]?.schoolId||''));
+   if(requestedSchoolId){
+    const requested=rows.find(x=>x.schoolId===requestedSchoolId);
+    setSchoolId(requested?.schoolId||'');
+    setClassId('');
+    if(!requested)setError('المدرسة المطلوبة غير متاحة في نطاق هذا الحساب. اختر مدرسة من القائمة.');
+   }else{
+    setSchoolId(current=>current&&rows.some(x=>x.schoolId===current)?current:(rows[0]?.schoolId||''));
+   }
   }).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل نطاقات المدارس')});
   return()=>controller.abort();
- },[authLoading,needsSchool,user]);
+ },[authLoading,needsSchool,requestedSchoolId,user]);
 
  useEffect(()=>{
   if(!needsSchool||!schoolId){setClasses([]);setClassId('');return}
@@ -396,7 +404,7 @@ export function ReportsPage({ embedded }: { embedded?: boolean } = {}){
    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-black text-indigo-200">REPORTING</div><h1 className="mt-2 text-2xl font-black sm:text-3xl">{isStudent?'تقريري':'التقارير والتحليلات'}</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-indigo-100">قراءات bounded من الحقائق المملوكة للدومينات. الأرقام المعروضة لا تنشئ حالة تعليمية جديدة ولا تغيّر نتيجة أو إتقان.</p></div><div className="flex flex-wrap gap-2 print:hidden"><button type="button" onClick={()=>setReload(x=>x+1)} className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-black"><RefreshCcw size={15}/>تحديث</button>{overview?<button type="button" data-testid="report-print-preview-btn" onClick={()=>setPrintPreviewOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-sm font-black text-white hover:bg-white/20"><Eye size={15}/>معاينة الطباعة / PDF</button>:null}{overview?.scope.canExport?<button type="button" onClick={()=>void exportCsv()} disabled={exporting} className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-black text-slate-900 disabled:opacity-50">{exporting?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>}CSV</button>:null}</div></div>
   </header>
 
-  {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
+  {needsSchool?<section className="grid gap-3 rounded-2xl border bg-white p-4 shadow-sm md:grid-cols-2"><label className="text-sm font-black text-gray-700">المدرسة<select aria-label="مدرسة التقرير" value={schoolId} onChange={e=>{setSchoolId(e.target.value);setClassId('');setError('')}} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">اختر مدرسة</option>{contexts.map(row=><option key={row.schoolId} value={row.schoolId}>{row.schoolName}</option>)}</select></label><label className="text-sm font-black text-gray-700">الفصل<select aria-label="فصل التقرير" value={classId} onChange={e=>setClassId(e.target.value)} className="mt-2 w-full rounded-xl border p-2.5 font-bold"><option value="">كل النطاق المسموح</option>{classes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></section>:null}
 
   <section className="rounded-2xl border bg-white p-4 shadow-sm">
    <div className="flex items-start gap-2"><CalendarDays className="mt-0.5 text-indigo-600" size={18}/><div><h2 className="text-sm font-black text-gray-800">الفترة الزمنية</h2><p className="mt-1 text-xs font-bold leading-6 text-gray-500">اختياري. يطبق النطاق نفسه على النظرة العامة والنتائج وCSV، ويظل التصفية داخل حدود الصلاحية الحالية.</p></div></div>

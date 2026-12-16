@@ -1,106 +1,49 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import {
-  CalendarDays, Copy, Download, ExternalLink, Lock, LockOpen, Plus,
-  RefreshCw, Search, Video, Clock, Users, CheckCircle, Radio, Loader2
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarDays, Copy, ExternalLink, Loader2, RefreshCw, Search, Video } from 'lucide-react';
 import { classroomClient } from '../../classroom/api/classroom-client';
+import type { ClassroomSession, ClassroomSessionStatus } from '../../classroom/api/classroom-types';
 
-export interface LiveSessionItem {
-  id: string;
-  title: string;
-  subjectName: string;
-  provider: 'zoom' | 'teams' | 'google_meet' | 'live_youtube';
-  meetingUrl: string;
-  meetingDate: string;
-  time: string;
-  durationMinutes: number;
-  instructorName: string;
-  className: string;
-  status: 'upcoming' | 'live' | 'ended';
-  attendeesCount: number;
-}
-
-const providerLabels: Record<string, { name: string; color: string }> = {
-  zoom: { name: 'Zoom', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  teams: { name: 'Microsoft Teams', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  google_meet: { name: 'Google Meet', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  live_youtube: { name: 'YouTube Live', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+const sessionStatuses: Record<ClassroomSessionStatus, { label: string; color: string }> = {
+  draft: { label: 'مسودة', color: 'bg-gray-100 text-gray-700' },
+  scheduled: { label: 'مجدولة', color: 'bg-indigo-50 text-indigo-700' },
+  live: { label: 'مباشرة الآن', color: 'bg-rose-50 text-rose-700' },
+  ended: { label: 'انتهت', color: 'bg-slate-100 text-slate-700' },
+  archived: { label: 'مؤرشفة', color: 'bg-gray-100 text-gray-700' },
 };
 
-export interface LiveSessionsManagerProps {
-  schoolId?: string;
-  initialSessions?: LiveSessionItem[];
-}
-
-export const LiveSessionsManager: React.FC<LiveSessionsManagerProps> = ({ schoolId, initialSessions }) => {
-  const [sessions, setSessions] = useState<LiveSessionItem[]>(initialSessions || []);
-  const [loading, setLoading] = useState(!initialSessions);
-  const [loadError, setLoadError] = useState<string | null>(null);
+export function LiveSessionsManager({ schoolId }: { schoolId: string }) {
+  const [result, setResult] = useState<{
+    schoolId: string;
+    sessions: ClassroomSession[];
+    error: string;
+  } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [providerFilter, setProviderFilter] = useState('all');
   const [copyFeedback, setCopyFeedback] = useState('');
 
   useEffect(() => {
-    if (initialSessions) {
-      setSessions(initialSessions);
-      setLoading(false);
-      setLoadError(null);
-      return;
-    }
-    const ctrl = new AbortController();
-    setLoading(true);
-    setLoadError(null);
-    classroomClient
-      .teacherSessions(schoolId, ctrl.signal)
-      .then((res) => {
-        if (ctrl.signal.aborted) return;
-        const matching = schoolId
-          ? (res.sessions || []).filter((s) => s.schoolId === schoolId)
-          : (res.sessions || []);
-        const mapped: LiveSessionItem[] = matching.map((s) => ({
-          id: s.id,
-          title: `حصة تفاعلية - ${s.day || 'اليوم'}`,
-          subjectName: 'فصل تفاعلي مباشر',
-          provider: 'teams',
-          meetingUrl: `/classroom/${s.id}`,
-          meetingDate: s.day || new Date().toISOString().split('T')[0],
-          time: s.period ? `الحصة ${s.period}` : 'حصة مباشرة',
-          durationMinutes: 45,
-          instructorName: 'معلم الفصل',
-          className: 'فصل مدرسي',
-          status: s.status === 'live' ? 'live' : s.status === 'ended' ? 'ended' : 'upcoming',
-          attendeesCount: 0,
-        }));
-        setSessions(mapped);
-        setLoadError(null);
+    if (!schoolId) return;
+    const controller = new AbortController();
+    setResult(null);
+    classroomClient.teacherSessions(schoolId, controller.signal)
+      .then(response => {
+        if (controller.signal.aborted) return;
+        setResult({ schoolId, sessions: response.sessions.filter(s => s.schoolId === schoolId), error: '' });
       })
-      .catch((err: any) => {
-        if (ctrl.signal.aborted) return;
-        setSessions([]);
-        setLoadError(err?.message || 'تعذر تحميل الحصص المباشرة للمدرسة');
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setResult({ schoolId, sessions: [], error: error instanceof Error ? error.message : 'تعذر تحميل الحصص المباشرة للمدرسة' });
       });
-    return () => ctrl.abort();
-  }, [schoolId, initialSessions, reloadKey]);
+    return () => controller.abort();
+  }, [schoolId, reloadKey]);
 
-  const filtered = useMemo(() => {
-    return sessions.filter((s) => {
-      if (providerFilter !== 'all' && s.provider !== providerFilter) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return (
-          s.title.toLowerCase().includes(q) ||
-          s.subjectName.toLowerCase().includes(q) ||
-          s.instructorName.toLowerCase().includes(q) ||
-          s.className.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [sessions, providerFilter, searchQuery]);
+  const current = result?.schoolId === schoolId ? result : null;
+  const query = searchQuery.trim().toLowerCase();
+  const filtered = current?.sessions.filter(session => !query || [
+    session.day,
+    session.period == null ? '' : `الحصة ${session.period}`,
+    sessionStatuses[session.status]?.label || '',
+  ].some(value => value.toLowerCase().includes(query))) || [];
 
   const copyMeetingLink = (url: string) => {
     navigator.clipboard.writeText(url);
@@ -110,142 +53,88 @@ export const LiveSessionsManager: React.FC<LiveSessionsManagerProps> = ({ school
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-black text-gray-900">
-            <Video className="text-indigo-600" /> الحصص المباشرة والجدول الأكاديمي
-          </h2>
-          <p className="mt-1 text-sm text-gray-500">
-            متابعة البث الحي والفصول الافتراضية وحضور الطلاب في الحصص المقررة.
-          </p>
-        </div>
-      </div>
-
-      {copyFeedback && (
+      {copyFeedback ? (
         <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700">
           {copyFeedback}
         </div>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-        <div className="relative w-full sm:w-80">
-          <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
+      ) : null}
+      <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <label className="relative block sm:max-w-80">
+          <Search size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
-            type="text"
+            type="search"
+            aria-label="البحث في الحصص"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث في الحصص أو المعلمين أو الفصول..."
+            onChange={event => setSearchQuery(event.target.value)}
+            placeholder="بحث باليوم أو رقم الحصة أو حالتها…"
             className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2 pr-9 pl-3 text-xs focus:border-indigo-500 focus:outline-none"
           />
-        </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-          <select
-            value={providerFilter}
-            onChange={(e) => setProviderFilter(e.target.value)}
-            className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-700 focus:border-indigo-500 focus:outline-none"
-          >
-            <option value="all">كل منصات البث</option>
-            <option value="zoom">Zoom</option>
-            <option value="teams">Microsoft Teams</option>
-            <option value="google_meet">Google Meet</option>
-            <option value="live_youtube">YouTube Live</option>
-          </select>
-        </div>
+        </label>
       </div>
 
-      {/* Sessions Grid */}
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-gray-100 bg-gray-50 p-12 text-sm text-gray-500">
+      {!schoolId ? (
+        <p className="rounded-2xl border border-gray-100 bg-gray-50 p-8 text-center text-sm text-gray-600">اختر مدرسة لعرض حصصها.</p>
+      ) : !current ? (
+        <div role="status" className="flex items-center justify-center gap-2 rounded-2xl border border-gray-100 bg-gray-50 p-12 text-sm text-gray-500">
           <Loader2 size={18} className="animate-spin text-indigo-600" />
-          <span>جاري تحميل الحصص المباشرة...</span>
+          جاري تحميل الحصص المباشرة...
         </div>
-      ) : loadError ? (
+      ) : current.error ? (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center text-rose-800">
-          <div className="font-bold text-sm mb-1">فشل تحميل الحصص المباشرة</div>
-          <p className="text-xs text-rose-600 mb-4">{loadError}</p>
+          <div className="mb-1 text-sm font-bold">فشل تحميل الحصص المباشرة</div>
+          <p className="mb-4 text-xs text-rose-600">{current.error}</p>
           <button
             type="button"
-            onClick={() => setReloadKey((k) => k + 1)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            onClick={() => setReloadKey(k => k + 1)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700"
           >
             <RefreshCw size={14} />
-            <span>إعادة المحاولة</span>
+            إعادة المحاولة
           </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-gray-100 bg-gray-50 p-10 text-center">
-          <Video size={36} className="mx-auto text-gray-300 mb-3" />
-          <p className="text-gray-500 font-bold">لا توجد حصص تفاعلية مباشرة مجدولة حالياً لهذه المدرسة.</p>
-          <p className="text-xs text-gray-400 mt-1">ستظهر الحصص الافتراضية هنا بمجرد جدولتها من قبل معلمي المدرسة.</p>
+          <Video size={36} className="mx-auto mb-3 text-gray-300" />
+          <p className="font-bold text-gray-500">
+            {current.sessions.length ? 'لا توجد حصص تطابق بحثك.' : 'لا توجد حصص تفاعلية في القائمة لهذه المدرسة.'}
+          </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((s) => {
-            const providerInfo = providerLabels[s.provider] || { name: s.provider, color: 'bg-gray-50 text-gray-700' };
-            const isLiveNow = s.status === 'live';
-
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {filtered.map(session => {
+            const status = sessionStatuses[session.status] || { label: 'الحالة غير متاحة', color: 'bg-gray-100 text-gray-700' };
+            const sessionUrl = `/classroom/${session.id}`;
             return (
-              <div key={s.id} className="flex flex-col justify-between rounded-3xl border border-gray-100 bg-white p-5 shadow-sm hover:shadow-md transition-all">
+              <article key={session.id} className="flex flex-col justify-between rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
                 <div>
-                  <div className="flex justify-between items-start gap-2 mb-3">
-                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black border ${providerInfo.color}`}>
-                      {providerInfo.name}
-                    </span>
-                    {isLiveNow ? (
-                      <span className="flex items-center gap-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-0.5 text-[10px] font-black">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
-                        بث مباشر الآن
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold text-gray-400 bg-gray-100 rounded-full px-2.5 py-0.5">
-                        قادم
-                      </span>
-                    )}
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-black text-gray-900">حصة تفاعلية داخل المنصة</h3>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${status.color}`}>{status.label}</span>
                   </div>
-
-                  <h3 className="font-black text-gray-900 text-sm leading-snug">{s.title}</h3>
-                  <p className="text-xs text-indigo-600 font-bold mt-1">{s.subjectName}</p>
-
-                  <div className="mt-4 space-y-2 border-t border-gray-50 pt-3 text-xs text-gray-600">
-                    <div className="flex items-center gap-2">
-                      <CalendarDays size={13} className="text-gray-400" />
-                      <span>{s.meetingDate} • {s.time} ({s.durationMinutes} دقيقة)</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Users size={13} className="text-gray-400" />
-                      <span>المعلم: {s.instructorName} • {s.className}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-indigo-700 font-bold">
-                      <CheckCircle size={13} className="text-emerald-500" />
-                      <span>المسجلون: {s.attendeesCount} طالب</span>
-                    </div>
+                  <div className="flex items-center gap-2 border-t border-gray-50 pt-3 text-xs text-gray-600">
+                    <CalendarDays size={13} className="shrink-0 text-gray-400" />
+                    <span>{session.day || 'اليوم غير محدد'}{session.period == null ? '' : ` • الحصة ${session.period}`}</span>
                   </div>
                 </div>
-
-                <div className="mt-5 pt-3 border-t border-gray-100 flex gap-2">
+                <div className="mt-5 flex gap-2 border-t border-gray-100 pt-3">
                   <a
-                    href={s.meetingUrl}
+                    href={sessionUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 text-white py-2 text-xs font-black hover:bg-indigo-700 transition-colors shadow-xs"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2 text-xs font-black text-white shadow-xs hover:bg-indigo-700"
                   >
                     <ExternalLink size={13} />
-                    <span>دخول الحصة</span>
+                    دخول الحصة
                   </a>
-                  <button
-                    onClick={() => copyMeetingLink(s.meetingUrl)}
-                    className="rounded-xl border border-gray-200 p-2 text-gray-600 hover:bg-gray-100 transition-colors"
-                    title="نسخ الرابط"
-                  >
+                  <button type="button" onClick={() => copyMeetingLink(sessionUrl)} className="rounded-xl border border-gray-200 p-2 text-gray-600 hover:bg-gray-100" aria-label="نسخ الرابط" title="نسخ الرابط">
                     <Copy size={14} />
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       )}
     </div>
   );
-};
+}
