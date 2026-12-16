@@ -10,8 +10,8 @@ document or the guard.
 
 The modular-monolith boundaries in `docs/architecture/PROJECT_MAP.md` are sound,
 but the repository has no executable check that keeps them that way. Layer rules
-currently hold by convention only, and direct fetch() usage remains in 31 feature
-files (down from 36 after the first shared/api migration). This guard turns the
+currently hold by convention only, and direct fetch() usage remains in 24 feature
+files (down from 36 after two shared/api migration passes). This guard turns the
 safest, already-true rules into executable checks and freezes existing
 direct-fetch debt so it cannot grow silently.
 

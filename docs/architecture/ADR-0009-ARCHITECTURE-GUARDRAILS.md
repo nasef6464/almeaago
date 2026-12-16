@@ -38,8 +38,8 @@ not applied here.
   enforcement, and any runtime or public-contract change.
 
 Update 2026-12-16: `apps/web/src/shared/api/http.ts` now centralizes the API base,
-credentials, Accept default and CSRF header name. Five feature files were
-migrated in the first pass; the direct-fetch baseline went from 36 to 31.
+credentials, Accept default and CSRF header name. Twelve feature files have been
+migrated across two passes; the direct-fetch baseline went from 36 to 24.
 
 ## Alternatives
 

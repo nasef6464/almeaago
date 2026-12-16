@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 export type TaxonomyStatus = 'active' | 'inactive' | 'archived';
 
 export interface PathDisplaySettings {
@@ -88,10 +89,9 @@ export interface AdminTaxonomyBootstrap {
   skills: AdminTaxonomySkill[];
 }
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(BASE + path, {
+  const response = await apiFetch(path, {
     ...init,
     credentials: 'include',
     headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },

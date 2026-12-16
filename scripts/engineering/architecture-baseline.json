@@ -17,12 +17,6 @@
     "apps/web/src/features/content/api/content-client.ts",
     "apps/web/src/features/content/api/media-upload-client.ts",
     "apps/web/src/features/content/components/LibraryEditorPanel.tsx",
-    "apps/web/src/features/learning/api/learning-client.ts",
-    "apps/web/src/features/learning/api/lesson-discussion-client.ts",
-    "apps/web/src/features/learning/components/QuestionAssetImage.tsx",
-    "apps/web/src/features/learning/navigation/StudentNavigationProvider.tsx",
-    "apps/web/src/features/notifications/api/notification-client.ts",
-    "apps/web/src/features/operations/api/operations-client.ts",
     "apps/web/src/features/organizations/api/organizations-client.ts",
     "apps/web/src/features/organizations/components/SupervisorTestsManager.tsx",
     "apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx",
@@ -32,7 +26,6 @@
     "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx",
     "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx",
     "apps/web/src/features/reporting/api/reporting-client.ts",
-    "apps/web/src/features/rewards/api/rewards-client.ts",
-    "apps/web/src/features/taxonomy/api/taxonomy-admin-client.ts"
+    "apps/web/src/features/rewards/api/rewards-client.ts"
   ]
 }

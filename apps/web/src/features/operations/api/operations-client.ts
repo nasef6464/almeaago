@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import type{
  AuditPage,
  AuditQuery,
@@ -10,7 +11,6 @@ import type{
  PlatformIntegrationState,
 }from'./operations-types';
 
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 function qs(query:AuditQuery={}){
  const p=new URLSearchParams();
  Object.entries(query).forEach(([k,v])=>{if(v!==undefined&&v!==null&&v!=='')p.set(k,String(v))});
@@ -18,7 +18,7 @@ function qs(query:AuditQuery={}){
 }
 async function request<T>(path:string,initOrSignal?:RequestInit|AbortSignal):Promise<T>{
  const init:RequestInit=initOrSignal instanceof AbortSignal?{signal:initOrSignal}:(initOrSignal??{});
- const response=await fetch(BASE+path,{
+ const response=await apiFetch(path,{
   ...init,
   credentials:'include',
   headers:{Accept:'application/json',...(init.body?{'Content-Type':'application/json'}:{}),...init.headers},
