@@ -1,10 +1,9 @@
 # Architecture Guardrails
 
-Status: Proposed for owner review. The enforceable subset below is implemented in
-`scripts/engineering/architecture-guard.mjs` and can be run locally now. CI wiring is
-intentionally not enabled in this slice: repository policy requires scoped approval
-for CI policy and path-trigger changes. No runtime behavior is changed by this
-document or the guard.
+Status: Active. The enforceable subset below is implemented in
+`scripts/engineering/architecture-guard.mjs` and runs in Engineering & Docs CI on
+code, architecture-doc and engineering-script changes. No runtime behavior is
+changed by this document or the guard.
 
 ## Why
 
@@ -24,7 +23,7 @@ per slice with the code-craft and system-design skills.
 2. `internal/<domain>/application` must not import any `internal/<domain>/repository` package.
 3. `internal/<domain>/domain` must not import `application`, `repository`, or `transport` packages.
 4. `internal/platform` must not import an application domain.
-5. Inside `apps/web/src/features`, an existing allowlisted file may keep its direct `fetch()` calls; a new file that calls `fetch()` fails the guard.
+5. Inside `apps/web/src/features`, production feature code (test/spec harness files are exempt) must not call `fetch()` directly. Use `shared/api/http` (`apiFetch` for product APIs, `externalFetch` for presigned/data URLs); the allowlist is empty and only an approved ADR can extend it.
 
 The current repository passes all five rules. The Go rules have no exceptions.
 The direct-fetch allowlist in `scripts/engineering/architecture-baseline.json`
@@ -49,25 +48,23 @@ node --test scripts/engineering/architecture-guard.test.mjs
 Exit codes: 0 pass, 1 architecture violation, 2 guard could not run.
 
 New browser HTTP code should use `apps/web/src/shared/api/http.ts`
-(`apiFetch` / `csrfHeaders`) so the base URL, credentials, Accept header and
-CSRF header name have one implementation. When migrating an allowlisted feature,
-remove its entry from the baseline in the same change. Never add a new baseline
-entry to make a failing PR green; an exception requires an ADR and owner review.
+(`apiFetch` / `externalFetch` / `csrfHeaders`) so the base URL, credentials,
+Accept header and CSRF header name have one implementation. Presigned object
+storage URLs and data: URLs use `externalFetch`, which keeps raw fetch semantics.
+Never add a baseline entry to make a failing PR green; an exception requires an
+ADR and owner review.
 
-## CI wiring (pending scoped approval)
+## CI wiring
 
-The proposed wiring is a short addition to the existing Engineering & Docs CI:
-run `node --test scripts/engineering/architecture-guard.test.mjs` and
-`node scripts/engineering/architecture-guard.mjs`, and widen that workflow's path
-filter to cover `internal/**`, `cmd/**`, `apps/web/src/**` and
-`docs/architecture/**`. That changes CI triggers and cost, so it is left out of
-this slice until the owner approves it with measured before/after usage.
+Engineering & Docs CI runs the guard unit tests and `architecture-guard.mjs` on
+pull requests and pushes touching `internal/**`, `cmd/**`, `apps/web/src/**`,
+`docs/architecture/**`, `docs/engineering/**` and the engineering scripts. The
+extra job takes a few seconds in the existing lightweight workflow.
 
 ## Follow-ups (not in this slice)
 
 1. Extend `apps/web/src/shared/api/http.ts` with shared error-envelope handling
-   after the remaining feature clients are migrated, and keep shrinking the
-   allowlist.
+   (the direct-fetch allowlist is already empty).
 2. Add a CSRF route inventory check after the CSRF handling is centralized.
 3. Decide whether cross-domain ports are enforced; document with an ADR.
 4. Add OpenAPI route coverage checks when the missing result routes are documented.

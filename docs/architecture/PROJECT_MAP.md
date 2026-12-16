@@ -43,5 +43,6 @@ Enforceable layer rules and the frozen direct-fetch baseline are documented in
 current rules cover transport/application/domain/platform dependency direction
 and forbid new direct `fetch()` calls in `apps/web/src/features`; existing debt
 is recorded in `scripts/engineering/architecture-baseline.json`. Metrics are
-trend information, not hard line-count targets. CI wiring awaits scoped approval
-and is not enabled by this slice.
+trend information, not hard line-count targets. Engineering & Docs CI runs the
+guard on code, architecture-doc and engineering-script changes; test/spec harness
+files are exempt from the direct-fetch rule.
