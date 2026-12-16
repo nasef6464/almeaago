@@ -15,26 +15,6 @@ import (
 var discountCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,79}$`)
 var providerCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,79}$`)
 
-type CheckoutRepository interface {
-	GetProduct(context.Context, string) (commerce.Product, error)
-	ListDiscounts(context.Context, int, int, commerce.DiscountStatus, string) (commerce.DiscountPage, error)
-	CreateDiscount(context.Context, string, commerce.DiscountWrite) (commerce.DiscountCode, error)
-	UpdateDiscount(context.Context, string, string, int, commerce.DiscountWrite) (commerce.DiscountCode, error)
-	PreviewDiscount(context.Context, string, string) (commerce.DiscountPreview, error)
-	CreatePaymentRequest(context.Context, string, commerce.CheckoutCreate, commerce.CheckoutPolicy, commerce.RevenuePolicySnapshot) (commerce.PaymentRequest, error)
-	ListUserPaymentRequests(context.Context, string, int, int) (commerce.PaymentRequestPage, error)
-	ListAdminPaymentRequests(context.Context, int, int, commerce.PaymentStatus) (commerce.PaymentRequestPage, error)
-	ReviewPaymentRequest(context.Context, string, string, commerce.PaymentReview) (commerce.PaymentRequest, error)
-	ApplyProviderEvent(context.Context, string, commerce.ProviderEvent) (commerce.ProviderEventResult, error)
-	PaymentRequestByProviderSession(context.Context, string, string) (commerce.PaymentRequest, error)
-	RecordAdminReversal(context.Context, string, string, int, commerce.PaymentReversalRecord) (commerce.PaymentReversalResult, error)
-	ListRevenueEntries(context.Context, int, int, commerce.RevenueAllocationStatus, commerce.PayoutStatus) (commerce.RevenueEntryPage, error)
-	AllocateRevenue(context.Context, string, string, commerce.RevenueAllocation) (commerce.RevenueEntry, error)
-	MarkPayoutPaid(context.Context, string, string, commerce.PayoutMarkPaid) (commerce.RevenueEntry, error)
-	AttachProviderSession(context.Context, string, string, int, commerce.ProviderSession) (commerce.PaymentRequest, error)
-	FailProviderSession(context.Context, string, string, int, string) (commerce.PaymentRequest, error)
-}
-
 type userPaymentRequestLookup interface {
 	FindUserPaymentRequest(context.Context, string, string) (commerce.PaymentRequest, error)
 }
