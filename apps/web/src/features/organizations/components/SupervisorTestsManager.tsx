@@ -1,5 +1,4 @@
 import { apiFetch } from '../../../shared/api/http';
-import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { AssessmentHttpError, assessmentClient } from '../../assessment/api/assessment-client';
 import type { QuestionSummary as AssessmentBankQuestion } from '../../assessment/api/assessment-types';
@@ -13,7 +12,7 @@ import {
   Activity, AlertTriangle, ArrowRight, Award, BarChart, BarChart3, Bell,
   CheckCircle, CheckCircle2, ClipboardList, Clock, Copy, Download, Dumbbell,
   Edit2, Eye, FileText, HelpCircle, Layers, Loader2, PlayCircle, Plus,
-  RefreshCw, Search, Sparkles, Target, Trash2, Users, X, XCircle,
+  RefreshCw, Search, Target, Trash2, Users, X, XCircle,
   BookOpen, ChevronRight, Filter, LayoutGrid, ListFilter, RotateCcw,
   GraduationCap, Building2, SlidersHorizontal
 } from 'lucide-react';
@@ -139,7 +138,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   const publicationWarningRef = useRef<HTMLDivElement>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [composeModalOpen, setComposeModalOpen] = useState(false);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
 
   // Compose State
   const [taxonomyPaths, setTaxonomyPaths] = useState<TaxonomyPath[]>([]);
@@ -289,7 +287,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   }, [roleMode]);
 
   useEffect(() => {
-    if (!composeModalOpen && !aiModalOpen) return;
+    if (!composeModalOpen) return;
     if (taxonomyPaths.length > 0 && taxonomySubjects.length > 0 && taxonomySkills.length > 0) return;
     const controller = new AbortController();
     setTaxonomyLoading(true);
@@ -322,7 +320,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         if (!controller.signal.aborted) setTaxonomyLoading(false);
       });
     return () => controller.abort();
-  }, [composeModalOpen, aiModalOpen, taxonomyPaths.length, taxonomySubjects.length, taxonomySkills.length, composePathId, roleMode]);
+  }, [composeModalOpen, taxonomyPaths.length, taxonomySubjects.length, taxonomySkills.length, composePathId, roleMode]);
 
   const composeFilteredSubjects = useMemo(
     () => subjectOptions.filter((s) => !composePathId || s.pathId === composePathId),
@@ -874,202 +872,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     setFeedback('تعذر إرسال التذكير: قائمة الطلاب المتأخرين غير متاحة حاليًا.');
   };
 
-  const handleAiCreated = async ({ title, targetPath, questions }: AiExamGeneratorResult) => {
-    if (roleMode !== 'teacher' && !schoolId) {
-      throw new Error('يرجى تحديد المدرسة قبل حفظ الاختبار.');
-    }
-    const csrf = await getCsrf();
-    if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
-
-    let full = { paths: taxonomyPaths, subjects: taxonomySubjects, skills: taxonomySkills };
-    if (full.paths.length === 0 || full.subjects.length === 0 || full.skills.length === 0) {
-      full = await contentClient.taxonomyFull();
-      setTaxonomyPaths(full.paths || []);
-      setTaxonomySubjects(full.subjects || []);
-      setTaxonomySkills(full.skills || []);
-    }
-
-    const matchedPath =
-      full.paths.find(
-        (p) =>
-          (targetPath === 'qudrat' && (p.code.toLowerCase().includes('qud') || p.name.includes('القدرات'))) ||
-          (targetPath === 'tahsili' && (p.code.toLowerCase().includes('tah') || p.name.includes('التحصيلي'))) ||
-          (targetPath === 'nafis' && (p.code.toLowerCase().includes('naf') || p.name.includes('نافس'))),
-      ) || full.paths[0];
-    if (!matchedPath) {
-      throw new Error('لا توجد مسارات تعليمية مفعلة في التصنيف لربط الأسئلة بها.');
-    }
-    let matchedSubject = full.subjects.find((s) => s.pathId === matchedPath.id) || full.subjects[0];
-    if (roleMode === 'teacher') {
-      // A teacher may only author inside an assigned subject; never fall
-      // back to the first taxonomy subject (the server would reject it).
-      const scope = resolveTeacherComposeScope(teacherAssignments, full.paths, full.subjects);
-      if (!scope.hasAssignment) {
-        throw new Error('لا يوجد إسناد مادة لحسابك في هذه المدرسة؛ تواصل مع إدارة المدرسة لإسناد مادة إليك أولًا.');
-      }
-      matchedSubject =
-        scope.subjectOptions.find((subject) => subject.pathId === matchedPath.id) || scope.subjectOptions[0];
-    }
-    if (!matchedSubject) {
-      throw new Error('لا توجد مواد مفعلة لربط الأسئلة بها.');
-    }
-    const effectivePath = full.paths.find((path) => path.id === matchedSubject.pathId) || matchedPath;
-    const matchedSkill =
-      full.skills.find((sk) => sk.subjectId === matchedSubject.id && sk.kind === 'main') ||
-      (roleMode === 'teacher'
-        ? undefined
-        : full.skills.find((sk) => sk.kind === 'main') || full.skills[0]);
-    if (!matchedSkill) {
-      throw new Error('لا توجد مهارة رئيسية مفعلة لربط أسئلة الذكاء الاصطناعي بها.');
-    }
-
-    const createdQuestions: Array<{ questionId: string; questionVersion: number }> = [];
-    for (let idx = 0; idx < questions.length; idx++) {
-      const q = questions[idx];
-      const opts = (q.options || []).map((t) => ({ text: (t || '').trim() || 'خيار', assetId: '' }));
-      while (opts.length < 2) opts.push({ text: 'خيار', assetId: '' });
-      const correctIdx = Math.min(Math.max(0, Number(q.correctAnswer ?? 0)), opts.length - 1);
-      const qRes = await questionBankClient.create(
-        {
-          questionCode: `AI-${Date.now().toString(36).toUpperCase()}-${idx + 1}`,
-          ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
-          ownerId: roleMode === 'teacher' ? (user?.id || '') : (schoolId || ''),
-          assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
-          version: {
-            pathId: effectivePath.id,
-            subjectId: matchedSubject.id,
-            type: 'mcq',
-            text: q.text.trim() || `سؤال مستخرج #${idx + 1}`,
-            imageAssetId: '',
-            imageAlt: '',
-            optionsEmbeddedInImage: false,
-            correctOptionIndex: correctIdx,
-            explanation: q.explanation || '',
-            hint: '',
-            solvingStrategy: '',
-            videoUrl: '',
-            sourceMeta: {},
-            aiContext: {},
-            voiceExplanation: {},
-            difficulty: q.difficulty || 'medium',
-            examType: targetPath,
-            source: 'ai_exam_generator',
-            year: null,
-            revisionNote: 'إنشاء عبر مولد الذكاء الاصطناعي',
-            options: opts,
-            skillLinks: [{ skillId: matchedSkill.id, relationType: 'main' }],
-          },
-        },
-        csrf,
-      );
-      if (roleMode !== 'teacher') {
-        await questionBankClient.workflow(qRes.question.id, qRes.question.currentVersion || 1, 'pending_review', 'مراجعة آلية للمدرسة', csrf);
-        await questionBankClient.workflow(qRes.question.id, qRes.question.currentVersion || 1, 'approved', 'اعتماد آلي للمدرسة', csrf);
-      }
-      createdQuestions.push({
-        questionId: qRes.question.id,
-        questionVersion: qRes.question.currentVersion || 1,
-      });
-    }
-
-    const isMock = roleMode !== 'teacher';
-    const sectionId = isMock ? createUuid() : '';
-    let createdAssessmentId = '';
-    try {
-      const createdAssessment = await assessmentClient.create(
-        {
-          code: `AI-${Date.now().toString(36).toUpperCase()}`,
-          ownerType: roleMode === 'teacher' ? 'teacher' : 'school',
-          ownerUserId: roleMode === 'teacher' ? (user?.id || '') : '',
-          ownerSchoolId: roleMode === 'teacher' ? '' : (schoolId || ''),
-          assignedTeacherId: roleMode === 'teacher' ? (user?.id || '') : '',
-          isVisible: roleMode !== 'teacher',
-          version: {
-            version: 1,
-            accessType: 'private',
-            title,
-            description: '',
-            pathId: effectivePath.id,
-            subjectId: isMock ? '' : matchedSubject.id,
-            kind: isMock ? 'mock' : 'normal',
-            normalMode: isMock ? '' : 'exam',
-            showExplanations: true,
-            showAnswers: true,
-            showResultsReport: true,
-            returnToSourceOnFinish: true,
-            maxAttempts: 2,
-            passingScore: 60,
-            timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
-            randomizeQuestions: true,
-            randomizeOptions: false,
-            showProgressBar: true,
-            requireAnswerBeforeNext: false,
-            allowQuestionReview: true,
-            optionLayout: 'auto',
-            mockCategory: isMock ? (targetPath === 'tahsili' ? 'tahsili' : targetPath === 'qudrat' ? 'qudrat' : 'specialized') : '',
-            mockTargetScore: isMock ? 80 : null,
-            mockStrictSectionLock: isMock ? false : null,
-            mockPresentationMode: isMock ? 'flexible' : '',
-            presentation: {},
-            revisionNote: 'اختبار ذكاء اصطناعي محفوظ في الخادم',
-          },
-          sections: isMock
-            ? [
-                {
-                  id: sectionId,
-                  title,
-                  subjectId: matchedSubject.id,
-                  sortOrder: 0,
-                  timeLimitSeconds: Math.max(15, questions.length * 2) * 60,
-                  domain: 'general',
-                  strictLock: false,
-                },
-              ]
-            : [],
-          questions: createdQuestions.map((q, idx) => ({
-            questionId: q.questionId,
-            questionVersion: q.questionVersion,
-            sectionId: isMock ? sectionId : '',
-            sortOrder: idx,
-            points: 1,
-          })),
-        },
-        csrf,
-      );
-
-      createdAssessmentId = createdAssessment.assessment.id;
-      let rev = createdAssessment.assessment.revision || 1;
-      if (roleMode === 'teacher') {
-        await assessmentClient.workflow(createdAssessmentId, rev, 'pending_review', 'رفع للمراجعة', csrf);
-        setFeedback(`✅ تم حفظ "${title}" في الخادم وإرساله للمراجعة.`);
-      } else {
-        const pendingRes = await assessmentClient.workflow(createdAssessmentId, rev, 'pending_review', 'رفع للاعتماد', csrf);
-        rev = pendingRes.assessment.revision || rev + 1;
-        const approvedRes = await assessmentClient.workflow(createdAssessmentId, rev, 'approved', 'اعتماد الاختبار', csrf);
-        rev = approvedRes.assessment.revision || rev + 1;
-        await assessmentClient.publication(createdAssessmentId, rev, true, csrf);
-        setFeedback(`✅ تم توليد وحفظ واعتماد "${title}" في الخادم بنجاح.`);
-      }
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      if (createdAssessmentId) {
-        let rolledBack = false;
-        if (roleMode === 'teacher') {
-          try {
-            await assessmentClient.deleteAssessment(createdAssessmentId, csrf);
-            rolledBack = true;
-          } catch {
-            rolledBack = false;
-          }
-        }
-        if (!rolledBack) {
-          setReloadTick((t) => t + 1);
-        }
-      }
-      throw err;
-    }
-  };
-
   const handleOpenAssign = (quiz: AssessmentItem) => {
     setAssignQuiz(quiz);
     setFeedback('');
@@ -1165,16 +967,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setFeedback('');
-              setAiModalOpen(true);
-            }}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-xs sm:text-sm font-black text-white hover:from-violet-700 hover:to-indigo-700 shadow-md shadow-indigo-500/20 transition-all hover:scale-102 cursor-pointer"
-          >
-            <Sparkles size={18} /> توليد من PDF / صورة (AI)
-          </button>
 
 
           <button
@@ -2256,13 +2048,6 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         </div>
       ) : null}
 
-      {/* AI PDF/Image Exam Generator Modal */}
-      <AiExamGeneratorModal
-        isOpen={aiModalOpen}
-        onClose={() => setAiModalOpen(false)}
-        schoolId={schoolId}
-        onCreated={handleAiCreated}
-      />
 
     </div>
   );

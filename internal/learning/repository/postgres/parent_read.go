@@ -25,6 +25,31 @@ func (r *Repository) ParentStudentLearningSnapshots(
 		weakLimit = 10
 	}
 
+	evidenceRows, err := r.db.Query(ctx, `
+		SELECT DISTINCT student_id::text
+		FROM skill_progress
+		WHERE student_id::text=ANY($1::text[])
+		  AND evidence_count > 0
+	`, studentIDs)
+	if err != nil {
+		return nil, err
+	}
+	for evidenceRows.Next() {
+		var studentID string
+		if err = evidenceRows.Scan(&studentID); err != nil {
+			evidenceRows.Close()
+			return nil, err
+		}
+		snapshot := out[studentID]
+		snapshot.HasLearningEvidence = true
+		out[studentID] = snapshot
+	}
+	if err = evidenceRows.Err(); err != nil {
+		evidenceRows.Close()
+		return nil, err
+	}
+	evidenceRows.Close()
+
 	rows, err := r.db.Query(ctx, `
 		WITH ranked AS (
 			SELECT
@@ -47,6 +72,7 @@ func (r *Repository) ParentStudentLearningSnapshots(
 			JOIN skills s ON s.id=sp.skill_id
 			WHERE sp.student_id::text=ANY($1::text[])
 			  AND sp.mastery < 75
+			  AND sp.evidence_count > 0
 			  AND s.status='active'
 		)
 		SELECT student_id::text,path_id::text,subject_id::text,skill_id::text,skill_name,

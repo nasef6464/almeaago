@@ -21,10 +21,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { ParentLinkGuidance } from '../../parents/components/ParentLinkGuidance';
 import { assessmentAssignmentClient, type LearnerAssessmentAssignment } from '../../assessment/api/assessment-assignment-client';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyPath } from '../../content/api/content-types';
@@ -74,7 +75,6 @@ export function StudentDashboardPage() {
   const { enrolledPaths } = useStudentExperience();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
   const [paths, setPaths] = useState<TaxonomyPath[]>([]);
   const [assignments, setAssignments] = useState<LearnerAssessmentAssignment[]>([]);
   const [streakDays, setStreakDays] = useState(0);
@@ -114,15 +114,6 @@ export function StudentDashboardPage() {
   }, [loading, tab, user]);
 
   const studentUser = user && user.roles.includes('student') ? user : null;
-
-  const copyParentCode = useCallback(() => {
-    const code = String(studentUser?.id || user?.id || 'ALM892').slice(-6).toUpperCase();
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(code).catch(() => {});
-    }
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-  }, [studentUser?.id, user?.id]);
 
   if (loading) {
     return (
@@ -458,7 +449,7 @@ export function StudentDashboardPage() {
               />
             </div>
 
-            {/* 3. Student Tools: Qiyas Calculator & Parent Link Code */}
+            {/* 3. Student Tools: Qiyas Calculator & Parent Link Guidance */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
               <div
                 onClick={() => setShowCalculator(true)}
@@ -488,31 +479,7 @@ export function StudentDashboardPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-indigo-100 dark:border-purple-900/60 bg-gradient-to-r from-purple-50/70 via-indigo-50/40 to-white dark:from-purple-950/60 dark:via-slate-900 dark:to-slate-900 p-4 shadow-xs flex items-center justify-between">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300 flex items-center justify-center font-black shrink-0 text-lg shadow-xs">
-                    🔗
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-black text-gray-900 dark:text-white text-sm sm:text-base truncate">كود ربط ولي الأمر</h3>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 font-medium truncate mt-0.5">شاركه مع ولي أمرك لمتابعة تقدمك ونتائجك.</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-purple-100 dark:border-purple-900/50 shadow-xs shrink-0 mr-2">
-                  <span className="font-mono font-black text-indigo-900 dark:text-indigo-200 text-sm tracking-wider">
-                    {String(user?.id || 'ALM892').slice(-6).toUpperCase()}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyParentCode}
-                    className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/70 p-1.5 rounded-lg flex items-center gap-1 text-xs font-black transition-colors"
-                    title="نسخ الكود"
-                  >
-                    <Copy size={14} />
-                    {copiedCode && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-black">تم النسخ ✓</span>}
-                  </button>
-                </div>
-              </div>
+              {studentUser?.role === 'student' && studentUser.roles.every(role => role === 'student') ? <ParentLinkGuidance /> : null}
             </div>
 
             {/* 5. My Paths Progress (أكمل مساراتك) */}

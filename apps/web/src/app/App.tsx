@@ -410,7 +410,7 @@ export function App() {
         <Route path="/book-session" element={<BookSessionPage />} />
         <Route path="/live-sessions" element={<LiveSessionsPage />} />
         <Route path="/live-sessions/:lessonId" element={<LiveSessionLobbyPage />} />
-        <Route path="/admin/quiz-gen" element={<RequireStaffRoles roles={['admin', 'teacher', 'platform_trainer', 'supervisor']}><QuizGeneratorPage /></RequireStaffRoles>} />
+        <Route path="/admin/quiz-gen" element={<RequireStaffRoles roles={['admin', 'teacher']}><QuizGeneratorPage /></RequireStaffRoles>} />
         <Route path="/learning" element={<LearningSpacePage />} />
         <Route path="/category/:pathId" element={<LegacyCategoryPage />} />
         <Route path="/category/:pathId/packages" element={<LegacyCategorySubrouteRedirect mode="packages" />} />

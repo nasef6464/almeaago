@@ -18,4 +18,8 @@ type ParentWeakSkill struct {
 type ParentStudentLearningSnapshot struct {
 	StudentID  string
 	WeakSkills []ParentWeakSkill
+	// HasLearningEvidence is true only when a real recorded observation
+	// exists (skill_progress row with evidence_count > 0), never for
+	// placeholder rows without evidence.
+	HasLearningEvidence bool
 }

@@ -333,7 +333,7 @@ export function SupervisorDashboardPage() {
 
   const selectedStudent = selectedStudentId ? visibleRoster.find((member) => member.userId === selectedStudentId) : undefined;
   const selectedStudentClassNames = selectedStudent
-    ? classes.filter((schoolClass) => selectedStudent.classIds.includes(schoolClass.id)).map((schoolClass) => schoolClass.name)
+    ? classes.filter((schoolClass) => selectedStudent.classIds?.includes(schoolClass.id)).map((schoolClass) => schoolClass.name)
     : [];
   const scopedReportsHref = currentSchool
     ? `/reports?${new URLSearchParams({ schoolId: currentSchool.schoolId })}`

@@ -244,6 +244,7 @@ func (s *Service) Dashboard(ctx context.Context, actor identity.User, page, limi
 			WeeklyAverageScore:    a.WeeklyAverageScore,
 			RecentResults:         a.RecentResults,
 			WeakSkills:            l.WeakSkills,
+			HasLearningEvidence:   l.HasLearningEvidence,
 		}
 		if len(l.WeakSkills) > 0 {
 			child.NextAction = l.WeakSkills[0].RecommendedAction

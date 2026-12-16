@@ -5,8 +5,25 @@ import { Link } from 'react-router-dom';
 import { aiClient, type GeneratedQuestion } from '../../ai/api/ai-client';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
-import type { TaxonomyFull } from '../../content/api/content-types';
-import { questionBankClient } from '../api/questionbank-client';
+import type { TaxonomyFull, TaxonomySkill } from '../../content/api/content-types';
+import { questionBankClient, type QuestionSkillLink } from '../api/questionbank-client';
+
+interface GenerationScope {
+  pathId: string;
+  subjectId: string;
+  skillId: string;
+  pathName: string;
+  subjectName: string;
+  skillName: string;
+  capturedMain?: TaxonomySkill;
+  capturedSub?: TaxonomySkill;
+}
+
+interface GeneratedBatch {
+  scope: GenerationScope;
+  questions: GeneratedQuestion[];
+  meta: { provider: string; model: string; latencyMs: number };
+}
 
 function normalizeDifficulty(raw: string): string {
   const lower = (raw || '').trim().toLowerCase();
@@ -27,10 +44,20 @@ export default function QuizGeneratorPage() {
   const [generating, setGenerating] = useState(false);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const [savedIndexes, setSavedIndexes] = useState<number[]>([]);
+  const [cardSkills, setCardSkills] = useState<Record<number, { mainId: string; subId: string }>>({});
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
-  const [questions, setQuestions] = useState<GeneratedQuestion[]>([]);
-  const [meta, setMeta] = useState<{ provider: string; model: string; latencyMs: number } | null>(null);
+  const [batch, setBatch] = useState<GeneratedBatch | null>(null);
+  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    aiClient
+      .assessmentGeneratorAccess(controller.signal)
+      .then((res) => setAccess(res.allowed ? 'allowed' : 'denied'))
+      .catch(() => setAccess('denied'));
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,22 +85,66 @@ export default function QuizGeneratorPage() {
     );
   }, [taxonomy, subjects, pathId, subjectId]);
 
+  const resultSubjectId = batch?.scope.subjectId;
+  const resultSkills = useMemo(
+    () => taxonomy?.skills.filter(skill => skill.subjectId === resultSubjectId) ?? [],
+    [taxonomy, resultSubjectId],
+  );
+  const resultMainSkills = resultSkills.filter(skill => skill.kind === 'main');
+
+  function cardClassification(index: number) {
+    const selected = cardSkills[index];
+    const scope = batch?.scope;
+    const mainId = scope?.skillId ? scope.capturedMain?.id : selected?.mainId;
+    const main = resultMainSkills.find(skill => skill.id === mainId);
+    const children = main
+      ? resultSkills.filter(skill => skill.kind === 'sub' && skill.parentSkillId === main.id)
+      : [];
+    const sub = children.find(skill => skill.id === (scope?.capturedSub ? scope.capturedSub.id : selected?.subId));
+    const invalid = Boolean(scope?.skillId && (!main || (scope.capturedSub && !sub)));
+    const links: QuestionSkillLink[] = [];
+    if (!invalid && main && (children.length === 0 || sub)) {
+      links.push({ skillId: main.id, relationType: 'main' });
+      if (sub) links.push({ skillId: sub.id, relationType: 'sub' });
+    }
+    return { main, children, sub, links, invalid };
+  }
+
   async function handleGenerate(event: FormEvent) {
     event.preventDefault();
+    if (generating || savingIndex !== null) return;
     setError('');
     setStatusMessage('');
     if (!promptText.trim() && !file) {
       setError('يرجى كتابة موضوع الأسئلة أو إرفاق ملف مرجعي.');
       return;
     }
+    if (!pathId || !subjectId) {
+      setError('اختر المسار والمادة قبل التوليد.');
+      return;
+    }
 
-    const selectedPath = taxonomy?.paths.find((p) => p.id === pathId)?.name;
-    const selectedSubject = taxonomy?.subjects.find((s) => s.id === subjectId)?.name;
-    const selectedSkill = taxonomy?.skills.find((sk) => sk.id === skillId)?.name;
+    // Form selections are for the next generation. Keep the submitted scope
+    // with these results even if the form changes while the response is pending.
+    const selectedSkill = skills.find(skill => skill.id === skillId && skill.subjectId === subjectId);
+    const capturedSub = selectedSkill?.kind === 'sub' ? selectedSkill : undefined;
+    const capturedMain = selectedSkill?.kind === 'main' ? selectedSkill : skills.find(
+      skill => skill.kind === 'main' && skill.subjectId === subjectId && skill.id === capturedSub?.parentSkillId,
+    );
+    const scope: GenerationScope = {
+      pathId,
+      subjectId,
+      skillId,
+      pathName: taxonomy?.paths.find((p) => p.id === pathId)?.name || '',
+      subjectName: subjects.find((s) => s.id === subjectId)?.name || '',
+      skillName: selectedSkill?.name || '',
+      capturedMain,
+      capturedSub,
+    };
     const contextHeader = [
-      selectedPath ? `المسار: ${selectedPath}` : '',
-      selectedSubject ? `المادة: ${selectedSubject}` : '',
-      selectedSkill ? `المهارة: ${selectedSkill}` : '',
+      scope.pathName ? `المسار: ${scope.pathName}` : '',
+      scope.subjectName ? `المادة: ${scope.subjectName}` : '',
+      scope.skillName ? `المهارة: ${scope.skillName}` : '',
     ]
       .filter(Boolean)
       .join(' | ');
@@ -82,10 +153,14 @@ export default function QuizGeneratorPage() {
     setGenerating(true);
     try {
       const csrf = await getCsrfToken();
-      const res = await aiClient.generateAssessment({ promptText: fullPrompt, file: file || undefined }, csrf);
-      setQuestions(res.questions || []);
+      const res = await aiClient.generateAssessment({ promptText: fullPrompt, pathId: scope.pathId, subjectId: scope.subjectId, file: file || undefined }, csrf);
+      setBatch({
+        scope,
+        questions: res.questions || [],
+        meta: { provider: res.provider, model: res.model, latencyMs: res.latencyMs },
+      });
       setSavedIndexes([]);
-      setMeta({ provider: res.provider, model: res.model, latencyMs: res.latencyMs });
+      setCardSkills({});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر توليد الأسئلة عبر الذكاء الاصطناعي.');
     } finally {
@@ -94,10 +169,10 @@ export default function QuizGeneratorPage() {
   }
 
   async function handleSaveToBank(q: GeneratedQuestion, idx: number) {
-    if (!pathId || !subjectId) {
-      setError('اختر المسار والمادة لحفظ السؤال في بنك الأسئلة.');
-      return;
-    }
+    if (!batch || generating || savingIndex !== null || savedIndexes.includes(idx)) return;
+    const { scope, meta } = batch;
+    const { links: skillLinks } = cardClassification(idx);
+    if (!skillLinks.length) return;
     setError('');
     setSavingIndex(idx);
     try {
@@ -111,8 +186,8 @@ export default function QuizGeneratorPage() {
           ownerId: isTeacher ? user?.id || '' : '',
           assignedTeacherId: isTeacher ? user?.id || '' : '',
           version: {
-            pathId,
-            subjectId,
+            pathId: scope.pathId,
+            subjectId: scope.subjectId,
             type: 'mcq',
             text: q.text,
             imageAssetId: '',
@@ -132,7 +207,7 @@ export default function QuizGeneratorPage() {
             year: null,
             revisionNote: 'Generated by QuizGeneratorPage',
             options: q.options.map((text) => ({ text, assetId: '' })),
-            skillLinks: skillId ? [{ skillId, relationType: 'main' }] : [],
+            skillLinks,
           },
         },
         csrf,
@@ -146,7 +221,34 @@ export default function QuizGeneratorPage() {
     }
   }
 
-  return (
+    if (access === 'loading') {
+    return (
+      <div dir="rtl" className="flex min-h-screen items-center justify-center bg-slate-50">
+        <Loader2 size={28} className="animate-spin text-indigo-600" />
+      </div>
+    );
+  }
+
+  if (access === 'denied') {
+    return (
+      <div dir="rtl" className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900">هذه الميزة غير متاحة لحسابك</h1>
+          <p className="mt-2 text-sm font-medium text-slate-600">
+            مولد الأسئلة بالذكاء الاصطناعي مخصص لمدربي المنصة وإدارة المنصة فقط.
+          </p>
+          <Link
+            to="/dashboard"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-800"
+          >
+            العودة للوحة التحكم
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+return (
     <div dir="rtl" className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -275,7 +377,7 @@ export default function QuizGeneratorPage() {
 
               <button
                 type="submit"
-                disabled={generating}
+                disabled={generating || savingIndex !== null}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-black text-white hover:bg-indigo-700 disabled:opacity-60"
               >
                 {generating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -285,19 +387,36 @@ export default function QuizGeneratorPage() {
           </form>
         </header>
 
-        {questions.length > 0 && (
+        {batch && batch.questions.length > 0 && (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500">
-              <span>الأسئلة المولّدة ({questions.length})</span>
-              {meta && (
-                <span>
-                  المزود: {meta.provider} ({meta.model}) — {meta.latencyMs}ms
-                </span>
-              )}
+              <span>الأسئلة المولّدة ({batch.questions.length})</span>
+              <span>المزود: {batch.meta.provider} ({batch.meta.model}) — {batch.meta.latencyMs}ms</span>
+            </div>
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs leading-relaxed text-indigo-950" aria-label="تصنيف نتائج التوليد">
+              <p className="font-black">تصنيف هذه النتائج عند الحفظ</p>
+              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 break-words">
+                <li>المسار: {batch.scope.pathName}</li>
+                <li>المادة: {batch.scope.subjectName}</li>
+                {batch.scope.capturedSub && batch.scope.capturedMain ? (
+                  <>
+                    <li>المهارة الرئيسية: {batch.scope.capturedMain.name}</li>
+                    <li>المهارة الفرعية: {batch.scope.capturedSub.name}</li>
+                  </>
+                ) : (
+                  <li>المهارة: {batch.scope.skillName || 'تُختار لكل سؤال قبل حفظه'}</li>
+                )}
+              </ul>
+              {(pathId !== batch.scope.pathId || subjectId !== batch.scope.subjectId || skillId !== batch.scope.skillId) ? (
+                <p className="mt-1">تغيير التصنيف أعلاه يخص التوليد التالي فقط.</p>
+              ) : null}
             </div>
 
-            {questions.map((q, idx) => {
+            {batch.questions.map((q, idx) => {
               const saved = savedIndexes.includes(idx);
+              const classification = cardClassification(idx);
+              const chooseMain = !batch.scope.skillId;
+              const chooseSub = !batch.scope.capturedSub && classification.children.length > 0;
               return (
                 <article key={idx} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -306,7 +425,7 @@ export default function QuizGeneratorPage() {
                     </span>
                     <button
                       type="button"
-                      disabled={saved || savingIndex === idx}
+                      disabled={saved || generating || savingIndex !== null || classification.links.length === 0}
                       onClick={() => handleSaveToBank(q, idx)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black ${
                         saved
@@ -326,6 +445,54 @@ export default function QuizGeneratorPage() {
                   </div>
 
                   <p className="text-sm sm:text-base font-black text-slate-900 leading-relaxed">{q.text}</p>
+                  {classification.invalid ? (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
+                      لا يمكن حفظ هذا السؤال: المهارة المحددة عند التوليد أو مهارتها الرئيسية غير متاحة ضمن مادة النتائج.
+                    </p>
+                  ) : chooseMain || chooseSub ? (
+                    <fieldset className="rounded-xl border border-indigo-100 bg-indigo-50 px-3 pb-3 pt-1 text-indigo-950" disabled={saved || generating || savingIndex !== null}>
+                      <legend className="px-1 text-xs font-black">تصنيف السؤال {idx + 1} قبل الحفظ</legend>
+                      {resultMainSkills.length ? (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {chooseMain ? (
+                            <label className="space-y-1 text-xs font-bold">
+                              <span className="block">المهارة الرئيسية</span>
+                              <select
+                                className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-2"
+                                value={classification.main?.id || ''}
+                                onChange={(event) => {
+                                  const mainId = event.currentTarget.value;
+                                  setCardSkills(current => ({ ...current, [idx]: { mainId, subId: '' } }));
+                                }}
+                              >
+                                <option value="">اختر مهارة رئيسية</option>
+                                {resultMainSkills.map(skill => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+                              </select>
+                            </label>
+                          ) : null}
+                          {chooseSub ? (
+                            <label className="space-y-1 text-xs font-bold">
+                              <span className="block">المهارة الفرعية (مطلوبة)</span>
+                              <select
+                                className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-2"
+                                value={classification.sub?.id || ''}
+                                onChange={(event) => {
+                                  const subId = event.currentTarget.value;
+                                  const mainId = classification.main?.id || '';
+                                  setCardSkills(current => ({ ...current, [idx]: { mainId, subId } }));
+                                }}
+                              >
+                                <option value="">اختر مهارة فرعية</option>
+                                {classification.children.map(skill => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+                              </select>
+                            </label>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="text-xs">لا توجد مهارات رئيسية متاحة في مادة هذه النتائج. يمكنك معاينة الأسئلة، لكن لا يمكن حفظها بلا مهارة رئيسية.</p>
+                      )}
+                    </fieldset>
+                  ) : null}
                   <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {q.options.map((opt, optIdx) => (
                       <li

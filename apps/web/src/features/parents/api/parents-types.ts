@@ -38,6 +38,7 @@ export interface ParentChildSummary{
   recentResults:ParentResultSummary[];
   weakSkills:ParentWeakSkill[];
   nextAction:string;
+  hasLearningEvidence:boolean;
 }
 
 export interface ParentDashboard{

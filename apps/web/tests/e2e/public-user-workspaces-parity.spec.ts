@@ -468,6 +468,7 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
     paths: [{ id: 'p1', code: 'QUD', name: 'القدرات', sortOrder: 1, status: 'active' }],
     levels: [],
     subjects: [{ id: 's1', pathId: 'p1', code: 'QNT', name: 'كمي', sortOrder: 1, status: 'active' }],
+    skills: [{ id: 'sk1', pathId: 'p1', subjectId: 's1', name: 'المهارات الكمية', kind: 'main', sortOrder: 1, parentSkillId: null }],
   }));
   await page.route('**/api/v1/content/trainer-scopes/me', route => json(route, {
     scopes: [{ id: 'sc1', userId: 'trainer-ui-1', pathId: 'p1', subjectId: 's1', permissions: { manageCourses: true, manageLessons: true, manageQuestions: true, manageAssessments: true } }],
@@ -512,6 +513,7 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
   await page.getByRole('button', { name: 'دوراتي ومساراتي' }).click();
   await page.getByRole('button', { name: 'إنشاء دورة جديدة' }).click();
   await page.locator('form input[type="text"]').first().fill('دورة اختبارات القدرات المكثفة 2026');
+  await page.locator('select').filter({ has: page.locator('option', { hasText: 'المهارات الكمية' }) }).last().selectOption('sk1');
   await page.getByRole('button', { name: 'حفظ في الخادم' }).click();
   await expect(page.getByRole('heading', { name: 'دورة اختبارات القدرات المكثفة 2026' })).toBeVisible();
 
@@ -519,6 +521,7 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
   await page.getByRole('button', { name: 'اللقاءات المباشرة' }).click();
   await page.getByRole('button', { name: 'جدولة لقاء جديد' }).first().click();
   await page.locator('form input[type="text"]').first().fill('ورشة قياس المتقدمة');
+  await page.locator('select').filter({ has: page.locator('option', { hasText: 'المهارات الكمية' }) }).last().selectOption('sk1');
   await page.getByRole('button', { name: 'تأكيد الجدولة' }).click();
   await expect(page.getByRole('heading', { name: 'ورشة قياس المتقدمة' })).toBeVisible();
 
