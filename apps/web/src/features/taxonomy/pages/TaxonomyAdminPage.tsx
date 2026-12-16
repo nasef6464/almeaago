@@ -57,9 +57,11 @@ import { SubjectAssessmentCards } from '../../assessment/components/SubjectAsses
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import { AdminBreadcrumbHeader } from '../components/AdminBreadcrumbHeader';
-import { EducationalIconPicker } from '../components/EducationalIconPicker';
 import { TaxonomyPathModal } from '../components/TaxonomyPathModal';
 import { TaxonomyLevelModal } from '../components/TaxonomyLevelModal';
+import { TaxonomySubjectModal } from '../components/TaxonomySubjectModal';
+import { TaxonomySkillModal } from '../components/TaxonomySkillModal';
+import { TaxonomyPackageModal } from '../components/TaxonomyPackageModal';
 import { packageAppliesToPath } from '../components/packageScope';
 import {
   getPathIcon,
@@ -1529,8 +1531,30 @@ export function TaxonomyAdminPage() {
         )}
 
         {/* Modals for Subject Workspace */}
-        {isSubjectModalOpen && renderSubjectModal()}
-        {isSkillModalOpen && renderSkillModal()}
+        {isSubjectModalOpen && (
+        <TaxonomySubjectModal
+          levels={levels}
+          editingSubject={editingSubject}
+          subjectForm={subjectForm}
+          setSubjectForm={setSubjectForm}
+          pending={pending}
+          error={error}
+          onClose={() => setIsSubjectModalOpen(false)}
+          onSave={saveSubject}
+        />
+      )}
+        {isSkillModalOpen && (
+        <TaxonomySkillModal
+          selectedSubject={selectedSubject}
+          subjectSkills={subjectSkills}
+          editingSkill={editingSkill}
+          skillForm={skillForm}
+          setSkillForm={setSkillForm}
+          busy={busy}
+          onClose={() => setIsSkillModalOpen(false)}
+          onSave={saveSkill}
+        />
+      )}
         {isLibraryModalOpen && renderLibraryModal()}
         {deleteConfirm?.open && renderDeleteModal()}
       </main>
@@ -2388,11 +2412,43 @@ export function TaxonomyAdminPage() {
           onSave={saveLevel}
         />
       )}
-      {isSubjectModalOpen && renderSubjectModal()}
-      {isPackageModalOpen && renderPackageModal()}
+      {isSubjectModalOpen && (
+        <TaxonomySubjectModal
+          levels={levels}
+          editingSubject={editingSubject}
+          subjectForm={subjectForm}
+          setSubjectForm={setSubjectForm}
+          pending={pending}
+          error={error}
+          onClose={() => setIsSubjectModalOpen(false)}
+          onSave={saveSubject}
+        />
+      )}
+      {isPackageModalOpen && (
+        <TaxonomyPackageModal
+          selectedPath={selectedPath}
+          subjects={subjects}
+          pkgForm={pkgForm}
+          setPkgForm={setPkgForm}
+          pending={pending}
+          onClose={() => setIsPackageModalOpen(false)}
+          onSave={createPathPackage}
+        />
+      )}
       {isMockModalOpen && renderMockModal()}
       {isLibraryModalOpen && renderLibraryModal()}
-      {isSkillModalOpen && renderSkillModal()}
+      {isSkillModalOpen && (
+        <TaxonomySkillModal
+          selectedSubject={selectedSubject}
+          subjectSkills={subjectSkills}
+          editingSkill={editingSkill}
+          skillForm={skillForm}
+          setSkillForm={setSkillForm}
+          busy={busy}
+          onClose={() => setIsSkillModalOpen(false)}
+          onSave={saveSkill}
+        />
+      )}
       {deleteConfirm?.open && renderDeleteModal()}
     </main>
   );
@@ -2400,345 +2456,6 @@ export function TaxonomyAdminPage() {
   // ══════════════════════════════════════════════════════════════════════
   // MODAL RENDERS
   // ══════════════════════════════════════════════════════════════════════
-
-  function renderSubjectModal() {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fade-in" dir="rtl">
-        <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between border-b pb-3">
-            <h3 className="text-lg font-black text-slate-900">
-              {editingSubject ? `تعديل مادة ${editingSubject.name}` : 'إضافة مادة دراسية جديدة'}
-            </h3>
-            <button type="button" onClick={() => setIsSubjectModalOpen(false)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-              <X size={20} />
-            </button>
-          </div>
-
-          {error ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 font-bold text-rose-700">{error}</div> : null}
-
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">اسم المادة</label>
-                <input
-                  value={subjectForm.name}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
-                  placeholder="مثال: القدرات الكمي"
-                  className="w-full rounded-xl border p-2.5 text-xs font-bold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">كود المادة</label>
-                <input
-                  value={subjectForm.code}
-                  disabled={Boolean(editingSubject)}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, code: e.target.value.toUpperCase() })}
-                  placeholder="مثال: QUANT"
-                  className="w-full rounded-xl border p-2.5 text-xs font-mono font-bold uppercase disabled:bg-gray-100"
-                />
-              </div>
-            </div>
-
-            {levels.length > 0 && (
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">المرحلة الدراسية التابعة</label>
-                <select
-                  value={subjectForm.levelId}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, levelId: e.target.value })}
-                  className="w-full rounded-xl border p-2.5 text-xs font-bold bg-white"
-                >
-                  <option value="">بدون مرحلة محددة (مادة عامة في المسار)</option>
-                  {levels.map((lvl) => (
-                    <option key={lvl.id} value={lvl.id}>
-                      {lvl.name} ({lvl.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">لون المادة</label>
-              <div className="flex flex-wrap gap-2">
-                {['indigo', 'purple', 'emerald', 'amber', 'rose', 'blue', 'gray'].map((colorName) => {
-                  const c = resolveColor(colorName);
-                  const isSelected = subjectForm.color === colorName;
-                  return (
-                    <button
-                      key={colorName}
-                      type="button"
-                      onClick={() => setSubjectForm({ ...subjectForm, color: colorName })}
-                      className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition ${
-                        isSelected ? 'ring-2 ring-indigo-500 shadow-xs' : 'opacity-80 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: c.soft, borderColor: c.border, color: c.text }}
-                    >
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.text }} />
-                      <span>{colorName}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <EducationalIconPicker
-              selectedIcon={subjectForm.icon}
-              selectedIconUrl={subjectForm.iconUrl}
-              color={subjectForm.color}
-              onSelectIcon={(icon) => setSubjectForm({ ...subjectForm, icon })}
-              onClearIconUrl={() => setSubjectForm({ ...subjectForm, iconUrl: '' })}
-              label="أيقونة المادة"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <button
-              type="button"
-              onClick={() => setIsSubjectModalOpen(false)}
-              className="rounded-xl border px-4 py-2 text-xs font-black text-slate-600 hover:bg-slate-50"
-            >
-              إلغاء
-            </button>
-            <button
-              type="button"
-              disabled={pending.includes('subject')}
-              onClick={() => void saveSubject()}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {pending.includes('subject') ? 'جاري الحفظ...' : 'حفظ المادة'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderSkillModal() {
-    if (!selectedSubject) return null;
-    const mainSkillsInSubject = subjectSkills.filter((s) => s.kind === 'main' && s.id !== editingSkill?.id);
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fade-in" dir="rtl">
-        <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between border-b pb-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                <Award size={20} />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900">
-                  {editingSkill ? `تعديل المهارة: ${editingSkill.name}` : `إضافة مهارة جديدة (${selectedSubject.name})`}
-                </h3>
-                <p className="text-xs text-slate-400 font-bold">ربط المهارة بأسئلة وبنوك تقييم المادة</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSkillModalOpen(false)}
-              className="rounded-xl p-1 text-slate-400 hover:bg-slate-100"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">نوع المهارة</label>
-                <select
-                  disabled={Boolean(editingSkill)}
-                  value={skillForm.kind}
-                  onChange={(e) =>
-                    setSkillForm({
-                      ...skillForm,
-                      kind: e.target.value as 'main' | 'sub',
-                      parentSkillId: e.target.value === 'main' ? '' : skillForm.parentSkillId,
-                    })
-                  }
-                  className="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-xs font-bold"
-                >
-                  <option value="main">مهارة رئيسية</option>
-                  <option value="sub">مهارة فرعية</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">كود المهارة (رمز فريد)</label>
-                <input
-                  disabled={Boolean(editingSkill)}
-                  value={skillForm.code}
-                  onChange={(e) => setSkillForm({ ...skillForm, code: e.target.value.toUpperCase() })}
-                  placeholder="مثال: SKILL-01"
-                  className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-mono font-bold"
-                />
-              </div>
-            </div>
-
-            {skillForm.kind === 'sub' && (
-              <div>
-                <label className="block text-xs font-black text-slate-700 mb-1">المهارة الرئيسية التابعة لها</label>
-                <select
-                  value={skillForm.parentSkillId}
-                  onChange={(e) => setSkillForm({ ...skillForm, parentSkillId: e.target.value })}
-                  className="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-xs font-bold"
-                >
-                  <option value="">اختر المهارة الرئيسية الأب</option>
-                  {mainSkillsInSubject.map((parent) => (
-                    <option key={parent.id} value={parent.id}>
-                      {parent.name} ({parent.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">اسم المهارة</label>
-              <input
-                value={skillForm.name}
-                onChange={(e) => setSkillForm({ ...skillForm, name: e.target.value })}
-                placeholder="مثال: استيعاب المقروء وحل المسائل اللفظية"
-                className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">وصف المهارة وأهدافها</label>
-              <textarea
-                value={skillForm.description}
-                onChange={(e) => setSkillForm({ ...skillForm, description: e.target.value })}
-                placeholder="نبذة تشرح ما يقيسه هذا المحور وكيف يتدرب عليه الطالب..."
-                className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-bold"
-                rows={3}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">ترتيب الظهور</label>
-              <input
-                type="number"
-                value={skillForm.sortOrder}
-                onChange={(e) => setSkillForm({ ...skillForm, sortOrder: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-gray-200 p-2.5 text-xs font-bold"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <button
-              type="button"
-              onClick={() => setIsSkillModalOpen(false)}
-              className="rounded-xl border px-4 py-2 text-xs font-black text-slate-600 hover:bg-slate-50"
-            >
-              إلغاء
-            </button>
-            <button
-              type="button"
-              disabled={busy || !skillForm.name.trim() || (!editingSkill && !skillForm.code.trim())}
-              onClick={saveSkill}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {editingSkill ? 'حفظ التعديلات' : 'إضافة المهارة'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderPackageModal() {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fade-in" dir="rtl">
-        <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between border-b pb-3">
-            <h3 className="text-lg font-black text-slate-900">إنشاء باقة جديدة لمسار {selectedPath?.name}</h3>
-            <button type="button" onClick={() => setIsPackageModalOpen(false)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">اسم الباقة</label>
-              <input
-                value={pkgForm.name}
-                onChange={(e) => setPkgForm({ ...pkgForm, name: e.target.value })}
-                placeholder="مثال: باقة القدرات الشاملة"
-                className="w-full rounded-xl border p-2.5 text-xs font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">كود الباقة</label>
-              <input
-                value={pkgForm.code}
-                onChange={(e) => setPkgForm({ ...pkgForm, code: e.target.value.toUpperCase() })}
-                placeholder="مثال: QUDRAT-ALL"
-                className="w-full rounded-xl border p-2.5 text-xs font-mono font-bold uppercase"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">السعر بالهللة (100 هللة = 1 ريال)</label>
-              <input
-                type="number"
-                min={1}
-                value={pkgForm.priceMinor}
-                onChange={(e) => setPkgForm({ ...pkgForm, priceMinor: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border p-2.5 text-xs font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black text-slate-700 mb-1">نطاق الباقة</label>
-              <select
-                value={pkgForm.subjectId}
-                onChange={(e) => setPkgForm({ ...pkgForm, subjectId: e.target.value })}
-                className="w-full rounded-xl border p-2.5 text-xs font-bold bg-white"
-              >
-                <option value="">المسار الحالي كاملًا</option>
-                {subjects.filter((subject) => subject.status === 'active').map((subject) => (
-                  <option key={subject.id} value={subject.id}>{subject.name}</option>
-                ))}
-              </select>
-            </div>
-            <fieldset className="space-y-2 rounded-xl border p-3">
-              <legend className="px-1 text-xs font-black text-slate-700">ماذا تفتح الباقة داخل النطاق؟</legend>
-              {([
-                ['all', 'جميع المحتويات'], ['courses', 'الدورات'], ['foundation', 'التأسيس'],
-                ['banks', 'التدريبات'], ['tests', 'الاختبارات'], ['mock_exams', 'المحاكيات'], ['library', 'المكتبة'],
-              ] as [CommerceContentType, string][]).map(([kind, label]) => (
-                <label key={kind} className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                  <input type="checkbox" checked={pkgForm.contentTypes.includes(kind)} onChange={(event) => {
-                    setPkgForm((current) => ({ ...current, contentTypes: kind === 'all'
-                      ? (event.target.checked ? ['all'] : [])
-                      : event.target.checked
-                        ? [...current.contentTypes.filter((value) => value !== 'all'), kind]
-                        : current.contentTypes.filter((value) => value !== kind) }));
-                  }} />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t pt-4">
-            <button
-              type="button"
-              onClick={() => setIsPackageModalOpen(false)}
-              className="rounded-xl border px-4 py-2 text-xs font-black text-slate-600 hover:bg-slate-50"
-            >
-              إلغاء
-            </button>
-            <button
-              type="button"
-              disabled={pending.includes('package')}
-              onClick={() => void createPathPackage()}
-              className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {pending.includes('package') ? 'جاري الإنشاء...' : 'إنشاء وتفعيل الباقة'}
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   function renderMockModal() {
     if (!selectedPath) return null;

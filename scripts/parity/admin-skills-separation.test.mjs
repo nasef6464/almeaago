@@ -41,6 +41,9 @@ function load(relative, initialStates = []) {
     if (id.endsWith('/components/EducationalIconPicker')) return { EducationalIconPicker: () => null };
     if (id.endsWith('/components/TaxonomyPathModal')) return { TaxonomyPathModal: () => null };
     if (id.endsWith('/components/TaxonomyLevelModal')) return { TaxonomyLevelModal: () => null };
+    if (id.endsWith('/components/TaxonomySubjectModal')) return { TaxonomySubjectModal: () => null };
+    if (id.endsWith('/components/TaxonomySkillModal')) return { TaxonomySkillModal: () => null };
+    if (id.endsWith('/components/TaxonomyPackageModal')) return { TaxonomyPackageModal: () => null };
     if (id.endsWith('/components/pathDisplayPresentation')) return {
       getPathIcon: (_path, className) => React.createElement('span', { className }, '📚'),
       getSubjectIcon: (_subject, className) => React.createElement('span', { className }, '📖'),

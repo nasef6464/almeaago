@@ -1,3 +1,5 @@
+import type { CommerceContentType } from '../commerce/api/commerce-types';
+
 export type TaxonomyPathForm = {
   code: string;
   name: string;
@@ -23,4 +25,32 @@ export type TaxonomyLevelForm = {
   sortOrder: number;
   icon: string;
   iconUrl: string;
+};
+
+export type TaxonomySubjectForm = {
+  code: string;
+  name: string;
+  levelId: string;
+  sortOrder: number;
+  color: string;
+  icon: string;
+  iconUrl: string;
+  iconStyle: string;
+};
+
+export type TaxonomySkillForm = {
+  code: string;
+  name: string;
+  parentSkillId: string;
+  description: string;
+  kind: 'main' | 'sub';
+  sortOrder: number;
+};
+
+export type TaxonomyPackageForm = {
+  code: string;
+  name: string;
+  priceMinor: number;
+  subjectId: string;
+  contentTypes: CommerceContentType[];
 };
