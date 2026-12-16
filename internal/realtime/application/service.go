@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"math/big"
 	"net/url"
@@ -28,67 +27,6 @@ var (
 
 	sessionSchoolUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
-
-type Repository interface {
-	CreateSession(context.Context, realtime.CreateRecord) (realtime.Session, error)
-	GetSession(context.Context, string) (realtime.Session, error)
-	FindLiveByPINHash(context.Context, string) (realtime.Session, error)
-	ListTeacherSessions(context.Context, string, string, int) ([]realtime.Session, error)
-	ListSupervisorSessions(context.Context, string, string, int) ([]realtime.Session, error)
-	ListSchoolAdminSessions(context.Context, string, string, int) ([]realtime.Session, error)
-	ListAllSessions(context.Context, string, int) ([]realtime.Session, error)
-	SessionQuestions(context.Context, string) ([]realtime.PinnedQuestion, error)
-	QuestionByOrdinal(context.Context, string, int) (realtime.PinnedQuestion, error)
-	AppendBatch(context.Context, realtime.AppendBatchRecord) (realtime.Batch, error)
-	StartSession(context.Context, string, string, int) (realtime.Session, error)
-	PublishQuestion(context.Context, string, string, int) (realtime.Session, error)
-	RevealQuestion(context.Context, string, string, int) (realtime.PinnedQuestion, error)
-	EndBatch(context.Context, string, string, string) (realtime.Batch, error)
-	JoinSession(context.Context, string, string, string) (realtime.Participant, error)
-	Participant(context.Context, string, string) (realtime.Participant, error)
-	Participants(context.Context, string) ([]realtime.Participant, error)
-	SetAttendance(context.Context, string, string, string, realtime.AttendanceStatus) (realtime.Participant, error)
-	UpsertAnswer(context.Context, string, string, int, int, bool) (realtime.Response, error)
-	StudentResponses(context.Context, string, string) (map[int]realtime.Response, error)
-	Aggregate(context.Context, string) (realtime.Aggregate, error)
-	CompetitionState(context.Context, string) (*realtime.CompetitionState, error)
-	ConfigureCompetition(context.Context, string, string, int) (realtime.CompetitionState, error)
-	EndCompetition(context.Context, string, string) (realtime.CompetitionState, error)
-	Competition(context.Context, string) (realtime.Competition, error)
-	FinalizeSession(context.Context, string, string, []string) (realtime.ReportSnapshot, error)
-	GetReport(context.Context, string) (realtime.ReportSnapshot, error)
-	GetWhiteboard(context.Context, string) (realtime.WhiteboardState, error)
-	SaveWhiteboard(context.Context, string, string, realtime.WhiteboardTheme, json.RawMessage) (realtime.WhiteboardState, error)
-	CreatePoll(context.Context, realtime.CreatePollRecord) (realtime.Poll, error)
-	GetActivePoll(context.Context, string, string) (*realtime.Poll, error)
-	VotePoll(context.Context, string, string, string, int) (realtime.Poll, error)
-	ClosePoll(context.Context, string, string, string) (realtime.Poll, error)
-	RaiseHand(context.Context, string, string) (realtime.HandRaise, error)
-	LowerHand(context.Context, string, string, string) error
-	ListRaisedHands(context.Context, string) ([]realtime.HandRaise, error)
-	CreateRemedialSchedule(context.Context, realtime.CreateRemedialScheduleRecord) (realtime.RemedialSchedule, error)
-	ListTeacherRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
-	ListSupervisorRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
-	ListSchoolAdminRemedialSchedules(context.Context, string, string, string, int) ([]realtime.RemedialSchedule, error)
-	ListAllRemedialSchedules(context.Context, string, string, int) ([]realtime.RemedialSchedule, error)
-	SynthesizeXAPIStatements(context.Context, string) ([]realtime.XAPIStatement, error)
-}
-
-type OrganizationResolver interface {
-	SmartClassroomModuleEnabled(context.Context, string) (bool, error)
-	ValidateSmartClassroomScope(context.Context, string, string, string) (bool, error)
-	CanTeacherControlSmartClassroom(context.Context, string, string, string, string) (bool, error)
-	CanStudentJoinSmartClassroom(context.Context, string, string, string) (bool, error)
-	CanStaffViewSmartClassroom(context.Context, string, string, string) (bool, error)
-	SmartClassroomRoster(context.Context, string, string) ([]string, error)
-}
-
-type QuestionResolver interface {
-	List(context.Context, string, string, int, int) (question.ClassroomQuestionPage, error)
-	Resolve(context.Context, []string, string) ([]question.ClassroomQuestion, error)
-	ResolveOne(context.Context, string, int) (question.ClassroomQuestion, error)
-	ResolveRefs(context.Context, []question.ReviewRef) ([]question.ClassroomQuestion, error)
-}
 
 type EventPublisher = realtime.EventPublisher
 type EventSubscription = realtime.EventSubscription
