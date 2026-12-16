@@ -25,8 +25,9 @@ per slice with the code-craft and system-design skills.
 4. `internal/platform` must not import an application domain.
 5. Inside `apps/web/src/features`, production feature code (test/spec harness files are exempt) must not call `fetch()` directly. Use `shared/api/http` (`apiFetch` for product APIs, `externalFetch` for presigned/data URLs); the allowlist is empty and only an approved ADR can extend it.
 
-The current repository passes all five rules. The Go rules have no exceptions.
-The direct-fetch allowlist in `scripts/engineering/architecture-baseline.json`
+The current repository passes all five rules. Go test files (`_test.go`) are exempt
+from the Go rules because they may wire real repositories; all non-test Go files
+follow them. The direct-fetch allowlist in `scripts/engineering/architecture-baseline.json`
 is now empty; a new entry requires an ADR and owner review.
 
 ## Explicitly not enforced yet
@@ -57,8 +58,9 @@ ADR and owner review.
 ## CI wiring
 
 Engineering & Docs CI runs the guard unit tests and `architecture-guard.mjs` on
-pull requests and pushes touching `internal/**`, `cmd/**`, `apps/web/src/**`,
-`docs/architecture/**`, `docs/engineering/**` and the engineering scripts. The
+its existing toolchain/ownership triggers plus pull requests and pushes touching
+`internal/**`, `cmd/**`, `apps/web/src/**`, `docs/architecture/**` and
+`docs/engineering/**`. The
 extra job takes a few seconds in the existing lightweight workflow.
 
 ## Follow-ups (not in this slice)

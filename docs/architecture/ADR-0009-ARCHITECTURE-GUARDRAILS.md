@@ -1,6 +1,6 @@
 # ADR-0009: Executable Architecture Guardrails
 
-Status: Accepted — implemented in PR #462; CI wiring follow-up under review.
+Status: Accepted — implemented in PR #462; guard CI wiring in PR #463.
 Date: 2026-12-16.
 
 ## Context
