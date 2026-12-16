@@ -1,4 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import type { ClassroomSession } from '../../src/features/classroom/api/classroom-types';
+import type { SchoolClass } from '../../src/features/organizations/api/organizations-client';
+import type { ReportingOverview, ReportingResult, ReportingResultPage } from '../../src/features/reporting/api/reporting-types';
 
 const supervisor={id:'supervisor-1',email:'supervisor@example.test',name:'مشرف المدرسة',status:'active',avatarUrl:'',emailVerified:true,role:'supervisor',roles:['supervisor']};
 const contexts=[
@@ -207,34 +210,114 @@ test('supervisor failed context and roster reads fail closed, preserve search an
  await expect(page.getByText('طالب الأولى')).toBeVisible();
  await expect(page.getByLabel('بحث عن طالب')).toHaveValue('طالب');
 });
-test('supervisor student profile alert action shows honest intervention status feedback',async({page})=>{
+test('supervisor student profile shows roster facts without invented academic activity', async ({ page }) => {
  await mockRoster(page);
+ const schoolId = 'school-1';
+ const rosterClass: SchoolClass = { id: 'class-a', schoolId, name: 'الأول أ', code: 'A', status: 'active' };
+ await page.route('**/api/v1/schools/school-1/classes?*', route => json(route, {
+  classes: [rosterClass], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+ }));
+ const alertOrInterventionWrites: string[] = [];
+ page.on('request', request => {
+  const { pathname } = new URL(request.url());
+  if (request.method() === 'POST' && (pathname === '/api/v1/notifications/admin/send' || pathname.startsWith('/api/v1/interventions/staff'))) {
+   alertOrInterventionWrites.push(pathname);
+  }
+ });
  await page.goto('/supervisor-dashboard?tab=students');
- await expect(page.getByText('طالب الأولى')).toBeVisible();
- await page.getByRole('button',{name:'الملف والمهارات'}).click();
- await expect(page.getByRole('heading',{name:'طالب الأولى'})).toBeVisible();
- await page.getByRole('button',{name:'إرسال تنبيه'}).click();
- await expect(page.getByRole('heading',{name:'طالب الأولى'})).toHaveCount(0);
- const status=page.getByRole('status');
- await expect(status).toBeVisible();
- await expect(status).toContainText('تم تسجيل تنبيه المتابعة الأكاديمية للطالب "طالب الأولى" وإدراجه في خطة التدخل المدرسي.');
- await status.getByRole('button',{name:'إغلاق'}).click();
- await expect(page.getByRole('status')).toHaveCount(0);
+ const student = page.getByRole('row').filter({ hasText: 'طالب الأولى' });
+ await student.getByRole('button', { name: 'ملف الطالب', exact: true }).click();
+ const profile = page.getByRole('dialog', { name: 'طالب الأولى', exact: true });
+ await expect(profile.getByRole('heading', { name: 'طالب الأولى', exact: true })).toBeVisible();
+ await expect(profile.getByText('first@example.test', { exact: true })).toBeVisible();
+ await expect(profile.getByText('مدرسة الأولى', { exact: true })).toBeVisible();
+ await expect(profile.getByText('الأول أ', { exact: true })).toBeVisible();
+ await expect(profile.getByText('لا تتوفر في هذا الملف درجات أو محاولات أو مؤشرات مهارات خاصة بهذا الطالب.', { exact: true })).toBeVisible();
+ await expect(profile.getByText(/85%|75%|اختبار تشخيصي|تدخل مدرسي/)).toHaveCount(0);
+ await expect(profile.getByRole('button', { name: 'إرسال تنبيه', exact: true })).toHaveCount(0);
+ await test.info().attach('supervisor-student-profile', { body: await profile.screenshot(), contentType: 'image/png' });
+ await profile.getByRole('button', { name: 'إغلاق ملف الطالب', exact: true }).click();
+ await expect(profile).toHaveCount(0);
+ await expect(page.getByText(/تم تسجيل تنبيه المتابعة الأكاديمية/)).toHaveCount(0);
+ expect(alertOrInterventionWrites).toEqual([]);
 });
-test('supervisor overview and reports tabs render authentic scoped data', async ({ page }) => {
+
+test('supervisor overview and selected-school report show scoped results without a legacy CSV', async ({ page }) => {
  await mockRoster(page);
- // Overview
  await page.goto('/supervisor-dashboard?tab=overview');
  await expect(page.getByText('إجمالي طلاب المدرسة')).toBeVisible();
  await expect(page.getByText('متوسط درجات الطلاب')).toBeVisible();
  await expect(page.getByText('محاولات الاختبارات')).toBeVisible();
  await expect(page.getByText('فصول تحت الإشراف')).toBeVisible();
 
- // Reports Panel
+ const secondSchool = 'school-2';
+ const finalizedAt = '2026-12-16T08:00:00Z';
+ const result = (attemptId: string, studentId: string, studentName: string, earned: 0 | 100): ReportingResult => ({
+  attemptId, studentId, studentName, assessmentId: 'assessment-school-2', assessmentVersion: 1,
+  title: 'تقييم تركيبي للمدرسة الثانية', pathId: 'path-school-2', subjectId: 'subject-school-2',
+  score: earned, passed: earned === 100, correctAnswers: earned === 100 ? 1 : 0,
+  wrongAnswers: earned === 0 ? 1 : 0, unanswered: 0, timeSpentSeconds: 20, finalizedAt,
+ });
+ const overview: ReportingOverview = {
+  scope: {
+   kind: 'supervisor', schoolId: secondSchool, studentCount: 2, sampledStudentCount: 2, isTruncated: false,
+   limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false,
+  },
+  assessment: {
+   resultCount: 2, sampledResultCount: 2, resultsTruncated: false, attemptCount: 2, sampledAttemptCount: 2, attemptsTruncated: false,
+   averageScore: 50, passed: 1, failed: 1, passRate: 50,
+  },
+  weakestSkills: [],
+ };
+ const results: ReportingResultPage = {
+  items: [result('attempt-zero', 'student-two', 'طالب الثانية', 0), result('attempt-perfect', 'student-three', 'طالب آخر في المدرسة الثانية', 100)],
+  page: 1, limit: 20, total: 2, hasMore: false,
+ };
+ const requestedSchools: string[] = [];
+ const csvRequests: string[] = [];
+ const downloads: string[] = [];
+ page.on('download', download => downloads.push(download.suggestedFilename()));
+ page.on('request', request => {
+  if (new URL(request.url()).pathname === '/api/v1/reports/results.csv') csvRequests.push(request.method());
+ });
+ await page.route('**/api/v1/reports/overview?*', route => {
+  const school = new URL(route.request().url()).searchParams.get('schoolId');
+  requestedSchools.push(`overview:${school}`);
+  return school === secondSchool ? json(route, overview) : route.abort();
+ });
+ await page.route('**/api/v1/reports/results?*', route => {
+  const school = new URL(route.request().url()).searchParams.get('schoolId');
+  requestedSchools.push(`results:${school}`);
+  return school === secondSchool ? json(route, results) : route.abort();
+ });
+
  await page.goto('/supervisor-dashboard?tab=reports');
- await expect(page.getByRole('heading', { name: 'تقارير الأداء المعتمدة وتوزيع المستويات' })).toBeVisible();
- await expect(page.getByRole('button', { name: 'تصدير CSV' })).toBeVisible();
- await expect(page.getByRole('button', { name: 'طباعة' })).toBeVisible();
+ await page.getByLabel('المدرسة', { exact: true }).selectOption(secondSchool);
+ await expect(page.getByRole('heading', { name: 'تقارير الأداء في نطاق الإشراف', exact: true })).toBeVisible();
+ const openReport = page.getByRole('link', { name: 'فتح التقارير والتحليلات', exact: true });
+ await expect(openReport).toHaveAttribute('href', `/reports?schoolId=${secondSchool}`);
+ await expect(page.getByRole('button', { name: /CSV/ })).toHaveCount(0);
+ await openReport.click();
+ await expect(page).toHaveURL(/\/reports\?schoolId=school-2$/);
+ await expect(page.getByLabel('مدرسة التقرير', { exact: true })).toHaveValue(secondSchool);
+ const zero = page.getByRole('article').filter({ hasText: 'طالب الثانية · تقييم تركيبي للمدرسة الثانية' });
+ const perfect = page.getByRole('article').filter({ hasText: 'طالب آخر في المدرسة الثانية · تقييم تركيبي للمدرسة الثانية' });
+ await expect(zero.getByText('0%', { exact: true })).toBeVisible();
+ await expect(perfect.getByText('100%', { exact: true })).toBeVisible();
+ await expect(page.getByText('متوسط الدرجة', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
+ await expect(zero.getByText('50%', { exact: true })).toHaveCount(0);
+ expect(requestedSchools).toEqual(expect.arrayContaining(['overview:school-2', 'results:school-2']));
+ expect(requestedSchools.every(item => item.endsWith(':school-2'))).toBe(true);
+ await expect(page.getByRole('button', { name: /CSV/ })).toHaveCount(0);
+
+ await page.getByRole('button', { name: 'معاينة الطباعة / PDF', exact: true }).click();
+ const preview = page.getByRole('dialog', { name: 'تقرير التقييم والأداء المهني', exact: true });
+ await expect(preview).toContainText('مدرسة الثانية');
+ await expect(preview.getByRole('row').filter({ hasText: 'طالب الثانية' }).getByText('0%', { exact: true })).toBeVisible();
+ await expect(preview.getByRole('row').filter({ hasText: 'طالب آخر في المدرسة الثانية' }).getByText('100%', { exact: true })).toBeVisible();
+ await test.info().attach('supervisor-selected-school-report', { body: await preview.screenshot(), contentType: 'image/png' });
+ expect(csvRequests).toEqual([]);
+ expect(downloads).toEqual([]);
 });
 
 test('supervisor live sessions and monitoring tabs render honest states', async ({ page }) => {
@@ -242,7 +325,7 @@ test('supervisor live sessions and monitoring tabs render honest states', async 
  // Live Sessions (Honest empty state)
  await page.goto('/supervisor-dashboard?tab=live-sessions');
  await expect(page.getByText('الحصص التفاعلية المباشرة')).toBeVisible();
- await expect(page.getByText('لا توجد حصص تفاعلية مباشرة مجدولة حالياً لهذه المدرسة.')).toBeVisible();
+ await expect(page.getByText('لا توجد حصص تفاعلية في القائمة لهذه المدرسة.')).toBeVisible();
 
  // Live Sessions (With real scheduled session)
  await page.route('**/api/v1/classroom/teacher/sessions**', (route) =>
@@ -271,9 +354,10 @@ test('supervisor live sessions and monitoring tabs render honest states', async 
   }),
  );
  await page.goto('/supervisor-dashboard?tab=live-sessions');
- await expect(page.getByText('حصة تفاعلية - 2026-11-24')).toBeVisible();
- await expect(page.getByText('بث مباشر الآن')).toBeVisible();
- await expect(page.getByRole('link', { name: 'دخول الحصة' })).toBeVisible();
+ const liveSession = page.getByRole('article').filter({ hasText: '2026-11-24 • الحصة 1' });
+ await expect(liveSession.getByRole('heading', { name: 'حصة تفاعلية داخل المنصة', exact: true })).toBeVisible();
+ await expect(liveSession.getByText('مباشرة الآن', { exact: true })).toBeVisible();
+ await expect(liveSession.getByRole('link', { name: 'دخول الحصة' })).toBeVisible();
 
  // Live Monitoring (reflects active session from above)
  await page.goto('/supervisor-dashboard?tab=live-monitoring');
@@ -301,7 +385,7 @@ test('supervisor live sessions renders honest error alert on 403 or failure with
  await expect(alert).toBeVisible();
  await expect(alert).toContainText('فشل تحميل الحصص المباشرة');
  await expect(alert).toContainText('غير مصرح بالوصول لحصص هذه المدرسة');
- await expect(page.getByText('لا توجد حصص تفاعلية مباشرة مجدولة حالياً لهذه المدرسة.')).not.toBeVisible();
+ await expect(page.getByText('لا توجد حصص تفاعلية في القائمة لهذه المدرسة.')).not.toBeVisible();
 
  // Mock recovery on retry
  await page.route('**/api/v1/classroom/teacher/sessions**', (route) =>
@@ -313,7 +397,7 @@ test('supervisor live sessions renders honest error alert on 403 or failure with
      classId: 'class-a',
      subjectId: 'subj-1',
      teacherId: 'teacher-1',
-     status: 'upcoming',
+     status: 'scheduled',
      day: '2026-11-25',
      period: 2,
      publishedMode: 'single',
@@ -327,18 +411,59 @@ test('supervisor live sessions renders honest error alert on 403 or failure with
      updatedAt: '',
     },
    ],
-  }),
+  } satisfies { sessions: ClassroomSession[] }),
  );
  await page.getByRole('button', { name: 'إعادة المحاولة' }).click();
- await expect(page.getByText('حصة تفاعلية - 2026-11-25')).toBeVisible();
+ const recoveredSession = page.getByRole('article').filter({ hasText: '2026-11-25 • الحصة 2' });
+ await expect(recoveredSession.getByRole('heading', { name: 'حصة تفاعلية داخل المنصة', exact: true })).toBeVisible();
+ await expect(recoveredSession.getByText('مجدولة', { exact: true })).toBeVisible();
  await expect(page.getByRole('alert')).not.toBeVisible();
 });
 
 test('supervisor skills map renders honest empty state when no skills data', async ({ page }) => {
  await mockRoster(page);
  await page.goto('/supervisor-dashboard?tab=skills');
- await expect(page.getByRole('heading', { name: 'خريطة المهارات وتحليل الفجوات' })).toBeVisible();
- await expect(page.getByText('لا توجد بيانات مهارات كافية بعد.')).toBeVisible();
+ const schoolId = 'school-1';
+ const emptyOverview: ReportingOverview = {
+  scope: {
+   kind: 'supervisor', schoolId, studentCount: 1, sampledStudentCount: 1, isTruncated: false,
+   limits: { students: 100, results: 100, attempts: 100 }, canDetail: true, canExport: false,
+  },
+  assessment: {
+   resultCount: 0, sampledResultCount: 0, resultsTruncated: false, attemptCount: 0, sampledAttemptCount: 0,
+   attemptsTruncated: false, averageScore: 0, passed: 0, failed: 0, passRate: 0,
+  },
+  weakestSkills: [],
+ };
+ const emptyResults: ReportingResultPage = { items: [], page: 1, limit: 20, total: 0, hasMore: false };
+ await page.route('**/api/v1/reports/overview?*', route => json(route, emptyOverview));
+ await page.route('**/api/v1/reports/results?*', route => json(route, emptyResults));
+ await expect(page.getByRole('heading', { name: 'المهارات في نطاق الإشراف', exact: true })).toBeVisible();
+ const link = page.getByRole('link', { name: 'فتح التقارير والتحليلات', exact: true });
+ await expect(link).toHaveAttribute('href', `/reports?schoolId=${schoolId}`);
+ await link.click();
+ await expect(page.getByLabel('مدرسة التقرير', { exact: true })).toHaveValue(schoolId);
+ await expect(page.getByRole('heading', { name: 'أضعف المهارات في العينة', exact: true })).toBeVisible();
+ await expect(page.getByText('لا توجد مهارة تحقق شرط الأدلة والضعف في العينة الحالية.', { exact: true })).toBeVisible();
+});
+
+test('supervisor leaves Exams for Live Monitoring without reloading', async ({ page }) => {
+ await mockRoster(page);
+ await page.route('**/api/v1/assessments?*', route => json(route, {
+  items: [{ id: 'assess-01', code: 'AS-01', title: 'اختبار تجريبي قياس', kind: 'normal', workflowStatus: 'approved', isPublished: true }],
+ }));
+
+ await page.goto('/supervisor-dashboard?tab=tests');
+ await expect(page.getByText('اختبار تجريبي قياس', { exact: true })).toBeVisible();
+ const nav = page.getByRole('navigation', { name: 'أقسام لوحة المشرف' });
+ const exams = nav.getByRole('button', { name: 'الاختبارات والتحليل', exact: true });
+ const monitoring = nav.getByRole('button', { name: 'المراقبة الحية', exact: true });
+ await expect(exams).toHaveAttribute('aria-current', 'page');
+ await monitoring.click();
+ await expect(page).toHaveURL(/\/supervisor-dashboard\?tab=live-monitoring$/);
+ await expect(monitoring).toHaveAttribute('aria-current', 'page');
+ await expect(page.getByRole('heading', { name: 'شاشة المراقبة الحية للاختبارات', exact: true })).toBeVisible();
+ await expect(page.getByText('اختبار تجريبي قياس', { exact: true })).toHaveCount(0);
 });
 
 test('supervisor all 7 tabs display truthful data, functional panels, and respect school isolation', async ({ page }) => {
@@ -358,13 +483,23 @@ test('supervisor all 7 tabs display truthful data, functional panels, and respec
      id: 'sess-01',
      schoolId: 'school-1',
      classId: 'class-a',
+     subjectId: 'subj-1',
      teacherId: 'teacher-1',
-     status: 'upcoming',
+     status: 'scheduled',
      day: '2026-11-26',
      period: 1,
+     publishedMode: 'single',
+     activeBatchId: '',
+     activeQuestionOrdinal: null,
+     pinExpiresAt: '',
+     revision: 1,
+     startedAt: null,
+     endedAt: null,
+     createdAt: '2026-11-25T08:00:00Z',
+     updatedAt: '2026-11-25T08:00:00Z',
     },
    ],
-  }),
+  } satisfies { sessions: ClassroomSession[] }),
  );
 
  // 1. Overview Tab
@@ -372,20 +507,23 @@ test('supervisor all 7 tabs display truthful data, functional panels, and respec
  await expect(page.getByRole('heading', { name: 'لوحة الإشراف' })).toBeVisible();
  await expect(page.getByText('85%')).toBeVisible();
 
- // 2. Students Tab & Student Intelligence Profile
+ // 2. Students Tab & Student Profile
  const nav = page.getByRole('navigation', { name: 'أقسام لوحة المشرف' });
  await nav.locator('summary', { hasText: 'الطلاب والحصص' }).click();
  await nav.getByRole('button', { name: 'تعلم الطلاب وجاهزيتهم' }).click();
- await expect(page.getByText('طالب الأولى')).toBeVisible();
- await page.getByRole('button', { name: 'الملف والمهارات' }).first().click();
- await expect(page.getByRole('button', { name: 'إغلاق الملف الذكي' })).toBeVisible();
- await page.getByRole('button', { name: 'إغلاق الملف الذكي' }).click();
- await expect(page.getByRole('button', { name: 'إغلاق الملف الذكي' })).not.toBeVisible();
+ const student = page.getByRole('row').filter({ hasText: 'طالب الأولى' });
+ await student.getByRole('button', { name: 'ملف الطالب', exact: true }).click();
+ const profile = page.getByRole('dialog', { name: 'طالب الأولى', exact: true });
+ await expect(profile.getByRole('heading', { name: 'طالب الأولى', exact: true })).toBeVisible();
+ await profile.getByRole('button', { name: 'إغلاق ملف الطالب', exact: true }).click();
+ await expect(profile).toHaveCount(0);
 
  // 3. Live Sessions Tab
  await nav.getByRole('button', { name: 'الحصص المباشرة' }).click();
  await expect(page.getByRole('heading', { name: 'الحصص التفاعلية المباشرة' })).toBeVisible();
- await expect(page.getByText('حصة تفاعلية - 2026-11-26')).toBeVisible();
+ const scheduledSession = page.getByRole('article').filter({ hasText: '2026-11-26 • الحصة 1' });
+ await expect(scheduledSession.getByRole('heading', { name: 'حصة تفاعلية داخل المنصة', exact: true })).toBeVisible();
+ await expect(scheduledSession.getByText('مجدولة', { exact: true })).toBeVisible();
 
  // 4. Tests Tab & Filtering
  await nav.locator('summary', { hasText: 'الاختبارات والمراقبة' }).click();
@@ -406,12 +544,15 @@ test('supervisor all 7 tabs display truthful data, functional panels, and respec
  // 6. Skills Tab
  await nav.locator('summary', { hasText: 'المهارات والتقارير' }).click();
  await nav.getByRole('button', { name: 'خريطة المهارات' }).click();
- await expect(page.getByRole('heading', { name: 'خريطة المهارات وتحليل الفجوات' })).toBeVisible();
+ const scopedReport = page.getByRole('link', { name: 'فتح التقارير والتحليلات', exact: true });
+ await expect(page.getByRole('heading', { name: 'المهارات في نطاق الإشراف', exact: true })).toBeVisible();
+ await expect(scopedReport).toHaveAttribute('href', '/reports?schoolId=school-1');
 
- // 7. Reports Tab & CSV Action
+ // 7. Reports Tab routes to the canonical report
  await nav.getByRole('button', { name: 'تقارير الأداء' }).click();
- await expect(page.getByRole('heading', { name: 'تقارير الأداء المعتمدة وتوزيع المستويات' })).toBeVisible();
- await expect(page.getByRole('button', { name: 'تصدير CSV' })).toBeVisible();
+ await expect(page.getByRole('heading', { name: 'تقارير الأداء في نطاق الإشراف', exact: true })).toBeVisible();
+ await expect(scopedReport).toHaveAttribute('href', '/reports?schoolId=school-1');
+ await expect(page.getByRole('button', { name: /CSV/ })).toHaveCount(0);
 
  // School Switch Isolation
  await page.getByLabel('المدرسة').selectOption('school-2');

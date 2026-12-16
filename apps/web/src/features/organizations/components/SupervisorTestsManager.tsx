@@ -101,13 +101,15 @@ interface SupervisorTestsManagerProps {
   teacherAssignments?: Array<{ subjectId?: string | null; classId?: string }>;
 }
 
+const EMPTY_TEACHER_ASSIGNMENTS: NonNullable<SupervisorTestsManagerProps['teacherAssignments']> = [];
+
 export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   schoolId,
   classes = [],
   students = [],
   onAssignToStudent,
   roleMode = 'supervisor',
-  teacherAssignments = [],
+  teacherAssignments = EMPTY_TEACHER_ASSIGNMENTS,
 }) => {
   const { user, getCsrfToken } = useAuth();
   // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
