@@ -27,7 +27,11 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
   await login(process.env.PREPARED_ADMIN_EMAIL!);
   const reopenedQuestion = await page.request.patch(`/api/v1/questions/${questionId}/workflow`, {
     headers: await csrfHeaders(),
-    data: { expectedCurrentVersion: 1, status: 'rejected' },
+    data: {
+      expectedCurrentVersion: 1,
+      status: 'rejected',
+      reviewerNotes: 'إعادة فتح السؤال لتحديث المهارة والإجابة في اختبار منشور.',
+    },
   });
   expect(reopenedQuestion.status(), await reopenedQuestion.text()).toBe(200);
   const updatedQuestion = await page.request.post(`/api/v1/questions/${questionId}/versions`, {

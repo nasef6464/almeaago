@@ -1,3 +1,4 @@
+import { apiFetch, externalFetch } from '../../../shared/api/http';
 import { ArrowRight, CheckCircle2, Loader2, Save } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
@@ -145,7 +146,7 @@ export function LibraryEditorPanel({
       const sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
       const csrf = await getCsrfToken();
       const code = `LIB-${Date.now()}`;
-      const presignRes = await fetch('/api/v1/media/uploads/presign', {
+      const presignRes = await apiFetch('/api/v1/media/uploads/presign', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
@@ -168,13 +169,13 @@ export function LibraryEditorPanel({
       };
       if (presigned.uploadRequired) {
         if (!presigned.upload?.url) throw new Error('رابط الرفع المؤقت غير متوفر.');
-        const putRes = await fetch(presigned.upload.url, {
+        const putRes = await externalFetch(presigned.upload.url, {
           method: 'PUT',
           headers: presigned.upload.headers || { 'Content-Type': 'application/pdf' },
           body: bytes,
         });
         if (!putRes.ok) throw new Error('فشل رفع بايتات ملف PDF إلى التخزين.');
-        const completeRes = await fetch(`/api/v1/media/uploads/${encodeURIComponent(presigned.asset.id)}/complete`, {
+        const completeRes = await apiFetch(`/api/v1/media/uploads/${encodeURIComponent(presigned.asset.id)}/complete`, {
           method: 'POST',
           credentials: 'include',
           headers: { 'X-CSRF-Token': csrf },

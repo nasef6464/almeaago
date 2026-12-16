@@ -1,0 +1,490 @@
+package application
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
+	realtime "github.com/nasef6464/almeaago/internal/realtime/domain"
+)
+
+func (s *Service) Questions(
+	ctx context.Context,
+	actor identity.User,
+	schoolID, classID, subjectID, search string,
+	page, limit int,
+) (question.ClassroomQuestionPage, error) {
+	schoolID = strings.TrimSpace(schoolID)
+	classID = strings.TrimSpace(classID)
+	subjectID = strings.TrimSpace(subjectID)
+	if schoolID == "" || classID == "" || subjectID == "" {
+		return question.ClassroomQuestionPage{}, ErrInvalidInput
+	}
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
+		return question.ClassroomQuestionPage{}, ErrForbidden
+	}
+	if err := s.validateScope(ctx, schoolID, classID, subjectID); err != nil {
+		return question.ClassroomQuestionPage{}, err
+	}
+	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
+		ok, err := s.org.CanTeacherControlSmartClassroom(ctx, actor.ID, schoolID, classID, subjectID)
+		if err != nil {
+			return question.ClassroomQuestionPage{}, err
+		}
+		if !ok {
+			return question.ClassroomQuestionPage{}, ErrForbidden
+		}
+	}
+	if s.questions == nil {
+		return question.ClassroomQuestionPage{}, ErrUnavailable
+	}
+	return s.questions.List(ctx, subjectID, search, page, limit)
+}
+
+func (s *Service) Create(
+	ctx context.Context,
+	actor identity.User,
+	input CreateInput,
+) (CreateResult, error) {
+	input.SchoolID = strings.TrimSpace(input.SchoolID)
+	input.ClassID = strings.TrimSpace(input.ClassID)
+	input.SubjectID = strings.TrimSpace(input.SubjectID)
+	input.Day = strings.TrimSpace(input.Day)
+	if input.PublishedMode == "" {
+		input.PublishedMode = realtime.PublishedSingle
+	}
+	if input.SchoolID == "" || input.ClassID == "" || input.SubjectID == "" ||
+		len(input.QuestionIDs) < 1 || len(input.QuestionIDs) > 30 ||
+		len(input.Day) > 40 ||
+		(input.PublishedMode != realtime.PublishedSingle && input.PublishedMode != realtime.PublishedBatch) ||
+		(input.Period != nil && (*input.Period < 1 || *input.Period > 12)) {
+		return CreateResult{}, ErrInvalidInput
+	}
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
+		return CreateResult{}, ErrForbidden
+	}
+	if len(s.pinSecret) == 0 || s.questions == nil || s.org == nil {
+		return CreateResult{}, ErrUnavailable
+	}
+	if err := s.validateScope(ctx, input.SchoolID, input.ClassID, input.SubjectID); err != nil {
+		return CreateResult{}, err
+	}
+	if actor.HasRole(identity.RoleTeacher) && !actor.HasRole(identity.RoleAdmin) {
+		ok, err := s.org.CanTeacherControlSmartClassroom(
+			ctx, actor.ID, input.SchoolID, input.ClassID, input.SubjectID,
+		)
+		if err != nil {
+			return CreateResult{}, err
+		}
+		if !ok {
+			return CreateResult{}, ErrForbidden
+		}
+	}
+	rows, err := s.questions.Resolve(ctx, input.QuestionIDs, input.SubjectID)
+	if err != nil {
+		return CreateResult{}, err
+	}
+	if len(input.ChallengeQuestionIDs) > len(rows) ||
+		(len(input.ChallengeQuestionIDs) == 0 && input.ChallengeDurationSeconds != nil) {
+		return CreateResult{}, ErrInvalidInput
+	}
+	duration := 60
+	if input.ChallengeDurationSeconds != nil {
+		duration = *input.ChallengeDurationSeconds
+	}
+	if duration < 10 || duration > 600 {
+		return CreateResult{}, ErrInvalidInput
+	}
+	challenges := make(map[string]bool, len(input.ChallengeQuestionIDs))
+	for _, id := range input.ChallengeQuestionIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || challenges[id] {
+			return CreateResult{}, ErrInvalidInput
+		}
+		challenges[id] = true
+	}
+	refs := make([]realtime.QuestionRef, 0, len(rows))
+	for _, row := range rows {
+		ref := realtime.QuestionRef{ID: row.ID, Version: row.Version}
+		if challenges[row.ID] {
+			ref.ChallengeDurationSeconds = &duration
+			delete(challenges, row.ID)
+		}
+		refs = append(refs, ref)
+	}
+	if len(challenges) != 0 {
+		return CreateResult{}, ErrInvalidInput
+	}
+	pin, err := generatePIN()
+	if err != nil {
+		return CreateResult{}, err
+	}
+	hash := s.hashPIN(pin)
+	session, err := s.repo.CreateSession(ctx, realtime.CreateRecord{
+		ActorUserID:   actor.ID,
+		SchoolID:      input.SchoolID,
+		ClassID:       input.ClassID,
+		SubjectID:     input.SubjectID,
+		TeacherID:     actor.ID,
+		Day:           input.Day,
+		Period:        input.Period,
+		PublishedMode: input.PublishedMode,
+		PINHash:       hash,
+		PINExpiresAt:  s.now().UTC().Add(30 * time.Minute),
+		Questions:     refs,
+	})
+	if err != nil {
+		return CreateResult{}, err
+	}
+	return CreateResult{Session: session, PIN: pin}, nil
+}
+
+func (s *Service) StaffState(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (StaffState, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return StaffState{}, err
+	}
+	if err = s.canView(ctx, actor, session); err != nil {
+		return StaffState{}, err
+	}
+	pinned, err := s.repo.SessionQuestions(ctx, session.ID)
+	if err != nil {
+		return StaffState{}, err
+	}
+	refs := make([]question.ReviewRef, 0, len(pinned))
+	for _, item := range pinned {
+		refs = append(refs, question.ReviewRef{QuestionID: item.QuestionID, Version: item.QuestionVersion})
+	}
+	resolved, err := s.questions.ResolveRefs(ctx, refs)
+	if err != nil {
+		return StaffState{}, err
+	}
+	aggregate, err := s.repo.Aggregate(ctx, session.ID)
+	if err != nil {
+		return StaffState{}, err
+	}
+	return StaffState{Session: session, Pinned: pinned, Questions: resolved, Aggregate: aggregate}, nil
+}
+
+func (s *Service) TeacherSessions(
+	ctx context.Context,
+	actor identity.User,
+	schoolID string,
+) ([]realtime.Session, error) {
+	if !actor.HasRole(identity.RoleTeacher) &&
+		!actor.HasRole(identity.RoleAdmin) &&
+		!actor.HasRole(identity.RoleSupervisor) &&
+		!actor.HasRole(identity.RoleSchoolAdmin) {
+		return nil, ErrForbidden
+	}
+
+	schoolID = strings.TrimSpace(schoolID)
+	if schoolID != "" && !sessionSchoolUUIDPattern.MatchString(schoolID) {
+		return nil, ErrInvalidInput
+	}
+
+	const limit = 50
+	switch {
+	case actor.HasRole(identity.RoleAdmin):
+		return s.repo.ListAllSessions(ctx, schoolID, limit)
+	case actor.HasRole(identity.RoleSupervisor):
+		if schoolID != "" {
+			ok, err := s.org.CanStaffViewSmartClassroom(ctx, actor.ID, schoolID, "")
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, ErrForbidden
+			}
+		}
+		return s.repo.ListSupervisorSessions(ctx, actor.ID, schoolID, limit)
+	case actor.HasRole(identity.RoleSchoolAdmin):
+		if schoolID != "" {
+			ok, err := s.org.CanStaffViewSmartClassroom(ctx, actor.ID, schoolID, "")
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, ErrForbidden
+			}
+		}
+		return s.repo.ListSchoolAdminSessions(ctx, actor.ID, schoolID, limit)
+	case actor.HasRole(identity.RoleTeacher):
+		return s.repo.ListTeacherSessions(ctx, actor.ID, schoolID, limit)
+	default:
+		return nil, ErrForbidden
+	}
+}
+
+func (s *Service) Start(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+	expectedRevision int,
+) (realtime.Session, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.Session{}, err
+	}
+	if err = s.canControl(ctx, actor, session); err != nil {
+		return realtime.Session{}, err
+	}
+	out, err := s.repo.StartSession(ctx, session.ID, actor.ID, expectedRevision)
+	if err == nil {
+		s.emit(ctx, "session.started", session.ID, map[string]any{"status": out.Status})
+	}
+	return out, err
+}
+
+func (s *Service) StudentState(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (realtime.StudentState, error) {
+	if !actor.HasRole(identity.RoleStudent) {
+		return realtime.StudentState{}, ErrForbidden
+	}
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	participant, participantErr := s.repo.Participant(ctx, session.ID, actor.ID)
+	if participantErr != nil || participant.JoinedAt == nil {
+		return realtime.StudentState{}, ErrForbidden
+	}
+	enabled, err := s.moduleEnabled(ctx, session.SchoolID)
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	if !enabled && session.Status == realtime.SessionLive {
+		return realtime.StudentState{}, ErrForbidden
+	}
+	pinned, err := s.repo.SessionQuestions(ctx, session.ID)
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	selected := selectPublishedQuestions(session, pinned)
+	refs := make([]question.ReviewRef, 0, len(selected))
+	for _, item := range selected {
+		refs = append(refs, question.ReviewRef{QuestionID: item.QuestionID, Version: item.QuestionVersion})
+	}
+	resolved, err := s.questions.ResolveRefs(ctx, refs)
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	byRef := map[string]question.ClassroomQuestion{}
+	for _, row := range resolved {
+		byRef[row.ID+":"+itoa(row.Version)] = row
+	}
+	responses, err := s.repo.StudentResponses(ctx, session.ID, actor.ID)
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	out := realtime.StudentState{
+		SessionID:             session.ID,
+		Status:                session.Status,
+		PublishedMode:         session.PublishedMode,
+		ActiveBatchID:         session.ActiveBatchID,
+		ActiveQuestionOrdinal: session.ActiveQuestionOrdinal,
+		Questions:             []realtime.StudentQuestion{},
+		ServerNow:             s.now().UTC(),
+	}
+	for _, item := range selected {
+		row, ok := byRef[item.QuestionID+":"+itoa(item.QuestionVersion)]
+		if !ok {
+			continue
+		}
+		studentQuestion := realtime.StudentQuestion{
+			Ordinal:                item.Ordinal,
+			QuestionID:             item.QuestionID,
+			QuestionVersion:        item.QuestionVersion,
+			Text:                   row.TextContent,
+			ImageAssetID:           row.ImageAssetID,
+			ImageAlt:               row.ImageAlt,
+			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage,
+			Difficulty:             row.Difficulty,
+			Revealed:               item.RevealedAt != nil,
+			ChallengeEndsAt:        item.ChallengeEndsAt,
+			Options:                make([]realtime.StudentOption, 0, len(row.Options)),
+		}
+		for _, option := range row.Options {
+			studentQuestion.Options = append(studentQuestion.Options, realtime.StudentOption{
+				Index: option.Index, Text: option.Text, AssetID: option.AssetID,
+			})
+		}
+		if response, ok := responses[item.Ordinal]; ok {
+			value := response.SelectedOptionIndex
+			studentQuestion.SelectedOptionIndex = &value
+		}
+		if item.RevealedAt != nil {
+			studentQuestion.CorrectOptionIndex = row.CorrectOptionIndex
+			studentQuestion.Explanation = row.Explanation
+		}
+		out.Questions = append(out.Questions, studentQuestion)
+	}
+	challenge, err := s.repo.CompetitionState(ctx, session.ID)
+	if err != nil {
+		return realtime.StudentState{}, err
+	}
+	out.Challenge = challenge
+	return out, nil
+}
+
+func (s *Service) Presentation(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (realtime.Presentation, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.Presentation{}, err
+	}
+	if err = s.canView(ctx, actor, session); err != nil {
+		return realtime.Presentation{}, err
+	}
+	pinned, err := s.repo.SessionQuestions(ctx, session.ID)
+	if err != nil {
+		return realtime.Presentation{}, err
+	}
+	selected := selectPublishedQuestions(session, pinned)
+	refs := make([]question.ReviewRef, 0, len(selected))
+	for _, item := range selected {
+		refs = append(refs, question.ReviewRef{QuestionID: item.QuestionID, Version: item.QuestionVersion})
+	}
+	resolved, err := s.questions.ResolveRefs(ctx, refs)
+	if err != nil {
+		return realtime.Presentation{}, err
+	}
+	byRef := map[string]question.ClassroomQuestion{}
+	for _, row := range resolved {
+		byRef[row.ID+":"+itoa(row.Version)] = row
+	}
+	questions := make([]realtime.StudentQuestion, 0, len(selected))
+	for _, item := range selected {
+		row, ok := byRef[item.QuestionID+":"+itoa(item.QuestionVersion)]
+		if !ok {
+			continue
+		}
+		presented := realtime.StudentQuestion{
+			Ordinal:                item.Ordinal,
+			QuestionID:             item.QuestionID,
+			QuestionVersion:        item.QuestionVersion,
+			Text:                   row.TextContent,
+			ImageAssetID:           row.ImageAssetID,
+			ImageAlt:               row.ImageAlt,
+			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage,
+			Difficulty:             row.Difficulty,
+			Revealed:               item.RevealedAt != nil,
+			ChallengeEndsAt:        item.ChallengeEndsAt,
+			Options:                make([]realtime.StudentOption, 0, len(row.Options)),
+		}
+		for _, option := range row.Options {
+			presented.Options = append(presented.Options, realtime.StudentOption{
+				Index: option.Index, Text: option.Text, AssetID: option.AssetID,
+			})
+		}
+		if item.RevealedAt != nil {
+			presented.CorrectOptionIndex = row.CorrectOptionIndex
+			presented.Explanation = row.Explanation
+		}
+		questions = append(questions, presented)
+	}
+	aggregate, err := s.repo.Aggregate(ctx, session.ID)
+	if err != nil {
+		return realtime.Presentation{}, err
+	}
+	challenge, err := s.repo.CompetitionState(ctx, session.ID)
+	if err != nil {
+		return realtime.Presentation{}, err
+	}
+	return realtime.Presentation{
+		SessionID:             session.ID,
+		Status:                session.Status,
+		PublishedMode:         session.PublishedMode,
+		ActiveBatchID:         session.ActiveBatchID,
+		ActiveQuestionOrdinal: session.ActiveQuestionOrdinal,
+		Questions:             questions,
+		Aggregate:             aggregate,
+		Challenge:             challenge,
+	}, nil
+}
+
+func (s *Service) End(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (realtime.ReportSnapshot, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	if err = s.canControl(ctx, actor, session); err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	if s.org == nil {
+		return realtime.ReportSnapshot{}, ErrUnavailable
+	}
+	roster, err := s.org.SmartClassroomRoster(ctx, session.SchoolID, session.ClassID)
+	if err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	report, err := s.repo.FinalizeSession(ctx, session.ID, actor.ID, roster)
+	if err == nil {
+		s.emit(ctx, "session.ended", session.ID, map[string]any{"status": realtime.SessionEnded})
+	}
+	return report, err
+}
+
+func (s *Service) Report(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (realtime.ReportSnapshot, error) {
+	session, err := s.repo.GetSession(ctx, strings.TrimSpace(sessionID))
+	if err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	if err = s.canView(ctx, actor, session); err != nil {
+		return realtime.ReportSnapshot{}, err
+	}
+	return s.repo.GetReport(ctx, session.ID)
+}
+
+func (s *Service) StreamSnapshot(
+	ctx context.Context,
+	actor identity.User,
+	sessionID string,
+) (any, error) {
+	if actor.HasRole(identity.RoleStudent) {
+		return s.StudentState(ctx, actor, sessionID)
+	}
+	return s.Presentation(ctx, actor, sessionID)
+}
+
+func (s *Service) canStudentAccessSession(
+	ctx context.Context,
+	actor identity.User,
+	session realtime.Session,
+) error {
+	if !actor.HasRole(identity.RoleStudent) {
+		return ErrForbidden
+	}
+	participant, err := s.repo.Participant(ctx, session.ID, actor.ID)
+	if err != nil || participant.JoinedAt == nil {
+		return ErrForbidden
+	}
+	enabled, err := s.moduleEnabled(ctx, session.SchoolID)
+	if err != nil {
+		return err
+	}
+	if !enabled && session.Status == realtime.SessionLive {
+		return ErrForbidden
+	}
+	return nil
+}

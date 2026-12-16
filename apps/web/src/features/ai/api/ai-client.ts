@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import type {
   AiAdminCopilotResult,
   AiAdminCopilotToolSpec,
@@ -50,9 +51,8 @@ export interface AiGenerateAssessmentResult {
   latencyMs: number;
 }
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(BASE + path, {
+  const response = await apiFetch(path, {
     ...init,
     credentials: 'include',
     signal,

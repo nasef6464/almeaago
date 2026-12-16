@@ -151,12 +151,22 @@ test('original Skills Center link dialog uses a single lesson selector, Cancel a
 });
 
 test('question-bank client uses exact skill ID and omits unselected optional filters', async () => {
+  const helperSource = readFileSync(new URL('../../apps/web/src/shared/api/http.ts', import.meta.url), 'utf8')
+    .replace('import.meta.env?.VITE_API_BASE_URL', "''");
+  const helperModule = { exports: {} };
+  new Function('module', 'exports', ts.transpileModule(helperSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(helperModule, helperModule.exports);
   const source = readFileSync(new URL('../../apps/web/src/features/questionbank/api/questionbank-client.ts', import.meta.url), 'utf8');
-  const javascript = ts.transpileModule(source.replaceAll('import.meta.env', '({ VITE_API_BASE_URL: "" })'), {
+  const javascript = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const mod = { exports: {} };
-  new Function('module', 'exports', javascript)(mod, mod.exports);
+  new Function('require', 'module', 'exports', javascript)(
+    (name) => name.includes('/shared/api/http') ? helperModule.exports : require(name),
+    mod,
+    mod.exports,
+  );
   const previous = globalThis.fetch;
   const urls = [];
   globalThis.fetch = async (url) => {

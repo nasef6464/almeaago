@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
 
 export interface LearnerQuestionPresentation {
@@ -182,8 +183,6 @@ export interface ResultDetail {
   questions?: ReviewQuestion[];
 }
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
-
 export class AttemptHttpError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
@@ -192,7 +191,7 @@ export class AttemptHttpError extends Error {
 }
 
 async function req<T>(path: string, init: RequestInit = {}) {
-  const response = await fetch(BASE + path, {
+  const response = await apiFetch(path, {
     ...init,
     credentials: 'include',
     headers: { Accept: 'application/json', ...init.headers },

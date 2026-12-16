@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
@@ -273,8 +274,7 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
 
     try {
       const csrf = await getCsrfToken();
-      const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-      const resp = await fetch(`${base}/api/v1/ai/question-assistant`, {
+      const resp = await apiFetch('/api/v1/ai/question-assistant', {
         method: 'POST',
         credentials: 'include',
         headers: {

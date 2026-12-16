@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 export type MediaUploadKind =
   | 'question_image'
   | 'question_import_image'
@@ -91,7 +92,7 @@ export async function uploadMediaFile(options: UploadMediaOptions): Promise<Uplo
   const csrf = await getCsrfToken();
   const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
 
-  const presignRes = await fetch('/api/v1/media/uploads/presign', {
+  const presignRes = await apiFetch('/api/v1/media/uploads/presign', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
@@ -126,7 +127,7 @@ export async function uploadMediaFile(options: UploadMediaOptions): Promise<Uplo
       onProgress,
       signal,
     );
-    const completeRes = await fetch(`/api/v1/media/uploads/${encodeURIComponent(presigned.asset.id)}/complete`, {
+    const completeRes = await apiFetch(`/api/v1/media/uploads/${encodeURIComponent(presigned.asset.id)}/complete`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'X-CSRF-Token': csrf },

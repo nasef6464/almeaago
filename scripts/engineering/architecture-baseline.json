@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "updated": "2026-12-16",
+  "description": "No feature file may call fetch() directly. Use shared/api/http (apiFetch for product APIs, externalFetch only for presigned/data URLs). The allowlist is intentionally empty.",
+  "directFetchAllowlist": []
+}

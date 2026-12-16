@@ -1,17 +1,17 @@
+import { apiFetch } from '../../../shared/api/http';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { useHomepageSettings } from '../../presentation/useHomepageSettings';
 import { buildStudentPathScope } from './studentPathScope';
 import type { CategoryPath, CategoryLevel, CategorySubject, Preferences } from './types';
-const BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const empty = (): Preferences => ({ enrolledPaths: [], pathStageSelections: [] });
 type Catalog = {
     paths: CategoryPath[];
     levels: CategoryLevel[];
     subjects: CategorySubject[];
 };
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> { const response = await fetch(BASE + path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...init.headers } }); if (!response.ok) {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> { const response = await apiFetch(path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...init.headers } }); if (!response.ok) {
     let message = 'تعذر حفظ التسجيل؛ حاول مرة أخرى.';
     try {
         message = (await response.json()).message || message;

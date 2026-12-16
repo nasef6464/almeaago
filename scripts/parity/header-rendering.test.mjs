@@ -125,6 +125,8 @@ const normalizeIntentionalShell = (html) =>
       'class="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center"',
       'class="hidden md:flex items-center gap-1"',
     )
+    .replace('class="hidden 2xl:block text-right"', 'class="hidden lg:block text-right"')
+    .replace('max-w-[120px] truncate', 'max-w-[200px] xl:max-w-[260px] truncate')
     .replaceAll('class="relative group px-2 py-2 shrink-0"', 'class="relative group px-3 py-2"')
     .replaceAll('text-sm whitespace-nowrap"', 'text-sm"')
     .replace(

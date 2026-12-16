@@ -1,3 +1,4 @@
+import { apiFetch, apiUrl } from '../../../shared/api/http';
 import type{
  ClassroomAggregate,ClassroomAttendance,ClassroomAttendanceStatus,ClassroomBatch,ClassroomChallenge,
  ClassroomCompetition,ClassroomHandRaiseSummary,ClassroomLivePoll,ClassroomParticipant,ClassroomPresentation,
@@ -6,9 +7,8 @@ import type{
  WhiteboardElement,WhiteboardTheme,XAPIStatement
 }from'./classroom-types';
 
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 async function request<T>(path:string,init:RequestInit={},signal?:AbortSignal):Promise<T>{
- const response=await fetch(BASE+path,{...init,credentials:'include',signal,headers:{Accept:'application/json','Content-Type':'application/json',...init.headers}});
+ const response=await apiFetch(path,{...init,credentials:'include',signal,headers:{Accept:'application/json','Content-Type':'application/json',...init.headers}});
  if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تنفيذ طلب الفصل الذكي'}));throw new Error(body.message||'تعذر تنفيذ طلب الفصل الذكي')}
  return response.json() as Promise<T>;
 }
@@ -76,7 +76,7 @@ export const classroomClient={
  contract(schoolId:string,signal?:AbortSignal){return request<{contract:SchoolContract}>(`/api/v1/school-contracts/${encodeURIComponent(schoolId)}`,{},signal)},
  saveContract(schoolId:string,input:{status:'active'|'inactive'|'expired';modules:string[];validFrom:string|null;validUntil:string|null;expectedRevision:number},csrf:string){return request<{contract:SchoolContract}>(`/api/v1/school-contracts/${encodeURIComponent(schoolId)}`,{method:'PUT',headers:{'X-CSRF-Token':csrf},body:JSON.stringify(input)})},
  websocket(id:string){
-  const target=new URL(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/stream`,BASE||window.location.origin);
+  const target=new URL(`/api/v1/classroom/sessions/${encodeURIComponent(id)}/stream`,apiUrl('')||window.location.origin);
   target.protocol=target.protocol==='https:'?'wss:':'ws:';
   return new WebSocket(target.toString());
  }

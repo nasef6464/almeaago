@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import type {
   ContentListFilters,
   CourseDetail,
@@ -30,8 +31,6 @@ import type {
   UpdateLibraryInput,
 } from './content-types';
 
-const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-
 interface ErrorBody {
   message?: string;
   error?: { message?: string };
@@ -53,7 +52,7 @@ export class ContentRequestError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await apiFetch(path, {
     ...init,
     credentials: 'include',
     headers: {

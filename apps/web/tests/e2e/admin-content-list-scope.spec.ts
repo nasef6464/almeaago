@@ -215,6 +215,7 @@ test('admin review advances each content source and reports partial failures', a
       return json(route, { items: rows.slice((number - 1) * limit, number * limit), page: number, limit, hasMore: number * limit < rows.length });
     });
   }
+  await page.route('**/api/v1/questions?**', route => json(route, { items: [], page: 1, limit: 50, hasMore: false }));
   await page.goto('/admin-dashboard/content?tab=review');
   await expect(page.getByText('دورة مراجعة 1', { exact: true })).toBeVisible();
   await expect(page.getByText('درس مراجعة واحد', { exact: true })).toBeVisible();
@@ -250,6 +251,7 @@ test('browser history restores courses when the admin content URL has no tab', a
   });
   await page.route('**/api/v1/lessons?**', route => json(route, list([])));
   await page.route('**/api/v1/library?**', route => json(route, list([])));
+  await page.route('**/api/v1/questions?**', route => json(route, list([])));
 
   await page.goto('/admin-dashboard/content');
   await expect(page.getByText(course.title, { exact: true })).toBeVisible();

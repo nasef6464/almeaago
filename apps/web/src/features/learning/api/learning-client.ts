@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import { normalizeApiPath, isGatewayNotFoundMessage } from './apiPath';
 
 export type ReviewTab = 'saved' | 'mistakes' | 'all';
@@ -142,10 +143,8 @@ export interface ReviewAnswerResult {
   nextReviewAt: string;
 }
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
-
 async function request<T>(path: string, init: RequestInit = {}) {
-  const response = await fetch(BASE + normalizeApiPath(path), {
+  const response = await apiFetch(normalizeApiPath(path), {
     ...init,
     credentials: 'include',
     headers: { Accept: 'application/json', ...init.headers },

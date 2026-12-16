@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import type {Attempt,AttemptQuestion,Result} from './attempt-client';
 
 export type AssessmentSessionChannel='public'|'barcode'|'live';
@@ -59,9 +60,8 @@ export interface LiveJoin{
   canStart:boolean;
 }
 
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 async function req<T>(path:string,init:RequestInit={}):Promise<T>{
-  const response=await fetch(BASE+path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});
+  const response=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});
   if(!response.ok){
     const body=await response.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));
     throw new Error(body.message||'تعذر تنفيذ الطلب');

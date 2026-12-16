@@ -1,15 +1,10 @@
 import type { AnnouncementAd } from './announcement-types';
 import type { HomepageSettings } from './homepage-types';
 import type { PlatformFontSettings } from './types';
-
-const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+import { apiFetch, csrfHeaders } from '../../shared/api/http';
 
 async function request<T = PlatformFontSettings>(init: RequestInit = {}, path = 'platform-font-settings'): Promise<T> {
-  const response = await fetch(`${API_BASE}/api/v1/content/${path}`, {
-    ...init,
-    credentials: 'include',
-    headers: { Accept: 'application/json', ...init.headers },
-  });
+  const response = await apiFetch(`/api/v1/content/${path}`, init);
   if (!response.ok) {
     let message =
       path === 'homepage-settings'
@@ -39,28 +34,28 @@ export const api = {
   getHomepageSettings: () => request<HomepageSettings>({}, 'homepage-settings'),
   updateHomepageSettings: (settings: HomepageSettings, csrf: string) =>
     request<HomepageSettings>(
-      { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(settings) },
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify(settings) },
       'homepage-settings',
     ),
   updatePlatformFontSettings: (settings: PlatformFontSettings, csrf: string) =>
-    request({ method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(settings) }),
+    request({ method: 'PATCH', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify(settings) }),
   listPublicAnnouncementAds: (signal?: AbortSignal) =>
     request<{ announcementAds: AnnouncementAd[] }>({ signal }, 'public-announcement-ads'),
   listAnnouncementAds: (signal?: AbortSignal) =>
     request<{ announcementAds: AnnouncementAd[] }>({ signal }, 'announcement-ads'),
   createAnnouncementAd: (payload: AnnouncementAdCreatePayload, csrf: string) =>
     request<{ announcementAd: AnnouncementAd }>(
-      { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(payload) },
+      { method: 'POST', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify(payload) },
       'announcement-ads',
     ),
   updateAnnouncementAd: (id: string, patch: AnnouncementAdUpdatePayload, csrf: string) =>
     request<{ announcementAd: AnnouncementAd }>(
-      { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(patch) },
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...csrfHeaders(csrf) }, body: JSON.stringify(patch) },
       `announcement-ads/${encodeURIComponent(id)}`,
     ),
   deleteAnnouncementAd: (id: string, csrf: string) =>
     request<{ success: boolean }>(
-      { method: 'DELETE', headers: { 'X-CSRF-Token': csrf } },
+      { method: 'DELETE', headers: { ...csrfHeaders(csrf) } },
       `announcement-ads/${encodeURIComponent(id)}`,
     ),
 };

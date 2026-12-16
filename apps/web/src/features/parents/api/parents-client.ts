@@ -1,8 +1,8 @@
+import { apiFetch } from '../../../shared/api/http';
 import type{ParentDashboard,ParentPaymentApproval,ParentResultPage,ParentWeeklyReport,ParentWeeklyReportSendResult}from './parents-types';
 
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 async function request<T>(path:string,init:RequestInit={},signal?:AbortSignal):Promise<T>{
- const response=await fetch(BASE+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',Accept:'application/json',...init.headers},signal});
+ const response=await apiFetch(path,{...init,credentials:'include',headers:{'Content-Type':'application/json',Accept:'application/json',...init.headers},signal});
  if(!response.ok){
   const body=await response.json().catch(()=>({message:'تعذر تحميل بيانات ولي الأمر'}));
   throw new Error(body.message||'تعذر تحميل بيانات ولي الأمر');

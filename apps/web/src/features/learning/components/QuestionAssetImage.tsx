@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import { useEffect, useState } from 'react';
 
 type AssetResponse = {
@@ -9,8 +10,6 @@ type ImageState = {
   loading: boolean;
   error: boolean;
 };
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
 function safeImageURL(value: string): string {
   try {
@@ -51,7 +50,7 @@ export function QuestionAssetImage({
     }
     const controller = new AbortController();
     setState({ assetId, url: '', loading: true, error: false });
-    fetch(`${API_BASE}/api/v1/media/assets/${encodeURIComponent(assetId)}`, {
+    apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
