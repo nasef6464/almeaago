@@ -84,6 +84,7 @@ test('desktop nav fits the space between branding and tools and More stays dismi
         });
       })).toBe(true);
       await expect.poll(() => topmost(account)).toBe(true);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
     const drawer = page.getByRole('navigation', { name: 'قائمة التنقل الكاملة', exact: true });
     const close = drawer.getByRole('button', { name: 'إغلاق القائمة', exact: true });
@@ -115,4 +116,17 @@ test('student membership remains reachable from account menu at tablet width', a
   await page.goto('/');
   await page.getByRole('button', { name: 'قائمة المستخدم' }).click();
   await expect(page.getByRole('button', { name: 'حساب تجريبي مجاني', exact: true })).toBeVisible();
+});
+
+test('below xl the compact menu is the only navigation and the header never overflows', async ({ page }) => {
+  await prepareHeader(page, true);
+  for (const width of [390, 768, 820, 1024, 1279]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.getByRole('navigation', { name: 'التنقل الرئيسي', exact: true })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'فتح القائمة', exact: true })).toBeVisible();
+    const header = page.locator('header').first();
+    await expect.poll(() => header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
 });

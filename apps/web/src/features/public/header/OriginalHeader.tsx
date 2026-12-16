@@ -223,7 +223,7 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
     if (desktopMoreRef.current) observer.observe(desktopMoreRef.current);
     measure();
     return () => observer.disconnect();
-  }, [inlineItems.length, navigationMenu.length, showNavigationLoading, desktopMeasured]);
+  }, [navigationMenu, inlineItems.length, showNavigationLoading, desktopMeasured]);
   const closeNavigation = useCallback(() => {
     setIsMobileMenuOpen(false);
     for (const trigger of [navigationOpenerRef.current, mobileMenuTriggerRef.current, desktopMoreRef.current]) {
@@ -1426,4 +1426,3 @@ const UserMenuItem = ({ to, icon, label }: { to: string; icon: React.ReactNode; 
 );
 
 export { Header as OriginalHeader };
-
