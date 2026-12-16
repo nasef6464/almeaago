@@ -54,3 +54,16 @@ export type TaxonomyPackageForm = {
   subjectId: string;
   contentTypes: CommerceContentType[];
 };
+
+export type TaxonomyMockForm = {
+  title: string;
+  code: string;
+  durationMinutes: number;
+  passingScore: number;
+};
+
+export type TaxonomyLibraryForm = {
+  title: string;
+  url: string;
+  description: string;
+};
