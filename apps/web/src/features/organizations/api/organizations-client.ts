@@ -1,4 +1,4 @@
-import { csrfHeaders } from '../../../shared/api/http';
+import { apiFetch, csrfHeaders } from '../../../shared/api/http';
 export interface SchoolContext {
   schoolId: string;
   schoolName: string;
@@ -174,7 +174,6 @@ export interface SchoolInquiryResponse {
   id?: string;
   message?: string;
 }
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 export class OrganizationsApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -183,7 +182,7 @@ export class OrganizationsApiError extends Error {
   }
 }
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const r = await fetch(BASE + path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers } });
+  const r = await apiFetch(path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers } });
   if (!r.ok) { const b = await r.json().catch(() => ({ message: 'تعذر تنفيذ الطلب' })); throw new OrganizationsApiError(b.message || 'تعذر تنفيذ الطلب', r.status) }
   return r.json() as Promise<T>;
 }

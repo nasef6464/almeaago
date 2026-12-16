@@ -1,6 +1,5 @@
+import { apiFetch, apiUrl } from '../../../shared/api/http';
 import type { AdminUser, AdminUsersPage, AdminUsersSummary, AuthResult, AuthUser, MessageResult } from './auth-types';
-
-const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 interface ErrorBody {
   message?: string;
@@ -10,14 +9,18 @@ interface ErrorBody {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...init.headers,
+  const response = await apiFetch(
+    path,
+    {
+      ...init,
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...init.headers,
+      },
     },
-  });
+    { accept: null },
+  );
 
   if (!response.ok) {
     // Legacy's request() preserves plain-text failures and string error
@@ -107,7 +110,7 @@ export const authClient = {
 
   googleStartURL(returnTo = '/') {
     const params = new URLSearchParams({ returnTo });
-    return `${API_BASE}/api/v1/auth/google/start?${params.toString()}`;
+    return apiUrl(`/api/v1/auth/google/start?${params.toString()}`);
   },
 
   me() {

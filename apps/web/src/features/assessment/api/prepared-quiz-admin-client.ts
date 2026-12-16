@@ -1,4 +1,4 @@
-const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+import { apiFetch } from '../../../shared/api/http';
 export interface PreparedQuizStage {
   mode: 'saher' | 'central';
   audienceType: 'public' | 'targeted';
@@ -9,7 +9,7 @@ export interface PreparedQuizStage {
 export interface PreparedQuizGroup { id: string; name: string; groupType: string; memberCount: number }
 
 async function request<T>(path: string, init: RequestInit = {}, allowMissing = false): Promise<T | null> {
-  const response = await fetch(base + path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...init.headers } });
+  const response = await apiFetch(path, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...init.headers } });
   if (allowMissing && response.status === 404) return null;
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { message?: string; error?: { message?: string } };

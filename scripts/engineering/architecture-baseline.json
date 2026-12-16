@@ -3,29 +3,14 @@
   "updated": "2026-12-16",
   "description": "Existing feature files that still call fetch() directly. The guard fails when a new file calls fetch() inside apps/web/src/features. Migrate files to shared/api and remove their entries here; never add an entry without an approved exception.",
   "directFetchAllowlist": [
-    "apps/web/src/features/ai/api/ai-client.ts",
     "apps/web/src/features/ai/components/InteractiveSmartTeacher.tsx",
-    "apps/web/src/features/assessment/api/assessment-assignment-client.ts",
-    "apps/web/src/features/assessment/api/assessment-client.ts",
-    "apps/web/src/features/assessment/api/assessment-placement-client.ts",
-    "apps/web/src/features/assessment/api/assessment-session-client.ts",
-    "apps/web/src/features/assessment/api/attempt-client.ts",
-    "apps/web/src/features/assessment/api/prepared-quiz-admin-client.ts",
-    "apps/web/src/features/auth/api/auth-client.ts",
-    "apps/web/src/features/classroom/api/classroom-client.ts",
-    "apps/web/src/features/commerce/api/commerce-client.ts",
-    "apps/web/src/features/content/api/content-client.ts",
     "apps/web/src/features/content/api/media-upload-client.ts",
     "apps/web/src/features/content/components/LibraryEditorPanel.tsx",
-    "apps/web/src/features/organizations/api/organizations-client.ts",
     "apps/web/src/features/organizations/components/SupervisorTestsManager.tsx",
     "apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx",
     "apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx",
-    "apps/web/src/features/parents/api/parents-client.ts",
     "apps/web/src/features/questionbank/api/questionbank-client.ts",
     "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx",
-    "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx",
-    "apps/web/src/features/reporting/api/reporting-client.ts",
-    "apps/web/src/features/rewards/api/rewards-client.ts"
+    "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx"
   ]
 }

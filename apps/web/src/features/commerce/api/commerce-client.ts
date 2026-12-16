@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import type {
   CommerceAccessCode,
   CommerceAccessCodeStatus,
@@ -21,14 +22,13 @@ import type {
   CommerceProductWrite,
   CommerceSchoolSeat,
 } from './commerce-types';
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 async function req<T>(path:string,init:RequestInit={}):Promise<T>{
- const r=await fetch(BASE+path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});
+ const r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});
  if(!r.ok){const body=await r.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));throw new Error(body.message||'تعذر تنفيذ الطلب')}
  return r.json() as Promise<T>;
 }
 async function paymentRequestByKey(key:string,signal?:AbortSignal):Promise<CommercePaymentRequest|null>{
- const response=await fetch(BASE+'/api/v1/commerce/checkout/requests/by-key',{credentials:'include',signal,headers:{Accept:'application/json','X-Checkout-Key':key},cache:'no-store'});
+ const response=await apiFetch('/api/v1/commerce/checkout/requests/by-key',{credentials:'include',signal,headers:{Accept:'application/json','X-Checkout-Key':key},cache:'no-store'});
  if(response.status===404)return null;
  if(!response.ok)throw new Error('تعذر التحقق من طلب الدفع السابق. حاول مرة أخرى.');
  const data=await response.json() as {request?:CommercePaymentRequest};

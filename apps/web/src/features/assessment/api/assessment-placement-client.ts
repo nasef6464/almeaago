@@ -1,7 +1,7 @@
+import { apiFetch } from '../../../shared/api/http';
 import type { Attempt } from './attempt-client';
 import type {AssessmentPlacement,AssessmentPlacementAccessType,AssessmentPlacementPage,AssessmentPlacementSlot,AssessmentPlacementWrite,LearnerAssessmentPlacementPage,StaffAssessmentPlacementPage} from './assessment-types';
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
-async function req<T>(path:string,init:RequestInit={}):Promise<T>{const response=await fetch(BASE+path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));throw new Error(body.message||'تعذر تنفيذ الطلب')}return response.json() as Promise<T>}
+async function req<T>(path:string,init:RequestInit={}):Promise<T>{const response=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));throw new Error(body.message||'تعذر تنفيذ الطلب')}return response.json() as Promise<T>}
 export interface LearnerPlacementFilters{page?:number;limit?:number;collectionId?:string;slot:AssessmentPlacementSlot;pathId:string;subjectId:string;courseId?:string;lessonId?:string;topicId?:string}
 export interface SubjectAccessCategory{type:'foundation'|'banks'|'tests'|'library'|'courses';hasContent:boolean;hasFree:boolean;hasOpen:boolean;hasLocked:boolean;hasRestricted:boolean}
 export interface SubjectAccessGuide{pathId:string;subjectId:string;categories:SubjectAccessCategory[];unavailable:string[];complete:boolean}

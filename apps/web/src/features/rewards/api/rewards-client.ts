@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 export type RewardLevelCode =
   | 'bronze'
   | 'silver'
@@ -64,7 +65,7 @@ export interface RewardAchievementItem {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     credentials: 'include',
     ...init,
     headers: {
