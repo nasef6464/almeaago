@@ -1,3 +1,4 @@
+import { csrfHeaders } from '../../../shared/api/http';
 export interface SchoolContext {
   schoolId: string;
   schoolName: string;
@@ -186,7 +187,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!r.ok) { const b = await r.json().catch(() => ({ message: 'تعذر تنفيذ الطلب' })); throw new OrganizationsApiError(b.message || 'تعذر تنفيذ الطلب', r.status) }
   return r.json() as Promise<T>;
 }
-function csrfHeaders(csrf: string) { return { 'X-CSRF-Token': csrf } }
 export const organizationsClient = {
   schools(signal?: AbortSignal) {
     return request<{ schools: SchoolSummary[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>(

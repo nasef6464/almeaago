@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiFetch } from '../../shared/api/http';
 
 interface ContactSettings {
   enabled: boolean;
@@ -20,8 +21,7 @@ export function usePublicContactSettings(): ContactSettings | null {
   const [settings, setSettings] = useState<ContactSettings | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const base = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-    fetch(`${base}/api/v1/content/public-contact-widget`, { signal: controller.signal })
+    apiFetch('/api/v1/content/public-contact-widget', { signal: controller.signal }, { credentials: 'same-origin', accept: null })
       .then((response) => response.ok ? response.json() as Promise<ContactSettings> : null)
       .then((value) => { if (!controller.signal.aborted) setSettings(value); })
       .catch(() => { if (!controller.signal.aborted) setSettings(null); });

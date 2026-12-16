@@ -1,4 +1,5 @@
 // Guest-only read model. Never call the staff /api/v1/courses endpoint here.
+import { apiFetch } from '../../../shared/api/http';
 export const publicCourseListLimit = 100;
 
 export interface PublicCourse {
@@ -8,8 +9,7 @@ export interface PublicCourse {
  thumbnailUrl:string;
 }
 export async function getPublicCourses(signal?:AbortSignal):Promise<PublicCourse[]>{
- const base=String(import.meta.env.VITE_API_BASE_URL||'').replace(/\/$/,'');
- const response=await fetch(`${base}/api/v1/courses/public?limit=${publicCourseListLimit}`,{signal,credentials:'omit',headers:{Accept:'application/json'}});
+ const response=await apiFetch(`/api/v1/courses/public?limit=${publicCourseListLimit}`,{signal},{credentials:'omit'});
  if(!response.ok)throw new Error('Public course catalog unavailable');
  const payload:unknown=await response.json();
  if(!payload || typeof payload!=='object' || !('items' in payload) || !Array.isArray(payload.items))throw new Error('Invalid public course catalog');

@@ -106,7 +106,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
   roleMode = 'supervisor',
   teacherAssignments = [],
 }) => {
-  const { user } = useAuth();
+  const { user, getCsrfToken } = useAuth();
   // Teacher school-list rows are metadata only: Get/workflow deny school ownership.
   const schoolListReadOnly = roleMode === 'teacher';
   const [assessments, setAssessments] = useState<AssessmentItem[]>([]);
@@ -459,13 +459,10 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   const getCsrf = async () => {
     try {
-      const res = await fetch('/api/v1/auth/csrf', { credentials: 'include' });
-      if (res.ok) {
-        const d = await res.json();
-        return d.csrfToken || '';
-      }
-    } catch {}
-    return '';
+      return (await getCsrfToken()) || '';
+    } catch {
+      return '';
+    }
   };
 
   // Explicit, confirmed workflow step: the status badge is display-only,
