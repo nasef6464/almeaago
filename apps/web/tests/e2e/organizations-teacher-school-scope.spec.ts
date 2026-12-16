@@ -326,7 +326,7 @@ test('teacher assessments load from server and learning evidence supports 5-stat
   await expect(page).toHaveURL(/tab=assessments/);
   await expect(page.getByText('اختبار خادمي موجه')).toBeVisible();
   await expect(page.getByRole('button', { name: 'معاينة', exact: true })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'حالة اعتماد الاختبار' })).toBeDisabled();
+  await expect(page.getByTestId('workflow-status-badge').first()).toHaveText('مسودة');
   await expect(page.getByText('المسودات والتكليفات المحفوظة محلياً')).toHaveCount(0);
   expect(assessmentRequests.some((u) => new URL(u).searchParams.get('ownerSchoolId') === 'school-a')).toBe(true);
 });

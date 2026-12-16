@@ -14,7 +14,7 @@ async function prepareGuest(page: Page) {
   await page.route('**/api/v1/content/homepage-settings', (route) => json(route, {}));
 }
 
-test('public header keeps the original md breakpoint and mobile menu behavior', async ({ page }) => {
+test('public header switches to the compact menu below xl and keeps the menu usable', async ({ page }) => {
   await prepareGuest(page);
 
   for (const width of [390, 820, 1440]) {
@@ -24,9 +24,9 @@ test('public header keeps the original md breakpoint and mobile menu behavior', 
     const header = page.locator('header').first();
     const desktopNavigation = page.getByRole('navigation', { name: 'التنقل الرئيسي', exact: true });
     const mobileToggle = page.getByRole('button', { name: 'فتح القائمة', exact: true });
-    const mobileNavigation = page.getByRole('navigation', { name: 'التنقل الرئيسي للجوال', exact: true });
+    const mobileNavigation = page.getByRole('navigation', { name: 'قائمة التنقل الكاملة', exact: true });
 
-    if (width < 768) {
+    if (width < 1280) {
       await expect(desktopNavigation).toBeHidden();
       await expect(mobileToggle).toBeVisible();
       await mobileToggle.click();

@@ -159,9 +159,15 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
 
   // Teacher mode: options/defaults come from the teaching assignments only,
   // never from the first taxonomy entry (which the server rightly rejects).
+  // The memo key is the assignment content, not the array identity: callers may
+  // pass a fresh array with the same subject ids (or use the [] default), and
+  // that must not retrigger compose effects that reset empty picker state.
+  const teacherAssignmentKey = teacherAssignments
+    .map((assignment) => (assignment.subjectId || '').trim())
+    .join('|');
   const teacherScope = useMemo(
     () => resolveTeacherComposeScope(teacherAssignments, taxonomyPaths, taxonomySubjects),
-    [teacherAssignments, taxonomyPaths, taxonomySubjects],
+    [teacherAssignmentKey, taxonomyPaths, taxonomySubjects],
   );
   const pathOptions = roleMode === 'teacher' ? teacherScope.pathOptions : taxonomyPaths;
   const subjectOptions = roleMode === 'teacher' ? teacherScope.subjectOptions : taxonomySubjects;
