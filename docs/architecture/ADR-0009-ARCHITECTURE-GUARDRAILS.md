@@ -1,6 +1,6 @@
 # ADR-0009: Executable Architecture Guardrails
 
-Status: Proposed — awaiting owner approval; no production behavior change.
+Status: Accepted — implemented in PR #462; guard CI wiring in PR #463.
 Date: 2026-12-16.
 
 ## Context
@@ -25,8 +25,8 @@ It enforces the layer directions already true on `main`, and freezes the existin
 direct-fetch files in an explicit baseline. Existing features may migrate; new
 direct fetch usage inside `apps/web/src/features` fails the guard. Metrics are
 informational and not gates. The guard is available through `make arch-check`.
-CI wiring is a separate CI-policy change that needs scoped owner approval; it is
-not applied here.
+Engineering & Docs CI runs the guard and its tests on code,
+architecture-doc and engineering-script changes.
 
 ## Consequences
 
