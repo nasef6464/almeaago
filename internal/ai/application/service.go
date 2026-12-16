@@ -67,14 +67,15 @@ type Config struct {
 }
 
 type Service struct {
-	repo       Repository
-	learning   LearningReader
-	questions  QuestionReader
-	results    ResultReviewReader
-	providers  ProviderClient
-	operations OperationsReader
-	cfg        Config
-	now        func() time.Time
+	assessmentGeneratorScope AssessmentGeneratorScope
+	repo                     Repository
+	learning                 LearningReader
+	questions                QuestionReader
+	results                  ResultReviewReader
+	providers                ProviderClient
+	operations               OperationsReader
+	cfg                      Config
+	now                      func() time.Time
 
 	mu      sync.Mutex
 	flights map[string]*assistFlight

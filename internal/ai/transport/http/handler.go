@@ -17,7 +17,6 @@ import (
 	aiapp "github.com/nasef6464/almeaago/internal/ai/application"
 	ai "github.com/nasef6464/almeaago/internal/ai/domain"
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
-	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 )
@@ -51,6 +50,7 @@ func New(service *aiapp.Service, auth Authenticator) http.Handler {
 	r.Post("/question-assistant", h.questionAssistant)
 	r.Post("/chat", h.studentChat)
 	r.Post("/generate-assessment", h.generateAssessment)
+	r.Get("/generate-assessment/access", h.generateAssessmentAccess)
 	return r
 }
 
@@ -530,21 +530,33 @@ func (h *Handler) studentChat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+func (h *Handler) generateAssessmentAccess(w http.ResponseWriter, r *http.Request) {
+	auth, ok := h.authn(w, r, false)
+	if !ok {
+		return
+	}
+	allowed, err := h.service.AssessmentGeneratorAccess(r.Context(), auth.User)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]bool{"allowed": allowed})
+}
+
 func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 	auth, ok := h.authn(w, r, true)
 	if !ok {
 		return
 	}
 
-	allowed := false
-	for _, role := range auth.User.Roles {
-		if role == identity.RoleTeacher || role == identity.RoleAdmin || role == identity.RoleSchoolAdmin || role == identity.RoleSupervisor {
-			allowed = true
-			break
-		}
+	allowed, err := h.service.AssessmentGeneratorAccess(r.Context(), auth.User)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	if !allowed {
-		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Only teachers and administrators can generate assessments"})
+		writeError(w, aiapp.ErrForbidden)
 		return
 	}
 
@@ -558,6 +570,8 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 		}
 		input.PromptText = r.FormValue("prompt")
 		input.SchoolID = r.FormValue("schoolId")
+		input.PathID = r.FormValue("pathId")
+		input.SubjectID = r.FormValue("subjectId")
 
 		file, header, err := r.FormFile("file")
 		if err == nil && file != nil {
@@ -578,6 +592,8 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var payload struct {
+			PathID     string            `json:"pathId"`
+			SubjectID  string            `json:"subjectId"`
 			PromptText string            `json:"promptText"`
 			SchoolID   string            `json:"schoolId"`
 			Media      *ai.ChatImageData `json:"media"`
@@ -588,6 +604,8 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 		}
 		input.PromptText = payload.PromptText
 		input.SchoolID = payload.SchoolID
+		input.PathID = payload.PathID
+		input.SubjectID = payload.SubjectID
 		input.Media = payload.Media
 	}
 

@@ -10,6 +10,8 @@ type GeneratedQuestion struct {
 }
 
 type GenerateAssessmentInput struct {
+	PathID     string         `json:"pathId,omitempty"`
+	SubjectID  string         `json:"subjectId,omitempty"`
 	SchoolID   string         `json:"schoolId,omitempty"`
 	PromptText string         `json:"promptText"`
 	Media      *ChatImageData `json:"media,omitempty"`

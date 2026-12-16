@@ -449,8 +449,19 @@ test.describe('M2 Student, Reporting, Routes & Policy Parity', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
 
     await page.route('**/api/v1/auth/me', (route) => json(route, { user: teacherUser }));
+    await page.route('**/api/v1/ai/generate-assessment/access', (route) => json(route, { allowed: true }));
     await page.goto('/admin/quiz-gen');
     await expect(page.getByRole('heading', { name: 'مولد الاختبارات والأسئلة الذكي' })).toBeVisible();
+  });
+
+  test('Quiz Generator shows an honest denial for a teacher without platform trainer scope', async ({ page }) => {
+    await installStudentFlowMocks(page);
+    await page.route('**/api/v1/auth/me', (route) => json(route, { user: teacherUser }));
+    await page.route('**/api/v1/ai/generate-assessment/access', (route) => json(route, { allowed: false }));
+    await page.goto('/admin/quiz-gen');
+    await expect(page.getByRole('heading', { name: 'هذه الميزة غير متاحة لحسابك' })).toBeVisible();
+    await expect(page.getByText('مولد الأسئلة بالذكاء الاصطناعي مخصص لمدربي المنصة وإدارة المنصة فقط.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'مولد الاختبارات والأسئلة الذكي' })).toHaveCount(0);
   });
 
   for (const vp of [

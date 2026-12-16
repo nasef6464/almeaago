@@ -18,11 +18,10 @@ import {
   ExternalLink,
   ShieldCheck,
   Bell,
-  Copy,
-  Check,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../state/AuthProvider';
+import { ParentLinkGuidance } from '../../parents/components/ParentLinkGuidance';
 import { lessonProgressSummaryClient, type CourseCertificate } from '../../learning/api/learning-client';
 
 const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&h=200&fit=crop&crop=faces';
@@ -36,6 +35,25 @@ const STAGE_LABELS: Record<string, string> = {
 export const ProfilePage: React.FC = () => {
   const { user, updateProfile, updateIdentity, changePassword } = useAuth();
   const isStudent = Boolean(user && (user.role === 'student' || user.roles?.includes('student')));
+  const isParent = Boolean(user && (user.role === 'parent' || user.roles?.includes('parent')));
+  const showParentLinkGuidance = isStudent && Boolean(user?.role === 'student' && user.roles?.every(role => role === 'student'));
+  const profileCopy = isParent
+    ? {
+        title: 'الملف الشخصي لولي الأمر',
+        description: 'بياناتك الشخصية وإعدادات حسابك وربط الأبناء.',
+        avatarAlt: 'الصورة الشخصية',
+      }
+    : isStudent
+      ? {
+          title: 'الملف الشخصي للطالب',
+          description: 'بياناتك الأكاديمية والشخصية، الشهادات المعتمدة، وإعدادات الربط.',
+          avatarAlt: 'صورة الطالب',
+        }
+      : {
+          title: 'الملف الشخصي',
+          description: 'بياناتك الشخصية وإعدادات حسابك.',
+          avatarAlt: 'الصورة الشخصية',
+        };
   
   const fullNameParts = (user?.name || '').trim().split(' ').filter(Boolean);
   const initialFirstName = fullNameParts[0] || '';
@@ -67,8 +85,6 @@ export const ProfilePage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  const [copiedCode, setCopiedCode] = useState(false);
 
   const [certificates, setCertificates] = useState<CourseCertificate[]>([]);
   const [certificatesLoading, setCertificatesLoading] = useState(false);
@@ -239,16 +255,6 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const parentPairingCode = (user?.id || '883921').replace(/-/g, '').slice(-6).toUpperCase();
-
-  const handleCopyPairingCode = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(parentPairingCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2500);
-    }
-  };
-
   return (
     <main dir="rtl" className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-8">
@@ -261,10 +267,10 @@ export const ProfilePage: React.FC = () => {
               إدارة الحساب الشخصي
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              الملف الشخصي للطالب
+              {profileCopy.title}
             </h1>
             <p className="mt-1 text-sm font-medium text-slate-500">
-              بياناتك الأكاديمية والشخصية، الشهادات المعتمدة، وإعدادات الربط.
+              {profileCopy.description}
             </p>
           </div>
 
@@ -308,7 +314,7 @@ export const ProfilePage: React.FC = () => {
         <section className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6">
           <div className="relative group cursor-pointer shrink-0" onClick={handleImageClick}>
             <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl border-4 border-indigo-50 shadow-md overflow-hidden relative bg-slate-100">
-              <img src={avatar} alt="صورة الطالب" loading="lazy" className="w-full h-full object-cover" />
+              <img src={avatar} alt={profileCopy.avatarAlt} loading="lazy" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-slate-950/40 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-xs">
                 <Camera className="text-white mb-1" size={24} />
                 <span className="text-white text-xs font-black">تغيير الصورة</span>
@@ -723,47 +729,9 @@ export const ProfilePage: React.FC = () => {
         </section>
         )}
 
-        {/* Parent Pairing Code & Notification Preferences */}
+        {/* Parent Link Guidance & Notification Preferences */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Parent Linker Card */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-lg">
-                🔗
-              </div>
-              <div>
-                <h4 className="text-base font-black text-slate-900">كود ربط ولي الأمر</h4>
-                <p className="text-xs text-slate-500 font-medium">أعط هذا الرمز لولي أمرك لمتابعة درجاتك وإنجازاتك</p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 bg-indigo-50/60 border border-indigo-100 p-4 rounded-2xl">
-              <div>
-                <div className="text-[11px] font-black text-indigo-600">رمز الربط الخاص بك</div>
-                <div className="text-2xl font-mono font-black tracking-widest text-indigo-950">
-                  {parentPairingCode}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleCopyPairingCode}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-xs transition"
-              >
-                {copiedCode ? (
-                  <>
-                    <Check size={14} />
-                    تم النسخ!
-                  </>
-                ) : (
-                  <>
-                    <Copy size={14} />
-                    نسخ الرمز
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+          {showParentLinkGuidance ? <ParentLinkGuidance /> : null}
 
           {/* Notifications Card */}
           <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 space-y-4">

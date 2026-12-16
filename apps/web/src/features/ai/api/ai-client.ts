@@ -128,8 +128,11 @@ export const aiClient = {
       },
       body: JSON.stringify(input),
     }, signal),
+  assessmentGeneratorAccess: (signal?: AbortSignal) =>
+    request<{ allowed: boolean }>('/api/v1/ai/generate-assessment/access', { cache: 'no-store' }, signal),
+
   generateAssessment: async (
-    input: { promptText?: string; schoolId?: string; media?: { data: string; mimeType: string }; file?: File },
+    input: { promptText?: string; schoolId?: string; pathId?: string; subjectId?: string; media?: { data: string; mimeType: string }; file?: File },
     csrf: string,
     signal?: AbortSignal,
   ) => {
@@ -138,6 +141,8 @@ export const aiClient = {
       formData.append('file', input.file);
       if (input.promptText) formData.append('prompt', input.promptText);
       if (input.schoolId) formData.append('schoolId', input.schoolId);
+      if (input.pathId) formData.append('pathId', input.pathId);
+      if (input.subjectId) formData.append('subjectId', input.subjectId);
       return request<AiGenerateAssessmentResult>(
         '/api/v1/ai/generate-assessment',
         {
@@ -161,6 +166,8 @@ export const aiClient = {
         body: JSON.stringify({
           promptText: input.promptText,
           schoolId: input.schoolId,
+          pathId: input.pathId,
+          subjectId: input.subjectId,
           media: input.media,
         }),
       },

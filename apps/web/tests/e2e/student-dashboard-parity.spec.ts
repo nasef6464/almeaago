@@ -5,6 +5,7 @@ const studentUser = {
   id: '018f0000-0000-7000-8000-000000000001',
   name: 'سلطان القحطاني',
   email: 'student@example.com',
+  role: 'student',
   roles: ['student'],
   permissions: ['content:read', 'assessment:take'],
   avatarUrl: '',
@@ -164,12 +165,10 @@ test.describe('Student Dashboard (P0.3) Authentic Parity Suite', () => {
     await expect(page.getByTestId('student-today-focus')).toBeVisible();
     await expect(page.getByRole('link', { name: 'افتح الاختبارات المدرسية' })).toHaveAttribute('href', '/dashboard?tab=school-tests');
 
-    // 3. Parent link code
-    await expect(page.getByText('كود ربط ولي الأمر')).toBeVisible();
-    const copyButton = page.getByRole('button', { name: 'نسخ الكود' });
-    await expect(copyButton).toBeVisible();
-    await copyButton.click();
-    await expect(page.getByText('تم النسخ ✓')).toBeVisible();
+    // 3. Parent linkage is handled by the school; no fabricated pairing code.
+    await expect(page.getByRole('heading', { name: 'ربط حساب ولي الأمر' })).toBeVisible();
+    await expect(page.getByText(/لا يتوفر الربط باستخدام رمز/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'نسخ الكود' })).toHaveCount(0);
 
     // 5. My Paths Progress
     await expect(page.getByText('أكمل مساراتك التعليمية')).toBeVisible();

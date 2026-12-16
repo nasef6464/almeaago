@@ -85,16 +85,108 @@ func TestGenerateAssessmentEndpoint_TeacherSuccess(t *testing.T) {
 		},
 	}
 	repo := repoWithGeminiStub{}
-	svc := aiapp.NewService(repo, nil, nil, client, aiapp.Config{})
+	svc := aiapp.NewService(repo, nil, nil, client, aiapp.Config{}).
+		WithAssessmentGeneratorScope(generatorScopeStub{hasScope: true, canAuthor: true})
 	h := New(svc, authStub)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/generate-assessment", bytes.NewBufferString(`{"promptText":"استخرج الأسئلة"}`))
+	req := httptest.NewRequest(http.MethodPost, "/generate-assessment", bytes.NewBufferString(`{"promptText":"استخرج الأسئلة","pathId":"11111111-1111-4111-8111-111111111111","subjectId":"22222222-2222-4222-8222-222222222222"}`))
 	req.Header.Set("Authorization", "Bearer valid-token")
 	req.Header.Set("X-CSRF-Token", "valid-csrf")
 
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK for teacher, got %d (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
+type generatorScopeStub struct {
+	hasScope  bool
+	canAuthor bool
+}
+
+func (s generatorScopeStub) HasActiveTrainerScope(context.Context, string) (bool, error) {
+	return s.hasScope, nil
+}
+func (s generatorScopeStub) CanAuthor(context.Context, string, string, string) (bool, error) {
+	return s.canAuthor, nil
+}
+
+func TestGenerateAssessmentEndpoint_RejectsOrdinarySchoolTeacher(t *testing.T) {
+	authStub := staticAuthStub{
+		user: identity.User{ID: "school-teacher-1", Roles: []identity.Role{identity.RoleTeacher}},
+	}
+	repo := repoWithGeminiStub{}
+	svc := aiapp.NewService(repo, nil, nil, &mockMultimodalHTTPClient{}, aiapp.Config{}).
+		WithAssessmentGeneratorScope(generatorScopeStub{hasScope: false})
+	h := New(svc, authStub)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/generate-assessment", bytes.NewBufferString(`{"promptText":"x","pathId":"11111111-1111-4111-8111-111111111111","subjectId":"22222222-2222-4222-8222-222222222222"}`))
+	req.Header.Set("Authorization", "Bearer valid-token")
+	req.Header.Set("X-CSRF-Token", "valid-csrf")
+
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for ordinary school teacher, got %d", rec.Code)
+	}
+}
+
+func TestGenerateAssessmentEndpoint_RejectsSupervisorAndSchoolAdmin(t *testing.T) {
+	for _, role := range []identity.Role{identity.RoleSupervisor, identity.RoleSchoolAdmin} {
+		authStub := staticAuthStub{user: identity.User{ID: "staff-1", Roles: []identity.Role{role}}}
+		repo := repoWithGeminiStub{}
+		svc := aiapp.NewService(repo, nil, nil, &mockMultimodalHTTPClient{}, aiapp.Config{}).
+			WithAssessmentGeneratorScope(generatorScopeStub{hasScope: true, canAuthor: true})
+		h := New(svc, authStub)
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/generate-assessment", bytes.NewBufferString(`{"promptText":"x"}`))
+		req.Header.Set("Authorization", "Bearer valid-token")
+		req.Header.Set("X-CSRF-Token", "valid-csrf")
+
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for %s, got %d", role, rec.Code)
+		}
+	}
+}
+
+func TestGenerateAssessmentAccessEndpoint(t *testing.T) {
+	repo := repoWithGeminiStub{}
+
+	trainerAuth := staticAuthStub{user: identity.User{ID: "trainer-1", Roles: []identity.Role{identity.RoleTeacher}}}
+	trainerSvc := aiapp.NewService(repo, nil, nil, &mockMultimodalHTTPClient{}, aiapp.Config{}).
+		WithAssessmentGeneratorScope(generatorScopeStub{hasScope: true, canAuthor: true})
+	trainerHandler := New(trainerSvc, trainerAuth)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/generate-assessment/access", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	trainerHandler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"allowed":true`)) {
+		t.Fatalf("expected allowed=true for trainer, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	teacherAuth := staticAuthStub{user: identity.User{ID: "school-teacher-1", Roles: []identity.Role{identity.RoleTeacher}}}
+	teacherSvc := aiapp.NewService(repo, nil, nil, &mockMultimodalHTTPClient{}, aiapp.Config{}).
+		WithAssessmentGeneratorScope(generatorScopeStub{hasScope: false})
+	teacherHandler := New(teacherSvc, teacherAuth)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/generate-assessment/access", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	teacherHandler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"allowed":false`)) {
+		t.Fatalf("expected allowed=false for ordinary teacher, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	adminAuth := staticAuthStub{user: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}
+	adminSvc := aiapp.NewService(repo, nil, nil, &mockMultimodalHTTPClient{}, aiapp.Config{})
+	adminHandler := New(adminSvc, adminAuth)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/generate-assessment/access", nil)
+	req.Header.Set("Authorization", "Bearer valid-token")
+	adminHandler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"allowed":true`)) {
+		t.Fatalf("expected allowed=true for admin, got %d %s", rec.Code, rec.Body.String())
 	}
 }

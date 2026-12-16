@@ -198,6 +198,9 @@ export function ParentDashboardPage() {
     if (selected.weakSkills.length > 0) {
       return `نوصي بالتركيز هذا الأسبوع على مهارة (${selected.weakSkills[0].skillName}) وحل 5 أسئلة يومياً لرفع نسبة الإتقان عن 75%.`;
     }
+    if (!selected.hasLearningEvidence) {
+      return 'بيانات غير كافية عن مهارات هذا الطالب بعد — فلا يمكن الحكم على مستوى الإتقان.';
+    }
     return 'مستوى الطالب متقدم وثابت؛ نوصي باستمرار التدريب على المحاكيات الكاملة لضبط إدارة الوقت.';
   }, [selected]);
 
@@ -612,6 +615,10 @@ export function ParentDashboardPage() {
                         </div>
                       ))}
                     </div>
+                  ) : data.children.every((child) => !child.hasLearningEvidence) ? (
+                    <div className="mt-5 rounded-2xl bg-slate-50 p-5 text-xs sm:text-sm font-bold text-slate-600">
+                      بيانات غير كافية عن مهارات هذا الطالب بعد — فلا يمكن الحكم على مستوى الإتقان.
+                    </div>
                   ) : (
                     <div className="mt-5 rounded-2xl bg-emerald-50 p-5 text-xs sm:text-sm font-bold text-emerald-700">
                       لا توجد مهارات أقل من حد الإتقان المطلوب حالياً. استمر في المتابعة الإيجابية والتحفيز!
@@ -691,6 +698,10 @@ export function ParentDashboardPage() {
                         </div>
                       </article>
                     ))}
+                  </div>
+                ) : selected && !selected.hasLearningEvidence ? (
+                  <div className="mt-5 rounded-2xl bg-slate-50 p-6 text-xs sm:text-sm font-bold text-slate-600">
+                    بيانات غير كافية عن مهارات هذا الطالب بعد — فلا يمكن الحكم على مستوى الإتقان.
                   </div>
                 ) : (
                   <div className="mt-5 rounded-2xl bg-emerald-50 p-6 text-xs sm:text-sm font-bold text-emerald-800">

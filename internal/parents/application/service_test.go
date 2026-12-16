@@ -69,7 +69,7 @@ func TestDashboardUsesCanonicalAuthorityAndBoundedReaders(t *testing.T) {
 		},
 	}}
 	learningReader := &learningReaderStub{snapshots: map[string]learning.ParentStudentLearningSnapshot{
-		"student-1": {StudentID: "student-1", WeakSkills: []learning.ParentWeakSkill{{
+		"student-1": {StudentID: "student-1", HasLearningEvidence: true, WeakSkills: []learning.ParentWeakSkill{{
 			SkillID: "skill-1", SkillName: "النسب", Mastery: 42, RecommendedAction: "خطة علاج عاجلة",
 		}}},
 	}}
@@ -94,7 +94,7 @@ func TestDashboardUsesCanonicalAuthorityAndBoundedReaders(t *testing.T) {
 	}
 	child := out.Children[0]
 	if child.StudentID != "student-1" || child.Name != "سارة" || child.WeeklyStudyMinutes != 10 ||
-		child.NextAction != "خطة علاج عاجلة" || len(child.SchoolIDs) != 2 {
+		child.NextAction != "خطة علاج عاجلة" || !child.HasLearningEvidence || len(child.SchoolIDs) != 2 {
 		t.Fatalf("unexpected child summary: %#v", child)
 	}
 }

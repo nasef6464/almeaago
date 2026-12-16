@@ -51,6 +51,7 @@ function taskIcon(type:StudyPlanItem['itemType']){
   return <FileText size={18}/>;
 }
 function taskLink(item:StudyPlanItem,plan:StudyPlan){
+  if(item.itemType==='lesson'&&item.courseId&&item.lessonId)return `/learning/courses/${item.courseId}?learn=1&lesson=${item.lessonId}`;
   if(item.itemType==='lesson'&&item.courseId)return `/learning/courses/${item.courseId}`;
   if(item.itemType==='assessment'){
     const p=new URLSearchParams({pathId:plan.pathId,subjectId:item.subjectId,slot:item.assessmentSlot||'tests'});

@@ -128,6 +128,13 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
   // Modals
   const [showCreateCourseModal, setShowCreateCourseModal] = useState(false);
   const [showScheduleLiveModal, setShowScheduleLiveModal] = useState(false);
+  const [courseSkillId, setCourseSkillId] = useState('');
+  const [courseFormError, setCourseFormError] = useState('');
+  const [quizFormError, setQuizFormError] = useState('');
+  const [sessionPathId, setSessionPathId] = useState('');
+  const [sessionSubjectId, setSessionSubjectId] = useState('');
+  const [sessionSkillId, setSessionSkillId] = useState('');
+  const [sessionFormError, setSessionFormError] = useState('');
   const [showCreateQuizModal, setShowCreateQuizModal] = useState(false);
   const [showCreateQuestionModal, setShowCreateQuestionModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -151,6 +158,60 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
     const filtered = all.filter((s) => allowed.has(s.id));
     return filtered.length > 0 ? filtered : all;
   }, [taxonomy?.subjects, selectedPathId, trainerScope]);
+
+  // Modal-local taxonomy selection: changing or cancelling inside the
+  // schedule modal must not move the courses-tab filters.
+  const sessionSubjects = useMemo(() => {
+    const all = (taxonomy?.subjects ?? []).filter((s) => !sessionPathId || s.pathId === sessionPathId);
+    if (!trainerScope || trainerScope.subjectIds.length === 0) return all;
+    const allowed = new Set(trainerScope.subjectIds);
+    const filtered = all.filter((s) => allowed.has(s.id));
+    return filtered.length > 0 ? filtered : all;
+  }, [taxonomy?.subjects, sessionPathId, trainerScope]);
+
+  useEffect(() => {
+    if (!showScheduleLiveModal) return;
+    setSessionFormError('');
+    setSessionSkillId('');
+    setSessionPathId((prev) =>
+      scopedPaths.some((p) => p.id === prev)
+        ? prev
+        : selectedPathId && scopedPaths.some((p) => p.id === selectedPathId)
+          ? selectedPathId
+          : scopedPaths[0]?.id || '',
+    );
+  }, [showScheduleLiveModal, scopedPaths, selectedPathId]);
+
+  useEffect(() => {
+    if (!showScheduleLiveModal) return;
+    setSessionSubjectId((prev) =>
+      sessionSubjects.some((s) => s.id === prev)
+        ? prev
+        : selectedSubjectId && sessionSubjects.some((s) => s.id === selectedSubjectId)
+          ? selectedSubjectId
+          : sessionSubjects[0]?.id || '',
+    );
+  }, [showScheduleLiveModal, sessionSubjects, selectedSubjectId]);
+
+  const sessionSkills = useMemo(
+    () => (taxonomy?.skills ?? []).filter((sk) => (!sessionSubjectId || sk.subjectId === sessionSubjectId) && sk.kind === 'main'),
+    [taxonomy?.skills, sessionSubjectId],
+  );
+
+  useEffect(() => {
+    setCourseSkillId('');
+  }, [selectedSubjectId]);
+
+  useEffect(() => {
+    if (!showCreateCourseModal) return;
+    setCourseFormError('');
+    setCourseSkillId('');
+  }, [showCreateCourseModal]);
+
+  useEffect(() => {
+    if (!showCreateQuizModal) return;
+    setQuizFormError('');
+  }, [showCreateQuizModal]);
 
   const subjectSkills = useMemo(() => {
     return (taxonomy?.skills ?? []).filter(
@@ -315,7 +376,12 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
 
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCourseTitle.trim() || !selectedPathId || !selectedSubjectId) return;
+    if (!newCourseTitle.trim()) return;
+    if (!selectedPathId || !selectedSubjectId || !courseSkillId) {
+      setCourseFormError('اختر المسار والمادة والمهارة قبل حفظ الدورة.');
+      return;
+    }
+    setCourseFormError('');
     setSubmitting(true);
     try {
       const csrf = await getCsrfToken();
@@ -331,7 +397,7 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
           isVisible: true,
           dripContentEnabled: false,
           certificateEnabled: true,
-          skillIds: [],
+          skillIds: [courseSkillId],
         },
         csrf,
       );
@@ -350,14 +416,19 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
 
   const handleScheduleLiveSession = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSessionTitle.trim() || !selectedPathId || !selectedSubjectId) return;
+    if (!newSessionTitle.trim()) return;
+    if (!sessionPathId || !sessionSubjectId || !sessionSkillId) {
+      setSessionFormError('اختر المسار والمادة والمهارة قبل تأكيد الجدولة.');
+      return;
+    }
+    setSessionFormError('');
     setSubmitting(true);
     try {
       const csrf = await getCsrfToken();
       const { lesson } = await contentClient.createLesson(
         {
-          pathId: selectedPathId,
-          subjectId: selectedSubjectId,
+          pathId: sessionPathId,
+          subjectId: sessionSubjectId,
           title: newSessionTitle.trim(),
           description: newSessionTitle.trim(),
           type: newSessionType,
@@ -372,7 +443,7 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
           showRecording: false,
           isVisible: true,
           isLocked: false,
-          skillIds: [],
+          skillIds: [sessionSkillId],
           assetIds: [],
         },
         csrf,
@@ -430,7 +501,12 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newQuizTitle.trim() || !selectedPathId || !selectedSubjectId || !user?.id) return;
+    if (!newQuizTitle.trim() || !user?.id) return;
+    if (!selectedPathId || !selectedSubjectId) {
+      setQuizFormError('المسار والمادة غير محددين بعد؛ حدّدهما من تبويب دوراتي ومساراتي قبل إنشاء الاختبار.');
+      return;
+    }
+    setQuizFormError('');
     setSubmitting(true);
     try {
       const csrf = await getCsrfToken();
@@ -968,6 +1044,9 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                         إدارة المحتوى والدورات
                       </Link>
                     ) : null}
+                    <Link to="/admin/quiz-gen" className="rounded-xl bg-violet-50 px-3 py-2 text-violet-700 hover:bg-violet-100">
+                      مولد الأسئلة الذكي (AI)
+                    </Link>
                     {trainerScope.permissions.manageQuestions ? (
                       <Link to="/admin-dashboard/questions" className="rounded-xl bg-emerald-50 px-3 py-2 text-emerald-700 hover:bg-emerald-100">
                         بنك الأسئلة
@@ -1622,6 +1701,28 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                   </select>
                 </div>
               </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">المهارة</label>
+                <select
+                  value={courseSkillId}
+                  onChange={(e) => {
+                    setCourseSkillId(e.target.value);
+                    setCourseFormError('');
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
+                >
+                  <option value="">اختر المهارة المرتبطة بالدورة</option>
+                  {subjectSkills.map((skill) => (
+                    <option key={skill.id} value={skill.id}>{skill.name}</option>
+                  ))}
+                </select>
+              </div>
+              {!taxonomy ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500">جارٍ تحميل المسارات والمواد...</p>
+              ) : null}
+              {courseFormError ? (
+                <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-black text-rose-700">{courseFormError}</p>
+              ) : null}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">المستوى</label>
@@ -1691,6 +1792,64 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
                 />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">المسار</label>
+                  <select
+                    value={sessionPathId}
+                    onChange={(e) => {
+                      setSessionPathId(e.target.value);
+                      setSessionSubjectId('');
+                      setSessionFormError('');
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
+                  >
+                    {scopedPaths.length === 0 ? <option value="">لا توجد مسارات متاحة</option> : null}
+                    {scopedPaths.map((path) => (
+                      <option key={path.id} value={path.id}>{path.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">المادة</label>
+                  <select
+                    value={sessionSubjectId}
+                    onChange={(e) => {
+                      setSessionSubjectId(e.target.value);
+                      setSessionSkillId('');
+                      setSessionFormError('');
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
+                  >
+                    {sessionSubjects.length === 0 ? <option value="">لا توجد مواد متاحة</option> : null}
+                    {sessionSubjects.map((subject) => (
+                      <option key={subject.id} value={subject.id}>{subject.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">المهارة</label>
+                <select
+                  value={sessionSkillId}
+                  onChange={(e) => {
+                    setSessionSkillId(e.target.value);
+                    setSessionFormError('');
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
+                >
+                  <option value="">اختر المهارة المرتبطة باللقاء</option>
+                  {sessionSkills.map((skill) => (
+                    <option key={skill.id} value={skill.id}>{skill.name}</option>
+                  ))}
+                </select>
+              </div>
+              {!taxonomy ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500">جارٍ تحميل المسارات والمواد...</p>
+              ) : null}
+              {sessionFormError ? (
+                <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-black text-rose-700">{sessionFormError}</p>
+              ) : null}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">المنصة</label>
@@ -1806,6 +1965,12 @@ export const PlatformTrainerDashboardPage: React.FC = () => {
                   />
                 </div>
               </div>
+              {!taxonomy ? (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500">جارٍ تحميل المسارات والمواد...</p>
+              ) : null}
+              {quizFormError ? (
+                <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-black text-rose-700">{quizFormError}</p>
+              ) : null}
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowCreateQuizModal(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700">
                   إلغاء

@@ -237,6 +237,7 @@ func main() {
 	sessionBookingService := learningapp.NewSessionBookingService(learningRepository)
 	assessmentRepository := assessmentrepo.New(db, auditWriter)
 	aiService.SetResultReviewReader(assessmentRepository)
+	aiService.WithAssessmentGeneratorScope(contentRepository)
 	assessmentService := assessmentapp.NewService(assessmentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)

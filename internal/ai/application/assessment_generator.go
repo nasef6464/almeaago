@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,11 +13,58 @@ import (
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
 
+type AssessmentGeneratorScope interface {
+	HasActiveTrainerScope(context.Context, string) (bool, error)
+	CanAuthor(context.Context, string, string, string) (bool, error)
+}
+
+func (s *Service) WithAssessmentGeneratorScope(scope AssessmentGeneratorScope) *Service {
+	s.assessmentGeneratorScope = scope
+	return s
+}
+
+// AssessmentGeneratorAccess is specific to this platform authoring tool.
+// Ordinary school-teaching assignments do not give platform trainer access.
+func (s *Service) AssessmentGeneratorAccess(ctx context.Context, user identity.User) (bool, error) {
+	if user.HasRole(identity.RoleAdmin) {
+		return true, nil
+	}
+	if !user.HasRole(identity.RoleTeacher) || s.assessmentGeneratorScope == nil {
+		return false, nil
+	}
+	return s.assessmentGeneratorScope.HasActiveTrainerScope(ctx, user.ID)
+}
+
+var generatorTaxonomyUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 func (s *Service) GenerateAssessment(
 	ctx context.Context,
 	user identity.User,
 	input ai.GenerateAssessmentInput,
 ) (ai.GenerateAssessmentResult, error) {
+	allowed, err := s.AssessmentGeneratorAccess(ctx, user)
+	if err != nil {
+		return ai.GenerateAssessmentResult{}, err
+	}
+	if !allowed {
+		return ai.GenerateAssessmentResult{}, ErrForbidden
+	}
+	if strings.TrimSpace(input.SchoolID) != "" {
+		return ai.GenerateAssessmentResult{}, ErrInvalidInput
+	}
+	if !user.HasRole(identity.RoleAdmin) {
+		path, subject := strings.TrimSpace(input.PathID), strings.TrimSpace(input.SubjectID)
+		if !generatorTaxonomyUUID.MatchString(path) || !generatorTaxonomyUUID.MatchString(subject) {
+			return ai.GenerateAssessmentResult{}, ErrInvalidInput
+		}
+		inside, err := s.assessmentGeneratorScope.CanAuthor(ctx, user.ID, path, subject)
+		if err != nil {
+			return ai.GenerateAssessmentResult{}, err
+		}
+		if !inside {
+			return ai.GenerateAssessmentResult{}, ErrForbidden
+		}
+	}
 	if s.providers == nil {
 		return ai.GenerateAssessmentResult{}, ErrUnavailable
 	}
