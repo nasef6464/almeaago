@@ -1,6 +1,5 @@
 // Full pinned Legacy Header, not an approximation of its flex siblings.
 // header-reference.mjs verifies the original blob and adapts imports only.
-import {useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter} from 'react-router-dom';
 import {AuthProvider,useAuth} from '../../src/features/auth/state/AuthProvider';
@@ -12,15 +11,13 @@ import '../../src/app/styles.css';
 function Reference(){
   const auth=useAuth();
   const navigation=useStudentExperience();
-  // Approved responsive header fix (2026-12-15): the brand row no longer shrinks.
-  // Apply that one approved deviation to the pinned legacy reference so the
-  // remaining brand pixels stay comparable at 390px instead of wrapping text.
-  useEffect(()=>{
-    const brand=Array.from(document.querySelectorAll('header a[href="/"]')).find(link=>link.querySelector('img'));
-    brand?.parentElement?.classList.add('shrink-0');
-  },[]);
   const heroHeight=Math.max(1,Number(new URLSearchParams(location.search).get('heroHeight')||1000));
-  return <><PlatformFontBootstrap/><Header/>
+  return <>
+    {/* Approved responsive header fix (2026-12-15): the brand row no longer
+        shrinks. Apply that one approved deviation to the pinned legacy
+        reference so the remaining brand pixels stay comparable at 390px. */}
+    <style>{`header > div > div > div:first-child { flex-shrink: 0; }`}</style>
+    <PlatformFontBootstrap/><Header/>
     <main data-testid="header-brand-reference-body" data-ready={!auth.loading&&!navigation.loading?'true':'false'} className="overflow-x-hidden bg-white font-tajawal text-gray-900">
       {/* Preserve the real landing paint beneath mobile header overflow. */}
       <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50/70 via-white to-white pb-24 pt-12" style={{height:heroHeight}}>
