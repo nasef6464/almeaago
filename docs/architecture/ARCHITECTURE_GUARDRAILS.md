@@ -10,9 +10,10 @@ document or the guard.
 
 The modular-monolith boundaries in `docs/architecture/PROJECT_MAP.md` are sound,
 but the repository has no executable check that keeps them that way. Layer rules
-currently hold by convention only, and duplicated HTTP/CSRF clients have grown to
-36 feature files. This guard turns the safest, already-true rules into executable checks
-and freezes existing direct-fetch debt so it cannot grow silently.
+currently hold by convention only, and direct fetch() usage remains in 31 feature
+files (down from 36 after the first shared/api migration). This guard turns the
+safest, already-true rules into executable checks and freezes existing
+direct-fetch debt so it cannot grow silently.
 
 It does not attempt to score SOLID compliance or enforce arbitrary line counts.
 Metrics are reported for trend only. Large files and wide interfaces are reviewed
@@ -48,9 +49,11 @@ node --test scripts/engineering/architecture-guard.test.mjs
 
 Exit codes: 0 pass, 1 architecture violation, 2 guard could not run.
 
-When migrating an allowlisted feature to the shared API client, remove its
-entry from the baseline in the same change. Never add a new baseline entry to
-make a failing PR green; an exception requires an ADR and owner review.
+New browser HTTP code should use `apps/web/src/shared/api/http.ts`
+(`apiFetch` / `csrfHeaders`) so the base URL, credentials, Accept header and
+CSRF header name have one implementation. When migrating an allowlisted feature,
+remove its entry from the baseline in the same change. Never add a new baseline
+entry to make a failing PR green; an exception requires an ADR and owner review.
 
 ## CI wiring (pending scoped approval)
 
@@ -63,8 +66,9 @@ this slice until the owner approves it with measured before/after usage.
 
 ## Follow-ups (not in this slice)
 
-1. Build `apps/web/src/shared/api/httpClient` and CSRF helper, then migrate
-   feature clients and shrink the allowlist.
+1. Extend `apps/web/src/shared/api/http.ts` with shared error-envelope handling
+   after the remaining feature clients are migrated, and keep shrinking the
+   allowlist.
 2. Add a CSRF route inventory check after the CSRF handling is centralized.
 3. Decide whether cross-domain ports are enforced; document with an ADR.
 4. Add OpenAPI route coverage checks when the missing result routes are documented.

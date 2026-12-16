@@ -37,6 +37,10 @@ not applied here.
 - Excluded: SOLID scoring, file/interface size gates, cross-domain import
   enforcement, and any runtime or public-contract change.
 
+Update 2026-12-16: `apps/web/src/shared/api/http.ts` now centralizes the API base,
+credentials, Accept default and CSRF header name. Five feature files were
+migrated in the first pass; the direct-fetch baseline went from 36 to 31.
+
 ## Alternatives
 
 - Manual architecture reviews only: rejected because the current debt grew
