@@ -38,12 +38,28 @@ test('original font editor persists through real Go identity and PostgreSQL',asy
   const sourceNavigation=original.locator('section').filter({has:original.getByRole('heading',{name:'القوائم والتنقل',exact:true})});
   await expect(sourceNavigation.getByRole('textbox',{name:'حجم القوائم والتنقل',exact:true})).toHaveValue('18px');
   const panel=(p:typeof page)=>p.getByRole('heading',{name:'إدارة خطوط المنصة',exact:true}).locator('xpath=../../..');
+  // The source fixture loads Tajawal from Google Fonts while the app serves the
+  // same family locally. Wait for every select face (including the selected
+  // option text) on both pages before pixel capture, otherwise a slow font
+  // request can turn a comparable DOM into a false pixel mismatch.
+  const settleFonts=async(p:typeof page)=>{
+   await p.evaluate(async()=>{
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.querySelectorAll('select')).map(select=>{
+     const style=getComputedStyle(select);
+     const text=select.options[select.selectedIndex]?.textContent??'';
+     return style.font?document.fonts.load(style.font,text):Promise.resolve([]);
+    }));
+    await document.fonts.ready;
+   });
+  };
   await page.mouse.move(0,0);await original.mouse.move(0,0);
   // Locator.screenshot scrolls this tall panel under the sticky site header.
   // Capture its document rectangle at scroll0 instead, so all panel pixels are
   // visible and no unrelated shell title is painted over the component.
   const capture=async(p:typeof page,name:string)=>{
    await p.evaluate(()=>window.scrollTo(0,0));
+   await settleFonts(p);
    const clip=await panel(p).boundingBox();expect(clip).not.toBeNull();
    // The full-page screenshot above retains floating platform widgets. They are
    // outside this editor component and have no counterpart in the source fixture.
