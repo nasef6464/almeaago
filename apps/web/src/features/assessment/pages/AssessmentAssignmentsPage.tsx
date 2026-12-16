@@ -89,7 +89,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
       .then((result) => {
         if (!active) return;
         const latest: Record<string, ResultListItem> = {};
-        for (const item of result.items) {
+        for (const item of result.items ?? []) {
           if (!latest[item.assessmentId]) latest[item.assessmentId] = item;
         }
         setResultsByAssessment(latest);

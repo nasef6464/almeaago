@@ -38,7 +38,7 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 	}
 	defer rows.Close()
 
-	out := assessment.ResultPage{Page: page, Limit: limit}
+	out := assessment.ResultPage{Page: page, Limit: limit, Items: make([]assessment.ResultListItem, 0)}
 	for rows.Next() {
 		var x assessment.ResultListItem
 		if err = rows.Scan(

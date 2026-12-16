@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +38,7 @@ func TestSchoolDraftPublicationPostgres(t *testing.T) {
 		"users", "user_roles", "schools", "school_memberships", "classes", "teaching_assignments",
 		"paths", "subjects", "questions", "question_versions", "question_options",
 		"assessments", "assessment_versions", "assessment_sections", "assessment_version_questions",
+		"assessment_attempts", "assessment_results",
 		"audit_logs", "assessment_assignments", "assessment_assignment_classes",
 	} {
 		if _, err := db.Exec(ctx, fmt.Sprintf("CREATE TEMP TABLE %s (LIKE public.%s INCLUDING ALL)", table, table)); err != nil {
@@ -92,5 +95,16 @@ func TestSchoolDraftPublicationPostgres(t *testing.T) {
 	var assignments int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id WHERE aa.assessment_id=$1::uuid AND aa.school_id=$2::uuid AND aac.class_id=$3::uuid`, created.ID, schoolID, classID).Scan(&assignments); err != nil || assignments != 1 {
 		t.Fatalf("published class assignment count=%d err=%v", assignments, err)
+	}
+	results, err := repo.ListResults(ctx, "23000000-0000-4000-8000-0000000000ff", 1, 100)
+	if err != nil {
+		t.Fatalf("empty learner results query: %v", err)
+	}
+	if results.Items == nil {
+		t.Fatal("empty learner results must serialize as an array, not null")
+	}
+	rawResults, err := json.Marshal(results)
+	if err != nil || !strings.Contains(string(rawResults), `"items":[]`) {
+		t.Fatalf("empty learner results JSON must expose items as []: %s err=%v", rawResults, err)
 	}
 }
