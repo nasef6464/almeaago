@@ -12,7 +12,6 @@ import {
   ChevronUp,
   Copy,
   Edit2,
-  ExternalLink,
   Eye,
   FileImage,
   Filter,
@@ -20,7 +19,6 @@ import {
   ImagePlus,
   ImageUp,
   Loader2,
-  Play,
   Plus,
   RefreshCcw,
   RotateCcw,
@@ -44,10 +42,10 @@ import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { QuestionImportPanel } from '../components/QuestionImportPanel';
-import { QuestionPresentationEditor } from '../components/QuestionPresentationEditor';
+import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
+import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { MatchingCollectionMembers } from '../components/MatchingCollectionMembers';
-import { CollectionsManager, EditQuestionCollections, QuestionCollectionChecks, useQuestionCollections } from '../components/QuestionCollections';
-import { QuestionSectionEditor } from '../components/QuestionSectionEditor';
+import { CollectionsManager, QuestionCollectionChecks, useQuestionCollections } from '../components/QuestionCollections';
 import { QuestionDrawingPad } from '../components/QuestionDrawingPad';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import {
@@ -61,21 +59,9 @@ import {
   type QuestionType,
   type QuestionWorkflowStatus,
 } from '../api/questionbank-client';
+import { questionStatusLabel as statusLabel, questionTypeLabel as typeLabel } from '../questionLabels';
 
 const EMPTY_TAXONOMY: TaxonomyFull = { paths: [], subjects: [], skills: [] };
-const statusLabel: Record<QuestionWorkflowStatus, string> = {
-  draft: 'مسودة',
-  pending_review: 'بانتظار المراجعة',
-  approved: 'معتمد',
-  rejected: 'مرفوض',
-  archived: 'مؤرشف',
-};
-const typeLabel: Record<QuestionType, string> = {
-  mcq: 'اختيار من متعدد',
-  true_false: 'صح / خطأ',
-  essay: 'مقالي',
-};
-
 export function resolveQuestionMedia(text?: string, imageUrl?: string): { displayText: string; resolvedImage: string } {
   let img = imageUrl?.trim() || '';
   let txt = text?.trim() || '';
@@ -2258,207 +2244,19 @@ export function QuestionBankAdminPage() {
 
       {/* Modal 2: Question Presentation & Review Panel (Modal Overlay) */}
       {detail ? (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <article className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div>
-                <span className="text-xs font-black text-violet-700">
-                  {detail.questionCode} · v{detail.currentVersion}
-                </span>
-                <h2 className="text-lg font-black text-gray-900">مراجعة وتعديل عرض السؤال</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetail(null)}
-                className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {isAdmin && <QuestionSectionEditor key={`${user?.id}:${detail.id}:${detail.subjectId}`} questionId={detail.id} subjectId={detail.subjectId} sections={taxonomy.sections||[]} getCsrfToken={getCsrfToken} />}
-            {isAdmin && detail.pathId && detail.subjectId && <EditQuestionCollections key={detail.id}
-              questionId={detail.id} pathId={detail.pathId} subjectId={detail.subjectId} scopeVersion={collectionsVersion}
-              getCsrf={getCsrfToken} onSaved={() => setReload(x => x + 1)} />}
-            <QuestionPresentationEditor
-              key={`${detail.id}:${detail.currentVersion}`}
-              question={detail}
-              getCsrf={getCsrfToken}
-              onUpdated={(updated) => {
-                setDetail(updated);
-                setReload((value) => value + 1);
-              }}
-            />
-
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-violet-700">
-                  معاينة السؤال
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {detail.version.optionsEmbeddedInImage ? (
-                    <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-800">
-                      خيارات بالصورة
-                    </span>
-                  ) : null}
-                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black shadow-xs">
-                    {statusLabel[detail.workflowStatus]}
-                  </span>
-                </div>
-              </div>
-              <h3 className="mt-2 text-base font-black leading-relaxed">
-                {detail.version.text || 'سؤال بصري / صورة'}
-              </h3>
-              <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
-                <span>{typeLabel[detail.version.type]}</span>
-                <span>•</span>
-                <span>الصعوبة: {detail.version.difficulty || 'متوسط'}</span>
-                {detail.version.source ? (
-                  <>
-                    <span>•</span>
-                    <span>المصدر: {detail.version.source}</span>
-                  </>
-                ) : null}
-              </div>
-            </div>
-
-            {/* صورة السؤال المعتمدة */}
-            {detail.version.imageUrl || detail.version.imageAssetId ? (
-              <div className="overflow-hidden rounded-2xl border border-violet-100 bg-white p-3 shadow-xs">
-                <p className="mb-2 text-xs font-black text-violet-800">صورة السؤال المعتمدة:</p>
-                {detail.version.imageUrl ? (
-                  <img
-                    src={detail.version.imageUrl}
-                    alt={detail.questionCode}
-                    className="mx-auto max-h-72 sm:max-h-80 w-full rounded-xl object-contain cursor-pointer"
-                    onClick={() => setZoomImageUrl(detail.version.imageUrl || null)}
-                  />
-                ) : (
-                  <QuestionAssetImage
-                    assetId={detail.version.imageAssetId}
-                    alt={detail.questionCode}
-                    className="mx-auto max-h-72 sm:max-h-80 rounded-xl object-contain"
-                  />
-                )}
-              </div>
-            ) : null}
-
-            {/* فيديو شرح السؤال */}
-            {detail.version.videoUrl ? (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-3 text-xs font-bold text-blue-900">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
-                    <Play size={14} className="fill-current" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-black text-blue-950">فيديو شرح حل المسألة</p>
-                    <p className="text-[11px] text-blue-700 font-medium truncate">{detail.version.videoUrl}</p>
-                  </div>
-                </div>
-                <a
-                  href={detail.version.videoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-black text-white hover:bg-blue-700 transition"
-                >
-                  فتح الفيديو <ExternalLink size={12} />
-                </a>
-              </div>
-            ) : null}
-
-            {/* الخيارات والإجابة الصحيحة */}
-            {detail.options && detail.options.length > 0 ? (
-              <div className="space-y-2">
-                <p className="text-xs font-black text-gray-500">الخيارات والإجابة المعتمدة:</p>
-                <div className="grid gap-2">
-                  {detail.options.map((opt, i) => {
-                    const isCorrect = i === detail.version.correctOptionIndex;
-                    return (
-                      <div
-                        key={i}
-                        className={`flex items-center justify-between rounded-xl border p-2.5 text-xs font-bold transition-colors ${
-                          isCorrect
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900 shadow-xs'
-                            : 'border-gray-200 bg-white text-gray-700'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black ${
-                              isCorrect ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'
-                            }`}
-                          >
-                            {['أ', 'ب', 'ج', 'د'][i] || i + 1}
-                          </span>
-                          <span>{opt.text || `خيار ${i + 1}`}</span>
-                        </div>
-                        {isCorrect ? (
-                          <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
-                            الإجابة الصحيحة ✓
-                          </span>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-
-            {/* الشرح واستراتيجية الحل */}
-            {detail.version.explanation ? (
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-xs leading-relaxed text-indigo-950">
-                <b className="text-indigo-900">الشرح وتوضيح الإجابة:</b> {detail.version.explanation}
-              </div>
-            ) : null}
-
-            {detail.version.solvingStrategy ? (
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-xs leading-relaxed text-emerald-950">
-                <b className="text-emerald-900">استراتيجية الحل السريع في قياس:</b>{' '}
-                {detail.version.solvingStrategy}
-              </div>
-            ) : null}
-
-            {/* أزرار العمليات */}
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
-              {detail.workflowStatus === 'draft' || detail.workflowStatus === 'rejected' ? (
-                <button
-                  type="button"
-                  onClick={() => void workflow('pending_review')}
-                  className="rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 cursor-pointer"
-                >
-                  إرسال للمراجعة
-                </button>
-              ) : null}
-              {isAdmin && detail.workflowStatus === 'pending_review' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void workflow('approved')}
-                    className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white hover:bg-emerald-600 cursor-pointer"
-                  >
-                    اعتماد
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openRejectionDialog([detail.id], detail.questionCode)}
-                    className="rounded-xl bg-rose-700 px-3 py-2 text-xs font-black text-white hover:bg-rose-600 cursor-pointer"
-                  >
-                    رفض
-                  </button>
-                </>
-              ) : null}
-              {isAdmin && detail.workflowStatus !== 'archived' ? (
-                <button
-                  type="button"
-                  onClick={() => void workflow('archived')}
-                  className="rounded-xl border px-3 py-2 text-xs font-black hover:bg-gray-50 cursor-pointer"
-                >
-                  <Archive size={14} className="inline ml-1" /> أرشفة
-                </button>
-              ) : null}
-            </div>
-          </article>
-        </div>
+        <QuestionReviewDetailModal
+          detail={detail}
+          isAdmin={isAdmin}
+          user={user}
+          getCsrfToken={getCsrfToken}
+          taxonomy={taxonomy}
+          collectionsVersion={collectionsVersion}
+          setDetail={setDetail}
+          setZoomImageUrl={setZoomImageUrl}
+          setReload={setReload}
+          workflow={workflow}
+          openRejectionDialog={openRejectionDialog}
+        />
       ) : null}
 
       {isAdmin && <QuestionImportPanel key={filters.collectionId||'unscoped'} collectionId={filters.collectionId} defaultPathId={filters.pathId} defaultSubjectId={filters.subjectId} defaultSkillId={filters.mainSkillId || selectedSkillId} skills={skills.filter((s) => s.kind === 'main')} getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
@@ -2468,57 +2266,14 @@ export function QuestionBankAdminPage() {
         بالمعرفات والعلاقات والإصدارات فقط.
       </section>
       {rejectionTarget ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="رفض سؤال مع ملاحظات المراجعة">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-black text-gray-900">رفض مع ملاحظات المراجعة</h3>
-                <p className="mt-1 text-sm font-bold text-gray-500">{rejectionTarget.label}</p>
-              </div>
-              <button
-                type="button"
-                disabled={rejectionSubmitting}
-                onClick={() => setRejectionTarget(null)}
-                className="rounded-full bg-gray-100 p-2 text-gray-500 hover:bg-gray-200 disabled:opacity-50"
-                aria-label="إغلاق حوار الرفض"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <label className="mt-4 block text-sm font-black text-gray-800" htmlFor="question-rejection-notes">
-              اشرح المطلوب تعديله للمؤلف
-            </label>
-            <textarea
-              id="question-rejection-notes"
-              value={rejectionNotes}
-              onChange={(event) => setRejectionNotes(event.target.value)}
-              rows={5}
-              maxLength={4000}
-              autoFocus
-              placeholder="مثال: راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإرسال."
-              className="mt-2 w-full rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
-            />
-            <p className="mt-2 text-xs font-bold text-gray-400">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح السؤال.</p>
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={rejectionSubmitting}
-                onClick={() => setRejectionTarget(null)}
-                className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-black text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={rejectionSubmitting || !rejectionNotes.trim()}
-                onClick={() => void submitRejection()}
-                className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {rejectionSubmitting ? 'جاري الرفض...' : 'تأكيد الرفض'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <QuestionRejectionDialog
+          rejectionTarget={rejectionTarget}
+          rejectionNotes={rejectionNotes}
+          rejectionSubmitting={rejectionSubmitting}
+          setRejectionTarget={setRejectionTarget}
+          setRejectionNotes={setRejectionNotes}
+          submitRejection={submitRejection}
+        />
       ) : null}
     </main>
   );
