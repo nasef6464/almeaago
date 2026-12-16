@@ -1,3 +1,4 @@
+import { apiFetch, externalFetch } from '../../../shared/api/http';
 export type QuestionWorkflowStatus='draft'|'pending_review'|'approved'|'rejected'|'archived';
 export type QuestionType='mcq'|'true_false'|'essay';
 
@@ -194,7 +195,6 @@ interface PresignResponse{
   upload?:{url:string;method?:'PUT'|'POST';headers?:Record<string,string>;formFields?:Record<string,string>;expiresAt:string};
 }
 
-const BASE=(import.meta.env.VITE_API_BASE_URL??'').replace(/\/$/,'');
 async function convertQuestionImageToWebP(file:File,failClosed=false):Promise<File>{
   if(file.type==='image/webp')return file;
   if(!file.type.startsWith('image/')){
@@ -237,7 +237,7 @@ export class QuestionBankRequestError extends Error {
 }
 
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{
-  const response=await fetch(BASE+path,{
+  const response=await apiFetch(path,{
     ...init,
     credentials:'include',
     headers:{Accept:'application/json',...init.headers},
@@ -422,9 +422,9 @@ export const questionBankClient={
         const form=new FormData();
         for(const [key,value] of Object.entries(presign.upload.formFields))form.append(key,value);
         form.append('file',uploadFile);
-        upload=await fetch(presign.upload.url,{method:'POST',body:form});
+        upload=await externalFetch(presign.upload.url,{method:'POST',body:form});
       }else{
-        upload=await fetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:uploadFile});
+        upload=await externalFetch(presign.upload.url,{method:'PUT',headers:presign.upload.headers,body:uploadFile});
       }
       if(!upload.ok)throw new Error('فشل الرفع المباشر إلى مخزن الوسائط.');
       return request<{asset:MediaAsset}>(`/api/v1/media/uploads/${encodeURIComponent(presign.asset.id)}/complete`,{

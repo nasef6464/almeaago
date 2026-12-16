@@ -1,3 +1,4 @@
+import { externalFetch } from '../../../shared/api/http';
 import {
   AlertCircle,
   Archive,
@@ -631,7 +632,7 @@ export function QuestionBankAdminPage() {
 
   async function handleInsertDrawing(dataUrl: string) {
     try {
-      const res = await fetch(dataUrl);
+      const res = await externalFetch(dataUrl);
       const blob = await res.blob();
       const file = new File([blob], `geom-drawing-${Date.now()}.png`, { type: 'image/png' });
       await handleImageFile(file);

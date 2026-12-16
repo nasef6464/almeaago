@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Loader2, RotateCcw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { authClient } from '../../auth/api/auth-client';
@@ -188,7 +189,7 @@ function QuestionImportPanelInner({
     const assetId = items[expandedEditorIdx]?.version?.imageAssetId;
     if (!assetId || previewUrls[assetId]) return;
     let active = true;
-    fetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, { credentials: 'include' })
+    apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { asset?: { publicUrl?: string } } | null) => {
         if (active && mountedRef.current && data?.asset?.publicUrl) {

@@ -31,3 +31,10 @@ export function apiFetch(path: string, init: RequestInit = {}, options: ApiFetch
     headers,
   });
 }
+
+// Presigned object-storage URLs and data: URLs are not product API calls. They
+// must not receive the shared API defaults (base URL, credentials, Accept);
+// this explicit entry point keeps those few calls out of feature code.
+export function externalFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetch(input, init);
+}

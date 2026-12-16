@@ -1,3 +1,4 @@
+import { apiFetch } from '../../../shared/api/http';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { AiExamGeneratorModal, type AiExamGeneratorResult } from '../../assessment/components/AiExamGeneratorModal';
 import { assessmentClient } from '../../assessment/api/assessment-client';
@@ -207,7 +208,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         } else if (roleMode !== 'teacher' && schoolId) {
           params.set('schoolId', schoolId);
         }
-        const res = await fetch(`/api/v1/assessments?${params.toString()}`, {
+        const res = await apiFetch(`/api/v1/assessments?${params.toString()}`, {
           credentials: 'include',
           headers: { Accept: 'application/json' },
           signal: controller.signal,
@@ -733,7 +734,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
         rev = approvedRes.assessment.revision || rev + 1;
         await assessmentClient.publication(createdId, rev, true, csrf);
         if (composeTargetClass !== 'all' && schoolId) {
-          const assignRes = await fetch(`/api/v1/assessments/${encodeURIComponent(createdId)}/assignments`, {
+          const assignRes = await apiFetch(`/api/v1/assessments/${encodeURIComponent(createdId)}/assignments`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
             credentials: 'include',
@@ -1000,7 +1001,7 @@ export const SupervisorTestsManager: React.FC<SupervisorTestsManagerProps> = ({
     try {
       const csrf = await getCsrf();
       if (!csrf) throw new Error('تعذر التحقق من الجلسة؛ حاول تسجيل الدخول مجددًا.');
-      const response = await fetch(`/api/v1/assessments/${encodeURIComponent(assignQuiz.id)}/assignments`, {
+      const response = await apiFetch(`/api/v1/assessments/${encodeURIComponent(assignQuiz.id)}/assignments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         credentials: 'include',

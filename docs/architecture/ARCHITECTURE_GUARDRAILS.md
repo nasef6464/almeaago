@@ -10,10 +10,9 @@ document or the guard.
 
 The modular-monolith boundaries in `docs/architecture/PROJECT_MAP.md` are sound,
 but the repository has no executable check that keeps them that way. Layer rules
-currently hold by convention only, and direct fetch() usage remains in 9 feature
-files (down from 36 after three shared/api migration passes). This guard turns the
-safest, already-true rules into executable checks and freezes existing
-direct-fetch debt so it cannot grow silently.
+currently hold by convention only, and feature code no longer calls fetch() directly (all 36 migrated files now go
+through the shared API helpers). This guard turns the safest, already-true rules
+into executable checks and blocks new direct-fetch debt and layer violations.
 
 It does not attempt to score SOLID compliance or enforce arbitrary line counts.
 Metrics are reported for trend only. Large files and wide interfaces are reviewed
@@ -28,8 +27,8 @@ per slice with the code-craft and system-design skills.
 5. Inside `apps/web/src/features`, an existing allowlisted file may keep its direct `fetch()` calls; a new file that calls `fetch()` fails the guard.
 
 The current repository passes all five rules. The Go rules have no exceptions.
-The direct-fetch allowlist is the only baseline, stored in
-`scripts/engineering/architecture-baseline.json`.
+The direct-fetch allowlist in `scripts/engineering/architecture-baseline.json`
+is now empty; a new entry requires an ADR and owner review.
 
 ## Explicitly not enforced yet
 

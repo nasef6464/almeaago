@@ -1,16 +1,6 @@
 {
   "version": 1,
   "updated": "2026-12-16",
-  "description": "Existing feature files that still call fetch() directly. The guard fails when a new file calls fetch() inside apps/web/src/features. Migrate files to shared/api and remove their entries here; never add an entry without an approved exception.",
-  "directFetchAllowlist": [
-    "apps/web/src/features/ai/components/InteractiveSmartTeacher.tsx",
-    "apps/web/src/features/content/api/media-upload-client.ts",
-    "apps/web/src/features/content/components/LibraryEditorPanel.tsx",
-    "apps/web/src/features/organizations/components/SupervisorTestsManager.tsx",
-    "apps/web/src/features/organizations/pages/SupervisorDashboardPage.tsx",
-    "apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx",
-    "apps/web/src/features/questionbank/api/questionbank-client.ts",
-    "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx",
-    "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx"
-  ]
+  "description": "No feature file may call fetch() directly. Use shared/api/http (apiFetch for product APIs, externalFetch only for presigned/data URLs). The allowlist is intentionally empty.",
+  "directFetchAllowlist": []
 }

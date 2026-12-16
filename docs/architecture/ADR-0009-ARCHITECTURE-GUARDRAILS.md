@@ -38,8 +38,9 @@ not applied here.
   enforcement, and any runtime or public-contract change.
 
 Update 2026-12-16: `apps/web/src/shared/api/http.ts` now centralizes the API base,
-credentials, Accept default and CSRF header name. Twenty-seven feature files have been
-migrated across three passes; the direct-fetch baseline went from 36 to 9.
+credentials, Accept default and CSRF header name. All 36 feature files have been migrated across four passes; the direct-fetch
+baseline went from 36 to 0. Presigned uploads and data: URLs use the explicit
+externalFetch helper so they keep raw fetch semantics.
 
 ## Alternatives
 
