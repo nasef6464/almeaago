@@ -22,6 +22,12 @@ test('interactive answers restore authored server progress and sync a new answer
     return json(route, { accountId: 'student-1', answeredQuestionIds: stored });
   });
 
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'almeaa_answered_v2:' + JSON.stringify(['student-1', 'course-1', 'lesson-1']),
+      JSON.stringify(['retired-local']),
+    );
+  });
   await page.goto('/tests/e2e/fixtures/interactive-answers-sync.html');
   await expect(page.getByTestId('loading')).toHaveText('false');
   await expect(page.getByTestId('answered')).toHaveText('q1');

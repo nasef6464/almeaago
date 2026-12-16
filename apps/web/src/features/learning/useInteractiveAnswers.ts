@@ -152,13 +152,18 @@ export function useInteractiveAnswers({ accountId, canSync, courseId, lessonId, 
     };
   }, [accountId, canSync, courseId, key, lessonId, questionIds, state]);
 
+  // Local cache may outlive an authored-question edit. Only IDs that are still
+  // part of this lesson may affect the answer counter, the player checkpoints
+  // or the upload queue; retired IDs stay harmlessly in local storage.
+  const validQuestionIds = new Set(questionIds);
+  const visibleAnsweredIds = state.ids.filter((id) => validQuestionIds.has(id));
   return {
-    answeredQuestionIds: state.set,
-    answeredIds: state.ids,
+    answeredQuestionIds: new Set(visibleAnsweredIds),
+    answeredIds: visibleAnsweredIds,
     loadingAnswers: canSync && questionIds.length > 0 && !state.ready,
     localOnly: canSync && questionIds.length > 0 && state.localOnly,
     recordAnswer(questionId: string) {
-      if (!questionIds.includes(questionId)) return;
+      if (!validQuestionIds.has(questionId)) return;
       const wasAnswered = state.set.has(questionId);
       remember([questionId]);
       if (canSync && !wasAnswered && !state.localOnly) {
