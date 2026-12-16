@@ -80,26 +80,6 @@ type CreateRuleInput struct {
 	ActorUserID  string
 }
 
-type Repository interface {
-	EnsureAccount(ctx context.Context, subjectType rewards.SubjectType, subjectID string) (rewards.Account, error)
-	GetAccountSummary(ctx context.Context, subjectType rewards.SubjectType, subjectID string, limit int) (rewards.AccountSummary, error)
-	ListCampaigns(ctx context.Context) ([]rewards.Campaign, error)
-	CreateCampaignWithBudget(ctx context.Context, in CreateCampaignInput) (rewards.Campaign, rewards.Budget, error)
-	CreateRule(ctx context.Context, in CreateRuleInput) (rewards.Rule, error)
-	RecordEventGrant(ctx context.Context, in GrantEventInput) (GrantEventResult, error)
-	ReserveSpend(ctx context.Context, in ReserveSpendInput) (ReserveSpendResult, error)
-	ConfirmRedemption(ctx context.Context, redemptionID, idempotencyKey, actorUserID string) (rewards.Redemption, error)
-	ReleaseRedemption(ctx context.Context, redemptionID, idempotencyKey, reason, actorUserID string) (rewards.Redemption, error)
-	ReverseEntry(ctx context.Context, entryID, idempotencyKey, reason, actorUserID string) (rewards.LedgerEntry, error)
-	RecordAdjustment(ctx context.Context, in AdjustmentInput) (rewards.LedgerEntry, error)
-	ReconcileAccount(ctx context.Context, accountID string) (rewards.ReconciliationReport, error)
-	ReconcileBudget(ctx context.Context, budgetID string) (rewards.BudgetReconciliationReport, error)
-	GetKillSwitch(ctx context.Context) (rewards.KillSwitchState, error)
-	SetKillSwitch(ctx context.Context, enabled bool, actorUserID, reason string) (rewards.KillSwitchState, error)
-	ListAchievements(ctx context.Context, userID string) ([]rewards.AchievementItem, error)
-	UnlockMatchingAchievements(ctx context.Context, accountID, ruleCode, sourceEventID string, xpBalance int64) error
-}
-
 type Service struct {
 	repo                 Repository
 	beforeOutboxDispatch func(context.Context, rewards.EducationalEventInput) error
