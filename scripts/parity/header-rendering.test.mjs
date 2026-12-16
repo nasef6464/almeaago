@@ -113,13 +113,20 @@ const target = () => readFileSync(new URL('header/OriginalHeader.tsx', base), 'u
 // when stubbed, and the approved responsive/accessibility header fix (full menu
 // below xl so tablet widths keep every control reachable, overflow clipping,
 // non-shrinking brand/nav items, and aria-expanded/aria-haspopup state).
+// The responsive account label keeps the full text in the account dropdown;
+// the raised mobile toggle remains reachable above the open navigation panel.
 const normalizeIntentionalShell = (html) =>
   html
     .replace('<nav aria-label="التنقل الرئيسي" ', '<nav ')
     .replace('<div class="hidden lg:inline-flex items-center"></div>', '')
     .replace('font-sans overflow-x-clip dark:', 'font-sans dark:')
     .replace('gap-2 sm:gap-4 min-w-0 shrink-0', 'gap-2 sm:gap-4 min-w-0')
-    .replace('class="xl:hidden p-2', 'class="md:hidden p-2')
+    .replace(
+      'class="xl:hidden relative p-2 text-gray-600 hover:bg-gray-100 rounded-lg aria-expanded:z-50 aria-expanded:bg-white"',
+      'class="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"',
+    )
+    .replace('class="hidden 2xl:block text-right"', 'class="hidden lg:block text-right"')
+    .replace('max-w-[120px] truncate"', 'max-w-[200px] xl:max-w-[260px] truncate"')
     .replace('aria-label="فتح القائمة" aria-expanded="false"', 'aria-label="فتح القائمة"')
     .replace(
       'class="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center"',
@@ -151,7 +158,13 @@ for (const role of ['guest', 'student', 'admin', 'teacher', 'supervisor', 'schoo
           };
     const render = (Component) =>
       renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(Component, { onAuth: () => {} })));
-    const actual = normalizeIntentionalShell(render(load(target(), user).Header));
+    const markup = render(load(target(), user).Header);
+    assert.match(markup, /<button class="xl:hidden relative p-2 text-gray-600 hover:bg-gray-100 rounded-lg aria-expanded:z-50 aria-expanded:bg-white" aria-label="فتح القائمة" aria-expanded="false"/u);
+    if (user) {
+      assert.match(markup, /class="hidden 2xl:block text-right"/u);
+      assert.match(markup, /max-w-\[120px\] truncate" title="مستخدم"/u);
+    }
+    const actual = normalizeIntentionalShell(markup);
     const originalHTML = render(load(original, user).Header);
     // With the fixture's schools entry disabled, Other intentionally becomes a direct
     // link to its sole remaining child (Blog) once the retired pricing item is removed.
