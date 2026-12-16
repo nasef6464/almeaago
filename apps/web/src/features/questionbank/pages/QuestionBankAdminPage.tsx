@@ -1,7 +1,6 @@
 import { externalFetch } from '../../../shared/api/http';
 import {
   AlertCircle,
-  Archive,
   BarChart3,
   Bot,
   CheckCircle2,
@@ -15,10 +14,8 @@ import {
   ShieldCheck,
   Sparkles,
   Target,
-  Trash2,
   UploadCloud,
   Volume2,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -32,6 +29,7 @@ import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionFiltersPanel } from '../components/QuestionFiltersPanel';
 import { QuestionAuthoringPanel } from '../components/QuestionAuthoringPanel';
 import { QuestionBankTable } from '../components/QuestionBankTable';
+import { QuestionBulkActions } from '../components/QuestionBulkActions';
 import { MatchingCollectionMembers } from '../components/MatchingCollectionMembers';
 import { CollectionsManager, useQuestionCollections } from '../components/QuestionCollections';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
@@ -832,6 +830,65 @@ export function QuestionBankAdminPage() {
     }
   }
 
+  async function bulkApproveSelected() {
+    for (const id of Array.from(selectedQuestionIds)) {
+      await workflow('approved', id);
+    }
+    setSelectedQuestionIds(new Set());
+  }
+
+  function bulkRejectSelected() {
+    openRejectionDialog(Array.from(selectedQuestionIds), `${selectedQuestionIds.size} سؤال محدد`);
+  }
+
+  async function bulkDeleteSelected() {
+    const count = selectedQuestionIds.size;
+    if (!window.confirm(`هل أنت متأكد من الحذف النهائي لـ ${count} سؤال/أسئلة محددة؟ الأسئلة المرتبطة باختبارات أو محاولات نشطة لن تُحذف.`)) {
+      return;
+    }
+    const ids = Array.from(selectedQuestionIds);
+    await run('bulk-delete', async (csrf) => {
+      const res = await questionBankClient.bulkDelete(ids, csrf);
+      if (res.deletedIds.length > 0) {
+        const deletedSet = new Set(res.deletedIds);
+        setRows((prev) => prev.filter((r) => !deletedSet.has(r.id)));
+        setSelectedQuestionIds((prev) => {
+          const next = new Set(prev);
+          res.deletedIds.forEach((id) => next.delete(id));
+          return next;
+        });
+      }
+      if (res.blocked.length > 0) {
+        setNotice(`تم حذف ${res.deletedIds.length} سؤال نهائيًا، وتعذر حذف ${res.blocked.length} لارتباطه باختبارات أو محاولات نشطة.`);
+      } else {
+        setNotice(`تم حذف ${res.deletedIds.length} سؤال نهائيًا بنجاح`);
+      }
+    });
+  }
+
+  async function bulkArchiveSelected() {
+    const count = selectedQuestionIds.size;
+    if (!window.confirm(`هل أنت متأكد من أرشفة ${count} سؤال/أسئلة محددة؟`)) {
+      return;
+    }
+    const ids = Array.from(selectedQuestionIds);
+    for (const id of ids) {
+      await workflow('archived', id);
+    }
+    setRows((prev) => prev.filter((r) => !ids.includes(r.id)));
+    setSelectedQuestionIds(new Set());
+    setNotice(`تمت أرشفة ${count} سؤال بنجاح`);
+  }
+
+  async function bulkBankMembershipChange(operation: 'add' | 'remove') {
+    await run('bank-members', async csrf => {
+      const response = await questionBankClient.changeCollectionMembers(bulkBankId, [...selectedQuestionIds], operation, csrf);
+      setNotice(`تم تعديل عضوية ${response.changed} سؤال في البنك.`);
+      setSelectedQuestionIds(new Set());
+      setReload(x => x + 1);
+    });
+  }
+
   if (authLoading) return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;
   if (!user) {
     return (
@@ -1015,121 +1072,21 @@ export function QuestionBankAdminPage() {
       )}
 
       {/* Bulk Action Bar */}
-      {hasCurrentResults && isAdmin && selectedQuestionIds.size > 0 && filterCollections.items.length > 0 && (
-        <section aria-label="إدارة بنوك الأسئلة المحددة" className="flex flex-wrap items-end gap-2 rounded-xl border bg-white p-3">
-          <label className="text-xs font-bold">البنك المستهدف للمحدد
-            <select className="ms-2 rounded-lg border p-2" value={filterCollections.items.some(b=>b.id===bulkBankId)?bulkBankId:''}
-                onChange={e=>setBulkBankId(e.target.value)}>
-              <option value="">اختر بنكًا</option>
-              {filterCollections.items.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </label>
-          {(['add','remove'] as const).map(operation=><button type="button" key={operation}
-            disabled={!!pending||selectedQuestionIds.size>100||!filterCollections.items.some(b=>b.id===bulkBankId)}
-            className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50"
-            onClick={()=>void run('bank-members',async csrf=>{
-              const response=await questionBankClient.changeCollectionMembers(bulkBankId,[...selectedQuestionIds],operation,csrf);
-              setNotice(`تم تعديل عضوية ${response.changed} سؤال في البنك.`);
-              setSelectedQuestionIds(new Set());
-              setReload(x=>x+1);
-            })}>{operation==='add'?'أضف المحدد للبنك':'أزل المحدد من البنك'}</button>)}
-          <p className="text-xs text-slate-600">تعديل العضوية فقط، من غير حذف السؤال أو تغيير الاختبارات القديمة.</p>
-        </section>
-      )}
-      {hasCurrentResults && selectedQuestionIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-black shadow-xs">
-              {selectedQuestionIds.size}
-            </span>
-            <span className="text-sm font-black text-indigo-950">أسئلة تم تحديدها</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && (
-              <>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    for (const id of Array.from(selectedQuestionIds)) {
-                      await workflow('approved', id);
-                    }
-                    setSelectedQuestionIds(new Set());
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs cursor-pointer"
-                >
-                  <CheckCircle2 size={15} /> اعتماد جماعي ({selectedQuestionIds.size})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openRejectionDialog(Array.from(selectedQuestionIds), `${selectedQuestionIds.size} سؤال محدد`)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-xs cursor-pointer"
-                >
-                  <AlertCircle size={15} /> رفض جماعي ({selectedQuestionIds.size})
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const count = selectedQuestionIds.size;
-                    if (!window.confirm(`هل أنت متأكد من الحذف النهائي لـ ${count} سؤال/أسئلة محددة؟ الأسئلة المرتبطة باختبارات أو محاولات نشطة لن تُحذف.`)) {
-                      return;
-                    }
-                    const ids = Array.from(selectedQuestionIds);
-                    await run('bulk-delete', async (csrf) => {
-                      const res = await questionBankClient.bulkDelete(ids, csrf);
-                      if (res.deletedIds.length > 0) {
-                        const deletedSet = new Set(res.deletedIds);
-                        setRows((prev) => prev.filter((r) => !deletedSet.has(r.id)));
-                        setSelectedQuestionIds((prev) => {
-                          const next = new Set(prev);
-                          res.deletedIds.forEach((id) => next.delete(id));
-                          return next;
-                        });
-                      }
-                      if (res.blocked.length > 0) {
-                        setNotice(`تم حذف ${res.deletedIds.length} سؤال نهائيًا، وتعذر حذف ${res.blocked.length} لارتباطه باختبارات أو محاولات نشطة.`);
-                      } else {
-                        setNotice(`تم حذف ${res.deletedIds.length} سؤال نهائيًا بنجاح`);
-                      }
-                    });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-colors shadow-xs cursor-pointer"
-                  title="حذف نهائي للأسئلة غير المرتبطة"
-                >
-                  <Trash2 size={15} /> حذف نهائي ({selectedQuestionIds.size})
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const count = selectedQuestionIds.size;
-                    if (!window.confirm(`هل أنت متأكد من أرشفة ${count} سؤال/أسئلة محددة؟`)) {
-                      return;
-                    }
-                    const ids = Array.from(selectedQuestionIds);
-                    for (const id of ids) {
-                      await workflow('archived', id);
-                    }
-                    setRows((prev) => prev.filter((r) => !ids.includes(r.id)));
-                    setSelectedQuestionIds(new Set());
-                    setNotice(`تمت أرشفة ${count} سؤال بنجاح`);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-700 text-white text-xs font-bold hover:bg-slate-800 transition-colors shadow-xs cursor-pointer"
-                  title="أرشفة جميع الأسئلة المحددة"
-                >
-                  <Archive size={15} /> أرشفة جماعية ({selectedQuestionIds.size})
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setSelectedQuestionIds(new Set())}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
-            >
-              <X size={14} /> إلغاء التحديد
-            </button>
-          </div>
-        </div>
-      )}
+      <QuestionBulkActions
+        hasCurrentResults={hasCurrentResults}
+        isAdmin={isAdmin}
+        selectedCount={selectedQuestionIds.size}
+        banks={filterCollections.items}
+        bulkBankId={bulkBankId}
+        setBulkBankId={setBulkBankId}
+        pending={pending}
+        onApproveSelected={bulkApproveSelected}
+        onRejectSelected={bulkRejectSelected}
+        onDeleteSelected={bulkDeleteSelected}
+        onArchiveSelected={bulkArchiveSelected}
+        onBankMembershipChange={bulkBankMembershipChange}
+        onClearSelection={() => setSelectedQuestionIds(new Set())}
+      />
 
       {/* Full-Width Questions Table (1:1 Legacy Parity with Images 2 & 3) */}
       <QuestionBankTable
