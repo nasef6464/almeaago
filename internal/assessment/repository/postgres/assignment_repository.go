@@ -89,7 +89,7 @@ func (r *Repository) canManageAssignment(ctx context.Context, q interface {
 // supervisors and teachers are limited to their active class scope.
 func (r *Repository) assignmentScopeAllows(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, actor string, roles []identity.Role, school, assessmentID string, classIDs, userIDs []string) error {
+}, actor string, roles []identity.Role, school, assessmentID string, classIDs, userIDs []string, wholeSchool bool) error {
 	ok, err := r.canManageAssignment(ctx, q, actor, roles, school, assessmentID)
 	if err != nil {
 		return err
@@ -132,6 +132,9 @@ func (r *Repository) assignmentScopeAllows(ctx context.Context, q interface {
 	if schoolScope || supervisorMembership || schoolAdmin {
 		return nil
 	}
+	if wholeSchool {
+		return assessment.ErrConflict
+	}
 	allowedSet := make(map[string]struct{}, len(allowed))
 	for _, id := range allowed {
 		allowedSet[id] = struct{}{}
@@ -163,13 +166,14 @@ func (r *Repository) assignmentScopeAllows(ctx context.Context, q interface {
 
 func assignmentTargetIDsFrom(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, assignmentID string) (classIDs, userIDs []string, err error) {
+}, assignmentID string) (classIDs, userIDs []string, wholeSchool bool, err error) {
 	err = q.QueryRow(ctx, `
 		SELECT
 		  COALESCE(ARRAY(SELECT class_id::text FROM assessment_assignment_classes WHERE assignment_id=$1::uuid), ARRAY[]::text[]),
-		  COALESCE(ARRAY(SELECT user_id::text FROM assessment_assignment_users WHERE assignment_id=$1::uuid), ARRAY[]::text[])
-	`, assignmentID).Scan(&classIDs, &userIDs)
-	return classIDs, userIDs, err
+		  COALESCE(ARRAY(SELECT user_id::text FROM assessment_assignment_users WHERE assignment_id=$1::uuid), ARRAY[]::text[]),
+		  COALESCE((SELECT targets_entire_school FROM assessment_assignments WHERE id=$1::uuid), false)
+	`, assignmentID).Scan(&classIDs, &userIDs, &wholeSchool)
+	return classIDs, userIDs, wholeSchool, err
 }
 func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles []identity.Role, aid string, w assessment.AssignmentWrite) (assessment.Assignment, error) {
 	tx, e := r.db.Begin(ctx)
@@ -177,7 +181,7 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 		return assessment.Assignment{}, e
 	}
 	defer tx.Rollback(ctx)
-	if e = r.assignmentScopeAllows(ctx, tx, actor, roles, w.SchoolID, aid, w.ClassIDs, w.UserIDs); e != nil {
+	if e = r.assignmentScopeAllows(ctx, tx, actor, roles, w.SchoolID, aid, w.ClassIDs, w.UserIDs, false); e != nil {
 		return assessment.Assignment{}, e
 	}
 	var ver int
@@ -279,11 +283,11 @@ func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []
 	if !has(roles, identity.RoleAdmin) {
 		filtered := make([]assessment.Assignment, 0, len(out.Items))
 		for _, item := range out.Items {
-			classIDs, userIDs, targetErr := assignmentTargetIDsFrom(ctx, r.db, item.ID)
+			classIDs, userIDs, wholeSchool, targetErr := assignmentTargetIDsFrom(ctx, r.db, item.ID)
 			if targetErr != nil {
 				return assessment.AssignmentPage{}, targetErr
 			}
-			if scopeErr := r.assignmentScopeAllows(ctx, r.db, actor, roles, item.SchoolID, aid, classIDs, userIDs); scopeErr != nil {
+			if scopeErr := r.assignmentScopeAllows(ctx, r.db, actor, roles, item.SchoolID, aid, classIDs, userIDs, wholeSchool); scopeErr != nil {
 				if errors.Is(scopeErr, assessment.ErrConflict) {
 					continue
 				}
@@ -310,11 +314,11 @@ func (r *Repository) SetAssignmentStatus(ctx context.Context, actor string, role
 	if e != nil {
 		return assessment.Assignment{}, mapError(e)
 	}
-	classIDs, userIDs, e := assignmentTargetIDsFrom(ctx, tx, id)
+	classIDs, userIDs, wholeSchool, e := assignmentTargetIDsFrom(ctx, tx, id)
 	if e != nil {
 		return assessment.Assignment{}, e
 	}
-	if e = r.assignmentScopeAllows(ctx, tx, actor, roles, school, aid, classIDs, userIDs); e != nil {
+	if e = r.assignmentScopeAllows(ctx, tx, actor, roles, school, aid, classIDs, userIDs, wholeSchool); e != nil {
 		return assessment.Assignment{}, e
 	}
 	_, e = tx.Exec(ctx, `UPDATE assessment_assignments SET status=$2,updated_at=now() WHERE id=$1::uuid`, id, string(status))

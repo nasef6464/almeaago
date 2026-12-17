@@ -254,6 +254,25 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		t.Fatalf("teacher read %d assignment(s) of an assessment they do not own", len(teacherLeakPage.Items))
 	}
 
+	// A whole-school assignment has no class rows; class-scoped supervisors
+	// must not read or mutate it.
+	var wholeSchoolAssignmentID string
+	if err := db.QueryRow(ctx, `INSERT INTO assessment_assignments(assessment_id,assessment_version,school_id,status,created_by,targets_entire_school) VALUES ($1::uuid,1,$2::uuid,'active',$3::uuid,true) RETURNING id::text`, schoolAssessment, schoolA, directorUser).Scan(&wholeSchoolAssignmentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetAssignmentStatus(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, wholeSchoolAssignmentID, assessment.AssignmentClosed); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("class-scoped supervisor changed whole-school assignment: err=%v want ErrConflict", err)
+	}
+	wholeScopedPage, err := repo.ListAssignments(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, 1, 100)
+	if err != nil {
+		t.Fatalf("class-scoped supervisor list after whole-school assignment failed: %v", err)
+	}
+	for _, item := range wholeScopedPage.Items {
+		if item.ID == wholeSchoolAssignmentID {
+			t.Fatal("class-scoped supervisor read whole-school assignment outside scope")
+		}
+	}
+
 	// 5. School director can also assign school-owned assessment.
 	dirCreated, err := repo.CreateAssignment(ctx, directorUser, []identity.Role{identity.RoleSchoolAdmin}, schoolAssessment, assessment.AssignmentWrite{
 		SchoolID: schoolA,
