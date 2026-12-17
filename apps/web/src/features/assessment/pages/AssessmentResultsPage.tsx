@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import { userFacingError } from '../../../shared/api/http';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { InteractiveSmartTeacher } from '../../ai/components/InteractiveSmartTeacher';
 import { StepSolutionModal } from '../../classroom/components/whiteboard/StepSolutionPlayer';
@@ -418,7 +419,7 @@ export function AssessmentResultsPage({ embedded, resultAttemptId, hideReturnLin
 
     pending
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'تعذر تحميل النتائج');
+        if (active) setError(userFacingError(cause, 'تعذر تحميل النتائج'));
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -464,7 +465,7 @@ export function AssessmentResultsPage({ embedded, resultAttemptId, hideReturnLin
       setSavedQuestions(new Set(set));
     } catch (cause) {
       if (activeContextRef.current === requestContext) {
-        setSaveError(cause instanceof Error ? cause.message : 'تعذر حفظ السؤال للمراجعة');
+        setSaveError(userFacingError(cause, 'تعذر حفظ السؤال للمراجعة'));
       }
     } finally {
       if (activeContextRef.current === requestContext) setSavingQuestion('');

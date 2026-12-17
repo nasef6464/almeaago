@@ -1,4 +1,4 @@
-import { apiFetch, localizedApiMessage } from '../../../shared/api/http';
+import { apiErrorText, apiFetch } from '../../../shared/api/http';
 import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
 
 export interface LearnerQuestionPresentation {
@@ -191,14 +191,21 @@ export class AttemptHttpError extends Error {
 }
 
 async function req<T>(path: string, init: RequestInit = {}) {
-  const response = await apiFetch(path, {
-    ...init,
-    credentials: 'include',
-    headers: { Accept: 'application/json', ...init.headers },
-  });
+  let response: Response;
+  try {
+    response = await apiFetch(path, {
+      ...init,
+      credentials: 'include',
+      headers: { Accept: 'application/json', ...init.headers },
+    });
+  } catch {
+    throw new AttemptHttpError(0, 'Failed to fetch');
+  }
   if (!response.ok) {
-    const body = await response.json().catch(() => ({ message: 'تعذر تنفيذ الطلب' }));
-    throw new AttemptHttpError(response.status, localizedApiMessage(response.status, body?.message, 'تعذر تنفيذ الطلب'));
+    const body = await response.json().catch(() => null);
+    // Keep the server message verbatim: attempt expiry/submission flows compare
+    // it before displayAttemptError translates it for the learner.
+    throw new AttemptHttpError(response.status, apiErrorText(body) || 'تعذر تنفيذ الطلب');
   }
   return response.json() as Promise<T>;
 }

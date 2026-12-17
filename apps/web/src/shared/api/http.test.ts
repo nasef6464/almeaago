@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { apiFetch, apiUrl, csrfHeaders, externalFetch, localizedApiMessage, userFacingError } from './http.ts';
+import { apiErrorText, apiFetch, apiUrl, csrfHeaders, externalFetch, localizedAccessCodeMessage, localizedApiMessage, userFacingError } from './http.ts';
 
 test('apiUrl joins a relative API path and keeps an absolute URL', () => {
   assert.equal(apiUrl('/api/v1/courses', 'https://api.example'), 'https://api.example/api/v1/courses');
@@ -79,11 +79,12 @@ test('externalFetch passes through without API defaults', async (t) => {
 });
 
 test('localizedApiMessage translates known server errors and never leaks raw English', () => {
-  assert.equal(localizedApiMessage(409, 'Commerce state conflict'), 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');
-  assert.equal(localizedApiMessage(404, 'Commerce record not found'), 'رمز التفعيل غير صالح أو منتهي الصلاحية. تحقق منه أو تواصل مع مدرستك.');
   assert.equal(localizedApiMessage(403, 'Forbidden'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
+  assert.equal(localizedApiMessage(403, 'forbidden'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
   assert.equal(localizedApiMessage(400, 'Invalid request'), 'تعذر التحقق من البيانات المدخلة. يرجى مراجعة الحقول المطلوبة.');
   assert.equal(localizedApiMessage(403, 'Unknown server text'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
+  assert.equal(localizedApiMessage(409, 'Commerce state conflict'), 'تعذر إتمام العملية بسبب تعارض في الحالة الحالية. يرجى تحديث الصفحة والمحاولة مجددًا.');
+  assert.equal(localizedApiMessage(404, 'Commerce record not found'), 'العنصر المطلوب غير موجود أو انتهت صلاحيته.');
   assert.equal(localizedApiMessage(503, 'upstream unavailable'), 'حدث خلل مؤقت. يرجى المحاولة مرة أخرى بعد قليل.');
   assert.equal(localizedApiMessage(undefined, 'Something unexpected'), 'تعذر تنفيذ الطلب');
   assert.equal(localizedApiMessage(409, 'تعذر تنفيذ العملية الآن'), 'تعذر تنفيذ العملية الآن');
@@ -91,6 +92,20 @@ test('localizedApiMessage translates known server errors and never leaks raw Eng
 
 test('userFacingError reads HTTP status from client errors', () => {
   assert.equal(userFacingError(Object.assign(new Error('Forbidden'), { status: 403 })), 'هذا الإجراء غير متاح لحسابك حاليًا.');
-  assert.equal(userFacingError(new Error('Commerce state conflict')), 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');
+  assert.equal(userFacingError(new Error('Failed to fetch')), 'تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.');
+  assert.equal(userFacingError(new Error('Commerce state conflict')), 'تعذر تنفيذ الطلب');
   assert.equal(userFacingError(null, 'تعذر بدء المحاكية.'), 'تعذر بدء المحاكية.');
+});
+
+test('localizedAccessCodeMessage uses access-code wording only at the redeem boundary', () => {
+  assert.equal(localizedAccessCodeMessage(409, 'Commerce state conflict'), 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');
+  assert.equal(localizedAccessCodeMessage(404, 'Commerce record not found'), 'رمز التفعيل غير صالح أو منتهي الصلاحية. تحقق منه أو تواصل مع مدرستك.');
+  assert.equal(localizedAccessCodeMessage(409, 'Other conflict'), 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');
+});
+
+test('apiErrorText reads top-level and nested server error envelopes', () => {
+  assert.equal(apiErrorText({ message: 'Forbidden' }), 'Forbidden');
+  assert.equal(apiErrorText({ error: { message: 'The page could not be found' } }), 'The page could not be found');
+  assert.equal(apiErrorText({ error: 'Invalid request' }), 'Invalid request');
+  assert.equal(apiErrorText(null), undefined);
 });

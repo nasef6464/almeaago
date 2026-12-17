@@ -8,6 +8,7 @@ import {Card} from './Card';
 import {PathMockExamsView} from './PathMockExamsView';
 import {usePublicMocks} from './public-metadata';
 import {pathMockCatalog,startPublishedMock} from './path-mocks';
+import {userFacingError} from '../../../../shared/api/http';
 
 export function PathMockExamsPage({pathId}:{pathId:string}) {
  const experience=useStudentExperience();const auth=useAuth();const navigate=useNavigate();const catalog=usePublicMocks();
@@ -29,7 +30,7 @@ export function PathMockExamsPage({pathId}:{pathId:string}) {
   let key=keys.current.get(assessmentId);if(!key){key=crypto.randomUUID();keys.current.set(assessmentId,key)}
   setStarting(assessmentId);setStartError('');
   try{const attemptId=await startPublishedMock({assessmentId,key,current,getCsrf:auth.getCsrfToken,start:attemptClient.start});if(current())navigate(`/assessment-attempts/${encodeURIComponent(attemptId)}?${new URLSearchParams({returnTo,source:'mock-exam'})}`)}
-  catch(error){if(current())setStartError(error instanceof Error?error.message:'تعذر بدء الاختبار.')}
+ catch(error){if(current())setStartError(userFacingError(error,'تعذر بدء الاختبار.'))}
   finally{if(current())setStarting('')}
  }
  if(experience.loading||auth.loading||catalog.loading)return <div role="status" className="p-8 text-center">جاري تحميل المحاكيات...</div>;

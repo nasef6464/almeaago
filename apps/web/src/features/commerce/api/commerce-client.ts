@@ -1,4 +1,4 @@
-import { apiFetch, localizedApiMessage } from '../../../shared/api/http';
+import { apiErrorText, apiFetch, localizedAccessCodeMessage, localizedApiMessage } from '../../../shared/api/http';
 import type {
   CommerceAccessCode,
   CommerceAccessCodeStatus,
@@ -23,8 +23,10 @@ import type {
   CommerceSchoolSeat,
 } from './commerce-types';
 async function req<T>(path:string,init:RequestInit={}):Promise<T>{
- const r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});
- if(!r.ok){const body=await r.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));throw new Error(localizedApiMessage(r.status,body?.message,'تعذر تنفيذ الطلب'))}
+ let r:Response;
+ try { r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}}); }
+ catch { throw new Error('تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.'); }
+ if(!r.ok){const body=await r.json().catch(()=>null);const raw=apiErrorText(body);const message=path==='/api/v1/commerce/access-codes/redeem'?localizedAccessCodeMessage(r.status,raw):localizedApiMessage(r.status,raw,'تعذر تنفيذ الطلب');throw new Error(message)}
  return r.json() as Promise<T>;
 }
 async function paymentRequestByKey(key:string,signal?:AbortSignal):Promise<CommercePaymentRequest|null>{
