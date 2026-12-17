@@ -1,36 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import {
-  Archive,
-  ArrowRight,
-  Award,
-  BookOpen,
-  Boxes,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  CreditCard,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  FileQuestion,
-  GraduationCap,
-  Layers,
-  LayoutGrid,
-  Library,
-  Loader2,
-  Package,
-  PackagePlus,
-  Pencil,
-  Plus,
-  RefreshCcw,
-  Save,
-  Search,
-  Settings,
-  Sparkles,
-  Target,
-  Trash2,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
@@ -45,33 +13,12 @@ import {
 import { commerceClient } from '../../commerce/api/commerce-client';
 import type {
   CommerceContentType,
-  CommercePackageItem,
   CommerceProduct,
 } from '../../commerce/api/commerce-types';
 import { contentClient } from '../../content/api/content-client';
 import type { CourseSummary, FoundationTopicSummary, LibrarySummary } from '../../content/api/content-types';
-import { FoundationEditorPanel } from '../../content/components/FoundationEditorPanel';
-import { FoundationCardAccess } from '../../content/components/FoundationCardAccess';
-import { SubjectAssessmentCards } from '../../assessment/components/SubjectAssessmentCards';
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
-import { AdminBreadcrumbHeader } from '../components/AdminBreadcrumbHeader';
-import { TaxonomyPathModal } from '../components/TaxonomyPathModal';
-import { TaxonomyLevelModal } from '../components/TaxonomyLevelModal';
-import { TaxonomySubjectModal } from '../components/TaxonomySubjectModal';
-import { TaxonomySkillModal } from '../components/TaxonomySkillModal';
-import { TaxonomyPackageModal } from '../components/TaxonomyPackageModal';
-import { TaxonomyMockModal } from '../components/TaxonomyMockModal';
-import { TaxonomyLibraryModal } from '../components/TaxonomyLibraryModal';
-import { TaxonomyDeleteModal } from '../components/TaxonomyDeleteModal';
-import { packageAppliesToPath } from '../components/packageScope';
-import {
-  getPathIcon,
-  getSubjectIcon,
-  getLevelIcon,
-  resolveColor,
-  resolvePathDisplaySettings,
-} from '../components/pathDisplayPresentation';
 import {
   type PathsManagerPathTab,
   type PathsManagerSubjectTab,
@@ -79,17 +26,9 @@ import {
   resolvePathsManagerUrlState,
 } from '../components/pathsManagerUrlState';
 import { buildPathReadinessSummary } from '../components/pathReadiness';
+import { statusLabels, taxonomyDeleteTypeLabel } from './taxonomy-admin/taxonomyAdminLabels';
 
 const EMPTY: AdminTaxonomyBootstrap = { paths: [], levels: [], subjects: [], skills: [] };
-export const statusLabels: Record<TaxonomyStatus, string> = {
-  active: 'نشط',
-  inactive: 'غير نشط',
-  archived: 'مؤرشف',
-};
-
-export function taxonomyDeleteTypeLabel(type: 'path' | 'level' | 'subject' | 'skill') {
-  return type === 'path' ? 'المسار' : type === 'level' ? 'المرحلة' : type === 'subject' ? 'المادة' : 'المهارة';
-}
 
 
 export function useTaxonomyAdminState() {

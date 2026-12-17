@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { dirname, join, relative as relativePath } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const ts = require('typescript');
@@ -18,8 +20,19 @@ const fixture = {
   ],
 };
 
-function load(relative, initialStates = []) {
+const srcRoot = fileURLToPath(new URL('../../apps/web/src/', import.meta.url));
+
+function load(relative, initialStates = [], cache = new Map()) {
+  if (cache.has(relative)) return cache.get(relative);
   const source = new URL(`../../apps/web/src/${relative}`, import.meta.url);
+  const currentDir = dirname(fileURLToPath(source));
+  const resolveRelative = (id) => {
+    const base = join(currentDir, id);
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.tsx')]) {
+      if (existsSync(candidate)) return relativePath(srcRoot, candidate).replaceAll('\\', '/');
+    }
+    return null;
+  };
   const javascript = ts.transpileModule(readFileSync(source, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -31,7 +44,7 @@ function load(relative, initialStates = []) {
   const resolve = (id) => {
     if (id === 'react') return seededReact;
     if (id.endsWith('/AuthProvider')) return { useAuth: () => ({ user: { roles: ['admin'], name: 'مدير المنصة' }, loading: false, getCsrfToken: async () => 'test' }) };
-    if (id.endsWith('/useTaxonomyAdminState')) return load('features/taxonomy/pages/useTaxonomyAdminState.ts', initialStates);
+    if (id.endsWith('/useTaxonomyAdminState')) return load('features/taxonomy/pages/useTaxonomyAdminState.ts', initialStates, cache);
     if (id.endsWith('/taxonomy-admin-client')) return { taxonomyAdminClient: {} };
     if (id.endsWith('/questionbank-client')) return { questionBankClient: {} };
     if (id.endsWith('/content-client')) return { contentClient: {} };
@@ -83,9 +96,14 @@ function load(relative, initialStates = []) {
     if (id.endsWith('/header/dependencies/SearchModal')) return { SearchModal: () => null };
     if (id.endsWith('/header/dependencies/NotificationBell')) return { NotificationBell: () => React.createElement('button', { type: 'button', 'aria-label': 'الإشعارات' }, 'bell') };
     if (id.endsWith('/header/commerce/useHeaderCart')) return { useHeaderCart: () => ({ cartItems: [], count: 0, cartCount: () => 0 }) };
+    if (id.startsWith('.')) {
+      const resolved = resolveRelative(id);
+      if (resolved) return load(resolved, initialStates, cache);
+    }
     return require(id);
   };
   const module = { exports: {} };
+  cache.set(relative, module.exports);
   new Function('require', 'module', 'exports', javascript)(resolve, module, module.exports);
   return module.exports;
 }
@@ -252,4 +270,13 @@ test('expanded subskill preserves original add and edit lesson controls beside l
   const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(SkillsAdminPage)));
   assert.match(html, /إضافة درس جديد/);
   assert.match(html, /تعديل الدرس درس المعادلات/);
+});
+
+test('subject workspace mounts its own tab shell after SOLID 14A.2', () => {
+  const { TaxonomyAdminPage } = load('features/taxonomy/pages/TaxonomyAdminPage.tsx', [fixture, false, '', '', '', 0, 'p', 's', 'subjects', 'courses']);
+  const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(TaxonomyAdminPage)));
+  assert.match(html, /الدورات التدريبية في الكمي/);
+  assert.match(html, /إدارة التأسيس والمواضيع/);
+  assert.match(html, /شجرة المهارات/);
+  assert.doesNotMatch(html, /شجرة المسارات/);
 });
