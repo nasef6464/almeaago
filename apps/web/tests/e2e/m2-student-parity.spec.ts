@@ -257,7 +257,18 @@ async function installStudentFlowMocks(page: Page) {
           isLocked: true,
         },
       ],
-      classroomSessions: [],
+      classroomSessions: [
+        {
+          id: 'classroom-session-1',
+          classId: 'class-1',
+          className: 'الصف الثالث الثانوي',
+          subjectId: '0199aabb-ccdd-7eee-8fff-001122334601',
+          subjectName: 'الكمي',
+          teacherName: 'أ. فيصل الدوسري',
+          status: 'live',
+          day: 'الأحد 4:00 م',
+        },
+      ],
     }),
   );
 
@@ -412,6 +423,8 @@ test.describe('M2 Student, Reporting, Routes & Policy Parity', () => {
     await page.goto('/live-sessions');
     await expect(page.getByText('بث حل التجميعات الحديثة')).toBeVisible();
     await expect(page.getByText('متاح للمشتركين')).toBeVisible();
+    const classroomHref = await page.getByRole('link', { name: 'دخول قاعة الفصل' }).getAttribute('href');
+    expect(classroomHref).toBe('/classroom/classroom-session-1');
     await page.getByRole('link', { name: 'فتح قاعة البث' }).click();
     await expect(page).toHaveURL(/\/live-sessions\/live-lesson-1/);
     const joinHref = await page.getByRole('link', { name: 'الانضمام للبث المباشر' }).getAttribute('href');
