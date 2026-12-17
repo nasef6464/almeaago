@@ -25,6 +25,7 @@ import {
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { commerceClient } from '../api/commerce-client';
+import { accessCodeSuccessMessage } from '../access-code-message';
 import { publicCommerceClient, type PublicMembershipOffer } from '../../public/header/commerce/commerce-public-client';
 import {
   BILLING_CYCLES,
@@ -93,7 +94,7 @@ export const PricingPlansPage: React.FC = () => {
       // issues the canonical entitlement. Nothing is granted locally.
       const csrf = await getCsrfToken();
       const result = await commerceClient.redeemAccessCode(code, csrf);
-      setRedeemSuccess('تم تفعيل رمز الوصول بنجاح. أصبح المحتوى المصرح به متاحاً لحسابك.');
+      setRedeemSuccess(accessCodeSuccessMessage(result?.alreadyRedeemed, 'تم تفعيل رمز الوصول بنجاح. أصبح المحتوى المصرح به متاحاً لحسابك.'));
       setAccessCode('');
     } catch (err) {
       setRedeemError(
@@ -623,4 +624,3 @@ function renderMatrixCell(value: boolean | string) {
   }
   return <span className="font-bold">{value}</span>;
 }
-

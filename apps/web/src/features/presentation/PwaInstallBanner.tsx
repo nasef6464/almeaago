@@ -64,12 +64,14 @@ export const PwaInstallBanner: React.FC = () => {
     }
   };
 
+  // Dialog overlays use z-50 and above. Keep the install prompt below them
+  // so its fixed bottom edge can never cover a modal's save action.
   return (
     <aside
       aria-label="تثبيت تطبيق المنصة"
       data-testid="pwa-install-banner"
       dir="rtl"
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-lg rounded-3xl bg-slate-900/95 text-white p-4 shadow-2xl backdrop-blur-md border border-slate-700/80 animate-fade-in"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[45] w-[94%] max-w-lg rounded-3xl bg-slate-900/95 text-white p-4 shadow-2xl backdrop-blur-md border border-slate-700/80 animate-fade-in"
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

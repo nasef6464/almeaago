@@ -1,6 +1,7 @@
 import { apiErrorText, apiFetch, localizedAccessCodeMessage, localizedApiMessage } from '../../../shared/api/http';
 import type {
   CommerceAccessCode,
+  CommerceAccessCodeRedemption,
   CommerceAccessCodeStatus,
   CommerceAccessDecision,
   CommerceDiscount,
@@ -72,7 +73,7 @@ export const commerceClient={
  },
  createAccessCode:(input:{code:string;productId:string;schoolId:string;maxUses:number;expiresAt:string},csrf:string)=>req<{accessCode:CommerceAccessCode}>('/api/v1/commerce/admin/access-codes',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),
  setAccessCodeStatus:(row:CommerceAccessCode,status:CommerceAccessCodeStatus,csrf:string)=>req<{accessCode:CommerceAccessCode}>(`/api/v1/commerce/admin/access-codes/${encodeURIComponent(row.id)}/status`,{method:'PATCH',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision:row.revision,status})}),
- redeemAccessCode:(code:string,csrf:string)=>req<{accessCode:CommerceAccessCode;entitlement:CommerceEntitlement}>('/api/v1/commerce/access-codes/redeem',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({code})}),
+ redeemAccessCode:(code:string,csrf:string)=>req<CommerceAccessCodeRedemption>('/api/v1/commerce/access-codes/redeem',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({code})}),
  schoolSeats:(schoolEntitlementId:string,page=1,limit=50,signal?:AbortSignal)=>req<CommercePage<CommerceSchoolSeat>>(`/api/v1/commerce/admin/school-entitlements/${encodeURIComponent(schoolEntitlementId)}/seats?page=${page}&limit=${limit}`,{signal}),
  assignSchoolSeat:(schoolEntitlementId:string,userId:string,csrf:string)=>req<{seat:CommerceSchoolSeat}>(`/api/v1/commerce/admin/school-entitlements/${encodeURIComponent(schoolEntitlementId)}/seats`,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({userId})}),
  revokeSchoolSeat:(row:CommerceSchoolSeat,reason:string,csrf:string)=>req<{seat:CommerceSchoolSeat}>(`/api/v1/commerce/admin/school-seats/${encodeURIComponent(row.id)}/revoke`,{method:'PATCH',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({expectedRevision:row.revision,reason})}),

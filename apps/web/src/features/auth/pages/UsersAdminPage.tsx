@@ -102,6 +102,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
 
   // Modal States
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
   const [createForm, setCreateForm] = useState({
     name: '',
     email: '',
@@ -167,6 +168,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
       query.platformTrainer = true;
     } else if (roleFilter === 'school_teacher') {
       query.role = 'teacher';
+      query.platformTrainer = false;
     } else if (roleFilter !== 'all') {
       query.role = roleFilter;
     }
@@ -203,13 +205,23 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!createForm.name || !createForm.email || createForm.password.length < 6) {
-      setError('يرجى ملء الاسم والبريد الإلكتروني وكلمة مرور لا تقل عن 6 أحرف.');
+      setCreateError('يرجى ملء الاسم والبريد الإلكتروني وكلمة مرور لا تقل عن 6 أحرف.');
+      return;
+    }
+    if (
+      createForm.role === 'teacher' &&
+      createForm.trainerType === 'platform_trainer' &&
+      createForm.managedPathIds.length === 0 &&
+      createForm.managedSubjectIds.length === 0
+    ) {
+      setCreateError('اختر مسارًا أو مادة واحدة على الأقل لمدرب المنصة حتى يُحفظ نوعه في نطاق عمله.');
       return;
     }
 
     try {
       setIsSubmitting(true);
       setError('');
+      setCreateError('');
       const csrf = await getCsrfToken();
       const payload: Record<string, unknown> = {
         name: createForm.name.trim(),
@@ -260,7 +272,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
       });
       setReload((x) => x + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إنشاء المستخدم');
+      setCreateError(err instanceof Error ? err.message : 'تعذر إنشاء المستخدم');
     } finally {
       setIsSubmitting(false);
     }
@@ -385,7 +397,10 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
         if (isPlatform) {
           return <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-black text-sky-700">مدرب منصة</span>;
         }
-        return <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-700">معلم مدرسة</span>;
+        if (isSchool) {
+          return <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-700">معلم مدرسة</span>;
+        }
+        return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-black text-slate-600">معلم / مدرب بلا نطاق</span>;
       }
       case 'parent':
         return <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-black text-amber-700">ولي أمر</span>;
@@ -437,7 +452,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
             </button>
             <button
               type="button"
-              onClick={() => setIsCreateOpen(true)}
+              onClick={() => { setCreateError(''); setIsCreateOpen(true); }}
               className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-slate-950 shadow-md hover:bg-amber-400 transition"
             >
               <Plus size={16} />
@@ -845,6 +860,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
                 </div>
               )}
 
+              {createError ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800">{createError}</div> : null}
               <div className="pt-2 flex items-center justify-end gap-2 border-t">
                 <button
                   type="button"

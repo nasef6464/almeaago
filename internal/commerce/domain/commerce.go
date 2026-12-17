@@ -169,6 +169,13 @@ type Entitlement struct {
 	UpdatedAt       time.Time         `json:"updatedAt"`
 }
 
+// IsActiveAt reports whether this entitlement currently grants access.
+// Revoked, not-yet-started and expired grants are not active.
+func (e Entitlement) IsActiveAt(now time.Time) bool {
+	return e.Status == EntitlementActive && !now.Before(e.StartsAt) &&
+		(e.ExpiresAt == nil || now.Before(*e.ExpiresAt))
+}
+
 type EntitlementGrant struct {
 	SubjectType    SubjectType `json:"subjectType"`
 	UserID         string      `json:"userId"`

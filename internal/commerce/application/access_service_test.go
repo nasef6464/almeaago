@@ -10,9 +10,10 @@ import (
 )
 
 type accessRepoStub struct {
-	created       commerce.AccessCodeCreate
-	redeemSchools []string
-	assignSchools []string
+	created         commerce.AccessCodeCreate
+	redeemSchools   []string
+	assignSchools   []string
+	alreadyRedeemed bool
 }
 
 func (r *accessRepoStub) ListAccessCodes(context.Context, int, int, ...string) (commerce.AccessCodePage, error) {
@@ -27,7 +28,7 @@ func (r *accessRepoStub) UpdateAccessCodeStatus(context.Context, string, string,
 }
 func (r *accessRepoStub) RedeemAccessCode(_ context.Context, _ string, schools []string, code string) (commerce.AccessCodeRedemption, error) {
 	r.redeemSchools = schools
-	return commerce.AccessCodeRedemption{AccessCode: commerce.AccessCode{Code: code}}, nil
+	return commerce.AccessCodeRedemption{AccessCode: commerce.AccessCode{Code: code}, AlreadyRedeemed: r.alreadyRedeemed}, nil
 }
 func (r *accessRepoStub) ListSchoolSeats(context.Context, string, int, int) (commerce.SchoolSeatPage, error) {
 	return commerce.SchoolSeatPage{}, nil
@@ -88,5 +89,14 @@ func TestRedeemAndSeatUseOrganizationsMembershipProjection(t *testing.T) {
 	}
 	if len(repo.assignSchools) != 1 || repo.assignSchools[0] != "school-1" {
 		t.Fatalf("missing assignment school projection: %#v", repo.assignSchools)
+	}
+}
+
+func TestRedeemPropagatesAlreadyRedeemedFlag(t *testing.T) {
+	repo := &accessRepoStub{alreadyRedeemed: true}
+	s := NewAccessService(repo, productReaderStub{}, schoolResolverStub{})
+	out, err := s.Redeem(context.Background(), checkoutUser(), "access-1")
+	if err != nil || !out.AlreadyRedeemed {
+		t.Fatalf("alreadyRedeemed not propagated: %+v %v", out, err)
 	}
 }

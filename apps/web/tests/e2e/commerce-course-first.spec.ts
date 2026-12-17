@@ -56,3 +56,25 @@ test('checkout does not render or request a commercial product for a retired tie
   await expect(page.getByText('لم يتم العثور على منتج تجاري مسجل لهذه الدورة أو المحتوى.')).toBeVisible();
   expect(productRequests).toEqual([]);
 });
+
+test('replaying an already-redeemed code shows the idempotent Arabic notice', async ({ page }) => {
+  await installBaselineMocks(page);
+  await page.route('**/api/v1/auth/me', route => route.fulfill(json({ user: student })));
+  await page.route('**/api/v1/auth/csrf', route => route.fulfill(json({ csrfToken })));
+  let calls = 0;
+  await page.route('**/api/v1/commerce/access-codes/redeem', route => {
+    calls += 1;
+    return route.fulfill(json({
+      accessCode: { id: 'code-f05' },
+      entitlement: { id: 'ent-f05' },
+      alreadyRedeemed: true,
+    }));
+  });
+  await page.goto('/pricing#vouchers');
+  await expect(page).toHaveURL(/\/redeem$/);
+  await page.getByRole('textbox', { name: 'كود التفعيل' }).fill('SCHOOL-F05');
+  await page.getByRole('button', { name: 'تفعيل الكود', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'هذا الكود مفعل على حسابك بالفعل.' })).toBeVisible();
+  await expect(page.getByText('تم تفعيل رمز الوصول بنجاح', { exact: false })).toHaveCount(0);
+  expect(calls).toBe(1);
+});

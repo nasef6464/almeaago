@@ -196,7 +196,7 @@ export const authClient = {
     if (query.role && query.role !== 'all') params.set('role', query.role);
     if (query.search) params.set('search', query.search);
     if (query.isActive !== undefined) params.set('isActive', String(query.isActive));
-    if (query.platformTrainer) params.set('platformTrainer', 'true');
+      if (query.platformTrainer !== undefined) params.set('platformTrainer', String(query.platformTrainer));
     return request<AdminUsersPage>(`/api/v1/auth/admin/users?${params.toString()}`, { signal });
   },
 

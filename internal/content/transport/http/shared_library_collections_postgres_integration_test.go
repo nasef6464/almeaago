@@ -441,6 +441,16 @@ func TestSharedLibraryCollectionsPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected omitted collectionIds to preserve [%s], got %v", redID, colsAfterOmit)
 	}
 
+	// #440: the exact data-linking payload used by the admin library editor must work.
+	st, linkRes := call(http.MethodPost, "/api/v1/library", "admin-token", map[string]any{
+		"pathId": pathA, "subjectId": subjA, "title": "رابط تحقق 440", "description": "",
+		"type": "link", "externalUrl": "https://example.com/440", "isVisible": false, "isLocked": false,
+		"skillIds": []string{skillA}, "collectionIds": []string{}, "primaryAssetId": "",
+	})
+	if st != http.StatusCreated {
+		t.Fatalf("issue 440 link payload: status=%d body=%v", st, linkRes)
+	}
+
 	// 4. Reorder [الملف الثالث المقفل, الملف الأول, الملف الثاني] inside Blue collection
 	st, _ = call(http.MethodPut, "/api/v1/library/collections/"+blueID+"/items", "admin-token", map[string]any{
 		"orders": []map[string]any{

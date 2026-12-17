@@ -287,3 +287,24 @@ test('admin Foundation editor resolves relational lesson and library placements'
   await expect(page.getByText('مدخل إلى الأعداد')).toBeVisible();
   await expect(page.getByText('ملخص الأعداد')).toBeVisible();
 });
+
+test('lesson builder surfaces missing-skill and missing-content validation in the viewport', async ({ page }) => {
+  await mockContentAPI(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin-dashboard/content');
+  await page.getByRole('button', { name: 'الدروس' }).click();
+  await page.getByRole('button', { name: 'إضافة درس جديد' }).click();
+  const editor = page.getByRole('heading', { name: 'إضافة درس جديد' }).locator('xpath=ancestor::form');
+  await editor.getByLabel('المسار *').selectOption('path-1');
+  await editor.getByLabel('المادة *').selectOption('');
+  await expect(editor.getByText('اختر المادة أولًا لعرض المهارات المتاحة.')).toBeVisible();
+  await editor.getByLabel('المادة *').selectOption('subject-1');
+  await editor.getByLabel('عنوان الدرس *').fill('درس تحقق المهارات');
+  await editor.getByLabel('رابط الفيديو').fill('https://youtu.be/validation');
+  await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
+  await expect(editor.getByRole('alert').filter({ hasText: 'أكمل المسار والمادة والعنوان ومهارة واحدة على الأقل.' })).toBeInViewport();
+  await editor.getByRole('checkbox', { name: 'الأعداد' }).check();
+  await editor.getByLabel('نوع الدرس').selectOption('text');
+  await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
+  await expect(editor.getByRole('alert').filter({ hasText: 'هذا النوع يحتاج محتوى نصيًا قبل الحفظ.' })).toBeInViewport();
+});

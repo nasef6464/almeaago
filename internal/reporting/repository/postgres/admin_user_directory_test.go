@@ -97,3 +97,18 @@ func TestBuildAdminUserWherePlatformTrainerUsesCanonicalContentScope(t *testing.
 		t.Fatalf("unexpected args %#v", args)
 	}
 }
+
+func TestBuildAdminUserWhereSchoolTeacherExcludesPlatformTrainerScopes(t *testing.T) {
+	value := false
+	where, args := BuildAdminUserWhere(domain.AdminUserQuery{
+		ActorUserID:     "00000000-0000-0000-0000-000000000001",
+		ActorRoles:      []domain.Role{domain.RoleAdmin},
+		PlatformTrainer: &value,
+	})
+	if !strings.Contains(where, "NOT (") || !strings.Contains(where, "content_trainer_path_scopes") || !strings.Contains(where, "content_trainer_subject_scopes") {
+		t.Fatalf("school-teacher predicate does not exclude trainer scopes: %q", where)
+	}
+	if len(args) != 0 {
+		t.Fatalf("unexpected args %#v", args)
+	}
+}

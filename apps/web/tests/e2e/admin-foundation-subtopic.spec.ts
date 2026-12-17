@@ -43,6 +43,9 @@ for (const width of [390, 820, 1440]) {
     await expect(parentSelect.locator('option:checked')).toHaveText(parent.title);
     await page.getByLabel('الكود الثابت *', { exact: true }).fill('LINEAR');
     await page.getByLabel('العنوان *', { exact: true }).fill('المعادلات الخطية');
+    await page.getByRole('button', { name: 'حفظ الموضوع', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'أكمل المسار والمادة والكود والعنوان ومهارة واحدة على الأقل.' })).toBeInViewport();
+    expect(writes).toHaveLength(0);
     await page.getByRole('checkbox', { name: 'حل المعادلات', exact: true }).check();
     await page.getByRole('button', { name: 'حفظ الموضوع', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'إضافة موضوع تأسيس', exact: true })).toHaveCount(0);

@@ -143,3 +143,39 @@ test('taxonomy admin page denies teacher persona before issuing admin bootstrap'
   await expect(page.getByText('إدارة التصنيف متاحة لمدير المنصة فقط.')).toBeVisible();
   expect(adminBootstrapCalls).toBe(0);
 });
+
+test('PWA install banner sits below the taxonomy path modal and cannot block save', async ({page}) => {
+  await auth(page, admin);
+  await mockTaxonomy(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/admin-dashboard/taxonomy');
+  await expect(page.getByRole('heading',{name:'إدارة المسارات'})).toBeVisible();
+
+  await page.evaluate(() => {
+    const event = new Event('beforeinstallprompt');
+    Object.assign(event, { prompt: async () => undefined, userChoice: Promise.resolve({ outcome: 'dismissed', platform: 'web' }) });
+    window.dispatchEvent(event);
+  });
+  const banner = page.getByTestId('pwa-install-banner');
+  await expect(banner).toBeVisible();
+
+  const createMobileBtn = page.getByRole('button', { name: /إضافة مسار جديد/ });
+  if (await createMobileBtn.isVisible()) await createMobileBtn.click();
+  await expect(page.getByLabel('كود المسار الجديد')).toBeVisible();
+
+  const dialog = page.getByRole('heading',{name:'إضافة مسار تعليمي جديد'}).first();
+  const [bannerZ, dialogZ] = await Promise.all([
+    banner.evaluate(el => Number(getComputedStyle(el).zIndex)),
+    dialog.evaluate(el => {
+      const overlay = el.closest('.fixed.inset-0');
+      return overlay ? Number(getComputedStyle(overlay).zIndex) : NaN;
+    }),
+  ]);
+  expect(bannerZ).toBeLessThan(dialogZ);
+
+  await page.getByLabel('كود المسار الجديد').fill('pwa');
+  await page.getByLabel('اسم المسار الجديد').fill('مسار PWA');
+  await page.getByRole('button', { name: /إنشاء المسار|حفظ المسار/ }).click();
+  await expect(page.getByText('تم إنشاء المسار.')).toBeVisible();
+  await expect(banner).toBeVisible();
+});
