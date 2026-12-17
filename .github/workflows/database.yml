@@ -81,6 +81,12 @@ jobs:
           go test ./internal/assessment/catalog -run '^TestPublicMockCatalogPostgresVisibilityAndPublishedSnapshot$' -count=1 -v
           go test ./internal/realtime/repository/postgres -run '^TestTeacherSessionsIncludePublishedQuestionCountsPostgres$' -count=1 -v
 
+      - name: Verify assessment placement readiness and course offer publication guard against PostgreSQL
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ALMEAA_ISOLATED_POSTGRES: "1"
+        run: go test ./internal/assessment/repository/postgres ./internal/content/repository/postgres -run '^(TestListSummaryCardFields|TestCourseReadyForApprovalAndOfferProjectionPostgres)$' -count=1 -v
+
 
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
         env:

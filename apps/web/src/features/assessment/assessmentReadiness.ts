@@ -7,7 +7,7 @@ export function assessmentReadinessIssue(
   if (!row.isPublished) return null;
   if (row.isVisible === false) return 'منشور لكنه مخفي عن الطلاب';
   if (row.ownerType === 'platform' && row.kind === 'normal' && row.placementCount === 0) {
-    return 'منشور لكنه غير مرئي للطلاب — لا يوجد مكان ظهور لهذا الإصدار';
+    return 'منشور بلا مكان ظهور مرئي لهذا الإصدار — قد لا يظهر للطلاب';
   }
   return null;
 }

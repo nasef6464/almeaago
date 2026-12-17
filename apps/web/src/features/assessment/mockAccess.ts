@@ -36,7 +36,11 @@ export function useMockAccessPreviews(ownerId: string | undefined, ids: string[]
         const id = list[cursor++];
         try {
           const result = await attemptClient.previewAccess(id, controller.signal);
-          if (!active || typeof result?.allowed !== 'boolean') continue;
+          if (!active) continue;
+          if (typeof result?.allowed !== 'boolean') {
+            setStates((prev) => ({ ...prev, [id]: { status: 'error' } }));
+            continue;
+          }
           setStates((prev) => ({
             ...prev,
             [id]: result.allowed

@@ -450,8 +450,8 @@ export function ContentAdminPage() {
     if (offerIssue) issues.push(offerIssue);
 
     return issues.length === 0
-      ? { label: 'جاهز للطالب', issues, className: 'bg-emerald-50 text-emerald-700 border-emerald-200', isReady: true }
-      : { label: 'يحتاج ضبط', issues, className: 'bg-amber-50 text-amber-700 border-amber-200', isReady: false };
+      ? { label: 'جاهز للطالب', issues, className: 'bg-emerald-50 text-emerald-700 border-emerald-200', isReady: true, offerIssue: false }
+      : { label: 'يحتاج ضبط', issues, className: 'bg-amber-50 text-amber-700 border-amber-200', isReady: false, offerIssue: Boolean(offerIssue) };
   }
 
   async function prepareCourseForStudent(row: CourseSummary) {
@@ -1197,7 +1197,7 @@ export function ContentAdminPage() {
                                   </button>
                                   {(() => {
                                     const rMeta = getCourseReadinessMeta(row);
-                                    if (!rMeta.isReady && isAdmin) {
+                                    if (!rMeta.isReady && isAdmin && !rMeta.offerIssue) {
                                       return (
                                         <button
                                           type="button"

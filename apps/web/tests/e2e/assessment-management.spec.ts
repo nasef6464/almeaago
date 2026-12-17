@@ -67,7 +67,7 @@ test('published platform exam warns about missing placement and confirms return-
     return json(route,{assessment:approved});
   });
   await page.goto('/admin-dashboard/assessments');
-  await expect(page.getByText('منشور لكنه غير مرئي للطلاب — لا يوجد مكان ظهور لهذا الإصدار')).toBeVisible();
+  await expect(page.getByText('منشور بلا مكان ظهور مرئي لهذا الإصدار — قد لا يظهر للطلاب')).toBeVisible();
   await page.getByRole('button',{name:'فتح / تعديل'}).click();
   await expect(page.getByTestId('assessment-approved-edit-warning')).toContainText('الاختبار منشور وظاهر للطلاب.');
   page.once('dialog',dialog=>dialog.dismiss());
