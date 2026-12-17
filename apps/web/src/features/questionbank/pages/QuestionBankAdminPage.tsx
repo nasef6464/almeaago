@@ -24,6 +24,7 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionImportPanel } from '../components/QuestionImportPanel';
+import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionFiltersPanel } from '../components/QuestionFiltersPanel';
@@ -1132,6 +1133,8 @@ export function QuestionBankAdminPage() {
           openRejectionDialog={openRejectionDialog}
         />
       ) : null}
+
+      {isAdmin && <WrittenQuestionUpdatePanel skills={taxonomy.skills} getCsrfToken={getCsrfToken} onUpdated={() => setReload(value => value + 1)} />}
 
       {isAdmin && <QuestionImportPanel key={filters.collectionId||'unscoped'} collectionId={filters.collectionId} defaultPathId={filters.pathId} defaultSubjectId={filters.subjectId} defaultSkillId={filters.mainSkillId || selectedSkillId} skills={skills.filter((s) => s.kind === 'main')} getCsrfToken={getCsrfToken} onImported={() => setReload(value => value + 1)} />}
 

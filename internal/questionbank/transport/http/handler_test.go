@@ -35,10 +35,10 @@ type repoStub struct {
 func (r *repoStub) Create(context.Context, string, question.CreateCommand) (question.Question, error) {
 	return r.current, nil
 }
-func (r *repoStub) AppendVersion(context.Context, string, string, int, question.VersionCommand) (question.Question, error) {
+func (r *repoStub) AppendVersion(context.Context, string, string, int, bool, question.VersionCommand) (question.Question, error) {
 	return r.current, nil
 }
-func (r *repoStub) SetWorkflow(context.Context, string, string, int, question.WorkflowStatus, string) (question.Question, error) {
+func (r *repoStub) SetWorkflow(context.Context, string, string, int, question.WorkflowStatus, question.WorkflowStatus, string) (question.Question, error) {
 	return r.current, nil
 }
 func (r *repoStub) Get(context.Context, string) (question.Question, error) {

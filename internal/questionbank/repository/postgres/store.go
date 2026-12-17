@@ -97,7 +97,7 @@ func (r *Repository) Create(ctx context.Context, actorUserID string, command que
 	return r.Get(ctx, questionID)
 }
 
-func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, command question.VersionCommand) (question.Question, error) {
+func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, allowApprovedRevision bool, command question.VersionCommand) (question.Question, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return question.Question{}, err
@@ -105,11 +105,15 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var current int
-	if err := tx.QueryRow(ctx, `SELECT current_version FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current); err != nil {
+	var previousStatus question.WorkflowStatus
+	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &previousStatus); err != nil {
 		return question.Question{}, mapError(err)
 	}
 	if current != expectedCurrentVersion {
 		return question.Question{}, question.ErrVersionConflict
+	}
+	if previousStatus == question.WorkflowArchived || (previousStatus == question.WorkflowApproved && !allowApprovedRevision) {
+		return question.Question{}, question.ErrWorkflowTransition
 	}
 	if err := r.validateTaxonomyTx(ctx, tx, command.PathID, command.SubjectID, command.SkillLinks); err != nil {
 		return question.Question{}, err
@@ -140,16 +144,28 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	if err := replaceSkillLinksTx(ctx, tx, questionID, command.SkillLinks); err != nil {
 		return question.Question{}, err
 	}
+	// A manager revision of an approved question must be reviewed again.
+	// Clear approval in this same transaction so the new version is never
+	// silently published under the previous approval.
 	if _, err := tx.Exec(ctx, `
 		UPDATE questions
-		SET current_version=$2, path_id=$3::uuid, subject_id=$4::uuid, updated_at=now()
+		SET current_version=$2, path_id=$3::uuid, subject_id=$4::uuid,
+			workflow_status=CASE WHEN workflow_status='approved' THEN 'pending_review' ELSE workflow_status END,
+			approved_by=CASE WHEN workflow_status='approved' THEN NULL ELSE approved_by END,
+			approved_at=CASE WHEN workflow_status='approved' THEN NULL ELSE approved_at END,
+			reviewer_notes=CASE WHEN workflow_status='approved' THEN '' ELSE reviewer_notes END,
+			updated_at=now()
 		WHERE id=$1::uuid
 	`, questionID, next, command.PathID, command.SubjectID); err != nil {
 		return question.Question{}, mapError(err)
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID: actorUserID, Action: "questionbank.question.version.create", ResourceType: "question", ResourceID: questionID,
-		Metadata: map[string]any{"fromVersion": current, "toVersion": next},
+		Metadata: map[string]any{
+			"fromVersion": current, "toVersion": next,
+			"previousWorkflowStatus": string(previousStatus),
+			"workflowStatus":         map[bool]string{true: string(question.WorkflowPendingReview), false: string(previousStatus)}[previousStatus == question.WorkflowApproved],
+		},
 	}); err != nil {
 		return question.Question{}, err
 	}
@@ -159,7 +175,7 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	return r.Get(ctx, questionID)
 }
 
-func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, status question.WorkflowStatus, reviewerNotes string) (question.Question, error) {
+func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, expectedStatus, status question.WorkflowStatus, reviewerNotes string) (question.Question, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return question.Question{}, err
@@ -167,11 +183,18 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var current int
-	if err := tx.QueryRow(ctx, `SELECT current_version FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current); err != nil {
+	var currentStatus question.WorkflowStatus
+	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &currentStatus); err != nil {
 		return question.Question{}, mapError(err)
 	}
 	if current != expectedCurrentVersion {
 		return question.Question{}, question.ErrVersionConflict
+	}
+	// The service validated the transition against its earlier read; refuse
+	// if the status moved under us (for example a concurrent archive) so a
+	// stale approval cannot resurrect it.
+	if currentStatus != expectedStatus || currentStatus == question.WorkflowArchived {
+		return question.Question{}, question.ErrWorkflowTransition
 	}
 
 	_, err = tx.Exec(ctx, `
@@ -196,7 +219,7 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	}
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID: actorUserID, Action: "questionbank.question.workflow", ResourceType: "question", ResourceID: questionID,
-		Metadata: map[string]any{"status": status, "version": current},
+		Metadata: map[string]any{"previousWorkflowStatus": string(currentStatus), "status": status, "version": current},
 	}); err != nil {
 		return question.Question{}, err
 	}

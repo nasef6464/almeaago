@@ -14,6 +14,7 @@ type repoStub struct {
 	current       question.Question
 	create        question.CreateCommand
 	workflowCall  bool
+	appendCall    bool
 	lastListQuery question.ListQuery
 }
 
@@ -30,11 +31,12 @@ func (r *repoStub) Create(_ context.Context, _ string, command question.CreateCo
 	return question.Question{ID: "11111111-1111-4111-8111-111111111111"}, nil
 }
 
-func (r *repoStub) AppendVersion(context.Context, string, string, int, question.VersionCommand) (question.Question, error) {
+func (r *repoStub) AppendVersion(context.Context, string, string, int, bool, question.VersionCommand) (question.Question, error) {
+	r.appendCall = true
 	return r.current, nil
 }
 
-func (r *repoStub) SetWorkflow(_ context.Context, _ string, _ string, _ int, status question.WorkflowStatus, _ string) (question.Question, error) {
+func (r *repoStub) SetWorkflow(_ context.Context, _ string, _ string, _ int, _ question.WorkflowStatus, status question.WorkflowStatus, _ string) (question.Question, error) {
 	r.workflowCall = true
 	row := r.current
 	row.WorkflowStatus = status
