@@ -33,7 +33,8 @@ const sessionSelect = `
 	SELECT
 		id::text,school_id::text,class_id::text,subject_id::text,teacher_id::text,status,
 		day,period,published_mode,COALESCE(active_batch_id::text,''),active_question_ordinal,
-		pin_expires_at,revision,started_at,ended_at,created_at,updated_at
+		pin_expires_at,revision,started_at,ended_at,created_at,updated_at,
+		(SELECT count(*)::int FROM classroom_questions cq WHERE cq.session_id=classroom_sessions.id AND cq.published_at IS NOT NULL)
 	FROM classroom_sessions
 `
 
@@ -57,6 +58,7 @@ func scanSession(row scanner) (realtime.Session, error) {
 		&out.EndedAt,
 		&out.CreatedAt,
 		&out.UpdatedAt,
+		&out.TotalQuestions,
 	)
 	return out, err
 }

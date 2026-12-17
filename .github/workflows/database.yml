@@ -1,10 +1,10 @@
 name: Database CI
 on:
   pull_request:
-    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   push:
     branches: [main]
-    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
+    paths: ["apps/web/src/features/presentation/**","apps/web/tests/e2e/platform-fonts*","apps/web/tests/reference/**","scripts/parity/font-reference.mjs","apps/web/vite.config.ts","Makefile","cmd/migrate/**","migrations/**",".github/workflows/database.yml","internal/content/**","internal/learning/**","internal/organizations/repository/postgres/**","internal/reporting/repository/postgres/**","internal/assessment/repository/postgres/**","internal/assessment/catalog/**","internal/realtime/**","internal/taxonomy/**","internal/commerce/repository/postgres/**","internal/questionbank/repository/postgres/**","internal/questionbank/transport/http/**","internal/ai/repository/postgres/**","internal/parents/**","internal/operations/**","internal/rewards/**"]
   workflow_dispatch:
 concurrency:
   group: database-ci-${{ github.ref }}
@@ -72,6 +72,14 @@ jobs:
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/content/repository/postgres ./internal/learning/repository/postgres -run '^(TestTrainerScopeCanAuthorRequiresSubjectInActivePathPostgres|TestParentStudentLearningSnapshotsEvidenceFilterPostgres)$' -count=1 -v
+
+      - name: Verify mock catalog visibility and teacher session question counts against PostgreSQL
+        env:
+          DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PUBLIC_MOCKS_TEST_DB: "1"
+        run: |
+          go test ./internal/assessment/catalog -run '^TestPublicMockCatalogPostgresVisibilityAndPublishedSnapshot$' -count=1 -v
+          go test ./internal/realtime/repository/postgres -run '^TestTeacherSessionsIncludePublishedQuestionCountsPostgres$' -count=1 -v
 
 
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL

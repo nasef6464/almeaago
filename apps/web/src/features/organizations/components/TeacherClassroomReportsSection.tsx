@@ -61,7 +61,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
     const total = filteredSessions.length;
     const ended = filteredSessions.filter((s) => s.status === 'ended' || s.status === 'archived').length;
     const active = filteredSessions.filter((s) => s.status === 'live').length;
-    const totalQuestions = filteredSessions.reduce((acc, s) => acc + ((s as any).totalQuestions || 0), 0);
+    const totalQuestions = filteredSessions.reduce((acc, s) => acc + (s.totalQuestions || 0), 0);
     return { total, ended, active, totalQuestions };
   }, [filteredSessions]);
 
@@ -110,7 +110,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
       <tr><td>الفصل الدراسي</td><td>${safeClassName}</td></tr>
       <tr><td>الحالة</td><td>${safeStatus}</td></tr>
       <tr><td>تاريخ الحصة</td><td>${safeDate}</td></tr>
-      <tr><td>إجمالي الأسئلة</td><td>${Number((session as any).totalQuestions || 0)}</td></tr>
+      <tr><td>إجمالي الأسئلة</td><td>${Number(session.totalQuestions || 0)}</td></tr>
       <tr><td>الطلاب الحاضرون</td><td>${sanitizeExcelText(report?.roster.present ?? '—')}</td></tr>
       <tr><td>الطلاب المتأخرون</td><td>${sanitizeExcelText(report?.roster.late ?? '—')}</td></tr>
       <tr><td>الطلاب الغائبون</td><td>${sanitizeExcelText(report?.roster.absent ?? '—')}</td></tr>
@@ -275,7 +275,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
-                        {new Date(s.createdAt).toLocaleDateString('ar-SA')} · {(s as any).totalQuestions || 0} أسئلة · النمط: {s.publishedMode === 'single' ? 'تحدي فردي' : 'حزمة صفية'}
+                        {new Date(s.createdAt).toLocaleDateString('ar-SA')} · {s.totalQuestions || 0} أسئلة · النمط: {s.publishedMode === 'single' ? 'تحدي فردي' : 'حزمة صفية'}
                       </p>
                     </div>
 
@@ -369,7 +369,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
                     تم تسجيل بيانات الحصة وإدراجها ضمن سجل المدرسة والتحصيل العام.
                   </p>
                   <p className="text-[11px] text-indigo-600 mt-1">
-                    إجمالي الأسئلة: {(selectedSession as any).totalQuestions || 0}
+                    إجمالي الأسئلة: {selectedSession.totalQuestions || 0}
                   </p>
                 </div>
               )}
