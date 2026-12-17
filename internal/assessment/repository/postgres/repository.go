@@ -43,59 +43,6 @@ func (r *Repository) CanAuthor(ctx context.Context, userID, pathID, subjectID st
 	return ok, mapError(err)
 }
 
-func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
-	return canManageSchoolScope(ctx, r.db, userID, schoolID)
-}
-
-func canManageSchoolScope(ctx context.Context, q interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}, userID, schoolID string) (bool, error) {
-	var ok bool
-	err := q.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1
-			FROM schools s
-			WHERE s.id = $2::uuid
-			  AND s.status = 'active'
-			  AND (
-				EXISTS(
-					SELECT 1
-					FROM school_memberships sm
-					JOIN school_membership_permissions smp ON smp.membership_id = sm.id
-					JOIN school_contracts sc ON sc.school_id = s.id
-					JOIN school_contract_modules scm ON scm.contract_id = sc.id
-					WHERE sm.user_id = $1::uuid
-					  AND sm.school_id = s.id
-					  AND sm.role = 'school_admin'
-					  AND sm.status = 'active'
-					  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE'
-					  AND sc.status = 'active'
-					  AND (sc.valid_from IS NULL OR sc.valid_from <= now())
-					  AND (sc.valid_until IS NULL OR sc.valid_until >= now())
-					  AND scm.module_code = 'SCHOOL_ASSESSMENTS'
-					  AND scm.enabled = true
-				)
-				OR EXISTS(
-					SELECT 1
-					FROM school_memberships sm
-					WHERE sm.user_id = $1::uuid
-					  AND sm.school_id = s.id
-					  AND sm.role = 'supervisor'
-					  AND sm.status = 'active'
-				)
-				OR EXISTS(
-					SELECT 1
-					FROM school_supervisor_scopes ss
-					WHERE ss.supervisor_user_id = $1::uuid
-					  AND ss.school_id = s.id
-					  AND ss.status = 'active'
-				)
-			  )
-		)
-	`, userID, schoolID).Scan(&ok)
-	return ok, mapError(err)
-}
-
 func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.Write) error {
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM paths p WHERE p.id=$1::uuid AND p.status='active' AND (($2 = '' AND $3 = 'mock') OR EXISTS (SELECT 1 FROM subjects s WHERE s.path_id=p.id AND s.id=NULLIF($2,'')::uuid AND s.status='active')))`, w.Version.PathID, w.Version.SubjectID, string(w.Version.Kind)).Scan(&ok); err != nil {
