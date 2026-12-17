@@ -2,17 +2,6 @@ name: Engineering & Docs CI
 
 on:
   pull_request:
-    paths:
-      - "AGENTS.md"
-      - ".agents/**"
-      - "scripts/engineering/**"
-      - "docs/engineering/**"
-      - "docs/architecture/**"
-      - "internal/**"
-      - "cmd/**"
-      - "apps/web/src/**"
-      - "docs/migration/owner-handoff/**"
-      - ".github/workflows/docs-engineering-ci.yml"
   push:
     branches: [main]
     paths:
