@@ -143,22 +143,9 @@ func (r *Repository) ListStaffTopicPlacements(ctx context.Context, q assessment.
 			branches = append(branches, fmt.Sprintf(`(
 				d.owner_type = 'school' AND EXISTS(
 					SELECT 1 FROM schools s
-					WHERE s.id = d.owner_school_id AND s.status = 'active' AND (
-						EXISTS(
-							SELECT 1 FROM school_memberships sm
-							JOIN school_membership_permissions smp ON smp.membership_id = sm.id
-							JOIN school_contracts sc ON sc.school_id = s.id
-							JOIN school_contract_modules scm ON scm.contract_id = sc.id
-							WHERE sm.user_id = $%d::uuid AND sm.school_id = s.id AND sm.role = 'school_admin' AND sm.status = 'active'
-							  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE' AND sc.status = 'active'
-							  AND (sc.valid_from IS NULL OR sc.valid_from <= now()) AND (sc.valid_until IS NULL OR sc.valid_until >= now())
-							  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
-						)
-						OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.user_id = $%d::uuid AND sm.school_id = s.id AND sm.role = 'supervisor' AND sm.status = 'active')
-						OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.supervisor_user_id = $%d::uuid AND ss.school_id = s.id AND ss.status = 'active')
-					)
+					WHERE s.id = d.owner_school_id AND s.status = 'active' AND %s
 				)
-			)`, i, i, i))
+			)`, canManageSchoolScopeSQL(fmt.Sprintf("$%d::uuid", i), "s.id")))
 		}
 		if len(branches) == 0 {
 			scopePred = "FALSE"

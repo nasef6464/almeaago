@@ -1,0 +1,40 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func (r *Repository) CanManageSchool(ctx context.Context, userID, schoolID string) (bool, error) {
+	return canManageSchoolScope(ctx, r.db, userID, schoolID)
+}
+
+func canManageSchoolScope(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, userID, schoolID string) (bool, error) {
+	var ok bool
+	query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM schools s WHERE s.id=$2::uuid AND s.status='active' AND %s)`, canManageSchoolScopeSQL("$1::uuid", "s.id"))
+	err := q.QueryRow(ctx, query, userID, schoolID).Scan(&ok)
+	return ok, mapError(err)
+}
+
+// canManageSchoolScopeSQL is the single source for the school-assessment
+// management predicate used by school checks and staff placement lists.
+func canManageSchoolScopeSQL(userID, schoolExpr string) string {
+	return fmt.Sprintf(`(
+		EXISTS(
+			SELECT 1 FROM school_memberships sm
+			JOIN school_membership_permissions smp ON smp.membership_id = sm.id
+			JOIN school_contracts sc ON sc.school_id = %[2]s
+			JOIN school_contract_modules scm ON scm.contract_id = sc.id
+			WHERE sm.user_id = %[1]s AND sm.school_id = %[2]s AND sm.role = 'school_admin' AND sm.status = 'active'
+			  AND smp.permission = 'SCHOOL_ASSESSMENTS_MANAGE' AND sc.status = 'active'
+			  AND (sc.valid_from IS NULL OR sc.valid_from <= now()) AND (sc.valid_until IS NULL OR sc.valid_until >= now())
+			  AND scm.module_code = 'SCHOOL_ASSESSMENTS' AND scm.enabled = true
+		)
+		OR EXISTS(SELECT 1 FROM school_memberships sm WHERE sm.user_id = %[1]s AND sm.school_id = %[2]s AND sm.role = 'supervisor' AND sm.status = 'active')
+		OR EXISTS(SELECT 1 FROM school_supervisor_scopes ss WHERE ss.supervisor_user_id = %[1]s AND ss.school_id = %[2]s AND ss.status = 'active')
+	)`, userID, schoolExpr)
+}
