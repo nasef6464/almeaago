@@ -755,7 +755,7 @@ export function CourseEditorPanel({
                   {showStudentPreview ? 'إغلاق معاينة الطالب' : 'معاينة الطالب'}
                 </button>
                 <a
-                  href={`/course/${course.id}`}
+                  href={`/course-preview/${course.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-gray-200 text-xs font-black text-gray-700 hover:bg-gray-50 shadow-xs"

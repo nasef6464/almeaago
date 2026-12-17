@@ -1517,7 +1517,7 @@ export function ContentAdminPage() {
                 إغلاق
               </button>
               <a
-                href={`/course/${previewCourse.id}`}
+                href={`/course-preview/${previewCourse.id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-black text-white hover:bg-indigo-700 shadow-sm"

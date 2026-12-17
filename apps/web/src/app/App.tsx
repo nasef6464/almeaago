@@ -40,6 +40,7 @@ const AssessmentAssignmentsPage = React.lazy(() => import('../features/assessmen
 const ReviewLibraryPage = React.lazy(() => import('../features/learning/pages/ReviewLibraryPage').then(m => ({ default: m.ReviewLibraryPage })));
 const ReviewPracticePage = React.lazy(() => import('../features/learning/pages/ReviewPracticePage').then(m => ({ default: m.ReviewPracticePage })));
 const CourseView = React.lazy(() => import('../features/learning/pages/CourseView').then(m => ({ default: m.CourseView })));
+const CourseOwnerPreviewPage = React.lazy(() => import('../features/learning/pages/CourseOwnerPreviewPage').then(m => ({ default: m.CourseOwnerPreviewPage })));
 const LearningSpacePage = React.lazy(() => import('../features/learning/pages/LearningSpacePage').then(m => ({ default: m.LearningSpacePage })));
 const StudyPlanPage = React.lazy(() => import('../features/learning/pages/StudyPlanPage').then(m => ({ default: m.StudyPlanPage })));
 const PublicBarcodeAssessmentPage = React.lazy(() => import('../features/assessment/pages/PublicBarcodeAssessmentPage').then(m => ({ default: m.PublicBarcodeAssessmentPage })));
@@ -420,6 +421,7 @@ export function App() {
         <Route path="/paths/:pathId" element={<LegacyCategoryPage />} />
         <Route path="/learning/courses/:courseId" element={<CourseView />} />
         <Route path="/course/:courseId" element={<CourseView />} />
+        <Route path="/course-preview/:courseId" element={<CourseOwnerPreviewPage />} />
         <Route path="/review" element={<ReviewLibraryPage />} />
         <Route path="/favorites" element={<ReviewLibraryPage />} />
         <Route path="/review/practice" element={<ReviewPracticePage />} />
