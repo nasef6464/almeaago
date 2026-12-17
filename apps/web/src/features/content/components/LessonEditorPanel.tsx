@@ -123,6 +123,7 @@ export function LessonEditorPanel({
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement | null>(null);
 
   const [pathId, setPathId] = useState(initialPathId);
   const [subjectId, setSubjectId] = useState(initialSubjectId);
@@ -276,20 +277,28 @@ export function LessonEditorPanel({
   const requiredSkillName = taxonomy.skills.find((skill) => skill.id === requiredSkillIds[0])?.name;
   const liveType = ['live_youtube', 'zoom', 'google_meet', 'teams'].includes(type);
 
+  function reportError(message: string) {
+    setError(message);
+    window.requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      errorRef.current?.focus({ preventScroll: true });
+    });
+  }
+
   async function saveLesson(submitForReview = false) {
     if (saving || uploadingVideo) return;
     setError('');
 
     if (scopeMismatch) {
-      setError('الدرس لا ينتمي إلى هذه المهارة أو مادتها. حدّث البيانات قبل التعديل.');
+      reportError('الدرس لا ينتمي إلى هذه المهارة أو مادتها. حدّث البيانات قبل التعديل.');
       return;
     }
     if (requiredSkillIds.some((id) => !skills.some((skill) => skill.id === id) || !skillIds.includes(id))) {
-      setError('المهارة المحددة لم تعد متاحة ضمن مادة الدرس؛ أعد فتح منشئ الدرس.');
+      reportError('المهارة المحددة لم تعد متاحة ضمن مادة الدرس؛ أعد فتح منشئ الدرس.');
       return;
     }
     if (!pathId || !subjectId || !title.trim() || skillIds.length === 0) {
-      setError('أكمل المسار والمادة والعنوان ومهارة واحدة على الأقل.');
+      reportError('أكمل المسار والمادة والعنوان ومهارة واحدة على الأقل.');
       return;
     }
 
@@ -328,15 +337,15 @@ export function LessonEditorPanel({
     };
 
     if ((type === 'text' || type === 'assignment') && !base.contentText) {
-      setError('هذا النوع يحتاج محتوى نصيًا قبل الحفظ.');
+      reportError('هذا النوع يحتاج محتوى نصيًا قبل الحفظ.');
       return;
     }
     if (type === 'video' && (videoSource === 'upload' ? base.assetIds.length > 1 || (submitForReview && base.assetIds.length !== 1) : !base.videoUrl && base.assetIds.length === 0)) {
-      setError('أدخل رابط الفيديو أو ارفع ملف فيديو إلى Media/R2.');
+      reportError('أدخل رابط الفيديو أو ارفع ملف فيديو إلى Media/R2.');
       return;
     }
     if (liveType && (!base.meetingUrl || !base.meetingAt)) {
-      setError('الدرس المباشر يحتاج رابط الاجتماع وموعده.');
+      reportError('الدرس المباشر يحتاج رابط الاجتماع وموعده.');
       return;
     }
 
@@ -365,7 +374,7 @@ export function LessonEditorPanel({
           const submitted = (await contentClient.lessonWorkflow(savedLesson.id, savedLesson.revision, 'pending_review', '', freshCsrf)).lesson;
           applyLesson(submitted);
         } catch (workflowCause) {
-          setError(
+          reportError(
             `تم حفظ المسودة بنجاح، لكن تعذر إرسالها للمراجعة: ${
               workflowCause instanceof Error ? workflowCause.message : 'خطأ غير متوقع'
             }. يمكنك إعادة المحاولة دون تكرار الدرس.`,
@@ -375,7 +384,7 @@ export function LessonEditorPanel({
       }
       onSaved();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذر حفظ الدرس.');
+      reportError(cause instanceof Error ? cause.message : 'تعذر حفظ الدرس.');
     } finally {
       setSaving(false);
     }
@@ -427,7 +436,7 @@ export function LessonEditorPanel({
               <p className="mt-1 font-medium">{existing.reviewerNotes}</p>
             </div>
           ) : null}
-          {error ? <div className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{error}</div> : null}
+          {error ? <div ref={errorRef} role="alert" tabIndex={-1} aria-live="assertive" className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800 focus:outline-none">{error}</div> : null}
 
           {showStudentPreview ? (
             <section data-testid="lesson-student-preview" className="space-y-4 rounded-3xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-sm sm:p-6">
@@ -993,6 +1002,8 @@ export function LessonEditorPanel({
           <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
             <h2 className="font-black text-gray-900">المهارات *</h2>
             {taxonomyLoading ? <div className="mt-3 text-xs font-bold text-gray-500">جاري تحميل المهارات...</div> : null}
+            {!taxonomyLoading && !subjectId ? <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">اختر المادة أولًا لعرض المهارات المتاحة.</div> : null}
+            {!taxonomyLoading && subjectId && skills.length === 0 ? <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">لا توجد مهارات مسجلة لهذه المادة؛ اختر مادة أخرى أو أضف مهارة أولًا.</div> : null}
             <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {skills.map((skill) => {
                 const checked = skillIds.includes(skill.id);

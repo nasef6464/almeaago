@@ -1,5 +1,5 @@
 import { ArrowRight, Eye, EyeOff, FileText, Link2, Loader2, Lock, Save, Target, Trash2, Video } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
@@ -69,6 +69,15 @@ export function FoundationEditorPanel({
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement | null>(null);
+
+  function reportError(message: string) {
+    setError(message);
+    window.requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      errorRef.current?.focus({ preventScroll: true });
+    });
+  }
   const [pathId, setPathId] = useState(initialPathId);
   const [subjectId, setSubjectId] = useState(initialSubjectId);
   const [parentTopicId, setParentTopicId] = useState(
@@ -293,12 +302,12 @@ export function FoundationEditorPanel({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!taxonomyReady) {
-      setError('تعذر تحميل المهارات. لا يمكن حفظ تعديل قد يفقد الروابط الحالية.');
+      reportError('تعذر تحميل المهارات. لا يمكن حفظ تعديل قد يفقد الروابط الحالية.');
       return;
     }
     setError('');
     if (!pathId || !subjectId || !code.trim() || !title.trim() || skillIds.length === 0) {
-      setError('أكمل المسار والمادة والكود والعنوان ومهارة واحدة على الأقل.');
+      reportError('أكمل المسار والمادة والكود والعنوان ومهارة واحدة على الأقل.');
       return;
     }
     const base: CreateFoundationTopicInput = {
@@ -325,7 +334,7 @@ export function FoundationEditorPanel({
       }
       onSaved();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذر حفظ موضوع التأسيس.');
+      reportError(cause instanceof Error ? cause.message : 'تعذر حفظ موضوع التأسيس.');
     } finally {
       setSaving(false);
     }
@@ -488,7 +497,7 @@ export function FoundationEditorPanel({
             </div>
           </section>
 
-          {error ? <div className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{error}</div> : null}
+          {error ? <div ref={errorRef} role="alert" tabIndex={-1} aria-live="assertive" className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800 focus:outline-none">{error}</div> : null}
 
           <section className="grid gap-5 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 md:grid-cols-2">
             <label className="space-y-2"><span className="text-sm font-black text-gray-700">المسار *</span><select value={pathId} onChange={(event) => { setPathId(event.target.value); setSubjectId(''); setParentTopicId(''); setSkillIds([]); }} className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-bold"><option value="">اختر المسار</option>{taxonomy.paths.map((path) => <option key={path.id} value={path.id}>{path.name}</option>)}</select></label>
@@ -515,7 +524,7 @@ export function FoundationEditorPanel({
             <label className="space-y-2 md:col-span-2"><span className="text-sm font-black text-gray-700">الوصف</span><textarea rows={5} maxLength={12000} value={description} onChange={(event) => setDescription(event.target.value)} className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-medium leading-7" /></label>
           </section>
 
-          <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6"><h2 className="font-black text-gray-900">المهارات *</h2><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{skills.map((skill) => { const checked = skillIds.includes(skill.id); return <label key={skill.id} className={`flex items-start gap-3 rounded-xl border p-3 text-sm ${checked ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'}`}><input type="checkbox" checked={checked} onChange={() => setSkillIds((current) => checked ? current.filter((id) => id !== skill.id) : [...current, skill.id])} className="mt-1" /><span className="font-bold text-gray-800">{skill.name}</span></label>; })}</div></section>
+          <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6"><h2 className="font-black text-gray-900">المهارات *</h2><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{!subjectId ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 sm:col-span-2 lg:col-span-3">اختر المادة أولًا لعرض المهارات المتاحة.</p> : skills.length === 0 ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 sm:col-span-2 lg:col-span-3">لا توجد مهارات مسجلة لهذه المادة؛ اختر مادة أخرى أو أضف مهارة أولًا.</p> : null}{skills.map((skill) => { const checked = skillIds.includes(skill.id); return <label key={skill.id} className={`flex items-start gap-3 rounded-xl border p-3 text-sm ${checked ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'}`}><input type="checkbox" checked={checked} onChange={() => setSkillIds((current) => checked ? current.filter((id) => id !== skill.id) : [...current, skill.id])} className="mt-1" /><span className="font-bold text-gray-800">{skill.name}</span></label>; })}</div></section>
 
           <section className="grid gap-3 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-6">
             <label className="flex items-center gap-3 rounded-xl border border-gray-200 p-3 text-sm font-black text-gray-700"><input type="checkbox" checked={isVisible} onChange={(event) => setIsVisible(event.target.checked)} />ظاهر للمتعلم</label>

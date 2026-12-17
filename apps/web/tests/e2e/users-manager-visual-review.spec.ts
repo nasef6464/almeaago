@@ -210,3 +210,22 @@ test.describe('Users and Trainers Management Workspace Suite', () => {
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'users-manager-mobile-390.png'), fullPage: true });
   });
 });
+
+test('platform trainer creation requires a content scope and shows the error inside the modal', async ({ page }) => {
+  await setupMocks(page);
+  let createRequests = 0;
+  await page.route('**/api/v1/auth/admin/users', route => {
+    if (route.request().method() === 'POST') { createRequests += 1; return json(route, { user: { id: 'new-trainer-1' } }, 201); }
+    return route.fallback();
+  });
+  await page.goto('/admin-dashboard/users');
+  await page.getByRole('button', { name: 'إضافة مستخدم جديد' }).click();
+  const modal = page.locator('div.fixed.inset-0.z-50').filter({ hasText: 'إضافة مستخدم جديد' }).last();
+  await modal.getByPlaceholder('محمد أحمد...').fill('مدرب جديد');
+  await modal.getByPlaceholder('user@example.com').fill('new-trainer@example.com');
+  await modal.getByPlaceholder('لا تقل عن 6 أحرف').fill('Trainer@123');
+  await modal.locator('select').first().selectOption('teacher');
+  await modal.getByRole('button', { name: 'إنشاء المستخدم' }).click();
+  await expect(modal.getByRole('alert')).toContainText('اختر مسارًا أو مادة واحدة على الأقل');
+  expect(createRequests).toBe(0);
+});
