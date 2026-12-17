@@ -130,13 +130,16 @@ const normalizeIntentionalShell = (html) =>
     .replace('class="hidden 2xl:block text-right"', 'class="hidden lg:block text-right"')
     .replace('max-w-[120px] truncate"', 'max-w-[200px] xl:max-w-[260px] truncate"')
     .replace('aria-label="فتح القائمة" aria-expanded="false"', 'aria-label="فتح القائمة"')
+    .replace('px-3 sm:px-6 lg:px-6', 'px-3 sm:px-6 lg:px-8')
+    .replace('h-16 sm:h-20 gap-2', 'h-16 sm:h-20 gap-3')
     .replace(
-      'class="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center"',
+      'class="hidden xl:flex items-center gap-0.5 min-w-0 flex-1 justify-center"',
       'class="hidden md:flex items-center gap-1"',
     )
     .replace('class="hidden 2xl:block text-right"', 'class="hidden lg:block text-right"')
     .replace('max-w-[120px] truncate', 'max-w-[200px] xl:max-w-[260px] truncate')
-    .replaceAll('class="relative group px-2 py-2 shrink-0"', 'class="relative group px-3 py-2"')
+    .replaceAll('class="relative group px-1.5 py-2 shrink-0"', 'class="relative group px-3 py-2"')
+    .replaceAll('class="flex items-center gap-1.5 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm whitespace-nowrap"', 'class="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm"')
     .replaceAll('text-sm whitespace-nowrap"', 'text-sm"')
     .replace(
       'aria-label="قائمة المستخدم" aria-expanded="false" aria-haspopup="menu"',
