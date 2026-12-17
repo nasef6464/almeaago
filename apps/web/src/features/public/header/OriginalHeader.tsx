@@ -387,8 +387,8 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
 
   return (
     <header className="bg-white border-b border-gray-100 sticky top-0 z-50 shadow-sm font-sans overflow-x-clip dark:bg-gray-950 dark:border-gray-800">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16 sm:h-20 gap-3">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-6">
+        <div className="flex justify-between items-center h-16 sm:h-20 gap-2">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
             <button
               ref={mobileMenuTriggerRef}
@@ -431,7 +431,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
             </Link>
           </div>
 
-          <nav ref={desktopNavRef} aria-label="التنقل الرئيسي" className="hidden xl:flex items-center gap-1 min-w-0 flex-1 justify-center">
+          <nav ref={desktopNavRef} aria-label="التنقل الرئيسي" className="hidden xl:flex items-center gap-0.5 min-w-0 flex-1 justify-center">
             {showNavigationLoading ? (
               <div className="flex items-center gap-3 px-3 py-2" aria-label="جارٍ تجهيز قائمة المنصة">
                 {Array.from({ length: 4 }).map((_, index) => (
@@ -448,7 +448,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
               return (
                 <div
                   key={`nav-${item.id}-${index}`}
-                  className="relative group px-2 py-2 shrink-0"
+                  className="relative group px-1.5 py-2 shrink-0"
                   aria-hidden={clipped || undefined}
                   style={clipped ? hiddenDesktopItem : undefined}
                   onMouseEnter={() => setActiveDropdown(item.id)}
@@ -466,7 +466,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                 >
                   <Link
                     to={item.link || '#'}
-                    className="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm whitespace-nowrap"
+                    className="flex items-center gap-1.5 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm whitespace-nowrap"
                   >
                     {icon ? (
                       <span className="text-gray-400 group-hover:text-amber-500 transition-colors">{icon}</span>
@@ -633,7 +633,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                 aria-hidden={!hasDesktopOverflow || undefined}
                 style={!hasDesktopOverflow ? hiddenDesktopItem : undefined}
                 aria-expanded={isMobileMenuOpen} aria-haspopup="menu"
-                className="flex items-center gap-1 px-2 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
+                className="flex items-center gap-1 px-1.5 py-2 text-sm font-bold text-gray-700 hover:text-amber-500 whitespace-nowrap shrink-0">
                 المزيد <ChevronDown size={14} />
               </button>
             ) : null}

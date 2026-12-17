@@ -79,10 +79,8 @@ function resolvePathColorHex(color?: string, fallback = '#4f46e5'): string {
 }
 
 function resolvePathTarget(path: TaxonomyPath): string {
-  if (path.id) {
-    return `/learning?pathId=${encodeURIComponent(path.id)}`;
-  }
-  return `/learning?pathId=${encodeURIComponent(path.code || path.name)}`;
+  const target = path.id || path.code || path.name;
+  return `/category/${encodeURIComponent(target)}`;
 }
 
 function resolveDynamicPathTheme(path: TaxonomyPath, index: number): DynamicPathTheme {
