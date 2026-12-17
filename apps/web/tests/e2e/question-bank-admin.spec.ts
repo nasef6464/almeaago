@@ -431,7 +431,7 @@ async function mockWrittenQuestions(page:Page,items:any[],alreadyNumbers=new Set
 
 test('admin written update dry-run writes nothing then executes figure, skips updated and approves',async({page})=>{
   await auth(page,admin);await mockBase(page);
-  const items=[writtenUpdate(1,'Q-OLD-1',true),writtenUpdate(2,'Q-OLD-2',false),writtenUpdate(3,'Q-OLD-3',false)];
+  const items=[writtenUpdate(1,'Q-OLD-1',true),writtenUpdate(2,'Q-OLD-2',false),{...writtenUpdate(3,'Q-OLD-3',false),year:null}];
   await mockWrittenQuestions(page,items,new Set([2]));
   const appends:any[]=[];const workflows:any[]=[];let uploads=0;
   const asset={id:'asset-written-1',publicUrl:'https://cdn.example.test/q01.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-12-17T00:00:00Z'};
@@ -462,7 +462,9 @@ test('admin written update dry-run writes nothing then executes figure, skips up
   expect(appends[0].body.version.imageAssetId).toBe(asset.id);
   expect(appends[0].body.version.optionsEmbeddedInImage).toBe(false);
   expect(appends[0].body.version.sourceMeta.learnerPresentation.optionLabels).toEqual(['A','B','C','D']);
+  expect(appends[0].body.version.year).toBe(2024);
   expect(appends[1].body.version.imageAssetId).toBe('');
+  expect(appends[1].body.version.year).toBeNull();
   expect(appends.every(call=>call.csrf==='csrf-question-bank')).toBe(true);
   expect(workflows.every(call=>call.body.status==='approved'&&call.body.expectedCurrentVersion===4)).toBe(true);
 });
