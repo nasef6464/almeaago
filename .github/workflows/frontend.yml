@@ -31,6 +31,8 @@ jobs:
           npm test
           node --test src/features/public/header/pages/path-mocks-ui.test.mjs
       - run: npm run build
+      - name: Enforce initial bundle budget
+        run: node ../../scripts/parity/bundle-budget.mjs dist
       - name: Engineering toolchain contracts
         working-directory: .
         run: |
