@@ -47,14 +47,15 @@ const EXPECTED_28_LAZY_MODULES = [
   { name: 'QuizGeneratorPage', path: '../features/questionbank/pages/QuizGeneratorPage' },
 ];
 
-test('App.tsx defines all 100 explicit route declarations preserving route inventory parity', () => {
+test('App.tsx defines all 101 explicit route declarations preserving route inventory parity', () => {
   assert.ok(existsSync(appFilePath), 'App.tsx must exist');
   const appSource = readFileSync(appFilePath, 'utf8');
   const routePaths = extractRoutePaths(appSource);
 
-  assert.equal(routePaths.length, 100, `Expected exactly 100 route declarations, found ${routePaths.length}`);
+  assert.equal(routePaths.length, 101, `Expected exactly 101 route declarations, found ${routePaths.length}`);
   assert.ok(routePaths.includes('/'), 'Must include root landing page');
   assert.ok(routePaths.includes('/admin-dashboard'), 'Must include admin dashboard');
+  assert.ok(routePaths.includes('/course-preview/:courseId'), 'Must include read-only course owner preview');
   assert.ok(routePaths.includes('/school-director'), 'Must include school director');
   assert.ok(routePaths.includes('/school-teacher-dashboard'), 'Must include school teacher dashboard');
   assert.ok(routePaths.includes('/supervisor-dashboard'), 'Must include supervisor dashboard');
