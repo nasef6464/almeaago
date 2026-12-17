@@ -223,3 +223,30 @@ test.describe('Student Dashboard (P0.3) Authentic Parity Suite', () => {
     await page.screenshot({ path: testInfo.outputPath('student-dashboard-mobile-390.png') });
   });
 });
+
+test('student mock-exam cards show lock/CTA from previewAccess and only allowed cards keep start', async ({ page }) => {
+  await setupStudentMocks(page);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: { ...studentUser, enrolledPaths: ['path-1'], pathStageSelections: [] } }));
+  await page.route('**/api/v1/learning/navigation-preferences', route => json(route, {
+    user: { id: studentUser.id, enrolledPaths: ['path-1'], pathStageSelections: [] },
+  }));
+  await page.route('**/api/v1/public/mock-exams', route => json(route, { mocks: [
+    { id: 'mock-locked', pathId: 'path-1', title: 'محاكاة تحتاج باقة', questionCount: 10, sectionCount: 1, timeLimitSeconds: 600 },
+    { id: 'mock-open', pathId: 'path-1', title: 'محاكاة مفتوحة', questionCount: 12, sectionCount: 1, timeLimitSeconds: 600 },
+  ] }));
+  const previewCalls: string[] = [];
+  await page.route('**/api/v1/assessments/*/access', route => {
+    const id = route.request().url().split('/').slice(-2)[0];
+    previewCalls.push(id);
+    return json(route, id === 'mock-locked' ? { allowed: false, reason: 'paid_required' } : { allowed: true, reason: 'user_entitlement' });
+  });
+  await page.goto('/dashboard?tab=mock-exams');
+  await expect(page.getByRole('heading', { name: 'الاختبارات المحاكية', exact: true })).toBeVisible();
+  const lockedCard = page.getByRole('article').filter({ hasText: 'محاكاة تحتاج باقة' });
+  await expect(lockedCard.getByText('هذا النموذج يتطلب تفعيل باقة أو صلاحية.')).toBeVisible();
+  await expect(lockedCard.getByRole('link', { name: 'عرض الباقات' })).toHaveAttribute('href', /tab=packages.*contentType=mock_exams/);
+  await expect(lockedCard.getByRole('button', { name: 'ابدأ المحاكية' })).toHaveCount(0);
+  const openCard = page.getByRole('article').filter({ hasText: 'محاكاة مفتوحة' });
+  await expect(openCard.getByRole('button', { name: 'ابدأ المحاكية' })).toBeEnabled();
+  await expect.poll(() => [...previewCalls].sort()).toEqual(['mock-locked', 'mock-open']);
+});

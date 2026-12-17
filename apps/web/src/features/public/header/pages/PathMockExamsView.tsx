@@ -1,7 +1,8 @@
 import {BankBadges,BankFilters} from '../../../questionbank/components/BankFilters';
 import type {CollectionLabel} from '../../../questionbank/api/questionbank-client';
 import {Link} from 'react-router-dom';
-import {Award,ChevronRight,ChevronLeft,FileQuestion,Clock,Layers} from 'lucide-react';
+import {Award,ChevronRight,ChevronLeft,FileQuestion,Clock,Layers,Loader2,Lock,RotateCcw} from 'lucide-react';
+import {deniedCopy,mockPackagesURL,type MockAccessState} from '../../../assessment/mockAccessCopy';
 import {Card} from './Card';
 import {LearningCatalogCounters} from './LearningCatalogCounters';
 import type {pathMockCatalog} from './path-mocks';
@@ -33,8 +34,8 @@ const resolveThemeColor = (value?: string, fallback = '#4f46e5') => {
     return themeColorMap[value.toLowerCase()] || fallback;
 };
 
-export type PathMockViewProps={banks?:CollectionLabel[];bank?:string;onBank?:(id:string)=>void;path:{id:string;name:string;color?:string};subjects:{id:string;name:string}[];catalogView:ReturnType<typeof pathMockCatalog>;guest:boolean;isStudent:boolean;returnTo:string;starting:string;startError:string;onStart:(id:string)=>void;onBack:()=>void};
-export function PathMockExamsView({path,subjects,catalogView,banks=[],bank="",onBank,guest,isStudent,returnTo,starting,startError,onStart,onBack}:PathMockViewProps){
+export type PathMockViewProps={banks?:CollectionLabel[];bank?:string;onBank?:(id:string)=>void;path:{id:string;name:string;color?:string};subjects:{id:string;name:string}[];catalogView:ReturnType<typeof pathMockCatalog>;guest:boolean;isStudent:boolean;returnTo:string;starting:string;startError:string;onStart:(id:string)=>void;onBack:()=>void;accessById?:Record<string,MockAccessState>;onAccessRetry?:()=>void};
+export function PathMockExamsView({path,subjects,catalogView,banks=[],bank="",onBank,guest,isStudent,returnTo,starting,startError,onStart,onBack,accessById,onAccessRetry}:PathMockViewProps){
  const style={color:resolveThemeColor(path.color)};
         return (
             <div className="bg-gray-50 min-h-screen pb-20">
@@ -65,6 +66,8 @@ export function PathMockExamsView({path,subjects,catalogView,banks=[],bank="",on
                             {catalogView.items.map((quiz) => {
                                 const quizSubject = subjects.find((subject) => subject.id === quiz.subjectId);
                                 const sectionCount = quiz.sectionCount;
+                                const accessState = isStudent ? (accessById?.[quiz.id || ''] ?? { status: 'checking' as const }) : null;
+                                const denied = accessState?.status === 'locked' ? deniedCopy(accessState.reason) : null;
                                 return (
                                     <Card key={quiz.id} className="p-5 sm:p-6 border border-slate-200/90 rounded-2xl shadow-xs hover:border-indigo-300 hover:shadow-md transition-all bg-white">
                                         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -98,16 +101,41 @@ export function PathMockExamsView({path,subjects,catalogView,banks=[],bank="",on
                                             </div>
                                             <div className="shrink-0 flex items-center gap-2 self-end md:self-center">
                                                 {guest ? <Link to={`${returnTo}&auth=login`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 px-6 py-3 text-sm font-black text-white shadow-xs hover:shadow-md transition-all cursor-pointer">تسجيل الدخول لبدء الاختبار<ChevronLeft size={16}/></Link> : isStudent ? (
-                                                    <button
-                                                        type="button"
-                                                        disabled={Boolean(starting) || !quiz.id}
-                                                        onClick={() => onStart(quiz.id || '')}
-                                                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 px-6 py-3 text-sm font-black text-white shadow-xs hover:shadow-md transition-all cursor-pointer disabled:opacity-50"
-                                                    >
-                                                        <span>{starting === quiz.id ? 'جاري بدء الاختبار...' : 'ابدأ الاختبار'}</span>
-                                                        <ChevronLeft size={16} />
-                                                    </button>
-                                                ) : <p className="text-sm font-bold text-gray-500">بدء الاختبار متاح لحساب الطالب.</p>}
+                                                    accessState?.status === 'checking' ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled
+                                                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50 px-6 py-3 text-sm font-black text-indigo-700 disabled:opacity-80"
+                                                        >
+                                                            <Loader2 size={16} className="animate-spin" />
+                                                            جارٍ التحقق من الأهلية...
+                                                        </button>
+                                                    ) : accessState?.status === 'error' ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={onAccessRetry}
+                                                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-6 py-3 text-sm font-black text-amber-800 hover:bg-amber-100"
+                                                        >
+                                                            <RotateCcw size={16} />
+                                                            إعادة التحقق من الأهلية
+                                                        </button>
+                                                    ) : denied ? (
+                                                        <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                                                            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800"><Lock size={14} />{denied.message}</p>
+                                                            {denied.upgrade ? <Link to={mockPackagesURL(path.id, returnTo, quiz.subjectId || '')} className="inline-flex items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100">عرض الباقات</Link> : null}
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={Boolean(starting) || !quiz.id}
+                                                            onClick={() => onStart(quiz.id || '')}
+                                                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 px-6 py-3 text-sm font-black text-white shadow-xs hover:shadow-md transition-all cursor-pointer disabled:opacity-50"
+                                                        >
+                                                            <span>{starting === quiz.id ? 'جاري بدء الاختبار...' : 'ابدأ الاختبار'}</span>
+                                                            <ChevronLeft size={16} />
+                                                        </button>
+                                                    )
+                                               ) : <p className="text-sm font-bold text-gray-500">بدء الاختبار متاح لحساب الطالب.</p>}
                                             </div>
                                         </div>
                                     </Card>
