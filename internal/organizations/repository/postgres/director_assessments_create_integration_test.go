@@ -21,6 +21,13 @@ func (a *directorAssessmentAuditProbe) WriteTx(_ context.Context, _ pgx.Tx, _ op
 	return nil
 }
 
+type directorAssessmentAuditErrorProbe struct{ calls int }
+
+func (a *directorAssessmentAuditErrorProbe) WriteTx(_ context.Context, _ pgx.Tx, _ operations.AuditEvent) error {
+	a.calls++
+	return errors.New("director assessment audit write failed")
+}
+
 // Real public migrations, real deferrable foreign keys. Every fixture row
 // belongs to this transaction and vanishes on rollback, including successes.
 func TestDirectorCreateAssessmentPostgres(t *testing.T) {
@@ -545,6 +552,37 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	mockDef, err := readDirectorAssessmentDefinition(ctx, tx, director, school, mockCreated.AssessmentID)
 	if err != nil || mockDef.AssessmentKind != "mock" || mockDef.SubjectID != "" || len(mockDef.Sections) != 2 || len(mockDef.QuestionIDs) != 2 {
 		t.Fatalf("mock definition mismatch: %+v err=%v", mockDef, err)
+	}
+
+	// Transaction invariant: an audit write failure fails the create step and the
+	// caller-owned transaction rolls back every partial row written by that attempt.
+	failingProbe := &directorAssessmentAuditErrorProbe{}
+	failingInput := valid
+	failingInput.RequestKey = "00000000-0000-0000-0000-000000001450"
+	if _, err := tx.Exec(ctx, `SAVEPOINT director_assessment_audit_failure`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createDirectorAssessmentTx(ctx, tx, failingProbe, director, school, failingInput); err == nil {
+		t.Fatal("audit write failure must abort director assessment creation")
+	}
+	if failingProbe.calls != 1 {
+		t.Fatalf("audit write failure must be attempted exactly once, got %d", failingProbe.calls)
+	}
+	if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT director_assessment_audit_failure`); err != nil {
+		t.Fatal(err)
+	}
+	var leakedRequests, leakedAssessments int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM school_assessment_create_requests WHERE school_id=$1::uuid AND request_key=$2::uuid`, school, failingInput.RequestKey).Scan(&leakedRequests); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM assessments WHERE assessment_code=$1`, fmt.Sprintf("SCH-%s-%s", school, failingInput.RequestKey)).Scan(&leakedAssessments); err != nil {
+		t.Fatal(err)
+	}
+	if leakedRequests != 0 || leakedAssessments != 0 {
+		t.Fatalf("failed create leaked partial rows: requests=%d assessments=%d", leakedRequests, leakedAssessments)
+	}
+	if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT director_assessment_audit_failure`); err != nil {
+		t.Fatal(err)
 	}
 
 	if _, err := tx.Exec(ctx, `UPDATE school_contract_modules SET enabled=false WHERE module_code='SCHOOL_INTELLIGENCE'`); err != nil {
