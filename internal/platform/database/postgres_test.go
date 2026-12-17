@@ -1,6 +1,10 @@
 package database
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
 
 func TestPoolLimits(t *testing.T) {
 	for _, tc := range []struct {
@@ -25,4 +29,55 @@ func TestPoolLimits(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestQueryTimeouts(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "")
+		t.Setenv("DB_LOCK_TIMEOUT_MS", "")
+		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configureQueryTimeouts(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.ConnConfig.RuntimeParams["statement_timeout"]; got != "10000" {
+			t.Fatalf("statement_timeout=%q want 10000", got)
+		}
+		if got := cfg.ConnConfig.RuntimeParams["lock_timeout"]; got != "3000" {
+			t.Fatalf("lock_timeout=%q want 3000", got)
+		}
+	})
+	t.Run("env override and validation", func(t *testing.T) {
+		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "250")
+		t.Setenv("DB_LOCK_TIMEOUT_MS", "0")
+		cfg, _ := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err := configureQueryTimeouts(cfg); err == nil {
+			t.Fatal("lock timeout 0 must be rejected")
+		}
+		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "250")
+		t.Setenv("DB_LOCK_TIMEOUT_MS", "500")
+		cfg, _ = pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err := configureQueryTimeouts(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConnConfig.RuntimeParams["statement_timeout"] != "250" || cfg.ConnConfig.RuntimeParams["lock_timeout"] != "500" {
+			t.Fatalf("unexpected timeouts: %+v", cfg.ConnConfig.RuntimeParams)
+		}
+	})
+	t.Run("URL parameter wins", func(t *testing.T) {
+		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "9999")
+		t.Setenv("DB_LOCK_TIMEOUT_MS", "8888")
+		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable&statement_timeout=2500")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configureQueryTimeouts(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConnConfig.RuntimeParams["statement_timeout"] != "2500" {
+			t.Fatalf("URL statement_timeout was overwritten: %q", cfg.ConnConfig.RuntimeParams["statement_timeout"])
+		}
+	})
 }
