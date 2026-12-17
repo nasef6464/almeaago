@@ -50,8 +50,9 @@ type AccessCodePage struct {
 }
 
 type AccessCodeRedemption struct {
-	AccessCode  AccessCode  `json:"accessCode"`
-	Entitlement Entitlement `json:"entitlement"`
+	AccessCode      AccessCode  `json:"accessCode"`
+	Entitlement     Entitlement `json:"entitlement"`
+	AlreadyRedeemed bool        `json:"alreadyRedeemed"`
 }
 
 type SchoolSeatAssignment struct {

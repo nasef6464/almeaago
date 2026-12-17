@@ -142,10 +142,13 @@ FOR UPDATE OF c,pk
 		if e != nil {
 			return commerce.AccessCodeRedemption{}, e
 		}
+		if !ent.IsActiveAt(time.Now().UTC()) {
+			return commerce.AccessCodeRedemption{}, commerce.ErrConflict
+		}
 		if e = tx.Commit(ctx); e != nil {
 			return commerce.AccessCodeRedemption{}, e
 		}
-		return commerce.AccessCodeRedemption{AccessCode: c, Entitlement: ent}, nil
+		return commerce.AccessCodeRedemption{AccessCode: c, Entitlement: ent, AlreadyRedeemed: true}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return commerce.AccessCodeRedemption{}, err

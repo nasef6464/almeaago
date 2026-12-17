@@ -2,6 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {CheckCircle2,ChevronLeft,CreditCard,Landmark,Lock,ShieldCheck,Wallet,X} from 'lucide-react';
 import {useAuth} from '../../../auth/state/AuthProvider';
 import {commerceClient} from '../../../commerce/api/commerce-client';
+import {accessCodeSuccessMessage} from '../../../commerce/access-code-message';
 import {readCheckoutRecovery,rememberCheckoutRecovery,clearCheckoutRecovery} from '../../../commerce/api/checkout-recovery';
 import type {CommerceProduct,CommercePaymentMethod,CommercePaymentRequest,CommerceGatewayMode} from '../../../commerce/api/commerce-types';
 import {publicCommerceClient} from './commerce-public-client';
@@ -49,7 +50,7 @@ export const PaymentModal:React.FC<Props>=({isOpen,onClose,item,type='course'})=
  const methodProviderLabel=(_method:CommercePaymentMethod)=>'';
  const selectMethod=(value:CommercePaymentMethod)=>{if(!user){setActionError('سجل دخولك أولاً ثم أكمل الشراء.');return}setMethod(value);setStep('details')};
  const handleAddToCart=()=>{if(!user){setActionError('سجل دخولك أولاً ثم أضف العناصر إلى السلة.');return}if(!canonical||canonical.priceMinor<=0){setActionError('لا يمكن إضافة عنصر بلا سعر إلى السلة.');return}addToCart({id:canonical.id,title:canonical.name,type,price:canonical.priceMinor/100,currency:canonical.currency});setSuccessMessage(`تمت إضافة ${getItemName()} إلى سلة المشتريات.`);setStep('success')};
- const handleRedeemAccessCode=async()=>{if(!user||!accessCode.trim()){setActionError('سجل دخولك وأدخل كود التفعيل أولًا.');return}setAccessCodeLoading(true);const generation=operationGeneration.current;try{const csrf=await getCsrfToken();if(generation!==operationGeneration.current)return;await commerceClient.redeemAccessCode(accessCode.trim(),csrf);if(generation!==operationGeneration.current)return;setSuccessMessage('تم تفعيل الكود بنجاح وإضافة الباقة المرتبطة إلى حسابك.');setStep('success')}catch(e){if(generation===operationGeneration.current)setActionError(e instanceof Error?e.message:'تعذر تفعيل الكود الآن.')}finally{if(generation===operationGeneration.current)setAccessCodeLoading(false)}};
+ const handleRedeemAccessCode=async()=>{if(!user||!accessCode.trim()){setActionError('سجل دخولك وأدخل كود التفعيل أولًا.');return}setAccessCodeLoading(true);const generation=operationGeneration.current;try{const csrf=await getCsrfToken();if(generation!==operationGeneration.current)return;const redemption=await commerceClient.redeemAccessCode(accessCode.trim(),csrf);if(generation!==operationGeneration.current)return;setSuccessMessage(accessCodeSuccessMessage(redemption?.alreadyRedeemed,'تم تفعيل الكود بنجاح وإضافة الباقة المرتبطة إلى حسابك.'));setStep('success')}catch(e){if(generation===operationGeneration.current)setActionError(e instanceof Error?e.message:'تعذر تفعيل الكود الآن.')}finally{if(generation===operationGeneration.current)setAccessCodeLoading(false)}};
  const purchaseIntent=()=>canonical&&method&&user?normalizeCheckoutIntent({actorId:user.id,productId:canonical.id,paymentMethod:method,discountCode}):null;
  const handlePayment=async()=>{
   const intent=purchaseIntent();if(!intent||request||recovering||recoveryBlocked)return;

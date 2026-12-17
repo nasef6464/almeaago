@@ -4,6 +4,7 @@ import { Key } from 'lucide-react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { commerceClient } from '../api/commerce-client';
+import { accessCodeSuccessMessage } from '../access-code-message';
 
 // Standalone access-code redemption (school or voucher codes). The server validates the
 // code, consumes a use and issues the entitlement; nothing is granted locally.
@@ -45,9 +46,9 @@ function RedeemCodeForm({ authLoading }: { authLoading: boolean }) {
     try {
       const csrf = await getCsrfToken();
       if (!active.current) return;
-      await commerceClient.redeemAccessCode(value, csrf);
+      const redemption = await commerceClient.redeemAccessCode(value, csrf);
       if (!active.current) return;
-      setSuccess('تم تفعيل رمز الوصول بنجاح. أصبح المحتوى المصرح به متاحاً لحسابك.');
+      setSuccess(accessCodeSuccessMessage(redemption?.alreadyRedeemed, 'تم تفعيل رمز الوصول بنجاح. أصبح المحتوى المصرح به متاحاً لحسابك.'));
       setCode('');
     } catch (err) {
       if (active.current) setError(err instanceof Error ? err.message : 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');

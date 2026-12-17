@@ -17,6 +17,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { safeReturnPath, returnPathLabel } from '../../assessment/navigation/returnPath';
 import { commerceClient } from '../api/commerce-client';
+import { accessCodeSuccessMessage } from '../access-code-message';
 import { clearCheckoutRecovery, readCheckoutRecovery, rememberCheckoutRecovery } from '../api/checkout-recovery';
 import { publicCommerceClient } from '../../public/header/commerce/commerce-public-client';
 import type {
@@ -195,8 +196,8 @@ export function CheckoutPage() {
     setNotice('');
     try {
       const csrf = await getCsrfToken();
-      await commerceClient.redeemAccessCode(code, csrf);
-      setNotice('تم تفعيل كود الوصول بنجاح! يمكنك الآن بدء دراسة المحتوى.');
+      const redemption = await commerceClient.redeemAccessCode(code, csrf);
+      setNotice(accessCodeSuccessMessage(redemption?.alreadyRedeemed, 'تم تفعيل كود الوصول بنجاح! يمكنك الآن بدء دراسة المحتوى.'));
       setAccessCode('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر تفعيل كود الوصول');
