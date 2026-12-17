@@ -251,7 +251,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		WHERE p.is_visible=true
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
-		  AND d.is_visible=true
+		  AND d.is_visible=true AND p.assessment_version=d.published_version
 		  AND p.path_id=$2::uuid
 		  AND p.subject_id=$3::uuid
 		  AND p.slot=$4
@@ -300,7 +300,7 @@ func (r *Repository) CountLearnerPlacementProgress(ctx context.Context, student 
 		FROM assessment_learning_placements p
 		JOIN assessments d ON d.id=p.assessment_id
 		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
-		WHERE p.is_visible=true AND d.workflow_status='approved' AND d.is_published=true AND d.is_visible=true
+		WHERE p.is_visible=true AND d.workflow_status='approved' AND d.is_published=true AND d.is_visible=true AND p.assessment_version=d.published_version
 		  AND p.path_id=$2::uuid AND p.subject_id=$3::uuid AND p.slot=$4
 	`, student, q.PathID, q.SubjectID, string(q.Slot)).Scan(&out.Total, &out.Completed)
 	return out, mapError(err)
@@ -318,7 +318,7 @@ WHERE p.id=$1::uuid
   AND p.is_visible=true
   AND a.workflow_status='approved'
   AND a.is_published=true
-  AND a.is_visible=true
+  AND a.is_visible=true AND p.assessment_version=a.published_version
 `, placementID).Scan(
 		&out.AssessmentID, &out.AssessmentKind, &out.BaseAccess, &out.PlacementID, &out.PlacementSlot,
 		&out.PlacementAccess, &out.PathID, &out.SubjectID, &out.CourseID,
@@ -390,7 +390,7 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		  AND p.is_visible=true
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
-		  AND d.is_visible=true
+		  AND d.is_visible=true AND p.assessment_version=d.published_version
 		FOR UPDATE OF p
 	`, placementID).Scan(&assessmentID, &version, &maxAttempts, &timeLimit)
 	if err != nil {
@@ -545,7 +545,7 @@ func (r *Repository) ListStudyPlanResources(
 		  AND (subject.level_id IS NULL OR (level.status='active' AND COALESCE(level.presentation->>'isVisible','true') <> 'false'))
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
-		  AND d.is_visible=true
+		  AND d.is_visible=true AND p.assessment_version=d.published_version
 		  AND p.path_id=$2::uuid
 		  AND (COALESCE(cardinality($3::text[]),0)=0 OR p.subject_id::text=ANY($3::text[]))
 		  AND p.slot IN ('training','tests','foundation','course')

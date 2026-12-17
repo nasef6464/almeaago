@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { assessmentClient, AssessmentHttpError } from '../api/assessment-client';
+import { assessmentPlacementClient } from '../api/assessment-placement-client';
 import type {
   AssessmentDetail,
   AssessmentQuestionPlacement,
@@ -49,6 +50,7 @@ interface Props {
   getCsrfToken: () => Promise<string>;
   onCancel: () => void;
   onSaved: () => void;
+  onManagePlacements?: (assessment: AssessmentDetail) => void;
 }
 
 const baseVersion = (pathId: string, subjectId: string): AssessmentVersion => ({
@@ -582,6 +584,15 @@ export function AssessmentEditorPanel(p: Props) {
   }
 
   // Save handler
+  async function promptForMissingPlacement(assessment: AssessmentDetail): Promise<boolean> {
+    if (!p.isAdmin || !p.onManagePlacements || assessment.ownerType !== 'platform' || assessment.kind !== 'normal') return false;
+    const placements = await assessmentPlacementClient.staffList(assessment.id, 1, 100).catch(() => null);
+    if (!placements?.items || placements.items.some((item) => item.assessmentVersion === assessment.currentVersion && item.isVisible)) return false;
+    if (!window.confirm('تم نشر الاختبار، لكنه لن يظهر للطلاب قبل إضافة مكان ظهور. هل تريد فتح أماكن الظهور الآن؟')) return false;
+    p.onManagePlacements(assessment);
+    return true;
+  }
+
   async function save(andPublish = false) {
     if (command) {
       if (andPublish) return;
@@ -675,6 +686,7 @@ export function AssessmentEditorPanel(p: Props) {
         if (p.isAdmin ? !current.isPublished : current.workflowStatus !== 'pending_review') {
           throw new Error('تعذر استكمال حالة الاختبار المطلوبة.');
         }
+        if (await promptForMissingPlacement(current)) return;
       }
       if(command && preparedDrafts && preparedDrafts.index+1<preparedDrafts.groups.length) {
         savedWrite.current=null;
@@ -755,7 +767,8 @@ export function AssessmentEditorPanel(p: Props) {
     savingRef.current = true; setSaving(true); setError('');
     try {
       const csrf = await p.getCsrfToken();
-      await assessmentClient.publication(effectiveId, detail.revision, !detail.isPublished, csrf);
+      const response = await assessmentClient.publication(effectiveId, detail.revision, !detail.isPublished, csrf);
+      if (!detail.isPublished && await promptForMissingPlacement(response.assessment)) return;
       p.onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر تحديث النشر');
