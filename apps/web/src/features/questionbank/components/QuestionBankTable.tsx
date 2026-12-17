@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, Loader2, Trash2, Video } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Copy, Edit2, Eye, FilePlus2, Loader2, Trash2, Video } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
@@ -30,6 +30,7 @@ type QuestionBankTableProps = {
     options?: { suppressNotice?: boolean },
   ) => Promise<{ authorNotified: boolean } | null>;
   duplicateQuestion: (row: QuestionSummary) => Promise<void>;
+  cloneToBuilder?: (row: QuestionSummary) => Promise<void>;
   deleteQuestion: (rowId: string) => Promise<void>;
 };
 
@@ -52,6 +53,7 @@ export function QuestionBankTable({
   openRejectionDialog,
   workflow,
   duplicateQuestion,
+  cloneToBuilder,
   deleteQuestion,
 }: QuestionBankTableProps) {
   return (
@@ -354,6 +356,17 @@ export function QuestionBankTable({
                           >
                             <Copy size={17} />
                           </button>
+                          {cloneToBuilder ? (
+                            <button
+                              type="button"
+                              onClick={() => void cloneToBuilder(row)}
+                              className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                              title="فتح نسخة في المنشئ الموحد (لنقلها لمادة أخرى)"
+                              aria-label={`نسخ ${row.questionCode} إلى المنشئ الموحد`}
+                            >
+                              <FilePlus2 size={17} />
+                            </button>
+                          ) : null}
                         </div>
 
                         {/* الصف السفلي: تعديل + حذف */}
