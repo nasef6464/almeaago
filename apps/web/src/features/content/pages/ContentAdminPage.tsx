@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -78,6 +78,8 @@ export function ContentAdminPage() {
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
   const [previewCourse, setPreviewCourse] = useState<CourseSummary | null>(null);
 
+  const handleReload = useCallback(() => setReloadKey((value) => value + 1), []);
+
   const {
     taxonomy,
     taxonomyError,
@@ -114,7 +116,7 @@ export function ContentAdminPage() {
     libraryCollectionId,
     workflowStatus,
     reloadKey,
-    onReload: () => setReloadKey((value) => value + 1),
+    onReload: handleReload,
     authLoading,
     hasUser: Boolean(user),
     isAdmin,
@@ -151,7 +153,7 @@ export function ContentAdminPage() {
     listScope,
     getCsrfToken,
     onResetPage: () => setPage(1),
-    onReload: () => setReloadKey((value) => value + 1),
+    onReload: handleReload,
   });
 
   useEffect(() => {

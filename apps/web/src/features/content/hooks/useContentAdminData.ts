@@ -196,7 +196,6 @@ export function useContentAdminData({
     isAdmin,
     isTeacher,
     libraryCollectionId,
-    onReload,
     page,
     pathId,
     reloadKey,
