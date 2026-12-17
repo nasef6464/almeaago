@@ -28,8 +28,8 @@ var (
 
 type Repository interface {
 	Create(ctx context.Context, actorUserID string, command question.CreateCommand) (question.Question, error)
-	AppendVersion(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, command question.VersionCommand) (question.Question, error)
-	SetWorkflow(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, status question.WorkflowStatus, reviewerNotes string) (question.Question, error)
+	AppendVersion(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, allowApprovedRevision bool, command question.VersionCommand) (question.Question, error)
+	SetWorkflow(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, expectedStatus, status question.WorkflowStatus, reviewerNotes string) (question.Question, error)
 	Get(ctx context.Context, questionID string) (question.Question, error)
 	List(ctx context.Context, query question.ListQuery) (question.QuestionPage, error)
 	Coverage(ctx context.Context, query question.CoverageQuery) (question.Coverage, error)
@@ -417,8 +417,15 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 	if !isManager && !canEdit(actor, current) {
 		return question.Question{}, ErrForbidden
 	}
-	if current.WorkflowStatus == question.WorkflowApproved || current.WorkflowStatus == question.WorkflowArchived {
+	if current.WorkflowStatus == question.WorkflowArchived {
 		return question.Question{}, ErrWorkflow
+	}
+	// Revising an already approved question is a platform-admin operation:
+	// school managers keep their existing draft/review powers, but cannot
+	// unilaterally replace approved content and re-approve it.
+	canReviseApproved := actor.HasRole(identity.RoleAdmin)
+	if current.WorkflowStatus == question.WorkflowApproved && !canReviseApproved {
+		return question.Question{}, ErrForbidden
 	}
 	version, err := normalizeVersion(input)
 	if err != nil {
@@ -432,9 +439,12 @@ func (s *Service) AppendVersion(ctx context.Context, actor identity.User, questi
 			return question.Question{}, err
 		}
 	}
-	row, err := s.repo.AppendVersion(ctx, actor.ID, questionID, expected, version)
+	row, err := s.repo.AppendVersion(ctx, actor.ID, questionID, expected, canReviseApproved, version)
 	if errors.Is(err, question.ErrVersionConflict) {
 		return question.Question{}, ErrVersionConflict
+	}
+	if errors.Is(err, question.ErrWorkflowTransition) {
+		return question.Question{}, ErrWorkflow
 	}
 	return row, err
 }
@@ -486,7 +496,7 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 				return WorkflowResult{}, err
 			}
 		}
-		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, current.WorkflowStatus, input.Status, input.ReviewerNotes)
 	case current.AssignedReviewerID == actor.ID && !canEdit(actor, current):
 		if current.WorkflowStatus != question.WorkflowPendingReview || (input.Status != question.WorkflowApproved && input.Status != question.WorkflowRejected) {
 			return WorkflowResult{}, ErrWorkflow
@@ -496,7 +506,7 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 				return WorkflowResult{}, err
 			}
 		}
-		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, current.WorkflowStatus, input.Status, input.ReviewerNotes)
 	default:
 		allowed := (current.WorkflowStatus == question.WorkflowDraft || current.WorkflowStatus == question.WorkflowRejected) && input.Status == question.WorkflowPendingReview
 		allowed = allowed || (current.WorkflowStatus == question.WorkflowPendingReview && input.Status == question.WorkflowDraft)
@@ -508,10 +518,13 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, qu
 				return WorkflowResult{}, err
 			}
 		}
-		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, input.Status, input.ReviewerNotes)
+		row, err = s.repo.SetWorkflow(ctx, actor.ID, questionID, input.ExpectedCurrentVersion, current.WorkflowStatus, input.Status, input.ReviewerNotes)
 	}
 	if errors.Is(err, question.ErrVersionConflict) {
 		return WorkflowResult{}, ErrVersionConflict
+	}
+	if errors.Is(err, question.ErrWorkflowTransition) {
+		return WorkflowResult{}, ErrWorkflow
 	}
 	if err != nil {
 		return WorkflowResult{}, err

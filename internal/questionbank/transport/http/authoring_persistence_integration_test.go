@@ -287,6 +287,49 @@ func TestAuthoringAnswerPersistenceHTTPPostgres(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("manager_revision_of_approved_returns_to_pending_review", func(t *testing.T) {
+		answerIndex := 0
+		created, err := service.Create(ctx, identity.User{ID: actorID, Roles: []identity.Role{identity.RoleAdmin}}, questionapp.CreateInput{
+			QuestionCode: "VERIFY-APPROVED-REVISION",
+			Version: questionapp.VersionInput{
+				PathID: pathID, SubjectID: subjectID, QuestionType: question.QuestionMCQ,
+				TextContent: "old text", CorrectOptionIndex: &answerIndex,
+				Options:    []questionapp.OptionInput{{Text: "first"}, {Text: "second"}},
+				SkillLinks: []questionapp.SkillLinkInput{{SkillID: mainID, RelationType: question.RelationMain}, {SkillID: subID, RelationType: question.RelationSub}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		admin := identity.User{ID: actorID, Roles: []identity.Role{identity.RoleAdmin}}
+		if _, err = service.SetWorkflow(ctx, admin, created.ID, questionapp.WorkflowInput{ExpectedCurrentVersion: 1, Status: question.WorkflowPendingReview}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = service.SetWorkflow(ctx, admin, created.ID, questionapp.WorkflowInput{ExpectedCurrentVersion: 1, Status: question.WorkflowApproved}); err != nil {
+			t.Fatal(err)
+		}
+		revisedIndex := 1
+		revised, err := service.AppendVersion(ctx, admin, created.ID, 1, questionapp.VersionInput{
+			PathID: pathID, SubjectID: subjectID, QuestionType: question.QuestionMCQ,
+			TextContent: "new written text", CorrectOptionIndex: &revisedIndex, Explanation: "why",
+			Options:    []questionapp.OptionInput{{Text: "first"}, {Text: "second"}},
+			SkillLinks: []questionapp.SkillLinkInput{{SkillID: mainID, RelationType: question.RelationMain}, {SkillID: subID, RelationType: question.RelationSub}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if revised.CurrentVersion != 2 || revised.WorkflowStatus != question.WorkflowPendingReview || revised.ApprovedBy != "" || revised.ApprovedAt != nil {
+			t.Fatalf("approved revision was not returned to review atomically: %+v", revised)
+		}
+		var previousStatus, workflowStatus string
+		if err = db.QueryRow(ctx, `SELECT metadata->>'previousWorkflowStatus', metadata->>'workflowStatus' FROM audit_logs WHERE resource_id=$1 AND action='questionbank.question.version.create' ORDER BY created_at DESC LIMIT 1`, created.ID).Scan(&previousStatus, &workflowStatus); err != nil {
+			t.Fatal(err)
+		}
+		if previousStatus != "approved" || workflowStatus != "pending_review" {
+			t.Fatalf("audit transition = %q -> %q", previousStatus, workflowStatus)
+		}
+	})
 	t.Run("invalid_answer_does_not_persist", func(t *testing.T) {
 		body := fmt.Sprintf(`{"questionCode":"VERIFY-INVALID","version":{"pathId":%q,"subjectId":%q,"type":"mcq","text":"invalid answer","correctOptionIndex":2,"options":[{"text":"first"},{"text":"second"}],"skillLinks":[{"skillId":%q,"relationType":"main"},{"skillId":%q,"relationType":"sub"}]}}`, pathID, subjectID, mainID, subID)
 		response := httptest.NewRecorder()

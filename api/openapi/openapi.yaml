@@ -396,7 +396,10 @@ paths:
       operationId: questionBankAppendVersion
       description: >
         Append an immutable material revision using optimistic expectedCurrentVersion.
-        Approved/archived questions are not silently edited in place.
+        A platform admin may revise an approved question; the new version
+        atomically returns to pending_review and clears the previous approval.
+        Other roles cannot revise approved questions, and archived questions
+        cannot be revised.
       responses:
         "200": { description: New current version appended }
         "400": { description: Invalid version payload }

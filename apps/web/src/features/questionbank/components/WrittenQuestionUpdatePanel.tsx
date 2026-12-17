@@ -1,0 +1,369 @@
+import { useMemo, useRef, useState } from 'react';
+import { apiFetch } from '../../../shared/api/http';
+import {
+  questionBankClient,
+  type QuestionDetail,
+} from '../api/questionbank-client';
+import { questionStatusLabel } from '../questionLabels';
+import {
+  buildWrittenQuestionVersion,
+  figureStem,
+  isWrittenQuestionAlreadyUpdated,
+  isWrittenQuestionContentCurrent,
+  parseWrittenQuestionUpdates,
+  type WrittenQuestionUpdate,
+} from '../utils/writtenQuestionUpdates';
+
+type RowState = 'ready' | 'already' | 'approve' | 'error' | 'done' | 'failed' | 'not-started';
+
+interface UpdateRow {
+  item: WrittenQuestionUpdate;
+  current: QuestionDetail | null;
+  state: RowState;
+  message: string;
+  figureSha256: string;
+}
+
+interface Props {
+  skills: Array<{ id: string; name: string }>;
+  getCsrfToken: () => Promise<string>;
+  onUpdated: () => void;
+}
+
+const stateLabel: Record<RowState, string> = {
+  ready: 'جاهز للتحديث',
+  already: 'محدث أصلًا',
+  approve: 'جاهز للاعتماد',
+  error: 'خطأ في الفحص',
+  done: 'اكتمل',
+  failed: 'فشل',
+  'not-started': 'لم يبدأ',
+};
+
+async function sha256Hex(file: File): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function validateFigureFile(file: File): Promise<void> {
+  const expectedMime = /\.png$/i.test(file.name) ? 'image/png'
+    : /\.webp$/i.test(file.name) ? 'image/webp' : 'image/jpeg';
+  if (file.type && file.type !== expectedMime) throw new Error(`نوع ملف الرسم ${file.name} لا يطابق امتداده.`);
+  try {
+    const bitmap = await createImageBitmap(file);
+    bitmap.close();
+  } catch {
+    throw new Error(`ملف الرسم ${file.name} ليس صورة صالحة قابلة لفك الترميز.`);
+  }
+}
+
+async function currentFigureAssetSha256(current: QuestionDetail): Promise<string> {
+  if (!current.version.imageAssetId) return '';
+  const response = await apiFetch(`/api/v1/media/assets/${encodeURIComponent(current.version.imageAssetId)}`, { credentials: 'include' });
+  if (!response.ok) return '';
+  const data = await response.json() as { asset?: { sha256?: string; status?: string } };
+  return data.asset?.status === 'active' ? data.asset.sha256 ?? '' : '';
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : 'تعذر تنفيذ الخطوة.';
+}
+
+export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: Props) {
+  const [jsonFile, setJsonFile] = useState<File | null>(null);
+  const [figureFiles, setFigureFiles] = useState<File[]>([]);
+  const [rows, setRows] = useState<UpdateRow[]>([]);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState<'check' | 'execute' | ''>('');
+  const runRef = useRef(0);
+
+  const skillNames = useMemo(() => new Map(skills.map((skill) => [skill.id, skill.name])), [skills]);
+  const canExecute = rows.length > 0 && rows.every((row) => ['ready', 'already', 'approve'].includes(row.state));
+  const completed = rows.filter((row) => row.state === 'done' || row.state === 'already').length;
+
+  function resetCheck() {
+    runRef.current += 1;
+    setRows([]);
+    setErrors([]);
+    setMessage('');
+  }
+
+  async function check() {
+    if (!jsonFile || busy) return;
+    const run = ++runRef.current;
+    setBusy('check');
+    setErrors([]);
+    setMessage('');
+    setRows([]);
+    try {
+      const parsed = parseWrittenQuestionUpdates(await jsonFile.text(), figureFiles.map((file) => file.name));
+      if (run !== runRef.current) return;
+      if (parsed.errors.length) {
+        setErrors(parsed.errors);
+        return;
+      }
+      const checked: UpdateRow[] = [];
+      for (const item of parsed.items) {
+        let figureSha256 = '';
+        try {
+          if (item.figure) {
+            const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(item.figure!.file));
+            if (!figureFile) throw new Error(`ملف الرسم ${item.figure.file} غير مرفق.`);
+            await validateFigureFile(figureFile);
+            figureSha256 = await sha256Hex(figureFile);
+          }
+          const matches = [];
+          for (let pageNumber = 1; ; pageNumber += 1) {
+            const page = await questionBankClient.list({ page: pageNumber, limit: 100, search: item.existingQuestionCode });
+            matches.push(...page.items.filter((row) => row.questionCode === item.existingQuestionCode));
+            // question_code is unique in the database, so one exact match is decisive.
+            if (matches.length >= 1 || !page.hasMore) break;
+          }
+          if (matches.length !== 1) {
+            checked.push({
+              item,
+              current: null,
+              state: 'error',
+              message: matches.length === 0 ? 'لم يوجد سؤال بهذا الكود.' : 'وجد أكثر من سؤال بهذا الكود.',
+              figureSha256,
+            });
+            continue;
+          }
+          const current = (await questionBankClient.get(matches[0].id)).question;
+          const sourceMetaOk = !current.version.sourceMeta || (typeof current.version.sourceMeta === 'object' && !Array.isArray(current.version.sourceMeta));
+          const voiceOk = !current.version.voiceExplanation || (typeof current.version.voiceExplanation === 'object' && !Array.isArray(current.version.voiceExplanation));
+          const mainLinks = current.skillLinks.filter((link) => link.relationType === 'main');
+          if (current.workflowStatus === 'archived') {
+            checked.push({ item, current, state: 'error', message: 'السؤال مؤرشف ولا يقبل إصدارًا جديدًا.', figureSha256 });
+          } else if (current.version.type !== 'mcq') {
+            checked.push({ item, current, state: 'error', message: 'السؤال الحالي ليس اختيارًا من متعدد، فلن يُحوّل صامتًا.', figureSha256 });
+          } else if (!sourceMetaOk || !voiceOk || mainLinks.length !== 1) {
+            checked.push({ item, current, state: 'error', message: 'بيانات المصدر أو الصوت أو ربط المهارة الرئيسية الحالية غير صالحة للتحديث الآمن.', figureSha256 });
+          } else if (isWrittenQuestionAlreadyUpdated(item, current, figureSha256, await currentFigureAssetSha256(current))) {
+            checked.push({ item, current, state: 'already', message: 'كل المحتوى المكتوب والرسم والحالة مطابقة للملف.', figureSha256 });
+          } else if (['pending_review', 'draft', 'rejected'].includes(current.workflowStatus)
+            && isWrittenQuestionContentCurrent(item, current, figureSha256, await currentFigureAssetSha256(current))) {
+            checked.push({ item, current, state: 'approve', message: 'كل المحتوى المكتوب والرسم محفوظ وينتظر الاعتماد فقط.', figureSha256 });
+          } else {
+            checked.push({ item, current, state: 'ready', message: 'سيُحفظ إصدار مكتوب جديد ثم يُعتمد.', figureSha256 });
+          }
+        } catch (error) {
+          checked.push({ item, current: null, state: 'error', message: errorMessage(error), figureSha256 });
+        }
+        if (run !== runRef.current) return;
+        setRows([...checked]);
+      }
+      const failed = checked.filter((row) => row.state === 'error').length;
+      setMessage(failed
+        ? `اكتمل الفحص مع ${failed} خطأ. لم يُكتب شيء، ولا يمكن التنفيذ قبل إصلاح الأخطاء.`
+        : `اكتمل الفحص: ${checked.length} سؤالًا مطابقًا. لم يُكتب شيء بعد.`);
+    } catch (error) {
+      if (run === runRef.current) setErrors([errorMessage(error)]);
+    } finally {
+      if (run === runRef.current) setBusy('');
+    }
+  }
+
+  async function execute() {
+    if (!canExecute || busy) return;
+    const run = ++runRef.current;
+    setBusy('execute');
+    setMessage('');
+    const nextRows = rows.map((row) => ({ ...row }));
+    let stopped = false;
+    try {
+      const csrf = await getCsrfToken();
+      const approveCurrent = async (row: UpdateRow) => {
+        if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
+        if (row.current.workflowStatus === 'draft' || row.current.workflowStatus === 'rejected') {
+          const pending = await questionBankClient.workflow(
+            row.current.id, row.current.currentVersion, 'pending_review',
+            'إرسال تحديث مكتوب للمراجعة بعد فحص المطابقة', csrf,
+          );
+          row.current = pending.question;
+        }
+        if (row.current.workflowStatus !== 'pending_review') {
+          throw new Error('حالة السؤال تغيرت قبل الاعتماد. أعد الفحص.');
+        }
+        const approved = await questionBankClient.workflow(
+          row.current.id, row.current.currentVersion, 'approved',
+          'اعتماد تحديث مكتوب بعد فحص المطابقة', csrf,
+        );
+        row.current = approved.question;
+      };
+      for (let index = 0; index < nextRows.length; index += 1) {
+        const row = nextRows[index];
+        if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
+        try {
+          const refreshed = (await questionBankClient.get(row.current.id)).question;
+          if (refreshed.currentVersion !== row.current.currentVersion
+            || refreshed.workflowStatus !== row.current.workflowStatus) {
+            throw new Error('تغير السؤال بعد الفحص. أعد الفحص قبل التنفيذ.');
+          }
+          row.current = refreshed;
+          if (row.state === 'already') {
+            if (!isWrittenQuestionAlreadyUpdated(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current))) {
+              throw new Error('لم يعد السؤال محدثًا كما كان وقت الفحص. أعد الفحص.');
+            }
+          } else if (row.state === 'approve') {
+            if (!isWrittenQuestionContentCurrent(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current))) {
+              throw new Error('تغير محتوى السؤال بعد الفحص. أعد الفحص.');
+            }
+            await approveCurrent(row);
+          } else {
+            let imageAssetId = '';
+            let figureAssetSha256 = '';
+            if (row.item.figure) {
+              const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(row.item.figure!.file));
+              if (!figureFile) throw new Error(`ملف الرسم ${row.item.figure.file} غير مرفق.`);
+              const asset = await questionBankClient.uploadAsset(figureFile, row.item.existingQuestionCode, 'question_image', csrf);
+              if (asset.status !== 'active') throw new Error('لم يكتمل التحقق من الرسم المرفوع.');
+              imageAssetId = asset.id;
+              figureAssetSha256 = asset.sha256;
+            }
+            const appended = await questionBankClient.appendVersion(
+              row.current.id,
+              row.current.currentVersion,
+              buildWrittenQuestionVersion(row.item, row.current, imageAssetId, row.figureSha256, figureAssetSha256),
+              csrf,
+            );
+            row.current = appended.question;
+            await approveCurrent(row);
+          }
+          if (row.state !== 'already') {
+            row.state = 'done';
+            row.message = `حُفظ الإصدار ${row.current.currentVersion} واعتُمد.`;
+          }
+        } catch (error) {
+          row.state = 'failed';
+          row.message = errorMessage(error);
+          for (let rest = index + 1; rest < nextRows.length; rest += 1) {
+            if (['ready', 'approve', 'already'].includes(nextRows[rest].state)) {
+              nextRows[rest].state = 'not-started';
+              nextRows[rest].message = 'لم يبدأ بسبب توقف التنفيذ عند فشل سابق.';
+            }
+          }
+          stopped = true;
+        }
+        if (run !== runRef.current) return;
+        setRows([...nextRows]);
+        if (stopped) break;
+      }
+      const done = nextRows.filter((row) => row.state === 'done' || row.state === 'already').length;
+      setMessage(stopped
+        ? `توقف التنفيذ عند أول فشل. اكتمل أو كان محدثًا ${done} من ${nextRows.length}، وبقية الأسئلة موضحة في الجدول.`
+        : `اكتمل تحديث الأسئلة: ${done} من ${nextRows.length}.`);
+      onUpdated();
+    } catch (error) {
+      if (run === runRef.current) setErrors([errorMessage(error)]);
+    } finally {
+      if (run === runRef.current) setBusy('');
+    }
+  }
+
+  return (
+    <section aria-label="تحديث أسئلة موجودة بملف مكتوب" className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black text-emerald-950">تحديث أسئلة موجودة بملف مكتوب</h2>
+          <p className="mt-1 max-w-3xl text-sm font-semibold leading-7 text-emerald-900">
+            للمسؤول فقط. ارفع ملف JSON والرسوم، وافحص مطابقة كل كود أولًا. الفحص لا يكتب شيئًا؛ التنفيذ يحفظ إصدارًا جديدًا لكل سؤال ثم يعتمده، ويتوقف عند أول فشل.
+          </p>
+        </div>
+        {rows.length > 0 && <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-800">{completed}/{rows.length} مكتمل أو محدث</span>}
+      </div>
+
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
+          ملف تحديثات الأسئلة JSON
+          <input
+            aria-label="ملف تحديثات الأسئلة JSON"
+            type="file"
+            accept=".json,application/json"
+            disabled={Boolean(busy)}
+            className="mt-2 block w-full text-sm font-semibold"
+            onChange={(event) => { setJsonFile(event.target.files?.[0] ?? null); resetCheck(); }}
+          />
+        </label>
+        <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
+          ملفات رسوم الأسئلة
+          <input
+            aria-label="ملفات رسوم الأسئلة"
+            type="file"
+            multiple
+            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+            disabled={Boolean(busy)}
+            className="mt-2 block w-full text-sm font-semibold"
+            onChange={(event) => { setFigureFiles(Array.from(event.target.files ?? [])); resetCheck(); }}
+          />
+          <span className="mt-1 block text-xs font-semibold text-slate-500">PNG أو JPEG أو WebP، ويطابق الاسم الأساسي رسم JSON حتى لو كان في JSON بامتداد SVG.</span>
+        </label>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={!jsonFile || Boolean(busy)}
+          onClick={() => void check()}
+          className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy === 'check' ? 'جارٍ الفحص...' : 'فحص التحديثات قبل التنفيذ'}
+        </button>
+        <button
+          type="button"
+          disabled={!canExecute || Boolean(busy)}
+          onClick={() => void execute()}
+          className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy === 'execute' ? 'جارٍ تنفيذ التحديثات...' : 'تنفيذ تحديث الأسئلة'}
+        </button>
+      </div>
+
+      {errors.length > 0 && (
+        <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold leading-7 text-rose-800">
+          {errors.map((error) => <p key={error}>{error}</p>)}
+        </div>
+      )}
+      {message && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black leading-7 text-emerald-900">{message}</p>}
+
+      {rows.length > 0 && (
+        <div className="mt-4 overflow-x-auto rounded-xl border border-emerald-200 bg-white">
+          <table className="min-w-[1100px] w-full text-right text-sm">
+            <thead className="bg-emerald-100 text-emerald-950">
+              <tr>
+                <th className="p-3 font-black">رقم السؤال</th>
+                <th className="p-3 font-black">الكود</th>
+                <th className="p-3 font-black">الإصدار والحالة الحالية</th>
+                <th className="p-3 font-black">المهارة</th>
+                <th className="p-3 font-black">النص الحالي</th>
+                <th className="p-3 font-black">النص الجديد</th>
+                <th className="p-3 font-black">النتيجة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.item.existingQuestionCode} className="border-t border-slate-100 align-top">
+                  <td className="p-3 font-black">{row.item.number}</td>
+                  <td className="p-3 font-mono text-xs" dir="ltr">{row.item.existingQuestionCode}</td>
+                  <td className="p-3 font-semibold">
+                    {row.current ? `v${row.current.currentVersion} · ${questionStatusLabel[row.current.workflowStatus]}` : 'غير موجود'}
+                  </td>
+                  <td className="p-3 font-semibold">
+                    {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || row.item.tagArabic || '—'}
+                  </td>
+                  <td className="max-w-xs p-3 font-semibold leading-6">{row.current?.version.text || '—'}</td>
+                  <td className="max-w-xs p-3 font-semibold leading-6">{row.item.text}{row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}</td>
+                  <td className="p-3">
+                    <span className="font-black">{stateLabel[row.state]}</span>
+                    <span className="block text-xs font-semibold leading-6 text-slate-600">{row.message}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
