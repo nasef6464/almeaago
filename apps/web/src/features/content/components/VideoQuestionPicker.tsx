@@ -334,7 +334,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
             <div className="mt-4">
               {previewingQuestion.version?.imageAssetId ? (
                 <div className="mb-3 overflow-hidden rounded-xl border border-gray-100 bg-gray-50 p-2 text-center">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={`/api/v1/media/assets/${previewingQuestion.version.imageAssetId}`}
                     alt="صورة السؤال"
                     className="max-h-52 w-full object-contain mx-auto"

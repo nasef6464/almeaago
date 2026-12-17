@@ -110,7 +110,7 @@ export function QuestionReviewDetailModal({
           <div className="overflow-hidden rounded-2xl border border-violet-100 bg-white p-3 shadow-xs">
             <p className="mb-2 text-xs font-black text-violet-800">صورة السؤال المعتمدة:</p>
             {detail.version.imageUrl ? (
-              <img
+              <img loading="lazy" decoding="async"
                 src={detail.version.imageUrl}
                 alt={detail.questionCode}
                 className="mx-auto max-h-72 sm:max-h-80 w-full rounded-xl object-contain cursor-pointer"

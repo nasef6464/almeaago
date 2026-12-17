@@ -543,7 +543,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
               {/* Optional Question Image */}
               {activeQuestion.imageUrl ? (
                 <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-2 text-center dark:border-slate-800 dark:bg-slate-950">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={activeQuestion.imageUrl}
                     alt="صورة توضيحية للسؤال"
                     className="max-h-[min(220px,32dvh)] w-full object-contain"

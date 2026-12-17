@@ -640,7 +640,7 @@ export const InteractiveSmartTeacher: React.FC<InteractiveSmartTeacherProps> = (
                     ) : null}
 
                     {imageUrl ? (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={imageUrl}
                         alt={imageAlt}
                         className="max-h-40 rounded-xl border border-slate-700 bg-white object-contain p-1"

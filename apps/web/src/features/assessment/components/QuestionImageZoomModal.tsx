@@ -202,7 +202,7 @@ export const QuestionImageZoomModal: React.FC<QuestionImageZoomModalProps> = ({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="rounded-2xl bg-white p-2.5 sm:p-4 shadow-2xl border border-slate-700/40 ring-1 ring-white/20">
-            <img
+            <img loading="lazy" decoding="async"
               src={imageUrl}
               alt={altText}
               className="max-h-[65vh] sm:max-h-[72vh] md:max-h-[76vh] w-auto max-w-[90vw] object-contain rounded-xl select-none"

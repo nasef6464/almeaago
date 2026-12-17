@@ -763,6 +763,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                 </>
               ) : (
                 <button
+                  aria-label={text.login}
                   onClick={() => { setIsSignUp(false); setIsLoginModalOpen(true); }}
                   className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-3 sm:px-4 py-2 rounded-lg font-bold transition-colors"
                 >
