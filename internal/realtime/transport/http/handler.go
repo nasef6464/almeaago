@@ -1034,7 +1034,7 @@ func presentSession(item realtime.Session) map[string]any {
 		"activeBatchId": item.ActiveBatchID, "activeQuestionOrdinal": item.ActiveQuestionOrdinal,
 		"pinExpiresAt": item.PINExpiresAt, "revision": item.Revision,
 		"startedAt": item.StartedAt, "endedAt": item.EndedAt,
-		"createdAt": item.CreatedAt, "updatedAt": item.UpdatedAt,
+		"createdAt": item.CreatedAt, "updatedAt": item.UpdatedAt, "totalQuestions": item.TotalQuestions,
 	}
 }
 

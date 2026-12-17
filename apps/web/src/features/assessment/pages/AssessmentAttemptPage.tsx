@@ -22,6 +22,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { attemptClient, AttemptHttpError, type Attempt, type Result } from '../api/attempt-client';
+import { localizedApiMessage } from '../../../shared/api/http';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { QuestionImageZoomModal } from '../components/QuestionImageZoomModal';
 import { AssessmentResultsPage } from './AssessmentResultsPage';
@@ -45,7 +46,7 @@ function displayAttemptError(message: string): string {
     'Attempt conflicts with assessment state': 'تعذر تنفيذ العملية في حالة الاختبار الحالية.',
     'Failed to fetch': 'تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.',
   };
-  return messages[message] || message;
+  return messages[message] || localizedApiMessage(undefined, message, 'تعذر تنفيذ العملية. يرجى المحاولة مرة أخرى.');
 }
 
 const key = (prefix: string, id: string) => {

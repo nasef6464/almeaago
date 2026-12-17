@@ -60,6 +60,7 @@ type Session struct {
 	EndedAt               *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	TotalQuestions        int
 }
 
 type PinnedQuestion struct {

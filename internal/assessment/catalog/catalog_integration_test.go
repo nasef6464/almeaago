@@ -71,6 +71,7 @@ func TestPublicMockCatalogPostgresVisibilityAndPublishedSnapshot(t *testing.T) {
 	insert("draft", "platform", "draft", "draft", "mock", path, false, true)
 	insert("normal", "platform", "approved", "published", "normal", path, true, true)
 	insert("hidden-ancestor", "platform", "approved", "published", "mock", child, true, true)
+	insert("published-empty-mock", "platform", "approved", "published", "mock", path, true, true)
 	if _, err = db.Exec(ctx, `UPDATE assessments SET current_version=2 WHERE id=$1::uuid;`, wanted); err != nil {
 		t.Fatal(err)
 	}

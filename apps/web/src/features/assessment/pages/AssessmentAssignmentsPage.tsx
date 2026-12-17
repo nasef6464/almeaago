@@ -9,6 +9,7 @@ import {
   type LearnerAssessmentAssignment,
 } from '../api/assessment-assignment-client';
 import { relativeArabicDate } from '../relativeDate';
+import { userFacingError } from '../../../shared/api/http';
 
 // A retry of a failed request must reuse its idempotency key. Once the server
 // confirms an attempt, the next explicit start must receive a new key.
@@ -65,7 +66,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
       })
       .catch((reason) => {
         if (!controller.signal.aborted) {
-          setLoadError(reason instanceof Error ? reason.message : 'تعذر تحميل التكليفات');
+        setLoadError(userFacingError(reason, 'تعذر تحميل التكليفات'));
         }
       })
       .finally(() => {
@@ -145,7 +146,7 @@ export function AssessmentAssignmentsPage({ embedded }: { embedded?: boolean } =
       sessionStorage.removeItem(storageKey);
       navigate(`/assessment-attempts/${attempt.attempt.id}`);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'تعذر بدء التكليف');
+        setError(userFacingError(reason, 'تعذر بدء التكليف'));
     } finally {
       startingRef.current = false;
       setStarting('');

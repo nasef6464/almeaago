@@ -20,6 +20,74 @@ export function csrfHeaders(token: string): Record<string, string> {
   return { 'X-CSRF-Token': token };
 }
 
+const API_ERROR_MESSAGES: Record<string, string> = {
+  'Forbidden': 'هذا الإجراء غير متاح لحسابك حاليًا.',
+  'Invalid request': 'تعذر التحقق من البيانات المدخلة. يرجى مراجعة الحقول المطلوبة.',
+  'The page could not be found': 'تعذر العثور على الصفحة المطلوبة. يرجى إعادة المحاولة أو العودة إلى الرئيسية.',
+  'Assessment not found': 'الاختبار غير متاح حاليًا. ربما أُزيل أو لم يعد منشورًا.',
+  'Failed to fetch': 'تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.',
+  'Load failed': 'تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.',
+};
+const API_ERROR_MESSAGES_LOWER: Record<string, string> = Object.fromEntries(
+  Object.entries(API_ERROR_MESSAGES).map(([key, value]) => [key.toLowerCase(), value]),
+);
+
+/** Extract the safe-to-log raw message from the common API error envelopes. */
+export function apiErrorText(body: unknown): string | undefined {
+  if (body === null || typeof body !== 'object') return undefined;
+  const envelope = body as { message?: unknown; error?: unknown };
+  if (typeof envelope.message === 'string' && envelope.message.trim()) return envelope.message;
+  if (typeof envelope.error === 'string' && envelope.error.trim()) return envelope.error;
+  if (envelope.error !== null && typeof envelope.error === 'object') {
+    const nested = (envelope.error as { message?: unknown }).message;
+    if (typeof nested === 'string' && nested.trim()) return nested;
+  }
+  return undefined;
+}
+
+/**
+ * Convert raw API/server error text to a user-facing Arabic message.
+ * Known transport messages are translated explicitly; unknown English text
+ * never reaches the learner. Arabic server messages are kept as-is.
+ */
+export function localizedApiMessage(status: number | undefined, rawMessage: unknown, fallback = 'تعذر تنفيذ الطلب'): string {
+  const raw = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+  if (raw && /[\u0600-\u06FF]/.test(raw)) return raw;
+  if (raw) {
+    const mapped = API_ERROR_MESSAGES[raw] ?? API_ERROR_MESSAGES_LOWER[raw.toLowerCase()];
+    if (mapped) return mapped;
+  }
+  if (status === 400) return 'تعذر تنفيذ الطلب. يرجى مراجعة البيانات المدخلة.';
+  if (status === 401) return 'انتهت الجلسة. يرجى تسجيل الدخول مجددًا.';
+  if (status === 403) return 'هذا الإجراء غير متاح لحسابك حاليًا.';
+  if (status === 404) return 'العنصر المطلوب غير موجود أو انتهت صلاحيته.';
+  if (status === 409) return 'تعذر إتمام العملية بسبب تعارض في الحالة الحالية. يرجى تحديث الصفحة والمحاولة مجددًا.';
+  if (status === 422) return 'يرجى مراجعة البيانات المدخلة والمحاولة مرة أخرى.';
+  if (status === 429) return 'عدد كبير من المحاولات. يرجى الانتظار قليلًا ثم المحاولة مجددًا.';
+  if (status !== undefined && status >= 500) return 'حدث خلل مؤقت. يرجى المحاولة مرة أخرى بعد قليل.';
+  return fallback;
+}
+
+/** Access-code redemption has its own user-facing wording. */
+export function localizedAccessCodeMessage(status: number | undefined, rawMessage: unknown): string {
+  const raw = typeof rawMessage === 'string' ? rawMessage.trim().toLowerCase() : '';
+  if (raw === 'commerce record not found' || status === 404) {
+    return 'رمز التفعيل غير صالح أو منتهي الصلاحية. تحقق منه أو تواصل مع مدرستك.';
+  }
+  if (raw === 'commerce state conflict' || status === 409) {
+    return 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.';
+  }
+  return localizedApiMessage(status, rawMessage, 'تعذر تفعيل كود الوصول. تحقق من الرمز وحاول مرة أخرى.');
+}
+
+export function userFacingError(error: unknown, fallback = 'تعذر تنفيذ الطلب'): string {
+  if (error !== null && typeof error === 'object') {
+    const candidate = error as { status?: unknown; message?: unknown };
+    return localizedApiMessage(typeof candidate.status === 'number' ? candidate.status : undefined, candidate.message, fallback);
+  }
+  return fallback;
+}
+
 export function apiFetch(path: string, init: RequestInit = {}, options: ApiFetchOptions = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (options.accept !== null && !headers.has('Accept')) {

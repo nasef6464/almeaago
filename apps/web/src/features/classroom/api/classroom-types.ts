@@ -6,7 +6,7 @@ export interface ClassroomSession{
  id:string;schoolId:string;classId:string;subjectId:string;teacherId:string;
  status:ClassroomSessionStatus;day:string;period:number|null;publishedMode:ClassroomPublishedMode;
  activeBatchId:string;activeQuestionOrdinal:number|null;pinExpiresAt:string;revision:number;
- startedAt:string|null;endedAt:string|null;createdAt:string;updatedAt:string;
+ startedAt:string|null;endedAt:string|null;createdAt:string;updatedAt:string;totalQuestions:number;
 }
 export interface ClassroomQuestionSummary{id:string;version:number;questionType:'mcq'|'true_false';text:string;difficulty:string}
 export interface ClassroomQuestionPage{items:ClassroomQuestionSummary[];page:number;limit:number;hasMore:boolean}
@@ -235,4 +235,3 @@ export interface ClassroomRemedialSchedule {
   status: string;
   createdAt: string;
 }
-

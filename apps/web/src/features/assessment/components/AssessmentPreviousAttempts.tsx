@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { attemptClient, type ResultListItem, type ResultPage } from '../api/attempt-client';
+import { userFacingError } from '../../../shared/api/http';
 
 function scoreColor(score: number) {
   return score >= 75 ? 'bg-emerald-100 text-emerald-700' : score >= 50 ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700';
@@ -90,7 +91,7 @@ export function AssessmentPreviousAttempts({ onBack }: { onBack: () => void }) {
       setAttempts(current => [...new Map([...current, ...(items || [])].map(item => [item.attemptId, item])).values()]);
       setHasMore(hasMore);
     }).catch((cause: unknown) => {
-      if (active) setError(cause instanceof Error ? cause.message : 'تعذر تحميل المحاولات السابقة');
+        if (active) setError(userFacingError(cause, 'تعذر تحميل المحاولات السابقة'));
     }).finally(() => {
       if (active) setLoading(false);
     });
