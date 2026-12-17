@@ -29,6 +29,9 @@ import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailMod
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionFiltersPanel } from '../components/QuestionFiltersPanel';
 import { QuestionAuthoringPanel } from '../components/QuestionAuthoringPanel';
+import { useQuestionMediaUpload } from '../hooks/useQuestionMediaUpload';
+import { useQuestionWorkflowActions } from '../hooks/useQuestionWorkflowActions';
+import { buildClonedCreateState, buildDuplicateQuestionPayload } from '../utils/questionCloneHelpers';
 import { QuestionBankTable } from '../components/QuestionBankTable';
 import { QuestionBulkActions } from '../components/QuestionBulkActions';
 import { MatchingCollectionMembers } from '../components/MatchingCollectionMembers';
@@ -98,9 +101,27 @@ export function QuestionBankAdminPage() {
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [bulkBankId,setBulkBankId]=useState('');
-  const [rejectionTarget, setRejectionTarget] = useState<{ ids: string[]; label: string } | null>(null);
-  const [rejectionNotes, setRejectionNotes] = useState('');
-  const [rejectionSubmitting, setRejectionSubmitting] = useState(false);
+  const {
+    rejectionTarget,
+    setRejectionTarget,
+    rejectionNotes,
+    setRejectionNotes,
+    rejectionSubmitting,
+    workflow,
+    openRejectionDialog,
+    submitRejection,
+  } = useQuestionWorkflowActions({
+    rows,
+    setRows,
+    detail,
+    setDetail,
+    getCsrfToken,
+    setPending,
+    setError,
+    setNotice,
+    setReload,
+    onAllRejected: () => setSelectedQuestionIds(new Set()),
+  });
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<string>>(() => new Set());
   const allVisibleSelected = hasCurrentResults && rows.length > 0 && rows.every(row => selectedQuestionIds.has(row.id));
 
@@ -155,9 +176,29 @@ export function QuestionBankAdminPage() {
     const code = `Q-${Date.now().toString().slice(-6)}`;
     setCreate((prev) => ({ ...prev, questionCode: code }));
   }
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaAsset, setMediaAsset] = useState<MediaAsset | null>(null);
-  const mediaRequest = useRef(0);
+  const {
+    mediaFile,
+    setMediaFile,
+    mediaAsset,
+    setMediaAsset,
+    imagePreviewUrl,
+    setImagePreviewUrl,
+    showDrawingPad,
+    setShowDrawingPad,
+    selectImage,
+    handleInsertDrawing,
+    handlePasteImage,
+    removeImage,
+    uploadMedia,
+  } = useQuestionMediaUpload({
+    pending,
+    setPending,
+    setError,
+    setNotice,
+    getCsrfToken,
+    questionCode: create.questionCode,
+    setCreate,
+  });
 
   useEffect(() => {
     const c = new AbortController();
@@ -304,195 +345,23 @@ export function QuestionBankAdminPage() {
     }
   }
 
-  async function workflow(
-    nextStatus: QuestionWorkflowStatus,
-    targetId?: string,
-    reviewerNotes = '',
-    options?: { suppressNotice?: boolean },
-  ): Promise<{ authorNotified: boolean } | null> {
-    const qId = targetId || detail?.id;
-    if (!qId) return null;
-    const targetRow = targetId ? rows.find((r) => r.id === targetId) : detail;
-    const version = targetRow ? targetRow.currentVersion : 1;
-    setPending('workflow-' + qId);
-    setError('');
-    try {
-      const csrf = await getCsrfToken();
-      let curVer = version;
-      if (
-        nextStatus === 'approved' &&
-        targetRow &&
-        (targetRow.workflowStatus === 'draft' || targetRow.workflowStatus === 'rejected')
-      ) {
-        const pr = await questionBankClient.workflow(qId, curVer, 'pending_review', 'تقديم للمراجعة للاعتماد', csrf);
-        curVer = pr.question.currentVersion;
-      }
-      const res = await questionBankClient.workflow(qId, curVer, nextStatus, reviewerNotes.trim(), csrf);
-      if (detail && detail.id === qId) setDetail(res.question);
-      setRows((prev) =>
-        prev.map((r) =>
-          r.id === qId
-            ? { ...r, workflowStatus: res.question.workflowStatus, currentVersion: res.question.currentVersion }
-            : r
-        )
-      );
-      if (!options?.suppressNotice) {
-        setNotice(nextStatus === 'rejected'
-          ? (res.authorNotified
-            ? 'رُفض السؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.'
-            : 'رُفض السؤال وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح السؤال.')
-          : `تم تحديث حالة السؤال إلى «${statusLabel[nextStatus]}».`);
-      }
-      setReload((x) => x + 1);
-      return { authorNotified: Boolean(res.authorNotified) };
-    } catch (e) {
-      // A 502 means the rejection saved but its notification failed:
-      // adopt the saved state instead of pretending nothing happened.
-      if (nextStatus === 'rejected' && e instanceof QuestionBankRequestError && e.status === 502) {
-        const saved = (e.body as { question?: QuestionDetail } | null)?.question;
-        if (saved) {
-          if (detail && detail.id === qId) setDetail(saved);
-          setRows((prev) => prev.map((r) => (r.id === qId
-            ? { ...r, workflowStatus: saved.workflowStatus, currentVersion: saved.currentVersion }
-            : r)));
-        }
-        setError(e.message);
-        setReload((x) => x + 1);
-        return { authorNotified: false };
-      }
-      setError(e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
-      return null;
-    } finally {
-      setPending('');
-    }
-  }
-
-  function openRejectionDialog(ids: string[], label: string) {
-    if (ids.length === 0) return;
-    setRejectionNotes('');
-    setRejectionTarget({ ids, label });
-  }
-
-  async function submitRejection() {
-    const notes = rejectionNotes.trim();
-    if (!rejectionTarget || !notes || rejectionSubmitting) return;
-    setRejectionSubmitting(true);
-    try {
-      let saved = 0;
-      let notified = 0;
-      for (const id of rejectionTarget.ids) {
-        const result = await workflow('rejected', id, notes, { suppressNotice: rejectionTarget.ids.length > 1 });
-        if (result) {
-          saved += 1;
-          if (result.authorNotified) notified += 1;
-        }
-      }
-      if (rejectionTarget.ids.length > 1 && saved > 0) {
-        setNotice(`رُفض ${saved} سؤال وحُفظت ملاحظات المراجعة، وأُرسل إشعار إلى مؤلفي ${notified} منها.`);
-      }
-      if (saved === rejectionTarget.ids.length) {
-        setSelectedQuestionIds(new Set());
-        setRejectionTarget(null);
-        setRejectionNotes('');
-      }
-    } finally {
-      setRejectionSubmitting(false);
-    }
+  async function cloneToBuilder(row: QuestionSummary) {
+    await run('clone-builder-' + row.id, async () => {
+      const full = await questionBankClient.get(row.id);
+      const q = full.question;
+      setMediaAsset(null);
+      setMediaFile(null);
+      setImagePreviewUrl(q.version.imageUrl || '');
+      setCreate((prev) => buildClonedCreateState(q, row, prev));
+      setShowCreate(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 'تم فتح نسخة من السؤال في المنشئ الموحد — يمكنك تغيير المسار أو المادة وحفظه.');
   }
 
   async function duplicateQuestion(row: QuestionSummary) {
     await run('duplicate-' + row.id, async (csrf) => {
       const full = await questionBankClient.get(row.id);
-      const q = full.question;
-      const v = q.version;
-      const baseCode = row.questionCode.replace(/_COPY_\d+$/i, '');
-      const newCode = `${baseCode}_COPY_${Date.now().toString().slice(-4)}`;
-      const baseText = v.text || row.text || 'سؤال مكرر';
-      const newText = baseText.includes('(نسخة)') ? baseText : `${baseText} (نسخة)`;
-
-      const pathId = q.pathId || row.pathId || taxonomy.paths[0]?.id || 'general';
-      const subjectId = q.subjectId || row.subjectId || taxonomy.subjects[0]?.id || 'general';
-
-      let options = (q.options || []).map((o) => ({
-        text: o.text || '',
-        assetId: o.assetId || '',
-      }));
-      if (options.length < 2 && (v.type === 'mcq' || !v.type || v.type === 'true_false')) {
-        options = [
-          { text: 'أ', assetId: '' },
-          { text: 'ب', assetId: '' },
-          { text: 'ج', assetId: '' },
-          { text: 'د', assetId: '' },
-        ];
-      }
-
-      const correctOptionIndex =
-        v.correctOptionIndex != null && v.correctOptionIndex >= 0 && v.correctOptionIndex < options.length
-          ? v.correctOptionIndex
-          : 0;
-
-      let links: Array<{ skillId: string; relationType: 'main' | 'sub' | 'secondary' }> = [];
-      const sourceLinks = q.skillLinks || [];
-      const existingMain = sourceLinks.find((l) => l.relationType === 'main');
-      if (existingMain) {
-        links.push({ skillId: existingMain.skillId, relationType: 'main' });
-        for (const l of sourceLinks) {
-          if (l.skillId !== existingMain.skillId) {
-            links.push({ skillId: l.skillId, relationType: l.relationType || 'sub' });
-          }
-        }
-      } else {
-        const subId = sourceLinks[0]?.skillId || row.mainSkillId || row.skillIds?.[0] || '';
-        const subSkill = taxonomy.skills.find((s) => s.id === subId);
-        if (subSkill?.parentSkillId) {
-          links.push({ skillId: subSkill.parentSkillId, relationType: 'main' });
-          links.push({ skillId: subSkill.id, relationType: 'sub' });
-        } else if (subSkill?.kind === 'main') {
-          links.push({ skillId: subSkill.id, relationType: 'main' });
-        } else {
-          const subjectMain = taxonomy.skills.find(
-            (s) => s.subjectId === subjectId && s.kind === 'main'
-          );
-          if (subjectMain) {
-            links.push({ skillId: subjectMain.id, relationType: 'main' });
-            if (subSkill && subSkill.parentSkillId === subjectMain.id) {
-              links.push({ skillId: subSkill.id, relationType: 'sub' });
-            }
-          }
-        }
-      }
-
-      const payload: QuestionCreateWrite = {
-        questionCode: newCode,
-        ownerType: 'platform',
-        ownerId: '',
-        assignedTeacherId: '',
-        version: {
-          pathId,
-          subjectId,
-          type: v.type || row.type || 'mcq',
-          text: newText,
-          imageAssetId: v.imageAssetId || '',
-          imageAlt: v.imageAlt || '',
-          optionsEmbeddedInImage: Boolean(v.optionsEmbeddedInImage),
-          correctOptionIndex,
-          explanation: v.explanation || '',
-          hint: v.hint || '',
-          solvingStrategy: v.solvingStrategy || '',
-          videoUrl: v.videoUrl || '',
-          sourceMeta: (v.sourceMeta as Record<string, unknown>) || {},
-          aiContext: (v.aiContext as Record<string, unknown>) || {},
-          voiceExplanation: (v.voiceExplanation as Record<string, unknown>) || {},
-          difficulty: v.difficulty || row.difficulty || 'medium',
-          examType: v.examType || '',
-          source: v.source || '',
-          year: v.year ?? null,
-          revisionNote: `نسخة مكررة من ${row.questionCode}`,
-          options,
-          skillLinks: links,
-        },
-      };
-
+      const { payload, links } = buildDuplicateQuestionPayload(full.question, row, taxonomy);
       const res = await questionBankClient.create(payload, csrf);
       const mainLink = links.find((l) => l.relationType === 'main');
       const newSummary: QuestionSummary = {
@@ -526,7 +395,7 @@ export function QuestionBankAdminPage() {
         ...prev,
         questionsTotal: prev.questionsTotal + 1,
       }));
-      setNotice(`تم نسخ السؤال بنجاح بالكود الجديد: ${newCode}`);
+      setNotice(`تم نسخ السؤال بنجاح بالكود الجديد: ${res.question.questionCode}`);
     });
   }
 
@@ -573,100 +442,11 @@ export function QuestionBankAdminPage() {
     });
   }
 
-  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
-  useEffect(() => {
-    if (imagePreviewUrl) return () => URL.revokeObjectURL(imagePreviewUrl);
-  }, [imagePreviewUrl]);
-  const [showDrawingPad, setShowDrawingPad] = useState(false);
-
-  async function handleInsertDrawing(dataUrl: string) {
-    try {
-      const res = await externalFetch(dataUrl);
-      const blob = await res.blob();
-      const file = new File([blob], `geom-drawing-${Date.now()}.png`, { type: 'image/png' });
-      await handleImageFile(file);
-      setShowDrawingPad(false);
-    } catch {
-      setError('تعذر حفظ وإدراج الرسم الهندسي.');
-    }
-  }
-
   function updateOption(index: number, value: string) {
     setCreate((x) => ({ ...x, options: x.options.map((v, i) => (i === index ? value : v)) }));
   }
 
-  function selectImage(file: File) {
-    mediaRequest.current += 1;
-    setMediaFile(file);
-    setMediaAsset(null);
-    setImagePreviewUrl(URL.createObjectURL(file));
-    setNotice('');
-    setError('');
-    setCreate((prev) => ({ ...prev, imageAssetId: '', imageAlt: prev.imageAlt || file.name.replace(/\.[^/.]+$/, '') }));
-  }
-
-  async function handleImageFile(file: File) {
-    if (pending === 'create' || pending === 'media') return;
-    selectImage(file);
-
-    let code = create.questionCode.trim();
-    if (!code) {
-      code = `Q-${Date.now().toString().slice(-6)}`;
-      setCreate((prev) => ({ ...prev, questionCode: code }));
-    }
-
-    await verifyImage(file, code);
-  }
-
-  async function verifyImage(file: File, code: string) {
-    const request = ++mediaRequest.current;
-    setPending('media');
-    setError('');
-    setNotice('');
-    try {
-      const csrf = await getCsrfToken();
-      const asset = await questionBankClient.uploadAsset(file, code, 'question_image', csrf);
-      if (request !== mediaRequest.current) return;
-      if (asset.status !== 'active') {
-        setError('لم يكتمل التحقق من الصورة. أعد محاولة الرفع.');
-        return;
-      }
-      setMediaAsset(asset);
-      setCreate((prev) => ({ ...prev, imageAssetId: asset.id }));
-    } catch (err) {
-      if (request === mediaRequest.current) setError(err instanceof Error ? err.message : 'تعذر رفع الصورة. أعد المحاولة.');
-    } finally {
-      if (request === mediaRequest.current) setPending('');
-    }
-  }
-
-  function handlePasteImage(e: React.ClipboardEvent) {
-    const files = Array.from(e.clipboardData.files);
-    const image = files.find((f) => f.type.startsWith('image/'));
-    if (image) {
-      e.preventDefault();
-      void handleImageFile(image);
-    }
-  }
-
-  function removeImage() {
-    mediaRequest.current += 1;
-    if (pending === 'media') setPending('');
-    setMediaFile(null);
-    setMediaAsset(null);
-    setImagePreviewUrl('');
-    setError('');
-    setCreate((prev) => ({ ...prev, imageAssetId: '' }));
-  }
-
-  async function uploadMedia() {
-    if (pending === 'media' || pending === 'create' || mediaAsset) return;
-    if (!mediaFile || !create.questionCode.trim())
-      return setError('أدخل كود السؤال واختر ملفاً قبل الرفع.');
-    await verifyImage(mediaFile, create.questionCode.trim());
-  }
-
-  async function createQuestion() {
+  async function createQuestion(keepOpen = false, keepMediaAndPassage = false) {
     if (mediaFile && !mediaAsset) return setError('أكمل التحقق من صورة السؤال قبل الحفظ.');
     if (!create.questionCode.trim() || !create.pathId || !create.subjectId || !create.mainSkillId)
       return setError('الكود والمسار والمادة والمهارة الرئيسية مطلوبة.');
@@ -768,47 +548,50 @@ export function QuestionBankAdminPage() {
         csrf
       );
       setDetail(result.question);
-      setShowCreate(false);
-      setMediaAsset(null);
-      setMediaFile(null);
-      setImagePreviewUrl('');
-      setCreate({
-        questionCode: '',
-        sectionId: '',
-        collectionIds: [],
-        pathId: '',
-        subjectId: '',
-        type: 'mcq',
+      setShowCreate(keepOpen);
+      const retainMedia = keepOpen && keepMediaAndPassage;
+      if (!retainMedia) {
+        setMediaAsset(null);
+        setMediaFile(null);
+        setImagePreviewUrl('');
+      }
+      setCreate((prev) => ({
+        questionCode: keepOpen ? `Q-${Math.random().toString(36).substring(2, 7).toUpperCase()}` : '',
+        sectionId: keepOpen ? prev.sectionId : '',
+        collectionIds: keepOpen ? prev.collectionIds : [],
+        pathId: keepOpen ? prev.pathId : '',
+        subjectId: keepOpen ? prev.subjectId : '',
+        type: keepOpen ? prev.type : 'mcq',
         text: '',
-        difficulty: 'Medium',
-        examType: '',
-        source: 'manual',
+        difficulty: keepOpen ? prev.difficulty : 'Medium',
+        examType: keepOpen ? prev.examType : '',
+        source: keepOpen ? prev.source : 'manual',
         explanation: '',
         hint: '',
         solvingStrategy: '',
         videoUrl: '',
-        imageAssetId: '',
-        imageAlt: '',
-        optionsEmbeddedInImage: false,
+        imageAssetId: retainMedia ? prev.imageAssetId : '',
+        imageAlt: retainMedia ? prev.imageAlt : '',
+        optionsEmbeddedInImage: retainMedia ? prev.optionsEmbeddedInImage : false,
         questionNumber: '',
-        showQuestionNumber: true,
-        showOptionLabels: true,
-        showOptionText: true,
-        optionLabelStyle: 'arabic',
+        showQuestionNumber: keepOpen ? prev.showQuestionNumber : true,
+        showOptionLabels: keepOpen ? prev.showOptionLabels : true,
+        showOptionText: keepOpen ? prev.showOptionText : true,
+        optionLabelStyle: keepOpen ? prev.optionLabelStyle : 'arabic',
         optionLabels: ['', '', '', ''],
-        passage: '',
-        showPassage: false,
+        passage: retainMedia ? prev.passage : '',
+        showPassage: retainMedia ? prev.showPassage : false,
         showAiContext: false,
         showVoiceExplanation: false,
         aiReadableText: '',
         aiSpeechText: '',
         aiVisualDescription: '',
         voiceNotes: '',
-        mainSkillId: '',
-        subSkillId: '',
+        mainSkillId: keepOpen ? prev.mainSkillId : '',
+        subSkillId: keepOpen ? prev.subSkillId : '',
         correctOptionIndex: 0,
         options: ['', '', '', ''],
-      });
+      }));
       setReload((x) => x + 1);
     }, 'تم إنشاء السؤال كمسودة بإصدار أول. تم حفظ السؤال الجديد كمسودة معتمدة.');
   }
@@ -1053,6 +836,7 @@ export function QuestionBankAdminPage() {
           selectImage={selectImage}
           removeImage={removeImage}
           uploadMedia={uploadMedia}
+          getCsrfToken={getCsrfToken}
           createQuestion={createQuestion}
           updateOption={updateOption}
         />
@@ -1109,6 +893,7 @@ export function QuestionBankAdminPage() {
         openRejectionDialog={openRejectionDialog}
         workflow={workflow}
         duplicateQuestion={duplicateQuestion}
+        cloneToBuilder={cloneToBuilder}
         deleteQuestion={deleteQuestion}
       />
 

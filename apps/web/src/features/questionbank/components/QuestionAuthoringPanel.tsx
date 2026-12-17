@@ -1,11 +1,14 @@
-import { BookOpen, ImageUp, Trash2, Video, XCircle } from 'lucide-react';
-import type { ClipboardEvent, Dispatch, SetStateAction } from 'react';
+import { BookOpen, PlusCircle, Video, XCircle } from 'lucide-react';
+import { useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import type { MediaAsset, QuestionCollection, QuestionType } from '../api/questionbank-client';
+import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import type { QuestionCreateState } from '../questionCreate';
 import { questionTypeLabel as typeLabel } from '../questionLabels';
+import { extractQuestionFromImage } from '../utils/imageOcrExtract';
+import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { QuestionCollectionChecks } from './QuestionCollections';
-import { QuestionDrawingPad } from './QuestionDrawingPad';
+import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
 
 type QuestionCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
 
@@ -31,7 +34,8 @@ type QuestionAuthoringPanelProps = {
   selectImage: (file: File) => void;
   removeImage: () => void;
   uploadMedia: () => Promise<void>;
-  createQuestion: () => Promise<void>;
+  getCsrfToken?: () => Promise<string>;
+  createQuestion: (keepOpen?: boolean, keepMediaAndPassage?: boolean) => Promise<void>;
   updateOption: (index: number, value: string) => void;
 };
 
@@ -57,9 +61,67 @@ export function QuestionAuthoringPanel({
   selectImage,
   removeImage,
   uploadMedia,
+  getCsrfToken,
   createQuestion,
   updateOption,
 }: QuestionAuthoringPanelProps) {
+  type TargetField = 'text' | 'passage' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+  const [keepMediaAndPassage, setKeepMediaAndPassage] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<TargetField>({
+    defaultField: 'text',
+    getValue: (field) => {
+      if (field === 'text') return create.text;
+      if (field === 'passage') return create.passage;
+      if (field === 'explanation') return create.explanation;
+      if (field === 'solvingStrategy') return create.solvingStrategy;
+      if (field.startsWith('option-')) return create.options[Number(field.slice(7))] ?? '';
+      return create.text;
+    },
+    setValue: (field, nextValue) => {
+      if (field === 'text') setCreate((prev) => ({ ...prev, text: nextValue }));
+      else if (field === 'passage') setCreate((prev) => ({ ...prev, passage: nextValue }));
+      else if (field === 'explanation') setCreate((prev) => ({ ...prev, explanation: nextValue }));
+      else if (field === 'solvingStrategy') setCreate((prev) => ({ ...prev, solvingStrategy: nextValue }));
+      else if (field.startsWith('option-')) {
+        const idx = Number(field.slice(7));
+        if (Number.isInteger(idx)) updateOption(idx, nextValue);
+      }
+    },
+    onImagePaste: handlePasteImage,
+  });
+
+  const handleExtractFromImage = async () => {
+    if (!getCsrfToken || (!mediaFile && !imagePreviewUrl)) return;
+    setOcrBusy(true);
+    setOcrStatus(null);
+    try {
+      const csrf = await getCsrfToken();
+      const extracted = await extractQuestionFromImage(mediaFile, imagePreviewUrl, csrf, {
+        pathId: create.pathId,
+      });
+      setCreate((prev) => ({
+        ...prev,
+        text: extracted.text || prev.text,
+        options: extracted.options.some(Boolean) ? extracted.options : prev.options,
+        correctOptionIndex:
+          extracted.correctOptionIndex !== undefined ? extracted.correctOptionIndex : prev.correctOptionIndex,
+        explanation: extracted.explanation || prev.explanation,
+        solvingStrategy: extracted.solvingStrategy || prev.solvingStrategy,
+      }));
+      setOcrStatus({ kind: 'ok', text: 'تم استخراج النص والمعادلات والخيارات من الصورة بنجاح — راجعها قبل الحفظ.' });
+    } catch (error) {
+      setOcrStatus({
+        kind: 'err',
+        text: error instanceof Error ? error.message : 'تعذر استخراج النص من الصورة.',
+      });
+    } finally {
+      setOcrBusy(false);
+    }
+  };
+
   return (
     <section
       onPaste={handlePasteImage}
@@ -100,6 +162,8 @@ export function QuestionAuthoringPanel({
           <textarea
             rows={4}
             value={create.passage}
+            onFocus={registerFocus('passage')}
+            onPaste={handleRichPaste('passage')}
             onChange={(e) => setCreate({ ...create, passage: e.target.value })}
             placeholder="أدخل نص القطعة أو المقال القرائي هنا..."
             className="w-full rounded-xl border border-amber-300 bg-white p-3 text-sm font-medium leading-relaxed outline-none focus:border-amber-500"
@@ -239,13 +303,24 @@ export function QuestionAuthoringPanel({
             </div>
           </div>
 
+          <div className="mt-4">
+            <MathPhysicsToolbar
+              onInsertSnippet={insertAtCursor}
+              previewText={create.text}
+              previewOptions={create.options}
+              previewExplanation={create.explanation}
+            />
+          </div>
+
           <textarea
             aria-label="نص السؤال الجديد"
+            dir="auto"
             value={create.text}
-            onPaste={handlePasteImage}
+            onFocus={registerFocus('text')}
+            onPaste={handleRichPaste('text')}
             onChange={(e) => setCreate({ ...create, text: e.target.value })}
-            placeholder="نص السؤال... يمكنك لصق صورة السؤال مباشرة هنا بالضغط على Ctrl+V"
-            className="min-h-24 w-full rounded-xl border p-3 leading-relaxed"
+            placeholder="نص السؤال... يدعم لصق النص والمعادلات من Word أو لصق صورة مباشرة بالضغط على Ctrl+V"
+            className="min-h-24 w-full rounded-xl border bg-white p-3 leading-relaxed"
           />
           <fieldset className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
             <legend className="px-1 text-xs font-black text-indigo-900">طريقة عرض السؤال والخيارات</legend>
@@ -333,7 +408,10 @@ export function QuestionAuthoringPanel({
                     />
                     <input
                       aria-label={`نص الخيار ${i + 1}`}
+                      dir="auto"
                       value={v}
+                      onFocus={registerFocus(`option-${i}`)}
+                      onPaste={handleRichPaste(`option-${i}`)}
                       onChange={(e) => updateOption(i, e.target.value)}
                       placeholder={
                         create.optionsEmbeddedInImage
@@ -360,119 +438,75 @@ export function QuestionAuthoringPanel({
         <div className="space-y-3">
           <textarea
             aria-label="شرح السؤال الجديد"
+            dir="auto"
             value={create.explanation}
+            onFocus={registerFocus('explanation')}
+            onPaste={handleRichPaste('explanation')}
             onChange={(e) => setCreate({ ...create, explanation: e.target.value })}
             placeholder="الشرح وتوضيح الإجابة الصحيحة..."
             className="min-h-20 w-full rounded-xl border p-3 leading-relaxed"
           />
           <textarea
             aria-label="استراتيجية الحل السريع للسؤال"
+            dir="auto"
             value={create.solvingStrategy}
+            onFocus={registerFocus('solvingStrategy')}
+            onPaste={handleRichPaste('solvingStrategy')}
             onChange={(e) => setCreate({ ...create, solvingStrategy: e.target.value })}
             placeholder="استراتيجية قياس والحل السريع..."
             className="min-h-16 w-full rounded-xl border p-3 leading-relaxed"
           />
 
-          {/* Upload image box */}
-          <div data-testid="question-image-upload" className="rounded-2xl border border-violet-200 bg-white p-3.5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ImageUp size={18} className="text-violet-700" />
-                <h3 className="font-black text-sm">صورة السؤال — لصق أو رفع فوري</h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDrawingPad((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 transition"
-                  data-testid="question-editor-toggle-drawing"
-                >
-                  <span>📐 {showDrawingPad ? 'إخفاء لوحة الرسم' : 'رسم شكل هندسي'}</span>
-                </button>
-                {imagePreviewUrl || mediaAsset || create.imageAssetId ? (
-                  <button
-                    type="button"
-                    onClick={removeImage}
-                    disabled={pending === 'create'}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
-                  >
-                    <Trash2 size={14} /> إزالة الصورة
-                  </button>
-                ) : null}
-              </div>
-            </div>
+          <QuestionMediaUploadBox
+            imageAlt={create.imageAlt}
+            onImageAltChange={(value) => setCreate((prev) => ({ ...prev, imageAlt: value }))}
+            imageAssetId={create.imageAssetId}
+            mediaFile={mediaFile}
+            mediaAsset={mediaAsset}
+            imagePreviewUrl={imagePreviewUrl}
+            pending={pending}
+            showDrawingPad={showDrawingPad}
+            setShowDrawingPad={setShowDrawingPad}
+            handlePasteImage={handlePasteImage}
+            handleInsertDrawing={handleInsertDrawing}
+            selectImage={selectImage}
+            removeImage={removeImage}
+            uploadMedia={uploadMedia}
+            canExtractOcr={Boolean(getCsrfToken)}
+            ocrBusy={ocrBusy}
+            ocrStatus={ocrStatus}
+            onExtractFromImage={handleExtractFromImage}
+          />
 
-            {showDrawingPad && (
-              <div className="mt-3">
-                <QuestionDrawingPad
-                  onInsertImage={(dataUrl) => void handleInsertDrawing(dataUrl)}
-                  onClose={() => setShowDrawingPad(false)}
-                />
-              </div>
-            )}
+          <label className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs font-bold text-indigo-950 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={keepMediaAndPassage}
+              onChange={(e) => setKeepMediaAndPassage(e.target.checked)}
+              className="h-4 w-4 rounded accent-indigo-600"
+            />
+            <span>تثبيت القطعة القرائية والصورة للسؤال التالي (للأسئلة المرتبطة بنفس النص أو الرسمة)</span>
+          </label>
 
-            <div className="mt-3 space-y-2" onPaste={handlePasteImage}>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">وصف صورة السؤال (النص البديل)</label>
-                <input
-                  aria-label="وصف صورة السؤال"
-                  type="text"
-                  value={create.imageAlt}
-                  onChange={(e) => setCreate({ ...create, imageAlt: e.target.value })}
-                  placeholder="وصف صورة السؤال أو النص البديل..."
-                  className="w-full rounded-xl border bg-white p-2 text-xs"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                <input
-                  aria-label="ملف صورة السؤال"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={pending === 'media' || pending === 'create'}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] || null;
-                    if (file) selectImage(file);
-                    e.target.value = '';
-                  }}
-                  className="block w-full min-w-0 text-xs text-slate-700"
-                />
-                <button
-                  type="button"
-                  onClick={() => void uploadMedia()}
-                  disabled={!mediaFile || Boolean(mediaAsset) || pending === 'media' || pending === 'create'}
-                  className="shrink-0 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50 cursor-pointer"
-                >
-                  {pending === 'media' ? 'جارٍ التحقق…' : 'رفع وتحقق'}
-                </button>
-              </div>
-              {mediaFile && (
-                <div className="space-y-1 text-xs">
-                  <bdi className="block break-all text-slate-700">{mediaFile.name}</bdi>
-                  <p role="status" className={`font-bold ${mediaAsset ? 'text-emerald-700' : 'text-slate-600'}`}>
-                    {mediaAsset ? 'تم التحقق من الصورة وهي جاهزة للحفظ.' : pending === 'media' ? 'جارٍ رفع الصورة والتحقق منها…' : 'ارفع الصورة وتحقق منها قبل حفظ السؤال.'}
-                  </p>
-                </div>
-              )}
-              {imagePreviewUrl ? (
-                <div className="mt-2 overflow-hidden rounded-xl border border-violet-100 bg-slate-50 p-2 text-center">
-                  <img loading="lazy" decoding="async"
-                    src={imagePreviewUrl}
-                    alt="معاينة صورة السؤال"
-                    className="mx-auto max-h-48 rounded-lg object-contain"
-                  />
-                </div>
-              ) : null}
-            </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
+              onClick={() => void createQuestion(false, false)}
+              className="w-full rounded-xl bg-slate-950 py-3 font-black text-white shadow-sm transition hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
+            >
+              {pending === 'create' ? 'جاري الحفظ...' : 'حفظ السؤال كمسودة'}
+            </button>
+            <button
+              type="button"
+              disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
+              onClick={() => void createQuestion(true, keepMediaAndPassage)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-600 py-3 font-black text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            >
+              <PlusCircle size={16} />
+              <span>{pending === 'create' ? 'جاري الحفظ...' : 'حفظ وإضافة التالي بنفس السياق'}</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            disabled={pending === 'create' || pending === 'media' || Boolean(mediaFile && !mediaAsset)}
-            onClick={() => void createQuestion()}
-            className="w-full rounded-xl bg-slate-950 py-3 font-black text-white shadow-sm transition hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
-          >
-            {pending === 'create' ? 'جاري الحفظ...' : 'حفظ السؤال كمسودة'}
-          </button>
         </div>
       </div>
     </section>

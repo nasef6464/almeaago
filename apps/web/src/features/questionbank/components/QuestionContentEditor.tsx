@@ -1,0 +1,213 @@
+import { useState } from 'react';
+import { questionBankClient, type QuestionDetail } from '../api/questionbank-client';
+import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
+import { MathPhysicsToolbar } from './MathPhysicsToolbar';
+
+const objectValue = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+interface QuestionContentEditorProps {
+  question: QuestionDetail;
+  getCsrf: () => Promise<string>;
+  onUpdated: (question: QuestionDetail) => void;
+}
+
+type EditField = 'text' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+
+export function QuestionContentEditor({ question, getCsrf, onUpdated }: QuestionContentEditorProps) {
+  const v = question.version;
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(v.text || '');
+  const [options, setOptions] = useState<string[]>(() => {
+    const existing = (question.options || []).map((o) => o.text || '');
+    return [existing[0] || '', existing[1] || '', existing[2] || '', existing[3] || ''];
+  });
+  const [correctIndex, setCorrectIndex] = useState<number>(v.correctOptionIndex ?? 0);
+  const [explanation, setExplanation] = useState(v.explanation || '');
+  const [solvingStrategy, setSolvingStrategy] = useState(v.solvingStrategy || '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<EditField>({
+    defaultField: 'text',
+    getValue: (field) => {
+      if (field === 'text') return text;
+      if (field === 'explanation') return explanation;
+      if (field === 'solvingStrategy') return solvingStrategy;
+      if (field.startsWith('option-')) return options[Number(field.slice(7))] ?? '';
+      return text;
+    },
+    setValue: (field, nextValue) => {
+      if (field === 'text') setText(nextValue);
+      else if (field === 'explanation') setExplanation(nextValue);
+      else if (field === 'solvingStrategy') setSolvingStrategy(nextValue);
+      else if (field.startsWith('option-')) {
+        const idx = Number(field.slice(7));
+        if (Number.isInteger(idx)) {
+          setOptions((prev) => prev.map((item, i) => (i === idx ? nextValue : item)));
+        }
+      }
+    },
+  });
+
+  async function save() {
+    const isEssay = v.type === 'essay';
+    const nextOptions = isEssay
+      ? []
+      : (question.options.length > 0
+          ? options.slice(0, question.options.length)
+          : options.filter((o) => o.trim())
+        ).map((optText, i) => ({
+          text: optText.trim(),
+          assetId: question.options[i]?.assetId || '',
+        }));
+
+    if (!isEssay && nextOptions.length < 2) {
+      setMessage('يلزم خياران على الأقل.');
+      return;
+    }
+
+    setBusy(true);
+    setMessage('');
+    try {
+      const response = await questionBankClient.appendVersion(
+        question.id,
+        question.currentVersion,
+        {
+          pathId: question.pathId,
+          subjectId: question.subjectId,
+          type: v.type,
+          text: text.trim(),
+          imageAssetId: v.imageAssetId,
+          imageAlt: v.imageAlt,
+          optionsEmbeddedInImage: v.optionsEmbeddedInImage,
+          correctOptionIndex: isEssay ? null : correctIndex,
+          explanation: explanation.trim(),
+          hint: v.hint,
+          solvingStrategy: solvingStrategy.trim(),
+          videoUrl: v.videoUrl,
+          sourceMeta: objectValue(v.sourceMeta),
+          aiContext: objectValue(v.aiContext),
+          voiceExplanation: objectValue(v.voiceExplanation),
+          difficulty: v.difficulty,
+          examType: v.examType,
+          source: v.source,
+          year: v.year,
+          revisionNote: 'تعديل نص السؤال أو المعادلات والخيارات',
+          options: nextOptions,
+          skillLinks: question.skillLinks,
+        },
+        await getCsrf(),
+      );
+      onUpdated(response.question);
+      setOpen(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'تعذر حفظ تعديل السؤال');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4" dir="rtl">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="font-black text-amber-900 cursor-pointer"
+      >
+        {open ? 'إغلاق محرر نص السؤال والمعادلات' : 'تعديل نص السؤال والمعادلات والخيارات'}
+      </button>
+
+      {open ? (
+        <div className="mt-3 space-y-3">
+          <MathPhysicsToolbar
+            onInsertSnippet={insertAtCursor}
+            previewText={text}
+            previewOptions={v.type === 'essay' ? [] : options}
+            previewExplanation={explanation}
+          />
+
+          <textarea
+            aria-label="تعديل نص السؤال"
+            dir="auto"
+            value={text}
+            onFocus={registerFocus('text')}
+            onPaste={handleRichPaste('text')}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+            className="w-full rounded-xl border bg-white p-3 text-sm leading-relaxed"
+            placeholder="نص السؤال... يدعم لصق النص والمعادلات من Word"
+          />
+
+          {v.type !== 'essay' ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {options.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <span className="text-xs font-black text-slate-600">{['أ', 'ب', 'ج', 'د'][idx] || idx + 1}</span>
+                  <input
+                    aria-label={`تعديل الخيار ${idx + 1}`}
+                    dir="auto"
+                    value={opt}
+                    onFocus={registerFocus(`option-${idx}`)}
+                    onPaste={handleRichPaste(`option-${idx}`)}
+                    onChange={(e) =>
+                      setOptions((prev) => prev.map((item, i) => (i === idx ? e.target.value : item)))
+                    }
+                    className="min-w-0 flex-1 rounded-xl border bg-white p-2 text-xs"
+                  />
+                  <input
+                    type="radio"
+                    name={`edit-correct-${question.id}`}
+                    checked={correctIndex === idx}
+                    onChange={() => setCorrectIndex(idx)}
+                    aria-label={`تحديد الخيار ${idx + 1} كإجابة صحيحة`}
+                    className="accent-emerald-600"
+                  />
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <textarea
+            aria-label="تعديل شرح السؤال"
+            dir="auto"
+            value={explanation}
+            onFocus={registerFocus('explanation')}
+            onPaste={handleRichPaste('explanation')}
+            onChange={(e) => setExplanation(e.target.value)}
+            rows={2}
+            className="w-full rounded-xl border bg-white p-2.5 text-xs leading-relaxed"
+            placeholder="الشرح وتوضيح الإجابة..."
+          />
+
+          <textarea
+            aria-label="تعديل استراتيجية الحل"
+            dir="auto"
+            value={solvingStrategy}
+            onFocus={registerFocus('solvingStrategy')}
+            onPaste={handleRichPaste('solvingStrategy')}
+            onChange={(e) => setSolvingStrategy(e.target.value)}
+            rows={2}
+            className="w-full rounded-xl border bg-white p-2.5 text-xs leading-relaxed"
+            placeholder="استراتيجية الحل السريع..."
+          />
+
+          {message ? (
+            <p role="alert" className="text-xs font-bold text-rose-700">
+              {message}
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+            className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+          >
+            {busy ? 'جارٍ الحفظ...' : 'حفظ التعديل كإصدار جديد'}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
+}

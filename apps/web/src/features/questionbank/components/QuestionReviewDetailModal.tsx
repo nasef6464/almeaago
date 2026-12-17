@@ -1,10 +1,12 @@
 import { Archive, ExternalLink, Play, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
+import { normalizeQuestionHtml } from '../../../lib/questionHtml';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionDetail, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel, questionTypeLabel as typeLabel } from '../questionLabels';
 import { EditQuestionCollections } from './QuestionCollections';
+import { QuestionContentEditor } from './QuestionContentEditor';
 import { QuestionPresentationEditor } from './QuestionPresentationEditor';
 import { QuestionSectionEditor } from './QuestionSectionEditor';
 
@@ -72,6 +74,15 @@ export function QuestionReviewDetailModal({
             setReload((value) => value + 1);
           }}
         />
+        <QuestionContentEditor
+          key={`content:${detail.id}:${detail.currentVersion}`}
+          question={detail}
+          getCsrf={getCsrfToken}
+          onUpdated={(updated) => {
+            setDetail(updated);
+            setReload((value) => value + 1);
+          }}
+        />
 
         <div className="rounded-2xl bg-slate-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -89,9 +100,12 @@ export function QuestionReviewDetailModal({
               </span>
             </div>
           </div>
-          <h3 className="mt-2 text-base font-black leading-relaxed">
-            {detail.version.text || 'سؤال بصري / صورة'}
-          </h3>
+          <h3
+            className="mt-2 text-base font-black leading-relaxed"
+            dangerouslySetInnerHTML={{
+              __html: normalizeQuestionHtml(detail.version.text || 'سؤال بصري / صورة'),
+            }}
+          />
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
             <span>{typeLabel[detail.version.type]}</span>
             <span>•</span>
@@ -173,7 +187,11 @@ export function QuestionReviewDetailModal({
                       >
                         {['أ', 'ب', 'ج', 'د'][i] || i + 1}
                       </span>
-                      <span>{opt.text || `خيار ${i + 1}`}</span>
+                      <span
+                        dangerouslySetInnerHTML={{
+                          __html: normalizeQuestionHtml(opt.text || `خيار ${i + 1}`),
+                        }}
+                      />
                     </div>
                     {isCorrect ? (
                       <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
@@ -190,14 +208,23 @@ export function QuestionReviewDetailModal({
         {/* الشرح واستراتيجية الحل */}
         {detail.version.explanation ? (
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-xs leading-relaxed text-indigo-950">
-            <b className="text-indigo-900">الشرح وتوضيح الإجابة:</b> {detail.version.explanation}
+            <b className="text-indigo-900">الشرح وتوضيح الإجابة:</b>{' '}
+            <span
+              dangerouslySetInnerHTML={{
+                __html: normalizeQuestionHtml(detail.version.explanation),
+              }}
+            />
           </div>
         ) : null}
 
         {detail.version.solvingStrategy ? (
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-xs leading-relaxed text-emerald-950">
             <b className="text-emerald-900">استراتيجية الحل السريع في قياس:</b>{' '}
-            {detail.version.solvingStrategy}
+            <span
+              dangerouslySetInnerHTML={{
+                __html: normalizeQuestionHtml(detail.version.solvingStrategy),
+              }}
+            />
           </div>
         ) : null}
 
