@@ -72,7 +72,9 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	const directorNoPerm = "20000000-0000-4000-8000-000000000015"
 	const directorNoContract = "20000000-0000-4000-8000-000000000016"
 	const foreignTeacher = "20000000-0000-4000-8000-000000000017"
+	const classScopedSupervisor = "20000000-0000-4000-8000-000000000018"
 	const classA = "20000000-0000-4000-8000-000000000021"
+	const classB = "20000000-0000-4000-8000-000000000022"
 	const schoolAssessment = "20000000-0000-4000-8000-000000000031"
 	const schoolAssessmentWithTeacher = "20000000-0000-4000-8000-000000000032"
 	const dirMembershipA = "20000000-0000-4000-8000-000000000041"
@@ -93,8 +95,9 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 		},
 		{
 			`INSERT INTO classes(id, school_id, code, name, status) VALUES
-			  ($1::uuid, $2::uuid, 'C-A', 'الفصل أ', 'active')`,
-			[]any{classA, schoolA},
+			  ($1::uuid, $2::uuid, 'C-A', 'الفصل أ', 'active'),
+			  ($3::uuid, $2::uuid, 'C-B', 'الفصل ب', 'active')`,
+			[]any{classA, schoolA, classB},
 		},
 		{
 			`INSERT INTO school_memberships(id, school_id, user_id, role, status) VALUES
@@ -120,11 +123,12 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 			[]any{contractA},
 		},
 		{
-			`INSERT INTO school_supervisor_scopes(school_id, supervisor_user_id, scope_type, status) VALUES
-			  ($1::uuid, $2::uuid, 'school', 'active'),
-			  ($3::uuid, $2::uuid, 'school', 'active'),
-			  ($4::uuid, $5::uuid, 'school', 'active')`,
-			[]any{schoolA, supervisorUser, archivedSchool, schoolB, foreignSupervisor},
+			`INSERT INTO school_supervisor_scopes(school_id, supervisor_user_id, scope_type, class_id, status) VALUES
+			  ($1::uuid, $2::uuid, 'school', NULL, 'active'),
+			  ($3::uuid, $2::uuid, 'school', NULL, 'active'),
+			  ($4::uuid, $5::uuid, 'school', NULL, 'active'),
+			  ($6::uuid, $7::uuid, 'class', $8::uuid, 'active')`,
+			[]any{schoolA, supervisorUser, archivedSchool, schoolB, foreignSupervisor, schoolA, classScopedSupervisor, classA},
 		},
 		{
 			`INSERT INTO teaching_assignments(school_id, teacher_id, class_id, status) VALUES
@@ -198,6 +202,75 @@ func TestSchoolAssessmentRBACAndAssignmentPostgres(t *testing.T) {
 	updated, err := repo.SetAssignmentStatus(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, supCreated.ID, assessment.AssignmentClosed)
 	if err != nil || updated.Status != assessment.AssignmentClosed {
 		t.Fatalf("scoped supervisor failed to close school assignment: %+v err=%v", updated, err)
+	}
+
+	// 4b. A class-scoped supervisor may assign only their own classes.
+	if _, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classB},
+	}); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("class-scoped supervisor assigned classB outside scope: err=%v want ErrConflict", err)
+	}
+	classScopedCreated, err := repo.CreateAssignment(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classA},
+	})
+	if err != nil || classScopedCreated.ID == "" {
+		t.Fatalf("class-scoped supervisor should assign classA: %+v err=%v", classScopedCreated, err)
+	}
+	fullClassBCreated, err := repo.CreateAssignment(ctx, supervisorUser, []identity.Role{identity.RoleSupervisor}, schoolAssessment, assessment.AssignmentWrite{
+		SchoolID: schoolA,
+		ClassIDs: []string{classB},
+	})
+	if err != nil || fullClassBCreated.ID == "" {
+		t.Fatalf("school-wide supervisor should assign classB: %+v err=%v", fullClassBCreated, err)
+	}
+	if _, err := repo.SetAssignmentStatus(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, fullClassBCreated.ID, assessment.AssignmentClosed); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("class-scoped supervisor changed out-of-scope classB assignment: err=%v want ErrConflict", err)
+	}
+	scopedPage, err := repo.ListAssignments(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, 1, 100)
+	if err != nil {
+		t.Fatalf("class-scoped supervisor list failed: %v", err)
+	}
+	seenScoped, sawClassB := false, false
+	for _, item := range scopedPage.Items {
+		if item.ID == classScopedCreated.ID {
+			seenScoped = true
+		}
+		if item.ID == fullClassBCreated.ID {
+			sawClassB = true
+		}
+	}
+	if !seenScoped || sawClassB {
+		t.Fatalf("class-scoped supervisor list scope wrong: seen=%v sawClassB=%v items=%d", seenScoped, sawClassB, len(scopedPage.Items))
+	}
+	// A teacher who teaches a class in the school but does not own or get
+	// assigned this school assessment must not read its assignment list.
+	teacherLeakPage, err := repo.ListAssignments(ctx, teacherUser, []identity.Role{identity.RoleTeacher}, schoolAssessment, 1, 100)
+	if err != nil {
+		t.Fatalf("teacher list assignment scope check failed: %v", err)
+	}
+	if len(teacherLeakPage.Items) != 0 {
+		t.Fatalf("teacher read %d assignment(s) of an assessment they do not own", len(teacherLeakPage.Items))
+	}
+
+	// A whole-school assignment has no class rows; class-scoped supervisors
+	// must not read or mutate it.
+	var wholeSchoolAssignmentID string
+	if err := db.QueryRow(ctx, `INSERT INTO assessment_assignments(assessment_id,assessment_version,school_id,status,created_by,targets_entire_school) VALUES ($1::uuid,1,$2::uuid,'active',$3::uuid,true) RETURNING id::text`, schoolAssessment, schoolA, directorUser).Scan(&wholeSchoolAssignmentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetAssignmentStatus(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, wholeSchoolAssignmentID, assessment.AssignmentClosed); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("class-scoped supervisor changed whole-school assignment: err=%v want ErrConflict", err)
+	}
+	wholeScopedPage, err := repo.ListAssignments(ctx, classScopedSupervisor, []identity.Role{identity.RoleSupervisor}, schoolAssessment, 1, 100)
+	if err != nil {
+		t.Fatalf("class-scoped supervisor list after whole-school assignment failed: %v", err)
+	}
+	for _, item := range wholeScopedPage.Items {
+		if item.ID == wholeSchoolAssignmentID {
+			t.Fatal("class-scoped supervisor read whole-school assignment outside scope")
+		}
 	}
 
 	// 5. School director can also assign school-owned assessment.
