@@ -91,5 +91,6 @@ const publicMocksSQL = `
  LEFT JOIN levels l ON l.id=sub.level_id
  WHERE a.owner_type='platform' AND a.workflow_status='approved' AND a.is_published AND a.is_visible
  AND v.version_status='published' AND v.assessment_kind='mock'
+ AND (SELECT count(*) FROM assessment_version_questions q WHERE q.assessment_id=a.id AND q.assessment_version=a.published_version) > 0
  AND (v.subject_id IS NULL OR (sub.path_id=v.path_id AND sub.status='active' AND COALESCE(sub.presentation->>'isVisible','true') <> 'false' AND (sub.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true') <> 'false'))))
  ORDER BY a.created_at,a.id`

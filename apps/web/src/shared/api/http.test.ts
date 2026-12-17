@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { apiFetch, apiUrl, csrfHeaders, externalFetch } from './http.ts';
+import { apiFetch, apiUrl, csrfHeaders, externalFetch, localizedApiMessage, userFacingError } from './http.ts';
 
 test('apiUrl joins a relative API path and keeps an absolute URL', () => {
   assert.equal(apiUrl('/api/v1/courses', 'https://api.example'), 'https://api.example/api/v1/courses');
@@ -76,4 +76,21 @@ test('externalFetch passes through without API defaults', async (t) => {
   assert.equal(seen?.init?.method, 'PUT');
   assert.equal(seen?.init?.credentials, undefined);
   assert.equal(new Headers(seen?.init?.headers).has('Accept'), false);
+});
+
+test('localizedApiMessage translates known server errors and never leaks raw English', () => {
+  assert.equal(localizedApiMessage(409, 'Commerce state conflict'), 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');
+  assert.equal(localizedApiMessage(404, 'Commerce record not found'), 'رمز التفعيل غير صالح أو منتهي الصلاحية. تحقق منه أو تواصل مع مدرستك.');
+  assert.equal(localizedApiMessage(403, 'Forbidden'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
+  assert.equal(localizedApiMessage(400, 'Invalid request'), 'تعذر التحقق من البيانات المدخلة. يرجى مراجعة الحقول المطلوبة.');
+  assert.equal(localizedApiMessage(403, 'Unknown server text'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
+  assert.equal(localizedApiMessage(503, 'upstream unavailable'), 'حدث خلل مؤقت. يرجى المحاولة مرة أخرى بعد قليل.');
+  assert.equal(localizedApiMessage(undefined, 'Something unexpected'), 'تعذر تنفيذ الطلب');
+  assert.equal(localizedApiMessage(409, 'تعذر تنفيذ العملية الآن'), 'تعذر تنفيذ العملية الآن');
+});
+
+test('userFacingError reads HTTP status from client errors', () => {
+  assert.equal(userFacingError(Object.assign(new Error('Forbidden'), { status: 403 })), 'هذا الإجراء غير متاح لحسابك حاليًا.');
+  assert.equal(userFacingError(new Error('Commerce state conflict')), 'تعذر التحقق من رمز التفعيل. يرجى التأكد من الرمز وإعادة المحاولة.');
+  assert.equal(userFacingError(null, 'تعذر بدء المحاكية.'), 'تعذر بدء المحاكية.');
 });

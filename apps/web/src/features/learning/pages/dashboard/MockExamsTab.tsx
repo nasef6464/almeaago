@@ -3,6 +3,7 @@ import { Clock, FileQuestion, Layers, Loader2, Play, RotateCcw, Star } from 'luc
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../../auth/state/AuthProvider';
+import { userFacingError } from '../../../../shared/api/http';
 import { attemptClient, type ResultListItem } from '../../../assessment/api/attempt-client';
 import { relativeArabicDate } from '../../../assessment/relativeDate';
 import { useStudentExperience } from '../../navigation';
@@ -110,7 +111,7 @@ export const MockExamsTab: React.FC = () => {
         })}`,
       );
     } catch (reason) {
-      setStartError(reason instanceof Error ? reason.message : 'تعذر بدء المحاكية.');
+      setStartError(userFacingError(reason, 'تعذر بدء المحاكية.'));
     } finally {
       setStarting('');
     }

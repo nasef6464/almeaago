@@ -1,4 +1,4 @@
-import { apiFetch } from '../../../shared/api/http';
+import { apiFetch, localizedApiMessage } from '../../../shared/api/http';
 import type {
   CommerceAccessCode,
   CommerceAccessCodeStatus,
@@ -24,7 +24,7 @@ import type {
 } from './commerce-types';
 async function req<T>(path:string,init:RequestInit={}):Promise<T>{
  const r=await apiFetch(path,{...init,credentials:'include',headers:{Accept:'application/json',...init.headers}});
- if(!r.ok){const body=await r.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));throw new Error(body.message||'تعذر تنفيذ الطلب')}
+ if(!r.ok){const body=await r.json().catch(()=>({message:'تعذر تنفيذ الطلب'}));throw new Error(localizedApiMessage(r.status,body?.message,'تعذر تنفيذ الطلب'))}
  return r.json() as Promise<T>;
 }
 async function paymentRequestByKey(key:string,signal?:AbortSignal):Promise<CommercePaymentRequest|null>{

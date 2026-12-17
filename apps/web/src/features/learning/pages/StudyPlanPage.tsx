@@ -19,6 +19,7 @@ import {Link,Navigate,useSearchParams} from 'react-router-dom';
 import {useAuth} from '../../auth/state/AuthProvider';
 import {contentClient} from '../../content/api/content-client';
 import type {LearnerCourseSummary,TaxonomyCore} from '../../content/api/content-types';
+import {userFacingError} from '../../../shared/api/http';
 import {
   interventionClient,
   studyPlanClient,
@@ -118,7 +119,7 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
       setHasPlans(true);setCurrent(next);
       setDraft({name:next.name,pathId:next.pathId,subjectIds:next.subjectIds,courseIds:next.courseIds,startDate:next.startDate,endDate:next.endDate,skipCompletedQuizzes:next.skipCompletedQuizzes,offDays:next.offDays,dailyMinutes:next.dailyMinutes,preferredStartTime:next.preferredStartTime,status:next.status});
     }
-    loadPlan().catch(e=>{if(!c.signal.aborted){setCurrent(null);setHasPlans(false);setLoadError(true);setError(requestedPlanId?'تعذر فتح الخطة المطلوبة. تحقق من الرابط أو أعد المحاولة.':e instanceof Error?e.message:'تعذر تحميل الخطط')}}).finally(()=>{if(!c.signal.aborted){setLoadedSelection(selection);setBusy(false)}});
+    loadPlan().catch(e=>{if(!c.signal.aborted){setCurrent(null);setHasPlans(false);setLoadError(true);setError(requestedPlanId?'تعذر فتح الخطة المطلوبة. تحقق من الرابط أو أعد المحاولة.':userFacingError(e,'تعذر تحميل الخطط'))}}).finally(()=>{if(!c.signal.aborted){setLoadedSelection(selection);setBusy(false)}});
     return()=>c.abort();
   },[authLoading,listPathId,reload,requestedPlanId,selectedStatus,selection,user]);
 
@@ -182,19 +183,19 @@ export function StudyPlanPage({ embedded }: { embedded?: boolean } = {}){
       const payload={...draft,name:draft.name.trim(),pathId,status:'active' as const};
       const out=current&&current.status==='active'?await studyPlanClient.update(current,payload,csrf):await studyPlanClient.create(payload,csrf);
       setCurrent(out.plan);setNotice('تم حفظ الخطة وتوليد الجدول.');setReload(x=>x+1);
-    }catch(e){setError(e instanceof Error?e.message:'تعذر حفظ الخطة')}
+    }catch(e){setError(userFacingError(e,'تعذر حفظ الخطة'))}
     finally{setSaving(false)}
   }
   async function archive(){
     if(!current)return;setSaving(true);setError('');
     try{const csrf=await getCsrfToken();await studyPlanClient.update(current,{...draft,status:'archived'},csrf);setDraft(draftFor(pathId));setNotice('تمت أرشفة الخطة.');setReload(x=>x+1)}
-    catch(e){setError(e instanceof Error?e.message:'تعذر أرشفة الخطة')}
+    catch(e){setError(userFacingError(e,'تعذر أرشفة الخطة'))}
     finally{setSaving(false)}
   }
   async function remove(){
     if(!current)return;setSaving(true);setError('');
     try{const csrf=await getCsrfToken();await studyPlanClient.delete(current.id,csrf);setCurrent(null);setDraft(draftFor(pathId));setNotice('تم حذف الخطة.');setReload(x=>x+1)}
-    catch(e){setError(e instanceof Error?e.message:'تعذر حذف الخطة')}
+    catch(e){setError(userFacingError(e,'تعذر حذف الخطة'))}
     finally{setSaving(false)}
   }
 

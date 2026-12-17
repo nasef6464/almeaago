@@ -1,4 +1,4 @@
-import { apiFetch } from '../../../shared/api/http';
+import { apiFetch, localizedApiMessage } from '../../../shared/api/http';
 import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
 
 export interface LearnerQuestionPresentation {
@@ -198,7 +198,7 @@ async function req<T>(path: string, init: RequestInit = {}) {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: 'تعذر تنفيذ الطلب' }));
-    throw new AttemptHttpError(response.status, body.message || 'تعذر تنفيذ الطلب');
+    throw new AttemptHttpError(response.status, localizedApiMessage(response.status, body?.message, 'تعذر تنفيذ الطلب'));
   }
   return response.json() as Promise<T>;
 }
