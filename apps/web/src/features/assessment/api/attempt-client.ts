@@ -191,16 +191,11 @@ export class AttemptHttpError extends Error {
 }
 
 async function req<T>(path: string, init: RequestInit = {}) {
-  let response: Response;
-  try {
-    response = await apiFetch(path, {
-      ...init,
-      credentials: 'include',
-      headers: { Accept: 'application/json', ...init.headers },
-    });
-  } catch {
-    throw new AttemptHttpError(0, 'Failed to fetch');
-  }
+  const response = await apiFetch(path, {
+    ...init,
+    credentials: 'include',
+    headers: { Accept: 'application/json', ...init.headers },
+  });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     // Keep the server message verbatim: attempt expiry/submission flows compare
