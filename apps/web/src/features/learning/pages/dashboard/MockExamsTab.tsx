@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, FileQuestion, Layers, Loader2, Play, RotateCcw, Star } from 'lucide-react';
+import { Clock, FileQuestion, Layers, Loader2, Lock, Play, RotateCcw, Star } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { userFacingError } from '../../../../shared/api/http';
-import { attemptClient, type ResultListItem } from '../../../assessment/api/attempt-client';
+import { attemptClient, AttemptHttpError, type ResultListItem } from '../../../assessment/api/attempt-client';
+import { deniedCopy, mockPackagesURL, useMockAccessPreviews } from '../../../assessment/mockAccess';
 import { relativeArabicDate } from '../../../assessment/relativeDate';
 import { useStudentExperience } from '../../navigation';
 import { usePublicMocks } from '../../../public/header/pages/public-metadata';
@@ -88,10 +89,18 @@ export const MockExamsTab: React.FC = () => {
     () => new Set(completed.map((item) => item.mock.id).filter(Boolean)),
     [completed],
   );
+  const displayedIds = useMemo(
+    () => groups.flatMap((group) => group.items.map((mock) => mock.id).filter((id): id is string => Boolean(id))),
+    [groups],
+  );
 
   async function startMock(mock: MockSummary) {
     const assessmentId = mock.id || '';
     if (!assessmentId || starting || !studentId) return;
+    if (access.states[assessmentId]?.status !== 'allowed') {
+      access.reload();
+      return;
+    }
     let startKey = startKeys.current.get(assessmentId);
     if (!startKey) {
       startKey = crypto.randomUUID();
@@ -111,6 +120,7 @@ export const MockExamsTab: React.FC = () => {
         })}`,
       );
     } catch (reason) {
+      if (reason instanceof AttemptHttpError && reason.status === 403) access.reload();
       setStartError(userFacingError(reason, 'تعذر بدء المحاكية.'));
     } finally {
       setStarting('');
@@ -119,6 +129,7 @@ export const MockExamsTab: React.FC = () => {
 
   const loading = authLoading || experienceLoading || catalog.loading;
   const error = experienceError || catalog.error;
+  const access = useMockAccessPreviews(studentId || undefined, displayedIds, Boolean(studentId) && !loading);
 
   return (
     <div dir="rtl" className="w-full min-w-0 space-y-5 pb-16 animate-fade-in">
@@ -198,6 +209,8 @@ export const MockExamsTab: React.FC = () => {
                 {items.map((mock) => {
                   const assessmentId = mock.id || '';
                   const done = Boolean(mock.id && completedIds.has(mock.id));
+                  const accessState = studentId ? (access.states[assessmentId] ?? { status: 'checking' as const }) : null;
+                  const denied = accessState?.status === 'locked' ? deniedCopy(accessState.reason) : null;
                   return (
                     <article
                       key={assessmentId}
@@ -227,15 +240,50 @@ export const MockExamsTab: React.FC = () => {
                           ) : null}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={Boolean(starting) || !assessmentId}
-                        onClick={() => void startMock(mock)}
-                        className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-indigo-700 disabled:opacity-40 sm:w-auto"
-                      >
-                        {starting === assessmentId ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                        ابدأ المحاكية
-                      </button>
+                      {accessState?.status === 'checking' ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-2.5 text-xs font-black text-indigo-700 disabled:opacity-70 sm:w-auto"
+                        >
+                          <Loader2 size={16} className="animate-spin" />
+                          جارٍ التحقق من الأهلية...
+                        </button>
+                      ) : accessState?.status === 'error' ? (
+                        <button
+                          type="button"
+                          onClick={access.reload}
+                          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-black text-amber-800 transition hover:bg-amber-100 sm:w-auto"
+                        >
+                          <RotateCcw size={15} />
+                          إعادة التحقق من الأهلية
+                        </button>
+                      ) : denied ? (
+                        <div className="flex min-w-0 flex-col items-stretch gap-2 sm:items-end">
+                          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800">
+                            <Lock size={14} />
+                            {denied.message}
+                          </p>
+                          {denied.upgrade ? (
+                            <Link
+                              to={mockPackagesURL(path.id, '/dashboard?tab=mock-exams', mock.subjectId || '')}
+                              className="inline-flex items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100"
+                            >
+                              عرض الباقات
+                            </Link>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={Boolean(starting) || !assessmentId}
+                          onClick={() => void startMock(mock)}
+                          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-indigo-700 disabled:opacity-40 sm:w-auto"
+                        >
+                          {starting === assessmentId ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                          ابدأ المحاكية
+                        </button>
+                      )}
                     </article>
                   );
                 })}

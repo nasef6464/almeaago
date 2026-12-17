@@ -83,6 +83,7 @@ test('localizedApiMessage translates known server errors and never leaks raw Eng
   assert.equal(localizedApiMessage(403, 'forbidden'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
   assert.equal(localizedApiMessage(400, 'Invalid request'), 'تعذر التحقق من البيانات المدخلة. يرجى مراجعة الحقول المطلوبة.');
   assert.equal(localizedApiMessage(403, 'Unknown server text'), 'هذا الإجراء غير متاح لحسابك حاليًا.');
+  assert.equal(localizedApiMessage(404, 'Assessment not found'), 'الاختبار غير متاح حاليًا؛ قد يكون مخفيًا أو أُزيل أو لم يعد منشورًا.');
   assert.equal(localizedApiMessage(409, 'Commerce state conflict'), 'تعذر إتمام العملية بسبب تعارض في الحالة الحالية. يرجى تحديث الصفحة والمحاولة مجددًا.');
   assert.equal(localizedApiMessage(404, 'Commerce record not found'), 'العنصر المطلوب غير موجود أو انتهت صلاحيته.');
   assert.equal(localizedApiMessage(503, 'upstream unavailable'), 'حدث خلل مؤقت. يرجى المحاولة مرة أخرى بعد قليل.');

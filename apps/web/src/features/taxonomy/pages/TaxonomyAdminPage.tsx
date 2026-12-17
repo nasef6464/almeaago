@@ -2350,6 +2350,7 @@ export function TaxonomyAdminPage() {
                               <button
                                 type="button"
                                 onClick={async () => {
+                                  if (mock.isPublished && !window.confirm('سيتم إلغاء نشر الاختبار المحاكي وإخفاؤه عن الطلاب. هل تريد المتابعة؟')) return;
                                   try {
                                     setBusy(true);
                                     const csrf = await getCsrfToken();

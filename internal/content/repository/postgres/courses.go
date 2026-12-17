@@ -117,22 +117,8 @@ func (r *Repository) SetCourseWorkflow(ctx context.Context, actorUserID, courseI
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if status == content.WorkflowApproved {
-		// Lock the course before the qualifying rows, matching the offer writer's order.
-		var revision int
-		if err := tx.QueryRow(ctx, `SELECT revision FROM courses WHERE id=$1::uuid FOR NO KEY UPDATE`, courseID).Scan(&revision); err != nil {
-			return content.Course{}, mapError(err)
-		}
-		if revision != expectedRevision {
-			return content.Course{}, content.ErrVersionConflict
-		}
-
-		var ready bool
-		err := tx.QueryRow(ctx, "SELECT EXISTS("+courseApprovalCandidateSQL+" FOR SHARE OF cp, cm, cl, l)", courseID).Scan(&ready)
-		if err != nil {
+		if err := lockCourseAndAssertApprovalReadyTx(ctx, tx, courseID, expectedRevision); err != nil {
 			return content.Course{}, err
-		}
-		if !ready {
-			return content.Course{}, contentapp.ErrWorkflow
 		}
 	}
 
@@ -173,6 +159,14 @@ func (r *Repository) SetCoursePublication(ctx context.Context, actorUserID, cour
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if published {
+		// Publication is a second door to the student surface: re-check the
+		// same offer/lesson readiness as approval inside the lock order.
+		if err := lockCourseAndAssertApprovalReadyTx(ctx, tx, courseID, expectedRevision); err != nil {
+			return content.Course{}, err
+		}
+	}
+
 	var id string
 	err = tx.QueryRow(ctx, `
 		UPDATE courses SET
@@ -198,6 +192,27 @@ func (r *Repository) SetCoursePublication(ctx context.Context, actorUserID, cour
 		return content.Course{}, err
 	}
 	return r.GetCourse(ctx, courseID)
+}
+
+// lockCourseAndAssertApprovalReadyTx locks the course before its qualifying
+// rows, matching the Commerce offer writer's lock order, and checks the same
+// candidate predicate used by approval and publication.
+func lockCourseAndAssertApprovalReadyTx(ctx context.Context, tx pgx.Tx, courseID string, expectedRevision int) error {
+	var revision int
+	if err := tx.QueryRow(ctx, `SELECT revision FROM courses WHERE id=$1::uuid FOR NO KEY UPDATE`, courseID).Scan(&revision); err != nil {
+		return mapError(err)
+	}
+	if revision != expectedRevision {
+		return content.ErrVersionConflict
+	}
+	var ready bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS("+courseApprovalCandidateSQL+" FOR SHARE OF cp, cm, cl, l)", courseID).Scan(&ready); err != nil {
+		return err
+	}
+	if !ready {
+		return contentapp.ErrWorkflow
+	}
+	return nil
 }
 
 func (r *Repository) loadCourseOffer(ctx context.Context, courseID string) (*content.CourseOffer, error) {

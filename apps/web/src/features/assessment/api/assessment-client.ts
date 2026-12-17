@@ -25,6 +25,8 @@ export const assessmentClient={
      revision:Number(x.revision??x.Revision??0),
      currentVersion:Number(x.currentVersion??x.CurrentVersion??1),
      isPublished:Boolean(x.isPublished??x.IsPublished??false),
+     isVisible:typeof x.isVisible==='boolean'?x.isVisible:typeof x.IsVisible==='boolean'?x.IsVisible:undefined,
+     placementCount:typeof (x.placementCount??x.PlacementCount)==='number'?Number(x.placementCount??x.PlacementCount):undefined,
      updatedAt:x.updatedAt??x.UpdatedAt??'',
    }));
    return{

@@ -37,6 +37,7 @@ func TestListSummaryCardFields(t *testing.T) {
 		"users", "paths", "subjects", "schools", "classes", "questions",
 		"assessments", "assessment_versions", "assessment_version_questions",
 		"assessment_assignments", "assessment_assignment_classes",
+		"assessment_learning_placements",
 	} {
 		if _, err := db.Exec(ctx, "CREATE TEMP TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
 			t.Fatal(err)
@@ -69,8 +70,8 @@ func TestListSummaryCardFields(t *testing.T) {
 			($1::uuid, $4::uuid, 'A', 'أول ثانوي أ', 'active'),
 			($2::uuid, $5::uuid, 'B', 'فصل مدرسة أخرى', 'active'),
 			($3::uuid, $4::uuid, 'C', 'فصل تكليف مغلق', 'active')`, []any{classID, foreignCls, closedCls, schoolID, foreignID}},
-		{`INSERT INTO assessments(id, assessment_code, owner_type, owner_school_id, created_by, current_version)
-			VALUES ($1::uuid, 'CARD-EXAM-1', 'school', $2::uuid, $3::uuid, 2)`, []any{examID, schoolID, authorID}},
+		{`INSERT INTO assessments(id, assessment_code, owner_type, owner_school_id, created_by, current_version, published_version, is_visible)
+			VALUES ($1::uuid, 'CARD-EXAM-1', 'school', $2::uuid, $3::uuid, 2, 2, true)`, []any{examID, schoolID, authorID}},
 		{`INSERT INTO assessment_versions(assessment_id, version, title, path_id, assessment_kind, access_type, time_limit_seconds, created_by)
 			VALUES ($1::uuid, 1, 'قديم', $2::uuid, 'normal', 'private', 600, $3::uuid),
 			       ($1::uuid, 2, 'اختبار البطاقة', $2::uuid, 'normal', 'private', 2700, $3::uuid)`, []any{examID, pathID, authorID}},
@@ -86,6 +87,9 @@ func TestListSummaryCardFields(t *testing.T) {
 			       ($3::uuid, $4::uuid, 2, $5::uuid, 'closed', $7::uuid)`, []any{assignID, foreignAsg, closedAsg, examID, schoolID, foreignID, authorID}},
 		{`INSERT INTO assessment_assignment_classes(assignment_id, class_id)
 			VALUES ($1::uuid, $4::uuid), ($2::uuid, $5::uuid), ($3::uuid, $6::uuid)`, []any{assignID, foreignAsg, closedAsg, classID, foreignCls, closedCls}},
+		{`INSERT INTO assessment_learning_placements(id, assessment_id, assessment_version, slot, path_id, is_visible)
+			VALUES ('23000000-0000-4000-8000-000000000091', $1::uuid, 2, 'tests', $2::uuid, true),
+			       ('23000000-0000-4000-8000-000000000092', $1::uuid, 1, 'tests', $2::uuid, true)`, []any{examID, pathID}},
 	} {
 		if _, err := db.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatal(err)
@@ -109,5 +113,8 @@ func TestListSummaryCardFields(t *testing.T) {
 	}
 	if len(item.TargetClassNames) != 1 || item.TargetClassNames[0] != "أول ثانوي أ" {
 		t.Fatalf("targetClassNames must hold only active owner-school classes, got %v", item.TargetClassNames)
+	}
+	if !item.IsVisible || item.PlacementCount != 1 {
+		t.Fatalf("visibility/placement count must reflect published version only: visible=%v placements=%d", item.IsVisible, item.PlacementCount)
 	}
 }

@@ -698,6 +698,7 @@ export function AssessmentEditorPanel(p: Props) {
 
   async function workflow(status: AssessmentWorkflowStatus, notes = '') {
     if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
+    if (status === 'draft' && detail.isPublished && !window.confirm('سيُلغى نشر الاختبار فورًا. لن يستطيع الطلاب بدء محاولات جديدة حتى إعادة اعتماده ونشره. هل تريد المتابعة؟')) return;
     if (status === 'rejected' && !notes.trim()) { setError('اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه.'); return; }
     savingRef.current = true; setSaving(true); setError('');
     try {
@@ -750,6 +751,7 @@ export function AssessmentEditorPanel(p: Props) {
 
   async function publish() {
     if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
+    if (detail.isPublished && !window.confirm('سيتم إلغاء نشر الاختبار وإخفاؤه عن الطلاب حتى إعادة نشره. هل تريد المتابعة؟')) return;
     savingRef.current = true; setSaving(true); setError('');
     try {
       const csrf = await p.getCsrfToken();
@@ -772,7 +774,7 @@ export function AssessmentEditorPanel(p: Props) {
       setDetail(response.assessment);
       setIsVisible(response.assessment.isVisible);
       savedWrite.current = { assessment: response.assessment, fingerprint: editableFingerprint(response.assessment.code, response.assessment.isVisible, response.assessment.version, response.assessment.sections || [], response.assessment.questions || []) };
-      setSuccessNotice(visible ? 'تم إظهار الاختبار للطلاب.' : 'تم إخفاء الاختبار عن الطلاب.');
+      setSuccessNotice(visible ? (response.assessment.isPublished ? 'تم إظهار الاختبار للطلاب.' : 'تم تفعيل الظهور. يلزم نشر الاختبار لإتاحته.') : 'تم إخفاء الاختبار عن الطلاب.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر تغيير ظهور الاختبار');
     } finally {
@@ -993,6 +995,14 @@ export function AssessmentEditorPanel(p: Props) {
       </section>
 
       {/* Notifications */}
+      {detail?.workflowStatus === 'approved' ? (
+        <div data-testid="assessment-approved-edit-warning" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-7 text-amber-900">
+          {detail.isPublished
+            ? (detail.isVisible ? 'الاختبار منشور وظاهر للطلاب.' : 'الاختبار منشور لكنه مخفي عن الطلاب.')
+            : 'الاختبار معتمد لكنه غير منشور.'}
+          {' '}تعديل المحتوى يتطلب إعادته إلى المسودة أولًا (وسيُلغى النشر)، ثم إعادة اعتماده ونشره. لن يستطيع الطلاب بدء محاولات جديدة أثناء ذلك.
+        </div>
+      ) : null}
       {error ? (
         <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 font-bold text-rose-800">
           <AlertCircle size={18} /> {error}

@@ -26,6 +26,10 @@ jobs:
       - name: Inspect dependency vulnerabilities
         run: npm audit --audit-level=high
       - run: npm run typecheck
+      - name: Frontend unit and SSR contracts
+        run: |
+          npm test
+          node --test src/features/public/header/pages/path-mocks-ui.test.mjs
       - run: npm run build
       - name: Engineering toolchain contracts
         working-directory: .

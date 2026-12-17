@@ -137,6 +137,9 @@ async function setupCourseMocks(page: Page, asAdmin = false) {
   });
 
   const currentUser = asAdmin ? adminUser : studentUser;
+  const adminOffer = asAdmin
+    ? { productId: 'offer-101', code: 'COURSE-101', status: 'active', accessMode: 'paid', priceMinor: 15000, currency: 'SAR', isVisible: true, revision: 1 }
+    : undefined;
 
   await page.route('**/api/v1/auth/me', (route) => json(route, { user: currentUser }));
   await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-test-token' }));
@@ -292,6 +295,7 @@ async function setupCourseMocks(page: Page, asAdmin = false) {
           workflowStatus: 'approved',
           isVisible: true,
           isPublished: true,
+          commerceOffer: adminOffer,
           revision: 1,
           skillIds: ['skl-1'],
           presentation: {
@@ -323,6 +327,7 @@ async function setupCourseMocks(page: Page, asAdmin = false) {
           workflowStatus: 'approved',
           isVisible: true,
           isPublished: true,
+          commerceOffer: adminOffer,
           revision: 1,
           updatedAt: new Date().toISOString(),
         },
@@ -406,8 +411,8 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // 1. Visit /course/course-101
-    await page.goto('/course/course-101');
-    await page.waitForLoadState('networkidle');
+    await page.goto('/course/course-101', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'دورة التأسيس الشاملة في القدرات العامة', level: 1 })).toBeVisible();
 
     // 2. Verify Hero Showcase Card
     const heroTitle = page.getByRole('heading', { name: 'دورة التأسيس الشاملة في القدرات العامة', level: 1 });
