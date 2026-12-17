@@ -42,7 +42,7 @@ function displayAttemptError(message: string): string {
     'Invalid CSRF token': 'انتهت جلسة الحماية؛ حدّث الصفحة وحاول مرة أخرى.',
     'Attempt expired': 'انتهى وقت الاختبار، وسيتم تسليم الإجابات المحفوظة.',
     'Attempt already submitted': 'تم تسليم هذا الاختبار من قبل.',
-    'Attempt not found': 'لم يتم العثور على هذه المحاولة.',
+    'Attempt not found': 'الاختبار أو المحاولة غير متاحة حاليًا؛ قد يكون الاختبار مخفيًا أو أُزيل أو لم يعد منشورًا.',
     'Attempt conflicts with assessment state': 'تعذر تنفيذ العملية في حالة الاختبار الحالية.',
     'Failed to fetch': 'تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.',
   };

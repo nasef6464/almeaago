@@ -30,7 +30,7 @@ func TestSubjectPlacementProgressPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(ctx, `
-CREATE TEMP TABLE assessments(id uuid, workflow_status text, is_published boolean, is_visible boolean);
+CREATE TEMP TABLE assessments(id uuid, workflow_status text, is_published boolean, is_visible boolean, published_version integer DEFAULT 1);
 CREATE TEMP TABLE assessment_versions(assessment_id uuid, version integer);
 CREATE TEMP TABLE assessment_learning_placements(id uuid, assessment_id uuid, assessment_version integer, path_id uuid, subject_id uuid, slot text, is_visible boolean);
 CREATE TEMP TABLE assessment_attempts(placement_id uuid, student_id uuid, status text);
@@ -40,6 +40,7 @@ INSERT INTO assessments VALUES
  ('00000000-0000-0000-0000-000000000003','draft',true,true),
  ('00000000-0000-0000-0000-000000000004','approved',true,false);
 INSERT INTO assessment_versions SELECT id,1 FROM assessments;
+INSERT INTO assessments(id,workflow_status,is_published,is_visible,published_version) VALUES ('00000000-0000-0000-0000-000000000005','approved',true,true,2);
 INSERT INTO assessment_learning_placements
  SELECT md5('placement-' || n::text)::uuid,'00000000-0000-0000-0000-000000000001',1,
  '00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011','training',true
@@ -52,6 +53,8 @@ INSERT INTO assessment_learning_placements VALUES
  (md5('other-subject')::uuid,'00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000012','training',true),
  (md5('other-path')::uuid,'00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000011','training',true),
  (md5('other-slot')::uuid,'00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011','tests',true);
+INSERT INTO assessment_learning_placements VALUES
+ ('00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-000000000005',1,'00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011','training',true);
 INSERT INTO assessment_attempts VALUES
  (md5('placement-1')::uuid,'00000000-0000-0000-0000-000000000021','submitted'),
  (md5('placement-1')::uuid,'00000000-0000-0000-0000-000000000021','submitted'),
@@ -85,5 +88,8 @@ INSERT INTO assessment_attempts VALUES
 	got, err = repo.CountLearnerPlacementProgress(ctx, "00000000-0000-0000-0000-000000000021", q)
 	if err != nil || got.Total != 0 || got.Completed != 0 {
 		t.Fatalf("empty subject: got %+v, error %v; want 0/0", got, err)
+	}
+	if _, err := repo.GetPlacementAccessContext(ctx, "00000000-0000-0000-0000-0000000000a1"); err == nil {
+		t.Fatal("placement pinned to a previous assessment version must not be accessible")
 	}
 }
