@@ -24,6 +24,9 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	if err := configureQueryTimeouts(cfg); err != nil {
 		return nil, err
 	}
+	if err := configureSlowQueryLogging(cfg); err != nil {
+		return nil, err
+	}
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
