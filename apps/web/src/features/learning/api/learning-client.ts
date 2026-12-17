@@ -1,4 +1,4 @@
-import { apiFetch, localizedApiMessage } from '../../../shared/api/http';
+import { apiFetch } from '../../../shared/api/http';
 import { normalizeApiPath, isGatewayNotFoundMessage } from './apiPath';
 
 export type ReviewTab = 'saved' | 'mistakes' | 'all';
@@ -171,7 +171,7 @@ async function request<T>(path: string, init: RequestInit = {}) {
     } catch {
       // Preserve the localized fallback when a proxy sends non-JSON content.
     }
-    throw Object.assign(new Error(localizedApiMessage(response.status, message, 'تعذر تنفيذ الطلب')), { status: response.status });
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response.json() as Promise<T>;
 }
