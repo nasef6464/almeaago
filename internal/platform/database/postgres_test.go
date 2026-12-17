@@ -81,3 +81,36 @@ func TestQueryTimeouts(t *testing.T) {
 		}
 	})
 }
+
+func TestSlowQueryLoggingConfig(t *testing.T) {
+	t.Run("default installs tracer", func(t *testing.T) {
+		t.Setenv("DB_SLOW_QUERY_MS", "")
+		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configureSlowQueryLogging(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConnConfig.Tracer == nil {
+			t.Fatal("expected slow query tracer")
+		}
+	})
+	t.Run("zero disables", func(t *testing.T) {
+		t.Setenv("DB_SLOW_QUERY_MS", "0")
+		cfg, _ := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err := configureSlowQueryLogging(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConnConfig.Tracer != nil {
+			t.Fatal("zero threshold must disable tracer")
+		}
+	})
+	t.Run("negative rejected", func(t *testing.T) {
+		t.Setenv("DB_SLOW_QUERY_MS", "-1")
+		cfg, _ := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err := configureSlowQueryLogging(cfg); err == nil {
+			t.Fatal("negative threshold must fail")
+		}
+	})
+}
