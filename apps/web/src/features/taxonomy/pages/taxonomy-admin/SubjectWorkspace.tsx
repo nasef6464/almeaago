@@ -59,10 +59,10 @@ export function SubjectWorkspace() {
         onBack={() => setSelectedSubjectId(null)}
         backLabel={`العودة لمسار ${selectedPath.name}`}
       />
-    
+
       {/* Feedback Messages */}
       <TaxonomyFeedbackBanners />
-    
+
       {/* Subject Workspace Tabs */}
       <div className="flex border-b border-gray-200 gap-2 overflow-x-auto pb-px">
         {[
@@ -93,28 +93,28 @@ export function SubjectWorkspace() {
           );
         })}
       </div>
-    
+
       {/* Tab Content: Foundation Topics & Lessons */}
       {subjectTab === 'foundation' && <SubjectFoundationTab />}
-    
+
       {/* Tab Content: Skills */}
       {subjectTab === 'skills' && <SubjectSkillsTab />}
-    
+
       {/* Tab Content: Courses */}
       {subjectTab === 'courses' && <SubjectCoursesTab />}
-    
+
       {/* Tab Content: Questions & Drills */}
       {subjectTab === 'questions' && <SubjectQuestionsTab />}
-    
+
       {/* Tab Content: Quizzes & Assessments */}
       {subjectTab === 'exams' && <SubjectExamsTab />}
-    
+
       {/* Tab Content: Library */}
       {subjectTab === 'library' && <SubjectLibraryTab />}
-    
+
       {/* Tab Content: Subject Settings */}
       {subjectTab === 'settings' && <SubjectSettingsTab />}
-    
+
       {/* Modals for Subject Workspace */}
       <SubjectWorkspaceModals />
     </main>

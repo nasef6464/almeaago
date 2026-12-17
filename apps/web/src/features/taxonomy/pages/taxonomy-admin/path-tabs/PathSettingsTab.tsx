@@ -16,7 +16,7 @@ export function PathSettingsTab() {
             التحكم المباشر في كيفية عرض المسار للطلاب في القائمة العلوية وشبكة البطاقات.
           </p>
         </div>
-  
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Toggle: Navbar */}
           <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-slate-50/50 p-4">
@@ -38,7 +38,7 @@ export function PathSettingsTab() {
               />
             </button>
           </div>
-  
+
           {/* Toggle: Subject Cards */}
           <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-slate-50/50 p-4">
             <div>
@@ -59,7 +59,7 @@ export function PathSettingsTab() {
               />
             </button>
           </div>
-  
+
           {/* Toggle: Mock Exam Card */}
           <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-slate-50/50 p-4">
             <div>
@@ -80,7 +80,7 @@ export function PathSettingsTab() {
               />
             </button>
           </div>
-  
+
           {/* Toggle: Package Card */}
           <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-slate-50/50 p-4">
             <div>

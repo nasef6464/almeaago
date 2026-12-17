@@ -47,7 +47,7 @@ export function PathWorkspace() {
           </div>
         </div>
       </header>
-    
+
       {/* ── Feedback Banners ── */}
       <TaxonomyFeedbackBanners />
       {busy ? (
@@ -55,16 +55,16 @@ export function PathWorkspace() {
           <Loader2 className="animate-spin" size={20} /> جاري تحميل شجرة المسارات...
         </div>
       ) : null}
-    
+
       {/* ── Main Two-Column Layout (Sidebar + Path Workspace) ── */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         {/* ── Right Column: Paths List Sidebar ── */}
         <PathSidebar />
-    
+
         {/* ── Left Column: Active Path Workspace ── */}
         <PathDetailWorkspace />
       </section>
-    
+
       {/* ── Modals ── */}
       <PathWorkspaceModals />
     </main>

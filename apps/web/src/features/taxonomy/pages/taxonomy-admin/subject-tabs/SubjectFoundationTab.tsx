@@ -87,7 +87,7 @@ export function SubjectFoundationTab() {
               </Link>
             </div>
           </div>
-  
+
           {/* Search in Foundation */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl bg-white p-4 border shadow-xs">
             <div className="relative flex-1">
@@ -104,7 +104,7 @@ export function SubjectFoundationTab() {
               ({foundationTopics.filter((t) => !t.parentTopicId).length} رئيسي • {foundationTopics.filter((t) => Boolean(t.parentTopicId)).length} فرعي)
             </span>
           </div>
-  
+
           {/* Topics Tree */}
           <div className="rounded-3xl border bg-white p-5 shadow-xs space-y-3">
             {foundationLoading ? (
@@ -133,7 +133,7 @@ export function SubjectFoundationTab() {
                     .filter((sub) => sub.parentTopicId === mainTopic.id)
                     .sort((a, b) => a.sortOrder - b.sortOrder);
                   const isExpanded = expandedFoundationTopics.has(mainTopic.id);
-  
+
                   return (
                     <div key={mainTopic.id} className="rounded-2xl border border-gray-100 bg-slate-50/50 overflow-hidden">
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 bg-white p-4">
@@ -197,7 +197,7 @@ export function SubjectFoundationTab() {
                           </button>
                         </div>
                       </div>
-  
+
                       {/* Subtopics */}
                       {isExpanded && subTopics.length > 0 ? (
                         <div className="p-3 space-y-2 bg-slate-50/70 border-t border-gray-100">

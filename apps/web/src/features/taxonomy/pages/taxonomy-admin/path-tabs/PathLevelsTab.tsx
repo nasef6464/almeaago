@@ -35,7 +35,7 @@ export function PathLevelsTab() {
           <span>إضافة مرحلة</span>
         </button>
       </div>
-  
+
       {levels.length === 0 ? (
         <div className="rounded-3xl border border-dashed bg-white p-12 text-center text-slate-400 font-bold">
           لا توجد مراحل مسجلة (هذا المسار يعتبر مساراً مباشراً بدون مراحل مثل مسار القدرات).

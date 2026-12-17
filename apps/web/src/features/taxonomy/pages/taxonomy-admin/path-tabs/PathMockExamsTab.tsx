@@ -57,7 +57,7 @@ export function PathMockExamsTab() {
           </button>
         </div>
       </div>
-  
+
       {/* Search bar */}
       <div className="flex items-center gap-3">
         <input
@@ -68,7 +68,7 @@ export function PathMockExamsTab() {
           className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold shadow-xs focus:border-purple-500 focus:outline-hidden"
         />
       </div>
-  
+
       {/* Mock Exams List */}
       {(() => {
         const filteredMocks = assessments.filter((a) => {
@@ -79,7 +79,7 @@ export function PathMockExamsTab() {
             a.code.toLowerCase().includes(mockExamSearch.toLowerCase());
           return matchesPath && isMock && matchesSearch;
         });
-  
+
         if (filteredMocks.length === 0) {
           return (
             <div className="rounded-3xl border border-dashed bg-white p-12 text-center text-slate-400 font-bold space-y-2">
@@ -89,7 +89,7 @@ export function PathMockExamsTab() {
             </div>
           );
         }
-  
+
         return (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {filteredMocks.map((mock) => (
@@ -114,7 +114,7 @@ export function PathMockExamsTab() {
                     الحالة: {statusLabels[mock.workflowStatus as TaxonomyStatus] || mock.workflowStatus}
                   </p>
                 </div>
-  
+
                 <div className="mt-5 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
                   <Link
                     to={`/assessments/${mock.id}/start`}

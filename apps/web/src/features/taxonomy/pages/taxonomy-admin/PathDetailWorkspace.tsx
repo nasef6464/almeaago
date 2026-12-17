@@ -79,7 +79,7 @@ export function PathDetailWorkspace() {
                   </p>
                 </div>
               </div>
-    
+
               <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
                 <Link
                   to={`/category/${selectedPath.id}`}
@@ -114,7 +114,7 @@ export function PathDetailWorkspace() {
                 <button type="button" disabled={!!pending} onClick={() => void toggleVisibility('path', selectedPath.id, selectedPath.isVisible)} className="rounded-xl border px-3 py-2 text-xs font-black text-indigo-700 disabled:opacity-50">{selectedPath.isVisible === false ? 'إظهار المسار على الموقع' : 'إخفاء المسار من الموقع'}</button>
               </div>
             </div>
-    
+
             {/* Readiness & Summary Metrics */}
             {readinessSummary && (
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-gray-100 pt-5">
@@ -137,7 +137,7 @@ export function PathDetailWorkspace() {
               </div>
             )}
           </article>
-    
+
           {/* ── 5 Core Path Tabs ── */}
           <div className="flex border-b border-gray-200 gap-2 overflow-x-auto pb-px">
             {[
@@ -166,19 +166,19 @@ export function PathDetailWorkspace() {
               );
             })}
           </div>
-    
+
           {/* ── TAB 1: SUBJECTS (المواد) ── */}
           {pathTab === 'subjects' && <PathSubjectsTab />}
-    
+
           {/* ── TAB 2: LEVELS (المراحل) ── */}
           {pathTab === 'levels' && <PathLevelsTab />}
-    
+
           {/* ── TAB 3: MOCK EXAMS (الاختبارات المحاكية) ── */}
           {pathTab === 'mockExams' && <PathMockExamsTab />}
-    
+
           {/* ── TAB 4: PACKAGES (العروض والباقات) ── */}
           {pathTab === 'packages' && <PathPackagesTab />}
-    
+
           {/* ── TAB 5: SETTINGS (إعدادات وتجربة المسار) ── */}
           {pathTab === 'settings' && <PathSettingsTab />}
         </>

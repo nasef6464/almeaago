@@ -25,7 +25,7 @@ export function SubjectSettingsTab() {
           تخصيص أيقونة المادة، لونها، رمزها، وحالتها داخل المسار.
         </p>
       </div>
-  
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-black text-slate-700 mb-1">اسم المادة</label>
@@ -50,7 +50,7 @@ export function SubjectSettingsTab() {
           />
         </div>
       </div>
-  
+
       <div>
         <label className="block text-xs font-black text-slate-700 mb-1">لون المادة</label>
         <div className="flex flex-wrap gap-2">
@@ -80,7 +80,7 @@ export function SubjectSettingsTab() {
           })}
         </div>
       </div>
-  
+
       {/* إعدادات صفحة التعلم والتحكم بصفحة الطالب */}
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6 space-y-4">
         <div>
@@ -89,7 +89,7 @@ export function SubjectSettingsTab() {
             من هنا يمكنك التحكم بما يظهر للطالب في صفحة التعلم وحالات القفل لغير المشتركين.
           </p>
         </div>
-  
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {[
             { key: 'showCourses', label: 'تبويب "الدورات والباقات"', desc: 'إظهار أو إخفاء تبويب الدورات بالكامل في صفحة المادة.', default: true },
@@ -137,7 +137,7 @@ export function SubjectSettingsTab() {
           })}
         </div>
       </div>
-  
+
       <div className="pt-4 border-t flex justify-between items-center">
         <button
           type="button"

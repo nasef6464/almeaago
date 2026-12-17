@@ -31,7 +31,7 @@ export function SubjectQuestionsTab() {
           </Link>
         </div>
       </div>
-  
+
       <SubjectAssessmentCards
         key={`${selectedPath.id}:${selectedSubject.id}:training`}
         pathId={selectedPath.id}
@@ -39,7 +39,7 @@ export function SubjectQuestionsTab() {
         slot="training"
         getCsrfToken={getCsrfToken}
       />
-  
+
       {/* Skills & Topics Coverage */}
       <div className="rounded-3xl border bg-white p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between border-b pb-3">

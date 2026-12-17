@@ -35,7 +35,7 @@ export function PathSidebar() {
             {busy && data.paths.length === 0 ? '...' : `${filteredPaths.length} من ${data.paths.length}`}
           </span>
         </div>
-    
+
         {/* Path Search & Status Filters */}
         <div className="space-y-2 mb-3">
           <div className="relative">
@@ -65,7 +65,7 @@ export function PathSidebar() {
             ))}
           </div>
         </div>
-    
+
         <div className="space-y-2 max-h-[550px] overflow-y-auto pl-1">
           {filteredPaths.length === 0 ? (!busy && !error ? (
             <div className="text-center py-8 text-xs text-slate-400 font-bold border border-dashed rounded-2xl p-4">
@@ -119,7 +119,7 @@ export function PathSidebar() {
                       </div>
                     </div>
                   </div>
-    
+
                   <div className="flex flex-wrap items-center justify-end gap-1">
                     <button type="button" disabled={!!pending} onClick={(e) => { e.stopPropagation(); void toggleVisibility('path', path.id, path.isVisible); }} aria-label={`${path.isVisible === false ? 'إظهار' : 'إخفاء'} المسار ${path.name}`} title={path.isVisible === false ? 'إظهار المسار على الموقع' : 'إخفاء المسار من الموقع'} className="rounded-lg p-1.5 text-slate-500 hover:bg-indigo-100 disabled:opacity-50">
                       {path.isVisible === false ? <EyeOff size={15}/> : <Eye size={15}/>}

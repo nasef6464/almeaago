@@ -43,7 +43,7 @@ export function PathPackagesTab() {
           <span>إنشاء باقة مسار</span>
         </button>
       </div>
-  
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
         {packages
           .filter((p: CommerceProduct) => packageAppliesToPath(p.package?.items || [], selectedPath.id, data.subjects, courses))

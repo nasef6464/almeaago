@@ -30,7 +30,7 @@ export function SubjectExamsTab() {
           </Link>
         </div>
       </div>
-  
+
       <SubjectAssessmentCards
         key={`${selectedPath.id}:${selectedSubject.id}:tests`}
         pathId={selectedPath.id}

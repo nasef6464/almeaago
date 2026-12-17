@@ -47,7 +47,7 @@ export function SubjectSkillsTab() {
           </Link>
         </div>
       </div>
-  
+
       {/* Search & Kind Filter */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl bg-white p-4 border shadow-xs">
         <div className="relative flex-1">
@@ -80,7 +80,7 @@ export function SubjectSkillsTab() {
           </span>
         </div>
       </div>
-  
+
       <div className="rounded-3xl border bg-white p-5 shadow-xs">
         {filteredSkills.length === 0 ? (
           <div className="text-center py-12 text-slate-400 font-bold">
@@ -117,7 +117,7 @@ export function SubjectSkillsTab() {
                       )}
                     </div>
                   </div>
-  
+
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                     <button
                       type="button"

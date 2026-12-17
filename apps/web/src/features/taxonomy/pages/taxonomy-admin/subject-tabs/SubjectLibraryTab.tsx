@@ -32,7 +32,7 @@ export function SubjectLibraryTab() {
           <span>إضافة ملف للمكتبة</span>
         </button>
       </div>
-  
+
       {(() => {
         const subjectFiles = libraryItems.filter((item) => item.subjectId === selectedSubject.id || item.pathId === selectedPath.id);
         if (subjectFiles.length === 0) {
@@ -43,7 +43,7 @@ export function SubjectLibraryTab() {
             </div>
           );
         }
-  
+
         return (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {subjectFiles.map((file) => (

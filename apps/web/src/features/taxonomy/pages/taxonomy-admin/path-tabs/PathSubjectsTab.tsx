@@ -42,7 +42,7 @@ export function PathSubjectsTab() {
           <span>إضافة مادة</span>
         </button>
       </div>
-  
+
       {/* Search & Level Filters for Subjects */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl bg-white p-4 border shadow-xs">
         <div className="relative flex-1">
@@ -77,7 +77,7 @@ export function PathSubjectsTab() {
           ({filteredSubjects.length} من {subjects.length})
         </span>
       </div>
-  
+
       {filteredSubjects.length === 0 ? (
         <div className="rounded-3xl border border-dashed bg-white p-12 text-center text-slate-400 font-bold">
           {subjects.length === 0
@@ -113,7 +113,7 @@ export function PathSubjectsTab() {
                       onChange={(v) => requestStatus('subject', sub.id, sub.name, v)}
                     />
                   </div>
-  
+
                   <h4 className="text-base font-black text-slate-900">{sub.name}</h4>
                   <div className="flex items-center gap-2 text-xs text-slate-400 font-mono mt-1">
                     <span>{sub.code}</span>
@@ -124,7 +124,7 @@ export function PathSubjectsTab() {
                     )}
                   </div>
                 </div>
-  
+
                 <div className="mt-5 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
                     <button
