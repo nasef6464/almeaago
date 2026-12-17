@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +19,9 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 
 	cfg.MaxConns, cfg.MinConns, err = poolLimits()
 	if err != nil {
+		return nil, err
+	}
+	if err := configureQueryTimeouts(cfg); err != nil {
 		return nil, err
 	}
 	cfg.MaxConnLifetime = 30 * time.Minute
@@ -38,6 +42,46 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 
 	return pool, nil
+}
+
+// configureQueryTimeouts bounds a single SQL statement and lock wait so a slow
+// or blocked query cannot pin a pool connection indefinitely. Values already
+// present in DATABASE_URL win; operators can override defaults via env.
+func configureQueryTimeouts(cfg *pgxpool.Config) error {
+	if cfg.ConnConfig.RuntimeParams == nil {
+		cfg.ConnConfig.RuntimeParams = map[string]string{}
+	}
+	for _, setting := range []struct {
+		env      string
+		param    string
+		fallback int
+		min, max int
+	}{
+		{"DB_STATEMENT_TIMEOUT_MS", "statement_timeout", 10000, 100, 300000},
+		{"DB_LOCK_TIMEOUT_MS", "lock_timeout", 3000, 100, 60000},
+	} {
+		if _, present := cfg.ConnConfig.RuntimeParams[setting.param]; present {
+			continue
+		}
+		value, err := queryTimeoutMS(setting.env, setting.fallback, setting.min, setting.max)
+		if err != nil {
+			return err
+		}
+		cfg.ConnConfig.RuntimeParams[setting.param] = strconv.Itoa(value)
+	}
+	return nil
+}
+
+func queryTimeoutMS(name string, fallback, min, max int) (int, error) {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < min || value > max {
+		return 0, fmt.Errorf("%s must be an integer between %d and %d", name, min, max)
+	}
+	return value, nil
 }
 
 // Keep max connections times API instances below the pooler's capacity.
