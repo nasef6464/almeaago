@@ -145,7 +145,7 @@ export default function LiveSessionsPage() {
                       )}
                       <div className="mt-3">
                         <Link
-                          to="/classroom/student"
+                          to={`/classroom/${encodeURIComponent(cls.id)}`}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white hover:bg-emerald-700"
                         >
                           <ExternalLink size={14} />
