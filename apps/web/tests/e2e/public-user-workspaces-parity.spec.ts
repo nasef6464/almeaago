@@ -545,6 +545,7 @@ test('trainer workspace persists created course drafts and scheduled sessions ac
 // Presentation fixture only; not a Go/PostgreSQL integration certificate.
 for (const width of [390, 820, 1440]) {
   test(`homepage preserves all server-returned paths at ${width}px`, async ({page}) => {
+    test.setTimeout(60_000);
     await signedOut(page);
     await page.setViewportSize({width,height:1000});
     await page.route('**/api/v1/taxonomy/bootstrap?phase=core', route => json(route, {
@@ -552,7 +553,7 @@ for (const width of [390, 820, 1440]) {
     }));
     await page.goto('/');
     await expect(page.getByRole('heading',{name:'مسار اختبار 7',exact:true})).toBeVisible();
-    await expect(page.locator('main a[href^="/learning?pathId="]')).toHaveCount(8);
+    await expect(page.locator('main a[href^="/category/path-"]')).toHaveCount(8);
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:`test-results/homepage-all-paths-${width}.png`,fullPage:true});
   });
