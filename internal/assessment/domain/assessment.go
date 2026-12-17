@@ -181,6 +181,8 @@ type Summary struct {
 	Revision            int            `json:"revision"`
 	CurrentVersion      int            `json:"currentVersion"`
 	IsPublished         bool           `json:"isPublished"`
+	IsVisible           bool           `json:"isVisible"`
+	PlacementCount      int            `json:"placementCount"`
 	// Card fields, populated by List from the current version and its
 	// active assignments so list cards agree with the preview. Always
 	// serialized: zero questions and no targeted class are real values.

@@ -510,12 +510,13 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	// class names of active assignments, restricted to the owner school so
 	// a foreign school's classes can never leak into the card.
 	cardFields := `(SELECT count(*)::int FROM assessment_version_questions aq WHERE aq.assessment_id=a.id AND aq.assessment_version=a.current_version),v.time_limit_seconds,COALESCE((SELECT array_agg(DISTINCT c.name ORDER BY c.name) FROM assessment_assignments aa JOIN assessment_assignment_classes aac ON aac.assignment_id=aa.id JOIN classes c ON c.id=aac.class_id WHERE aa.assessment_id=a.id AND aa.status='active' AND aa.school_id=a.owner_school_id AND c.school_id=a.owner_school_id AND c.status='active'),ARRAY[]::text[])`
+	placementCount := `(SELECT count(*)::int FROM assessment_learning_placements p WHERE p.assessment_id=a.id AND p.assessment_version=a.published_version AND p.is_visible)`
 	schoolContext := "''::text"
 	if q.OwnedByMe {
 		schoolContext = "COALESCE(a.school_draft_school_id::text,'')"
 	}
 	args = append(args, q.Limit+1, (q.Page-1)*q.Limit)
-	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,`+subjectPlacement+`,`+schoolContext+`,v.access_type FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
+	rows, err := r.db.Query(ctx, `SELECT a.id::text,a.assessment_code,v.title,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,COALESCE(v.normal_mode,''),a.workflow_status,a.owner_type,a.revision,a.current_version,a.is_published,`+cardFields+`,a.updated_at,a.is_visible,`+placementCount+`,`+subjectPlacement+`,`+schoolContext+`,v.access_type FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE `+strings.Join(parts, " AND ")+` ORDER BY a.updated_at DESC,a.id DESC LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	if err != nil {
 		return assessment.Page{}, mapError(err)
 	}
@@ -523,7 +524,7 @@ func (r *Repository) List(ctx context.Context, q assessment.ListQuery) (assessme
 	items := make([]assessment.Summary, 0, q.Limit+1)
 	for rows.Next() {
 		var x assessment.Summary
-		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.SubjectPlacement, &x.SchoolDraftSchoolID, &x.AccessType); err != nil {
+		if err = rows.Scan(&x.ID, &x.Code, &x.Title, &x.PathID, &x.SubjectID, &x.Kind, &x.NormalMode, &x.WorkflowStatus, &x.OwnerType, &x.Revision, &x.CurrentVersion, &x.IsPublished, &x.QuestionCount, &x.TimeLimitSeconds, &x.TargetClassNames, &x.UpdatedAt, &x.IsVisible, &x.PlacementCount, &x.SubjectPlacement, &x.SchoolDraftSchoolID, &x.AccessType); err != nil {
 			return assessment.Page{}, err
 		}
 		items = append(items, x)

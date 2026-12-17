@@ -54,3 +54,27 @@ test('approved exam visibility retries without changing publication',async({page
   expect(calls).toBe(2);
 });
 test('teacher never issues broad assessment list before exact taxonomy scope',async({page})=>{let lists=0;await mock(page,teacher);await page.route('**/api/v1/assessments**',r=>{const u=new URL(r.request().url());if(r.request().method()==='GET'&&u.pathname==='/api/v1/assessments'){lists++;return json(r,{items:[summary],page:1,limit:50,hasMore:false})}return json(r,{assessment:detail})});await page.goto('/admin-dashboard/assessments');await expect(page.getByText(/اختر المسار ثم المادة/)).toBeVisible();expect(lists).toBe(0);await page.getByLabel('المسار').selectOption('path-1');await page.getByLabel('المادة').selectOption('subject-1');await expect(page.getByText('محاكي القدرات الكمي')).toBeVisible();expect(lists).toBe(1)});
+
+test('published platform exam warns about missing placement and confirms return-to-draft', async ({page})=>{
+  await mock(page);
+  const approved={...detail,workflowStatus:'approved',isPublished:true,isVisible:true,placementCount:0};
+  let workflowCalls=0;
+  await page.route('**/api/v1/assessments**',route=>{
+    const url=new URL(route.request().url());
+    if(route.request().method()==='GET'&&url.pathname==='/api/v1/assessments') return json(route,{items:[{...summary,workflowStatus:'approved',isPublished:true,isVisible:true,placementCount:0}],page:1,limit:50,hasMore:false});
+    if(route.request().method()==='GET') return json(route,{assessment:approved});
+    if(url.pathname.endsWith('/workflow')){workflowCalls++;return json(route,{assessment:{...approved,workflowStatus:'draft',isPublished:false,revision:3}})}
+    return json(route,{assessment:approved});
+  });
+  await page.goto('/admin-dashboard/assessments');
+  await expect(page.getByText('منشور لكنه غير مرئي للطلاب — لا يوجد مكان ظهور لهذا الإصدار')).toBeVisible();
+  await page.getByRole('button',{name:'فتح / تعديل'}).click();
+  await expect(page.getByTestId('assessment-approved-edit-warning')).toContainText('الاختبار منشور وظاهر للطلاب.');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await page.getByRole('button',{name:'إعادة للمسودة وإلغاء النشر'}).click();
+  await expect.poll(()=>workflowCalls).toBe(0);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'إعادة للمسودة وإلغاء النشر'}).click();
+  await expect.poll(()=>workflowCalls).toBe(1);
+  await expect(page.getByTestId('assessment-approved-edit-warning')).toHaveCount(0);
+});
