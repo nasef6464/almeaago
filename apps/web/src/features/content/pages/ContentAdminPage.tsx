@@ -20,6 +20,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient, ContentRequestError } from '../api/content-client';
+import { courseOfferReadinessIssue } from '../courseOfferReadiness';
 import { questionBankClient, QuestionBankRequestError } from '../../questionbank/api/questionbank-client';
 import type { QuestionSummary } from '../../questionbank/api/questionbank-client';
 import { CourseCreatePanel } from '../components/CourseCreatePanel';
@@ -445,6 +446,8 @@ export function ContentAdminPage() {
     if (!row.subjectId) issues.push('غير مربوط بمادة');
     if (row.isVisible && !row.isPublished) issues.push('ظاهر للطالب لكنه غير منشور');
     if (row.isVisible && row.workflowStatus !== 'approved') issues.push('ظاهر قبل الاعتماد');
+    const offerIssue = courseOfferReadinessIssue(row.commerceOffer);
+    if (offerIssue) issues.push(offerIssue);
 
     return issues.length === 0
       ? { label: 'جاهز للطالب', issues, className: 'bg-emerald-50 text-emerald-700 border-emerald-200', isReady: true }

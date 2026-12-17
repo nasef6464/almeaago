@@ -36,6 +36,7 @@ import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import { commerceClient } from '../../commerce/api/commerce-client';
 import { contentClient } from '../api/content-client';
+import { courseOfferReadinessIssue } from '../courseOfferReadiness';
 import { uploadMediaFile } from '../api/media-upload-client';
 import type {
   CourseDetail,
@@ -729,6 +730,8 @@ export function CourseEditorPanel({
           if (modules.length === 0) issues.push('لا توجد أقسام');
           const totalLessons = modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
           if (totalLessons === 0) issues.push('لا توجد دروس مضافة');
+          const offerIssue = courseOfferReadinessIssue(course.commerceOffer);
+          if (offerIssue) issues.push(offerIssue);
 
           const isReady = issues.length === 0;
           return (

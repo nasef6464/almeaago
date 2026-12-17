@@ -127,4 +127,26 @@ func TestCourseReadyForApprovalAndOfferProjectionPostgres(t *testing.T) {
 	if err != nil || lc.CommerceOffer == nil || lc.CommerceOffer.PriceMinor != 5000 {
 		t.Fatalf("expected projected CommerceOffer on GetLearnerCourse, got %+v err=%v", lc.CommerceOffer, err)
 	}
+
+	// Publication re-checks the same readiness as approval: an offer hidden
+	// after approval must not reach the student surface.
+	if _, err := db.Exec(ctx, `UPDATE courses SET is_published=false WHERE id=$1::uuid`, pricedID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE commerce_products SET is_visible=false WHERE course_id=$1::uuid`, pricedID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetCoursePublication(ctx, "00000000-0000-4000-8000-000000000f11", pricedID, approved.Revision, true); !errors.Is(err, contentapp.ErrWorkflow) {
+		t.Fatalf("publication with withdrawn offer: got %v, want ErrWorkflow", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE commerce_products SET is_visible=true WHERE course_id=$1::uuid`, pricedID); err != nil {
+		t.Fatal(err)
+	}
+	published, err := repo.SetCoursePublication(ctx, "00000000-0000-4000-8000-000000000f11", pricedID, approved.Revision, true)
+	if err != nil || !published.IsPublished || published.Revision != approved.Revision+1 {
+		t.Fatalf("publication with restored offer: rev=%d published=%v err=%v", published.Revision, published.IsPublished, err)
+	}
+	if _, err := repo.SetCoursePublication(ctx, "00000000-0000-4000-8000-000000000f11", pricedID, published.Revision, false); err != nil {
+		t.Fatalf("unpublish must remain allowed: %v", err)
+	}
 }
