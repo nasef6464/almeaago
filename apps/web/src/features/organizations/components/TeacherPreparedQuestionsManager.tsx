@@ -560,7 +560,7 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
                 {previewQuestion.version?.text || previewQuestion.text || 'سؤال بصري / صورة توضيحية'}
               </p>
               {previewQuestion.version?.imageUrl || previewQuestion.imageUrl ? (
-                <img
+                <img loading="lazy" decoding="async"
                   src={previewQuestion.version?.imageUrl || previewQuestion.imageUrl}
                   alt={previewQuestion.version?.imageAlt || 'صورة السؤال'}
                   className="max-h-48 max-w-full rounded-xl object-contain"

@@ -629,7 +629,7 @@ export function AnnouncementAdsAdminPage() {
                         }`}
                         title={`${img.title} - ${img.subtitle}`}
                       >
-                        <img src={img.url} alt={img.title} className="h-14 w-full object-cover" />
+                        <img loading="lazy" decoding="async" src={img.url} alt={img.title} className="h-14 w-full object-cover" />
                         <span className="absolute inset-x-0 bottom-0 bg-black/70 p-0.5 text-[9px] font-black text-white text-center truncate block">
                           {img.title}
                         </span>
@@ -653,7 +653,7 @@ export function AnnouncementAdsAdminPage() {
                 <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2">
                   <div className="flex items-center gap-2">
                     {draft.imageUrl ? (
-                      <img src={draft.imageUrl} alt="" className="h-10 w-14 rounded object-cover" />
+                      <img loading="lazy" decoding="async" src={draft.imageUrl} alt="" className="h-10 w-14 rounded object-cover" />
                     ) : (
                       <div className="h-10 w-14 rounded bg-indigo-600 flex items-center justify-center text-white text-[10px] font-bold">
                         إعلان
@@ -673,7 +673,7 @@ export function AnnouncementAdsAdminPage() {
               ) : (
                 <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
                   {draft.imageUrl ? (
-                    <img src={draft.imageUrl} alt="" className="h-32 w-full object-cover" />
+                    <img loading="lazy" decoding="async" src={draft.imageUrl} alt="" className="h-32 w-full object-cover" />
                   ) : (
                     <div className="h-20 bg-indigo-900 text-white p-3 flex items-center justify-center font-black text-xs">
                       {draft.title}

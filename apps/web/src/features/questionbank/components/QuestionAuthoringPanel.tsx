@@ -455,7 +455,7 @@ export function QuestionAuthoringPanel({
               )}
               {imagePreviewUrl ? (
                 <div className="mt-2 overflow-hidden rounded-xl border border-violet-100 bg-slate-50 p-2 text-center">
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={imagePreviewUrl}
                     alt="معاينة صورة السؤال"
                     className="mx-auto max-h-48 rounded-lg object-contain"

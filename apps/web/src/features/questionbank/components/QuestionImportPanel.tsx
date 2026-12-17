@@ -1140,7 +1140,7 @@ function QuestionImportPanelInner({
                       {v.imageAssetId && previewUrls[v.imageAssetId] ? (
                         <div className="sm:col-span-2 rounded-lg border bg-white p-2">
                           <div className="mb-1 text-[11px] font-bold text-slate-600">معاينة صورة السؤال المقصوصة للمراجع (الأصل الثابت):</div>
-                          <img src={previewUrls[v.imageAssetId]} alt={`معاينة ${item.questionCode || idx + 1}`} className="max-h-40 rounded border object-contain" />
+                          <img loading="lazy" decoding="async" src={previewUrls[v.imageAssetId]} alt={`معاينة ${item.questionCode || idx + 1}`} className="max-h-40 rounded border object-contain" />
                         </div>
                       ) : null}
                       <label className="space-y-1 font-bold sm:col-span-2">

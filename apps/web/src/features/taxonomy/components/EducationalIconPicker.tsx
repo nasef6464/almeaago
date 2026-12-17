@@ -77,7 +77,7 @@ export const EducationalIconPicker: React.FC<EducationalIconPickerProps> = ({
             title="معاينة مظهر الأيقونة في الأزرار والبطاقات"
           >
             {selectedIconUrl ? (
-              <img src={selectedIconUrl} alt="icon preview" className="h-6 w-6 object-contain" />
+              <img loading="lazy" decoding="async" src={selectedIconUrl} alt="icon preview" className="h-6 w-6 object-contain" />
             ) : (
               resolveIconComponent(selectedIcon, 'w-6 h-6', defaultFallback)
             )}

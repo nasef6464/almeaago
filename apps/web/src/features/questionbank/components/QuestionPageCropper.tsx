@@ -727,7 +727,7 @@ export function QuestionPageCropper({
               onPointerCancel={handlePointerUpOrCancel}
               className="relative inline-block max-w-full select-none touch-none"
             >
-              <img
+              <img loading="lazy" decoding="async"
                 ref={imgRef}
                 src={pageUrl}
                 alt="معاينة صفحة الأسئلة للقص"

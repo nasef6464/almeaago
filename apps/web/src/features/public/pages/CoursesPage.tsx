@@ -289,7 +289,7 @@ export function CoursesPage() {
                 {/* Image & Category */}
                 <div className="relative h-44 bg-slate-900 group">
                   {course.thumbnailUrl ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={course.thumbnailUrl}
                       alt={course.title}
                       className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"

@@ -378,7 +378,7 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
           {/* Attached Image Preview */}
           {imagePreview && (
             <div className="relative mx-3 mb-2 flex items-center gap-2 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-2 dark:border-slate-800 dark:bg-slate-800/50">
-              <img
+              <img loading="lazy" decoding="async"
                 src={imagePreview}
                 alt="معاينة"
                 className="h-12 w-12 rounded-xl object-cover border"

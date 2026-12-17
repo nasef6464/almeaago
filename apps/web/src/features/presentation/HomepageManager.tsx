@@ -590,7 +590,7 @@ export const HomepageManager: React.FC = () => {
                                 <TextField label="رابط الشعار أو الصورة المرفوعة" value={settings.brand?.logoUrl || ''} onChange={(value) => updateBrandField('logoUrl', value)} />
                                 <TextField label="وصف الشعار" value={settings.brand?.logoAlt || ''} onChange={(value) => updateBrandField('logoAlt', value)} />
                                 {settings.brand?.logoUrl ? (
-                                    <img src={settings.brand.logoUrl} alt="" className="h-16 max-w-[220px] rounded-2xl object-contain border border-white bg-white p-2 shadow-sm" />
+                                    <img loading="lazy" decoding="async" src={settings.brand.logoUrl} alt="" className="h-16 max-w-[220px] rounded-2xl object-contain border border-white bg-white p-2 shadow-sm" />
                                 ) : null}
                             </div>
                             <TextField label="نص الشعار الأول" value={settings.brand?.logoText || ''} onChange={(value) => updateBrandField('logoText', value)} />
@@ -693,7 +693,7 @@ export const HomepageManager: React.FC = () => {
                                 <TextField label="رابط الصورة أو الصورة المرفوعة" value={settings.hero.imageUrl || ''} onChange={(value) => updateHeroField('imageUrl', value)} />
                                 <TextField label="وصف الصورة للظهور والبحث" value={settings.hero.imageAlt || ''} onChange={(value) => updateHeroField('imageAlt', value)} />
                                 {settings.hero.imageUrl ? (
-                                    <img src={settings.hero.imageUrl} alt="" className="h-40 w-full rounded-2xl object-cover border border-white shadow-sm" />
+                                    <img loading="lazy" decoding="async" src={settings.hero.imageUrl} alt="" className="h-40 w-full rounded-2xl object-cover border border-white shadow-sm" />
                                 ) : null}
                             </div>
 
@@ -756,7 +756,7 @@ export const HomepageManager: React.FC = () => {
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                         {/* Primary Image Slot */}
                                         <div className="relative group rounded-xl overflow-hidden border-2 border-indigo-500 shadow-xs aspect-[4/3] bg-gray-100">
-                                            <img
+                                            <img loading="lazy" decoding="async"
                                                 src={settings.hero.imageUrl || DEFAULT_HERO_BOY_IMAGE}
                                                 alt="الصورة الرئيسية"
                                                 className="w-full h-full object-cover"
@@ -769,7 +769,7 @@ export const HomepageManager: React.FC = () => {
                                         {/* Additional Gallery Images */}
                                         {(settings.hero.galleryImages || []).map((galleryImg, gIdx) => (
                                             <div key={`gallery-thumb-${gIdx}`} className="relative group rounded-xl overflow-hidden border border-gray-200 shadow-xs aspect-[4/3] bg-gray-100">
-                                                <img
+                                                <img loading="lazy" decoding="async"
                                                     src={galleryImg}
                                                     alt={`صورة ${gIdx + 2}`}
                                                     className="w-full h-full object-cover"
@@ -860,7 +860,7 @@ export const HomepageManager: React.FC = () => {
                                         {PLATFORM_PRESET_IMAGES.map((preset) => (
                                             <div key={preset.url} className="rounded-xl border border-gray-200/80 bg-gray-50/60 p-1.5 space-y-1.5 group hover:border-indigo-300 transition-colors">
                                                 <div className="relative aspect-[3/2] rounded-lg overflow-hidden border border-gray-200 bg-gray-100 shadow-2xs">
-                                                    <img src={preset.url} alt={preset.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                                    <img loading="lazy" decoding="async" src={preset.url} alt={preset.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                                                 </div>
                                                 <div className="text-[10px] font-black text-gray-800 truncate text-center">{preset.title}</div>
                                                 <div className="flex items-center gap-1">
@@ -1013,7 +1013,7 @@ export const HomepageManager: React.FC = () => {
                                                     />
                                                 </label>
                                                 {testimonial.image ? (
-                                                    <img src={testimonial.image} alt="" className="h-9 w-9 rounded-full border border-white object-cover shadow-sm" />
+                                                    <img loading="lazy" decoding="async" src={testimonial.image} alt="" className="h-9 w-9 rounded-full border border-white object-cover shadow-sm" />
                                                 ) : null}
                                             </div>
                                             <p className="text-[11px] text-gray-400">الأفضل صورة مربعة أقل من 500KB.</p>
@@ -1255,7 +1255,7 @@ const HeroLivePreview: React.FC<{ settings: HomepageSettings }> = ({ settings })
                         </div>
                     </div>
                     {hero.imageUrl ? (
-                        <img src={hero.imageUrl} alt="" className="h-28 w-full rounded-2xl border border-white object-cover shadow-sm sm:h-32" />
+                        <img loading="lazy" decoding="async" src={hero.imageUrl} alt="" className="h-28 w-full rounded-2xl border border-white object-cover shadow-sm sm:h-32" />
                     ) : null}
                 </div>
             </div>

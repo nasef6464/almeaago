@@ -1660,7 +1660,7 @@ export function AssessmentEditorPanel(p: Props) {
                         {/* Image preview thumbnail */}
                         {q.imageUrl ? (
                           <div className="mt-2 w-full max-w-[280px] overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-1">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={q.imageUrl}
                               alt={q.questionCode}
                               className="max-h-24 w-full object-contain rounded cursor-pointer hover:scale-[1.02] transition-transform"

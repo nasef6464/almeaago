@@ -115,8 +115,10 @@ const target = () => readFileSync(new URL('header/OriginalHeader.tsx', base), 'u
 // non-shrinking brand/nav items, and aria-expanded/aria-haspopup state).
 // The responsive account label keeps the full text in the account dropdown;
 // the raised mobile toggle remains reachable above the open navigation panel.
+// The mobile login button now has an aria-label while its text stays desktop-only.
 const normalizeIntentionalShell = (html) =>
   html
+    .replace('aria-label="تسجيل الدخول" ', '')
     .replace('<nav aria-label="التنقل الرئيسي" ', '<nav ')
     .replace('<div class="hidden lg:inline-flex items-center"></div>', '')
     .replace('font-sans overflow-x-clip dark:', 'font-sans dark:')

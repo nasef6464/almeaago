@@ -9,7 +9,7 @@ import { Card } from './Card';
 
 const renderPathIcon = (path: any) => {
   if (path?.icon || path?.iconUrl) {
-    return path.iconUrl ? <img src={path.iconUrl} alt={path.name || 'مسار'} className="w-7 h-7 object-contain"/> : resolveIconComponent(path.icon, 'w-7 h-7 object-contain', '📚');
+    return path.iconUrl ? <img loading="lazy" decoding="async" src={path.iconUrl} alt={path.name || 'مسار'} className="w-7 h-7 object-contain"/> : resolveIconComponent(path.icon, 'w-7 h-7 object-contain', '📚');
   }
   return (path?.name || '').includes('تحصيلي') ? <BookOpen size={28} /> : <Target size={28} />;
 };

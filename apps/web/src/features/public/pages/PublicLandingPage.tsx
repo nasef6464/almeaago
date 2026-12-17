@@ -411,7 +411,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
               </p>
 
               <div className="flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start">
-                <Link to={homepageHref(hero.primaryCtaLink,'/dashboard')} style={{backgroundColor:hero.primaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-amber-500 px-8 py-4 text-lg font-black text-white shadow-lg shadow-amber-500/25 transition-all hover:-translate-y-1 hover:bg-amber-600 hover:shadow-xl hover:shadow-amber-500/35 active:scale-[0.98] sm:w-auto">
+                <Link to={homepageHref(hero.primaryCtaLink,'/dashboard')} style={{backgroundColor:hero.primaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-amber-700 px-8 py-4 text-lg font-black text-white shadow-lg shadow-amber-500/25 transition-all hover:-translate-y-1 hover:bg-amber-800 hover:shadow-xl hover:shadow-amber-500/35 active:scale-[0.98] sm:w-auto">
                     <Zap size={20} fill="currentColor"/> {hero.primaryCtaLabel || 'ابدأ التدريب مجانًا'}
                   </Link>
                 <Link to={homepageHref(hero.secondaryCtaLink,defaultHomepageCoursesLink.href)} style={{color:hero.secondaryCtaColor || undefined}} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-gray-200 bg-white px-8 py-4 text-lg font-bold text-gray-800 shadow-sm transition-all hover:border-gray-300 hover:bg-gray-50 sm:w-auto">
@@ -449,7 +449,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
 
                 <div className="mt-3.5 flex items-center justify-center gap-2 overflow-x-auto px-1 pb-1">
                   {heroGallery.map((thumb,index)=>(
-                    <button key={thumb.url} type="button" onClick={()=>setCurrentHeroIndex(index)} className={`relative h-[38px] w-[56px] shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 shadow-sm transition-all duration-300 ${index===currentHeroIndex?'scale-105 border-amber-500 ring-2 ring-amber-400/50':'border-white/90 bg-white opacity-70 hover:border-indigo-300 hover:opacity-100'}`}>
+                    <button key={thumb.url} type="button" aria-label={`عرض صورة المعرض ${index + 1}`} onClick={()=>setCurrentHeroIndex(index)} className={`relative h-[38px] w-[56px] shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 shadow-sm transition-all duration-300 ${index===currentHeroIndex?'scale-105 border-amber-500 ring-2 ring-amber-400/50':'border-white/90 bg-white opacity-70 hover:border-indigo-300 hover:opacity-100'}`}>
                       <img src={resolveHomepageHeroImage(thumb.url)} alt="" className="h-full w-full object-cover" loading="lazy"/>
                     </button>
                   ))}
@@ -635,7 +635,7 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
             {showcase.map(item=>(
               <div key={item.id} className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm transition-all duration-500 hover:-translate-y-2 hover:shadow-2xl">
                 <div className="relative aspect-[3/2] overflow-hidden bg-slate-900"><img src={item.url} alt={item.alt} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy"/><div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent"/><span className={`absolute right-3.5 top-3.5 rounded-full border px-3 py-1 text-xs font-black shadow-sm ${item.badgeColor}`}>{item.badge}</span></div>
-                <div className="flex flex-1 flex-col justify-between p-6 text-right"><div><h3 className="mb-1.5 text-lg font-black text-slate-900 transition-colors group-hover:text-indigo-600">{item.title}</h3><div className="mb-3 text-xs font-bold text-amber-600">{item.subtitle}</div><p className="mb-5 text-xs leading-relaxed text-slate-600">{item.description}</p></div><Link to={item.link} className="inline-flex w-full items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs font-black text-slate-800 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"><span>{item.cta}</span><ArrowLeft size={15} className="transition-transform group-hover:-translate-x-1"/></Link></div>
+                <div className="flex flex-1 flex-col justify-between p-6 text-right"><div><h3 className="mb-1.5 text-lg font-black text-slate-900 transition-colors group-hover:text-indigo-600">{item.title}</h3><div className="mb-3 text-xs font-bold text-amber-800">{item.subtitle}</div><p className="mb-5 text-xs leading-relaxed text-slate-600">{item.description}</p></div><Link to={item.link} className="inline-flex w-full items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs font-black text-slate-800 shadow-sm transition-all hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"><span>{item.cta}</span><ArrowLeft size={15} className="transition-transform group-hover:-translate-x-1"/></Link></div>
               </div>
             ))}
           </div>

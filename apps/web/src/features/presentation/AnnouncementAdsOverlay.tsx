@@ -156,7 +156,7 @@ export const AnnouncementAdsOverlay: React.FC = () => {
         <div className="mx-auto flex max-w-6xl flex-col gap-3 rounded-2xl border border-amber-200/90 bg-white/95 p-3.5 shadow-2xl shadow-slate-950/15 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between ring-1 ring-amber-500/20">
           <div className="flex min-w-0 items-center gap-3.5">
             {activeAd.imageUrl ? (
-              <img src={activeAd.imageUrl} alt={activeAd.title} className={`h-14 w-20 rounded-xl shadow-xs ${imageObjectClass}`} />
+              <img loading="lazy" decoding="async" src={activeAd.imageUrl} alt={activeAd.title} className={`h-14 w-20 rounded-xl shadow-xs ${imageObjectClass}`} />
             ) : (
               <div className="h-14 w-20 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-amber-500 shadow-xs flex items-center justify-center text-white font-black text-xs">
                 إعلان
@@ -217,7 +217,7 @@ export const AnnouncementAdsOverlay: React.FC = () => {
 
         {activeAd.imageUrl ? (
           <div className="relative h-56 sm:h-64 w-full bg-slate-100 overflow-hidden">
-            <img src={activeAd.imageUrl} alt={activeAd.title} className={`h-full w-full ${imageObjectClass}`} />
+            <img loading="lazy" decoding="async" src={activeAd.imageUrl} alt={activeAd.title} className={`h-full w-full ${imageObjectClass}`} />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
             <div className="absolute bottom-3 right-4">
               <span className="rounded-full bg-amber-500 px-3 py-1 text-[11px] font-black text-slate-950 shadow-md">

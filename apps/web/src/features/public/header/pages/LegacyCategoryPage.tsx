@@ -77,7 +77,7 @@ function resolvePathThemeColor(path: { name?: string; code?: string; color?: unk
 
 function getSubjectIcon(subject: { name: string; iconUrl?: string }) {
   if (subject.iconUrl) {
-    return <img src={subject.iconUrl} alt="" className="h-8 w-8 object-contain" />;
+    return <img loading="lazy" decoding="async" src={subject.iconUrl} alt="" className="h-8 w-8 object-contain" />;
   }
   const norm = normalizeArabic(subject.name);
   if (norm.includes('كمي') || norm.includes('رياضيات') || norm.includes('math')) {
@@ -103,7 +103,7 @@ function getSubjectIcon(subject: { name: string; iconUrl?: string }) {
 
 function getLevelIcon(level: { name: string; iconUrl?: string }) {
   if (level.iconUrl) {
-    return <img src={level.iconUrl} alt="" className="h-8 w-8 object-contain" />;
+    return <img loading="lazy" decoding="async" src={level.iconUrl} alt="" className="h-8 w-8 object-contain" />;
   }
   const norm = normalizeArabic(level.name);
   if (norm.includes('ابتدائي') || norm.includes('ثالث') || norm.includes('سادس')) {
