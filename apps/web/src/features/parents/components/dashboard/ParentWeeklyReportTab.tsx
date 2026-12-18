@@ -1,0 +1,101 @@
+import React from 'react';
+import { CalendarDays } from 'lucide-react';
+import type { ParentWeeklyReport } from '../../api/parents-types';
+import {
+  formatParentDate,
+  formatParentScore,
+  scoreTone,
+} from '../../pages/parent-dashboard/parentDashboardHelpers';
+import { ParentLoadingState } from './ParentLoadingState';
+
+interface ParentWeeklyReportTabProps {
+  weekly: ParentWeeklyReport | null;
+  detailBusy: boolean;
+  copied: boolean;
+  onCopySummary: () => void;
+}
+
+export function ParentWeeklyReportTab({
+  weekly,
+  detailBusy,
+  copied,
+  onCopySummary,
+}: ParentWeeklyReportTabProps) {
+  return (
+    <section className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs animate-fade-in">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-4">
+        <div className="flex items-start gap-3">
+          <CalendarDays className="mt-1 text-emerald-600" size={22} />
+          <div>
+            <h2 className="text-xl font-black text-slate-900">التقرير الأسبوعي المبسط</h2>
+            <p className="mt-1 text-xs text-slate-500 font-bold">نافذة آخر 7 أيام من البيانات الموثقة. هذه المرحلة تعرض التقرير فقط؛ إرسال البريد/واتساب يتبع Communication ولا يتم تنفيذه من Parents.</p>
+          </div>
+        </div>
+
+        {weekly && (
+          <div className="flex items-center gap-2">
+            <div data-testid="weekly-report-period" className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-800 border border-emerald-100">
+              {formatParentDate(weekly.periodStart)} — {formatParentDate(weekly.periodEnd)}
+            </div>
+            <button
+              type="button"
+              onClick={onCopySummary}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+            >
+              {copied ? 'تم نسخ الملخص' : 'نسخ ملخص الأسبوع'}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800"
+            >
+              طباعة
+            </button>
+          </div>
+        )}
+      </div>
+
+      {detailBusy ? (
+        <ParentLoadingState />
+      ) : (
+        <div className="mt-5 space-y-4">
+          {weekly?.children.length ? (
+            weekly.children.map((row) => (
+              <article key={row.studentId} className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="font-black text-slate-900 text-base">{row.name}</div>
+                    <div className="mt-1 text-xs font-bold text-slate-500">
+                      {row.assessmentCount} اختبار منجز · {row.studyMinutes} دقيقة تقييم خلال الأسبوع
+                    </div>
+                  </div>
+                  <div className={`rounded-xl border px-3 py-1.5 text-xl font-black ${scoreTone(row.averageScore)}`}>
+                    {formatParentScore(row.averageScore)}
+                  </div>
+                </div>
+
+                {row.weakSkills.length ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {row.weakSkills.map((skill) => (
+                      <span key={skill.skillId} className="rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 border border-amber-200">
+                        {skill.skillName} ({formatParentScore(skill.mastery)})
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="mt-3 rounded-xl bg-white p-3 text-xs font-bold text-indigo-900 border border-slate-100">
+                  {row.nextAction || 'استمرار المتابعة الهادئة والإيجابية.'}
+                </div>
+              </article>
+            ))
+          ) : (
+            <div className="p-10 text-center text-xs font-bold text-slate-400">
+              لا توجد بيانات أسبوعية مسجلة للأبناء المرتبطين.
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
