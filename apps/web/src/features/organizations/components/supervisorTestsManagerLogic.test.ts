@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -116,7 +116,14 @@ test('workflow action for approved names unpublishing effect', () => {
 });
 
 test('manager wiring: teacher assignments prop, status badge is not a button, explicit confirmed action', () => {
-  const manager = readFileSync(new URL('./SupervisorTestsManager.tsx', import.meta.url), 'utf8');
+  const managerPage = readFileSync(new URL('./SupervisorTestsManager.tsx', import.meta.url), 'utf8');
+  const managerModuleFiles = readdirSync(new URL('./supervisor-tests/', import.meta.url))
+    .filter((file) => (file.endsWith('.ts') || file.endsWith('.tsx')) && !file.endsWith('.test.ts'))
+    .sort();
+  const manager = [
+    managerPage,
+    ...managerModuleFiles.map((file) => readFileSync(new URL(`./supervisor-tests/${file}`, import.meta.url), 'utf8')),
+  ].join('\n');
   const teacherPage = readFileSync(new URL('../pages/TeacherWorkspacePage.tsx', import.meta.url), 'utf8');
   assert.match(manager, /teacherAssignments/);
   assert.match(teacherPage, /teacherAssignments=\{selectedSchool\?\.assignments/);
