@@ -54,13 +54,14 @@ linters:
           - errcheck
           - gosec
           - unused
-      # Legacy errcheck calls (cleanup defers, best-effort writes, and un-checked helper calls)
+      # Legacy errcheck calls (cleanup defers, best-effort writes, and redis PubSub channel reads)
       - linters:
           - errcheck
         text: "Error return value of `.*(Close|Rollback|Unlock|Exec|Write|Encode|Fprintf|RemoveAll|SetDeadline|SetReadDeadline|SetWriteDeadline|Send|Emit|Publish|Mark|Log|Notify|Flush|Shutdown|Stop)` is not checked"
-      - path: (cmd/|internal/)
+      - path: internal/(communication|realtime)/transport/http/handler\.go
         linters:
           - errcheck
+        source: "<-subscription\\.Errors\\(\\)"
       # Pre-existing unused helpers in legacy repositories
       - path: internal/(commerce/repository/postgres/checkout_repository|content/repository/postgres/helpers|questionbank/repository/postgres/store)\.go
         linters:
