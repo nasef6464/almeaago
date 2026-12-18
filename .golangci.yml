@@ -54,14 +54,18 @@ linters:
           - errcheck
           - gosec
           - unused
-      # Legacy errcheck calls (cleanup defers, best-effort writes, and redis PubSub channel reads)
+      # Legacy errcheck calls (cleanup defers, best-effort logging/flushes, and redis PubSub channel reads)
       - linters:
           - errcheck
-        text: "Error return value of `.*(Close|Rollback|Unlock|Exec|Write|Encode|Fprintf|RemoveAll|SetDeadline|SetReadDeadline|SetWriteDeadline|Send|Emit|Publish|Mark|Log|Notify|Flush|Shutdown|Stop)` is not checked"
-      - path: internal/(communication|realtime)/transport/http/handler\.go
+        text: "Error return value of `.*(Close|Rollback|Unlock|Fprintf|RemoveAll|SetDeadline|SetReadDeadline|SetWriteDeadline|Mark|Log|Notify|Flush|Shutdown|Stop)` is not checked"
+      - path: internal/(communication|realtime)/transport/http/handler(_stream)?\.go
         linters:
           - errcheck
         source: "<-subscription\\.Errors\\(\\)"
+      - path: cmd/migrate/main\.go
+        linters:
+          - errcheck
+        source: "SELECT pg_advisory_unlock"
       # Pre-existing unused helpers in legacy repositories
       - path: internal/(commerce/repository/postgres/checkout_repository|content/repository/postgres/helpers|questionbank/repository/postgres/store)\.go
         linters:
