@@ -7,6 +7,10 @@ import (
 	"net/http"
 )
 
+type competitionPayload struct {
+	DurationSeconds int
+}
+
 func (h *Handler) configureCompetition(w http.ResponseWriter, r *http.Request) {
 	authenticated, ok := h.authenticate(w, r, true)
 	if !ok {
