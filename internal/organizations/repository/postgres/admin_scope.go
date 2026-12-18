@@ -17,55 +17,87 @@ func NewAdminScopeWriter() *AdminScopeWriter {
 	return &AdminScopeWriter{}
 }
 
+// SyncTx applies the admin account scope command inside the caller's
+// transaction. It only sequences the scope steps; the caller owns the
+// transaction boundary and commits or rolls back.
 func (w *AdminScopeWriter) SyncTx(
 	ctx context.Context,
 	tx pgx.Tx,
 	command orgdomain.AdminAccountScopeCommand,
 ) error {
 	if command.RoleChanged {
-		if _, err := tx.Exec(ctx, `
+		if err := revokeRoleChangeScopesTx(ctx, tx, command.UserID); err != nil {
+			return err
+		}
+	}
+	if err := w.syncSchoolMembershipTx(ctx, tx, command); err != nil {
+		return err
+	}
+	if err := w.syncClassMembershipsTx(ctx, tx, command); err != nil {
+		return err
+	}
+	if err := w.syncParentLinksTx(ctx, tx, command); err != nil {
+		return err
+	}
+	return w.syncSupervisorScopesTx(ctx, tx, command)
+}
+
+// revokeRoleChangeScopesTx revokes the memberships and links that depended on
+// the account's previous role before the new scope is applied.
+func revokeRoleChangeScopesTx(ctx context.Context, tx pgx.Tx, userID string) error {
+	if _, err := tx.Exec(ctx, `
 			UPDATE school_memberships
 			SET status = 'revoked', updated_at = now()
 			WHERE user_id::text = $1
 			  AND status = 'active'
-		`, command.UserID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `
+		`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
 			UPDATE class_memberships
 			SET status = 'inactive',
 			    left_at = COALESCE(left_at, now())
 			WHERE user_id::text = $1
 			  AND status = 'active'
-		`, command.UserID); err != nil {
-			return err
-		}
-		if err := revokeParentLinksForAccount(ctx, tx, command.UserID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `
+		`, userID); err != nil {
+		return err
+	}
+	if err := revokeParentLinksForAccount(ctx, tx, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
 			UPDATE teaching_assignments
 			SET status = 'revoked', updated_at = now()
 			WHERE teacher_id::text = $1
 			  AND status = 'active'
-		`, command.UserID); err != nil {
-			return err
-		}
+		`, userID); err != nil {
+		return err
 	}
+	return nil
+}
 
-	if command.SchoolID != nil {
-		if _, err := tx.Exec(ctx, `
+// syncSchoolMembershipTx replaces the account's active school membership with
+// the requested school. Admins keep no school membership row.
+func (w *AdminScopeWriter) syncSchoolMembershipTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
+	if command.SchoolID == nil {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
 			UPDATE school_memberships
 			SET status = 'revoked', updated_at = now()
 			WHERE user_id::text = $1
 			  AND status = 'active'
 		`, command.UserID); err != nil {
-			return err
-		}
+		return err
+	}
 
-		schoolID := strings.TrimSpace(*command.SchoolID)
-		if schoolID != "" && command.Role != identity.RoleAdmin {
-			tag, err := tx.Exec(ctx, `
+	schoolID := strings.TrimSpace(*command.SchoolID)
+	if schoolID != "" && command.Role != identity.RoleAdmin {
+		tag, err := tx.Exec(ctx, `
 				INSERT INTO school_memberships (
 					school_id, user_id, role, status
 				)
@@ -77,33 +109,58 @@ func (w *AdminScopeWriter) SyncTx(
 				ON CONFLICT (school_id, user_id, role)
 				DO UPDATE SET status = 'active', updated_at = now()
 			`, command.UserID, schoolID, string(command.Role))
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return orgdomain.ErrScopeNotFound
-			}
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return orgdomain.ErrScopeNotFound
 		}
 	}
+	return nil
+}
 
+// syncClassMembershipsTx applies the class scope: an explicit class list
+// replaces active memberships; otherwise a school change keeps only the
+// classes that belong to that school.
+func (w *AdminScopeWriter) syncClassMembershipsTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
 	if command.ClassIDs != nil {
-		if _, err := tx.Exec(ctx, `
+		return w.replaceClassMembershipsTx(ctx, tx, command)
+	}
+	if command.SchoolID == nil {
+		return nil
+	}
+	return w.narrowClassMembershipsToSchoolTx(ctx, tx, command)
+}
+
+// replaceClassMembershipsTx deactivates the account's active class memberships
+// and, for non-admin roles, reactivates each requested class scoped to the
+// resolved school.
+func (w *AdminScopeWriter) replaceClassMembershipsTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
+	if _, err := tx.Exec(ctx, `
 			UPDATE class_memberships
 			SET status = 'inactive',
 			    left_at = COALESCE(left_at, now())
 			WHERE user_id::text = $1
 			  AND status = 'active'
 		`, command.UserID); err != nil {
+		return err
+	}
+
+	if command.Role != identity.RoleAdmin {
+		schoolID, err := w.resolveSchoolID(ctx, tx, command)
+		if err != nil {
 			return err
 		}
-
-		if command.Role != identity.RoleAdmin {
-			schoolID, err := w.resolveSchoolID(ctx, tx, command)
-			if err != nil {
-				return err
-			}
-			for _, classID := range *command.ClassIDs {
-				tag, err := tx.Exec(ctx, `
+		for _, classID := range *command.ClassIDs {
+			tag, err := tx.Exec(ctx, `
 					INSERT INTO class_memberships (
 						class_id, user_id, status, joined_at, left_at
 					)
@@ -119,28 +176,39 @@ func (w *AdminScopeWriter) SyncTx(
 						joined_at = now(),
 						left_at = NULL
 				`, command.UserID, classID, schoolID)
-				if err != nil {
-					return err
-				}
-				if tag.RowsAffected() == 0 {
-					return orgdomain.ErrScopeNotFound
-				}
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return orgdomain.ErrScopeNotFound
 			}
 		}
-	} else if command.SchoolID != nil {
-		schoolID := strings.TrimSpace(*command.SchoolID)
-		if schoolID == "" || command.Role == identity.RoleAdmin {
-			if _, err := tx.Exec(ctx, `
+	}
+	return nil
+}
+
+// narrowClassMembershipsToSchoolTx deactivates every active class membership
+// when the target school is empty or the role is admin; otherwise it keeps
+// active memberships in the target school and deactivates the rest.
+func (w *AdminScopeWriter) narrowClassMembershipsToSchoolTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
+	schoolID := strings.TrimSpace(*command.SchoolID)
+	if schoolID == "" || command.Role == identity.RoleAdmin {
+		if _, err := tx.Exec(ctx, `
 				UPDATE class_memberships
 				SET status = 'inactive',
 				    left_at = COALESCE(left_at, now())
 				WHERE user_id::text = $1
 				  AND status = 'active'
 			`, command.UserID); err != nil {
-				return err
-			}
-		} else {
-			if _, err := tx.Exec(ctx, `
+			return err
+		}
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
 				UPDATE class_memberships cm
 				SET status = 'inactive',
 				    left_at = COALESCE(left_at, now())
@@ -153,23 +221,46 @@ func (w *AdminScopeWriter) SyncTx(
 					  AND c.school_id::text = $2
 				  )
 			`, command.UserID, schoolID); err != nil {
-				return err
-			}
-		}
+		return err
+	}
+	return nil
+}
+
+// syncParentLinksTx applies the parent scope: explicit or role-change updates
+// revoke existing links and rebuild the parent's linked students; otherwise a
+// school-only change moves active links to that school.
+func (w *AdminScopeWriter) syncParentLinksTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
+	if command.LinkedStudentIDs != nil || command.RoleChanged {
+		return w.replaceParentLinksTx(ctx, tx, command)
+	}
+	if command.SchoolID != nil && command.Role == identity.RoleParent {
+		return w.moveParentLinksToSchoolTx(ctx, tx, command)
+	}
+	return nil
+}
+
+// replaceParentLinksTx revokes every active parent link for the account and,
+// for the parent role, links the requested students to the resolved school.
+func (w *AdminScopeWriter) replaceParentLinksTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
+	if err := revokeParentLinksForAccount(ctx, tx, command.UserID); err != nil {
+		return err
 	}
 
-	if command.LinkedStudentIDs != nil || command.RoleChanged {
-		if err := revokeParentLinksForAccount(ctx, tx, command.UserID); err != nil {
+	if command.Role == identity.RoleParent && command.LinkedStudentIDs != nil {
+		schoolID, err := w.resolveSchoolID(ctx, tx, command)
+		if err != nil {
 			return err
 		}
-
-		if command.Role == identity.RoleParent && command.LinkedStudentIDs != nil {
-			schoolID, err := w.resolveSchoolID(ctx, tx, command)
-			if err != nil {
-				return err
-			}
-			for _, studentID := range *command.LinkedStudentIDs {
-				_, err := tx.Exec(ctx, `
+		for _, studentID := range *command.LinkedStudentIDs {
+			_, err := tx.Exec(ctx, `
 					INSERT INTO parent_student_relationships (
 						parent_user_id,
 						student_user_id,
@@ -200,28 +291,38 @@ func (w *AdminScopeWriter) SyncTx(
 						  AND ur.role = 'student'
 					  )
 				`, command.UserID, studentID, schoolID)
-				if err != nil {
-					return err
-				}
+			if err != nil {
+				return err
 			}
 		}
-	} else if command.SchoolID != nil && command.Role == identity.RoleParent {
-		if err := invalidateParentUndoForAccount(ctx, tx, command.UserID); err != nil {
-			return err
-		}
-		schoolID := strings.TrimSpace(*command.SchoolID)
-		if schoolID == "" {
-			_, err := tx.Exec(ctx, `
+	}
+	return nil
+}
+
+// moveParentLinksToSchoolTx invalidates pending parent undo windows and moves
+// active parent links to the requested school, or to no school when the target
+// is empty.
+func (w *AdminScopeWriter) moveParentLinksToSchoolTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	command orgdomain.AdminAccountScopeCommand,
+) error {
+	if err := invalidateParentUndoForAccount(ctx, tx, command.UserID); err != nil {
+		return err
+	}
+	schoolID := strings.TrimSpace(*command.SchoolID)
+	if schoolID == "" {
+		_, err := tx.Exec(ctx, `
 				UPDATE parent_student_relationships
 				SET school_id = NULL, updated_at = now()
 				WHERE parent_user_id::text = $1
 				  AND status = 'active'
 			`, command.UserID)
-			if err != nil {
-				return err
-			}
-		} else {
-			tag, err := tx.Exec(ctx, `
+		if err != nil {
+			return err
+		}
+	} else {
+		tag, err := tx.Exec(ctx, `
 				UPDATE parent_student_relationships
 				SET school_id = (
 					SELECT id FROM schools
@@ -231,28 +332,22 @@ func (w *AdminScopeWriter) SyncTx(
 				WHERE parent_user_id::text = $1
 				  AND status = 'active'
 			`, command.UserID, schoolID)
-			if err != nil {
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			var exists bool
+			if err := tx.QueryRow(ctx,
+				"SELECT EXISTS (SELECT 1 FROM schools WHERE id::text = $1 AND status = 'active')",
+				schoolID,
+			).Scan(&exists); err != nil {
 				return err
 			}
-			if tag.RowsAffected() > 0 {
-				var exists bool
-				if err := tx.QueryRow(ctx,
-					"SELECT EXISTS (SELECT 1 FROM schools WHERE id::text = $1 AND status = 'active')",
-					schoolID,
-				).Scan(&exists); err != nil {
-					return err
-				}
-				if !exists {
-					return orgdomain.ErrScopeNotFound
-				}
+			if !exists {
+				return orgdomain.ErrScopeNotFound
 			}
 		}
 	}
-
-	if err := w.syncSupervisorScopesTx(ctx, tx, command); err != nil {
-		return err
-	}
-
 	return nil
 }
 
