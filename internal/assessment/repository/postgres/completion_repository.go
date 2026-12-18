@@ -221,6 +221,10 @@ func (r *Repository) GetFoundationCompletion(
 		}
 	}
 
+	if err := rootRows.Err(); err != nil {
+		return foundation, locked, err
+	}
+
 	unitsRows, err := r.db.Query(ctx, `
 		WITH RECURSIVE topic_tree AS (
 			SELECT id, id AS root_id
@@ -290,6 +294,10 @@ func (r *Repository) GetFoundationCompletion(
 			Percent:   pct,
 			Complete:  total > 0 && completed == total,
 		}
+	}
+
+	if err := unitsRows.Err(); err != nil {
+		return foundation, locked, err
 	}
 
 	return foundation, locked, nil

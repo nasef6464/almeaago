@@ -86,6 +86,9 @@ func (r *Repository) getAssignment(ctx context.Context, id string) (assessment.A
 		a.UserIDs = append(a.UserIDs, x)
 	}
 	rows.Close()
+	if e = rows.Err(); e != nil {
+		return a, e
+	}
 	rows, e = r.db.Query(ctx, `SELECT class_id::text FROM assessment_assignment_classes WHERE assignment_id=$1::uuid ORDER BY class_id`, id)
 	if e != nil {
 		return a, e
@@ -99,6 +102,9 @@ func (r *Repository) getAssignment(ctx context.Context, id string) (assessment.A
 		a.ClassIDs = append(a.ClassIDs, x)
 	}
 	rows.Close()
+	if e = rows.Err(); e != nil {
+		return a, e
+	}
 	return a, nil
 }
 func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []identity.Role, aid string, page, limit int) (assessment.AssignmentPage, error) {
