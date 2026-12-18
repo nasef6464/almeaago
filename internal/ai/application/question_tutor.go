@@ -14,6 +14,8 @@ import (
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
+// QuestionAssist resolves the question target, serves cached help, applies
+// budget and rate guards, and otherwise generates one amortized answer.
 func (s *Service) QuestionAssist(
 	ctx context.Context,
 	actor identity.User,
@@ -22,122 +24,16 @@ func (s *Service) QuestionAssist(
 	if !actor.HasRole(identity.RoleStudent) {
 		return ai.QuestionAssistResult{}, ErrForbidden
 	}
-	input.ReviewCardID = strings.TrimSpace(input.ReviewCardID)
-	input.QuestionID = strings.TrimSpace(input.QuestionID)
-	input.AttemptID = strings.TrimSpace(input.AttemptID)
-	input.ResultID = strings.TrimSpace(input.ResultID)
-	input.Message = strings.TrimSpace(input.Message)
-	input.BoardMode = strings.TrimSpace(input.BoardMode)
-	if input.HelpLevel == "" || !ai.ValidHelpLevel(input.HelpLevel) {
-		input.HelpLevel = ai.HelpHint
-	}
-	if len([]rune(input.Message)) > 2000 {
-		input.Message = string([]rune(input.Message)[:2000])
-	}
+	input = normalizeQuestionAssistInput(input)
 	if input.ReviewCardID == "" && input.QuestionID == "" && strings.TrimSpace(input.QuestionText) == "" {
 		return ai.QuestionAssistResult{}, ErrInvalidInput
 	}
 
-	var card learning.ReviewCard
-	var q question.ReviewProjection
-	var resolved bool
-	resultID := input.AttemptID
-	// A real owned review card is itself the authority for legacy clients,
-	// whose historical attempt/result identifiers were distinct opaque IDs.
-	if input.ReviewCardID != "" {
-		resultID = ""
+	target, err := s.resolveQuestionAssistTarget(ctx, actor, input)
+	if err != nil {
+		return ai.QuestionAssistResult{}, err
 	}
-	if input.ReviewCardID == "" && input.ResultID != "" {
-		if resultID != "" && resultID != input.ResultID {
-			return ai.QuestionAssistResult{}, ErrInvalidInput
-		} else {
-			resultID = input.ResultID
-		}
-	}
-	if resultID != "" {
-		if input.QuestionID == "" || s.results == nil || s.questions == nil {
-			return ai.QuestionAssistResult{}, ErrNotFound
-		}
-		detail, err := s.results.GetResultDetail(ctx, actor.ID, resultID)
-		if err != nil {
-			if errors.Is(err, assessment.ErrNotFound) || errors.Is(err, assessment.ErrResultUnavailable) {
-				return ai.QuestionAssistResult{}, ErrNotFound
-			}
-			return ai.QuestionAssistResult{}, err
-		}
-		if !detail.AllowQuestionReview || !detail.ShowAnswers || !detail.ShowExplanations {
-			return ai.QuestionAssistResult{}, ErrForbidden
-		}
-		var version int
-		for _, item := range detail.Questions {
-			if item.QuestionID == input.QuestionID {
-				version = item.QuestionVersion
-				break
-			}
-		}
-		if version < 1 {
-			return ai.QuestionAssistResult{}, ErrNotFound
-		}
-		rows, err := s.questions.ReviewBatch(ctx, []question.ReviewRef{{QuestionID: input.QuestionID, Version: version}})
-		if err != nil {
-			return ai.QuestionAssistResult{}, err
-		}
-		if len(rows) != 1 || rows[0].ID != input.QuestionID || rows[0].Version != version {
-			return ai.QuestionAssistResult{}, ErrNotFound
-		}
-		q = rows[0]
-		card = learning.ReviewCard{QuestionID: q.ID, QuestionVersion: q.Version}
-		resolved = true
-	}
-
-	if !resolved && input.ReviewCardID != "" {
-		if s.learning == nil {
-			return ai.QuestionAssistResult{}, ErrNotFound
-		}
-		c, err := s.learning.GetReviewCard(ctx, actor.ID, input.ReviewCardID)
-		if err != nil {
-			if errors.Is(err, learning.ErrNotFound) {
-				return ai.QuestionAssistResult{}, ErrNotFound
-			}
-			return ai.QuestionAssistResult{}, err
-		}
-		card = c
-		if s.questions != nil {
-			rows, err := s.questions.ReviewBatch(ctx, []question.ReviewRef{{
-				QuestionID: card.QuestionID, Version: card.QuestionVersion,
-			}})
-			if err != nil {
-				return ai.QuestionAssistResult{}, err
-			}
-			if len(rows) != 1 {
-				return ai.QuestionAssistResult{}, ErrNotFound
-			}
-			q = rows[0]
-			resolved = true
-		}
-	}
-
-	// A bare question ID is not proof of entitlement to a trusted question
-	// version. Free-form requests use only the text supplied by the student;
-	// trusted question material requires an owned review card or result above.
-	if !resolved {
-		qid := input.QuestionID
-		if qid == "" {
-			qid = "direct-q"
-		}
-		card = learning.ReviewCard{
-			ID:              "direct-" + qid,
-			QuestionID:      qid,
-			QuestionVersion: 1,
-		}
-		q = question.ReviewProjection{
-			ID:              qid,
-			Version:         1,
-			TextContent:     firstNonEmpty(input.QuestionText, "سؤال اختباري في المنهج التعليمي"),
-			SolvingStrategy: "حدد المعطيات والمطلوب بدقة، ثم استبعد الخيارات غير المتوافقة.",
-			Explanation:     "الشرح والتعليل المنطقي للوصول إلى الإجابة المعتمدة.",
-		}
-	}
+	card, q := target.card, target.question
 
 	var storyboard *ai.TeachingStoryboard
 	if input.BoardMode == "storyboard_v1" || input.BoardMode == "storyboard_v2" {
@@ -162,41 +58,8 @@ func (s *Service) QuestionAssist(
 	if !errors.Is(cacheErr, ai.ErrNotFound) {
 		return ai.QuestionAssistResult{}, cacheErr
 	}
-	budgetScope, err := s.budgetScope(ctx, actor.ID)
-	if err != nil {
-		return ai.QuestionAssistResult{}, err
-	}
-	if budgetScope != "" {
-		out := ai.QuestionAssistResult{
-			Text:          truncate("تم الوصول إلى حد الاستخدام اليومي للمساعد. استخدم الشرح الموثوق الحالي ويمكنك العودة لاحقًا.\n\n"+trustedFallback(q, input.HelpLevel), 4000),
-			HelpLevel:     input.HelpLevel,
-			Provider:      ai.ProviderNone,
-			Model:         "trusted-fallback",
-			UsedFallback:  true,
-			CacheHit:      false,
-			PromptVersion: PromptVersionQuestionTutor,
-			Storyboard:    storyboard,
-		}
-		_ = s.recordInteraction(ctx, actor, card, input, out, 0, ai.ProviderUsage{}, "daily_budget_limited:"+budgetScope)
-		return out, nil
-	}
-	count, err := s.repo.CountQuestionAssistSince(ctx, actor.ID, now.Add(-time.Minute))
-	if err != nil {
-		return ai.QuestionAssistResult{}, err
-	}
-	if count >= s.cfg.PerMinuteLimit {
-		out := ai.QuestionAssistResult{
-			Text:          truncate("تم الوصول إلى حد المحاولات القصير للمساعد. استخدم الشرح الموثوق الحالي ثم أعد المحاولة بعد قليل.\n\n"+trustedFallback(q, input.HelpLevel), 4000),
-			HelpLevel:     input.HelpLevel,
-			Provider:      ai.ProviderNone,
-			Model:         "trusted-fallback",
-			UsedFallback:  true,
-			CacheHit:      false,
-			PromptVersion: PromptVersionQuestionTutor,
-			Storyboard:    storyboard,
-		}
-		_ = s.recordInteraction(ctx, actor, card, input, out, 0, ai.ProviderUsage{}, "rate_limited")
-		return out, nil
+	if out, blocked, guardErr := s.checkQuestionAssistGuards(ctx, actor, target, input, storyboard, now); guardErr != nil || blocked {
+		return out, guardErr
 	}
 
 	return s.doSingleFlight(ctx, cacheKey, func() (ai.QuestionAssistResult, error) {
@@ -219,6 +82,189 @@ func (s *Service) QuestionAssist(
 		}
 		return res, genErr
 	})
+}
+
+func normalizeQuestionAssistInput(input ai.QuestionAssistInput) ai.QuestionAssistInput {
+	input.ReviewCardID = strings.TrimSpace(input.ReviewCardID)
+	input.QuestionID = strings.TrimSpace(input.QuestionID)
+	input.AttemptID = strings.TrimSpace(input.AttemptID)
+	input.ResultID = strings.TrimSpace(input.ResultID)
+	input.Message = strings.TrimSpace(input.Message)
+	input.BoardMode = strings.TrimSpace(input.BoardMode)
+	if input.HelpLevel == "" || !ai.ValidHelpLevel(input.HelpLevel) {
+		input.HelpLevel = ai.HelpHint
+	}
+	if len([]rune(input.Message)) > 2000 {
+		input.Message = string([]rune(input.Message)[:2000])
+	}
+	return input
+}
+
+type questionAssistTarget struct {
+	card     learning.ReviewCard
+	question question.ReviewProjection
+}
+
+// resolveQuestionAssistTarget resolves the trusted question projection a
+// request is entitled to. An owned assessment result or review card is
+// authoritative; otherwise the request falls back to student-supplied text.
+func (s *Service) resolveQuestionAssistTarget(
+	ctx context.Context,
+	actor identity.User,
+	input ai.QuestionAssistInput,
+) (questionAssistTarget, error) {
+	var target questionAssistTarget
+	var resolved bool
+	resultID := input.AttemptID
+	// A real owned review card is itself the authority for legacy clients,
+	// whose historical attempt/result identifiers were distinct opaque IDs.
+	if input.ReviewCardID != "" {
+		resultID = ""
+	}
+	if input.ReviewCardID == "" && input.ResultID != "" {
+		if resultID != "" && resultID != input.ResultID {
+			return questionAssistTarget{}, ErrInvalidInput
+		}
+		resultID = input.ResultID
+	}
+	if resultID != "" {
+		if input.QuestionID == "" || s.results == nil || s.questions == nil {
+			return questionAssistTarget{}, ErrNotFound
+		}
+		detail, err := s.results.GetResultDetail(ctx, actor.ID, resultID)
+		if err != nil {
+			if errors.Is(err, assessment.ErrNotFound) || errors.Is(err, assessment.ErrResultUnavailable) {
+				return questionAssistTarget{}, ErrNotFound
+			}
+			return questionAssistTarget{}, err
+		}
+		if !detail.AllowQuestionReview || !detail.ShowAnswers || !detail.ShowExplanations {
+			return questionAssistTarget{}, ErrForbidden
+		}
+		var version int
+		for _, item := range detail.Questions {
+			if item.QuestionID == input.QuestionID {
+				version = item.QuestionVersion
+				break
+			}
+		}
+		if version < 1 {
+			return questionAssistTarget{}, ErrNotFound
+		}
+		rows, err := s.questions.ReviewBatch(ctx, []question.ReviewRef{{QuestionID: input.QuestionID, Version: version}})
+		if err != nil {
+			return questionAssistTarget{}, err
+		}
+		if len(rows) != 1 || rows[0].ID != input.QuestionID || rows[0].Version != version {
+			return questionAssistTarget{}, ErrNotFound
+		}
+		target.question = rows[0]
+		target.card = learning.ReviewCard{QuestionID: target.question.ID, QuestionVersion: target.question.Version}
+		resolved = true
+	}
+
+	if !resolved && input.ReviewCardID != "" {
+		if s.learning == nil {
+			return questionAssistTarget{}, ErrNotFound
+		}
+		c, err := s.learning.GetReviewCard(ctx, actor.ID, input.ReviewCardID)
+		if err != nil {
+			if errors.Is(err, learning.ErrNotFound) {
+				return questionAssistTarget{}, ErrNotFound
+			}
+			return questionAssistTarget{}, err
+		}
+		target.card = c
+		if s.questions != nil {
+			rows, err := s.questions.ReviewBatch(ctx, []question.ReviewRef{{
+				QuestionID: target.card.QuestionID, Version: target.card.QuestionVersion,
+			}})
+			if err != nil {
+				return questionAssistTarget{}, err
+			}
+			if len(rows) != 1 {
+				return questionAssistTarget{}, ErrNotFound
+			}
+			target.question = rows[0]
+			resolved = true
+		}
+	}
+
+	// A bare question ID is not proof of entitlement to a trusted question
+	// version. Free-form requests use only the text supplied by the student;
+	// trusted question material requires an owned review card or result above.
+	if !resolved {
+		qid := input.QuestionID
+		if qid == "" {
+			qid = "direct-q"
+		}
+		target.card = learning.ReviewCard{
+			ID:              "direct-" + qid,
+			QuestionID:      qid,
+			QuestionVersion: 1,
+		}
+		target.question = question.ReviewProjection{
+			ID:              qid,
+			Version:         1,
+			TextContent:     firstNonEmpty(input.QuestionText, "سؤال اختباري في المنهج التعليمي"),
+			SolvingStrategy: "حدد المعطيات والمطلوب بدقة، ثم استبعد الخيارات غير المتوافقة.",
+			Explanation:     "الشرح والتعليل المنطقي للوصول إلى الإجابة المعتمدة.",
+		}
+	}
+
+	return target, nil
+}
+
+// checkQuestionAssistGuards enforces the daily budget and per-minute attempt
+// limits after the cache lookup. It reports blocked=true with a trusted
+// fallback result when a guard stops provider generation.
+func (s *Service) checkQuestionAssistGuards(
+	ctx context.Context,
+	actor identity.User,
+	target questionAssistTarget,
+	input ai.QuestionAssistInput,
+	storyboard *ai.TeachingStoryboard,
+	now time.Time,
+) (ai.QuestionAssistResult, bool, error) {
+	budgetScope, err := s.budgetScope(ctx, actor.ID)
+	if err != nil {
+		return ai.QuestionAssistResult{}, false, err
+	}
+	if budgetScope != "" {
+		out := questionAssistGuardFallback(target.question, input, storyboard, "تم الوصول إلى حد الاستخدام اليومي للمساعد. استخدم الشرح الموثوق الحالي ويمكنك العودة لاحقًا.\n\n")
+		_ = s.recordInteraction(ctx, actor, target.card, input, out, 0, ai.ProviderUsage{}, "daily_budget_limited:"+budgetScope)
+		return out, true, nil
+	}
+	count, err := s.repo.CountQuestionAssistSince(ctx, actor.ID, now.Add(-time.Minute))
+	if err != nil {
+		return ai.QuestionAssistResult{}, false, err
+	}
+	if count >= s.cfg.PerMinuteLimit {
+		out := questionAssistGuardFallback(target.question, input, storyboard, "تم الوصول إلى حد المحاولات القصير للمساعد. استخدم الشرح الموثوق الحالي ثم أعد المحاولة بعد قليل.\n\n")
+		_ = s.recordInteraction(ctx, actor, target.card, input, out, 0, ai.ProviderUsage{}, "rate_limited")
+		return out, true, nil
+	}
+	return ai.QuestionAssistResult{}, false, nil
+}
+
+// questionAssistGuardFallback builds the trusted, non-billable answer used
+// when a budget or rate guard blocks provider generation.
+func questionAssistGuardFallback(
+	q question.ReviewProjection,
+	input ai.QuestionAssistInput,
+	storyboard *ai.TeachingStoryboard,
+	message string,
+) ai.QuestionAssistResult {
+	return ai.QuestionAssistResult{
+		Text:          truncate(message+trustedFallback(q, input.HelpLevel), 4000),
+		HelpLevel:     input.HelpLevel,
+		Provider:      ai.ProviderNone,
+		Model:         "trusted-fallback",
+		UsedFallback:  true,
+		CacheHit:      false,
+		PromptVersion: PromptVersionQuestionTutor,
+		Storyboard:    storyboard,
+	}
 }
 
 func (s *Service) generateQuestionAssist(
