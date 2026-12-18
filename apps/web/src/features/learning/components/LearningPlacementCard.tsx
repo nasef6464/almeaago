@@ -32,7 +32,13 @@ export function LearningPlacementCard({
           : 'group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3 sm:p-3.5 shadow-xs transition hover:border-indigo-400 hover:shadow-md text-right min-h-[96px] sm:min-h-[104px]'
       }
     >
-      <div className="flex items-start gap-3">
+      <div
+        className={
+          !isExam && legacySubjectScreen
+            ? 'flex min-w-0 flex-1 items-start gap-3'
+            : 'flex items-start gap-3 w-full'
+        }
+      >
         <div
           className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${
             !row.accessAllowed
