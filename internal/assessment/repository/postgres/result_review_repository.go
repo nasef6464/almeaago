@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 )
 
@@ -71,6 +72,16 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 	return out, nil
 }
 
+// resultDetailHeader is the normal-attempt result header plus the version
+// flags that drive analytics and question review.
+type resultDetailHeader struct {
+	Detail             assessment.ResultDetail
+	Kind               assessment.Kind
+	Mode               assessment.NormalMode
+	RandomizeQuestions bool
+	RandomizeOptions   bool
+}
+
 func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID string) (assessment.ResultDetail, error) {
 	isSelf, err := r.isSelfQuizAttempt(ctx, attemptID)
 	if err != nil {
@@ -79,12 +90,31 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 	if isSelf {
 		return r.getSelfQuizResultDetail(ctx, student, attemptID)
 	}
-	var out assessment.ResultDetail
-	var kind assessment.Kind
-	var mode assessment.NormalMode
-	var randomizeQuestions bool
-	var randomizeOptions bool
-	err = r.db.QueryRow(ctx, `
+
+	header, err := r.loadResultDetailHeader(ctx, student, attemptID)
+	if err != nil {
+		return header.Detail, err
+	}
+	if err = r.loadResultAnalytics(ctx, student, attemptID, &header); err != nil {
+		return header.Detail, err
+	}
+	if !header.Detail.AllowQuestionReview {
+		return header.Detail, nil
+	}
+
+	questionIndex, err := r.loadResultReviewQuestions(ctx, attemptID, &header)
+	if err != nil {
+		return header.Detail, err
+	}
+	if err = r.loadResultReviewOptions(ctx, attemptID, &header, questionIndex); err != nil {
+		return header.Detail, err
+	}
+	return header.Detail, nil
+}
+
+func (r *Repository) loadResultDetailHeader(ctx context.Context, student, attemptID string) (resultDetailHeader, error) {
+	var header resultDetailHeader
+	err := r.db.QueryRow(ctx, `
 		SELECT
 			z.attempt_id::text,
 			z.score,
@@ -115,54 +145,62 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 		WHERE z.attempt_id=$1::uuid
 		  AND z.student_id=$2::uuid
 	`, attemptID, student).Scan(
-		&out.Result.AttemptID,
-		&out.Result.Score,
-		&out.Result.TotalQuestions,
-		&out.Result.CorrectAnswers,
-		&out.Result.WrongAnswers,
-		&out.Result.Unanswered,
-		&out.Result.Passed,
-		&out.Result.TimeSpentSeconds,
-		&out.Result.FinalizedAt,
-		&out.AssessmentID,
-		&out.AssessmentVersion,
-		&out.Title,
-		&out.AttemptNumber,
-		&out.AllowQuestionReview,
-		&out.ShowAnswers,
-		&out.ShowExplanations,
-		&out.ShowResultsReport,
-		&kind,
-		&mode,
-		&randomizeQuestions,
-		&randomizeOptions,
+		&header.Detail.Result.AttemptID,
+		&header.Detail.Result.Score,
+		&header.Detail.Result.TotalQuestions,
+		&header.Detail.Result.CorrectAnswers,
+		&header.Detail.Result.WrongAnswers,
+		&header.Detail.Result.Unanswered,
+		&header.Detail.Result.Passed,
+		&header.Detail.Result.TimeSpentSeconds,
+		&header.Detail.Result.FinalizedAt,
+		&header.Detail.AssessmentID,
+		&header.Detail.AssessmentVersion,
+		&header.Detail.Title,
+		&header.Detail.AttemptNumber,
+		&header.Detail.AllowQuestionReview,
+		&header.Detail.ShowAnswers,
+		&header.Detail.ShowExplanations,
+		&header.Detail.ShowResultsReport,
+		&header.Kind,
+		&header.Mode,
+		&header.RandomizeQuestions,
+		&header.RandomizeOptions,
 	)
 	if err != nil {
-		return out, mapError(err)
+		return header, mapError(err)
 	}
-	if out.ShowResultsReport {
-		if kind == assessment.KindNormal && mode == assessment.ModePractice {
-			out.AnalysisMode = "bank"
-		}
-		out.SkillAnalysis, err = r.resultSkillAnalysis(ctx, student, attemptID, out.Result.TotalQuestions)
-		if err != nil {
-			return out, err
-		}
-		out.SubjectResults, err = r.resultSubjectBreakdown(ctx, student, attemptID, publishedResultSubjectEvidence)
-		if err != nil {
-			return out, err
-		}
-		if kind == assessment.KindMock {
-			out.SectionResults, err = r.resultSectionBreakdown(ctx, student, out.Result)
-			if err != nil {
-				return out, err
-			}
-		}
-	}
-	if !out.AllowQuestionReview {
-		return out, nil
-	}
+	return header, nil
+}
 
+func (r *Repository) loadResultAnalytics(ctx context.Context, student, attemptID string, header *resultDetailHeader) error {
+	out := &header.Detail
+	if !out.ShowResultsReport {
+		return nil
+	}
+	if header.Kind == assessment.KindNormal && header.Mode == assessment.ModePractice {
+		out.AnalysisMode = "bank"
+	}
+	var err error
+	out.SkillAnalysis, err = r.resultSkillAnalysis(ctx, student, attemptID, out.Result.TotalQuestions)
+	if err != nil {
+		return err
+	}
+	out.SubjectResults, err = r.resultSubjectBreakdown(ctx, student, attemptID, publishedResultSubjectEvidence)
+	if err != nil {
+		return err
+	}
+	if header.Kind == assessment.KindMock {
+		out.SectionResults, err = r.resultSectionBreakdown(ctx, student, out.Result)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID string, header *resultDetailHeader) (map[string]int, error) {
+	out := &header.Detail
 	rows, err := r.db.Query(ctx, `
 		SELECT
 			aq.question_id::text,
@@ -212,63 +250,78 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 				ELSE lpad(aq.sort_order::text,12,'0')
 			END,
 			aq.question_id
-	`, out.AssessmentID, out.AssessmentVersion, attemptID, randomizeQuestions)
+	`, out.AssessmentID, out.AssessmentVersion, attemptID, header.RandomizeQuestions)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	defer rows.Close()
 
 	questionIndex := make(map[string]int)
 	for rows.Next() {
-		var q assessment.ReviewQuestion
-		var canonicalCorrect *int
-		var presentation []byte
-		var explanation, hint, solvingStrategy string
-		if err = rows.Scan(
-			&q.QuestionID,
-			&q.QuestionVersion,
-			&q.SectionID,
-			&q.SortOrder,
-			&q.Points,
-			&q.Type,
-			&q.Text,
-			&q.ImageAssetID,
-			&q.ImageURL,
-			&q.ImageAlt,
-			&q.OptionsEmbeddedInImage,
-			&q.VideoURL,
-			&q.Passage,
-			&q.Difficulty,
-			&presentation,
-			&q.SelectedOptionIndex,
-			&q.Correct,
-			&q.MarkedForReview,
-			&q.TimeSpentSeconds,
-			&canonicalCorrect,
-			&explanation,
-			&hint,
-			&solvingStrategy,
-		); err != nil {
-			return out, err
+		q, err := scanReviewQuestion(rows, out.ShowAnswers, out.ShowExplanations)
+		if err != nil {
+			return nil, err
 		}
-		q.LearnerPresentation = learnerPresentation(presentation)
-		q.Answered = q.SelectedOptionIndex != nil
-		applyReviewPolicy(
-			&q,
-			canonicalCorrect,
-			explanation,
-			hint,
-			solvingStrategy,
-			out.ShowAnswers,
-			out.ShowExplanations,
-		)
 		questionIndex[q.QuestionID] = len(out.Questions)
 		out.Questions = append(out.Questions, q)
 	}
 	if err = rows.Err(); err != nil {
-		return out, err
+		return nil, err
 	}
+	// Close explicitly before the caller opens optionRows so the next query
+	// does not depend on a deferred close to release the connection.
+	rows.Close()
+	return questionIndex, nil
+}
 
+func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (assessment.ReviewQuestion, error) {
+	var q assessment.ReviewQuestion
+	var canonicalCorrect *int
+	var presentation []byte
+	var explanation, hint, solvingStrategy string
+	if err := rows.Scan(
+		&q.QuestionID,
+		&q.QuestionVersion,
+		&q.SectionID,
+		&q.SortOrder,
+		&q.Points,
+		&q.Type,
+		&q.Text,
+		&q.ImageAssetID,
+		&q.ImageURL,
+		&q.ImageAlt,
+		&q.OptionsEmbeddedInImage,
+		&q.VideoURL,
+		&q.Passage,
+		&q.Difficulty,
+		&presentation,
+		&q.SelectedOptionIndex,
+		&q.Correct,
+		&q.MarkedForReview,
+		&q.TimeSpentSeconds,
+		&canonicalCorrect,
+		&explanation,
+		&hint,
+		&solvingStrategy,
+	); err != nil {
+		return assessment.ReviewQuestion{}, err
+	}
+	q.LearnerPresentation = learnerPresentation(presentation)
+	q.Answered = q.SelectedOptionIndex != nil
+	applyReviewPolicy(
+		&q,
+		canonicalCorrect,
+		explanation,
+		hint,
+		solvingStrategy,
+		showAnswers,
+		showExplanations,
+	)
+	return q, nil
+}
+
+func (r *Repository) loadResultReviewOptions(ctx context.Context, attemptID string, header *resultDetailHeader, questionIndex map[string]int) error {
+	out := &header.Detail
 	optionRows, err := r.db.Query(ctx, `
 		SELECT
 			qo.question_id::text,
@@ -289,9 +342,9 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 			END,
 			qo.question_id,
 			qo.option_index
-	`, out.AssessmentID, out.AssessmentVersion, randomizeOptions, attemptID)
+	`, out.AssessmentID, out.AssessmentVersion, header.RandomizeOptions, attemptID)
 	if err != nil {
-		return out, err
+		return err
 	}
 	defer optionRows.Close()
 
@@ -299,7 +352,7 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 		var questionID string
 		var option assessment.LearnerOption
 		if err = optionRows.Scan(&questionID, &option.Index, &option.Text, &option.AssetID); err != nil {
-			return out, err
+			return err
 		}
 		index, ok := questionIndex[questionID]
 		if !ok {
@@ -308,7 +361,7 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 		out.Questions[index].Options = append(out.Questions[index].Options, option)
 	}
 	if err = optionRows.Err(); err != nil {
-		return out, err
+		return err
 	}
 	for i := range out.Questions {
 		q := &out.Questions[i]
@@ -316,7 +369,7 @@ func (r *Repository) GetResultDetail(ctx context.Context, student, attemptID str
 			sort.Slice(q.Options, func(i, j int) bool { return q.Options[i].Index < q.Options[j].Index })
 		}
 	}
-	return out, nil
+	return nil
 }
 
 func applyReviewPolicy(
