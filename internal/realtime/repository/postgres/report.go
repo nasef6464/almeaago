@@ -158,6 +158,73 @@ func buildReportTx(
 	rosterIDs []string,
 ) (map[string]any, error) {
 	rosterIDs = uniqueStrings(rosterIDs)
+
+	participants, err := loadReportParticipants(ctx, tx, session.ID)
+	if err != nil {
+		return nil, err
+	}
+	studentNames, err := loadReportStudentNames(ctx, tx, rosterIDs)
+	if err != nil {
+		return nil, err
+	}
+	attendance, counts := buildReportAttendance(rosterIDs, participants, studentNames)
+
+	questions, index, err := loadReportQuestions(ctx, tx, session.ID, counts.joined)
+	if err != nil {
+		return nil, err
+	}
+	if err = loadReportDistributions(ctx, tx, session.ID, questions, index); err != nil {
+		return nil, err
+	}
+	batches, err := loadReportBatches(ctx, tx, session.ID, questions)
+	if err != nil {
+		return nil, err
+	}
+	questionPayload, totalResponses, totalCorrect := buildReportQuestionPayload(questions)
+
+	expected := len(rosterIDs)
+	return map[string]any{
+		"sessionId":       session.ID,
+		"schoolId":        session.SchoolID,
+		"classId":         session.ClassID,
+		"subjectId":       session.SubjectID,
+		"teacherId":       session.TeacherID,
+		"status":          realtime.SessionEnded,
+		"startedAt":       session.StartedAt,
+		"endedAt":         session.EndedAt,
+		"durationMinutes": reportDurationMinutes(session),
+		"roster": map[string]any{
+			"expected":          expected,
+			"joined":            counts.joined,
+			"absentFromSession": maxInt(0, expected-counts.joined),
+			"present":           counts.present,
+			"late":              counts.late,
+			"absent":            counts.absent,
+			"excused":           counts.excused,
+		},
+		"attendance": attendance,
+		"batches":    batches,
+		"questions":  questionPayload,
+		"totals": map[string]any{
+			"responses": totalResponses,
+			"correct":   totalCorrect,
+		},
+	}, nil
+}
+
+type reportRosterCounts struct {
+	joined  int
+	present int
+	late    int
+	absent  int
+	excused int
+}
+
+func loadReportParticipants(
+	ctx context.Context,
+	tx pgx.Tx,
+	sessionID string,
+) (map[string]realtime.Participant, error) {
 	participantRows, err := tx.Query(ctx, `
 		SELECT
 			student_id::text,joined_at,COALESCE(joined_method,''),attendance_status,
@@ -165,7 +232,7 @@ func buildReportTx(
 		FROM classroom_participants
 		WHERE session_id=$1::uuid
 		ORDER BY student_id
-	`, session.ID)
+	`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,37 +257,48 @@ func buildReportTx(
 		return nil, err
 	}
 	participantRows.Close()
+	return participants, nil
+}
 
+func loadReportStudentNames(
+	ctx context.Context,
+	tx pgx.Tx,
+	rosterIDs []string,
+) (map[string]string, error) {
 	studentNames := map[string]string{}
-	if len(rosterIDs) > 0 {
-		nameRows, nameErr := tx.Query(ctx, `
+	if len(rosterIDs) == 0 {
+		return studentNames, nil
+	}
+	nameRows, err := tx.Query(ctx, `
 			SELECT id::text, name
 			FROM users
 			WHERE id::text = ANY($1::text[])
 		`, rosterIDs)
-		if nameErr != nil {
-			return nil, nameErr
-		}
-		for nameRows.Next() {
-			var uid, uname string
-			if scanErr := nameRows.Scan(&uid, &uname); scanErr != nil {
-				nameRows.Close()
-				return nil, scanErr
-			}
-			studentNames[uid] = uname
-		}
-		if nameErr = nameRows.Err(); nameErr != nil {
-			nameRows.Close()
-			return nil, nameErr
-		}
-		nameRows.Close()
+	if err != nil {
+		return nil, err
 	}
+	for nameRows.Next() {
+		var uid, uname string
+		if scanErr := nameRows.Scan(&uid, &uname); scanErr != nil {
+			nameRows.Close()
+			return nil, scanErr
+		}
+		studentNames[uid] = uname
+	}
+	if err = nameRows.Err(); err != nil {
+		nameRows.Close()
+		return nil, err
+	}
+	nameRows.Close()
+	return studentNames, nil
+}
 
-	joined := 0
-	presentCount := 0
-	lateCount := 0
-	absentCount := 0
-	excusedCount := 0
+func buildReportAttendance(
+	rosterIDs []string,
+	participants map[string]realtime.Participant,
+	studentNames map[string]string,
+) ([]map[string]any, reportRosterCounts) {
+	var counts reportRosterCounts
 	attendance := make([]map[string]any, 0, len(rosterIDs))
 	for _, studentID := range rosterIDs {
 		item, exists := participants[studentID]
@@ -236,18 +314,18 @@ func buildReportTx(
 			overrideBy = item.AttendanceOverriddenBy
 			overrideAt = item.AttendanceOverriddenAt
 			if item.JoinedAt != nil {
-				joined++
+				counts.joined++
 			}
 		}
 		switch status {
 		case realtime.AttendancePresent:
-			presentCount++
+			counts.present++
 		case realtime.AttendanceLate:
-			lateCount++
+			counts.late++
 		case realtime.AttendanceExcused:
-			excusedCount++
+			counts.excused++
 		default:
-			absentCount++
+			counts.absent++
 		}
 		attendance = append(attendance, map[string]any{
 			"studentId":              studentID,
@@ -259,7 +337,15 @@ func buildReportTx(
 			"attendanceOverriddenAt": overrideAt,
 		})
 	}
+	return attendance, counts
+}
 
+func loadReportQuestions(
+	ctx context.Context,
+	tx pgx.Tx,
+	sessionID string,
+	joined int,
+) ([]reportQuestion, map[int]int, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT
 			q.ordinal,q.question_id::text,q.question_version,q.batch_id::text,
@@ -277,9 +363,9 @@ func buildReportTx(
 		WHERE q.session_id=$1::uuid
 		GROUP BY q.ordinal,q.question_id,q.question_version,q.batch_id
 		ORDER BY q.ordinal
-	`, session.ID)
+	`, sessionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 
@@ -290,7 +376,7 @@ func buildReportTx(
 		if err = rows.Scan(
 			&q.Ordinal, &q.QuestionID, &q.QuestionVersion, &q.BatchID, &q.Answered, &q.Correct, &q.SkillIDs,
 		); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if q.SkillIDs == nil {
 			q.SkillIDs = []string{}
@@ -302,39 +388,56 @@ func buildReportTx(
 		questions = append(questions, q)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	return questions, index, nil
+}
 
+func loadReportDistributions(
+	ctx context.Context,
+	tx pgx.Tx,
+	sessionID string,
+	questions []reportQuestion,
+	index map[int]int,
+) error {
 	distRows, err := tx.Query(ctx, `
 		SELECT question_ordinal,selected_option_index,count(*)::int
 		FROM classroom_responses
 		WHERE session_id=$1::uuid
 		GROUP BY question_ordinal,selected_option_index
 		ORDER BY question_ordinal,selected_option_index
-	`, session.ID)
+	`, sessionID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer distRows.Close()
 	for distRows.Next() {
 		var ordinal, option, count int
 		if err = distRows.Scan(&ordinal, &option, &count); err != nil {
-			return nil, err
+			return err
 		}
 		if i, ok := index[ordinal]; ok {
 			questions[i].Distribution[fmt.Sprint(option)] = count
 		}
 	}
 	if err = distRows.Err(); err != nil {
-		return nil, err
+		return err
 	}
+	return nil
+}
 
+func loadReportBatches(
+	ctx context.Context,
+	tx pgx.Tx,
+	sessionID string,
+	questions []reportQuestion,
+) ([]map[string]any, error) {
 	batchRows, err := tx.Query(ctx, `
 		SELECT id::text,batch_number,label,started_at,ended_at
 		FROM classroom_batches
 		WHERE session_id=$1::uuid
 		ORDER BY batch_number
-	`, session.ID)
+	`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +485,10 @@ func buildReportTx(
 	if err = batchRows.Err(); err != nil {
 		return nil, err
 	}
+	return batches, nil
+}
 
+func buildReportQuestionPayload(questions []reportQuestion) ([]map[string]any, int, int) {
 	questionPayload := make([]map[string]any, 0, len(questions))
 	totalResponses, totalCorrect := 0, 0
 	for _, q := range questions {
@@ -404,8 +510,10 @@ func buildReportTx(
 			"skillIds":        skills,
 		})
 	}
+	return questionPayload, totalResponses, totalCorrect
+}
 
-	expected := len(rosterIDs)
+func reportDurationMinutes(session realtime.Session) any {
 	durationMinutes := any(nil)
 	if session.StartedAt != nil && session.EndedAt != nil {
 		durationMinutes = int(session.EndedAt.Sub(*session.StartedAt).Minutes() + 0.5)
@@ -413,33 +521,7 @@ func buildReportTx(
 			durationMinutes = 0
 		}
 	}
-	return map[string]any{
-		"sessionId":       session.ID,
-		"schoolId":        session.SchoolID,
-		"classId":         session.ClassID,
-		"subjectId":       session.SubjectID,
-		"teacherId":       session.TeacherID,
-		"status":          realtime.SessionEnded,
-		"startedAt":       session.StartedAt,
-		"endedAt":         session.EndedAt,
-		"durationMinutes": durationMinutes,
-		"roster": map[string]any{
-			"expected":          expected,
-			"joined":            joined,
-			"absentFromSession": maxInt(0, expected-joined),
-			"present":           presentCount,
-			"late":              lateCount,
-			"absent":            absentCount,
-			"excused":           excusedCount,
-		},
-		"attendance": attendance,
-		"batches":    batches,
-		"questions":  questionPayload,
-		"totals": map[string]any{
-			"responses": totalResponses,
-			"correct":   totalCorrect,
-		},
-	}, nil
+	return durationMinutes
 }
 
 func uniqueStrings(values []string) []string {
