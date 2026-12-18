@@ -1,0 +1,187 @@
+import { useState } from 'react';
+import { AlertTriangle, ArrowRightLeft, Loader2 } from 'lucide-react';
+import type { TaxonomySubject } from '../../content/api/content-types';
+import type { SchoolIntervention } from '../../learning/api/learning-client';
+import type { DirectorStudent, SchoolClass } from '../api/organizations-client';
+
+interface DirectorInterventionsSectionProps {
+  interventions: SchoolIntervention[];
+  interventionsLoading: boolean;
+  interventionsError: string;
+  students: DirectorStudent[];
+  classes: SchoolClass[];
+  subjects: TaxonomySubject[];
+  canMoveClass: boolean;
+  onReload: () => void;
+  onMoveStudent: (studentId: string, classId: string) => Promise<void>;
+}
+
+export function DirectorInterventionsSection({
+  interventions,
+  interventionsLoading,
+  interventionsError,
+  students,
+  classes,
+  subjects,
+  canMoveClass,
+  onReload,
+  onMoveStudent,
+}: DirectorInterventionsSectionProps) {
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferStudent, setTransferStudent] = useState<DirectorStudent | null>(null);
+  const [transferTargetClassId, setTransferTargetClassId] = useState('');
+
+  return (
+    <section aria-label="مركز التدخلات العلاجية" className="mt-6 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-3xl border shadow-sm">
+        <div>
+          <span className="text-xs font-black text-amber-600 flex items-center gap-1.5">
+            <AlertTriangle size={14} /> خطط المعالجة الأكاديمية
+          </span>
+          <h2 className="text-xl font-black text-slate-900 mt-1">مركز التدخلات العلاجية ونقل الطلاب</h2>
+          <p className="text-xs text-slate-500 mt-0.5">متابعة خطط التدخل المعتمدة من الخادم ونقل الطلاب بين الفصول مع تحديث العضوية فورًا</p>
+        </div>
+        {canMoveClass && students.length > 0 ? (
+          <button
+            onClick={() => {
+              setTransferStudent(students[0]);
+              setTransferTargetClassId(classes[1]?.id || classes[0]?.id || '');
+              setShowTransferModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
+          >
+            <ArrowRightLeft size={14} /> نقل طالب بين الفصول
+          </button>
+        ) : null}
+      </div>
+
+      <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-black text-slate-900 text-base">خطط التدخل العلاجي المسجلة ({interventions.length})</h3>
+          <button
+            type="button"
+            onClick={onReload}
+            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            تحديث
+          </button>
+        </div>
+        {interventionsLoading ? (
+          <div role="status" className="flex items-center gap-2 py-6 text-xs font-bold text-slate-500">
+            <Loader2 size={16} className="animate-spin text-indigo-600" /> جارٍ تحميل خطط التدخل العلاجي…
+          </div>
+        ) : interventionsError ? (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700 flex items-center justify-between gap-2">
+            <span>{interventionsError}</span>
+            <button type="button" onClick={onReload} className="underline">إعادة المحاولة</button>
+          </div>
+        ) : interventions.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
+            لا توجد خطط تدخل علاجي مسجلة لهذه المدرسة حاليًا.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {interventions.map((item) => {
+              const st = students.find((s) => s.studentId === item.studentId);
+              const clsName = classes.find((c) => c.id === item.classId)?.name || st?.className || 'الفصل الدراسي';
+              const subName = subjects.find((s) => s.id === item.subjectId)?.name || 'المادة الدراسية';
+              const statusLabel = item.status === 'completed' ? 'مكتمل' : item.status === 'cancelled' ? 'ملغي' : 'نشط';
+              return (
+                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm">{st?.name || item.studentId}</h4>
+                    <p className="text-xs text-slate-500">
+                      {clsName} · {subName} · خط الأساس: {item.baseline.accuracy != null ? `${Math.round(item.baseline.accuracy)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                        item.status === 'completed'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : item.status === 'cancelled'
+                          ? 'bg-slate-100 text-slate-600'
+                          : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {statusLabel}
+                    </span>
+                    {st && canMoveClass ? (
+                      <button
+                        onClick={() => {
+                          setTransferStudent(st);
+                          setTransferTargetClassId(classes.find((c) => c.id !== st.classId)?.id || classes[0]?.id || '');
+                          setShowTransferModal(true);
+                        }}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      >
+                        نقل الفصل
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {showTransferModal && transferStudent ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl animate-scale-in text-right">
+            <h3 className="text-lg font-black text-slate-900">نقل الطالب بين فصول المدرسة</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              سيتم نقل الطالب <strong>{transferStudent.name}</strong> من فصله الحالي إلى الفصل المختار وتحديث العضويات.
+            </p>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">الفصل الحالي</label>
+                <input
+                  type="text"
+                  disabled
+                  value={transferStudent.className || 'بدون فصل'}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">الفصل المستهدف</label>
+                <select
+                  value={transferTargetClassId}
+                  onChange={(e) => setTransferTargetClassId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!transferTargetClassId) return;
+                  await onMoveStudent(transferStudent.studentId, transferTargetClassId);
+                  setShowTransferModal(false);
+                }}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700"
+              >
+                تأكيد النقل الفوري
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

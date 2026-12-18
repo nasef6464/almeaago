@@ -1,16 +1,7 @@
 import {
-  CheckCircle2,
-  HelpCircle,
-  Layers,
   Loader2,
-  PenTool,
-  Play,
-  Search,
-  Send,
-  Square,
   UserCheck,
   Hand,
-  ChevronLeft,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -38,14 +29,16 @@ import type {
   WhiteboardElement,
   WhiteboardTheme,
 } from '../api/classroom-types';
-import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { ClassroomPostSessionReport } from '../components/analytics/ClassroomPostSessionReport';
 import { ClassroomChallengeController } from '../components/session/ClassroomChallengeController';
 import { ClassroomLivePollModal } from '../components/session/ClassroomLivePollModal';
+import { ClassroomLiveQuestionSection } from '../components/session/ClassroomLiveQuestionSection';
 import { ClassroomPushQuestionsDrawer } from '../components/session/ClassroomPushQuestionsDrawer';
+import { ClassroomQuestionPickerSection } from '../components/session/ClassroomQuestionPickerSection';
 import { ClassroomRosterDrawer } from '../components/session/ClassroomRosterDrawer';
 import { ClassroomSessionHeader } from '../components/session/ClassroomSessionHeader';
 import { ClassroomTeacherMobileRemote } from '../components/session/ClassroomTeacherMobileRemote';
+import { ClassroomTeacherSidebar } from '../components/session/ClassroomTeacherSidebar';
 import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
 
 type Scope = { school: TeacherWorkspaceSchool; assignment: TeacherWorkspaceAssignment };
@@ -778,204 +771,33 @@ export function ClassroomTeacherPage() {
         ) : null}
 
         <section className="grid gap-4 lg:grid-cols-[360px_1fr]">
-          <aside className="space-y-4">
-            <div className="rounded-3xl border bg-white p-4 shadow-sm">
-              <h2 className="font-black">نطاق التدريس</h2>
-              <div className="mt-3 space-y-2">
-                {workspace?.schools.flatMap((s) =>
-                  s.assignments.map((a) => (
-                    <button
-                      key={a.assignmentId}
-                      type="button"
-                      onClick={() => chooseScope(s, a)}
-                      className={
-                        'w-full rounded-2xl border p-3 text-right ' +
-                        (scope?.assignment.assignmentId === a.assignmentId
-                          ? 'border-indigo-500 bg-indigo-50'
-                          : 'bg-white')
-                      }
-                    >
-                      <div className="font-black">
-                        {s.schoolName} · {a.className}
-                      </div>
-                      <div className="mt-1 text-xs font-bold text-gray-500">
-                        {subjectNames[a.subjectId] || a.subjectId} · {a.studentCount} طالب
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {session ? (
-              <div className="rounded-3xl border bg-white p-4 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-black">الحصة الحالية</h2>
-                  <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-black text-cyan-800">
-                    {session.status}
-                  </span>
-                </div>
-                {pin ? (
-                  <div className="mt-4 grid place-items-center gap-3 rounded-2xl bg-slate-950 p-4 text-center text-white">
-                    <ClassroomJoinQR pin={pin} size={132} />
-                    <div>
-                      <div className="text-xs font-bold text-slate-400">PIN بديل للـQR</div>
-                      <div className="mt-1 text-4xl font-black tracking-[.25em]" dir="ltr">
-                        {pin}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
-                    PIN لا يُخزن كنص صريح على الخادم؛ عند استعادة جلسة قديمة يبقى الانضمام من رابط/رمز محفوظ لدى المعلم فقط.
-                  </div>
-                )}
-
-                <div className="mt-3 grid gap-2">
-                  {session.status === 'draft' ? (
-                    <button
-                      type="button"
-                      onClick={() => void start()}
-                      disabled={busy !== ''}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-black text-white"
-                    >
-                      <Play size={17} />
-                      بدء الحصة
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' && session.activeQuestionOrdinal === null ? (
-                    <button
-                      type="button"
-                      onClick={() => void publish(0)}
-                      disabled={busy !== ''}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 font-black text-white"
-                    >
-                      <Send size={17} />
-                      نشر السؤال الأول
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' && session.activeQuestionOrdinal !== null ? (
-                    <button
-                      type="button"
-                      onClick={() => void reveal()}
-                      disabled={busy !== '' || Boolean(activeQuestion?.revealed)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 font-black text-white disabled:opacity-40"
-                    >
-                      <CheckCircle2 size={17} />
-                      إظهار الحل
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' && session.activeBatchId ? (
-                    <button
-                      type="button"
-                      onClick={() => void endBatch()}
-                      disabled={busy !== ''}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 font-black"
-                    >
-                      <Square size={16} />
-                      إنهاء الدفعة
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowPushDrawer(true)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-black text-slate-800"
-                    >
-                      <Layers size={16} />
-                      إرسال دفعة أسئلة
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowWhiteboard((v) => !v)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 font-black text-indigo-800"
-                    >
-                      <PenTool size={16} />
-                      {showWhiteboard ? 'إخفاء السبورة الذكية' : 'فتح السبورة الذكية'}
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowPollModal(true)}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 font-black text-amber-800"
-                    >
-                      <HelpCircle size={16} />
-                      تصويت سريع
-                    </button>
-                  ) : null}
-
-                  {session.status === 'live' ? (
-                    <button
-                      type="button"
-                      onClick={() => void endSession()}
-                      disabled={busy !== ''}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 font-black text-white"
-                    >
-                      <Square size={16} />
-                      إنهاء الحصة وحفظ التقرير
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-          </aside>
+          <ClassroomTeacherSidebar
+            workspace={workspace}
+            scope={scope}
+            subjectNames={subjectNames}
+            session={session}
+            pin={pin}
+            busy={busy}
+            activeQuestion={activeQuestion ?? undefined}
+            showWhiteboard={showWhiteboard}
+            onChooseScope={chooseScope}
+            onStart={() => void start()}
+            onPublishFirst={() => void publish(0)}
+            onReveal={() => void reveal()}
+            onEndBatch={() => void endBatch()}
+            onOpenPushDrawer={() => setShowPushDrawer(true)}
+            onToggleWhiteboard={() => setShowWhiteboard((v) => !v)}
+            onOpenPollModal={() => setShowPollModal(true)}
+            onEndSession={() => void endSession()}
+          />
 
           <div className="space-y-4">
             {session?.status === 'live' && activeQuestion ? (
-              <section className="rounded-3xl border bg-white p-5 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-black text-indigo-600">
-                      السؤال المباشر #{activeQuestion.ordinal + 1}
-                    </div>
-                    <h2 className="mt-2 text-xl font-black">
-                      {activeQuestion.text || 'سؤال بصري'}
-                    </h2>
-                  </div>
-                  <div className="rounded-2xl bg-slate-50 px-4 py-3 text-center">
-                    <div className="text-2xl font-black">
-                      {activeAggregate?.responseCount || 0}
-                    </div>
-                    <div className="text-xs font-bold text-gray-500">
-                      إجابة · {presentation?.aggregate.joinedCount || 0} منضم
-                    </div>
-                  </div>
-                </div>
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {activeQuestion.options.map((o) => (
-                    <div
-                      key={o.index}
-                      className={
-                        'rounded-2xl border p-3 font-bold ' +
-                        (activeQuestion.revealed && activeQuestion.correctOptionIndex === o.index
-                          ? 'border-emerald-500 bg-emerald-50'
-                          : 'bg-white')
-                      }
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <span>{o.text || 'الخيار ' + (o.index + 1)}</span>
-                        <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">
-                          {activeAggregate?.distribution[String(o.index)] || 0}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {activeQuestion.revealed && activeQuestion.explanation ? (
-                  <div className="mt-4 rounded-2xl bg-emerald-50 p-4 text-sm font-bold leading-7 text-emerald-800">
-                    {activeQuestion.explanation}
-                  </div>
-                ) : null}
-              </section>
+              <ClassroomLiveQuestionSection
+                activeQuestion={activeQuestion ?? undefined}
+                activeAggregate={activeAggregate ?? undefined}
+                joinedCount={presentation?.aggregate.joinedCount || 0}
+              />
             ) : null}
 
             {session?.status === 'live' && attendance ? (
@@ -1183,88 +1005,19 @@ export function ClassroomTeacherPage() {
             (!session ||
               session.status === 'draft' ||
               (session.status === 'live' && !session.activeBatchId)) ? (
-              <section className="rounded-3xl border bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                  <div>
-                    <h2 className="text-lg font-black">
-                      {session?.status === 'live' ? 'أسئلة الدفعة التالية' : 'بناء الحصة'}
-                    </h2>
-                    <p className="mt-1 text-xs font-bold text-gray-500">
-                      اختر حتى 30 سؤالًا معتمدًا من المادة المعيّنة.
-                    </p>
-                  </div>
-                  <div className="relative w-full sm:w-80">
-                    <Search className="absolute right-3 top-3 text-gray-400" size={17} />
-                    <input
-                      aria-label="بحث أسئلة الفصل الذكي"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      className="w-full rounded-xl border py-2.5 pl-3 pr-9"
-                      placeholder="بحث في السؤال أو الكود"
-                    />
-                  </div>
-                </div>
-                <div className="mt-4 max-h-[430px] space-y-2 overflow-auto">
-                  {questions.map((q) => (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => toggle(q.id)}
-                      className={
-                        'w-full rounded-2xl border p-3 text-right ' +
-                        (selected.includes(q.id) ? 'border-indigo-500 bg-indigo-50' : 'bg-white')
-                      }
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="font-bold leading-7">{q.text || 'سؤال بصري'}</div>
-                        <span className="shrink-0 rounded-full bg-gray-100 px-2 py-1 text-[11px] font-black">
-                          v{q.version}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-[11px] font-bold text-gray-400">
-                        {q.questionType} · {q.difficulty || '—'}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-sm font-black text-gray-500">
-                    تم اختيار {selected.length}
-                  </span>
-                  {!session ? (
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label="نمط نشر الفصل الذكي"
-                        value={mode}
-                        onChange={(e) => setMode(e.target.value as ClassroomPublishedMode)}
-                        className="rounded-xl border p-2.5 font-bold"
-                      >
-                        <option value="single">سؤال واحد</option>
-                        <option value="batch">دفعة كاملة</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => void create()}
-                        disabled={!selected.length || busy !== ''}
-                        className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2.5 font-black text-white disabled:opacity-40"
-                      >
-                        <ChevronLeft size={17} />
-                        إنشاء الحصة
-                      </button>
-                    </div>
-                  ) : session.status === 'live' ? (
-                    <button
-                      type="button"
-                      onClick={() => void appendBatch()}
-                      disabled={!selected.length || busy !== ''}
-                      className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 font-black text-white disabled:opacity-40"
-                    >
-                      <Send size={17} />
-                      إضافة ونشر الدفعة
-                    </button>
-                  ) : null}
-                </div>
-              </section>
+              <ClassroomQuestionPickerSection
+                session={session}
+                questions={questions}
+                selected={selected}
+                search={search}
+                mode={mode}
+                busy={busy}
+                onSearchChange={setSearch}
+                onToggleQuestion={toggle}
+                onModeChange={setMode}
+                onCreateSession={() => void create()}
+                onAppendBatch={() => void appendBatch()}
+              />
             ) : null}
           </div>
         </section>

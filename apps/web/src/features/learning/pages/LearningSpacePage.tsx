@@ -1,23 +1,19 @@
-import { BankBadges, BankFilters, useBankCatalog } from '../../questionbank/components/BankFilters';
+import { BankFilters, useBankCatalog } from '../../questionbank/components/BankFilters';
 import {
   Award,
   BookOpen,
   CheckCircle2,
   ChevronRight,
-  Clock,
-  Download,
   FileCheck,
   FileText,
   HelpCircle,
   Loader2,
   Lock,
   Play,
-  PlayCircle,
   Search,
   Sparkles,
   Target,
   TrendingUp,
-  User,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -26,6 +22,10 @@ import { useAuth } from '../../auth/state/AuthProvider';
 import { contentClient } from '../../content/api/content-client';
 import type { LearnerTopicSummary, LearningSpace, TaxonomyCore } from '../../content/api/content-types';
 import { FoundationTopicDialog, type TopicContentTab } from '../components/FoundationTopicDialog';
+import { LearningPlacementCard } from '../components/LearningPlacementCard';
+import { LearningSpaceCoursesTab } from '../components/LearningSpaceCoursesTab';
+import { LearningSpaceFoundationTab } from '../components/LearningSpaceFoundationTab';
+import { LearningSpaceLibraryTab } from '../components/LearningSpaceLibraryTab';
 import { SubjectAccessGuide } from '../components/SubjectAccessGuide';
 import { parseLearningRoute, subjectsForSelection, type LearningTab } from './learningRouteSelection';
 import {
@@ -629,177 +629,17 @@ export function LearningSpacePage() {
         ) : visibleSpace ? (
           <section className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {tab === 'courses' ? (
-              coursePages.items.map((course) => (
-                <article
-                  key={course.id}
-                  className="flex h-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
-                >
-                  <div className="group relative flex h-40 items-center justify-center overflow-hidden bg-gradient-to-br from-[#2e2b70] via-indigo-700 to-indigo-500 sm:h-44">
-                    <BookOpen size={52} className="text-white/85 transition-transform duration-500 group-hover:scale-110" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
-                    <span className="absolute right-3 top-3 rounded-lg bg-black/40 px-3 py-1.5 text-[11px] font-black text-white backdrop-blur">
-                      {course.level || 'دورة'}
-                    </span>
-                  </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <h2 className="text-base font-black leading-snug text-gray-900 sm:text-lg">{course.title}</h2>
-                    <p className="mt-2 line-clamp-2 text-xs font-medium leading-6 text-gray-500">{course.description}</p>
-                    <div className="mt-4 flex flex-wrap gap-3 text-xs font-bold text-gray-500">
-                      <span className="inline-flex items-center gap-1">
-                        <User size={14} />
-                        {course.instructorName || 'فريق المنصة'}
-                      </span>
-                      {course.durationMinutes ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock size={14} />
-                          {course.durationMinutes} دقيقة
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="mt-auto grid grid-cols-2 gap-2 border-t border-gray-50 pt-5">
-                      <Link
-                        to={`/course/${course.id}`}
-                        className="flex items-center justify-center rounded-xl border border-gray-200 px-3 py-3 text-sm font-black text-gray-700 hover:bg-gray-50"
-                      >
-                        معاينة
-                      </Link>
-                      <Link
-                        to={`/course/${course.id}?learn=1`}
-                        className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-3 text-sm font-black text-white hover:bg-indigo-700"
-                      >
-                        <PlayCircle size={16} />
-                        ابدأ
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              ))
+              <LearningSpaceCoursesTab courses={coursePages.items} />
             ) : tab === 'foundation' ? (
-              <div className="col-span-full space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3 sm:p-4 shadow-xs">
-                  <div>
-                    <h2 className="text-base sm:text-lg font-black text-slate-900">مواضيع التأسيس الرئيسية</h2>
-                    <p className="text-xs font-bold text-slate-500">تأسيس ممنهج وشامل لكل مهارات ومفاهيم المادة</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFoundationFilter('all')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                        foundationFilter === 'all'
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      الكل ({mainTopics.length}{foundationHasMore ? ' معروض' : ''})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFoundationFilter('free')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                        foundationFilter === 'free'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                      }`}
-                    >
-                      المجاني ({mainTopics.filter(isTopicFree).length}{foundationHasMore ? ' معروض' : ''})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFoundationFilter('locked')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                        foundationFilter === 'locked'
-                          ? 'bg-amber-600 text-white shadow-xs'
-                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                      }`}
-                    >
-                      ضمن باقة ({mainTopics.filter((t) => t.isFree === false).length}{foundationHasMore ? ' معروض' : ''})
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid gap-3.5 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {mainTopics
-                    .filter((topic) => {
-                      if (foundationFilter === 'free') return isTopicFree(topic);
-                      if (foundationFilter === 'locked') return topic.isFree === false;
-                      return true;
-                    })
-                    .map((topic) => {
-                      const isFree = isTopicFree(topic);
-                      return (
-                        <article
-                          key={topic.id}
-                          className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-white p-3.5 sm:p-4 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer min-h-[96px] sm:min-h-[104px] shadow-xs ${
-                            topic.isLocked ? 'border-amber-200 hover:border-amber-300' : 'border-slate-200/90 hover:border-indigo-400'
-                          }`}
-                        >
-                          <div className="flex items-start gap-3 w-full">
-                            <div
-                              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs ${
-                                topic.isLocked
-                                  ? 'bg-amber-50 text-amber-600'
-                                  : isFree
-                                  ? 'bg-emerald-50 text-emerald-600'
-                                  : 'bg-indigo-50 text-indigo-600'
-                              }`}
-                            >
-                              {topic.isLocked ? <Lock size={18} /> : isFree ? <Play size={18} className="fill-current" /> : <Target size={18} />}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => updateQuery({ tab: 'skills', topic: topic.id, content: 'lessons' })}
-                                className="block w-full text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
-                              >
-                                <h2 className="text-sm sm:text-base font-bold leading-snug break-words">
-                                  <span className="inline-block px-3 py-1 rounded-xl bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/60 text-blue-950 dark:text-blue-100 font-extrabold group-hover:bg-blue-100/90 group-hover:border-blue-300 group-hover:text-blue-900 transition-all shadow-2xs">
-                                    {topic.title}
-                                  </span>
-                                </h2>
-                                {topic.description ? (
-                                  <p className="mt-1 line-clamp-1 text-xs text-slate-500 font-medium">{topic.description}</p>
-                                ) : null}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100/80 gap-2 w-full">
-                            <div className="flex items-center gap-2 text-xs font-bold">
-                              <span
-                                className={`rounded-md px-2 py-0.5 text-[10px] font-black ${
-                                  topic.isLocked
-                                    ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                                    : isFree
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200/60'
-                                }`}
-                              >
-                                {topic.isLocked ? 'مقفل' : isFree ? 'مجاني' : 'مفتوح'}
-                              </span>
-                              <span className="text-gray-300">•</span>
-                              <span className="text-gray-500 text-[11px] font-medium">موضوع تأسيسي</span>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => updateQuery({ tab: 'skills', topic: topic.id, content: 'lessons' })}
-                              className={`shrink-0 inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-lg border transition-all ${
-                                topic.isLocked
-                                  ? 'text-amber-700 bg-amber-50 border-amber-200/80 hover:bg-amber-100'
-                                  : 'text-indigo-700 bg-indigo-50 border-indigo-200/80 hover:bg-indigo-100'
-                              }`}
-                            >
-                              <span>{topic.isLocked ? 'فتح الباقة' : 'ابدأ التأسيس'}</span>
-                              <ChevronRight size={13} className="rotate-180 transition-transform group-hover:-translate-x-0.5" />
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                </div>
-                {foundationMore}
-              </div>
+              <LearningSpaceFoundationTab
+                mainTopics={mainTopics}
+                foundationFilter={foundationFilter}
+                onFilterChange={setFoundationFilter}
+                foundationHasMore={foundationHasMore}
+                isTopicFree={isTopicFree}
+                onSelectTopic={(id) => updateQuery({ tab: 'skills', topic: id, content: 'lessons' })}
+                foundationMore={foundationMore}
+              />
             ) : tab === 'questions' ? (
               <div className="col-span-full space-y-6">
                 {subjectProgress?.scope === placementScope && subjectProgress.error && <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 p-3 text-xs font-bold text-rose-700">{subjectProgress.error} <button type="button" onClick={() => setProgressRetry(value => value + 1)} className="underline">إعادة المحاولة</button></div>}
@@ -889,117 +729,16 @@ export function LearningSpacePage() {
                           if (trainingFilter === 'locked') return !row.accessAllowed;
                           return true;
                         })
-                        .map((row) => {
-                          const isFree = row.accessType === 'free';
-                          const isOpen = row.accessAllowed;
-                          const isCompleted = row.maxAttempts > 0 && row.attemptCount >= row.maxAttempts;
-                          const hasAttempted = row.attemptCount > 0;
-
-                          return (
-                            <article
-                              key={row.placementId}
-                              className={`group flex flex-col rounded-2xl border border-slate-200/90 bg-white p-3 sm:p-3.5 shadow-xs transition hover:border-indigo-400 hover:shadow-md text-right ${legacySubjectScreen ? 'gap-3 sm:flex-row sm:items-center sm:justify-between' : 'justify-between min-h-[96px] sm:min-h-[104px]'}`}
-                            >
-                              <div className={legacySubjectScreen ? 'flex min-w-0 flex-1 items-start gap-3' : 'flex items-start gap-3 w-full'}>
-                                <div
-                                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
-                                    !row.accessAllowed
-                                      ? 'bg-amber-50 text-amber-600'
-                                      : hasAttempted
-                                      ? 'bg-emerald-50 text-emerald-600'
-                                      : 'bg-indigo-50 text-indigo-600'
-                                  }`}
-                                >
-                                  {!row.accessAllowed ? (
-                                    <Lock size={18} />
-                                  ) : hasAttempted ? (
-                                    <CheckCircle2 size={18} />
-                                  ) : (
-                                    <Play size={18} className="fill-current" />
-                                  )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                    <h3 className="min-w-0 text-sm sm:text-base font-bold break-words">
-                                      <span className="inline-block max-w-full whitespace-normal break-words px-3 py-0.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 text-indigo-950 dark:text-indigo-100 font-extrabold group-hover:bg-indigo-100/90 group-hover:border-indigo-300 group-hover:text-indigo-900 transition-all shadow-2xs">
-                                        {row.title}<BankBadges banks={row.banks}/>
-                                      </span>
-                                    </h3>
-                                    <span
-                                      className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                                        isFree
-                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                          : isOpen
-                                          ? 'bg-blue-50 text-blue-700 border border-blue-200/60'
-                                          : 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                                      }`}
-                                    >
-                                      {isFree ? 'مجاني' : isOpen ? 'مفتوح الآن' : 'ضمن باقة'}
-                                    </span>
-                                    {isCompleted ? (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-black text-emerald-800">
-                                        <CheckCircle2 size={11} /> مكتمل ({row.attemptCount}/{row.maxAttempts})
-                                      </span>
-                                    ) : hasAttempted ? (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-[10px] font-black text-emerald-700">
-                                        <CheckCircle2 size={11} /> أنجز ({row.attemptCount} {row.attemptCount === 1 ? 'محاولة' : 'محاولات'})
-                                      </span>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200/60 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                                        لم يبدأ
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
-                                    <span className="rounded-md bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600 font-bold border border-slate-100">
-                                      بنك تدريب
-                                    </span>
-                                    <span>•</span>
-                                    <span className="text-[11px]">المحاولات: {row.attemptCount} من {row.maxAttempts}</span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className={legacySubjectScreen ? 'flex items-center justify-end gap-2 sm:shrink-0' : 'mt-3 pt-2.5 border-t border-slate-100/80 flex items-center justify-between gap-2'}>
-                                {!legacySubjectScreen && <span className="text-[11px] font-bold text-slate-400">v{row.assessmentVersion}</span>}
-                                <button
-                                  type="button"
-                                  disabled={(!row.accessAllowed && row.accessReason !== 'package_required' && row.accessReason !== 'paid_required') || (row.accessAllowed && !row.canStart) || startingPlacementId === row.placementId}
-                                  onClick={() => void handleStartPlacement(row)}
-                                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shrink-0 shadow-xs cursor-pointer ${
-                                    startingPlacementId === row.placementId
-                                      ? 'bg-indigo-100 text-indigo-700 cursor-wait'
-                                      : !row.accessAllowed
-                                      ? 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
-                                      : !row.canStart
-                                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                      : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-2xs'
-                                  }`}
-                                >
-                                  {startingPlacementId === row.placementId ? (
-                                    <Loader2 size={14} className="animate-spin" />
-                                  ) : !row.accessAllowed ? (
-                                    <Lock size={14} />
-                                  ) : (
-                                    <Play size={14} className="fill-current" />
-                                  )}
-                                  <span>
-                                    {startingPlacementId === row.placementId
-                                      ? 'جاري البدء...'
-                                      : !row.accessAllowed
-                                      ? (row.accessReason === 'package_required' || row.accessReason === 'paid_required' ? 'فتح الباقة' : 'غير متاح')
-                                      : !row.canStart
-                                      ? 'استُنفدت المحاولات'
-                                      : hasAttempted
-                                      ? 'متابعة التدريب'
-                                      : 'ابدأ التدريب'}
-                                  </span>
-                                  <ChevronRight size={14} className="rotate-180" />
-                                </button>
-                              </div>
-                            </article>
-                          );
-                        })}
+                        .map((row) => (
+                          <LearningPlacementCard
+                            key={row.placementId}
+                            row={row}
+                            mode="training"
+                            legacySubjectScreen={legacySubjectScreen}
+                            startingPlacementId={startingPlacementId}
+                            onStart={(target) => void handleStartPlacement(target)}
+                          />
+                        ))}
                     </div>
                   </div>
                 ) : (
@@ -1154,117 +893,15 @@ export function LearningSpacePage() {
                   </div>
                 ) : testPlacements.length > 0 ? (
                   <div className="grid gap-3.5 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {testPlacements.map((row) => {
-                      const isFree = row.accessType === 'free';
-                      const isOpen = row.accessAllowed;
-                      const isCompleted = row.maxAttempts > 0 && row.attemptCount >= row.maxAttempts;
-                      const hasAttempted = row.attemptCount > 0;
-
-                      return (
-                        <article
-                          key={row.placementId}
-                          className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-3 sm:p-3.5 shadow-xs transition hover:border-indigo-400 hover:shadow-md text-right min-h-[96px] sm:min-h-[104px]"
-                        >
-                          <div className="flex items-start gap-3 w-full">
-                            <div
-                              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
-                                !row.accessAllowed
-                                  ? 'bg-amber-50 text-amber-600'
-                                  : hasAttempted
-                                  ? 'bg-emerald-50 text-emerald-600'
-                                  : 'bg-indigo-50 text-indigo-600'
-                              }`}
-                            >
-                              {!row.accessAllowed ? (
-                                <Lock size={18} />
-                              ) : hasAttempted ? (
-                                <CheckCircle2 size={18} />
-                              ) : (
-                                <FileCheck size={18} />
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <h3 className="min-w-0 text-sm sm:text-base font-bold break-words">
-                                  <span className="inline-block max-w-full whitespace-normal break-words px-3 py-0.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 text-indigo-950 dark:text-indigo-100 font-extrabold group-hover:bg-indigo-100/90 group-hover:border-indigo-300 group-hover:text-indigo-900 transition-all shadow-2xs">
-                                    {row.title}<BankBadges banks={row.banks}/>
-                                  </span>
-                                </h3>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                                    isFree
-                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                      : isOpen
-                                      ? 'bg-blue-50 text-blue-700 border border-blue-200/60'
-                                      : 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                                  }`}
-                                >
-                                  {isFree ? 'مجاني' : isOpen ? 'مفتوح الآن' : 'ضمن باقة'}
-                                </span>
-                                {isCompleted ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-black text-emerald-800">
-                                    <CheckCircle2 size={11} /> مكتمل ({row.attemptCount}/{row.maxAttempts})
-                                  </span>
-                                ) : hasAttempted ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-[10px] font-black text-emerald-700">
-                                    <CheckCircle2 size={11} /> أنجز ({row.attemptCount} {row.attemptCount === 1 ? 'محاولة' : 'محاولات'})
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200/60 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                                    لم يبدأ
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
-                                <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 font-bold border border-emerald-100">
-                                  اختبار مادة
-                                </span>
-                                <span>•</span>
-                                <span className="text-[11px]">المحاولات: {row.attemptCount} من {row.maxAttempts}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="mt-3 pt-2.5 border-t border-slate-100/80 flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-slate-400">v{row.assessmentVersion}</span>
-                            <button
-                              type="button"
-                              disabled={(!row.accessAllowed && row.accessReason !== 'package_required' && row.accessReason !== 'paid_required') || (row.accessAllowed && !row.canStart) || startingPlacementId === row.placementId}
-                              onClick={() => void handleStartPlacement(row)}
-                              className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 shrink-0 shadow-xs cursor-pointer ${
-                                startingPlacementId === row.placementId
-                                  ? 'bg-indigo-100 text-indigo-700 cursor-wait'
-                                  : !row.accessAllowed
-                                  ? 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
-                                  : !row.canStart
-                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                  : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-2xs'
-                              }`}
-                            >
-                              {startingPlacementId === row.placementId ? (
-                                <Loader2 size={14} className="animate-spin" />
-                              ) : !row.accessAllowed ? (
-                                <Lock size={14} />
-                              ) : (
-                                <Play size={14} className="fill-current" />
-                              )}
-                              <span>
-                                {startingPlacementId === row.placementId
-                                  ? 'جاري البدء...'
-                                  : !row.accessAllowed
-                                  ? (row.accessReason === 'package_required' || row.accessReason === 'paid_required' ? 'فتح الباقة' : 'غير متاح')
-                                  : !row.canStart
-                                  ? 'استُنفدت المحاولات'
-                                  : hasAttempted
-                                  ? 'متابعة الاختبار'
-                                  : 'ابدأ الاختبار'}
-                              </span>
-                              <ChevronRight size={14} className="rotate-180" />
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
+                    {testPlacements.map((row) => (
+                      <LearningPlacementCard
+                        key={row.placementId}
+                        row={row}
+                        mode="exam"
+                        startingPlacementId={startingPlacementId}
+                        onStart={(target) => void handleStartPlacement(target)}
+                      />
+                    ))}
                   </div>
                 ) : (
                   <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center shadow-xs">
@@ -1282,56 +919,14 @@ export function LearningSpacePage() {
                 ) : null}
               </div>
             ) : (
-              <>
-              {tab === 'library' && bankCatalog.length > 0 ? <div className="col-span-full">{bankBar}</div> : null}
-              {libraryPages.items.map((item) => (
-                <article key={item.id} className="flex h-full flex-col justify-between rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
-                  <div>
-                    <div className="mb-4 flex items-start justify-between">
-                      <span className={`rounded-lg px-3 py-1 text-xs font-black ${
-                        item.isLocked ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'
-                      }`}>
-                        {item.isLocked ? 'ضمن باقة' : 'متاح'}
-                      </span>
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-500">
-                        <FileText size={24} />
-                      </div>
-                    </div>
-                    <h2 className="text-lg font-black text-gray-900 leading-snug">{item.title}</h2>
-                    <p className="mt-2 text-xs leading-6 text-gray-500">{item.description}</p>
-                  </div>
-                  
-                  <div className="mt-6 border-t border-gray-50 pt-4 flex items-center justify-between">
-                    <span className="text-xs font-black uppercase text-gray-400">{item.type || 'ملف'}</span>
-                    {item.isLocked ? (
-                      <Link
-                        to={subjectPackagesURL(effectivePathId, effectiveSubjectId, 'library', window.location.pathname + window.location.search + window.location.hash)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 transition"
-                      >
-                        <Lock size={13} />
-                        <span>فتح عبر الباقة</span>
-                      </Link>
-                    ) : !user ? (
-                      <Link to={`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`} className="rounded-xl bg-indigo-50 px-3.5 py-1.5 text-xs font-black text-indigo-700">سجل الدخول لفتح الملف</Link>
-                    ) : item.externalUrl ? (
-                      <a
-                        href={item.externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-black text-white hover:bg-indigo-700 transition shadow-sm"
-                      >
-                        <Download size={13} />
-                        <span>تحميل / فتح</span>
-                      </a>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-xl bg-gray-50 px-3 py-1.5 text-xs font-bold text-gray-600">
-                        متاح للقراءة
-                      </span>
-                    )}
-                  </div>
-                </article>
-              ))}
-              </>
+              <LearningSpaceLibraryTab
+                items={libraryPages.items}
+                showBankBar={tab === 'library' && bankCatalog.length > 0}
+                bankBar={bankBar}
+                effectivePathId={effectivePathId}
+                effectiveSubjectId={effectiveSubjectId}
+                isLoggedIn={Boolean(user)}
+              />
             )}
 
             {(tab === 'courses' || tab === 'library') && ((tab === 'courses' ? coursePages : libraryPages).error || (tab === 'courses' ? coursePages : libraryPages).hasMore || (tab === 'library' && libraryPages.loading)) ? (() => {
