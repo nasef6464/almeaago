@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { contentClient } from '../../../content/api/content-client';
 import type { CourseOverviewData, TabType } from './courseOverviewTypes';
 
@@ -53,7 +53,8 @@ export function useCourseOverviewQA({
     return () => controller.abort();
   }, [activeTab, loadCourseQA, user]);
 
-  const submitQuestion = async () => {
+  const submitQuestion = async (e: FormEvent) => {
+    e.preventDefault();
     if (newQuestionText.trim().length < 5) {
       setQaError('يرجى كتابة سؤال واضح لا يقل عن 5 أحرف.');
       return;
