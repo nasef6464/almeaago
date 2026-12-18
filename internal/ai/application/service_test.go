@@ -225,6 +225,51 @@ func TestQuestionAssistDirectIDCannotReadTrustedQuestionOrOldCache(t *testing.T)
 	}
 }
 
+func TestQuestionAssistCacheKeyLiteralsStayStable(t *testing.T) {
+	card := reviewCard()
+	canonical := buildCacheKey("student-1", card, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps, Message: "  explain   steps "})
+	wantCanonical := cacheKeyDigest(
+		"canonical-q-v3", "question-1", "3", string(ai.HelpSteps), "explain steps", PromptVersionQuestionTutor,
+	)
+	if canonical != wantCanonical {
+		t.Fatalf("canonical cache key drifted: got %s want %s", canonical, wantCanonical)
+	}
+
+	direct := learning.ReviewCard{ID: "direct-question-1", QuestionID: "question-1", QuestionVersion: 1}
+	untrusted := buildCacheKey("student-1", direct, ai.QuestionAssistInput{HelpLevel: ai.HelpSteps, QuestionText: "  free   text "})
+	wantUntrusted := cacheKeyDigest(
+		"student-1", "direct-question-1", "question-1", "1", string(ai.HelpSteps), "",
+		PromptVersionQuestionTutor, "untrusted-text-v2", "free text",
+	)
+	if untrusted != wantUntrusted {
+		t.Fatalf("untrusted cache key drifted: got %s want %s", untrusted, wantUntrusted)
+	}
+}
+
+func cacheKeyDigest(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestQuestionAssistDirectFallbackKeepsDefaultQuestionText(t *testing.T) {
+	service := NewService(&repoStub{}, nil, nil, nil, Config{})
+	target, err := service.resolveQuestionAssistTarget(context.Background(), student(), ai.QuestionAssistInput{
+		QuestionID: "question-1", HelpLevel: ai.HelpSteps,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.card.ID != "direct-question-1" || target.card.QuestionID != "question-1" || target.card.QuestionVersion != 1 {
+		t.Fatalf("unexpected direct card: %+v", target.card)
+	}
+	if target.question.ID != "question-1" || target.question.Version != 1 {
+		t.Fatalf("unexpected direct question: %+v", target.question)
+	}
+	if target.question.TextContent != "سؤال اختباري في المنهج التعليمي" {
+		t.Fatalf("default question text changed: %q", target.question.TextContent)
+	}
+}
+
 func (l *learningStub) GetReviewCard(_ context.Context, student, cardID string) (learning.ReviewCard, error) {
 	l.lastStudent, l.lastCardID = student, cardID
 	if l.err != nil {
