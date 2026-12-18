@@ -307,6 +307,11 @@ export function useUsersAdmin(defaultRoleFilter: string) {
     }
   };
 
+  const openCreate = () => {
+    setCreateError('');
+    setIsCreateOpen(true);
+  };
+
   const openEdit = (u: AdminUser) => {
     const requestId = ++editScopeRequestRef.current;
     setEditingUser(u);
@@ -374,6 +379,7 @@ export function useUsersAdmin(defaultRoleFilter: string) {
     handleUpdate,
     toggleStatus,
     handleDelete,
+    openCreate,
     openEdit,
     closeEdit,
   };

@@ -45,6 +45,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
     handleUpdate,
     toggleStatus,
     handleDelete,
+    openCreate,
     openEdit,
     closeEdit,
   } = useUsersAdmin(defaultRoleFilter);
@@ -94,9 +95,7 @@ export function UsersAdminPage({ defaultRoleFilter = 'all', pageTitle }: UsersAd
             </button>
             <button
               type="button"
-              onClick={() => {
-                setIsCreateOpen(true);
-              }}
+              onClick={openCreate}
               className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-black text-slate-950 shadow-md hover:bg-amber-400 transition"
             >
               <Plus size={16} />
