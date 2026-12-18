@@ -70,6 +70,9 @@ function load(code, user, { includeSchools = false, includeBadge = false } = {})
     if (/SearchModal/.test(id)) {
       return { SearchModal: () => null };
     }
+    if (/HeaderAuthModal/.test(id)) {
+      return { HeaderAuthModal: () => null };
+    }
     if (/StudentMembershipBadge/.test(id)) {
       return {
         StudentMembershipBadge: includeBadge

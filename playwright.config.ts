@@ -10,6 +10,8 @@ function resolveChromiumPath(): string | undefined {
 }
 
 const chromiumPath = resolveChromiumPath();
+const vitePort = /^\d{1,5}$/.test(process.env.PLAYWRIGHT_VITE_PORT ?? '') ? process.env.PLAYWRIGHT_VITE_PORT : '4173';
+const defaultBaseUrl = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${vitePort}`;
 
 export default defineConfig({
   testDir: './apps/web/tests/e2e',
@@ -19,7 +21,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4173',
+    baseURL: defaultBaseUrl,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -33,9 +35,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm --prefix apps/web run dev -- --host 127.0.0.1 --port 4173',
-    url: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4173',
-    reuseExistingServer: true,
+    command: `npm --prefix apps/web run dev -- --host 127.0.0.1 --port ${vitePort} --strictPort`,
+    url: defaultBaseUrl,
+    reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
 });

@@ -1,28 +1,15 @@
 import {
-  Activity,
-  AlertTriangle,
-  ArrowRightLeft,
-  BarChart3,
-  BookOpenCheck,
-  Building2,
   CheckCircle2,
-  ChevronRight,
   Download,
   FileText,
-  GraduationCap,
   Loader2,
   Pencil,
   Plus,
   Power,
-  Radio,
   RotateCcw,
   Search,
   ShieldCheck,
-  Sparkles,
   Upload,
-  Users,
-  UsersRound,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -35,22 +22,16 @@ import { interventionClient, type SchoolIntervention } from '../../learning/api/
 import { reportingClient } from '../../reporting/api/reporting-client';
 import type { ReportingOverview } from '../../reporting/api/reporting-types';
 import { DirectorSmartClassrooms } from '../components/DirectorSmartClassrooms';
-import { DirectorAssessmentCreator } from '../components/DirectorAssessmentCreator';
 import { DirectorAssessmentReportPanel } from '../components/DirectorAssessmentReportPanel';
+import { DirectorAssessmentsSection } from '../components/DirectorAssessmentsSection';
+import { DirectorInterventionsSection } from '../components/DirectorInterventionsSection';
+import { DirectorNoorImportModal } from '../components/DirectorNoorImportModal';
+import { DirectorOverviewSection } from '../components/DirectorOverviewSection';
 import { DirectorTeacherAssignments } from '../components/DirectorTeacherAssignments';
 import { DirectorSkillsRadar } from '../components/DirectorSkillsRadar';
-import { SupervisorTestsManager } from '../components/SupervisorTestsManager';
 import { SchoolDirectorBreadcrumb, SchoolDirectorSectionNav, directorNavItems, type DirectorSectionID } from '../components/SchoolDirectorSectionNav';
-import { SchoolImportPanel, type ImportSummary, type ImportCredentialItem } from '../components/SchoolImportPanel';
-import { importDirectorRoster, type DirectorImportFailure } from '../utils/importDirectorRoster';
-import {
-  parseImportRows,
-  parseTextToRows,
-  normalizeRows,
-  inspectImportData,
-  type ImportRow,
-} from '../utils/importRowParsing';
-import { SchoolDirectorDashboardSkeleton, SkeletonMetricCard, SkeletonTable, Skeleton } from '../../../components/ui/Skeleton';
+import { useDirectorNoorImport } from '../hooks/useDirectorNoorImport';
+import { SchoolDirectorDashboardSkeleton } from '../../../components/ui/Skeleton';
 import {
   organizationsClient,
   type DirectorAssignment,
@@ -102,147 +83,6 @@ export function SchoolDirectorDashboardPage(){
   const [rename,setRename]=useState({classId:'',name:''});
   const [assignment,setAssignment]=useState({teacherId:'',classId:'',subjectId:'',status:'active' as 'active'|'inactive'});
 
-  // Transfer Student Modal State
-  const [showTransferModal, setShowTransferModal] = useState(false);
-  const [transferStudent, setTransferStudent] = useState<DirectorStudent | null>(null);
-  const [transferTargetClassId, setTransferTargetClassId] = useState('');
-
-  // Noor Bulk Import Modal State
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importRows, setImportRows] = useState<ImportRow[]>([]);
-  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
-  const [isImporting, setIsImporting] = useState(false);
-  const [importCredentials, setImportCredentials] = useState<ImportCredentialItem[]>([]);
-  const [importFailures, setImportFailures] = useState<DirectorImportFailure[]>([]);
-  const importedClassIds = useRef(new Set<string>());
-  const importVersion = useRef(0);
-  const importRunning = useRef(false);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importPreviewStats, setImportPreviewStats] = useState({
-    classNames: [] as string[],
-    rowsWithoutPassword: 0,
-    duplicateEmails: [] as string[],
-    existingEmails: [] as string[],
-  });
-
-  function clearDirectorImport() {
-    ++importVersion.current;
-    importRunning.current = false;
-    importedClassIds.current.clear();
-    setIsImporting(false);
-    setImportRows([]);
-    setImportSummary(null);
-    setImportCredentials([]);
-    setImportFailures([]);
-    setImportError(null);
-    setImportPreviewStats({ classNames: [], rowsWithoutPassword: 0, duplicateEmails: [], existingEmails: [] });
-  }
-
-  const handleDirectorImportFile = async (file: File) => {
-    if (importRunning.current) return;
-    clearDirectorImport();
-    const version = importVersion.current;
-    try {
-      if (/\.xlsx?$/i.test(file.name)) {
-        setImportError('احفظ كشف Excel بصيغة CSV ثم ارفعه من جديد.');
-        return;
-      }
-      const text = await file.text();
-      if (version !== importVersion.current) return;
-      const rawRows = parseTextToRows(text);
-      if (rawRows.length < 2) {
-        setImportError('الملف فارغ أو لا يحتوي على صفوف صالحة.');
-        return;
-      }
-      const parsed = parseImportRows(rawRows);
-      if (parsed.length === 0) {
-        setImportError('لم يتم العثور على صفوف صالحة. تأكد من وجود عمود الاسم والبريد الإلكتروني.');
-        return;
-      }
-      const incompleteCount = normalizeRows(rawRows).length - 1 - parsed.length;
-      if (incompleteCount > 0) {
-        setImportError(`الكشف فيه ${incompleteCount} صف بدون اسم أو بريد إلكتروني أو سجل مدني. صحح البيانات ثم ارفع الكشف من جديد.`);
-        return;
-      }
-      const stats = inspectImportData(parsed);
-      setImportRows(parsed);
-      setImportPreviewStats({
-        classNames: stats.classNames,
-        rowsWithoutPassword: stats.rowsWithoutPassword,
-        duplicateEmails: stats.duplicateEmails,
-        existingEmails: [],
-      });
-      if (stats.duplicateEmails.length > 0) {
-        setImportError(`يوجد ${stats.duplicateEmails.length} إيميل مكرر في الملف. يرجى تصحيح التكرار.`);
-      }
-    } catch (err: unknown) {
-      if (version !== importVersion.current) return;
-      const msg = err instanceof Error ? err.message : 'تعذر قراءة ملف الكشف.';
-      setImportError(msg);
-    }
-  };
-
-  const handleDirectorStartImport = async () => {
-    if (!selectedSchool || !has('SCHOOL_STUDENTS_ADD') || importRunning.current || importPreviewStats.duplicateEmails.length) return;
-    const rows = importSummary ? importFailures.map(({ row }) => row) : importRows;
-    if (!rows.length) return;
-    const school = selectedSchool.schoolId;
-    const version = importVersion.current;
-    const isCurrent = () => version === importVersion.current && school === activeSchoolId.current;
-    importRunning.current = true;
-    try {
-      setIsImporting(true);
-      setImportError(null);
-      const csrf = await getCsrfToken();
-      const result = await importDirectorRoster(school, rows, csrf, isCurrent);
-      if (!isCurrent()) return;
-      for (const classId of result.classIds) importedClassIds.current.add(classId);
-      setImportCredentials(current => [...current, ...result.credentials]);
-      setImportFailures(result.failures);
-      setImportSummary({
-        totalRows: importRows.length,
-        imported: (importSummary?.imported ?? 0) + result.credentials.length + result.linked,
-        linked: (importSummary?.linked ?? 0) + result.linked,
-        classesTouched: importedClassIds.current.size,
-      });
-      void refresh();
-      setOverviewReload(value => value + 1);
-    } catch {
-      if (isCurrent()) setImportError('تعذر تجهيز الاستيراد. تحقق من الجلسة واتصال الخادم ثم أعد المحاولة.');
-    } finally {
-      if (isCurrent()) {
-        importRunning.current = false;
-        setIsImporting(false);
-      }
-    }
-  };
-
-  const downloadDirectorTemplate = () => {
-    const csvContent = '\uFEFFاسم الطالب,البريد الإلكتروني,الفصل,كلمة المرور\nفيصل بن سعد,faisal@example.com,الصف الثالث الثانوي (أ),Pass@123\nسارة خالد المنصور,sara@example.com,الصف الثالث الثانوي (ب),';
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'school-import-template.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const downloadDirectorCredentials = () => {
-    if (importCredentials.length === 0) return;
-    const header = 'اسم الطالب,البريد الإلكتروني,الفصل,كلمة المرور\n';
-    const csvField = (value: string) => `"${(/^[\s\u0000-\u001f]*[=+@-]/.test(value) ? "'" + value : value).replaceAll('"', '""')}"`;
-    const rows = importCredentials.map((c) => [c.name, c.email, c.className || '', c.password || ''].map(csvField).join(',')).join('\n');
-    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `credentials-${selectedSchool?.schoolName || 'school'}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-
   const [smartSessions, setSmartSessions] = useState<ClassroomSession[]>([]);
   const [reportingOverview, setReportingOverview] = useState<ReportingOverview | null>(null);
   const [classOverviews, setClassOverviews] = useState<Record<string, ReportingOverview>>({});
@@ -268,6 +108,32 @@ export function SchoolDirectorDashboardPage(){
   const canOptional=(p:string)=>has(p)&&hasCore;
   const navItems=useMemo(()=>selectedSchool?directorNavItems(selectedSchool):[],[selectedSchool]);
   const section=navItems.some(item=>item.id===activeSection)?activeSection:(navItems[0]?.id||'overview');
+  const {
+    showImportModal,
+    setShowImportModal,
+    importRows,
+    importSummary,
+    isImporting,
+    importCredentials,
+    importFailures,
+    importError,
+    importPreviewStats,
+    clearDirectorImport,
+    handleDirectorImportFile,
+    handleDirectorStartImport,
+    downloadDirectorTemplate,
+    downloadDirectorCredentials,
+  } = useDirectorNoorImport({
+    schoolId: selectedSchool?.schoolId,
+    schoolName: selectedSchool?.schoolName,
+    canAddStudents: has('SCHOOL_STUDENTS_ADD'),
+    activeSchoolIdRef: activeSchoolId,
+    getCsrfToken,
+    onImported: () => {
+      void refresh();
+      setOverviewReload((value) => value + 1);
+    },
+  });
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -706,243 +572,47 @@ export function SchoolDirectorDashboardPage(){
     {notice?<div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">{notice}</div>:null}
 
     {/* SECTION: OVERVIEW */}
-    {section==='overview'&&has('SCHOOL_OVERVIEW_VIEW')?<section aria-label="مؤشرات المدرسة" className="mt-6 space-y-6">
-      {overviewError?<div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm font-bold text-rose-700">{overviewError}</div>:null}
-      {overviewLoading ? (
-        <div className="space-y-6" role="status" aria-busy="true" aria-label="جار تحميل مؤشرات المدرسة...">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <SkeletonMetricCard key={i} />
-            ))}
-          </div>
-          <div className="rounded-3xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm sm:p-6 space-y-4">
-            <div className="flex items-center justify-between mb-2">
-              <Skeleton className="h-6 w-44 rounded-md" />
-              <Skeleton className="h-7 w-24 rounded-xl" />
-            </div>
-            <SkeletonTable columns={6} rows={4} />
-          </div>
-        </div>
-      ) : null}
-      {overview?.school.schoolId===selectedSchool.schoolId&&!overviewError?<div className="grid grid-cols-2 gap-3 lg:grid-cols-3">{[
-        {label:'الطلاب',value:overview.metrics.students,icon:Users,tone:'text-indigo-700 bg-indigo-50'},
-        {label:'الفصول',value:overview.metrics.classes,icon:Building2,tone:'text-sky-700 bg-sky-50'},
-        {label:'المعلمون',value:overview.metrics.teachers,icon:GraduationCap,tone:'text-amber-700 bg-amber-50'},
-        {label:'المشرفون',value:overview.metrics.supervisors,icon:UsersRound,tone:'text-purple-700 bg-purple-50'},
-        {label:'اختبارات المدرسة',value:overview.metrics.schoolAssessments,icon:BookOpenCheck,tone:'text-emerald-700 bg-emerald-50'},
-        {label:'فصول ذكية مكتملة',value:overview.metrics.completedSmartClasses,icon:Sparkles,tone:'text-rose-700 bg-rose-50'},
-      ].map(({label,value,icon:Icon,tone})=><article key={label} className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><div className={`flex h-9 w-9 items-center justify-center rounded-xl ${tone}`}><Icon size={18}/></div><p className="mt-3 text-xs font-bold text-slate-500">{label}</p><p className="mt-1 text-2xl font-black">{value}</p></article>)}</div>:null}
-
-      {/* Quick Navigation Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button onClick={() => setActiveSection('assessments')} className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs hover:border-indigo-400 hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><BookOpenCheck size={20} /></span>
-            <span className="text-xs font-bold text-indigo-600 group-hover:translate-x-1 transition-transform">عرض الاختبارات ←</span>
-          </div>
-          <div className="mt-4">
-            <h3 className="font-black text-slate-900">إدارة الاختبارات المركزية</h3>
-            <p className="mt-1 text-xs text-slate-500">نظام بطاقات كلاسيرا ومنع التكدس مع الفلترة والتحليل العميق.</p>
-          </div>
-        </button>
-
-        {navItems.some(item => item.id === 'smart-classrooms') ? (
-        <button onClick={() => setActiveSection('smart-classrooms')} className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs hover:border-indigo-400 hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600"><Radio size={20} /></span>
-            <span className="text-xs font-bold text-rose-600 group-hover:translate-x-1 transition-transform">عرض البث المباشر ←</span>
-          </div>
-          <div className="mt-4">
-            <h3 className="font-black text-slate-900">الحصص التفاعلية الذكية</h3>
-            <p className="mt-1 text-xs text-slate-500">متابعة الحصص المسجلة وفتح شاشة الحصة المباشرة.</p>
-          </div>
-        </button>
-        ) : null}
-
-        {navItems.some(item=>item.id==='school-skills')?<button onClick={() => setActiveSection('school-skills')} className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs hover:border-indigo-400 hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><Activity size={20} /></span>
-            <span className="text-xs font-bold text-emerald-600 group-hover:translate-x-1 transition-transform">رادار المهارات ←</span>
-          </div>
-          <div className="mt-4">
-            <h3 className="font-black text-slate-900">رادار مهارات المدرسة</h3>
-            <p className="mt-1 text-xs text-slate-500">أدلة المهارات من اختبارات المدرسة لكل مادة.</p>
-          </div>
-        </button>:null}
-
-        <button onClick={() => setActiveSection('reports-export')} className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-2xs hover:border-indigo-400 hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><Download size={20} /></span>
-            <span className="text-xs font-bold text-amber-600 group-hover:translate-x-1 transition-transform">تصدير التقارير ←</span>
-          </div>
-          <div className="mt-4">
-            <h3 className="font-black text-slate-900">التصدير التنفيذي للبيانات</h3>
-            <p className="mt-1 text-xs text-slate-500">تصدير كشوف الطلاب والدرجات بصيغة CSV العربية والـ PDF.</p>
-          </div>
-        </button>
-      </div>
-
-      {/* School Classes Performance Benchmark */}
-      <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="font-black text-slate-900 text-lg">مقارنة أداء فصول المدرسة</h3>
-            <p className="text-xs text-slate-500 mt-0.5">مؤشرات الإنجاز، أعداد الطلاب المسجلين، والمهارات المتقنة حسب الفصل</p>
-          </div>
-          <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-xl">{classes.length} فصول معتمدة</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-slate-50 text-slate-600 border-b">
-              <tr>
-                <th className="p-3 font-black">الفصل الدراسي</th>
-                <th className="p-3 font-black">المرحلة / الصف</th>
-                <th className="p-3 font-black">الطلاب</th>
-                <th className="p-3 font-black">الحصص المكتملة</th>
-                <th className="p-3 font-black">نسبة الإتقان الأكاديمي</th>
-                <th className="p-3 font-black">الحالة</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {classes.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-4 text-center text-xs font-bold text-slate-500">
-                    لا توجد فصول مفعلة للعرض حاليًا.
-                  </td>
-                </tr>
-              ) : classes.map((cls) => {
-                const classOverview = classOverviews[cls.id];
-                const canCountStudentsLocally = !search.trim() && studentTotal <= students.length;
-                const classStudentsCount = classOverview
-                  ? classOverview.scope.studentCount
-                  : canCountStudentsLocally
-                    ? students.filter(s => s.classId === cls.id).length
-                    : null;
-                const canSmart = has('SCHOOL_SMART_CLASSROOM_VIEW') && selectedSchool.modules.includes('SMART_CLASSROOM');
-                const completedCount = canSmart
-                  ? smartSessions.filter(s => s.classId === cls.id && s.status === 'ended').length
-                  : null;
-                const hasAggregate = has('SCHOOL_REPORTS_AGGREGATE_VIEW');
-                const hasAttempts = Boolean(classOverview && classOverview.assessment.attemptCount > 0);
-                const mastery = hasAggregate && hasAttempts ? Math.round(classOverview!.assessment.averageScore) : null;
-                return (
-                  <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="p-3 font-bold text-slate-900">{cls.name}</td>
-                    <td className="p-3 text-slate-600">{cls.code || '—'}</td>
-                    <td className="p-3 font-bold text-indigo-700">{has('SCHOOL_STUDENTS_VIEW') && classStudentsCount !== null ? `${classStudentsCount} طلاب` : 'غير متاح'}</td>
-                    <td className="p-3 text-slate-700">{completedCount !== null ? `${completedCount} حصة` : 'غير متاح'}</td>
-                    <td className="p-3">
-                      {mastery !== null ? (
-                        <div className="flex items-center gap-2">
-                          <div className="h-2 w-20 rounded-full bg-slate-100 overflow-hidden">
-                            <div className={`h-full rounded-full ${mastery >= 75 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${mastery}%` }}></div>
-                          </div>
-                          <span className="font-black">{mastery}%</span>
-                        </div>
-                      ) : (
-                        <span className="text-slate-500 font-bold">{hasAggregate ? 'غير مقاس بعد' : 'غير متاح'}</span>
-                      )}
-                    </td>
-                    <td className="p-3"><span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700">نشط</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <section aria-label="مركز تشغيل مدير المدرسة" className="mt-7 rounded-3xl border bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2"><BarChart3 size={18} className="text-indigo-700"/><h2 className="font-black">مركز التشغيل الأكاديمي</h2></div>
-        <p className="mt-2 text-xs font-bold leading-6 text-slate-500">أقسام التقارير والتدخلات والحصص الذكية والاختبارات قيد النقل والتحقق من صلاحياتها في نسخة Go؛ ستظهر روابطها هنا بعد اكتمال خدماتها، دون فتح صفحة لا يملك مدير المدرسة تفويضها.</p>
-      </section>
-    </section>:null}
+    {section==='overview'&&has('SCHOOL_OVERVIEW_VIEW')?<DirectorOverviewSection
+      selectedSchool={selectedSchool}
+      overview={overview}
+      overviewLoading={overviewLoading}
+      overviewError={overviewError}
+      navItems={navItems}
+      classes={classes}
+      students={students}
+      studentTotal={studentTotal}
+      search={search}
+      smartSessions={smartSessions}
+      classOverviews={classOverviews}
+      has={has}
+      onNavigate={setActiveSection}
+    />:null}
 
     {/* SECTION: ASSESSMENTS (CLASERA PARITY WITH SUPERVISOR TESTS MANAGER) */}
-    {section==='assessments'?<section aria-label="اختبارات المدرسة" className="mt-6 space-y-6">
-      {/* Top action bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border shadow-2xs">
-        <div>
-          <h2 className="text-lg font-black text-slate-900">إدارة الاختبارات والتدريبات المركزية</h2>
-          <p className="text-xs text-slate-500">نظام كلاسيرا المتكامل: بطاقات ذكية، فلترة متعددة الأبعاد، تحليل إحصائي وتصدير فوري.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-xl bg-indigo-50 px-4 py-2 text-sm font-black text-indigo-800">
-            {assessmentWorkspace?.assessments.length ?? '—'} اختبار
-          </span>
-          {has('SCHOOL_ASSESSMENTS_MANAGE') && selectedSchool.modules.includes('SCHOOL_ASSESSMENTS') ? (
-            <button
-              type="button"
-              onClick={() => setShowAssessmentCreator(x => !x)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700 shadow-2xs transition-all"
-            >
-              <Plus size={15} />
-              {showAssessmentCreator ? 'إغلاق النموذج' : 'إنشاء اختبار'}
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      {showAssessmentCreator && assessmentWorkspace ? (
-        <DirectorAssessmentCreator
-          key={`${selectedSchool.schoolId}-${schoolVisitEpoch.current}`}
-          schoolId={selectedSchool.schoolId}
-          classes={assessmentWorkspace.classes}
-          paths={paths}
-          subjects={subjects}
-          getCsrfToken={getCsrfToken}
-          onCreated={() => {
-            if (activeSchoolId.current !== selectedSchool.schoolId) return;
-            setShowAssessmentCreator(false);
-            setAssessmentReload(x => x + 1);
-            setOverviewReload(x => x + 1);
-            setNotice('تم إنشاء اختبار المدرسة ونشره للطلاب المستهدفين.');
-          }}
-          onClose={() => setShowAssessmentCreator(false)}
-        />
-      ) : null}
-
-      {assessmentLoading ? <p role="status" className="mt-5 text-sm font-bold text-slate-500">جار تحميل اختبارات المدرسة…</p> : null}
-      {assessmentError ? <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-700">{assessmentError}</p> : null}
-      {assessmentWorkspace && !assessmentError && assessmentWorkspace.assessments.length > 0 ? (
-        <div className="mt-5 grid min-w-0 gap-3 sm:grid-cols-2">
-          {assessmentWorkspace.assessments.map(item => {
-            const audience = item.targetGroupIds.includes(selectedSchool.schoolId)
-              ? 'المدرسة كاملة'
-              : item.targetGroupIds
-                  .map(id => assessmentWorkspace.classes.find(c => c.classId === id)?.className)
-                  .filter(Boolean)
-                  .join('، ') || (item.isPublished ? 'طلاب محددون' : 'مسودة مركزية');
-            return (
-              <article key={item.id} className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="min-w-0 flex-1 break-words font-black text-slate-900">{item.title}</h3>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-black ${item.isPublished ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-emerald-800'}`}>
-                    {item.isPublished ? 'منشور' : 'غير منشور'}
-                  </span>
-                </div>
-                <p className="mt-3 break-words text-xs font-bold text-slate-600">الاستهداف: {audience}</p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAssessment({ schoolId: selectedSchool.schoolId, assessment: item })}
-                  className="mt-3 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-50 transition-colors"
-                >
-                  النتائج والإدارة
-                </button>
-              </article>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {/* Clasera-Style Tests Manager for School Director */}
-      <SupervisorTestsManager
-        schoolId={selectedSchool.schoolId}
-        roleMode="director"
-        classes={classes.map(c => ({ id: c.id, name: c.name }))}
-        students={students.map(s => ({ id: s.studentId, name: s.name, className: s.className || '' }))}
-      />
-    </section>:null}
+    {section==='assessments'?<DirectorAssessmentsSection
+      selectedSchool={selectedSchool}
+      assessmentWorkspace={assessmentWorkspace}
+      assessmentLoading={assessmentLoading}
+      assessmentError={assessmentError}
+      showAssessmentCreator={showAssessmentCreator}
+      schoolVisitEpochRef={schoolVisitEpoch}
+      activeSchoolIdRef={activeSchoolId}
+      paths={paths}
+      subjects={subjects}
+      classes={classes}
+      students={students}
+      has={has}
+      getCsrfToken={getCsrfToken}
+      onToggleCreator={() => setShowAssessmentCreator(x => !x)}
+      onCloseCreator={() => setShowAssessmentCreator(false)}
+      onCreated={() => {
+        setShowAssessmentCreator(false);
+        setAssessmentReload(x => x + 1);
+        setOverviewReload(x => x + 1);
+        setNotice('تم إنشاء اختبار المدرسة ونشره للطلاب المستهدفين.');
+      }}
+      onSelectAssessment={(item) => setSelectedAssessment({ schoolId: selectedSchool.schoolId, assessment: item })}
+    />:null}
 
     {selectedAssessment?.schoolId === selectedSchool?.schoolId && section === 'assessments' && has('SCHOOL_ASSESSMENTS_MANAGE') && selectedSchool?.modules.includes('SCHOOL_ASSESSMENTS') ? (
       <DirectorAssessmentReportPanel
@@ -967,148 +637,17 @@ export function SchoolDirectorDashboardPage(){
     {section==='school-skills'?<DirectorSkillsRadar key={selectedSchool.schoolId} school={selectedSchool}/>:null}
 
     {/* SECTION: INTERVENTIONS */}
-    {section==='interventions'&&has('SCHOOL_INTERVENTIONS_VIEW')&&selectedSchool.modules.includes('INTERVENTION_CENTER')?<section aria-label="مركز التدخلات العلاجية" className="mt-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-3xl border shadow-sm">
-        <div>
-          <span className="text-xs font-black text-amber-600 flex items-center gap-1.5"><AlertTriangle size={14} /> خطط المعالجة الأكاديمية</span>
-          <h2 className="text-xl font-black text-slate-900 mt-1">مركز التدخلات العلاجية ونقل الطلاب</h2>
-          <p className="text-xs text-slate-500 mt-0.5">متابعة خطط التدخل المعتمدة من الخادم ونقل الطلاب بين الفصول مع تحديث العضوية فورًا</p>
-        </div>
-        {has('SCHOOL_STUDENTS_MOVE_CLASS') && students.length > 0 ? (
-          <button
-            onClick={() => {
-              setTransferStudent(students[0]);
-              setTransferTargetClassId(classes[1]?.id || classes[0]?.id || '');
-              setShowTransferModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
-          >
-            <ArrowRightLeft size={14} /> نقل طالب بين الفصول
-          </button>
-        ) : null}
-      </div>
-
-      <div className="rounded-3xl border bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-black text-slate-900 text-base">خطط التدخل العلاجي المسجلة ({interventions.length})</h3>
-          <button
-            type="button"
-            onClick={() => setInterventionsReload((x) => x + 1)}
-            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-          >
-            تحديث
-          </button>
-        </div>
-        {interventionsLoading ? (
-          <div role="status" className="flex items-center gap-2 py-6 text-xs font-bold text-slate-500">
-            <Loader2 size={16} className="animate-spin text-indigo-600" /> جارٍ تحميل خطط التدخل العلاجي…
-          </div>
-        ) : interventionsError ? (
-          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700 flex items-center justify-between gap-2">
-            <span>{interventionsError}</span>
-            <button type="button" onClick={() => setInterventionsReload((x) => x + 1)} className="underline">إعادة المحاولة</button>
-          </div>
-        ) : interventions.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
-            لا توجد خطط تدخل علاجي مسجلة لهذه المدرسة حاليًا.
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {interventions.map((item) => {
-              const st = students.find((s) => s.studentId === item.studentId);
-              const clsName = classes.find((c) => c.id === item.classId)?.name || st?.className || 'الفصل الدراسي';
-              const subName = subjects.find((s) => s.id === item.subjectId)?.name || 'المادة الدراسية';
-              const statusLabel = item.status === 'completed' ? 'مكتمل' : item.status === 'cancelled' ? 'ملغي' : 'نشط';
-              return (
-                <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-2">
-                  <div>
-                    <h4 className="font-bold text-slate-900 text-sm">{st?.name || item.studentId}</h4>
-                    <p className="text-xs text-slate-500">
-                      {clsName} · {subName} · خط الأساس: {item.baseline.accuracy != null ? `${Math.round(item.baseline.accuracy)}%` : 'غير مقاس'} ({item.baseline.evidenceCount} شاهد)
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${item.status === 'completed' ? 'bg-emerald-50 text-emerald-700' : item.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-700'}`}>
-                      {statusLabel}
-                    </span>
-                    {st && has('SCHOOL_STUDENTS_MOVE_CLASS') ? (
-                      <button
-                        onClick={() => {
-                          setTransferStudent(st);
-                          setTransferTargetClassId(classes.find(c => c.id !== st.classId)?.id || classes[0]?.id || '');
-                          setShowTransferModal(true);
-                        }}
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                      >
-                        نقل الفصل
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Transfer Student Modal */}
-      {showTransferModal && transferStudent ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-2xs">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl animate-scale-in text-right">
-            <h3 className="text-lg font-black text-slate-900">نقل الطالب بين فصول المدرسة</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              سيتم نقل الطالب <strong>{transferStudent.name}</strong> من فصله الحالي إلى الفصل المختار وتحديث العضويات.
-            </p>
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">الفصل الحالي</label>
-                <input
-                  type="text"
-                  disabled
-                  value={transferStudent.className || 'بدون فصل'}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">الفصل المستهدف</label>
-                <select
-                  value={transferTargetClassId}
-                  onChange={(e) => setTransferTargetClassId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
-                >
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!transferTargetClassId) return;
-                  await moveStudent(transferStudent.studentId, transferTargetClassId);
-                  setShowTransferModal(false);
-                }}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white hover:bg-indigo-700"
-              >
-                تأكيد النقل الفوري
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowTransferModal(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
-              >
-                إلغاء
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </section>:null}
+    {section==='interventions'&&has('SCHOOL_INTERVENTIONS_VIEW')&&selectedSchool.modules.includes('INTERVENTION_CENTER')?<DirectorInterventionsSection
+      interventions={interventions}
+      interventionsLoading={interventionsLoading}
+      interventionsError={interventionsError}
+      students={students}
+      classes={classes}
+      subjects={subjects}
+      canMoveClass={has('SCHOOL_STUDENTS_MOVE_CLASS')}
+      onReload={() => setInterventionsReload((x) => x + 1)}
+      onMoveStudent={moveStudent}
+    />:null}
 
     {/* SECTION: REPORTS & EXPORTS */}
     {section==='reports-export'?<section aria-label="التقارير والتصدير التنفيذي" className="mt-6 space-y-6">
@@ -1207,51 +746,25 @@ export function SchoolDirectorDashboardPage(){
         </div>
       ) : null}
 
-      {/* Noor Bulk Roster Import Modal */}
-      {showImportModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs" dir="rtl">
-          <div role="dialog" aria-modal="true" aria-labelledby="director-import-title" className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 p-4 sm:p-6">
-              <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-                  <Upload size={20} />
-                </span>
-                <div>
-                  <h3 id="director-import-title" className="text-lg font-black text-slate-900">استيراد كشف طلاب نظام نور</h3>
-                  <p className="text-xs text-slate-500">رفع ومعاينة كشوفات الفصول والطلاب واستيرادها إلى المدرسة مباشرة</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="إغلاق استيراد كشف نور"
-                disabled={isImporting}
-                onClick={() => { clearDirectorImport(); setShowImportModal(false); }}
-                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="min-h-0 overflow-y-auto px-4 sm:px-6">
-              <SchoolImportPanel
-                importRows={importRows}
-                importSummary={importSummary}
-                isImporting={isImporting}
-                importCredentials={importCredentials}
-                importError={importError}
-                importPreviewStats={importPreviewStats}
-                handleImportFile={handleDirectorImportFile}
-                handleStartImport={handleDirectorStartImport}
-                downloadTemplate={downloadDirectorTemplate}
-                downloadCredentials={downloadDirectorCredentials}
-                onReset={clearDirectorImport}
-                failures={importFailures}
-                textFilesOnly
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <DirectorNoorImportModal
+        open={showImportModal}
+        importRows={importRows}
+        importSummary={importSummary}
+        isImporting={isImporting}
+        importCredentials={importCredentials}
+        importFailures={importFailures}
+        importError={importError}
+        importPreviewStats={importPreviewStats}
+        onClose={() => {
+          clearDirectorImport();
+          setShowImportModal(false);
+        }}
+        onImportFile={handleDirectorImportFile}
+        onStartImport={handleDirectorStartImport}
+        onDownloadTemplate={downloadDirectorTemplate}
+        onDownloadCredentials={downloadDirectorCredentials}
+        onReset={clearDirectorImport}
+      />
     </section>:null}
 
     {/* SECTION: CLASSES & TEACHERS */}
