@@ -29,12 +29,84 @@ func (r *Repository) ReadLearningEvidence(
 		}
 	}
 
-	// 2. Load scoped active students
-	type studentRow struct {
-		id   string
-		name string
+	students, err := r.loadEvidenceStudents(ctx, query, scope, isAdmin)
+	if err != nil {
+		return learning.LearningEvidenceReport{}, err
 	}
-	var students []studentRow
+	if len(students) == 0 {
+		return emptyEvidenceReport(query), nil
+	}
+
+	studentIDs := make([]string, len(students))
+	for i, s := range students {
+		studentIDs[i] = s.id
+	}
+
+	skillsByStudent, err := r.loadEvidenceSkills(ctx, query, scope, isAdmin, studentIDs)
+	if err != nil {
+		return learning.LearningEvidenceReport{}, err
+	}
+
+	summary, filtered := classifyEvidenceStudents(students, skillsByStudent, query.Status)
+	paged := paginateEvidenceStudents(filtered, query.Page, query.Limit)
+
+	return learning.LearningEvidenceReport{
+		Source:        query.Source,
+		SubjectID:     query.SubjectID,
+		Days:          query.Days,
+		Policy:        learning.DefaultLearningEvidencePolicy,
+		Coverage:      "complete",
+		Total:         len(students),
+		FilteredTotal: len(filtered),
+		Page:          query.Page,
+		Limit:         query.Limit,
+		Summary:       summary,
+		Students:      paged,
+	}, nil
+}
+
+type evidenceStudentRow struct {
+	id   string
+	name string
+}
+
+// loadEvidenceStudents returns the active students matching the scope and
+// report filters, ordered by display name then id.
+func (r *Repository) loadEvidenceStudents(
+	ctx context.Context,
+	query learning.LearningEvidenceQuery,
+	scope evidenceScope,
+	isAdmin bool,
+) ([]evidenceStudentRow, error) {
+	studentSQL, args := buildEvidenceStudentQuery(query, scope, isAdmin)
+	rows, err := r.db.Query(ctx, studentSQL, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var students []evidenceStudentRow
+	for rows.Next() {
+		var s evidenceStudentRow
+		if err := rows.Scan(&s.id, &s.name); err != nil {
+			return nil, err
+		}
+		students = append(students, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return students, nil
+}
+
+// buildEvidenceStudentQuery assembles the scoped-student SQL and its positional
+// arguments. The filter order below defines the numbered placeholders; keep
+// both in lockstep.
+func buildEvidenceStudentQuery(
+	query learning.LearningEvidenceQuery,
+	scope evidenceScope,
+	isAdmin bool,
+) (string, []any) {
 	studentSQL := `
 		SELECT DISTINCT u.id::text, COALESCE(NULLIF(btrim(u.name), ''), u.email) AS display_name
 		FROM users u
@@ -42,16 +114,16 @@ func (r *Repository) ReadLearningEvidence(
 		WHERE u.status = 'active'
 	`
 	args := []any{}
-	argIdx := 1
 	if query.SchoolID != "" {
+		argIdx := len(args) + 1
 		studentSQL += fmt.Sprintf(` AND EXISTS (
 			SELECT 1 FROM school_memberships sm
 			WHERE sm.user_id=u.id AND sm.school_id::text=$%d AND sm.role='student' AND sm.status='active'
 		)`, argIdx)
 		args = append(args, query.SchoolID)
-		argIdx++
 	}
 	if query.ClassID != "" {
+		argIdx := len(args) + 1
 		studentSQL += fmt.Sprintf(` AND EXISTS (
 			SELECT 1 FROM class_memberships cm
 			JOIN classes c ON c.id=cm.class_id AND c.status='active'
@@ -61,8 +133,8 @@ func (r *Repository) ReadLearningEvidence(
 				AND ($%d='' OR c.school_id::text=$%d)
 		)`, argIdx, argIdx+1, argIdx+1)
 		args = append(args, query.ClassID, query.SchoolID)
-		argIdx += 2
 	} else if !isAdmin {
+		argIdx := len(args) + 1
 		studentSQL += fmt.Sprintf(` AND (
 			EXISTS (
 				SELECT 1 FROM class_memberships cm
@@ -78,42 +150,70 @@ func (r *Repository) ReadLearningEvidence(
 			)
 		)`, argIdx, argIdx+1)
 		args = append(args, scope.classes, scope.wholeSchools)
-		argIdx += 2
 	}
 	if query.Search != "" {
+		argIdx := len(args) + 1
 		studentSQL += fmt.Sprintf(` AND COALESCE(NULLIF(btrim(u.name), ''), u.email) ILIKE $%d`, argIdx)
 		args = append(args, "%"+query.Search+"%")
-		argIdx++
 	}
 	studentSQL += ` ORDER BY display_name ASC, u.id::text ASC`
+	return studentSQL, args
+}
 
-	sRows, err := r.db.Query(ctx, studentSQL, args...)
-	if err != nil {
-		return learning.LearningEvidenceReport{}, err
-	}
-	for sRows.Next() {
-		var s studentRow
-		if err := sRows.Scan(&s.id, &s.name); err != nil {
-			sRows.Close()
-			return learning.LearningEvidenceReport{}, err
-		}
-		students = append(students, s)
-	}
-	sRows.Close()
-	if err := sRows.Err(); err != nil {
-		return learning.LearningEvidenceReport{}, err
-	}
-	if len(students) == 0 {
-		return emptyEvidenceReport(query), nil
-	}
-
-	studentIDs := make([]string, len(students))
-	for i, s := range students {
-		studentIDs[i] = s.id
-	}
-
-	// 3. Aggregate mastery_evidence separated by source within cutoff window
+// loadEvidenceSkills aggregates mastery evidence within the cutoff window,
+// grouped per student and skill, and classifies each skill.
+func (r *Repository) loadEvidenceSkills(
+	ctx context.Context,
+	query learning.LearningEvidenceQuery,
+	scope evidenceScope,
+	isAdmin bool,
+	studentIDs []string,
+) (map[string][]learning.LearningEvidenceSkill, error) {
 	cutoff := time.Now().UTC().Add(-time.Duration(query.Days) * 24 * time.Hour)
+	evSQL, evArgs := buildEvidenceAggregateQuery(query, scope, isAdmin, studentIDs, cutoff)
+	evRows, err := r.db.Query(ctx, evSQL, evArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer evRows.Close()
+
+	skillsByStudent := map[string][]learning.LearningEvidenceSkill{}
+	for evRows.Next() {
+		var stID, skID, skName string
+		var qCount, cCount, tCount int
+		var latest time.Time
+		if err := evRows.Scan(&stID, &skID, &skName, &qCount, &cCount, &tCount, &latest); err != nil {
+			return nil, err
+		}
+		acc, status := learning.ClassifySkillEvidence(qCount, cCount, 0)
+		t := latest
+		skillsByStudent[stID] = append(skillsByStudent[stID], learning.LearningEvidenceSkill{
+			ID:        skID,
+			Name:      skName,
+			Accuracy:  acc,
+			Questions: qCount,
+			Correct:   cCount,
+			Tests:     tCount,
+			LatestAt:  &t,
+			Status:    status,
+		})
+	}
+	if err := evRows.Err(); err != nil {
+		return nil, err
+	}
+	return skillsByStudent, nil
+}
+
+// buildEvidenceAggregateQuery assembles the mastery-evidence aggregate SQL and
+// its positional arguments. The first three arguments are always the student
+// IDs, subject, and cutoff.
+func buildEvidenceAggregateQuery(
+	query learning.LearningEvidenceQuery,
+	scope evidenceScope,
+	isAdmin bool,
+	studentIDs []string,
+	cutoff time.Time,
+) (string, []any) {
 	evSQL := `
 		SELECT
 			me.student_id::text,
@@ -132,7 +232,6 @@ func (r *Repository) ReadLearningEvidence(
 		  AND me.occurred_at >= $3
 	`
 	evArgs := []any{studentIDs, query.SubjectID, cutoff}
-	evIdx := 4
 	if query.Source == "school_assessment" {
 		evSQL += ` AND a.owner_type='school' AND EXISTS (
 			SELECT 1 FROM school_memberships sm
@@ -140,97 +239,49 @@ func (r *Repository) ReadLearningEvidence(
 				AND sm.role='student' AND sm.status='active'
 		)`
 		if query.SchoolID != "" {
-			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = $%d`, evIdx)
+			argIdx := len(evArgs) + 1
+			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = $%d`, argIdx)
 			evArgs = append(evArgs, query.SchoolID)
-			evIdx++
 		} else if query.ClassID != "" {
-			evSQL += fmt.Sprintf(` AND a.owner_school_id=(SELECT school_id FROM classes WHERE id::text=$%d)`, evIdx)
+			argIdx := len(evArgs) + 1
+			evSQL += fmt.Sprintf(` AND a.owner_school_id=(SELECT school_id FROM classes WHERE id::text=$%d)`, argIdx)
 			evArgs = append(evArgs, query.ClassID)
-			evIdx++
 		} else if !isAdmin {
-			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = ANY($%d::text[])`, evIdx)
+			argIdx := len(evArgs) + 1
+			evSQL += fmt.Sprintf(` AND a.owner_school_id::text = ANY($%d::text[])`, argIdx)
 			evArgs = append(evArgs, scope.schools)
-			evIdx++
 		}
 	} else {
 		evSQL += ` AND (me.self_attempt_id IS NOT NULL OR a.owner_type<>'school')`
 	}
 	if query.PathID != "" {
-		evSQL += fmt.Sprintf(` AND me.path_id::text = $%d`, evIdx)
+		argIdx := len(evArgs) + 1
+		evSQL += fmt.Sprintf(` AND me.path_id::text = $%d`, argIdx)
 		evArgs = append(evArgs, query.PathID)
-		evIdx++
 	}
 	if query.QuizID != "" {
-		evSQL += fmt.Sprintf(` AND me.assessment_id::text = $%d`, evIdx)
+		argIdx := len(evArgs) + 1
+		evSQL += fmt.Sprintf(` AND me.assessment_id::text = $%d`, argIdx)
 		evArgs = append(evArgs, query.QuizID)
-		evIdx++
 	}
 	evSQL += ` GROUP BY me.student_id, mes.skill_id, sk.name`
+	return evSQL, evArgs
+}
 
-	evRows, err := r.db.Query(ctx, evSQL, evArgs...)
-	if err != nil {
-		return learning.LearningEvidenceReport{}, err
-	}
-	skillsByStudent := map[string][]learning.LearningEvidenceSkill{}
-	for evRows.Next() {
-		var stID, skID, skName string
-		var qCount, cCount, tCount int
-		var latest time.Time
-		if err := evRows.Scan(&stID, &skID, &skName, &qCount, &cCount, &tCount, &latest); err != nil {
-			evRows.Close()
-			return learning.LearningEvidenceReport{}, err
-		}
-		acc, status := learning.ClassifySkillEvidence(qCount, cCount, 0)
-		t := latest
-		skillsByStudent[stID] = append(skillsByStudent[stID], learning.LearningEvidenceSkill{
-			ID:        skID,
-			Name:      skName,
-			Accuracy:  acc,
-			Questions: qCount,
-			Correct:   cCount,
-			Tests:     tCount,
-			LatestAt:  &t,
-			Status:    status,
-		})
-	}
-	evRows.Close()
-	if err := evRows.Err(); err != nil {
-		return learning.LearningEvidenceReport{}, err
-	}
-
-	// 4. Classify students, build summary, filter, and paginate
-	summary := map[learning.EvidenceStatus]int{
-		learning.EvidenceUnmeasured:   0,
-		learning.EvidenceInsufficient: 0,
-		learning.EvidenceSupport:      0,
-		learning.EvidenceDeveloping:   0,
-		learning.EvidenceReady:        0,
-	}
+// classifyEvidenceStudents ranks each student's skills, classifies the student,
+// fills the unfiltered status summary, and applies the optional status filter.
+func classifyEvidenceStudents(
+	students []evidenceStudentRow,
+	skillsByStudent map[string][]learning.LearningEvidenceSkill,
+	statusFilter string,
+) (map[learning.EvidenceStatus]int, []learning.LearningEvidenceStudent) {
+	summary := newEvidenceSummary()
 	filtered := make([]learning.LearningEvidenceStudent, 0, len(students))
 	for _, st := range students {
-		skills := skillsByStudent[st.id]
-		if skills == nil {
-			skills = []learning.LearningEvidenceSkill{}
-		}
-		sort.Slice(skills, func(i, j int) bool {
-			ai, aj := 101, 101
-			if skills[i].Accuracy != nil {
-				ai = *skills[i].Accuracy
-			}
-			if skills[j].Accuracy != nil {
-				aj = *skills[j].Accuracy
-			}
-			if ai != aj {
-				return ai < aj
-			}
-			return skills[i].Name < skills[j].Name
-		})
-		if len(skills) > 24 {
-			skills = skills[:24]
-		}
+		skills := rankedStudentSkills(skillsByStudent[st.id])
 		status := learning.ClassifyStudentEvidence(skills)
 		summary[status]++
-		if query.Status != "" && string(status) != query.Status {
+		if statusFilter != "" && string(status) != statusFilter {
 			continue
 		}
 		filtered = append(filtered, learning.LearningEvidenceStudent{
@@ -241,34 +292,58 @@ func (r *Repository) ReadLearningEvidence(
 			Skills:     skills,
 		})
 	}
+	return summary, filtered
+}
 
-	total := len(students)
-	filteredTotal := len(filtered)
-	offset := (query.Page - 1) * query.Limit
-	var paged []learning.LearningEvidenceStudent
-	if offset >= filteredTotal {
-		paged = []learning.LearningEvidenceStudent{}
-	} else {
-		end := offset + query.Limit
-		if end > filteredTotal {
-			end = filteredTotal
-		}
-		paged = filtered[offset:end]
+const maxEvidenceSkillsPerStudent = 24
+
+// rankedStudentSkills orders skills by accuracy ascending (missing accuracy
+// last, then by name) and caps the list at 24 skills.
+func rankedStudentSkills(skills []learning.LearningEvidenceSkill) []learning.LearningEvidenceSkill {
+	if skills == nil {
+		skills = []learning.LearningEvidenceSkill{}
 	}
+	sort.Slice(skills, func(i, j int) bool {
+		ai, aj := 101, 101
+		if skills[i].Accuracy != nil {
+			ai = *skills[i].Accuracy
+		}
+		if skills[j].Accuracy != nil {
+			aj = *skills[j].Accuracy
+		}
+		if ai != aj {
+			return ai < aj
+		}
+		return skills[i].Name < skills[j].Name
+	})
+	if len(skills) > maxEvidenceSkillsPerStudent {
+		skills = skills[:maxEvidenceSkillsPerStudent]
+	}
+	return skills
+}
 
-	return learning.LearningEvidenceReport{
-		Source:        query.Source,
-		SubjectID:     query.SubjectID,
-		Days:          query.Days,
-		Policy:        learning.DefaultLearningEvidencePolicy,
-		Coverage:      "complete",
-		Total:         total,
-		FilteredTotal: filteredTotal,
-		Page:          query.Page,
-		Limit:         query.Limit,
-		Summary:       summary,
-		Students:      paged,
-	}, nil
+// paginateEvidenceStudents slices the filtered students for the requested page.
+// An out-of-range page returns an empty, non-nil slice.
+func paginateEvidenceStudents(filtered []learning.LearningEvidenceStudent, page, limit int) []learning.LearningEvidenceStudent {
+	offset := (page - 1) * limit
+	if offset >= len(filtered) {
+		return []learning.LearningEvidenceStudent{}
+	}
+	end := offset + limit
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	return filtered[offset:end]
+}
+
+func newEvidenceSummary() map[learning.EvidenceStatus]int {
+	return map[learning.EvidenceStatus]int{
+		learning.EvidenceUnmeasured:   0,
+		learning.EvidenceInsufficient: 0,
+		learning.EvidenceSupport:      0,
+		learning.EvidenceDeveloping:   0,
+		learning.EvidenceReady:        0,
+	}
 }
 
 func emptyEvidenceReport(query learning.LearningEvidenceQuery) learning.LearningEvidenceReport {
@@ -280,14 +355,8 @@ func emptyEvidenceReport(query learning.LearningEvidenceQuery) learning.Learning
 		Coverage:  "complete",
 		Page:      query.Page,
 		Limit:     query.Limit,
-		Summary: map[learning.EvidenceStatus]int{
-			learning.EvidenceUnmeasured:   0,
-			learning.EvidenceInsufficient: 0,
-			learning.EvidenceSupport:      0,
-			learning.EvidenceDeveloping:   0,
-			learning.EvidenceReady:        0,
-		},
-		Students: []learning.LearningEvidenceStudent{},
+		Summary:   newEvidenceSummary(),
+		Students:  []learning.LearningEvidenceStudent{},
 	}
 }
 
