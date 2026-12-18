@@ -2,7 +2,7 @@ import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorStatusBanners() {
-  const { p, detail, isVisible, error, successNotice } = useAssessmentEditorModel();
+  const { detail, error, successNotice } = useAssessmentEditorModel();
 
   return (
     <>

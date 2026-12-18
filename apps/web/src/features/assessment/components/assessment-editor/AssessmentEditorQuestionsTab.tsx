@@ -3,7 +3,7 @@ import { useAssessmentEditorModel } from './AssessmentEditorContext';
 import { presentationObject, sourceIDs } from './assessmentEditorUtils';
 
 export function AssessmentEditorQuestionsTab() {
-  const { p, activeTab, setActiveTab, version, setVersion, sections, questions, setQuestions, loading, setZoomedImageUrl, subjects, qRows, qKnown, setQPagination, qHasMore, qLoading, qError, setQReload, qSearch, setQSearch, questionSubjectId, setQuestionSubjectId, qDifficulty, setQDifficulty, sourceSubject, sourceBanks, setBankFilter, selectedSource, qScope, qPage, showAutoGenerate, setShowAutoGenerate, autoGenerating, autoGenCount, setAutoGenCount, autoGenDifficulty, setAutoGenDifficulty, autoGenSectionId, setAutoGenSectionId, mixScope, setMixInput, mixValues, savedMix, savedMixQuotas, addQuestion, removeQuestion, cancelAutoGeneration, handleAutoGenerate } = useAssessmentEditorModel();
+  const { p, activeTab, setActiveTab, version, setVersion, sections, questions, setQuestions, setZoomedImageUrl, subjects, qRows, qKnown, setQPagination, qHasMore, qLoading, qError, setQReload, qSearch, setQSearch, questionSubjectId, setQuestionSubjectId, qDifficulty, setQDifficulty, sourceSubject, sourceBanks, setBankFilter, selectedSource, qScope, qPage, showAutoGenerate, setShowAutoGenerate, autoGenerating, autoGenCount, setAutoGenCount, autoGenDifficulty, setAutoGenDifficulty, autoGenSectionId, setAutoGenSectionId, mixScope, setMixInput, mixValues, savedMix, savedMixQuotas, addQuestion, removeQuestion, cancelAutoGeneration, handleAutoGenerate } = useAssessmentEditorModel();
 
   return (
     <>

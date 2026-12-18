@@ -37,6 +37,7 @@ export function useAssessmentEditorAutoGenerationState(p: AssessmentEditorPanelP
   const savedMixQuotas=savedMix && Array.isArray(savedMix.weights) ? bankMixQuotas(savedMix) : null;
 
   const questionCountRef=useRef(questions.length);
+  questionCountRef.current = questions.length;
 
   function addQuestion(q: QuestionSummary, targetSectionId = '') {
       if (questions.some((x) => x.questionId === q.id)) return;

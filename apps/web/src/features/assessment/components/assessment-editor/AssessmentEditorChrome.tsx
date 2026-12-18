@@ -3,7 +3,7 @@ import { QuestionImageZoomModal } from '../QuestionImageZoomModal';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorChrome() {
-  const { p, command, activeTab, setActiveTab, detail, code, version, setVersion, sections, questions, saving, writeUncertain, effectiveId, error, reviewNotes, setReviewNotes, rejectionNoticeFailed, zoomedImageUrl, setZoomedImageUrl, isTahsili, isQudrat, sourceBanks, commandBankScope, setCommandBankChoice, commandBankMatches, chosenCommandBank, preparedDrafts, autoGenerating, prepareCommandDrafts, save, workflow, resendRejectionNotification, publish } = useAssessmentEditorModel();
+  const { p, command, activeTab, setActiveTab, detail, version, setVersion, saving, writeUncertain, effectiveId, reviewNotes, setReviewNotes, rejectionNoticeFailed, zoomedImageUrl, setZoomedImageUrl, isTahsili, isQudrat, sourceBanks, commandBankScope, setCommandBankChoice, commandBankMatches, chosenCommandBank, preparedDrafts, autoGenerating, prepareCommandDrafts, save, workflow, resendRejectionNotification, publish } = useAssessmentEditorModel();
 
   return (
     <>

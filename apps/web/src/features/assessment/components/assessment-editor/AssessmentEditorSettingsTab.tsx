@@ -1,7 +1,7 @@
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorSettingsTab() {
-  const { p, command, activeTab, setActiveTab, version, setVersion, questions, saving, writeUncertain, save } = useAssessmentEditorModel();
+  const { p, command, activeTab, setActiveTab, version, setVersion, saving, writeUncertain, save } = useAssessmentEditorModel();
 
   return (
     <>

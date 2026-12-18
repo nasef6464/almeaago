@@ -2,7 +2,7 @@ import { ArrowRight, Plus, Trash2, Sparkles, Clock } from 'lucide-react';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorSectionsTab() {
-  const { p, activeTab, setActiveTab, version, sections, setSections, questions, setError, subjects, autoGenSectionId, setAutoGenSectionId, cancelAutoGeneration, generateTahsiliSections, generateQudratSections } = useAssessmentEditorModel();
+  const { activeTab, setActiveTab, version, sections, setSections, questions, setError, subjects, autoGenSectionId, setAutoGenSectionId, cancelAutoGeneration, generateTahsiliSections, generateQudratSections } = useAssessmentEditorModel();
 
   return (
     <>
