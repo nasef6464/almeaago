@@ -1,10 +1,10 @@
 name: Backend CI
 on:
   pull_request:
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".github/workflows/backend.yml"]
+    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".github/workflows/backend.yml"]
+    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
   workflow_dispatch:
 concurrency:
   group: backend-ci-${{ github.ref }}
@@ -48,6 +48,11 @@ jobs:
           done < <(find cmd internal -type f -name '*.go' -print0)
           exit "$status"
       - run: go vet ./...
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.16.0
+          args: ./cmd/... ./internal/...
       - name: Install pinned govulncheck binary
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: Run govulncheck security scan
