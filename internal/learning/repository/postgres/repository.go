@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -50,6 +49,34 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 		return learning.ApplyResult{}, err
 	}
 
+	affected, inserted, err := applyAssessmentQuestionsTx(ctx, tx, event)
+	if err != nil {
+		return learning.ApplyResult{}, err
+	}
+	if inserted == 0 {
+		if err = tx.Commit(ctx); err != nil {
+			return learning.ApplyResult{}, err
+		}
+		return learning.ApplyResult{}, nil
+	}
+
+	transitions, err := applyAssessmentMasteryTx(ctx, tx, event, affected)
+	if err != nil {
+		return learning.ApplyResult{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return learning.ApplyResult{}, err
+	}
+	return learning.ApplyResult{
+		InsertedEvidence:    inserted,
+		AffectedSkills:      len(affected),
+		MasteredTransitions: transitions,
+	}, nil
+}
+
+// applyAssessmentQuestionsTx writes each question's evidence and review card in
+// event order. Evidence replayed on conflict is skipped without touching its card.
+func applyAssessmentQuestionsTx(ctx context.Context, tx pgx.Tx, event learning.SubmissionEvidence) (map[string]struct{}, int, error) {
 	affected := map[string]struct{}{}
 	inserted := 0
 	for _, outcome := range event.Questions {
@@ -58,15 +85,48 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 		if pathID == "" && subjectID == "" {
 			pathID, subjectID = event.PathID, event.SubjectID
 		}
-		var evidenceID string
-		if event.SourceKind == "self" {
-			err = tx.QueryRow(ctx, `
+		evidenceID, ok, err := insertAssessmentEvidenceTx(ctx, tx, event, outcome, pathID, subjectID)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !ok {
+			continue
+		}
+		inserted++
+
+		skillIDs := uniqueStrings(outcome.SkillIDs)
+		if err = insertAssessmentEvidenceSkillsTx(ctx, tx, evidenceID, skillIDs); err != nil {
+			return nil, 0, err
+		}
+		for _, skillID := range skillIDs {
+			affected[skillID] = struct{}{}
+		}
+		if err = upsertAssessmentReviewCardTx(ctx, tx, event, outcome, pathID, subjectID, evidenceID, skillIDs); err != nil {
+			return nil, 0, err
+		}
+	}
+	return affected, inserted, nil
+}
+
+// insertAssessmentEvidenceTx records one question's evidence and reports false
+// when the idempotency conflict already stored the same answer.
+func insertAssessmentEvidenceTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	event learning.SubmissionEvidence,
+	outcome learning.QuestionEvidence,
+	pathID, subjectID string,
+) (string, bool, error) {
+	var evidenceID string
+	var err error
+	if event.SourceKind == "self" {
+		err = tx.QueryRow(ctx, `
 				INSERT INTO mastery_evidence(student_id,evidence_type,source_attempt_id,self_attempt_id,self_attempt_kind,question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at)
 				VALUES($1::uuid,$2,$3::uuid,$3::uuid,'self',$4::uuid,$5,$6::uuid,$7::uuid,$8,$9,$10)
 				ON CONFLICT(evidence_type,source_attempt_id,question_id) DO NOTHING RETURNING id::text
 			`, event.StudentID, event.EvidenceType, event.AttemptID, outcome.QuestionID, outcome.QuestionVersion, pathID, subjectID, outcome.Answered, outcome.Correct, event.OccurredAt).Scan(&evidenceID)
-		} else {
-			err = tx.QueryRow(ctx, `
+	} else {
+		err = tx.QueryRow(ctx, `
 			INSERT INTO mastery_evidence(
 				student_id,evidence_type,source_attempt_id,assessment_id,assessment_version,
 				question_id,question_version,path_id,subject_id,answered,is_correct,occurred_at
@@ -76,50 +136,62 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 			ON CONFLICT(evidence_type,source_attempt_id,question_id) DO NOTHING
 			RETURNING id::text
 		`, event.StudentID, event.AttemptID, event.AssessmentID, event.AssessmentVersion,
-				outcome.QuestionID, outcome.QuestionVersion, pathID, subjectID,
-				outcome.Answered, outcome.Correct, event.OccurredAt).Scan(&evidenceID)
-		}
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return learning.ApplyResult{}, err
-		}
-		inserted++
+			outcome.QuestionID, outcome.QuestionVersion, pathID, subjectID,
+			outcome.Answered, outcome.Correct, event.OccurredAt).Scan(&evidenceID)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return evidenceID, true, nil
+}
 
-		skillIDs := uniqueStrings(outcome.SkillIDs)
-		for _, skillID := range skillIDs {
-			if _, err = tx.Exec(ctx, `
+func insertAssessmentEvidenceSkillsTx(ctx context.Context, tx pgx.Tx, evidenceID string, skillIDs []string) error {
+	for _, skillID := range skillIDs {
+		if _, err := tx.Exec(ctx, `
 				INSERT INTO mastery_evidence_skills(evidence_id,skill_id)
 				VALUES($1::uuid,$2::uuid)
 				ON CONFLICT DO NOTHING
 			`, evidenceID, skillID); err != nil {
-				return learning.ApplyResult{}, err
-			}
-			affected[skillID] = struct{}{}
+			return err
 		}
+	}
+	return nil
+}
 
-		quality := 2
-		if !outcome.Answered {
-			quality = 1
-		} else if outcome.Correct {
-			quality = 4
-		}
-		schedule := learning.SM2(
-			learning.SM2Card{EaseFactor: 2.5, Interval: 1, Repetitions: 0},
-			quality,
-			event.OccurredAt,
-		)
-		reviewType := "error_recovery"
-		if outcome.Correct {
-			reviewType = "mastery_review"
-		}
-		primarySkill := ""
-		if len(skillIDs) > 0 {
-			primarySkill = skillIDs[0]
-		}
-		var cardID string
-		err = tx.QueryRow(ctx, `
+// upsertAssessmentReviewCardTx applies the assessment-derived SM2 schedule,
+// records the card, and replaces its skill links.
+func upsertAssessmentReviewCardTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	event learning.SubmissionEvidence,
+	outcome learning.QuestionEvidence,
+	pathID, subjectID, evidenceID string,
+	skillIDs []string,
+) error {
+	quality := 2
+	if !outcome.Answered {
+		quality = 1
+	} else if outcome.Correct {
+		quality = 4
+	}
+	schedule := learning.SM2(
+		learning.SM2Card{EaseFactor: 2.5, Interval: 1, Repetitions: 0},
+		quality,
+		event.OccurredAt,
+	)
+	reviewType := "error_recovery"
+	if outcome.Correct {
+		reviewType = "mastery_review"
+	}
+	primarySkill := ""
+	if len(skillIDs) > 0 {
+		primarySkill = skillIDs[0]
+	}
+	var cardID string
+	err := tx.QueryRow(ctx, `
 			INSERT INTO review_cards(
 				student_id,question_id,question_version,path_id,subject_id,primary_skill_id,
 				review_type,has_mistake,ease_factor,interval_days,repetitions,next_review_at,
@@ -144,87 +216,83 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 				updated_at=now()
 			RETURNING id::text
 		`, event.StudentID, outcome.QuestionID, outcome.QuestionVersion, pathID, subjectID,
-			primarySkill, reviewType, !outcome.Correct, schedule.EaseFactor, schedule.Interval,
-			schedule.Repetitions, schedule.NextReview, quality, evidenceID).Scan(&cardID)
-		if err != nil {
-			return learning.ApplyResult{}, err
-		}
-		if _, err = tx.Exec(ctx, `DELETE FROM review_card_skills WHERE review_card_id=$1::uuid`, cardID); err != nil {
-			return learning.ApplyResult{}, err
-		}
-		for _, skillID := range skillIDs {
-			if _, err = tx.Exec(ctx, `
+		primarySkill, reviewType, !outcome.Correct, schedule.EaseFactor, schedule.Interval,
+		schedule.Repetitions, schedule.NextReview, quality, evidenceID).Scan(&cardID)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM review_card_skills WHERE review_card_id=$1::uuid`, cardID); err != nil {
+		return err
+	}
+	for _, skillID := range skillIDs {
+		if _, err = tx.Exec(ctx, `
 				INSERT INTO review_card_skills(review_card_id,skill_id)
 				VALUES($1::uuid,$2::uuid)
 				ON CONFLICT DO NOTHING
 			`, cardID, skillID); err != nil {
-				return learning.ApplyResult{}, err
-			}
+			return err
 		}
 	}
+	return nil
+}
 
-	if inserted == 0 {
-		if err = tx.Commit(ctx); err != nil {
-			return learning.ApplyResult{}, err
-		}
-		return learning.ApplyResult{}, nil
+// applyAssessmentMasteryTx recomputes affected skill progress and enqueues a
+// rewards event for each newly mastered skill.
+func applyAssessmentMasteryTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	event learning.SubmissionEvidence,
+	affected map[string]struct{},
+) ([]learning.SkillTransition, error) {
+	if len(affected) == 0 {
+		return nil, nil
 	}
-
-	if len(affected) > 0 {
-		skillIDs := make([]string, 0, len(affected))
-		for skillID := range affected {
-			skillIDs = append(skillIDs, skillID)
+	skillIDs := make([]string, 0, len(affected))
+	for skillID := range affected {
+		skillIDs = append(skillIDs, skillID)
+	}
+	aggregates, err := aggregateSkillMasteryTx(ctx, tx, event.StudentID, skillIDs)
+	if err != nil {
+		return nil, err
+	}
+	var transitions []learning.SkillTransition
+	for _, item := range aggregates {
+		prevStatus := priorSkillStatusTx(ctx, tx, event.StudentID, item)
+		newStatus := learning.SkillStatus(item.mastery)
+		if err = upsertAssessmentSkillProgressTx(ctx, tx, event, item, newStatus); err != nil {
+			return nil, err
 		}
-		predicate, predicateArgs := uuidInPredicate("mes.skill_id", skillIDs, 2)
-		queryArgs := []any{event.StudentID}
-		queryArgs = append(queryArgs, predicateArgs...)
-		rows, queryErr := tx.Query(ctx, `
-			SELECT me.path_id::text,me.subject_id::text,mes.skill_id::text,
-			       ROUND(100.0*AVG(CASE WHEN me.is_correct THEN 1.0 ELSE 0.0 END),3)::float8,
-			       COUNT(*)::int,COUNT(DISTINCT COALESCE(me.source_attempt_id::text,me.review_submission_id::text))::int,MAX(me.occurred_at)
-			FROM mastery_evidence me
-			JOIN mastery_evidence_skills mes ON mes.evidence_id=me.id
-			WHERE me.student_id=$1::uuid AND (`+predicate+`)
-			GROUP BY me.path_id,me.subject_id,mes.skill_id
-		`, queryArgs...)
-		if queryErr != nil {
-			return learning.ApplyResult{}, queryErr
-		}
-		type aggregate struct {
-			pathID        string
-			subjectID     string
-			skillID       string
-			mastery       float64
-			evidenceCount int
-			attempts      int
-			last          time.Time
-		}
-		var aggregates []aggregate
-		for rows.Next() {
-			var item aggregate
-			if queryErr = rows.Scan(
-				&item.pathID, &item.subjectID, &item.skillID, &item.mastery,
-				&item.evidenceCount, &item.attempts, &item.last,
-			); queryErr != nil {
-				rows.Close()
-				return learning.ApplyResult{}, queryErr
+		if prevStatus != "mastered" && newStatus == "mastered" {
+			if err = enqueueSkillMasteryChangedTx(ctx, tx, event, item, prevStatus, newStatus); err != nil {
+				return nil, err
 			}
-			aggregates = append(aggregates, item)
+			transitions = append(transitions, learning.SkillTransition{
+				PathID:         item.pathID,
+				SubjectID:      item.subjectID,
+				SkillID:        item.skillID,
+				PreviousStatus: prevStatus,
+				NewStatus:      newStatus,
+			})
 		}
-		queryErr = rows.Err()
-		rows.Close()
-		if queryErr != nil {
-			return learning.ApplyResult{}, queryErr
-		}
-		var transitions []learning.SkillTransition
-		for _, item := range aggregates {
-			var prevStatus string
-			_ = tx.QueryRow(ctx, `
+	}
+	return transitions, nil
+}
+
+// priorSkillStatusTx returns the stored status, or "" when the skill has no
+// progress row yet. A missing row is expected and must not fail the write.
+func priorSkillStatusTx(ctx context.Context, tx pgx.Tx, studentID string, item skillMasteryAggregate) string {
+	var prevStatus string
+	_ = tx.QueryRow(ctx, `
 				SELECT status FROM skill_progress
 				WHERE student_id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid AND skill_id=$4::uuid
-			`, event.StudentID, item.pathID, item.subjectID, item.skillID).Scan(&prevStatus)
-			newStatus := learning.SkillStatus(item.mastery)
-			if _, err = tx.Exec(ctx, `
+			`, studentID, item.pathID, item.subjectID, item.skillID).Scan(&prevStatus)
+	return prevStatus
+}
+
+// upsertAssessmentSkillProgressTx stores the aggregate-derived progress and
+// stamps the assessment attempt as its last source attempt.
+func upsertAssessmentSkillProgressTx(ctx context.Context, tx pgx.Tx, event learning.SubmissionEvidence, item skillMasteryAggregate, newStatus string) error {
+	_, err := tx.Exec(ctx, `
 				INSERT INTO skill_progress(
 					student_id,path_id,subject_id,skill_id,mastery,status,attempts,evidence_count,
 					last_attempt_id,last_evidence_at,recommended_action
@@ -235,54 +303,31 @@ func (r *Repository) ApplyAssessmentEvidence(ctx context.Context, event learning
 					last_evidence_at=EXCLUDED.last_evidence_at,recommended_action=EXCLUDED.recommended_action,
 					updated_at=now()
 			`, event.StudentID, item.pathID, item.subjectID, item.skillID, item.mastery,
-				newStatus, item.attempts, item.evidenceCount,
-				event.AttemptID, item.last, learning.RecommendedAction(item.mastery, item.attempts)); err != nil {
-				return learning.ApplyResult{}, err
-			}
-			if prevStatus != "mastered" && newStatus == "mastered" {
-				if err = rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
-					EventID:     "skill:" + event.StudentID + ":" + item.skillID,
-					EventType:   "SkillMasteryChanged",
-					SubjectType: "student",
-					SubjectID:   event.StudentID,
-					Payload: map[string]any{
-						"userId":         event.StudentID,
-						"eventType":      "SkillMasteryChanged",
-						"eventId":        "skill:" + event.StudentID + ":" + item.skillID,
-						"previousStatus": prevStatus,
-						"newStatus":      newStatus,
-						"metadata": map[string]any{
-							"skillId":   item.skillID,
-							"attemptId": event.AttemptID,
-						},
-					},
-				}); err != nil {
-					return learning.ApplyResult{}, err
-				}
-				transitions = append(transitions, learning.SkillTransition{
-					PathID:         item.pathID,
-					SubjectID:      item.subjectID,
-					SkillID:        item.skillID,
-					PreviousStatus: prevStatus,
-					NewStatus:      newStatus,
-				})
-			}
-		}
+		newStatus, item.attempts, item.evidenceCount,
+		event.AttemptID, item.last, learning.RecommendedAction(item.mastery, item.attempts))
+	return err
+}
 
-		if err = tx.Commit(ctx); err != nil {
-			return learning.ApplyResult{}, err
-		}
-		return learning.ApplyResult{
-			InsertedEvidence:    inserted,
-			AffectedSkills:      len(affected),
-			MasteredTransitions: transitions,
-		}, nil
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return learning.ApplyResult{}, err
-	}
-	return learning.ApplyResult{InsertedEvidence: inserted, AffectedSkills: len(affected)}, nil
+// enqueueSkillMasteryChangedTx records the mastery transition in the rewards
+// outbox inside the same transaction as the progress update.
+func enqueueSkillMasteryChangedTx(ctx context.Context, tx pgx.Tx, event learning.SubmissionEvidence, item skillMasteryAggregate, prevStatus, newStatus string) error {
+	return rewardsoutbox.EnqueueTx(ctx, tx, rewardsoutbox.Event{
+		EventID:     "skill:" + event.StudentID + ":" + item.skillID,
+		EventType:   "SkillMasteryChanged",
+		SubjectType: "student",
+		SubjectID:   event.StudentID,
+		Payload: map[string]any{
+			"userId":         event.StudentID,
+			"eventType":      "SkillMasteryChanged",
+			"eventId":        "skill:" + event.StudentID + ":" + item.skillID,
+			"previousStatus": prevStatus,
+			"newStatus":      newStatus,
+			"metadata": map[string]any{
+				"skillId":   item.skillID,
+				"attemptId": event.AttemptID,
+			},
+		},
+	})
 }
 
 func (r *Repository) ListSkillProgress(ctx context.Context, student, pathID, subjectID string, page, limit int) (learning.SkillProgressPage, error) {
