@@ -131,67 +131,131 @@ func (r *Repository) ApplyReviewAnswer(
 		return learning.ReviewSubmission{}, err
 	}
 
-	var existing learning.ReviewSubmission
-	err = tx.QueryRow(ctx, `
-		SELECT id::text,student_id::text,review_card_id::text,question_id::text,question_version,
-		       selected_option_index,is_correct,evidence_type,quality,review_type_after,next_review_at,submitted_at
-		FROM review_answer_submissions
-		WHERE student_id=$1::uuid AND submission_key=$2
-	`, event.StudentID, event.SubmissionKey).Scan(
-		&existing.ID, &existing.StudentID, &existing.CardID, &existing.QuestionID,
-		&existing.QuestionVersion, &existing.SelectedOptionIndex, &existing.Correct,
-		&existing.EvidenceType, &existing.Quality, &existing.ReviewTypeAfter,
-		&existing.NextReviewAt, &existing.SubmittedAt,
-	)
-	if err == nil {
-		if existing.CardID != event.CardID || existing.SelectedOptionIndex != event.SelectedOptionIndex {
-			return learning.ReviewSubmission{}, learning.ErrConflict
-		}
-		return existing, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return learning.ReviewSubmission{}, err
-	}
-
-	var questionID, pathID, subjectID string
-	var questionVersion int
-	var ease float64
-	var interval, repetitions int
-	var nextReviewAt, updatedAt time.Time
-	err = tx.QueryRow(ctx, `
-		SELECT question_id::text,question_version,path_id::text,subject_id::text,
-		       ease_factor::float8,interval_days,repetitions,next_review_at,updated_at
-		FROM review_cards
-		WHERE id=$1::uuid AND student_id=$2::uuid
-		FOR UPDATE
-	`, event.CardID, event.StudentID).Scan(
-		&questionID, &questionVersion, &pathID, &subjectID,
-		&ease, &interval, &repetitions, &nextReviewAt, &updatedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return learning.ReviewSubmission{}, learning.ErrNotFound
-	}
+	existing, err := findReviewSubmissionTx(ctx, tx, event.StudentID, event.SubmissionKey)
 	if err != nil {
 		return learning.ReviewSubmission{}, err
 	}
-	if !updatedAt.Equal(event.ExpectedCardUpdated) ||
-		questionID != event.QuestionID || questionVersion != event.QuestionVersion {
-		return learning.ReviewSubmission{}, learning.ErrConflict
+	if existing != nil {
+		if existing.CardID != event.CardID || existing.SelectedOptionIndex != event.SelectedOptionIndex {
+			return learning.ReviewSubmission{}, learning.ErrConflict
+		}
+		return *existing, nil
 	}
-	if event.OccurredAt.Before(nextReviewAt) {
-		return learning.ReviewSubmission{}, learning.ErrNotDue
+
+	card, err := lockReviewCardForAnswerTx(ctx, tx, event.CardID, event.StudentID)
+	if err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+	if err = validateReviewCardAnswer(card, event); err != nil {
+		return learning.ReviewSubmission{}, err
 	}
 
 	schedule := learning.SM2(learning.SM2Card{
-		EaseFactor: ease, Interval: interval, Repetitions: repetitions,
+		EaseFactor: card.ease, Interval: card.interval, Repetitions: card.repetitions,
 	}, event.Quality, event.OccurredAt)
 	afterType := "error_recovery"
 	if event.Correct {
 		afterType = "mastery_review"
 	}
 
+	submission, err := insertReviewSubmissionTx(ctx, tx, event, afterType, schedule)
+	if err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+	evidenceID, err := insertReviewEvidenceTx(ctx, tx, event, submission.ID, card.pathID, card.subjectID)
+	if err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+	if err = linkReviewEvidenceSkillsTx(ctx, tx, evidenceID, event.CardID); err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+	if err = updateReviewedCardTx(ctx, tx, event, evidenceID, afterType, schedule); err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+
+	skillIDs, err := reviewCardSkillIDsTx(ctx, tx, event.CardID)
+	if err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+	if err = applyReviewSkillProgressTx(ctx, tx, event.StudentID, skillIDs); err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return learning.ReviewSubmission{}, err
+	}
+	return submission, nil
+}
+
+// findReviewSubmissionTx loads the submission recorded under an idempotency key.
+// A nil result means this key has not been answered yet.
+func findReviewSubmissionTx(ctx context.Context, tx pgx.Tx, studentID, submissionKey string) (*learning.ReviewSubmission, error) {
+	var row learning.ReviewSubmission
+	err := tx.QueryRow(ctx, `
+		SELECT id::text,student_id::text,review_card_id::text,question_id::text,question_version,
+		       selected_option_index,is_correct,evidence_type,quality,review_type_after,next_review_at,submitted_at
+		FROM review_answer_submissions
+		WHERE student_id=$1::uuid AND submission_key=$2
+	`, studentID, submissionKey).Scan(
+		&row.ID, &row.StudentID, &row.CardID, &row.QuestionID, &row.QuestionVersion,
+		&row.SelectedOptionIndex, &row.Correct, &row.EvidenceType, &row.Quality,
+		&row.ReviewTypeAfter, &row.NextReviewAt, &row.SubmittedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+type reviewCardAnswerState struct {
+	questionID      string
+	questionVersion int
+	pathID          string
+	subjectID       string
+	ease            float64
+	interval        int
+	repetitions     int
+	nextReviewAt    time.Time
+	updatedAt       time.Time
+}
+
+// lockReviewCardForAnswerTx locks the answered card so its optimistic token,
+// due check, and SM2 fields are read and updated under the same row lock.
+func lockReviewCardForAnswerTx(ctx context.Context, tx pgx.Tx, cardID, studentID string) (reviewCardAnswerState, error) {
+	var card reviewCardAnswerState
+	err := tx.QueryRow(ctx, `
+		SELECT question_id::text,question_version,path_id::text,subject_id::text,
+		       ease_factor::float8,interval_days,repetitions,next_review_at,updated_at
+		FROM review_cards
+		WHERE id=$1::uuid AND student_id=$2::uuid
+		FOR UPDATE
+	`, cardID, studentID).Scan(
+		&card.questionID, &card.questionVersion, &card.pathID, &card.subjectID,
+		&card.ease, &card.interval, &card.repetitions, &card.nextReviewAt, &card.updatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return reviewCardAnswerState{}, learning.ErrNotFound
+	}
+	return card, err
+}
+
+func validateReviewCardAnswer(card reviewCardAnswerState, event learning.ReviewAnswerEvent) error {
+	if !card.updatedAt.Equal(event.ExpectedCardUpdated) ||
+		card.questionID != event.QuestionID || card.questionVersion != event.QuestionVersion {
+		return learning.ErrConflict
+	}
+	if event.OccurredAt.Before(card.nextReviewAt) {
+		return learning.ErrNotDue
+	}
+	return nil
+}
+
+func insertReviewSubmissionTx(ctx context.Context, tx pgx.Tx, event learning.ReviewAnswerEvent, afterType string, schedule learning.SM2Result) (learning.ReviewSubmission, error) {
 	var submission learning.ReviewSubmission
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		INSERT INTO review_answer_submissions(
 			student_id,review_card_id,question_id,question_version,selected_option_index,
 			is_correct,evidence_type,quality,submission_key,review_type_after,next_review_at,submitted_at
@@ -214,9 +278,12 @@ func (r *Repository) ApplyReviewAnswer(
 		}
 		return learning.ReviewSubmission{}, err
 	}
+	return submission, nil
+}
 
+func insertReviewEvidenceTx(ctx context.Context, tx pgx.Tx, event learning.ReviewAnswerEvent, submissionID, pathID, subjectID string) (string, error) {
 	var evidenceID string
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		INSERT INTO mastery_evidence(
 			student_id,evidence_type,review_submission_id,question_id,question_version,
 			path_id,subject_id,answered,is_correct,occurred_at
@@ -224,23 +291,27 @@ func (r *Repository) ApplyReviewAnswer(
 			$1::uuid,$2,$3::uuid,$4::uuid,$5,$6::uuid,$7::uuid,true,$8,$9
 		)
 		RETURNING id::text
-	`, event.StudentID, string(event.EvidenceType), submission.ID, event.QuestionID,
+	`, event.StudentID, string(event.EvidenceType), submissionID, event.QuestionID,
 		event.QuestionVersion, pathID, subjectID, event.Correct, event.OccurredAt).Scan(&evidenceID)
 	if err != nil {
-		return learning.ReviewSubmission{}, err
+		return "", err
 	}
+	return evidenceID, nil
+}
 
-	if _, err = tx.Exec(ctx, `
+func linkReviewEvidenceSkillsTx(ctx context.Context, tx pgx.Tx, evidenceID, cardID string) error {
+	_, err := tx.Exec(ctx, `
 		INSERT INTO mastery_evidence_skills(evidence_id,skill_id)
 		SELECT $1::uuid,skill_id
 		FROM review_card_skills
 		WHERE review_card_id=$2::uuid
 		ON CONFLICT DO NOTHING
-	`, evidenceID, event.CardID); err != nil {
-		return learning.ReviewSubmission{}, err
-	}
+	`, evidenceID, cardID)
+	return err
+}
 
-	if _, err = tx.Exec(ctx, `
+func updateReviewedCardTx(ctx context.Context, tx pgx.Tx, event learning.ReviewAnswerEvent, evidenceID, afterType string, schedule learning.SM2Result) error {
+	_, err := tx.Exec(ctx, `
 		UPDATE review_cards
 		SET review_type=$3,
 		    has_mistake=has_mistake OR NOT $4,
@@ -255,77 +326,47 @@ func (r *Repository) ApplyReviewAnswer(
 		WHERE id=$1::uuid AND student_id=$2::uuid
 	`, event.CardID, event.StudentID, afterType, event.Correct, schedule.EaseFactor,
 		schedule.Interval, schedule.Repetitions, schedule.NextReview, event.Quality,
-		evidenceID, event.OccurredAt); err != nil {
-		return learning.ReviewSubmission{}, err
-	}
+		evidenceID, event.OccurredAt)
+	return err
+}
 
+func reviewCardSkillIDsTx(ctx context.Context, tx pgx.Tx, cardID string) ([]string, error) {
 	skillRows, err := tx.Query(ctx, `
 		SELECT skill_id::text
 		FROM review_card_skills
 		WHERE review_card_id=$1::uuid
 		ORDER BY skill_id
-	`, event.CardID)
+	`, cardID)
 	if err != nil {
-		return learning.ReviewSubmission{}, err
+		return nil, err
 	}
+	defer skillRows.Close()
 	var skillIDs []string
 	for skillRows.Next() {
 		var skillID string
 		if err = skillRows.Scan(&skillID); err != nil {
-			skillRows.Close()
-			return learning.ReviewSubmission{}, err
+			return nil, err
 		}
 		skillIDs = append(skillIDs, skillID)
 	}
-	err = skillRows.Err()
-	skillRows.Close()
-	if err != nil {
-		return learning.ReviewSubmission{}, err
+	if err = skillRows.Err(); err != nil {
+		return nil, err
 	}
+	return skillIDs, nil
+}
 
-	if len(skillIDs) > 0 {
-		predicate, predicateArgs := uuidInPredicate("mes.skill_id", skillIDs, 2)
-		args := []any{event.StudentID}
-		args = append(args, predicateArgs...)
-		rows, queryErr := tx.Query(ctx, `
-			SELECT me.path_id::text,me.subject_id::text,mes.skill_id::text,
-			       ROUND(100.0*AVG(CASE WHEN me.is_correct THEN 1.0 ELSE 0.0 END),3)::float8,
-			       COUNT(*)::int,
-			       COUNT(DISTINCT COALESCE(me.source_attempt_id::text,me.review_submission_id::text))::int,
-			       MAX(me.occurred_at)
-			FROM mastery_evidence me
-			JOIN mastery_evidence_skills mes ON mes.evidence_id=me.id
-			WHERE me.student_id=$1::uuid AND (`+predicate+`)
-			GROUP BY me.path_id,me.subject_id,mes.skill_id
-		`, args...)
-		if queryErr != nil {
-			return learning.ReviewSubmission{}, queryErr
-		}
-		type aggregate struct {
-			pathID, subjectID, skillID string
-			mastery                    float64
-			evidenceCount, attempts    int
-			last                       time.Time
-		}
-		var aggregates []aggregate
-		for rows.Next() {
-			var item aggregate
-			if queryErr = rows.Scan(
-				&item.pathID, &item.subjectID, &item.skillID, &item.mastery,
-				&item.evidenceCount, &item.attempts, &item.last,
-			); queryErr != nil {
-				rows.Close()
-				return learning.ReviewSubmission{}, queryErr
-			}
-			aggregates = append(aggregates, item)
-		}
-		queryErr = rows.Err()
-		rows.Close()
-		if queryErr != nil {
-			return learning.ReviewSubmission{}, queryErr
-		}
-		for _, item := range aggregates {
-			if _, err = tx.Exec(ctx, `
+// applyReviewSkillProgressTx refreshes progress for the card's skills. Review
+// answers never replace last_attempt_id and never enqueue mastery outbox events.
+func applyReviewSkillProgressTx(ctx context.Context, tx pgx.Tx, studentID string, skillIDs []string) error {
+	if len(skillIDs) == 0 {
+		return nil
+	}
+	aggregates, err := aggregateSkillMasteryTx(ctx, tx, studentID, skillIDs)
+	if err != nil {
+		return err
+	}
+	for _, item := range aggregates {
+		if _, err = tx.Exec(ctx, `
 				INSERT INTO skill_progress(
 					student_id,path_id,subject_id,skill_id,mastery,status,attempts,evidence_count,
 					last_attempt_id,last_evidence_at,recommended_action
@@ -339,18 +380,13 @@ func (r *Repository) ApplyReviewAnswer(
 					last_evidence_at=EXCLUDED.last_evidence_at,
 					recommended_action=EXCLUDED.recommended_action,
 					updated_at=now()
-			`, event.StudentID, item.pathID, item.subjectID, item.skillID, item.mastery,
-				learning.SkillStatus(item.mastery), item.attempts, item.evidenceCount,
-				item.last, learning.RecommendedAction(item.mastery, item.attempts)); err != nil {
-				return learning.ReviewSubmission{}, err
-			}
+			`, studentID, item.pathID, item.subjectID, item.skillID, item.mastery,
+			learning.SkillStatus(item.mastery), item.attempts, item.evidenceCount,
+			item.last, learning.RecommendedAction(item.mastery, item.attempts)); err != nil {
+			return err
 		}
 	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return learning.ReviewSubmission{}, err
-	}
-	return submission, nil
+	return nil
 }
 
 func (r *Repository) loadReviewCardSkills(ctx context.Context, cards []learning.ReviewCard) error {
