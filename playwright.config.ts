@@ -1,18 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
-import fs from 'fs';
+import fs from 'node:fs';
 
 function resolveChromiumPath(): string | undefined {
-  const candidates = [
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Users/nasef/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe',
-    'C:/Users/nasef/AppData/Local/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe',
-  ].filter(Boolean);
-
-  for (const c of candidates) {
-    if (c && fs.existsSync(c)) {
-      return c;
-    }
+  const envPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
+  if (envPath && fs.existsSync(envPath)) {
+    return envPath;
   }
   return undefined;
 }
@@ -20,14 +12,14 @@ function resolveChromiumPath(): string | undefined {
 const chromiumPath = resolveChromiumPath();
 
 export default defineConfig({
-  testDir: './tests/e2e',
+  testDir: './apps/web/tests/e2e',
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,
   retries: 0,
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -42,7 +34,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm --prefix apps/web run dev -- --host 127.0.0.1 --port 4173',
-    url: 'http://127.0.0.1:4173',
+    url: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4173',
     reuseExistingServer: true,
     timeout: 120_000,
   },
