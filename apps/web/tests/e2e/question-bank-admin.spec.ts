@@ -1,6 +1,18 @@
 import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
 import { expect, test, type Page, type Route } from '@playwright/test';
+import type { QuestionCreateWrite, QuestionVersionWrite } from '../../src/features/questionbank/api/questionbank-client';
+import type { WrittenQuestionUpdate } from '../../src/features/questionbank/utils/writtenQuestionUpdates';
+
+type WrittenSourceMeta = {
+  learnerPresentation: { optionLabels: string[]; optionLabelStyle?: string; showOptionLabels?: boolean; showOptionText?: boolean };
+  [key: string]: unknown;
+};
+type QuestionVersionWritePayload = Omit<QuestionVersionWrite, 'sourceMeta'> & { sourceMeta: WrittenSourceMeta };
+type QuestionWritePayload = Omit<Partial<QuestionCreateWrite>, 'version'> & { expectedCurrentVersion?: number; version: QuestionVersionWritePayload };
+type WrittenVersionCall = { url: string; csrf?: string; body: QuestionVersionWritePayload & { expectedCurrentVersion?: number } };
+type WrittenWorkflowCall = { url: string; csrf?: string; body: { status: string; expectedCurrentVersion?: number } };
+type CollectionWritePayload = { name: string; pathId: string; subjectId: string };
 
 const admin={
   id:'admin-1',email:'admin@example.com',name:'مدير المنصة',status:'active',avatarUrl:'',emailVerified:true,
@@ -62,7 +74,7 @@ async function openAnswerDraft(page:Page){
 }
 
 test('question presentation stores label-only choices separately from their text', async ({page})=>{
-  let payload:any;
+  let payload!: QuestionWritePayload;
   await page.route('**/api/v1/questions',r=>{payload=r.request().postDataJSON();return json(r,{question:detail()},201)});
   await openAnswerDraft(page);
   await page.getByLabel('رقم السؤال الاختياري').fill('23');
@@ -80,7 +92,7 @@ test('question presentation stores label-only choices separately from their text
 test('editing presentation creates a version without discarding question content', async ({page})=>{
   await auth(page,admin); await mockBase(page);
   await page.route('**/api/v1/questions/question-1/staff',r=>json(r,{question:detail()}));
-  let payload:any;
+  let payload!: QuestionWritePayload;
   await page.route('**/api/v1/questions/question-1/versions',r=>{payload=r.request().postDataJSON();return json(r,{question:{...detail(),currentVersion:2}},201)});
   await page.goto('/admin-dashboard/questions');
   await page.getByRole('button',{name:'فتح',exact:true}).first().click();
@@ -99,7 +111,7 @@ test('editing presentation creates a version without discarding question content
 for(const width of [390,820,1440]){
   test(`authoring answer parity remaps sparse choices at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:width===390?844:1180});
-    let payload:any=null;
+    let payload!: QuestionWritePayload;
     await page.route('**/api/v1/questions',r=>{
       payload=r.request().postDataJSON();return json(r,{question:detail()},201);
     });
@@ -116,7 +128,7 @@ for(const width of [390,820,1440]){
 }
 
 test('authoring answer parity rejects a blank selected answer and preserves draft for retry',async({page})=>{
-  const payloads:any[]=[];
+  const payloads: QuestionWritePayload[]=[];
   await page.route('**/api/v1/questions',r=>{
     payloads.push(r.request().postDataJSON());return json(r,{question:detail()},201);
   });
@@ -138,7 +150,7 @@ test('authoring answer parity rejects a blank selected answer and preserves draf
 
 for(const type of ['mcq','true_false'] as const){
 test(`authoring answer parity preserves embedded image answer positions for ${type}`,async({page})=>{
-  let payload:any=null;
+  let payload!: QuestionWritePayload;
   const asset={id:'10000000-0000-4000-8000-000000000006',publicUrl:'https://cdn.example.test/embedded.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-11-01T00:00:00Z'};
   await page.route('**/api/v1/media/uploads/presign',r=>json(r,{
     asset:{...asset,status:'pending_upload'},uploadRequired:true,
@@ -176,7 +188,7 @@ test('admin desktop creates a canonical question with direct media upload and no
   let verified=true;
   let presignBody: {kind:string; mimeType:string; sizeBytes:number; sha256:string}|null=null;
   let uploadedBytes:Buffer|null=null;
-  let createBody:any=null;
+  let createBody!: QuestionWritePayload;
 
   await page.route('**/api/v1/media/uploads/presign',async r=>{
     presignCsrf=r.request().headers()['x-csrf-token']||'';
@@ -402,7 +414,7 @@ function writtenUpdate(number:number,code:string,figure:boolean){
     figure:figure?{file:'figures/q01.svg',alt:'رسم نظيف',description:'وصف الرسم'}:null,correctionNote:'',
   };
 }
-function writtenCurrent(item:any,status='approved',already=false){
+function writtenCurrent(item:WrittenQuestionUpdate,status='approved',already=false){
   return {
     ...summary(status),id:`id-${item.number}`,questionCode:item.existingQuestionCode,currentVersion:3,
     approvedBy:'admin-1',approvedAt:'2026-12-17T00:00:00Z',reviewerNotes:'',revenueSharePercentage:null,
@@ -417,7 +429,7 @@ function writtenCurrent(item:any,status='approved',already=false){
     skillLinks:[{skillId:'skill-main',relationType:'main'},{skillId:'skill-sub',relationType:'sub'}],
   };
 }
-async function mockWrittenQuestions(page:Page,items:any[],alreadyNumbers=new Set<number>(),statuses=new Map<number,string>()){
+async function mockWrittenQuestions(page:Page,items:WrittenQuestionUpdate[],alreadyNumbers=new Set<number>(),statuses=new Map<number,string>()){
   await page.route('**/api/v1/questions?**',r=>{
     const search=new URL(r.request().url()).searchParams.get('search')||'';
     const matched=items.filter(item=>item.existingQuestionCode===search);
@@ -431,9 +443,9 @@ async function mockWrittenQuestions(page:Page,items:any[],alreadyNumbers=new Set
 
 test('admin written update dry-run writes nothing then executes figure, skips updated and approves',async({page})=>{
   await auth(page,admin);await mockBase(page);
-  const items=[writtenUpdate(1,'Q-OLD-1',true),writtenUpdate(2,'Q-OLD-2',false),writtenUpdate(3,'Q-OLD-3',false)];
+  const items=[writtenUpdate(1,'Q-OLD-1',true),writtenUpdate(2,'Q-OLD-2',false),{...writtenUpdate(3,'Q-OLD-3',false),year:null}];
   await mockWrittenQuestions(page,items,new Set([2]));
-  const appends:any[]=[];const workflows:any[]=[];let uploads=0;
+  const appends:WrittenVersionCall[]=[];const workflows:WrittenWorkflowCall[]=[];let uploads=0;
   const asset={id:'asset-written-1',publicUrl:'https://cdn.example.test/q01.webp',mimeType:'image/webp',sizeBytes:4,sha256:'0'.repeat(64),version:1,status:'active',verifiedAt:'2026-12-17T00:00:00Z'};
   await page.route('**/api/v1/media/uploads/presign',r=>{uploads++;return json(r,{asset:{...asset,status:'pending_upload'},uploadRequired:true,upload:{url:'https://upload.example.test/q01',headers:{'Content-Type':'image/webp'}}});});
   await page.route('https://upload.example.test/q01',r=>r.fulfill({status:200,body:''}));
@@ -462,17 +474,77 @@ test('admin written update dry-run writes nothing then executes figure, skips up
   expect(appends[0].body.version.imageAssetId).toBe(asset.id);
   expect(appends[0].body.version.optionsEmbeddedInImage).toBe(false);
   expect(appends[0].body.version.sourceMeta.learnerPresentation.optionLabels).toEqual(['A','B','C','D']);
+  expect(appends[0].body.version.year).toBe(2024);
   expect(appends[1].body.version.imageAssetId).toBe('');
+  expect(appends[1].body.version.year).toBeNull();
   expect(appends.every(call=>call.csrf==='csrf-question-bank')).toBe(true);
   expect(workflows.every(call=>call.body.status==='approved'&&call.body.expectedCurrentVersion===4)).toBe(true);
 });
 
 
+
+test('admin written file creates missing code approved and rerun does not duplicate',async({page})=>{
+  await auth(page,admin);await mockBase(page);
+  const items=[writtenUpdate(1,'Q-OLD-1',false),writtenUpdate(2,'Q-NEW-2',false)];
+  let created=false;const creates:Array<{csrf?: string; body:QuestionWritePayload}>=[];const workflows:WrittenWorkflowCall[]=[];const appends:QuestionVersionWritePayload[]=[];
+  await page.route('**/api/v1/questions?**',r=>{
+    const search=new URL(r.request().url()).searchParams.get('search')||'';
+    if(!search)return json(r,{items:[summary()],page:1,limit:50,hasMore:false});
+    const matched=items.filter(item=>item.existingQuestionCode===search&&(item.number===1||created));
+    return json(r,{items:matched.map(item=>({...summary(),id:`id-${item.number}`,questionCode:item.existingQuestionCode,currentVersion:item.number===1?3:1})),page:1,limit:100,hasMore:false});
+  });
+  await page.route('**/api/v1/questions/id-1/staff',r=>json(r,{question:writtenCurrent(items[0],'approved',false)}));
+  await page.route('**/api/v1/questions/id-2/staff',r=>json(r,{question:{...writtenCurrent(items[1],'approved',true),currentVersion:1}}));
+  await page.route('**/api/v1/questions/id-1/versions',r=>{appends.push(r.request().postDataJSON());return json(r,{question:{...writtenCurrent(items[0],'pending_review',true),currentVersion:4}},201);});
+  await page.route(url=>url.pathname==='/api/v1/questions',r=>{
+    if(r.request().method()!=='POST'){
+      const search=new URL(r.request().url()).searchParams.get('search')||'';
+      if(!search)return json(r,{items:[summary()],page:1,limit:50,hasMore:false});
+      const matched=items.filter(item=>item.existingQuestionCode===search&&(item.number===1||created));
+      return json(r,{items:matched.map(item=>({...summary(),id:`id-${item.number}`,questionCode:item.existingQuestionCode,currentVersion:item.number===1?3:1})),page:1,limit:100,hasMore:false});
+    }
+    const body=r.request().postDataJSON();creates.push({csrf:r.request().headers()['x-csrf-token'],body});created=true;
+    return json(r,{question:{...writtenCurrent(items[1],'draft',true),currentVersion:1}},201);
+  });
+  await page.route('**/api/v1/questions/id-*/workflow',r=>{
+    const body=r.request().postDataJSON();workflows.push({url:r.request().url(),body});
+    const number=Number(r.request().url().match(/id-(\d+)\/workflow/)?.[1]);
+    return json(r,{question:{...writtenCurrent(items[number-1],body.status,true),currentVersion:number===1?4:1}});
+  });
+  await page.goto('/admin-dashboard/questions');
+  const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
+  await panel.getByLabel('مسار الأسئلة الجديدة').selectOption('path-1');
+  await panel.getByLabel('مادة الأسئلة الجديدة').selectOption('subject-1');
+  await panel.getByLabel('المهارة الرئيسية للأسئلة الجديدة').selectOption('skill-main');
+  await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText(/اختر مسار ومادة ومهارة رئيسية وفرعية/)).toBeVisible();
+  await expect(panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'})).toBeDisabled();
+  await panel.getByLabel('المهارة الفرعية للأسئلة الجديدة').selectOption('skill-sub');
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText('سيُحدّث',{exact:true})).toBeVisible();
+  await expect(panel.getByText('سيُنشأ',{exact:true})).toBeVisible();
+  expect(creates).toHaveLength(0);expect(appends).toHaveLength(0);expect(workflows).toHaveLength(0);
+  await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();
+  await expect(panel.getByText(/اكتمل تحديث الأسئلة: 2 من 2/)).toBeVisible();
+  expect(creates).toHaveLength(1);
+  expect(creates[0].csrf).toBe('csrf-question-bank');
+  expect(creates[0].body.questionCode).toBe('Q-NEW-2');
+  expect(creates[0].body.ownerType).toBe('platform');
+  expect(creates[0].body.version.pathId).toBe('path-1');
+  expect(creates[0].body.version.subjectId).toBe('subject-1');
+  expect(creates[0].body.version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'},{skillId:'skill-sub',relationType:'sub'}]);
+  expect(workflows.filter(w=>w.url.includes('id-2')).map(w=>w.body.status)).toEqual(['pending_review','approved']);
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText('محدث أصلًا')).toBeVisible();
+  expect(creates).toHaveLength(1);
+});
+
 test('admin written update sends draft through pending review before approval',async({page})=>{
   await auth(page,admin);await mockBase(page);
   const items=[writtenUpdate(1,'Q-DRAFT-1',false)];
   await mockWrittenQuestions(page,items,new Set(),new Map([[1,'draft']]));
-  const workflows:any[]=[];
+  const workflows:string[]=[];
   await page.route('**/api/v1/questions/id-1/versions',r=>json(r,{question:{...writtenCurrent(items[0],'draft',true),currentVersion:4}},201));
   await page.route('**/api/v1/questions/id-1/workflow',r=>{
     const body=r.request().postDataJSON();workflows.push(body.status);
@@ -921,7 +993,7 @@ test('admin crops a question from a multi-region page image via pointer drag and
 
 test('clicking إدارة البنوك without subject lets admin select path and subject inline and create collection', async ({page})=>{
   await auth(page,admin); await mockBase(page);
-  let createdBody:any=null;
+  let createdBody:CollectionWritePayload|null=null;
   await page.route('**/api/v1/questions/collections**', async r=>{
     if(r.request().method()==='POST'){
       createdBody=r.request().postDataJSON();
@@ -944,8 +1016,8 @@ test('clicking إدارة البنوك without subject lets admin select path an
 
   await expect.poll(()=>createdBody?.name).toBe('الأكثر تكرارًا');
   await expect(page.getByText('تم حفظ البنك وإعدادات ظهوره.')).toBeVisible();
-  expect(createdBody.pathId).toBe('path-1');
-  expect(createdBody.subjectId).toBe('subject-1');
+  expect(createdBody?.pathId).toBe('path-1');
+  expect(createdBody?.subjectId).toBe('subject-1');
 });
 
 test('CollectionsManager shows error retry, resets page to 1 on scope change, and fits 390/820/1440 RTL', async ({page})=>{

@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildWrittenQuestionCreateVersion,
   buildWrittenQuestionVersion,
   figureStem,
   isWrittenQuestionAlreadyUpdated,
   parseWrittenQuestionUpdates,
 } from './writtenQuestionUpdates.ts';
+
+type WrittenSourceMeta = {
+  documentCode?: string;
+  learnerPresentation: { optionLabels: string[] };
+  writtenUpdate: { questionNumber: number; figureSha256: string };
+};
+
+const readWrittenSourceMeta = (sourceMeta: Record<string, unknown>): WrittenSourceMeta =>
+  sourceMeta as WrittenSourceMeta;
 
 const item = {
   existingQuestionCode: 'Q-OLD-03', number: 3, section: 1, stars: 3, year: 2024, page: 5,
@@ -65,10 +75,11 @@ test('version builder preserves taxonomy and source while forcing written A-D pr
   assert.equal(version.source, 'كتاب تجميعات يلو');
   assert.equal(version.optionsEmbeddedInImage, false);
   assert.equal(version.imageAssetId, 'asset-new');
-  assert.deepEqual((version.sourceMeta as any).learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
-  assert.equal((version.sourceMeta as any).documentCode, 'COL26');
-  assert.equal((version.sourceMeta as any).writtenUpdate.questionNumber, 3);
-  assert.equal((version.sourceMeta as any).writtenUpdate.figureSha256, 'abc123');
+  const sourceMeta = readWrittenSourceMeta(version.sourceMeta);
+  assert.deepEqual(sourceMeta.learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
+  assert.equal(sourceMeta.documentCode, 'COL26');
+  assert.equal(sourceMeta.writtenUpdate.questionNumber, 3);
+  assert.equal(sourceMeta.writtenUpdate.figureSha256, 'abc123');
 });
 
 test('written update parser rejects empty aiContext, unknown ai fields and bad difficulty', () => {
@@ -76,4 +87,70 @@ test('written update parser rejects empty aiContext, unknown ai fields and bad d
   assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, aiContext: { ...item.aiContext, correctAnswer: 'B' } }]), ['q03.png']).errors.join(' '), /غير معروفة/);
   assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, difficulty: 'impossible' }]), ['q03.png']).errors.join(' '), /صعوبة/);
   assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, section: 0 }]), ['q03.png']).errors.join(' '), /قسم/);
+});
+
+test('create version builder uses chosen taxonomy and written presentation for a missing code', () => {
+  const version = buildWrittenQuestionCreateVersion(item, {
+    pathId: 'path-tahsili', subjectId: 'subject-math',
+    skillLinks: [{ skillId: 'main-19', relationType: 'main' }, { skillId: 'sub-19', relationType: 'sub' }],
+  }, 'asset-new', 'abc123', 'asset-sha');
+  assert.equal(version.pathId, 'path-tahsili');
+  assert.equal(version.subjectId, 'subject-math');
+  assert.deepEqual(version.skillLinks, [{ skillId: 'main-19', relationType: 'main' }, { skillId: 'sub-19', relationType: 'sub' }]);
+  assert.equal(version.type, 'mcq');
+  assert.equal(version.imageAssetId, 'asset-new');
+  assert.equal(version.year, item.year);
+  const createdSourceMeta = readWrittenSourceMeta(version.sourceMeta);
+  assert.deepEqual(createdSourceMeta.learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
+  assert.equal(createdSourceMeta.writtenUpdate.questionNumber, 3);
+});
+
+test('written update parses a missing year separately from an explicit clear', () => {
+  const { year, ...withoutYear } = item;
+  const parsed = parseWrittenQuestionUpdates(JSON.stringify([item, {
+    ...withoutYear, existingQuestionCode: 'Q-INHERIT',
+  }, {
+    ...withoutYear, existingQuestionCode: 'Q-CLEAR', year: null,
+  }]), ['q03.png']);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.items.map((entry) => entry.year), [year, undefined, null]);
+  assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, year: 1899 }]), ['q03.png']).errors.join(' '), /سنة/);
+});
+
+test('written update shares set, clear and inherit semantics between writes and idempotency checks', () => {
+  const { year, ...withoutYear } = item;
+  const clearYear = { ...withoutYear, year: null };
+  const base = {
+    pathId: 'path-1', subjectId: 'subject-1', skillLinks: [],
+    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: 2026 },
+  };
+  const oldWrite = buildWrittenQuestionVersion(withoutYear, base, 'asset-1', 'source-sha', 'asset-sha');
+  const current = {
+    workflowStatus: 'approved', version: oldWrite,
+    options: oldWrite.options.map((option, index) => ({ ...option, index })),
+  };
+  const isCurrent = (update: typeof item | typeof withoutYear | typeof clearYear, currentYear: number | null) =>
+    isWrittenQuestionAlreadyUpdated(update, { ...current, version: { ...current.version, year: currentYear } }, 'source-sha', 'asset-sha');
+
+  assert.equal(oldWrite.year, 2026);
+  assert.equal(isCurrent(withoutYear, 2026), true);
+  assert.equal(isCurrent(withoutYear, null), true);
+
+  const clearWrite = buildWrittenQuestionVersion(clearYear, base, 'asset-1');
+  assert.equal(JSON.parse(JSON.stringify(clearWrite)).year, null);
+  assert.equal(isCurrent(clearYear, 2026), false);
+  assert.equal(isCurrent(clearYear, null), true);
+
+  assert.equal(buildWrittenQuestionVersion(item, base, 'asset-1').year, year);
+  assert.equal(isCurrent(item, null), false);
+  assert.equal(isCurrent(item, year), true);
+});
+
+test('create version builder keeps an explicit year and maps missing or null year to no year', () => {
+  const { year, ...withoutYear } = item;
+  const classification = { pathId: 'path-tahsili', subjectId: 'subject-math', skillLinks: [] };
+  assert.equal(year, 2024);
+  assert.equal(buildWrittenQuestionCreateVersion(item, classification, 'asset-new').year, 2024);
+  assert.equal(buildWrittenQuestionCreateVersion(withoutYear, classification, 'asset-new').year, null);
+  assert.equal(buildWrittenQuestionCreateVersion({ ...withoutYear, year: null }, classification, 'asset-new').year, null);
 });
