@@ -107,9 +107,9 @@ export function TeacherWorkspacePage() {
       const res = await organizationsClient.teacherWorkspace();
       setWorkspace(res);
       if (res.schools.length > 0) setSelectedSchoolId((current) => current || res.schools[0].schoolId);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setWorkspace(null);
-      setWorkspaceError(err?.message || 'تعذر تحميل مساحة المعلم');
+      setWorkspaceError(err instanceof Error && err.message ? err.message : 'تعذر تحميل مساحة المعلم');
     } finally {
       setBusy(false);
     }
@@ -242,8 +242,8 @@ export function TeacherWorkspacePage() {
       setFeedback('✅ تم إنهاء الحصة الذكية بنجاح وحفظ تقريرها.');
       setTimeout(() => setFeedback(''), 4000);
       void checkActiveSessions();
-    } catch (err: any) {
-      setFeedback('❌ حدث خطأ أثناء إنهاء الحصة: ' + (err?.message || ''));
+    } catch (err: unknown) {
+      setFeedback('❌ حدث خطأ أثناء إنهاء الحصة: ' + (err instanceof Error ? err.message : ''));
     }
   };
 
@@ -593,7 +593,7 @@ export function TeacherWorkspacePage() {
               <label className="block text-xs font-black text-slate-700 mb-1">نوع التكليف</label>
               <select
                 value={newQuizKind}
-                onChange={(e) => setNewQuizKind(e.target.value as any)}
+                onChange={(e) => setNewQuizKind(e.target.value === 'drill' ? 'drill' : 'test')}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
               >
                 <option value="test">اختبار مدرسي موجه</option>

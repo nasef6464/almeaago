@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
@@ -29,7 +29,17 @@ function makeHomepageSettings(includeSchools = false) {
   };
 }
 
-function load(code, user, { includeSchools = false, includeBadge = false } = {}) {
+const headerUrl = (path) => new URL('header/' + path, base);
+
+// Resolve a component/module imported by the header (or any of its child
+// components) relative to the importing file, so the split remains fully
+// rendered rather than stubbed.
+function resolveHeaderFile(id, fromUrl) {
+  const target = new URL(id, fromUrl);
+  return ['', '.tsx', '.ts', '.js'].map((ext) => new URL(target.href + ext)).find((candidate) => existsSync(candidate));
+}
+
+function load(code, user, { includeSchools = false, includeBadge = false } = {}, fileUrl = headerUrl('OriginalHeader.tsx')) {
   const mod = { exports: {} };
   const homepageSettings = makeHomepageSettings(includeSchools);
   const resolve = (id) => {
@@ -90,10 +100,14 @@ function load(code, user, { includeSchools = false, includeBadge = false } = {})
       return { dashboardPathFor: () => '/dashboard' };
     }
     if (/\.\/navigation/.test(id)) {
-      return load(readFileSync(new URL('header/navigation.ts', base), 'utf8'), user, { includeSchools, includeBadge });
+      return load(readFileSync(headerUrl('navigation.ts'), 'utf8'), user, { includeSchools, includeBadge }, headerUrl('navigation.ts'));
     }
     if (/homepage-types|types|Sanitizer|sanitizeMojibake/.test(id)) {
       return {};
+    }
+    if (id.startsWith('.')) {
+      const resolved = resolveHeaderFile(id, fileUrl);
+      if (resolved) return load(readFileSync(resolved, 'utf8'), user, { includeSchools, includeBadge }, resolved);
     }
     throw Error('Unexpected header dependency ' + id);
   };

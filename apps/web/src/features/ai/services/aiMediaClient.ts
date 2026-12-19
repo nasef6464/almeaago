@@ -120,6 +120,10 @@ export const phoneticArabicFromKatex = (raw: string): string => {
   return s.replace(/\s+/g, " ").trim();
 };
 
+interface SpeechRecognitionEventLike {
+  results?: ReadonlyArray<ReadonlyArray<{ transcript?: string }>>;
+}
+
 type SpeechRecognitionCtor = new () => {
   lang: string;
   interimResults: boolean;
@@ -127,8 +131,8 @@ type SpeechRecognitionCtor = new () => {
   maxAlternatives: number;
   start: () => void;
   abort: () => void;
-  onresult: ((event: any) => void) | null;
-  onerror: ((event: any) => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: Event) => void) | null;
   onend: (() => void) | null;
 };
 
@@ -155,7 +159,7 @@ export const recognizeArabicOnce = () =>
     recognition.maxAlternatives = 1;
 
     let settled = false;
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event: SpeechRecognitionEventLike) => {
       const transcript = String(event?.results?.[0]?.[0]?.transcript || "").trim();
       settled = true;
       resolve(transcript);

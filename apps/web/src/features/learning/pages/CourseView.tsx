@@ -10,6 +10,39 @@ import { CourseLearningPage } from './CourseLearningPage';
 import { useCourseCompletion } from '../useCourseCompletion';
 import { isCoursePlayerRoute } from '../utils/coursePlayerRoute';
 
+type CoursePresentationMetadata = {
+  thumbnailUrl?: string;
+  category?: string;
+  price?: number;
+  originalPrice?: number;
+  currency?: string;
+  rating?: number;
+  studentsCount?: number;
+  studentCount?: number;
+  fakeStudentsCount?: number;
+  fakeRating?: number;
+  trailerVideoUrl?: string;
+  reviews?: CourseOverviewData['reviews'];
+  files?: CourseOverviewData['files'];
+  assessments?: CourseOverviewData['assessments'];
+  features?: string[];
+  objectives?: string[];
+};
+
+type LearnerCourseWithPresentation = LearnerCourse & { presentation?: unknown };
+
+function readCoursePresentation(raw: unknown): CoursePresentationMetadata {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed as CoursePresentationMetadata;
+  } catch {
+    return {};
+  }
+}
+
+const STAFF_VIEWER_ROLES: readonly string[] = ['admin', 'platform_trainer', 'school_teacher'];
+
 export function CourseView() {
   const { user, loading } = useAuth();
   const { courseId = '' } = useParams();
@@ -33,7 +66,7 @@ function CourseViewWorkspace() {
   const { completedLessonIds } = useCourseCompletion(courseId, !isPlaying && user?.roles?.includes('student') ? user.id : '');
 
   const isStaffViewer = Boolean(
-    user && (user.roles?.includes('admin' as any) || user.roles?.includes('platform_trainer' as any) || user.roles?.includes('school_teacher' as any)),
+    user && user.roles?.some((role) => STAFF_VIEWER_ROLES.includes(role)),
   );
 
   useEffect(() => {
@@ -61,16 +94,9 @@ function CourseViewWorkspace() {
 
         const lc = res.course;
         // Parse presentation metadata if any
-        let presentation: any = {};
-        try {
-          if ((lc as any).presentation) {
-            presentation = typeof (lc as any).presentation === 'string'
-              ? JSON.parse((lc as any).presentation)
-              : (lc as any).presentation;
-          }
-        } catch {
-          // ignore
-        }
+        const presentation = readCoursePresentation(
+          (lc as LearnerCourseWithPresentation).presentation,
+        );
 
         const overview: CourseOverviewData = {
           id: lc.id,
@@ -121,7 +147,7 @@ function CourseViewWorkspace() {
         };
 
         setCourseData(overview);
-      } catch (err: any) {
+      } catch {
         // Fallback for staff or unapproved/draft courses preview
         try {
           const [cRes, mRes] = await Promise.all([
@@ -133,14 +159,7 @@ function CourseViewWorkspace() {
           const cd: CourseDetail = cRes.course;
           const mods: CourseModule[] = mRes.modules;
 
-          let presentation: any = {};
-          try {
-            if (cd.presentation) {
-              presentation = typeof cd.presentation === 'string' ? JSON.parse(cd.presentation) : cd.presentation;
-            }
-          } catch {
-            // ignore
-          }
+          const presentation = readCoursePresentation(cd.presentation);
 
           const overview: CourseOverviewData = {
             id: cd.id,

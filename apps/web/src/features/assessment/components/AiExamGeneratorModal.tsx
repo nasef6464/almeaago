@@ -168,7 +168,7 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
     }
   };
 
-  const updateQuestion = (index: number, field: keyof GeneratedQuestion, value: any) => {
+  const updateQuestion = <K extends keyof GeneratedQuestion>(index: number, field: K, value: GeneratedQuestion[K]) => {
     setExtractedQuestions((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };

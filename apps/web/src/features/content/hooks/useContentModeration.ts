@@ -5,13 +5,22 @@ import type { ContentWorkflowStatus, CourseSummary, LessonSummary, LibrarySummar
 import { courseOfferReadinessIssue } from '../courseOfferReadiness';
 import type { ContentTab, RejectionTarget } from '../utils/contentAdminHelpers';
 
-interface WorkflowDescriptor {
+type WorkflowKind = RejectionTarget['kind'];
+
+type WorkflowRows = {
+  course: CourseSummary;
+  lesson: LessonSummary;
+  library: LibrarySummary;
+  question: QuestionSummary;
+};
+
+interface WorkflowDescriptor<Row> {
   notifiedText: string;
   unnotifiedText: string;
   fallbackError: string;
   resetPageAlways?: boolean;
   execute: (
-    row: any,
+    row: Row,
     status: ContentWorkflowStatus,
     notes: string,
     csrfToken: string,
@@ -19,7 +28,7 @@ interface WorkflowDescriptor {
   is502: (cause: unknown) => boolean;
 }
 
-const WORKFLOW_DESCRIPTORS: Record<RejectionTarget['kind'], WorkflowDescriptor> = {
+const WORKFLOW_DESCRIPTORS: { [K in WorkflowKind]: WorkflowDescriptor<WorkflowRows[K]> } = {
   course: {
     notifiedText: 'رُفضت الدورة وحُفظت ملاحظات المراجعة، وأُرسل إشعار داخل المنصة إلى المؤلف بالملاحظات.',
     unnotifiedText: 'رُفضت الدورة وحُفظت ملاحظات المراجعة، ويراها المؤلف عند فتح الدورة.',
@@ -103,9 +112,9 @@ export function useContentModeration({
   const setMutating = (kind: RejectionTarget['kind'], id: string) =>
     setMutatingIds((prev) => ({ ...prev, [kind]: id }));
 
-  async function runWorkflow(
-    kind: RejectionTarget['kind'],
-    row: { id: string },
+  async function runWorkflow<K extends WorkflowKind>(
+    kind: K,
+    row: WorkflowRows[K],
     status: ContentWorkflowStatus,
     reviewerNotes = '',
   ): Promise<boolean> {
@@ -177,12 +186,25 @@ export function useContentModeration({
     setRejectionTarget(target);
   }
 
+  async function runTargetWorkflow(target: RejectionTarget, status: ContentWorkflowStatus, notes = '') {
+    switch (target.kind) {
+      case 'course':
+        return runWorkflow('course', target.row, status, notes);
+      case 'lesson':
+        return runWorkflow('lesson', target.row, status, notes);
+      case 'library':
+        return runWorkflow('library', target.row, status, notes);
+      case 'question':
+        return runWorkflow('question', target.row, status, notes);
+    }
+  }
+
   async function submitRejection() {
     const notes = rejectionNotes.trim();
     if (!rejectionTarget || !notes || rejectionSubmitting) return;
     setRejectionSubmitting(true);
     try {
-      const saved = await runWorkflow(rejectionTarget.kind, rejectionTarget.row, 'rejected', notes);
+      const saved = await runTargetWorkflow(rejectionTarget, 'rejected', notes);
       if (saved) {
         setRejectionTarget(null);
         setRejectionNotes('');

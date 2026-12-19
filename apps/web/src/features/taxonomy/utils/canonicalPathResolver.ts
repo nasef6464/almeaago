@@ -2,7 +2,6 @@ export interface MinimalPath {
   id: string;
   code?: string;
   name: string;
-  [key: string]: any;
 }
 
 export interface MinimalSubject {
@@ -11,7 +10,6 @@ export interface MinimalSubject {
   levelId?: string | null;
   code?: string;
   name: string;
-  [key: string]: any;
 }
 
 export const normalizeArabic = (value?: string | null): string =>

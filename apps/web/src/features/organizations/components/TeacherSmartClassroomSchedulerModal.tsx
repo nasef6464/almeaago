@@ -188,7 +188,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
       // 3. Start the session immediately
       try {
         await classroomClient.start(sessionId, createRes.session.revision || 1, csrf);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.warn('Auto start session warning:', err);
       }
 
@@ -196,7 +196,7 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
       if (mode === 'speed_challenge') {
         try {
           await classroomClient.configureCompetition(sessionId, challengeTimerSeconds, csrf);
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.warn('Configure competition warning:', err);
         }
       }
@@ -206,8 +206,8 @@ export const TeacherSmartClassroomSchedulerModal: React.FC<TeacherSmartClassroom
       onClose();
 
       navigate(`/school-teacher-dashboard/classroom?schoolId=${schoolId}&assignmentId=${currentAssignment?.assignmentId || ''}`);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'تعذر بدء الحصة الذكية الآن.');
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error && err.message ? err.message : 'تعذر بدء الحصة الذكية الآن.');
     } finally {
       setIsSubmitting(false);
     }

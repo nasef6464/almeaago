@@ -44,6 +44,7 @@ import {
 } from '../legacy-public-data';
 import { resolveColor } from '../../taxonomy/components/pathDisplayPresentation';
 
+type TaxonomyPathTheme = TaxonomyPath & { themeColor?: unknown; icon?: unknown; iconUrl?: unknown };
 interface DynamicPathTheme {
   primaryGradient: string;
   glowColor: string;
@@ -86,10 +87,10 @@ function resolvePathTarget(path: TaxonomyPath): string {
 function resolveDynamicPathTheme(path: TaxonomyPath, index: number): DynamicPathTheme {
   const code = (path.code || '').toUpperCase();
   const name = path.name || '';
-  const customColor = (path as any).color || (path as any).themeColor;
-  const customIcon = (path as any).icon;
-  const customIconUrl = (path as any).iconUrl;
-
+  const themePath = path as TaxonomyPathTheme;
+  const customColor = path.color || (typeof themePath.themeColor === 'string' ? themePath.themeColor : undefined);
+  const customIcon = typeof themePath.icon === 'string' ? themePath.icon : undefined;
+  const customIconUrl = typeof themePath.iconUrl === 'string' ? themePath.iconUrl : undefined;
   // 1. National Nafes Benchmark Exam (Saudi Royal Emerald)
   if (customColor === 'emerald' || code === 'NAFES' || name.includes('نافس')) {
     return {
@@ -108,7 +109,6 @@ function resolveDynamicPathTheme(path: TaxonomyPath, index: number): DynamicPath
       ),
     };
   }
-
   // 2. Tahsili Scientific Achievement (Deep Royal Blue)
   if (customColor === 'blue' || code === 'TAHSILI' || name.includes('تحصيلي')) {
     return {

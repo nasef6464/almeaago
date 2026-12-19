@@ -15,6 +15,19 @@ export interface TeacherAssessmentItem {
   avgScore: number;
 }
 
+interface TeacherAssessmentApiItem {
+  id?: string | number | null;
+  title?: string | null;
+  kind?: string | null;
+  workflowStatus?: string | null;
+  isPublished?: boolean | null;
+  totalQuestions?: number | null;
+  version?: {
+    title?: string | null;
+    kind?: string | null;
+  } | null;
+}
+
 interface UseTeacherAssessmentsArgs {
   selectedSchool: TeacherWorkspaceSchool | undefined;
   teacherStudentsCount: number;
@@ -53,8 +66,8 @@ export function useTeacherAssessments({
           },
         );
         if (!res.ok) throw new Error('تعذر تحميل الاختبارات');
-        const data = await res.json();
-        const items: TeacherAssessmentItem[] = (data.items || []).map((it: Record<string, any>) => ({
+        const data = (await res.json()) as { items?: TeacherAssessmentApiItem[] };
+        const items: TeacherAssessmentItem[] = (data.items || []).map((it) => ({
           id: String(it.id ?? ''),
           title: String(it.title ?? it.version?.title ?? ''),
           kind: String(it.kind ?? it.version?.kind ?? 'normal'),
@@ -118,8 +131,8 @@ export function useTeacherAssessments({
           body: JSON.stringify(payload),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body?.message || 'تعذر إنشاء مسودة الاختبار');
+          const body = (await res.json().catch(() => ({}))) as { message?: string };
+          throw new Error(body.message || 'تعذر إنشاء مسودة الاختبار');
         }
         await loadAssessments();
         onFeedback(`✅ تم حفظ مسودة التكليف في الخادم ("${payload.version.title}") ويمكن رفعها للاعتماد.`);

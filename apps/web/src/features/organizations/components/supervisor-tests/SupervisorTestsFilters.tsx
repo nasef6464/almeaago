@@ -1,5 +1,6 @@
 import { Search, X, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
+import { isSupervisorTestsScoreFilter, isSupervisorTestsStatusFilter } from './useSupervisorTestsDataState';
 
 export function SupervisorTestsFilters() {
   const { taxonomyPaths, taxonomySubjects, pathOptions, subjectOptions, assessments, tabFilter, setTabFilter, pathFilter, setPathFilter, subjectFilter, setSubjectFilter, gradeFilter, setGradeFilter, classFilter, setClassFilter, scoreFilter, setScoreFilter, statusFilter, setStatusFilter, searchQuery, setSearchQuery, gradeOptions, filtered, resetFilters, hasActiveFilters, classes } = useSupervisorTestsModel();
@@ -10,15 +11,15 @@ export function SupervisorTestsFilters() {
         {/* Row 1: Primary Kind Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {[
+            {([
               { id: 'all', label: `الكل (${assessments.length})` },
               { id: 'test', label: 'اختبارات تخصصية' },
               { id: 'mock', label: 'محاكيات قياس ونافس' },
               { id: 'drill', label: 'تدريبات علاجية' },
-            ].map((tab) => (
+            ] as const).map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setTabFilter(tab.id as any)}
+                onClick={() => setTabFilter(tab.id)}
                 className={`rounded-xl px-3.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
                   tabFilter === tab.id
                     ? 'bg-indigo-600 text-white shadow-xs'
@@ -108,7 +109,10 @@ export function SupervisorTestsFilters() {
             <label className="text-[11px] font-black text-gray-600 mb-1 block">مستوى التحصيل</label>
             <select
               value={scoreFilter}
-              onChange={(e) => setScoreFilter(e.target.value as any)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (isSupervisorTestsScoreFilter(value)) setScoreFilter(value);
+              }}
               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <option value="all">كل المستويات</option>
@@ -123,7 +127,10 @@ export function SupervisorTestsFilters() {
             <label className="text-[11px] font-black text-gray-600 mb-1 block">حالة الاعتماد</label>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (isSupervisorTestsStatusFilter(value)) setStatusFilter(value);
+              }}
               className="w-full rounded-xl border border-gray-200 bg-gray-50/80 px-2.5 py-1.5 text-xs font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <option value="all">كل الحالات</option>

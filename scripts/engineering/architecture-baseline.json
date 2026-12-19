@@ -27,7 +27,6 @@
     "apps/web/src/features/organizations/pages/TeacherWorkspacePage.tsx": 645,
     "apps/web/src/features/presentation/AnnouncementAdsAdminPage.tsx": 699,
     "apps/web/src/features/public/header/dependencies/HeaderAuthModal.tsx": 598,
-    "apps/web/src/features/public/header/OriginalHeader.tsx": 852,
     "apps/web/src/features/public/pages/PublicLandingPage.tsx": 660,
     "apps/web/src/features/questionbank/components/QuestionAuthoringPanel.tsx": 514,
     "apps/web/src/features/questionbank/components/QuestionDrawingPad.tsx": 558,
