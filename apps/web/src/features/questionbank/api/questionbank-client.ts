@@ -231,17 +231,23 @@ async function convertQuestionImageToWebP(file:File,failClosed=false):Promise<Fi
   }
 }
 export class QuestionBankRequestError extends Error {
-  constructor(message:string, readonly status:number, readonly body:unknown) {
+  readonly status:number;
+  readonly body:unknown;
+  constructor(message:string, status:number, body:unknown) {
     super(message);
+    this.status=status;
+    this.body=body;
   }
 }
 
-async function request<T>(path:string,init:RequestInit={}):Promise<T>{
+// Presign/complete are metadata calls, but storage verification can outlast the 15s default.
+const UPLOAD_REQUEST_TIMEOUT_MS=60_000;
+async function request<T>(path:string,init:RequestInit={},timeoutMs?:number):Promise<T>{
   const response=await apiFetch(path,{
     ...init,
     credentials:'include',
     headers:{Accept:'application/json',...init.headers},
-  });
+  },timeoutMs===undefined?undefined:{timeoutMs});
   if(!response.ok){
     const body=await response.json().catch(()=>null);
     throw new QuestionBankRequestError(body?.message||body?.error?.message||'تعذر تنفيذ طلب بنك الأسئلة',response.status,body);
@@ -413,7 +419,7 @@ export const questionBankClient={
       method:'POST',
       headers:csrfHeaders(csrf),
       body:JSON.stringify({kind,questionCode,sha256,mimeType:uploadFile.type,sizeBytes:uploadFile.size}),
-    });
+    },UPLOAD_REQUEST_TIMEOUT_MS);
     if(presign.uploadRequired){
       if(!presign.upload)throw new Error('لم يرجع مزود الوسائط رابط رفع صالحًا.');
       let upload:Response;
@@ -430,7 +436,7 @@ export const questionBankClient={
       return request<{asset:MediaAsset}>(`/api/v1/media/uploads/${encodeURIComponent(presign.asset.id)}/complete`,{
         method:'POST',
         headers:{'X-CSRF-Token':csrf},
-      }).then(x=>x.asset);
+      },UPLOAD_REQUEST_TIMEOUT_MS).then(x=>x.asset);
     }
     return presign.asset;
   },

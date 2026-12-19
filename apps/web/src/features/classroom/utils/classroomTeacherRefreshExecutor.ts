@@ -1,0 +1,168 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { classroomClient } from '../api/classroom-client';
+import type {
+  ClassroomAttendance,
+  ClassroomCompetition,
+  ClassroomLivePoll,
+  ClassroomPresentation,
+  ClassroomSession,
+  WhiteboardElement,
+  WhiteboardTheme,
+} from '../api/classroom-types';
+import type { ClassroomRefreshPath } from './classroomTeacherRealtime';
+
+/** Only the classroom client reads used by the realtime refresh paths. */
+export type ClassroomRefreshApi = Pick<
+  typeof classroomClient,
+  | 'aggregate'
+  | 'presentation'
+  | 'getWhiteboard'
+  | 'activePoll'
+  | 'handRaises'
+  | 'attendanceSnapshot'
+  | 'competition'
+>;
+
+export type ClassroomRefreshPathExecutor = (
+  sessionId: string,
+  epoch: number,
+  path: ClassroomRefreshPath,
+  signal: AbortSignal,
+) => Promise<void>;
+
+export interface ClassroomRefreshExecutorOptions {
+  api: ClassroomRefreshApi;
+  scopeEpoch: MutableRefObject<number>;
+  sessionRef: MutableRefObject<ClassroomSession | null>;
+  getWbDirtySeq: () => number;
+  applyRemoteWhiteboard: (
+    epoch: number,
+    sessionId: string,
+    wbSeq: number,
+    elements: WhiteboardElement[],
+    theme: WhiteboardTheme,
+  ) => void;
+  setPresentation: Dispatch<SetStateAction<ClassroomPresentation | null>>;
+  setSession: Dispatch<SetStateAction<ClassroomSession | null>>;
+  setActivePoll: Dispatch<SetStateAction<ClassroomLivePoll | null>>;
+  setRaisedHands: Dispatch<SetStateAction<string[]>>;
+  setAttendance: Dispatch<SetStateAction<ClassroomAttendance | null>>;
+  setCompetition: Dispatch<SetStateAction<ClassroomCompetition | null>>;
+}
+
+/**
+ * Builds the executor for one refresh path. It is injected with the classroom
+ * API and state setters so behaviour can be tested without React, and so every
+ * path maps to exactly the endpoint it owns:
+ *   aggregate          -> GET aggregate
+ *   presentation       -> GET presentation
+ *   whiteboard         -> GET whiteboard
+ *   poll               -> GET active poll
+ *   hands              -> GET hand raises
+ *   attendance         -> GET attendance snapshot
+ *   competition        -> GET competition
+ *
+ * Each request gets the scheduler's AbortSignal and re-checks the epoch and
+ * session id before (and after) awaiting, so an aborted or superseded request
+ * never writes into the next session's state.
+ */
+export function createClassroomRefreshExecutor(
+  options: ClassroomRefreshExecutorOptions,
+): ClassroomRefreshPathExecutor {
+  const {
+    api,
+    scopeEpoch,
+    sessionRef,
+    getWbDirtySeq,
+    applyRemoteWhiteboard,
+    setPresentation,
+    setSession,
+    setActivePoll,
+    setRaisedHands,
+    setAttendance,
+    setCompetition,
+  } = options;
+
+  return async (sessionId, epoch, path, signal) => {
+    const isStale = () =>
+      signal.aborted || epoch !== scopeEpoch.current || sessionRef.current?.id !== sessionId;
+    if (isStale()) return;
+    switch (path) {
+      case 'aggregate': {
+        const out = await api.aggregate(sessionId, signal);
+        if (isStale()) return;
+        setPresentation((current) =>
+          current?.sessionId === sessionId ? { ...current, aggregate: out.aggregate } : current,
+        );
+        return;
+      }
+      case 'presentation': {
+        const out = await api.presentation(sessionId, signal);
+        if (isStale()) return;
+        setPresentation(out.presentation);
+        setSession((current) =>
+          current?.id === sessionId
+            ? {
+                ...current,
+                status: out.presentation.status,
+                activeBatchId: out.presentation.activeBatchId,
+                activeQuestionOrdinal: out.presentation.activeQuestionOrdinal,
+              }
+            : current,
+        );
+        return;
+      }
+      case 'whiteboard': {
+        const dirtySeq = getWbDirtySeq();
+        const out = await api.getWhiteboard(sessionId, signal);
+        if (isStale() || !out?.whiteboard) return;
+        applyRemoteWhiteboard(
+          epoch,
+          sessionId,
+          dirtySeq,
+          (out.whiteboard.elements || []) as WhiteboardElement[],
+          out.whiteboard.theme || 'math_grid',
+        );
+        return;
+      }
+      case 'poll': {
+        const out = await api.activePoll(sessionId, signal);
+        if (isStale() || !out) return;
+        setActivePoll(out.poll);
+        return;
+      }
+      case 'hands': {
+        const out = await api.handRaises(sessionId, signal);
+        if (isStale() || !out) return;
+        setRaisedHands(out.raisedHands || []);
+        return;
+      }
+      case 'attendance': {
+        const out = await api.attendanceSnapshot(sessionId, signal);
+        if (isStale()) return;
+        setAttendance(out.attendance);
+        // The header reads presentation.aggregate.joinedCount first; keep that
+        // count fresh from the attendance snapshot without a presentation fetch.
+        setPresentation((current) =>
+          current?.sessionId === sessionId
+            ? { ...current, aggregate: { ...current.aggregate, joinedCount: out.attendance.joined } }
+            : current,
+        );
+        return;
+      }
+      case 'competition': {
+        const out = await api.competition(sessionId, signal);
+        if (isStale()) return;
+        setCompetition(out.competition);
+        // presentation.challenge is the first source for the derived challenge;
+        // mirror the fresh competition state so competition.updated alone updates it.
+        setPresentation((current) =>
+          current?.sessionId === sessionId
+            ? { ...current, challenge: out.competition.state }
+            : current,
+        );
+        return;
+      }
+    }
+  };
+}
