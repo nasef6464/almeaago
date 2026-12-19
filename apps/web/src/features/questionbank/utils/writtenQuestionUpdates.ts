@@ -13,7 +13,7 @@ export interface WrittenQuestionUpdate {
   number: number;
   section: number;
   stars: number;
-  year: number | null;
+  year?: number | null;
   page: number;
   tagArabic: string;
   text: string;
@@ -97,8 +97,8 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     const page = positiveInt(row.page);
     if (!number) errors.push(`${label}: رقم السؤال غير صالح.`);
     if (!page) errors.push(`${label}: رقم الصفحة غير صالح.`);
-    const year = row.year === null || row.year === undefined ? null : Number(row.year);
-    if (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2200)) {
+    const year = row.year == null ? row.year : Number(row.year);
+    if (year !== undefined && year !== null && (!Number.isInteger(year) || year < 1900 || year > 2200)) {
       errors.push(`${label}: سنة السؤال غير صالحة.`);
     }
     const section = positiveInt(row.section);
@@ -201,6 +201,11 @@ type CurrentQuestionShape = Pick<QuestionDetail, 'workflowStatus' | 'options'> &
   version: Pick<QuestionDetail['version'], 'type' | 'text' | 'correctOptionIndex' | 'explanation' | 'hint' | 'solvingStrategy' | 'optionsEmbeddedInImage' | 'imageAssetId' | 'imageAlt' | 'aiContext' | 'difficulty' | 'year' | 'sourceMeta' | 'revisionNote'>;
 };
 
+// Omission preserves the current year; explicit null clears it.
+function effectiveWrittenYear(item: WrittenQuestionUpdate, currentYear: number | null): number | null {
+  return item.year === undefined ? currentYear : item.year;
+}
+
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   const object = objectValue(value);
@@ -223,7 +228,7 @@ export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, cur
     && current.version.imageAlt === (item.figure?.alt ?? '')
     && canonicalJson(current.version.aiContext) === canonicalJson(item.aiContext)
     && current.version.difficulty.toLowerCase() === item.difficulty
-    && (item.year === null || current.version.year === item.year)
+    && current.version.year === effectiveWrittenYear(item, current.version.year)
     && writtenUpdate?.questionNumber === item.number
     && writtenUpdate?.section === item.section
     && writtenUpdate?.stars === item.stars
@@ -314,7 +319,7 @@ export function buildWrittenQuestionVersion(
     difficulty: item.difficulty,
     examType: current.version.examType || '',
     source: current.version.source || '',
-    year: item.year ?? current.version.year,
+    year: effectiveWrittenYear(item, current.version.year),
     revisionNote: item.correctionNote
       ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
       : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`,
@@ -334,6 +339,6 @@ export function buildWrittenQuestionCreateVersion(
     pathId: classification.pathId,
     subjectId: classification.subjectId,
     skillLinks: classification.skillLinks,
-    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year },
+    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year ?? null },
   }, imageAssetId, figureSha256, figureAssetSha256);
 }
