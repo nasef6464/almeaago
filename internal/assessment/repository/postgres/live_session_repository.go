@@ -62,6 +62,9 @@ func (r *Repository) StartLive(ctx context.Context, student, sessionID, startKey
 		return assessment.Attempt{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockStudentStart(ctx, tx, "live", sessionID, student); err != nil {
+		return assessment.Attempt{}, err
+	}
 
 	var existingID, existingStudent, existingSession string
 	err = tx.QueryRow(ctx, `
@@ -107,7 +110,7 @@ func (r *Repository) StartLive(ctx context.Context, student, sessionID, startKey
 			 s.class_id IS NULL
 			 OR EXISTS(SELECT 1 FROM class_memberships cm JOIN classes class ON class.id=cm.class_id AND class.status='active' JOIN schools school ON school.id=class.school_id AND school.status='active' WHERE cm.class_id=s.class_id AND cm.user_id=$2::uuid AND cm.status='active' AND (s.school_id IS NULL OR class.school_id=s.school_id) AND EXISTS (SELECT 1 FROM school_memberships pupil WHERE pupil.school_id=class.school_id AND pupil.user_id=$2::uuid AND pupil.role='student' AND pupil.status='active'))
 		   )
-		 FOR UPDATE OF s
+		 FOR SHARE OF s
 	`, sessionID, student).Scan(&assessmentID, &version, &maxAttempts, &timeLimit, &closesAt)
 	if err != nil {
 		return assessment.Attempt{}, mapError(err)

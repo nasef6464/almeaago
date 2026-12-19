@@ -70,6 +70,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 		}
 	}
 	sectionSubjects := make(map[string]string, len(w.Sections))
+	subjectIDs := make([]string, 0, len(w.Sections))
 	for _, section := range w.Sections {
 		if section.ID != "" {
 			sectionSubjects[section.ID] = section.SubjectID
@@ -77,22 +78,43 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 		if section.SubjectID == "" {
 			continue
 		}
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subjects WHERE id=$1::uuid AND path_id=$2::uuid AND status='active')`, section.SubjectID, w.Version.PathID).Scan(&ok); err != nil {
+		subjectIDs = append(subjectIDs, section.SubjectID)
+	}
+	if len(subjectIDs) > 0 {
+		if err := tx.QueryRow(ctx, `
+			SELECT NOT EXISTS(
+				SELECT 1
+				FROM unnest($1::uuid[]) AS requested(subject_id)
+				LEFT JOIN subjects s ON s.id=requested.subject_id AND s.path_id=$2::uuid AND s.status='active'
+				WHERE s.id IS NULL
+			)
+		`, subjectIDs, w.Version.PathID).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {
 			return assessment.ErrConflict
 		}
 	}
-	for _, q := range w.Questions {
+	if len(w.Questions) > 0 {
+		questionIDs := make([]string, len(w.Questions))
+		questionVersions := make([]int32, len(w.Questions))
+		sectionSubjectsByQuestion := make([]string, len(w.Questions))
+		for i, q := range w.Questions {
+			questionIDs[i] = q.QuestionID
+			questionVersions[i] = int32(q.QuestionVersion)
+			sectionSubjectsByQuestion[i] = sectionSubjects[q.SectionID]
+		}
 		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS(
+			SELECT NOT EXISTS(
 				SELECT 1
-				FROM questions q
-				JOIN question_versions v ON v.question_id=q.id AND v.version=$2
-				WHERE q.id=$1::uuid
-				  AND q.workflow_status<>'archived'
-				  AND (q.subject_id IS NULL OR NULLIF($3,'')::uuid IS NULL OR q.subject_id=NULLIF($3,'')::uuid)
+				FROM unnest($1::uuid[], $2::int[], $3::text[]) AS requested(question_id, version, section_subject)
+				WHERE NOT EXISTS(
+				  SELECT 1
+				  FROM questions q
+				  JOIN question_versions v ON v.question_id=q.id AND v.version=requested.version
+				  WHERE q.id=requested.question_id
+				    AND q.workflow_status<>'archived'
+				  AND (q.subject_id IS NULL OR NULLIF(requested.section_subject,'')::uuid IS NULL OR q.subject_id=NULLIF(requested.section_subject,'')::uuid)
 				  AND (
 					CASE $4
 					  WHEN 'school' THEN (
@@ -104,7 +126,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 						OR (q.owner_type='teacher' AND (q.owner_id=NULLIF($6,'')::uuid OR q.assigned_teacher_id=NULLIF($6,'')::uuid))
 						OR (q.owner_type='school' AND q.workflow_status='approved'
 						  AND q.path_id=$7::uuid
-						  AND q.subject_id=COALESCE(NULLIF($3,'')::uuid,NULLIF($8,'')::uuid)
+						  AND q.subject_id=COALESCE(NULLIF(requested.section_subject,'')::uuid,NULLIF($8,'')::uuid)
 						  AND EXISTS(
 							SELECT 1 FROM teaching_assignments ta
 							JOIN users u ON u.id=ta.teacher_id AND u.status='active'
@@ -123,8 +145,9 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 					  )
 					END
 				  )
+				)
 			)
-		`, q.QuestionID, q.QuestionVersion, sectionSubjects[q.SectionID], string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID).Scan(&ok); err != nil {
+		`, questionIDs, questionVersions, sectionSubjectsByQuestion, string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {
@@ -133,6 +156,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 	}
 	return nil
 }
+
 func (r *Repository) auditTx(ctx context.Context, tx pgx.Tx, e operations.AuditEvent) error {
 	if r.audit == nil {
 		return errors.New("assessment audit writer is not configured")
@@ -358,6 +382,7 @@ func (r *Repository) Get(ctx context.Context, id string) (assessment.Assessment,
 	if err = rows.Err(); err != nil {
 		return assessment.Assessment{}, err
 	}
+	rows.Close()
 	qrows, err := r.db.Query(ctx, `SELECT question_id::text,question_version,COALESCE(section_id::text,''),sort_order,points FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2 ORDER BY sort_order,question_id`, id, a.CurrentVersion)
 	if err != nil {
 		return assessment.Assessment{}, err

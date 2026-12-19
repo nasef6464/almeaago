@@ -212,6 +212,7 @@ func (r *Repository) getPublicAttempt(ctx context.Context, id string, hash []byt
 	if err = rows.Err(); err != nil {
 		return out, err
 	}
+	rows.Close()
 
 	optionRows, err := r.db.Query(ctx, `
 		SELECT qo.question_id::text,qo.option_index,qo.option_text,COALESCE(qo.asset_id::text,'')
