@@ -38,7 +38,7 @@ jobs:
         run: npx playwright test tests/e2e/public-login-legacy-errors.spec.ts --workers=2
       - name: Upload visitor error-state browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: public-login-legacy-errors-browser
           path: |
