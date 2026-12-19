@@ -1,0 +1,228 @@
+import type { QuestionCreateWrite } from '../api/questionbank-client';
+import type { QuestionCreateState } from '../questionCreate';
+
+export function createEmptyQuestionState(): QuestionCreateState {
+  return {
+    questionCode: '',
+    sectionId: '',
+    collectionIds: [],
+    pathId: '',
+    subjectId: '',
+    type: 'mcq',
+    text: '',
+    difficulty: 'Medium',
+    examType: '',
+    source: 'manual',
+    explanation: '',
+    hint: '',
+    solvingStrategy: '',
+    videoUrl: '',
+    imageAssetId: '',
+    imageAlt: '',
+    optionsEmbeddedInImage: false,
+    questionNumber: '',
+    showQuestionNumber: true,
+    showOptionLabels: true,
+    showOptionText: true,
+    optionLabelStyle: 'arabic',
+    optionLabels: ['', '', '', ''],
+    passage: '',
+    showPassage: false,
+    showAiContext: false,
+    showVoiceExplanation: false,
+    aiReadableText: '',
+    aiSpeechText: '',
+    aiVisualDescription: '',
+    voiceNotes: '',
+    mainSkillId: '',
+    subSkillId: '',
+    correctOptionIndex: 0,
+    options: ['', '', '', ''],
+  };
+}
+
+export type QuestionCreateBuildResult =
+  | { ok: true; payload: QuestionCreateWrite }
+  | { ok: false; error: string };
+
+export function buildQuestionCreatePayload(params: {
+  create: QuestionCreateState;
+  hasPendingMediaFile: boolean;
+  hasUploadedMediaAsset: boolean;
+  isAdmin: boolean;
+  userId: string;
+}): QuestionCreateBuildResult {
+  const { create, hasPendingMediaFile, hasUploadedMediaAsset, isAdmin, userId } = params;
+
+  if (hasPendingMediaFile && !hasUploadedMediaAsset) {
+    return { ok: false, error: 'أكمل التحقق من صورة السؤال قبل الحفظ.' };
+  }
+  if (!create.questionCode.trim() || !create.pathId || !create.subjectId || !create.mainSkillId) {
+    return { ok: false, error: 'الكود والمسار والمادة والمهارة الرئيسية مطلوبة.' };
+  }
+
+  const optionRows = create.options
+    .map((text, index) => ({ text: text.trim(), index }))
+    .filter((row) => row.text);
+  const imageOptionTexts = create.options
+    .slice(0, create.type === 'true_false' ? 2 : create.options.length)
+    .map((text) => text.trim());
+  const retainOptionPositions =
+    create.optionsEmbeddedInImage || (!create.showOptionText && create.showOptionLabels);
+
+  const options =
+    create.type === 'essay'
+      ? []
+      : retainOptionPositions
+        ? imageOptionTexts.map((text) => ({ text, assetId: '' }))
+        : optionRows.map(({ text }) => ({ text, assetId: '' }));
+
+  if (create.type !== 'essay' && options.length < 2) {
+    return { ok: false, error: 'يلزم خياران على الأقل.' };
+  }
+
+  const correctOptionIndex =
+    create.type === 'essay'
+      ? null
+      : retainOptionPositions
+        ? create.correctOptionIndex
+        : optionRows.findIndex((row) => row.index === create.correctOptionIndex);
+
+  if (
+    correctOptionIndex === -1 ||
+    (retainOptionPositions &&
+      correctOptionIndex !== null &&
+      correctOptionIndex >= imageOptionTexts.length)
+  ) {
+    return { ok: false, error: 'يرجى اختيار إجابة صحيحة من الاختيارات الموجودة.' };
+  }
+
+  if (!create.showOptionLabels && !create.showOptionText) {
+    return { ok: false, error: 'أظهر رمز الخيار أو نصه حتى يستطيع الطالب اختيار الإجابة.' };
+  }
+  if (
+    !create.showOptionLabels &&
+    create.optionsEmbeddedInImage &&
+    imageOptionTexts.some((text) => !text)
+  ) {
+    return {
+      ok: false,
+      error: 'أظهر رموز الخيارات أو اكتب نصاً لكل خيار حتى يستطيع الطالب التمييز بينها.',
+    };
+  }
+
+  const skillLinks = [
+    { skillId: create.mainSkillId, relationType: 'main' as const },
+    ...(create.subSkillId ? [{ skillId: create.subSkillId, relationType: 'sub' as const }] : []),
+  ];
+
+  const sourceMeta: Record<string, unknown> = {};
+  const selectedLabels = retainOptionPositions
+    ? create.optionLabels.slice(0, imageOptionTexts.length)
+    : optionRows.map((row) => create.optionLabels[row.index]);
+  sourceMeta.learnerPresentation = {
+    ...(create.questionNumber.trim() ? { questionNumber: create.questionNumber.trim() } : {}),
+    showQuestionNumber: create.showQuestionNumber,
+    showOptionLabels: create.showOptionLabels,
+    showOptionText: create.showOptionText,
+    optionLabelStyle: create.optionLabelStyle,
+    ...(selectedLabels.some((label) => label.trim())
+      ? { optionLabels: selectedLabels.map((label) => label.trim()) }
+      : {}),
+  };
+  if (create.passage.trim()) {
+    sourceMeta.passage = create.passage.trim();
+  }
+
+  const aiContext: Record<string, unknown> = {};
+  if (create.aiReadableText.trim()) aiContext.readableText = create.aiReadableText.trim();
+  if (create.aiSpeechText.trim()) aiContext.speechText = create.aiSpeechText.trim();
+  if (create.aiVisualDescription.trim()) aiContext.visualDescription = create.aiVisualDescription.trim();
+  if (create.optionsEmbeddedInImage && imageOptionTexts.every(Boolean)) {
+    aiContext.optionTexts = imageOptionTexts;
+  }
+
+  const voiceExplanation: Record<string, unknown> = {};
+  if (create.voiceNotes.trim()) voiceExplanation.notes = create.voiceNotes.trim();
+
+  return {
+    ok: true,
+    payload: {
+      questionCode: create.questionCode.trim(),
+      sectionId: isAdmin ? create.sectionId : '',
+      collectionIds: isAdmin ? create.collectionIds : undefined,
+      ownerType: isAdmin ? 'platform' : 'teacher',
+      ownerId: isAdmin ? '' : userId,
+      assignedTeacherId: isAdmin ? '' : userId,
+      version: {
+        pathId: create.pathId,
+        subjectId: create.subjectId,
+        type: create.type,
+        text: create.text.trim(),
+        imageAssetId: create.imageAssetId,
+        imageAlt: create.imageAlt.trim(),
+        optionsEmbeddedInImage: create.optionsEmbeddedInImage,
+        correctOptionIndex,
+        explanation: create.explanation.trim(),
+        hint: create.hint.trim(),
+        solvingStrategy: create.solvingStrategy.trim(),
+        videoUrl: create.videoUrl.trim(),
+        sourceMeta,
+        aiContext,
+        voiceExplanation,
+        difficulty: create.difficulty,
+        examType: create.examType.trim(),
+        source: create.source.trim(),
+        year: null,
+        revisionNote: '',
+        options,
+        skillLinks,
+      },
+    },
+  };
+}
+
+export function buildNextQuestionCreateState(
+  prev: QuestionCreateState,
+  keepOpen: boolean,
+  keepMediaAndPassage: boolean,
+): QuestionCreateState {
+  const retainMedia = keepOpen && keepMediaAndPassage;
+  return {
+    questionCode: keepOpen ? `Q-${Math.random().toString(36).substring(2, 7).toUpperCase()}` : '',
+    sectionId: keepOpen ? prev.sectionId : '',
+    collectionIds: keepOpen ? prev.collectionIds : [],
+    pathId: keepOpen ? prev.pathId : '',
+    subjectId: keepOpen ? prev.subjectId : '',
+    type: keepOpen ? prev.type : 'mcq',
+    text: '',
+    difficulty: keepOpen ? prev.difficulty : 'Medium',
+    examType: keepOpen ? prev.examType : '',
+    source: keepOpen ? prev.source : 'manual',
+    explanation: '',
+    hint: '',
+    solvingStrategy: '',
+    videoUrl: '',
+    imageAssetId: retainMedia ? prev.imageAssetId : '',
+    imageAlt: retainMedia ? prev.imageAlt : '',
+    optionsEmbeddedInImage: retainMedia ? prev.optionsEmbeddedInImage : false,
+    questionNumber: '',
+    showQuestionNumber: keepOpen ? prev.showQuestionNumber : true,
+    showOptionLabels: keepOpen ? prev.showOptionLabels : true,
+    showOptionText: keepOpen ? prev.showOptionText : true,
+    optionLabelStyle: keepOpen ? prev.optionLabelStyle : 'arabic',
+    optionLabels: ['', '', '', ''],
+    passage: retainMedia ? prev.passage : '',
+    showPassage: retainMedia ? prev.showPassage : false,
+    showAiContext: false,
+    showVoiceExplanation: false,
+    aiReadableText: '',
+    aiSpeechText: '',
+    aiVisualDescription: '',
+    voiceNotes: '',
+    mainSkillId: keepOpen ? prev.mainSkillId : '',
+    subSkillId: keepOpen ? prev.subSkillId : '',
+    correctOptionIndex: 0,
+    options: ['', '', '', ''],
+  };
+}

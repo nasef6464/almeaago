@@ -1,0 +1,228 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { contentClient } from '../../content/api/content-client';
+import type { TaxonomyFull } from '../../content/api/content-types';
+import {
+  questionBankClient,
+  type QuestionFilters,
+  type QuestionSummary,
+} from '../api/questionbank-client';
+import { useQuestionCollections } from '../components/QuestionCollections';
+import { defaultQuestionFilters } from '../questionFilters';
+
+const EMPTY_TAXONOMY: TaxonomyFull = { paths: [], subjects: [], skills: [] };
+
+interface UseQuestionBankListOptions {
+  authLoading: boolean;
+  userId?: string;
+  isAdmin: boolean;
+  isTeacher: boolean;
+  onRequestFailed: () => void;
+}
+
+export function useQuestionBankList({
+  authLoading,
+  userId,
+  isAdmin,
+  isTeacher,
+  onRequestFailed,
+}: UseQuestionBankListOptions) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  function clearLinkedSkill() {
+    if (!searchParams.has('skillId')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('skillId');
+    setSearchParams(next, { replace: true });
+  }
+  const selectedSkillId = searchParams.get('skillId')?.trim() || '';
+
+  const [taxonomy, setTaxonomy] = useState<TaxonomyFull>(EMPTY_TAXONOMY);
+  const [filters, setFilters] = useState<QuestionFilters>(defaultQuestionFilters);
+  const effectiveFilters = useMemo<QuestionFilters>(
+    () => ({
+      ...filters,
+      skillIds: selectedSkillId ? [selectedSkillId] : filters.skillIds,
+    }),
+    [filters, selectedSkillId],
+  );
+  const filterScopeKey = JSON.stringify({ ...effectiveFilters, page: 0, limit: 0 });
+  const matchingScopeKey = JSON.stringify([filterScopeKey, userId, isAdmin]);
+  const [matchingResult, setMatchingResult] = useState<{ scope: string; changed: number } | null>(
+    null,
+  );
+  useEffect(() => setMatchingResult(null), [matchingScopeKey]);
+
+  const [rows, setRows] = useState<QuestionSummary[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [coverage, setCoverage] = useState({
+    questionsTotal: 0,
+    approved: 0,
+    pendingReview: 0,
+    unlinked: 0,
+    mainSkillCoverage: 0,
+    subSkillCoverage: 0,
+  });
+  const [busy, setBusy] = useState(true);
+  const [pending, setPending] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [reload, setReload] = useState(0);
+  const requestKey = JSON.stringify([effectiveFilters, reload, userId, isAdmin]);
+  const [confirmedRequest, setConfirmedRequest] = useState('');
+  const [failedRequest, setFailedRequest] = useState('');
+  const hasCurrentResults = !busy && confirmedRequest === requestKey;
+  const currentRequestFailed = !busy && failedRequest === requestKey;
+
+  const [bulkBankId, setBulkBankId] = useState('');
+  const [showCollectionManager, setShowCollectionManager] = useState(false);
+  const [collectionsVersion, setCollectionsVersion] = useState(0);
+  const filterCollections = useQuestionCollections(
+    isAdmin ? filters.pathId || '' : '',
+    filters.subjectId || '',
+    collectionsVersion,
+  );
+
+  useEffect(() => {
+    const c = new AbortController();
+    contentClient
+      .taxonomyFull(c.signal)
+      .then(setTaxonomy)
+      .catch((e) => {
+        if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل بيانات التصنيف');
+      });
+    return () => c.abort();
+  }, []);
+
+  const tahsiliPath = taxonomy.paths.find(
+    (path) => /^(TAH|TAHSILI)$/i.test(path.code) || path.name.trim() === 'التحصيلي',
+  );
+  const subjects = useMemo(
+    () => taxonomy.subjects.filter((s) => !filters.pathId || s.pathId === filters.pathId),
+    [taxonomy, filters.pathId],
+  );
+  const skills = useMemo(() => {
+    if (filters.subjectId) {
+      return taxonomy.skills.filter((skill) => skill.subjectId === filters.subjectId);
+    }
+    if (!filters.pathId) return taxonomy.skills;
+    const subjectIds = new Set(subjects.map((subject) => subject.id));
+    return taxonomy.skills.filter((skill) => subjectIds.has(skill.subjectId));
+  }, [taxonomy.skills, subjects, filters.pathId, filters.subjectId]);
+
+  const selectedSkillName = useMemo(() => {
+    if (!selectedSkillId) return '';
+    return taxonomy.skills.find((s) => s.id === selectedSkillId)?.name || '';
+  }, [taxonomy.skills, selectedSkillId]);
+
+  useEffect(() => {
+    if (authLoading || (!isAdmin && !isTeacher)) return;
+    const c = new AbortController();
+    setBusy(true);
+    setFailedRequest('');
+    setError('');
+    Promise.all([
+      questionBankClient.list(effectiveFilters, c.signal),
+      questionBankClient.coverage(effectiveFilters, c.signal),
+    ])
+      .then(async ([page, cov]) => {
+        if (c.signal.aborted) return;
+        setHasMore(page.hasMore);
+        setCoverage({
+          questionsTotal: cov.questionsTotal,
+          approved: cov.approved,
+          pendingReview: cov.pendingReview,
+          unlinked: cov.unlinked,
+          mainSkillCoverage: cov.mainSkillCoverage,
+          subSkillCoverage: cov.subSkillCoverage,
+        });
+
+        const needsHydration =
+          page.items.length > 0 &&
+          page.items.some((r) => ((!r.text || !r.text.trim()) && !r.imageUrl) || !r.options);
+        setRows(page.items);
+
+        if (needsHydration && !c.signal.aborted) {
+          const hydratedItems = [...page.items];
+          const batchSize = 10;
+          for (let i = 0; i < hydratedItems.length; i += batchSize) {
+            if (c.signal.aborted) return;
+            const chunk = hydratedItems.slice(i, i + batchSize);
+            await Promise.all(
+              chunk.map(async (item, idx) => {
+                try {
+                  const detail = await questionBankClient.get(item.id, c.signal);
+                  if (detail.question?.version) {
+                    hydratedItems[i + idx] = {
+                      ...item,
+                      text: detail.question.version.text || item.text,
+                      imageAssetId: detail.question.version.imageAssetId || item.imageAssetId,
+                      imageUrl: detail.question.version.imageUrl || item.imageUrl,
+                      optionsEmbeddedInImage: detail.question.version.optionsEmbeddedInImage,
+                      options: detail.question.options || item.options,
+                    };
+                  }
+                } catch {
+                  // ignore detail fetch errors
+                }
+              }),
+            );
+            if (!c.signal.aborted) {
+              setRows([...hydratedItems]);
+            }
+          }
+        }
+        if (!c.signal.aborted) setConfirmedRequest(requestKey);
+      })
+      .catch((e) => {
+        if (c.signal.aborted) return;
+        setConfirmedRequest('');
+        setFailedRequest(requestKey);
+        onRequestFailed();
+        setError(e instanceof Error ? e.message : 'تعذر تحميل بنك الأسئلة');
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setBusy(false);
+      });
+    return () => c.abort();
+  }, [authLoading, effectiveFilters, isAdmin, isTeacher, requestKey]);
+
+  return {
+    selectedSkillId,
+    clearLinkedSkill,
+    taxonomy,
+    filters,
+    setFilters,
+    effectiveFilters,
+    filterScopeKey,
+    matchingScopeKey,
+    matchingResult,
+    setMatchingResult,
+    rows,
+    setRows,
+    hasMore,
+    coverage,
+    setCoverage,
+    busy,
+    pending,
+    setPending,
+    error,
+    setError,
+    notice,
+    setNotice,
+    reload,
+    setReload,
+    hasCurrentResults,
+    currentRequestFailed,
+    bulkBankId,
+    setBulkBankId,
+    showCollectionManager,
+    setShowCollectionManager,
+    collectionsVersion,
+    setCollectionsVersion,
+    filterCollections,
+    tahsiliPath,
+    subjects,
+    skills,
+    selectedSkillName,
+  };
+}
