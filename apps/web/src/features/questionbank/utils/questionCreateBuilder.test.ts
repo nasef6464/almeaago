@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildNextQuestionCreateState,
+  buildQuestionCreatePayload,
+  createEmptyQuestionState,
+} from './questionCreateBuilder.ts';
+
+function baseValidState() {
+  return {
+    ...createEmptyQuestionState(),
+    questionCode: 'Q-101',
+    pathId: 'path-1',
+    subjectId: 'subj-1',
+    mainSkillId: 'skill-1',
+    text: 'ما ناتج ٢ + ٢؟',
+    options: ['3', '4', '5', '6'],
+    correctOptionIndex: 1,
+  };
+}
+
+test('mcq payload builds options, learnerPresentation, aiContext, voiceExplanation, and teacher ownership', () => {
+  const res = buildQuestionCreatePayload({
+    create: {
+      ...baseValidState(),
+      subSkillId: 'sub-1',
+      questionNumber: '12',
+      optionLabelStyle: 'latin',
+      optionLabels: ['A', 'B', '', ''],
+      passage: 'نص القطعة',
+      aiReadableText: 'اقرأ المعادلة',
+      aiSpeechText: 'اثنان زائد اثنان',
+      aiVisualDescription: 'رسم بياني',
+      voiceNotes: 'ركز على الإشارة',
+      sectionId: 'sec-1',
+      collectionIds: ['col-1'],
+    },
+    hasPendingMediaFile: false,
+    hasUploadedMediaAsset: false,
+    isAdmin: false,
+    userId: 'teacher-7',
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.payload.ownerType, 'teacher');
+  assert.equal(res.payload.ownerId, 'teacher-7');
+  assert.equal(res.payload.sectionId, '');
+  assert.equal(res.payload.collectionIds, undefined);
+  assert.equal(res.payload.version.options.length, 4);
+  assert.equal(res.payload.version.correctOptionIndex, 1);
+  assert.deepEqual(res.payload.version.skillLinks, [
+    { skillId: 'skill-1', relationType: 'main' },
+    { skillId: 'sub-1', relationType: 'sub' },
+  ]);
+  assert.deepEqual(res.payload.version.sourceMeta, {
+    learnerPresentation: {
+      questionNumber: '12',
+      showQuestionNumber: true,
+      showOptionLabels: true,
+      showOptionText: true,
+      optionLabelStyle: 'latin',
+      optionLabels: ['A', 'B', '', ''],
+    },
+    passage: 'نص القطعة',
+  });
+  assert.deepEqual(res.payload.version.aiContext, {
+    readableText: 'اقرأ المعادلة',
+    speechText: 'اثنان زائد اثنان',
+    visualDescription: 'رسم بياني',
+  });
+  assert.deepEqual(res.payload.version.voiceExplanation, {
+    notes: 'ركز على الإشارة',
+  });
+});
+
+test('true_false payload limits retainOptionPositions options to 2 items and rejects invalid index', () => {
+  const valid = buildQuestionCreatePayload({
+    create: {
+      ...baseValidState(),
+      type: 'true_false',
+      showOptionText: false,
+      showOptionLabels: true,
+      options: ['', '', 'extra', 'extra2'],
+      correctOptionIndex: 1,
+    },
+    hasPendingMediaFile: false,
+    hasUploadedMediaAsset: false,
+    isAdmin: true,
+    userId: 'admin-1',
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.payload.version.options.length, 2);
+    assert.equal(valid.payload.version.correctOptionIndex, 1);
+  }
+
+  const invalid = buildQuestionCreatePayload({
+    create: {
+      ...baseValidState(),
+      type: 'true_false',
+      showOptionText: false,
+      showOptionLabels: true,
+      correctOptionIndex: 2,
+    },
+    hasPendingMediaFile: false,
+    hasUploadedMediaAsset: false,
+    isAdmin: true,
+    userId: 'admin-1',
+  });
+  assert.equal(invalid.ok, false);
+});
+
+test('essay payload clears options and sets correctOptionIndex to null', () => {
+  const res = buildQuestionCreatePayload({
+    create: {
+      ...baseValidState(),
+      type: 'essay',
+      options: ['', '', '', ''],
+      correctOptionIndex: 0,
+    },
+    hasPendingMediaFile: false,
+    hasUploadedMediaAsset: false,
+    isAdmin: true,
+    userId: 'admin-1',
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.deepEqual(res.payload.version.options, []);
+  assert.equal(res.payload.version.correctOptionIndex, null);
+});
+
+test('optionsEmbeddedInImage retains empty option positions and populates aiContext.optionTexts when all filled', () => {
+  const res = buildQuestionCreatePayload({
+    create: {
+      ...baseValidState(),
+      optionsEmbeddedInImage: true,
+      options: ['خيار 1', 'خيار 2', 'خيار 3', 'خيار 4'],
+      correctOptionIndex: 2,
+    },
+    hasPendingMediaFile: false,
+    hasUploadedMediaAsset: false,
+    isAdmin: true,
+    userId: 'admin-1',
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.equal(res.payload.version.optionsEmbeddedInImage, true);
+  assert.equal(res.payload.version.options.length, 4);
+  assert.equal(res.payload.version.correctOptionIndex, 2);
+  assert.deepEqual(res.payload.version.aiContext, {
+    optionTexts: ['خيار 1', 'خيار 2', 'خيار 3', 'خيار 4'],
+  });
+});
+
+test('buildNextQuestionCreateState resets cleanly or keeps scope/media/passage according to flags', () => {
+  const prev = {
+    ...baseValidState(),
+    sectionId: 'sec-1',
+    collectionIds: ['col-1'],
+    difficulty: 'Hard',
+    examType: 'قدرات',
+    source: 'archive',
+    imageAssetId: 'asset-9',
+    imageAlt: 'رسمة',
+    optionsEmbeddedInImage: true,
+    passage: 'قطعة طويلة',
+    showPassage: true,
+  };
+
+  const fullReset = buildNextQuestionCreateState(prev, false, false);
+  assert.equal(fullReset.questionCode, '');
+  assert.equal(fullReset.pathId, '');
+  assert.equal(fullReset.imageAssetId, '');
+  assert.equal(fullReset.passage, '');
+
+  const keepScopeOnly = buildNextQuestionCreateState(prev, true, false);
+  assert.match(keepScopeOnly.questionCode, /^Q-[A-Z0-9]+$/);
+  assert.equal(keepScopeOnly.pathId, 'path-1');
+  assert.equal(keepScopeOnly.mainSkillId, 'skill-1');
+  assert.equal(keepScopeOnly.imageAssetId, '');
+  assert.equal(keepScopeOnly.passage, '');
+
+  const keepMedia = buildNextQuestionCreateState(prev, true, true);
+  assert.equal(keepMedia.pathId, 'path-1');
+  assert.equal(keepMedia.imageAssetId, 'asset-9');
+  assert.equal(keepMedia.optionsEmbeddedInImage, true);
+  assert.equal(keepMedia.passage, 'قطعة طويلة');
+  assert.equal(keepMedia.showPassage, true);
+});
