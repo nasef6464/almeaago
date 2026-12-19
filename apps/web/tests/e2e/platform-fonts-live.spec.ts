@@ -38,10 +38,10 @@ test('original font editor persists through real Go identity and PostgreSQL',asy
   const sourceNavigation=original.locator('section').filter({has:original.getByRole('heading',{name:'القوائم والتنقل',exact:true})});
   await expect(sourceNavigation.getByRole('textbox',{name:'حجم القوائم والتنقل',exact:true})).toHaveValue('18px');
   const panel=(p:typeof page)=>p.getByRole('heading',{name:'إدارة خطوط المنصة',exact:true}).locator('xpath=../../..');
-  // The source fixture loads Tajawal from Google Fonts while the app serves the
-  // same family locally. Wait for every select face (including the selected
-  // option text) on both pages before pixel capture, otherwise a slow font
-  // request can turn a comparable DOM into a false pixel mismatch.
+  // Both the source fixture and the app load the same locally bundled
+  // @fontsource Tajawal faces. Wait for every select face (including the
+  // selected option text) on both pages before pixel capture so no font load
+  // timing can turn a comparable DOM into a false pixel mismatch.
   const settleFonts=async(p:typeof page)=>{
    await p.evaluate(async()=>{
     await document.fonts.ready;
