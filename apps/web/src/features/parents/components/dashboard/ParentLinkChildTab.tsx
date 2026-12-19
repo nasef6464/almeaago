@@ -53,22 +53,28 @@ export function ParentLinkChildTab({
         <div className="rounded-2xl bg-slate-50 p-5 border border-slate-200/80 space-y-3">
           <h3 className="text-xs font-black text-slate-900">الأبناء المرتبطون حالياً ({children.length}):</h3>
           <div className="divide-y divide-slate-200/70 rounded-xl border border-slate-200 bg-white">
-            {children.map((child) => (
-              <div key={child.studentId} className="flex items-center justify-between gap-3 p-3">
-                <div>
-                  <div className="text-xs font-black text-slate-900">{child.name}</div>
-                  <div className="text-[11px] font-bold text-slate-500">علاقة موثقة</div>
-                </div>
-                <button
-                  type="button"
-                  disabled={unlinkBusyId === child.studentId}
-                  onClick={() => onStartUnlink({ studentId: child.studentId, name: child.name })}
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                >
-                  {unlinkBusyId === child.studentId ? 'جاري الإلغاء...' : 'إلغاء الربط'}
-                </button>
+            {children.length === 0 ? (
+              <div className="p-3 text-center text-xs font-bold text-slate-500">
+                لا يوجد أبناء مرتبطون بحسابك حاليًا. اتبع الخطوات أدناه لتوثيق الربط عبر إدارة المدرسة.
               </div>
-            ))}
+            ) : (
+              children.map((child) => (
+                <div key={child.studentId} className="flex items-center justify-between gap-3 p-3">
+                  <div>
+                    <div className="text-xs font-black text-slate-900">{child.name}</div>
+                    <div className="text-[11px] font-bold text-slate-500">علاقة موثقة</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={unlinkBusyId === child.studentId}
+                    onClick={() => onStartUnlink({ studentId: child.studentId, name: child.name })}
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    {unlinkBusyId === child.studentId ? 'جاري الإلغاء...' : 'إلغاء الربط'}
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
 

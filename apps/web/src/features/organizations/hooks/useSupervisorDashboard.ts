@@ -73,8 +73,11 @@ export function useSupervisorDashboard() {
   const [userExpandedGroup, setUserExpandedGroup] = useState<string | null>(null);
   const [prevTab, setPrevTab] = useState(tab);
   const [liveMonitoringSessions, setLiveMonitoringSessions] = useState<LiveMonitoringSession[]>([]);
+  const [liveMonitoringSchoolId, setLiveMonitoringSchoolId] = useState('');
+  const [liveMonitoringLoaded, setLiveMonitoringLoaded] = useState(false);
   const [liveMonitoringBusy, setLiveMonitoringBusy] = useState(false);
   const [liveMonitoringError, setLiveMonitoringError] = useState('');
+  const [liveMonitoringReload, setLiveMonitoringReload] = useState(0);
   const [alertTitle, setAlertTitle] = useState('');
   const [alertBody, setAlertBody] = useState('');
   const [alertSending, setAlertSending] = useState(false);
@@ -305,7 +308,12 @@ export function useSupervisorDashboard() {
   }, [schoolId, authorized, tab]);
 
   useEffect(() => {
+    setLiveMonitoringSessions([]);
+    setLiveMonitoringSchoolId('');
+    setLiveMonitoringLoaded(false);
+    setLiveMonitoringError('');
     if (!schoolId || !authorized || tab !== 'live-monitoring') {
+      setLiveMonitoringBusy(false);
       return;
     }
     let active = true;
@@ -329,11 +337,15 @@ export function useSupervisorDashboard() {
           setLiveMonitoringSessions(
             rows.filter((s) => s.status === 'live' || s.status === 'active'),
           );
+          setLiveMonitoringSchoolId(schoolId);
+          setLiveMonitoringLoaded(true);
         }
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') return;
         if (active) {
           setLiveMonitoringSessions([]);
+          setLiveMonitoringSchoolId('');
+          setLiveMonitoringLoaded(false);
           setLiveMonitoringError(
             err instanceof Error ? err.message : 'تعذر تحميل جلسات المراقبة الحية',
           );
@@ -349,7 +361,7 @@ export function useSupervisorDashboard() {
       clearInterval(timer);
       controller.abort();
     };
-  }, [schoolId, authorized, tab]);
+  }, [schoolId, authorized, tab, liveMonitoringReload]);
 
   const sendStudentAlert = async () => {
     if (!schoolId || !alertTitle.trim() || !alertBody.trim() || visibleRoster.length === 0) return;
@@ -460,9 +472,11 @@ export function useSupervisorDashboard() {
     transferNotice,
     moveStudent,
     overviewReport,
-    liveMonitoringSessions,
+    liveMonitoringSessions: liveMonitoringSchoolId === schoolId ? liveMonitoringSessions : [],
+    liveMonitoringLoaded: liveMonitoringSchoolId === schoolId && liveMonitoringLoaded,
     liveMonitoringBusy,
     liveMonitoringError,
+    retryLiveMonitoring: () => setLiveMonitoringReload((previous) => previous + 1),
     alertTitle,
     setAlertTitle,
     alertBody,
