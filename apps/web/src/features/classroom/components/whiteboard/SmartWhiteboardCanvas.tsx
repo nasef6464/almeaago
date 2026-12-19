@@ -7,8 +7,8 @@ import type {
 } from '../../api/classroom-types';
 import { WhiteboardToolbar } from './WhiteboardToolbar';
 import { MathFormulaModal } from './MathFormulaModal';
-import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { renderWhiteboardFormula } from './whiteboardFormula';
 import { xapi } from '../../api/classroom-xapi';
 
 interface SmartWhiteboardCanvasProps {
@@ -682,13 +682,7 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
 
         {/* Embedded KaTeX Mathematical Formulas Overlay (synced via elements[]) */}
         {formulaElements.map((item) => {
-          const latex = item.formula || '';
-          let html = '';
-          try {
-            html = katex.renderToString(latex, { displayMode: true });
-          } catch {
-            html = latex;
-          }
+          const latex = typeof item.formula === 'string' ? item.formula : '', html = renderWhiteboardFormula(latex);
 
           return (
             <div
@@ -696,11 +690,7 @@ export const SmartWhiteboardCanvas: React.FC<SmartWhiteboardCanvasProps> = ({
               style={{ left: `${item.startX ?? 40}px`, top: `${item.startY ?? 40}px` }}
               className="absolute z-20 flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-2xl border border-indigo-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:border-indigo-900 dark:bg-slate-900/95"
             >
-              <div
-                dir="ltr"
-                className="overflow-x-auto text-xl text-slate-900 dark:text-slate-100"
-                dangerouslySetInnerHTML={{ __html: html }}
-              />
+              {html !== null ? <div dir="ltr" className="overflow-x-auto text-xl text-slate-900 dark:text-slate-100" dangerouslySetInnerHTML={{ __html: html }} /> : <div dir="auto" className="max-w-[32rem] whitespace-pre-wrap break-words text-base font-bold text-slate-800 dark:text-slate-100">{latex || 'معادلة غير متاحة'}</div>}
               {!isReadOnly && (
                 <button
                   type="button"

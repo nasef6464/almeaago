@@ -8,7 +8,7 @@
     "apps/web/src/features/assessment/pages/useAssessmentAttempt.ts": 582,
     "apps/web/src/features/auth/components/AuthModal.tsx": 541,
     "apps/web/src/features/auth/pages/ProfilePage.tsx": 765,
-    "apps/web/src/features/classroom/components/whiteboard/SmartWhiteboardCanvas.tsx": 727,
+    "apps/web/src/features/classroom/components/whiteboard/SmartWhiteboardCanvas.tsx": 717,
     "apps/web/src/features/classroom/pages/ClassroomProjectorPage.tsx": 522,
     "apps/web/src/features/classroom/pages/ClassroomStudentPage.tsx": 692,
     "apps/web/src/features/commerce/pages/CheckoutPage.tsx": 599,

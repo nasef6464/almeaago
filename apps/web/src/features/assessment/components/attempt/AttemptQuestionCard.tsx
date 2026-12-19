@@ -71,7 +71,7 @@ export function AttemptQuestionCard({
         </div>
       ) : null}
 
-      {!hasImage && question.passage ? (
+      {!imageEmbeddedOptions && question.passage ? (
         <div
           className={`mb-4 rounded-2xl border p-4 text-xs leading-relaxed ${
             isNightMode

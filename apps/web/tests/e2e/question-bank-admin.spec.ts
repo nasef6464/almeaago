@@ -238,6 +238,8 @@ test('admin desktop creates a canonical question with direct media upload and no
   await page.getByLabel('ملف صورة السؤال').setInputFiles({name:'q.png',mimeType:'image/png',buffer:Buffer.from(pngBase64,'base64')});
   await page.getByRole('button',{name:'رفع وتحقق'}).click();
   await expect(page.getByText('تم التحقق من الصورة وهي جاهزة للحفظ.')).toBeVisible();
+  // OCR is intentionally disabled until it uses a dedicated authoring-only multimodal endpoint.
+  await expect(page.getByRole('button',{name:/استخراج النص والمعادلات من الصورة/})).toHaveCount(0);
   const webp=Buffer.from(uploadedBytes??[]);
   expect(webp.subarray(0,4).toString('ascii')).toBe('RIFF');
   expect(webp.subarray(8,12).toString('ascii')).toBe('WEBP');

@@ -435,7 +435,7 @@ test('M4 student tools: hand raise, live poll vote, whiteboard sync & revealed S
   sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'batch-1',activeQuestionOrdinal:0,challenge:null,
   questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'ما ناتج ٣ + ٥؟',imageAssetId:'',imageAlt:'',optionsEmbeddedInImage:false,options:[{index:0,text:'٧',assetId:''},{index:1,text:'٨',assetId:''}],difficulty:'easy',revealed:true,correctOptionIndex:1,explanation:'١. نجمع ٣ + ٥\n٢. النتيجة النهائية: ٨',selectedOptionIndex:1}]
  }}));
- await page.route('**/api/v1/classroom/sessions/session-1/whiteboard',route=>json(route,{whiteboard:{sessionId:'session-1',theme:'dark_chalkboard',elements:[{id:'t1',tool:'text',color:'#ffffff',strokeWidth:4,startX:40,startY:40,text:'شرح السبورة'}],revision:2,updatedBy:'teacher-1',updatedAt:new Date().toISOString()}}));
+ await page.route('**/api/v1/classroom/sessions/session-1/whiteboard',route=>json(route,{whiteboard:{sessionId:'session-1',theme:'dark_chalkboard',elements:[{id:'t1',tool:'text',color:'#ffffff',strokeWidth:4,startX:40,startY:40,text:'شرح السبورة'},{id:'f1',tool:'formula',color:'#ffffff',strokeWidth:4,startX:60,startY:60,formula:'<img src=x onerror=window.whiteboardAttack=1>'}],revision:2,updatedBy:'teacher-1',updatedAt:new Date().toISOString()}}));
  await page.route('**/api/v1/classroom/sessions/session-1/hand-raise',async route=>{
   const method=route.request().method();
   if(method==='POST'){handRaised=true;return json(route,{raised:true,studentId:'student-1',raisedAt:new Date().toISOString()});}
@@ -463,6 +463,8 @@ test('M4 student tools: hand raise, live poll vote, whiteboard sync & revealed S
 
  await page.getByRole('button',{name:'سبورة المعلم'}).click();
  await expect(page.locator('canvas')).toBeVisible();
+ await expect(page.locator('[data-testid="classroom-whiteboard"] img[src="x"]')).toHaveCount(0);
+ expect(await page.evaluate(()=> (window as { whiteboardAttack?: number }).whiteboardAttack)).toBeUndefined();
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
  expect(overflow).toBeLessThanOrEqual(2);
 });

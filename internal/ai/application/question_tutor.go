@@ -328,7 +328,10 @@ func (s *Service) generateQuestionAssist(
 }
 
 func storyboardQuestionHasImage(q question.ReviewProjection) bool {
-	if strings.TrimSpace(q.ImageAssetID) != "" || q.OptionsEmbeddedInImage {
+	// Only legacy image-only questions hide their text. Written questions may
+	// carry a figure/figure-like ImageAssetID while optionsEmbeddedInImage is
+	// false; those must stay readable on the storyboard.
+	if q.OptionsEmbeddedInImage {
 		return true
 	}
 	text := strings.TrimSpace(q.TextContent)

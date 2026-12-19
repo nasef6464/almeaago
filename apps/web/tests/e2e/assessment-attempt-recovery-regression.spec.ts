@@ -36,10 +36,10 @@ test('countdown uses server time when the device clock is wrong',async({page})=>
   await expect(page.getByText(/متبقي: 0[12]:\d{2}/)).toBeVisible();
   await expect(page.getByRole('heading',{name:'تم تسليم الاختبار'})).toHaveCount(0);
 });
-test('image question hides AI text and choice text and shows labels only',async({page})=>{
+test('legacy clipped image question hides AI text and choice text and shows labels only',async({page})=>{
   test.setTimeout(120_000);
   await mock(page);
-  const visual={...attempt.questions[0],text:'نص للذكاء الاصطناعي',passage:'قطعة للذكاء الاصطناعي',imageUrl:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',optionsEmbeddedInImage:false,learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:false},options:[{index:0,text:'الأول',assetId:''},{index:1,text:'الثاني',assetId:''}]};
+  const visual={...attempt.questions[0],text:'نص للذكاء الاصطناعي',passage:'قطعة للذكاء الاصطناعي',imageUrl:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',optionsEmbeddedInImage:true,learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:false},options:[{index:0,text:'الأول',assetId:''},{index:1,text:'الثاني',assetId:''}]};
   await page.route('**/api/v1/assessments/assessment-1/attempts',r=>json(r,{attempt:{...attempt,title:'اختبار الفيزياء',questions:[visual]}}));
   await page.goto('/assessments/assessment-1/start',{waitUntil:'domcontentloaded'});
   await expect(page.getByRole('button',{name:'A',exact:true})).toBeVisible({timeout:30000});
