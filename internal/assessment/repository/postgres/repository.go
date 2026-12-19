@@ -17,8 +17,18 @@ import (
 type AuditWriter interface {
 	WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error
 }
+
+// repositoryDB is the subset of *pgxpool.Pool used by Repository. Keeping it
+// narrow lets repository tests script row iteration failures without a live
+// database; *pgxpool.Pool satisfies it directly.
+type repositoryDB interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 type Repository struct {
-	db    *pgxpool.Pool
+	db    repositoryDB
 	audit AuditWriter
 }
 
