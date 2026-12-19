@@ -89,6 +89,10 @@ type assistFlight struct {
 	err  error
 }
 
+// errAssistFlightPanicked is returned to callers that joined a shared
+// generation whose leader panicked.
+var errAssistFlightPanicked = errors.New("ai question assist generation panicked")
+
 func NewService(
 	repo Repository,
 	learningReader LearningReader,
@@ -349,12 +353,24 @@ func (s *Service) doSingleFlight(
 	s.flights[key] = flight
 	s.mu.Unlock()
 
-	flight.out, flight.err = fn()
-	close(flight.done)
+	// The leader owns the flight until fn returns. Run cleanup before
+	// re-raising a panic so waiters unblock with an error instead of
+	// blocking forever, and the key is released from the map.
+	defer func() {
+		recovered := recover()
+		if recovered != nil {
+			flight.err = errAssistFlightPanicked
+		}
+		close(flight.done)
+		s.mu.Lock()
+		delete(s.flights, key)
+		s.mu.Unlock()
+		if recovered != nil {
+			panic(recovered)
+		}
+	}()
 
-	s.mu.Lock()
-	delete(s.flights, key)
-	s.mu.Unlock()
+	flight.out, flight.err = fn()
 	return flight.out, flight.err
 }
 
