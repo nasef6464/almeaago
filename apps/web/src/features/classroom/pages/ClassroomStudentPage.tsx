@@ -1,5 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock3,
@@ -23,13 +22,8 @@ import type {
   WhiteboardElement,
   WhiteboardTheme,
 } from '../api/classroom-types';
+import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
-
-const LazySmartWhiteboardCanvas = lazy(() =>
-  import('../components/whiteboard/SmartWhiteboardCanvas').then((m) => ({
-    default: m.SmartWhiteboardCanvas,
-  })),
-);
 import { xapi } from '../api/classroom-xapi';
 
 type StudentTab = 'questions' | 'whiteboard' | 'step_solver';
@@ -537,29 +531,12 @@ export function ClassroomStudentPage() {
         {/* Tab Content: Whiteboard */}
         {activeTab === 'whiteboard' && (
           <section className="space-y-4">
-            <RouteErrorBoundary
-              compact
-              title="تعذر تحميل السبورة الذكية"
-              resetKeys={[sessionId]}
-            >
-              <Suspense
-                fallback={
-                  <div
-                    role="status"
-                    className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm font-bold text-slate-600"
-                  >
-                    جارٍ تحميل السبورة الذكية…
-                  </div>
-                }
-              >
-                <LazySmartWhiteboardCanvas
-                  sessionId={sessionId}
-                  isReadOnly={true}
-                  initialElements={whiteboardElements}
-                  initialTheme={whiteboardTheme}
-                />
-              </Suspense>
-            </RouteErrorBoundary>
+            <LazySmartWhiteboardCanvas
+              sessionId={sessionId}
+              isReadOnly={true}
+              initialElements={whiteboardElements}
+              initialTheme={whiteboardTheme}
+            />
           </section>
         )}
 

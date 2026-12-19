@@ -1,6 +1,4 @@
-import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
-import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { ClassroomPostSessionReport } from '../components/analytics/ClassroomPostSessionReport';
 import { ClassroomAttendanceSection } from '../components/session/ClassroomAttendanceSection';
 import { ClassroomChallengeController } from '../components/session/ClassroomChallengeController';
@@ -13,13 +11,8 @@ import { ClassroomRosterDrawer } from '../components/session/ClassroomRosterDraw
 import { ClassroomSessionHeader } from '../components/session/ClassroomSessionHeader';
 import { ClassroomTeacherMobileRemote } from '../components/session/ClassroomTeacherMobileRemote';
 import { ClassroomTeacherSidebar } from '../components/session/ClassroomTeacherSidebar';
+import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { useClassroomTeacherSession } from '../hooks/useClassroomTeacherSession';
-
-const LazySmartWhiteboardCanvas = lazy(() =>
-  import('../components/whiteboard/SmartWhiteboardCanvas').then((m) => ({
-    default: m.SmartWhiteboardCanvas,
-  })),
-);
 
 export function ClassroomTeacherPage() {
   const vm = useClassroomTeacherSession();
@@ -148,29 +141,12 @@ export function ClassroomTeacherPage() {
                     إغلاق
                   </button>
                 </div>
-                <RouteErrorBoundary
-                  compact
-                  title="تعذر تحميل السبورة الذكية"
-                  resetKeys={[vm.session.id]}
-                >
-                  <Suspense
-                    fallback={
-                      <div
-                        role="status"
-                        className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm font-bold text-slate-600"
-                      >
-                        جارٍ تحميل السبورة الذكية…
-                      </div>
-                    }
-                  >
-                    <LazySmartWhiteboardCanvas
-                      sessionId={vm.session.id}
-                      initialElements={vm.whiteboardElements}
-                      initialTheme={vm.whiteboardTheme}
-                      onSyncState={vm.handleWhiteboardSync}
-                    />
-                  </Suspense>
-                </RouteErrorBoundary>
+                <LazySmartWhiteboardCanvas
+                  sessionId={vm.session.id}
+                  initialElements={vm.whiteboardElements}
+                  initialTheme={vm.whiteboardTheme}
+                  onSyncState={vm.handleWhiteboardSync}
+                />
               </section>
             ) : null}
 
