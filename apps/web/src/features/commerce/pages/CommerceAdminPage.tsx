@@ -44,7 +44,7 @@ export function CommerceAdminPage(){
  const productNameById=useMemo(()=>new Map((products || []).map(x=>[x.id,x.name])),[products]);
  const selectedSeatEntitlement=useMemo(()=>(entitlements || []).find(x=>x.id===seatSchoolEntitlement)||null,[entitlements,seatSchoolEntitlement]);
  const selectedSeatSchoolId=selectedSeatEntitlement?.schoolId||'';
- useEffect(()=>{if(!seatSchoolEntitlement){setSeats([]);return}const c=new AbortController();commerceClient.schoolSeats(seatSchoolEntitlement,1,50,c.signal).then(r=>setSeats(r.items || [])).catch(()=>setSeats([]));return()=>c.abort()},[reload,seatSchoolEntitlement]);
+ useEffect(()=>{if(!seatSchoolEntitlement){setSeats([]);return}const c=new AbortController();commerceClient.schoolSeats(seatSchoolEntitlement,1,50,c.signal).then(r=>setSeats(r.items || [])).catch(()=>{if(!c.signal.aborted)setSeats([])});return()=>c.abort()},[reload,seatSchoolEntitlement]);
  useEffect(()=>{setSeatClassId('');setSeatUser('');setSeatClasses([]);setSeatStudents([]);if(!selectedSeatSchoolId)return;const c=new AbortController();organizationsClient.classes(selectedSeatSchoolId,c.signal).then(r=>setSeatClasses(r.classes || [])).catch(()=>{if(!c.signal.aborted)setSeatClasses([])});return()=>c.abort()},[selectedSeatSchoolId]);
  useEffect(()=>{setSeatUser('');setSeatStudents([]);if(!selectedSeatSchoolId||!seatClassId)return;const c=new AbortController();organizationsClient.students(selectedSeatSchoolId,seatClassId,c.signal).then(r=>setSeatStudents(r.members || [])).catch(()=>{if(!c.signal.aborted)setSeatStudents([])});return()=>c.abort()},[seatClassId,selectedSeatSchoolId]);
  async function savePolicy(row:CommerceProduct,mode:'free'|'paid'){
@@ -153,6 +153,7 @@ export function CommerceAdminPage(){
    document.body.appendChild(link);
    link.click();
    document.body.removeChild(link);
+   URL.revokeObjectURL(url);
    setNotice('تم تصدير ملف CSV للأكواد بنجاح.');
  }
 

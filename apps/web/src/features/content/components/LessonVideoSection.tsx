@@ -1,9 +1,9 @@
 import { Eye, Upload, X } from 'lucide-react';
 import type { MutableRefObject } from 'react';
 import {
-  SharedVideoPlayer,
+  LazySharedVideoPlayer,
   type SharedVideoPlayerHandle,
-} from '../../learning/components/SharedVideoPlayer';
+} from '../../learning/components/LazySharedVideoPlayer';
 import type { CreateLessonInput } from '../api/content-types';
 import { uploadMediaFile } from '../api/media-upload-client';
 
@@ -196,7 +196,7 @@ export function LessonVideoSection({
           </div>
           {showVideoPreview ? (
             <div className="max-w-xl mx-auto w-full aspect-video rounded-2xl overflow-hidden border border-gray-200 shadow-sm bg-black">
-              <SharedVideoPlayer
+              <LazySharedVideoPlayer
                 ref={previewPlayerRef}
                 url={videoUrl}
                 title={title || 'معاينة الفيديو'}

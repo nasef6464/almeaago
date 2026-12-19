@@ -1,7 +1,7 @@
 import { ImageUp, Sparkles, Trash2 } from 'lucide-react';
 import type { ClipboardEvent, Dispatch, SetStateAction } from 'react';
 import type { MediaAsset } from '../api/questionbank-client';
-import { QuestionDrawingPad } from './QuestionDrawingPad';
+import { LazyQuestionDrawingPad } from './LazyQuestionDrawingPad';
 
 export interface QuestionMediaUploadBoxProps {
   imageAlt: string;
@@ -75,7 +75,7 @@ export function QuestionMediaUploadBox({
 
       {showDrawingPad && (
         <div className="mt-3">
-          <QuestionDrawingPad
+          <LazyQuestionDrawingPad
             onInsertImage={(dataUrl) => void handleInsertDrawing(dataUrl)}
             onClose={() => setShowDrawingPad(false)}
           />
