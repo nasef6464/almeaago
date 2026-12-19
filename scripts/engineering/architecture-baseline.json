@@ -34,11 +34,8 @@
     "apps/web/src/features/public/pages/PublicLandingPage.tsx": 660,
     "apps/web/src/features/questionbank/components/QuestionAuthoringPanel.tsx": 514,
     "apps/web/src/features/questionbank/components/QuestionDrawingPad.tsx": 558,
-    "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx": 852,
     "apps/web/src/features/questionbank/components/QuestionPageCropper.tsx": 693,
-    "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx": 952,
     "apps/web/src/features/questionbank/pages/QuizGeneratorPage.tsx": 524,
-    "apps/web/src/features/reporting/pages/ReportsPage.tsx": 575,
-    "apps/web/src/features/taxonomy/pages/useTaxonomyAdminState.ts": 944
+    "apps/web/src/features/reporting/pages/ReportsPage.tsx": 575
   }
 }
