@@ -1,6 +1,7 @@
+import { lazy, Suspense } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { InteractiveSmartTeacher } from '../../ai/components/InteractiveSmartTeacher';
+import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { StepSolutionModal } from '../../classroom/components/whiteboard/StepSolutionPlayer';
 import { AssessmentPreviousAttempts } from '../components/AssessmentPreviousAttempts';
 import { AssessmentResultSummary } from '../components/AssessmentResultSummary';
@@ -13,6 +14,12 @@ import { hasReviewImage, reviewFilters } from '../components/results/reviewQuest
 import { useAssessmentResults } from '../hooks/useAssessmentResults';
 import { returnPathLabel } from '../navigation/returnPath';
 import { optionLabel } from '../questionPresentation';
+
+const LazyInteractiveSmartTeacher = lazy(() =>
+  import('../../ai/components/InteractiveSmartTeacher').then((m) => ({
+    default: m.InteractiveSmartTeacher,
+  })),
+);
 
 export function AssessmentResultsPage({
   embedded,
@@ -282,27 +289,48 @@ export function AssessmentResultsPage({
       ) : null}
 
       {vm.activeSmartTeacherQuestion && vm.detail ? (
-        <InteractiveSmartTeacher
-          isOpen={Boolean(vm.activeSmartTeacherQuestion)}
-          onClose={() => vm.setActiveSmartTeacherQuestion(null)}
-          questionId={vm.activeSmartTeacherQuestion.questionId}
-          questionText={vm.activeSmartTeacherQuestion.text}
-          hideQuestionTextFromDisplay={hasReviewImage(vm.activeSmartTeacherQuestion)}
-          imageUrl={vm.activeSmartTeacherQuestion.imageUrl}
-          imageAssetId={vm.activeSmartTeacherQuestion.imageAssetId}
-          imageAlt={vm.activeSmartTeacherQuestion.imageAlt}
-          explanation={vm.activeSmartTeacherQuestion.explanation}
-          solvingStrategy={vm.activeSmartTeacherQuestion.solvingStrategy}
-          options={vm.activeSmartTeacherQuestion.options?.map((opt, idx) => ({
-            index: idx,
-            label: optionLabel(idx),
-            text: opt.text,
-          }))}
-          selectedOptionIndex={vm.activeSmartTeacherQuestion.selectedOptionIndex}
-          correctOptionIndex={vm.activeSmartTeacherQuestion.correctOptionIndex}
-          resultId={vm.detail.result.attemptId}
-          context="result_review"
-        />
+        <RouteErrorBoundary
+          compact
+          title="تعذر تحميل المعلم الذكي"
+          resetKeys={[vm.activeSmartTeacherQuestion.questionId]}
+          onReset={() => vm.setActiveSmartTeacherQuestion(null)}
+        >
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                dir="rtl"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+              >
+                <div className="rounded-2xl bg-white px-6 py-4 text-sm font-black text-slate-800 shadow-xl">
+                  جارٍ تحميل المعلم الذكي…
+                </div>
+              </div>
+            }
+          >
+            <LazyInteractiveSmartTeacher
+              isOpen={Boolean(vm.activeSmartTeacherQuestion)}
+              onClose={() => vm.setActiveSmartTeacherQuestion(null)}
+              questionId={vm.activeSmartTeacherQuestion.questionId}
+              questionText={vm.activeSmartTeacherQuestion.text}
+              hideQuestionTextFromDisplay={hasReviewImage(vm.activeSmartTeacherQuestion)}
+              imageUrl={vm.activeSmartTeacherQuestion.imageUrl}
+              imageAssetId={vm.activeSmartTeacherQuestion.imageAssetId}
+              imageAlt={vm.activeSmartTeacherQuestion.imageAlt}
+              explanation={vm.activeSmartTeacherQuestion.explanation}
+              solvingStrategy={vm.activeSmartTeacherQuestion.solvingStrategy}
+              options={vm.activeSmartTeacherQuestion.options?.map((opt, idx) => ({
+                index: idx,
+                label: optionLabel(idx),
+                text: opt.text,
+              }))}
+              selectedOptionIndex={vm.activeSmartTeacherQuestion.selectedOptionIndex}
+              correctOptionIndex={vm.activeSmartTeacherQuestion.correctOptionIndex}
+              resultId={vm.detail.result.attemptId}
+              context="result_review"
+            />
+          </Suspense>
+        </RouteErrorBoundary>
       ) : null}
 
       <QuestionImageZoomModal

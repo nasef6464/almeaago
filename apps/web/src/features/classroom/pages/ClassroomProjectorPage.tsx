@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import {
   Clock3,
   Maximize2,
@@ -20,7 +21,12 @@ import type {
   WhiteboardTheme,
 } from '../api/classroom-types';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
-import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+
+const LazySmartWhiteboardCanvas = lazy(() =>
+  import('../components/whiteboard/SmartWhiteboardCanvas').then((m) => ({
+    default: m.SmartWhiteboardCanvas,
+  })),
+);
 
 type ProjectorMode = 'question' | 'whiteboard' | 'lobby' | 'podium';
 
@@ -342,12 +348,29 @@ export function ClassroomProjectorPage() {
         {/* Projector Mode 1: Whiteboard Mirror */}
         {mode === 'whiteboard' && (
           <section className="rounded-3xl border border-white/10 bg-white/5 p-4 shadow-2xl">
-            <SmartWhiteboardCanvas
-              sessionId={sessionId}
-              isReadOnly={true}
-              initialElements={whiteboardElements}
-              initialTheme={whiteboardTheme}
-            />
+            <RouteErrorBoundary
+              compact
+              title="تعذر تحميل السبورة الذكية"
+              resetKeys={[sessionId]}
+            >
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    className="rounded-2xl border border-white/10 bg-white/5 px-4 py-10 text-center text-sm font-bold text-slate-200"
+                  >
+                    جارٍ تحميل السبورة الذكية…
+                  </div>
+                }
+              >
+                <LazySmartWhiteboardCanvas
+                  sessionId={sessionId}
+                  isReadOnly={true}
+                  initialElements={whiteboardElements}
+                  initialTheme={whiteboardTheme}
+                />
+              </Suspense>
+            </RouteErrorBoundary>
           </section>
         )}
 
