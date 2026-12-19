@@ -30,7 +30,7 @@ func validateAssessmentCollectionSource(ctx context.Context, tx pgx.Tx, w assess
 	// bulk updates. Re-evaluate effective membership after obtaining locks.
 	var lockedBanks int
 	err = tx.QueryRow(ctx, `SELECT count(*) FROM (
-	  SELECT id FROM question_collections WHERE id::text=ANY($1::text[]) AND path_id=$2::uuid
+	  SELECT id FROM question_collections WHERE id=ANY($1::uuid[]) AND path_id=$2::uuid
 	    AND ($3='' OR subject_id=NULLIF($3,'')::uuid) ORDER BY id FOR SHARE
 	) locked`, ids, w.Version.PathID, w.Version.SubjectID).Scan(&lockedBanks)
 	if err != nil {

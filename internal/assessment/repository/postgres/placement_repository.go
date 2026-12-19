@@ -345,6 +345,9 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		return assessment.Attempt{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockStudentStart(ctx, tx, "placement", placementID, student); err != nil {
+		return assessment.Attempt{}, err
+	}
 
 	var existingID, existingStudent, existingPlacement string
 	err = tx.QueryRow(ctx, `
@@ -378,7 +381,7 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
-		FOR UPDATE OF p
+		FOR SHARE OF p
 	`, placementID).Scan(&assessmentID, &version, &maxAttempts, &timeLimit)
 	if err != nil {
 		return assessment.Attempt{}, mapError(err)
@@ -462,7 +465,7 @@ func (r *Repository) CompletedStudyPlanAssessments(ctx context.Context, student 
 	if len(placementIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT x.placement_id::text FROM assessment_attempts x JOIN assessment_results result ON result.attempt_id=x.id WHERE x.student_id=$1::uuid AND x.placement_id::text=ANY($2::text[])`, student, placementIDs)
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT x.placement_id::text FROM assessment_attempts x JOIN assessment_results result ON result.attempt_id=x.id WHERE x.student_id=$1::uuid AND x.placement_id=ANY($2::uuid[])`, student, placementIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -534,12 +537,12 @@ func (r *Repository) ListStudyPlanResources(
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
 		  AND p.path_id=$2::uuid
-		  AND (COALESCE(cardinality($3::text[]),0)=0 OR p.subject_id::text=ANY($3::text[]))
+		  AND (COALESCE(cardinality($3::uuid[]),0)=0 OR p.subject_id=ANY($3::uuid[]))
 		  AND p.slot IN ('training','tests','foundation','course')
 		  AND (
 			p.slot<>'course'
-			OR COALESCE(cardinality($4::text[]),0)=0
-			OR p.course_id::text=ANY($4::text[])
+			OR COALESCE(cardinality($4::uuid[]),0)=0
+			OR p.course_id=ANY($4::uuid[])
 		  )
 		ORDER BY p.subject_id,p.sort_order,p.id
 		LIMIT $5

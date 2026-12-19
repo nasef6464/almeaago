@@ -120,7 +120,7 @@ func (r *Repository) GetTrainingAndTestsCompletion(
 		SELECT 
 			slot,
 			count(assessment_id)::int AS total,
-			count(assessment_id) FILTER (WHERE assessment_id::text = ANY($3::text[]))::int AS completed
+			count(assessment_id) FILTER (WHERE assessment_id = ANY($3::uuid[]))::int AS completed
 		FROM scoped_quizzes
 		WHERE slot IN ('training', 'tests')
 		GROUP BY slot
@@ -159,7 +159,7 @@ func (r *Repository) GetMockExamsCompletion(
 	err := r.db.QueryRow(ctx, `
 		SELECT
 			count(DISTINCT a.id)::int AS total,
-			count(DISTINCT a.id) FILTER (WHERE a.id::text = ANY($2::text[]))::int AS completed
+			count(DISTINCT a.id) FILTER (WHERE a.id = ANY($2::uuid[]))::int AS completed
 		FROM assessments a
 		JOIN assessment_versions v ON v.assessment_id = a.id AND v.version = a.published_version
 		WHERE a.owner_type = 'platform'
@@ -224,6 +224,7 @@ func (r *Repository) GetFoundationCompletion(
 	if err := rootRows.Err(); err != nil {
 		return foundation, locked, err
 	}
+	rootRows.Close()
 
 	unitsRows, err := r.db.Query(ctx, `
 		WITH RECURSIVE topic_tree AS (
@@ -258,7 +259,7 @@ func (r *Repository) GetFoundationCompletion(
 			UNION
 
 			SELECT t.root_id, p.assessment_id::text AS unit_id,
-				   (p.assessment_id::text = ANY($4::text[])) AS is_completed
+				   (p.assessment_id = ANY($4::uuid[])) AS is_completed
 			FROM topic_tree t
 			JOIN assessment_learning_placements p 
 			  ON p.topic_id = t.id 
