@@ -1,10 +1,22 @@
 import { apiFetch } from '../../../../shared/api/http';
 import { useEffect, useState, useMemo } from 'react';
-import { mapAssessmentSummary } from '../supervisorTestsManagerLogic';
+import { mapAssessmentSummary, type AssessmentSummaryPayload } from '../supervisorTestsManagerLogic';
 import type { SupervisorTestsScope } from './supervisorTestsTypes';
 import type { SupervisorUiState } from './useSupervisorUiState';
 import type { SupervisorComposeState } from './useSupervisorComposeState';
 import type { AssessmentItem } from './supervisorTestsTypes';
+
+export type SupervisorTestsTabFilter = 'all' | 'drill' | 'test' | 'mock';
+export type SupervisorTestsScoreFilter = 'all' | 'weak' | 'average' | 'strong';
+export type SupervisorTestsStatusFilter = 'all' | 'approved' | 'rejected';
+
+export function isSupervisorTestsScoreFilter(value: string): value is SupervisorTestsScoreFilter {
+  return value === 'all' || value === 'weak' || value === 'average' || value === 'strong';
+}
+
+export function isSupervisorTestsStatusFilter(value: string): value is SupervisorTestsStatusFilter {
+  return value === 'all' || value === 'approved' || value === 'rejected';
+}
 
 export type SupervisorTestsDataState = ReturnType<typeof useSupervisorTestsDataState>;
 
@@ -19,7 +31,7 @@ export function useSupervisorTestsDataState(scope: SupervisorTestsScope, ui: Sup
 
   const [error, setError] = useState('');
 
-  const [tabFilter, setTabFilter] = useState<'all' | 'drill' | 'test' | 'mock'>('all');
+  const [tabFilter, setTabFilter] = useState<SupervisorTestsTabFilter>('all');
 
   const [pathFilter, setPathFilter] = useState<string>('all');
 
@@ -29,9 +41,9 @@ export function useSupervisorTestsDataState(scope: SupervisorTestsScope, ui: Sup
 
   const [classFilter, setClassFilter] = useState<string>('all');
 
-  const [scoreFilter, setScoreFilter] = useState<'all' | 'weak' | 'average' | 'strong'>('all');
+  const [scoreFilter, setScoreFilter] = useState<SupervisorTestsScoreFilter>('all');
 
-  const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'rejected'>('all');
+  const [statusFilter, setStatusFilter] = useState<SupervisorTestsStatusFilter>('all');
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -62,11 +74,11 @@ export function useSupervisorTestsDataState(scope: SupervisorTestsScope, ui: Sup
             signal: controller.signal,
           });
           if (!res.ok) throw new Error('تعذر تحميل قائمة الاختبارات');
-          const data = await res.json();
+          const data = (await res.json()) as { items?: AssessmentSummaryPayload[] };
           if (controller.signal.aborted) return;
-          const items: AssessmentItem[] = (data.items || []).map((it: any) => mapAssessmentSummary(it));
+          const items: AssessmentItem[] = (data.items || []).map((it) => mapAssessmentSummary(it));
           setAssessments(items);
-        } catch (err: any) {
+        } catch (err: unknown) {
           if (controller.signal.aborted) return;
           setAssessments([]);
           setError(err instanceof Error ? err.message : 'تعذر تحميل قائمة الاختبارات');

@@ -9,6 +9,13 @@ interface MathFormulaModalProps {
   onInsert: (latex: string) => void;
 }
 
+function readErrorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message;
+  }
+  return '';
+}
+
 const COMMON_SYMBOLS = [
   { label: 'كسر', latex: '\\frac{a}{b}' },
   { label: 'جذر تربيعي', latex: '\\sqrt{x}' },
@@ -41,8 +48,8 @@ export const MathFormulaModal: React.FC<MathFormulaModalProps> = ({ isOpen, onCl
       });
       setRenderedHtml(html);
       setRenderError('');
-    } catch (err: any) {
-      setRenderError(err?.message || 'خطأ في صياغة المعادلة الرياضية');
+    } catch (err) {
+      setRenderError(readErrorMessage(err) || 'خطأ في صياغة المعادلة الرياضية');
     }
   }, [latex]);
 

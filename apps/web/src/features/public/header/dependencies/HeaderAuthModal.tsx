@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { afterHeaderLoginPath, useAuth } from '../authAdapter';
+import type { DashboardPathResolver, HeaderUser } from './header-types';
 
 const toAsciiDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
 
@@ -23,11 +24,10 @@ interface HeaderAuthModalProps {
   setIsSignUp: React.Dispatch<React.SetStateAction<boolean>>;
   onClose: () => void;
   onAuthComplete: () => void;
-  getDashboardPathForRole: (role?: string | null, targetUser?: any) => string;
+  getDashboardPathForRole: DashboardPathResolver;
   forgotPasswordText: string;
   authFallbackErrorText: string;
 }
-
 /**
  * Login / Sign-up / Smart-login / WhatsApp OTP modal extracted from OriginalHeader.
  */
@@ -144,7 +144,7 @@ export function HeaderAuthModal({
     const asciiPw = toAsciiDigits(pw);
     const digits = asciiV.replace(/\D/g, '');
     try {
-      let sessionUser: any;
+      let sessionUser: HeaderUser | undefined;
       if (smartInputType === 'email') {
         sessionUser = await signInWithEmail(v.toLowerCase(), pw);
       } else if (smartInputType === 'nationalId') {

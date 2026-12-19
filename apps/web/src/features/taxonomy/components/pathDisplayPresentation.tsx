@@ -13,6 +13,12 @@ const colorMap: Record<string, { soft: string; text: string; border: string }> =
   blue: { soft: '#dbeafe', text: '#1d4ed8', border: '#bfdbfe' },
 };
 
+interface IconDisplaySource {
+  name?: string | null;
+  icon?: string | null;
+  iconUrl?: string | null;
+}
+
 export const resolveColor = (value?: string) => {
   if (!value) return colorMap.gray;
   if (value.startsWith('#')) {
@@ -41,17 +47,17 @@ export const resolvePathDisplaySettings = (path?: { settings?: PathDisplaySettin
   ...(path?.settings || {}),
 });
 
-export const getPathIcon = (path: any, className = 'w-8 h-8 object-contain') => {
+export const getPathIcon = (path: IconDisplaySource | null | undefined, className = 'w-8 h-8 object-contain') => {
   if (path?.iconUrl && String(path.iconUrl).trim() !== '') return <img src={path.iconUrl} alt={path.name || 'مسار'} loading="lazy" className={className} />;
-  return resolveIconComponent(path?.icon, className, '📚');
+  return resolveIconComponent(path?.icon ?? undefined, className, '📚');
 };
 
-export const getSubjectIcon = (subject: any, className = 'w-8 h-8 object-contain') => {
+export const getSubjectIcon = (subject: IconDisplaySource | null | undefined, className = 'w-8 h-8 object-contain') => {
   if (subject?.iconUrl && String(subject.iconUrl).trim() !== '') return <img src={subject.iconUrl} alt={subject.name || 'مادة'} loading="lazy" className={className} />;
-  return resolveIconComponent(subject?.icon, className, '📖');
+  return resolveIconComponent(subject?.icon ?? undefined, className, '📖');
 };
 
-export const getLevelIcon = (level: any, className = 'w-6 h-6 object-contain') => {
+export const getLevelIcon = (level: IconDisplaySource | null | undefined, className = 'w-6 h-6 object-contain') => {
   if (level?.iconUrl && String(level.iconUrl).trim() !== '') return <img src={level.iconUrl} alt={level.name || 'مرحلة'} loading="lazy" className={className} />;
   if (level?.icon) return resolveIconComponent(level.icon, className, '🎓');
   

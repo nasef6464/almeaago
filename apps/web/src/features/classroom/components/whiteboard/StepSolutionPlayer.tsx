@@ -76,7 +76,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasNavigatedRef = useRef(false);
 
   useEffect(() => {

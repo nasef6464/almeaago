@@ -1,5 +1,8 @@
 import { ExternalLink, Library, Plus } from 'lucide-react';
 import { useTaxonomyAdmin } from '../TaxonomyAdminContext';
+import type { LibrarySummary } from '../../../../content/api/content-types';
+
+type LibraryFileLink = LibrarySummary & { externalUrl?: string; url?: string };
 
 export function SubjectLibraryTab() {
   const {
@@ -34,7 +37,7 @@ export function SubjectLibraryTab() {
       </div>
 
       {(() => {
-        const subjectFiles = libraryItems.filter((item) => item.subjectId === selectedSubject.id || item.pathId === selectedPath.id);
+        const subjectFiles: LibraryFileLink[] = libraryItems.filter((item) => item.subjectId === selectedSubject.id || item.pathId === selectedPath.id);
         if (subjectFiles.length === 0) {
           return (
             <div className="rounded-3xl border border-dashed bg-white p-12 text-center text-slate-400 font-bold space-y-2">
@@ -58,7 +61,7 @@ export function SubjectLibraryTab() {
                 </div>
                 <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
                   <a
-                    href={(file as any).externalUrl || (file as any).url || '#'}
+                    href={file.externalUrl || file.url || '#'}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-200"
