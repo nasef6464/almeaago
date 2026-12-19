@@ -19,7 +19,10 @@ import { ParentResultsTab } from '../components/dashboard/ParentResultsTab';
 import { ParentSkillsTab } from '../components/dashboard/ParentSkillsTab';
 import { ParentWeeklyReportTab } from '../components/dashboard/ParentWeeklyReportTab';
 import { useParentDashboard } from '../hooks/useParentDashboard';
-import { formatParentScore, type ParentTab } from './parent-dashboard/parentDashboardHelpers';
+import {
+  describeParentWeeklyAverage,
+  type ParentTab,
+} from './parent-dashboard/parentDashboardHelpers';
 
 export function ParentDashboardPage() {
   const vm = useParentDashboard();
@@ -130,39 +133,78 @@ export function ParentDashboardPage() {
             <p className="mt-2 text-sm text-gray-500">يمكن إعادة المحاولة دون عرض بيانات قديمة.</p>
           </section>
         ) : vm.data.children.length === 0 ? (
-          <section className="rounded-3xl border bg-white p-10 text-center shadow-sm">
-            <Users className="mx-auto text-gray-300" size={44} />
-            <h2 className="mt-3 text-xl font-black text-gray-900">لا يوجد أبناء مرتبطون بالحساب</h2>
-            <p className="mt-2 text-sm leading-7 text-gray-500">
-              لا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية. يمكنك مراجعة تبويب <b>«ربط ابن جديد»</b> للاطلاع على إجراءات التوثيق النظامية.
-            </p>
-            <RecentlyUnlinkedChildren items={vm.recentlyUnlinked} busyId={vm.unlinkBusyId} onUndo={vm.handleUndoUnlink} variant="empty" />
-          </section>
+          vm.tab === 'link' ? (
+            <ParentLinkChildTab
+              children={vm.data.children}
+              linkError={vm.linkError}
+              unlinkBusyId={vm.unlinkBusyId}
+              unlinkTarget={vm.unlinkTarget}
+              unlinkConfirmName={vm.unlinkConfirmName}
+              recentlyUnlinked={vm.recentlyUnlinked}
+              onStartUnlink={(target) => {
+                vm.setUnlinkTarget(target);
+                vm.setUnlinkConfirmName('');
+                vm.setLinkError('');
+              }}
+              onConfirmNameChange={vm.setUnlinkConfirmName}
+              onConfirmUnlink={() => void vm.handleUnlinkStudent()}
+              onCancelUnlink={() => {
+                vm.setUnlinkTarget(null);
+                vm.setUnlinkConfirmName('');
+              }}
+              onUndoUnlink={vm.handleUndoUnlink}
+            />
+          ) : (
+            <section className="rounded-3xl border bg-white p-10 text-center shadow-sm">
+              <Users className="mx-auto text-gray-300" size={44} />
+              <h2 className="mt-3 text-xl font-black text-gray-900">لا يوجد أبناء مرتبطون بالحساب</h2>
+              <p className="mt-2 text-sm leading-7 text-gray-500">
+                لا تعرض هذه الصفحة أي طالب خارج العلاقات المعتمدة. يتم توثيق وربط الأبناء مركزياً عبر إدارة المدرسة ونظام نور لضمان سرية وحماية السجلات الأكاديمية.
+              </p>
+              <button
+                type="button"
+                onClick={() => vm.setTab('link')}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700"
+              >
+                <UserPlus size={15} />
+                عرض خطوات ربط ابن جديد
+              </button>
+              <RecentlyUnlinkedChildren items={vm.recentlyUnlinked} busyId={vm.unlinkBusyId} onUndo={vm.handleUndoUnlink} variant="empty" />
+            </section>
+          )
         ) : (
           <>
             {/* KPI Stat Cards */}
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
-                <div className="text-xs font-bold text-slate-500">الأبناء المرتبطون</div>
-                <div className="mt-2 text-2xl font-black text-slate-900">{vm.data.summary.totalChildren} طالب</div>
-                <div className="mt-1 text-[11px] font-bold text-emerald-600">علاقة نشطة وموثقة ✓</div>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
-                <div className="text-xs font-bold text-slate-500">اختبارات 7 أيام</div>
-                <div className="mt-2 text-2xl font-black text-indigo-700">{vm.data.summary.weeklyAssessmentCount} اختبار</div>
-                <div className="mt-1 text-[11px] font-bold text-slate-400">محاولات مكتملة</div>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
-                <div className="text-xs font-bold text-slate-500">متوسط الأسبوع العام</div>
-                <div className="mt-2 text-2xl font-black text-emerald-700">{formatParentScore(vm.data.summary.weeklyAverageScore)}</div>
-                <div className="mt-1 text-[11px] font-bold text-emerald-600">مستوى إتقان جيد</div>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
-                <div className="text-xs font-bold text-slate-500">مهارات تحتاج متابعة</div>
-                <div className="mt-2 text-2xl font-black text-amber-700">{vm.data.summary.weakSkills} مهارة</div>
-                <div className="mt-1 text-[11px] font-bold text-amber-600">تحت الملاحظة</div>
-              </div>
-            </section>
+            {(() => {
+              const weekly = describeParentWeeklyAverage(
+                vm.data.summary.weeklyAssessmentCount,
+                vm.data.summary.weeklyAverageScore,
+              );
+              return (
+                <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
+                    <div className="text-xs font-bold text-slate-500">الأبناء المرتبطون</div>
+                    <div className="mt-2 text-2xl font-black text-slate-900">{vm.data.summary.totalChildren} طالب</div>
+                    <div className="mt-1 text-[11px] font-bold text-emerald-600">علاقة نشطة وموثقة ✓</div>
+                  </div>
+                  <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
+                    <div className="text-xs font-bold text-slate-500">اختبارات 7 أيام</div>
+                    <div className="mt-2 text-2xl font-black text-indigo-700">{vm.data.summary.weeklyAssessmentCount} اختبار</div>
+                    <div className="mt-1 text-[11px] font-bold text-slate-400">محاولات مكتملة</div>
+                  </div>
+                  <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
+                    <div className="text-xs font-bold text-slate-500">متوسط الأسبوع العام</div>
+                    <div className={`mt-2 text-2xl font-black ${weekly.valueClass}`}>{weekly.display}</div>
+                    <div className={`mt-1 text-[11px] font-bold ${weekly.labelClass}`}>{weekly.label}</div>
+                  </div>
+                  <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs">
+                    <div className="text-xs font-bold text-slate-500">مهارات تحتاج متابعة</div>
+                    <div className="mt-2 text-2xl font-black text-amber-700">{vm.data.summary.weakSkills} مهارة</div>
+                    <div className="mt-1 text-[11px] font-bold text-amber-600">تحت الملاحظة</div>
+                  </div>
+                </section>
+              );
+            })()}
 
             {vm.tab === 'overview' && (
               <ParentOverviewTab

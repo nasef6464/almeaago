@@ -264,8 +264,11 @@ test('parent confirms unlink by name and restores the link inside the undo windo
   await page.getByLabel('اسم الابن للتأكيد').fill('سارة');
   await page.getByRole('button', { name: 'تأكيد إلغاء الربط' }).click();
   await expect.poll(() => unlinkCalls).toBe(1);
-  await expect(page.getByRole('heading', { name: 'لا يوجد أبناء مرتبطون بالحساب' })).toBeVisible();
-  await expect(page.getByText('أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع خلال 7 أيام:')).toBeVisible();
+  // On the link tab the empty state intentionally stays inside the link workflow,
+  // with the recent-unlink panel using its compact "link" variant.
+  await expect(page.getByRole('heading', { name: 'إجراءات توثيق وربط الأبناء' })).toBeVisible();
+  await expect(page.getByText('لا يوجد أبناء مرتبطون بحسابك حاليًا. اتبع الخطوات أدناه لتوثيق الربط عبر إدارة المدرسة.')).toBeVisible();
+  await expect(page.getByText('أبناء أُلغي ربطهم مؤخرًا ويمكن التراجع:')).toBeVisible();
   await page.getByRole('button', { name: 'التراجع واستعادة الربط' }).click();
   await expect.poll(() => undoUnlinkCalls).toBe(1);
   await expect(page.getByRole('heading', { name: /الأبناء المرتبطون حالياً/ })).toBeVisible();

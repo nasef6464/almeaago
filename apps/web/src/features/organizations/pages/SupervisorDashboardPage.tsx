@@ -239,6 +239,7 @@ export function SupervisorDashboardPage() {
             {vm.tab === 'live-monitoring' ? (
               <SupervisorLiveMonitoringTab
                 sessions={vm.liveMonitoringSessions}
+                loaded={vm.liveMonitoringLoaded}
                 busy={vm.liveMonitoringBusy}
                 error={vm.liveMonitoringError}
                 alertTitle={vm.alertTitle}
@@ -246,6 +247,7 @@ export function SupervisorDashboardPage() {
                 alertSending={vm.alertSending}
                 alertFeedback={vm.alertFeedback}
                 hasRoster={vm.visibleRoster.length > 0}
+                onRetry={vm.retryLiveMonitoring}
                 onAlertTitleChange={vm.setAlertTitle}
                 onAlertBodyChange={vm.setAlertBody}
                 onSendAlert={() => void vm.sendStudentAlert()}
