@@ -188,10 +188,17 @@ func (s *Service) PublicCatalog(ctx context.Context, page, limit int, scope ...s
 	if contentType != "" && (!commerce.ValidContentType(contentType) || contentType == commerce.ContentAll) {
 		return commerce.PublicCatalogPage{}, ErrInvalidInput
 	}
+	if pathID != "" && !publicPathIDPattern.MatchString(pathID) {
+		return commerce.PublicCatalogPage{}, ErrInvalidInput
+	}
+	// Syntax validation stays outside the cache so malformed requests never read
+	// or write an entry. A hit skips the scope check and all catalog queries; the
+	// short TTL plus generation invalidation bound staleness for related owners.
+	cacheKey := s.publicCatalogCacheKey(ctx, page, limit, pathID, subjectID, contentType)
+	if cached, hit := s.readPublicCatalogCache(ctx, cacheKey); hit {
+		return cached, nil
+	}
 	if pathID != "" {
-		if !publicPathIDPattern.MatchString(pathID) {
-			return commerce.PublicCatalogPage{}, ErrInvalidInput
-		}
 		if s.taxonomy == nil {
 			return commerce.PublicCatalogPage{}, commerce.ErrNotFound
 		}
@@ -222,67 +229,12 @@ func (s *Service) PublicCatalog(ctx context.Context, page, limit int, scope ...s
 	}
 	// Reuse the owning modules' reference rules. Products whose content or
 	// taxonomy scope became unavailable must not become storefront offers.
-	eligible := make([]commerce.PublicProduct, 0, len(out.Items))
-	for _, row := range out.Items {
-		p, e := s.repo.GetProduct(ctx, row.ID)
-		if errors.Is(e, commerce.ErrNotFound) {
-			continue
-		}
-		if e != nil {
-			return commerce.PublicCatalogPage{}, e
-		}
-		if p.Status != commerce.ProductActive || !p.IsVisible || p.AccessMode != commerce.AccessPaid || p.PriceMinor < 1 {
-			continue
-		}
-		w := commerce.ProductWrite{ProductType: p.ProductType, CourseID: p.CourseID}
-		if p.ProductType != commerce.ProductCourse {
-			if p.Package == nil || p.Package.PackageKind == commerce.PackageSchool {
-				continue
-			}
-			w.Package = &commerce.PackageWrite{Items: p.Package.Items}
-		}
-		if e = s.validateProductTargets(ctx, &w); e != nil {
-			if errors.Is(e, commerce.ErrConflict) || errors.Is(e, commerce.ErrNotFound) {
-				continue
-			}
-			return commerce.PublicCatalogPage{}, e
-		}
-		publicVisible, e := s.publicTargetsVisible(ctx, p)
-		if e != nil {
-			return commerce.PublicCatalogPage{}, e
-		}
-		if !publicVisible {
-			continue
-		}
-		if filtered {
-			matches, e := s.publicPackageMatchesScope(ctx, p, pathID, subjectID, contentType)
-			if e != nil {
-				return commerce.PublicCatalogPage{}, e
-			}
-			if !matches {
-				continue
-			}
-		} else if pathID != "" {
-			matches, e := s.publicProductMatchesPath(ctx, p, pathID)
-			if e != nil {
-				return commerce.PublicCatalogPage{}, e
-			}
-			if !matches {
-				continue
-			}
-		}
-		membership := p.Package != nil && p.Package.PackageKind == commerce.PackageMembership && len(p.Package.Items) > 0
-		if membership {
-			for _, i := range p.Package.Items {
-				if i.ScopeType != commerce.ScopeAll && i.ScopeType != commerce.ScopeContentType {
-					membership = false
-					break
-				}
-			}
-		}
-		eligible = append(eligible, commerce.PublicProduct{ID: p.ID, ProductType: p.ProductType, Name: p.Name, Description: p.Description, PriceMinor: p.PriceMinor, Currency: p.Currency, PublicMembership: membership, ContentTypes: publicContentTypes(p)})
+	eligible, err := s.publicCatalogEligible(ctx, out.Items, pathID, subjectID, contentType, filtered)
+	if err != nil {
+		return commerce.PublicCatalogPage{}, err
 	}
 	out.Items = eligible
+	s.cachePublicCatalogPage(ctx, cacheKey, out)
 	return out, nil
 }
 

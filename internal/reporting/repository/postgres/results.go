@@ -158,7 +158,7 @@ func (r *ReportRepository) Overview(
 			FROM assessment_results r
 			JOIN assessment_attempts a ON a.id=r.attempt_id
 			`+reportAttemptVersionJoin(scope)+`
-			WHERE r.student_id::text=ANY($1::text[])
+			WHERE r.student_id=ANY($1::uuid[])
 	`+scopeClause+`
 			ORDER BY r.finalized_at DESC, r.attempt_id DESC
 			LIMIT $`+strconv.Itoa(resultLimitParam)+`
@@ -187,7 +187,7 @@ func (r *ReportRepository) Overview(
 		FROM assessment_attempts a
 		` + reportAttemptVersionJoin(scope) + `
 		LEFT JOIN assessment_results r ON r.attempt_id=a.id
-		WHERE a.student_id::text=ANY($1::text[])
+		WHERE a.student_id=ANY($1::uuid[])
 	` + scopeClause
 	var totalAttempts int
 	if err = r.db.QueryRow(ctx, attemptCountSQL, baseArgs...).Scan(&totalAttempts); err != nil {
@@ -215,7 +215,7 @@ func (r *ReportRepository) Overview(
 			JOIN assessment_attempts a ON a.id=me.source_attempt_id
 			`+reportAttemptVersionJoin(scope)+`
 			LEFT JOIN assessment_results r ON r.attempt_id=a.id
-			WHERE me.student_id::text=ANY($1::text[])
+			WHERE me.student_id=ANY($1::uuid[])
 	`+scopeClause+`
 			ORDER BY me.occurred_at DESC,me.id DESC
 			LIMIT $`+strconv.Itoa(skillLimitParam)+`

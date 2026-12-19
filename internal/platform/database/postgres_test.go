@@ -35,6 +35,7 @@ func TestQueryTimeouts(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "")
 		t.Setenv("DB_LOCK_TIMEOUT_MS", "")
+		t.Setenv("DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", "")
 		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
 		if err != nil {
 			t.Fatal(err)
@@ -47,6 +48,9 @@ func TestQueryTimeouts(t *testing.T) {
 		}
 		if got := cfg.ConnConfig.RuntimeParams["lock_timeout"]; got != "3000" {
 			t.Fatalf("lock_timeout=%q want 3000", got)
+		}
+		if got := cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"]; got != "15000" {
+			t.Fatalf("idle_in_transaction_session_timeout=%q want 15000", got)
 		}
 	})
 	t.Run("env override and validation", func(t *testing.T) {
@@ -78,6 +82,51 @@ func TestQueryTimeouts(t *testing.T) {
 		}
 		if cfg.ConnConfig.RuntimeParams["statement_timeout"] != "2500" {
 			t.Fatalf("URL statement_timeout was overwritten: %q", cfg.ConnConfig.RuntimeParams["statement_timeout"])
+		}
+	})
+}
+
+func TestIdleInTransactionSessionTimeout(t *testing.T) {
+	t.Run("env override", func(t *testing.T) {
+		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "")
+		t.Setenv("DB_LOCK_TIMEOUT_MS", "")
+		t.Setenv("DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", "25000")
+		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configureQueryTimeouts(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"]; got != "25000" {
+			t.Fatalf("idle_in_transaction_session_timeout=%q want 25000", got)
+		}
+	})
+	t.Run("invalid override rejected", func(t *testing.T) {
+		for _, raw := range []string{"0", "999999", "not-a-number"} {
+			t.Setenv("DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", raw)
+			cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := configureQueryTimeouts(cfg); err == nil {
+				t.Fatalf("idle timeout %q must be rejected", raw)
+			}
+		}
+	})
+	t.Run("URL parameter wins", func(t *testing.T) {
+		t.Setenv("DB_STATEMENT_TIMEOUT_MS", "")
+		t.Setenv("DB_LOCK_TIMEOUT_MS", "")
+		t.Setenv("DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", "20000")
+		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable&idle_in_transaction_session_timeout=7500")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configureQueryTimeouts(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"]; got != "7500" {
+			t.Fatalf("URL idle_in_transaction_session_timeout was overwritten: %q", got)
 		}
 	})
 }

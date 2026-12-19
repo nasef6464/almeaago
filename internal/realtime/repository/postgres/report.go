@@ -269,11 +269,23 @@ func loadReportStudentNames(
 	if len(rosterIDs) == 0 {
 		return studentNames, nil
 	}
+	// Roster ids come from SmartClassroomRoster (u.id::text), so valid ids are
+	// canonical UUID text. Values that could not match the old id::text
+	// predicate are ignored instead of turning into a uuid cast error.
+	matchableIDs := make([]string, 0, len(rosterIDs))
+	for _, id := range rosterIDs {
+		if isCanonicalUUID(id) {
+			matchableIDs = append(matchableIDs, id)
+		}
+	}
+	if len(matchableIDs) == 0 {
+		return studentNames, nil
+	}
 	nameRows, err := tx.Query(ctx, `
 			SELECT id::text, name
 			FROM users
-			WHERE id::text = ANY($1::text[])
-		`, rosterIDs)
+			WHERE id = ANY($1::uuid[])
+		`, matchableIDs)
 	if err != nil {
 		return nil, err
 	}
