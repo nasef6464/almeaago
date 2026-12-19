@@ -53,7 +53,7 @@ export function ReviewQuestionCard({
     () => resolveReviewImage(question),
     [question.imageUrl, question.text],
   );
-  const imageEmbeddedOptions = Boolean(resolvedImageUrl || question.imageAssetId);
+  const imageEmbeddedOptions = question.optionsEmbeddedInImage;
 
   return (
     <article className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">

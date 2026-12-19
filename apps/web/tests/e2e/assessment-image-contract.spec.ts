@@ -1,7 +1,7 @@
 import {expect, test, type Page} from '@playwright/test';
 
 const user={id:'image-student',name:'طالب',email:'student@example.invalid',role:'student',roles:['student'],status:'active'};
-const imageQuestion={id:'q1',version:1,sectionId:'',sortOrder:0,points:1,type:'mcq',text:'نص مخصص للذكاء الاصطناعي',passage:'قطعة مخصصة للذكاء الاصطناعي',imageAssetId:'',imageUrl:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/%3E',imageAlt:'صورة السؤال',optionsEmbeddedInImage:false,learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:false},options:[{index:0,text:'نص اختيار سري',assetId:''},{index:1,text:'نص اختيار آخر',assetId:''}]};
+const imageQuestion={id:'q1',version:1,sectionId:'',sortOrder:0,points:1,type:'mcq',text:'نص مخصص للذكاء الاصطناعي',passage:'قطعة مخصصة للذكاء الاصطناعي',imageAssetId:'',imageUrl:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/%3E',imageAlt:'صورة السؤال',optionsEmbeddedInImage:true,learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:false},options:[{index:0,text:'نص اختيار سري',assetId:''},{index:1,text:'نص اختيار آخر',assetId:''}]};
 const result={attemptId:'attempt-1',score:100,totalQuestions:1,correctAnswers:1,wrongAnswers:0,unanswered:0,passed:true,timeSpentSeconds:1,finalizedAt:'2026-11-13T00:00:00Z'};
 async function auth(page:Page){
   await page.route('**/api/v1/auth/me',r=>r.fulfill({json:{user}}));
@@ -61,7 +61,7 @@ test('public barcode respects question numbering and legacy image labels',async(
 
 test('review labels follow shuffled display order while answer identity stays unchanged',async({page})=>{
   await auth(page);
-  const question={...imageQuestion,imageUrl:'',imageAssetId:'',text:'سؤال نصي',passage:'',learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:true},options:[{index:1,text:'الخيار الثاني',assetId:''},{index:0,text:'الخيار الأول',assetId:''}],questionId:'q1',questionVersion:1,selectedOptionIndex:1,correctOptionIndex:0,answered:true,correct:false,markedForReview:false,timeSpentSeconds:1};
+  const question={...imageQuestion,optionsEmbeddedInImage:false,imageUrl:'',imageAssetId:'',text:'سؤال نصي',passage:'',learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:true},options:[{index:1,text:'الخيار الثاني',assetId:''},{index:0,text:'الخيار الأول',assetId:''}],questionId:'q1',questionVersion:1,selectedOptionIndex:1,correctOptionIndex:0,answered:true,correct:false,markedForReview:false,timeSpentSeconds:1};
   await page.route('**/api/v1/assessment-attempts/attempt-1/review',r=>r.fulfill({json:{detail:{result,assessmentId:'a1',assessmentVersion:1,title:'اختبار',attemptNumber:1,allowQuestionReview:true,showAnswers:true,showExplanations:true,showResultsReport:true,questions:[question]}}}));
   await page.goto('/assessment-results/attempt-1',{waitUntil:'domcontentloaded'});
   await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
@@ -71,7 +71,7 @@ test('review labels follow shuffled display order while answer identity stays un
 
 test('attempt uses custom question number',async({page})=>{
   await auth(page);
-  const question={...imageQuestion,imageUrl:'',text:'سؤال خاص',learnerPresentation:{showQuestionNumber:true,questionNumber:'42'}};
+  const question={...imageQuestion,optionsEmbeddedInImage:false,imageUrl:'',text:'سؤال خاص',learnerPresentation:{showQuestionNumber:true,questionNumber:'42'}};
   await page.route('**/api/v1/assessments/a1/attempts',r=>r.fulfill({json:{attempt:{id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',title:'اختبار',startedAt:new Date().toISOString(),expiresAt:null,questions:[question],answers:[]}}}));
   await page.goto('/assessments/a1/start',{waitUntil:'domcontentloaded'});
   await expect(page.getByText('السؤال 42 من 1')).toBeVisible();
@@ -79,7 +79,7 @@ test('attempt uses custom question number',async({page})=>{
 
 test('filtered review preserves displayed order after question shuffling',async({page})=>{
   await auth(page);
-  const q=(id:string,sortOrder:number,correct:boolean,presentation?:object)=>({...imageQuestion,id,questionId:id,questionVersion:1,imageUrl:'',text:`نص ${id}`,passage:'',sortOrder,learnerPresentation:presentation,selectedOptionIndex:0,correctOptionIndex:0,explanation:'ملاحظات '+id,answered:true,correct,markedForReview:false,timeSpentSeconds:1});
+  const q=(id:string,sortOrder:number,correct:boolean,presentation?:object)=>({...imageQuestion,optionsEmbeddedInImage:false,id,questionId:id,questionVersion:1,imageUrl:'',text:`نص ${id}`,passage:'',sortOrder,learnerPresentation:presentation,selectedOptionIndex:0,correctOptionIndex:0,explanation:'ملاحظات '+id,answered:true,correct,markedForReview:false,timeSpentSeconds:1});
   const questions=[q('first',8,true),q('second',1,false),q('third',0,false,{showQuestionNumber:false})];
   await page.route('**/api/v1/assessment-attempts/attempt-1/review',r=>r.fulfill({json:{detail:{result,assessmentId:'a1',assessmentVersion:1,title:'اختبار',attemptNumber:1,allowQuestionReview:true,showAnswers:true,showExplanations:true,showResultsReport:true,questions}}}));
   await page.goto('/assessment-results/attempt-1',{waitUntil:'domcontentloaded'});
@@ -124,7 +124,7 @@ for (const width of [390, 820, 1440]) {
           {id:'one',name:'البنك الأزرق',color:'blue',subjectId:'quant'},
           {id:'two',name:'الأكثر تكرارًا',color:'green',subjectId:'quant'},
         ]},
-        {...imageQuestion,id:'q2',sortOrder:1,text:'سؤال دون وسم',imageUrl:'',passage:''},
+        {...imageQuestion,optionsEmbeddedInImage:false,id:'q2',sortOrder:1,text:'سؤال دون وسم',imageUrl:'',passage:''},
       ],answers:[],
     };
     const respond = (r: import('@playwright/test').Route) => r.fulfill({json:{attempt}});
@@ -146,3 +146,35 @@ for (const width of [390, 820, 1440]) {
     await expect(badges.getByText('البنك الأزرق',{exact:true})).toBeVisible();
   });
 }
+
+test('written question with a figure keeps text, passage and options in attempt and review', async ({page}) => {
+  await auth(page);
+  const written = {...imageQuestion, optionsEmbeddedInImage:false};
+  await page.route('**/api/v1/assessments/a1/attempts',r=>r.fulfill({json:{attempt:{id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',title:'اختبار',startedAt:new Date().toISOString(),expiresAt:null,showProgressBar:true,allowQuestionReview:true,questions:[written],answers:[]}}}));
+  await page.goto('/assessments/a1/start',{waitUntil:'domcontentloaded'});
+  await expect(page.getByRole('img',{name:'صورة السؤال'})).toBeVisible();
+  await expect(page.getByText('نص مخصص للذكاء الاصطناعي')).toBeVisible();
+  await expect(page.getByText('قطعة مخصصة للذكاء الاصطناعي')).toBeVisible();
+  await expect(page.getByText('نص اختيار سري')).toBeVisible();
+  await expect(page.getByText('نص اختيار آخر')).toBeVisible();
+
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review',r=>r.fulfill({json:{detail:{result,assessmentId:'a1',assessmentVersion:1,title:'اختبار',attemptNumber:1,allowQuestionReview:true,showAnswers:true,showExplanations:true,showResultsReport:true,questions:[{...written,questionId:'q1',questionVersion:1,selectedOptionIndex:0,correctOptionIndex:0,answered:true,correct:true,markedForReview:false,timeSpentSeconds:1}]}}}));
+  await page.goto('/assessment-results/attempt-1',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+  await expect(page.getByRole('img',{name:'صورة السؤال'})).toBeVisible();
+  await expect(page.getByText('نص مخصص للذكاء الاصطناعي')).toBeVisible();
+  await expect(page.getByText('قطعة مخصصة للذكاء الاصطناعي')).toBeVisible();
+  await expect(page.getByText('نص اختيار سري')).toBeVisible();
+  await expect(page.getByText('نص اختيار آخر')).toBeVisible();
+});
+
+test('written public barcode question with a figure keeps text, passage and options', async ({page}) => {
+  const written = {...imageQuestion, optionsEmbeddedInImage:false};
+  await page.route('**/api/v1/public-assessments/testcode/start',r=>r.fulfill({json:{attempt:{id:'public-1',title:'اختبار',attemptNumber:1,status:'in_progress',questions:[written],optionLayout:'auto'}},status:201}));
+  await page.goto('/barcode-test/testcode',{waitUntil:'domcontentloaded'});
+  await expect(page.getByRole('img',{name:'صورة السؤال'})).toBeVisible();
+  await expect(page.getByText('نص مخصص للذكاء الاصطناعي')).toBeVisible();
+  await expect(page.getByText('قطعة مخصصة للذكاء الاصطناعي')).toBeVisible();
+  await expect(page.getByText('نص اختيار سري')).toBeVisible();
+  await expect(page.getByText('نص اختيار آخر')).toBeVisible();
+});

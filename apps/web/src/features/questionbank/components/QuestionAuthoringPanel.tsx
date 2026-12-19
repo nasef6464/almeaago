@@ -11,7 +11,7 @@ import { QuestionCollectionChecks } from './QuestionCollections';
 import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
 
 type QuestionCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
-
+// OCR disabled until an authoring-only multimodal endpoint verifies the image.
 type QuestionAuthoringPanelProps = {
   setShowCreate: (value: boolean) => void;
   create: QuestionCreateState;
@@ -472,7 +472,7 @@ export function QuestionAuthoringPanel({
             selectImage={selectImage}
             removeImage={removeImage}
             uploadMedia={uploadMedia}
-            canExtractOcr={Boolean(getCsrfToken)}
+            canExtractOcr={false}
             ocrBusy={ocrBusy}
             ocrStatus={ocrStatus}
             onExtractFromImage={handleExtractFromImage}

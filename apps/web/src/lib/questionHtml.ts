@@ -1,4 +1,5 @@
 import katex from 'katex';
+import 'katex/dist/katex.min.css';
 import DOMPurify from 'dompurify';
 
 /**
@@ -116,4 +117,3 @@ export function normalizeQuestionHtml(value?: string | null): string {
   // cleanup; sanitize the final output before any caller injects it into DOM.
   return DOMPurify.sanitize(formatted);
 }
-

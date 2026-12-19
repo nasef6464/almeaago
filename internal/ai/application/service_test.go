@@ -642,8 +642,7 @@ func TestQuestionAssistStoryboardDoesNotDisplayImageQuestionContext(t *testing.T
 		imageAsset string
 		embedded   bool
 	}{
-		{name: "asset", imageAsset: "asset-1"},
-		{name: "embedded", embedded: true},
+		{name: "embedded", imageAsset: "asset-1", embedded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			q := reviewQuestion()
@@ -682,6 +681,17 @@ func TestStoryboardTextQuestionStillDisplaysQuestion(t *testing.T) {
 	board := buildFallbackStoryboard(q, ai.QuestionAssistInput{})
 	if !strings.Contains(board.Scenes[0].Actions[0].Content, q.TextContent) {
 		t.Fatal("text question disappeared from board")
+	}
+	// Written questions may carry a figure asset while optionsEmbeddedInImage
+	// is false; the written text must remain visible on the storyboard.
+	q.ImageAssetID = "figure-asset-1"
+	q.OptionsEmbeddedInImage = false
+	if storyboardQuestionHasImage(q) {
+		t.Fatal("written question with a figure was misclassified as an image-only question")
+	}
+	board = buildFallbackStoryboard(q, ai.QuestionAssistInput{})
+	if !strings.Contains(board.Scenes[0].Actions[0].Content, q.TextContent) {
+		t.Fatal("written question with a figure disappeared from board")
 	}
 	for _, text := range []string{"image: https://example.invalid/q", "https://example.invalid/q.png", `<img src="https://example.invalid/q">`, "![q](https://example.invalid/q)"} {
 		q.TextContent = text

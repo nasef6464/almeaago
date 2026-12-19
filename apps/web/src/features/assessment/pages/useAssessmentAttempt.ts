@@ -228,7 +228,7 @@ export function useAssessmentAttempt() {
   );
   const hasImage = Boolean(resolvedImageUrl || question?.imageAssetId);
   const isTahsili = isTahsiliAttemptQuestion(attempt?.title, question?.id);
-  const imageEmbeddedOptions = hasImage;
+  const imageEmbeddedOptions = question?.optionsEmbeddedInImage === true; // only legacy clipped questions hide written content
 
   const answeredCount = Array.from(answers.values()).filter(
     (a) => a.selectedOptionIndex != null || Boolean(a.textAnswer?.trim()),
