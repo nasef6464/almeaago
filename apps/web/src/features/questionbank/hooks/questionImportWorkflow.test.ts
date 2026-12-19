@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  readSavedImportDraft,
+  removeSavedImportDraft,
+  writeSavedImportDraft,
+  type SavedImportDraft,
+  type StorageLike,
+} from '../utils/questionImportDraftStorage.ts';
+import {
+  executeBatchImageUpload,
+  type ImportPendingKind,
+} from '../utils/questionImportUploadExecutor.ts';
+
+function createMemoryStorage(): StorageLike {
+  const store = new Map<string, string>();
+  return {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+}
+
+test('draft storage helpers persist, resume, ignore empty defaults, and discard cleanly', () => {
+  const storage = createMemoryStorage();
+  const key = 'qbank_import_draft_v1:test';
+
+  writeSavedImportDraft(
+    key,
+    {
+      docCode: 'DOC01',
+      batchId: '',
+      pdfPage: 1,
+      printedPage: 1,
+      startQuestionNum: 1,
+      skillId: '',
+      defaultDifficulty: 'medium',
+      defaultCorrectIndex: '',
+      text: '[]',
+      archivedSources: [],
+    },
+    storage,
+  );
+  assert.equal(readSavedImportDraft(key, storage), null);
+
+  const populated: SavedImportDraft = {
+    docCode: 'QDR99',
+    batchId: 'BATCH_QDR99_P003',
+    pdfPage: 3,
+    printedPage: 14,
+    startQuestionNum: 5,
+    skillId: 'skill-main',
+    defaultDifficulty: 'hard',
+    defaultCorrectIndex: '2',
+    text: '[{"questionCode":"Q1"}]',
+    archivedSources: [['pdf-sha', { id: 'asset-src', sha256: 'pdf-sha' }]],
+    sourcePdfSha256: 'pdf-sha',
+    sourcePdfName: 'book.pdf',
+    pdfPageCount: 20,
+  };
+  assert.equal(writeSavedImportDraft(key, populated, storage), true);
+  assert.deepEqual(readSavedImportDraft(key, storage), populated);
+
+  removeSavedImportDraft(key, storage);
+  assert.equal(readSavedImportDraft(key, storage), null);
+});
+
+test('executeBatchImageUpload freezes input fields and prevents concurrent uploads via uploadLockRef', async () => {
+  const uploadLockRef = { current: false };
+  const mountedRef = { current: true };
+  const sourceArchiveCacheRef = { current: new Map<string, { id: string; sha256: string }>() };
+
+  let textState = '[]';
+  let startNumState = 1;
+  let batchIdState = '';
+  let pendingState: ImportPendingKind = null;
+  let errorState = '';
+  let releaseFirstUpload!: () => void;
+  const firstUploadGate = new Promise<void>((resolve) => {
+    releaseFirstUpload = resolve;
+  });
+
+  const uploadedCalls: Array<{ code: string; purpose: string }> = [];
+  const mockClient = {
+    async uploadAsset(
+      _file: File,
+      code: string,
+      purpose: 'question_import_image' | 'question_source_page',
+    ) {
+      uploadedCalls.push({ code, purpose });
+      if (uploadedCalls.length === 1) {
+        await firstUploadGate;
+      }
+      return { id: `asset-${uploadedCalls.length}`, sha256: `sha-${uploadedCalls.length}` };
+    },
+  };
+
+  const fakeFile = { name: 'q1.png' } as File;
+  const inFlight = executeBatchImageUpload({
+    files: [fakeFile],
+    questionNumStart: 4,
+    pending: pendingState,
+    uploadLockRef,
+    mountedRef,
+    sourceArchiveCacheRef,
+    text: textState,
+    docCode: 'doc07',
+    pdfPage: 2,
+    printedPage: 15,
+    skillId: 'skill-9',
+    defaultPathId: 'path-1',
+    defaultSubjectId: 'subj-1',
+    defaultDifficulty: 'hard',
+    defaultCorrectIndex: '1',
+    batchId: batchIdState,
+    getCsrfToken: async () => 'csrf-1',
+    clearReport: () => {},
+    setPending: (next) => {
+      pendingState = next;
+    },
+    setError: (msg) => {
+      errorState = msg;
+    },
+    setUploadStatus: () => {},
+    setPreviewUrls: () => {},
+    setText: (next) => {
+      textState = next;
+    },
+    setStartQuestionNum: (next) => {
+      startNumState = next;
+    },
+    setBatchId: (next) => {
+      batchIdState = next;
+    },
+    client: mockClient,
+    createObjectUrl: () => 'blob:mock-1',
+  });
+
+  // Yield microtask so getCsrfToken finishes and uploadLockRef is acquired
+  await Promise.resolve();
+  assert.equal(uploadLockRef.current, true);
+
+  // Concurrent attempt must be rejected immediately
+  await assert.rejects(
+    executeBatchImageUpload({
+      files: [fakeFile],
+      questionNumStart: 1,
+      pending: pendingState,
+      uploadLockRef,
+      mountedRef,
+      sourceArchiveCacheRef,
+      text: '[]',
+      docCode: 'OTHER',
+      pdfPage: 99,
+      printedPage: 99,
+      skillId: 'other-skill',
+      defaultPathId: 'other',
+      defaultSubjectId: 'other',
+      defaultDifficulty: 'easy',
+      defaultCorrectIndex: '0',
+      batchId: '',
+      getCsrfToken: async () => 'csrf-2',
+      clearReport: () => {},
+      setPending: () => {},
+      setError: () => {},
+      setUploadStatus: () => {},
+      setPreviewUrls: () => {},
+      setText: () => {},
+      setStartQuestionNum: () => {},
+      setBatchId: () => {},
+      client: mockClient,
+      createObjectUrl: () => 'blob:mock-2',
+    }),
+    /عملية رفع أخرى قيد التنفيذ حاليًا/,
+  );
+
+  releaseFirstUpload();
+  await inFlight;
+
+  assert.equal(uploadLockRef.current, false);
+  assert.equal(pendingState, null);
+  assert.equal(errorState, '');
+  assert.equal(startNumState, 5);
+  assert.equal(batchIdState, 'BATCH_DOC07_P015');
+
+  const items = JSON.parse(textState) as Array<{
+    questionCode: string;
+    version: { pathId: string; subjectId: string; difficulty: string; correctOptionIndex: number };
+  }>;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].questionCode, 'QDR-QNT-DOC07-P015-Q04');
+  assert.equal(items[0].version.pathId, 'path-1');
+  assert.equal(items[0].version.subjectId, 'subj-1');
+  assert.equal(items[0].version.difficulty, 'hard');
+  assert.equal(items[0].version.correctOptionIndex, 1);
+});
