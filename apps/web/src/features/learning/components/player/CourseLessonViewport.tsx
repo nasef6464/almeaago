@@ -5,7 +5,7 @@ import type { LearnerCourse, LearnerLessonDetail } from '../../../content/api/co
 import type { LessonProgress } from '../../api/learning-client';
 import type { InteractiveVideoQuestion } from '../../pages/useCourseLearning';
 import { CourseAssessmentList } from '../CourseAssessmentList';
-import { SharedVideoPlayer, type SharedVideoPlayerHandle } from '../SharedVideoPlayer';
+import { LazySharedVideoPlayer, type SharedVideoPlayerHandle } from '../LazySharedVideoPlayer';
 
 interface CourseLessonViewportProps {
   course: LearnerCourse;
@@ -93,7 +93,7 @@ export function CourseLessonViewport({
               جارٍ تحميل تقدّم أسئلة الفيديو…
             </div>
           ) : activeDetail.type === 'video' && activeDetail.videoUrl ? (
-            <SharedVideoPlayer
+            <LazySharedVideoPlayer
               key={`${userId || 'guest'}:${selectedScope}:${activeDetail.videoUrl}`}
               ref={videoRef}
               url={activeDetail.videoUrl}

@@ -4,6 +4,7 @@ import {useNavigate,useSearchParams} from 'react-router-dom';
 import {useStudentExperience} from '../../../learning/navigation';
 import {safeReturnPath,returnPathLabel} from '../../../assessment/navigation/returnPath';
 import {publicCommerceClient,type PublicProduct} from './commerce-public-client';
+import {fetchBoundedCatalog,MAX_CATALOG_PAGES} from './catalogPagination';
 import {PaymentModal} from './PaymentModal';
 import type {CartItem} from './cart-model';
 
@@ -25,8 +26,8 @@ export function PathPackagesPage({pathId}:{pathId:string}){
  const subjectFilter=params.get('subjectId')||'';const contentFilter=params.get('contentType')||'';const hasFilter=Boolean(subjectFilter||contentFilter);
  const validFilter=!contentFilter||['foundation','banks','tests','library','courses','mock_exams'].includes(contentFilter);
  const scope=JSON.stringify([pathId,subjectFilter,contentFilter]);
- const[catalogScope,setCatalogScope]=useState('');const[selectedScope,setSelectedScope]=useState('');const[rows,setRows]=useState<PublicProduct[]>([]);const[busy,setBusy]=useState(true);const[error,setError]=useState('');const[retry,setRetry]=useState(0);const[selected,setSelected]=useState<CartItem|null>(null);
- useEffect(()=>{const c=new AbortController();setCatalogScope(scope);setRows([]);setBusy(true);setError('');setSelected(null);if(!validFilter){setError('تعذر تحديد المادة ونوع المحتوى المطلوبين.');setBusy(false);return()=>c.abort()}(async()=>{const products:PublicProduct[]=[];for(let page=1;page<=10000;page++){const r=await publicCommerceClient.catalog(page,c.signal,pathId,subjectFilter,contentFilter);products.push(...r.items);if(!r.hasMore)break}if(!c.signal.aborted)setRows(products.filter(p=>p.productType!=='course'))})().catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل العروض والباقات')}).finally(()=>{if(!c.signal.aborted)setBusy(false)});return()=>c.abort()},[pathId,subjectFilter,contentFilter,scope,validFilter,retry]);
+ const[catalogScope,setCatalogScope]=useState('');const[rows,setRows]=useState<PublicProduct[]>([]);const[busy,setBusy]=useState(true);const[error,setError]=useState('');const[retry,setRetry]=useState(0);const[selected,setSelected]=useState<CartItem|null>(null);
+ useEffect(()=>{const c=new AbortController();setCatalogScope(scope);setRows([]);setBusy(true);setError('');setSelected(null);if(!validFilter){setError('تعذر تحديد المادة ونوع المحتوى المطلوبين.');setBusy(false);return()=>c.abort()}fetchBoundedCatalog((page,signal)=>publicCommerceClient.catalog(page,signal,pathId,subjectFilter,contentFilter),c.signal,MAX_CATALOG_PAGES).then(products=>{if(!c.signal.aborted)setRows(products.filter(p=>p.productType!=='course'))}).catch(e=>{if(!c.signal.aborted)setError(e instanceof Error?e.message:'تعذر تحميل العروض والباقات')}).finally(()=>{if(!c.signal.aborted)setBusy(false)});return()=>c.abort()},[pathId,subjectFilter,contentFilter,scope,validFilter,retry]);
  const visibleRows=catalogScope===scope?rows:[];const currentBusy=busy||catalogScope!==scope;
  const name=path?.name||'';const color=String(path?.color||'#4f46e5');
  const returnTo=safeReturnPath(params.get('returnTo'));
@@ -53,7 +54,7 @@ export function PathPackagesPage({pathId}:{pathId:string}){
      <div className={`${tone.header} text-white p-5 sm:p-6 text-center`}><h3 className="text-xl sm:text-2xl font-black mb-2 leading-tight break-words">{pkg.name}</h3><div className="text-2xl sm:text-3xl font-bold">{pkg.priceMinor/100} {pkg.currency}</div>{scopeLabel?<div className="mt-3 flex flex-wrap justify-center gap-2"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-black ${tone.badge}`}>{scopeLabel}</span></div>:null}</div>
      <div className="p-5 sm:p-6 flex-1 flex flex-col"><p className={`mb-4 rounded-2xl border px-4 py-3 text-sm leading-7 text-slate-700 ${tone.panel}`}>{pkg.description||`هذه الباقة مخصصة لمسار ${name}.`}</p><ul className="mb-6 space-y-2 flex-1 text-sm text-gray-600"/>
       <button type="button" onClick={()=>preview(pkg.id)} className="mb-3 w-full rounded-xl border border-slate-200 bg-white py-3 text-sm font-black text-slate-700 transition-colors hover:bg-slate-50">معاينة الباقة</button>
-      <button onClick={()=>{setSelectedScope(scope);setSelected({id:pkg.id,type:'package',title:pkg.name,price:pkg.priceMinor/100,currency:pkg.currency})}} className={`w-full rounded-xl py-3 font-bold transition-all ${tone.action} shadow-lg motion-safe:animate-pulse`}>اشترك الآن</button>
+      <button onClick={()=>{setSelected({id:pkg.id,type:'package',title:pkg.name,price:pkg.priceMinor/100,currency:pkg.currency})}} className={`w-full rounded-xl py-3 font-bold transition-all ${tone.action} shadow-lg motion-safe:animate-pulse`}>اشترك الآن</button>
      </div>
     </div>})}</div>
    </div>}
@@ -64,9 +65,9 @@ export function PathPackagesPage({pathId}:{pathId:string}){
     {previewed.description&&<p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700">{previewed.description}</p>}
     {previewed.contentTypes?.length?<p className="mt-4 text-sm font-bold text-slate-700">المحتوى: {previewed.contentTypes.map(kind=>contentLabels[kind]||kind).join('، ')}</p>:null}
     <p className="mt-4 font-black text-indigo-700">{new Intl.NumberFormat('ar-SA',{style:'currency',currency:previewed.currency}).format(previewed.priceMinor/100)}</p>
-    <button type="button" onClick={()=>{setSelectedScope(scope);setSelected({id:previewed.id,type:'package',title:previewed.name,price:previewed.priceMinor/100,currency:previewed.currency});closePreview()}} className="mt-5 w-full rounded-xl bg-indigo-600 px-4 py-3 font-black text-white">اشترك الآن</button>
+    <button type="button" onClick={()=>{setSelected({id:previewed.id,type:'package',title:previewed.name,price:previewed.priceMinor/100,currency:previewed.currency});closePreview()}} className="mt-5 w-full rounded-xl bg-indigo-600 px-4 py-3 font-black text-white">اشترك الآن</button>
    </div>
   </div>}
-  {selected&&selectedScope===scope?<PaymentModal isOpen onClose={()=>setSelected(null)} item={selected} type="package"/>:null}
+  {selected&&catalogScope===scope?<PaymentModal isOpen onClose={()=>setSelected(null)} item={selected} type="package"/>:null}
  </div>
 }
