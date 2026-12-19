@@ -51,13 +51,16 @@ export interface AiGenerateAssessmentResult {
   latencyMs: number;
 }
 
-async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<T> {
+// AI generation may run for the server's 60s budget plus upload/response time.
+const ASSESSMENT_GENERATION_TIMEOUT_MS = 120_000;
+
+async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
   const response = await apiFetch(path, {
     ...init,
     credentials: 'include',
     signal,
     headers: { Accept: 'application/json', ...init.headers },
-  });
+  }, timeoutMs === undefined ? undefined : { timeoutMs });
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: 'تعذر تنفيذ طلب الذكاء الاصطناعي' }));
     throw new Error(body.message || 'تعذر تنفيذ طلب الذكاء الاصطناعي');
@@ -153,6 +156,7 @@ export const aiClient = {
           body: formData,
         },
         signal,
+        ASSESSMENT_GENERATION_TIMEOUT_MS,
       );
     }
     return request<AiGenerateAssessmentResult>(
@@ -172,6 +176,7 @@ export const aiClient = {
         }),
       },
       signal,
+      ASSESSMENT_GENERATION_TIMEOUT_MS,
     );
   },
 };

@@ -92,6 +92,8 @@ export async function uploadMediaFile(options: UploadMediaOptions): Promise<Uplo
   const csrf = await getCsrfToken();
   const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
 
+  // Upload handshakes opt out of the default 15s API timeout: storage
+  // verification can outlast it for large files (the XHR PUT is separate).
   const presignRes = await apiFetch('/api/v1/media/uploads/presign', {
     method: 'POST',
     credentials: 'include',
@@ -104,7 +106,7 @@ export async function uploadMediaFile(options: UploadMediaOptions): Promise<Uplo
       sizeBytes: file.size,
       sha256,
     }),
-  });
+  }, { timeoutMs: 0 });
   if (!presignRes.ok) {
     const errBody = await presignRes.json().catch(() => ({}));
     throw new Error(errBody?.message || 'تعذر تهيئة رابط الرفع المؤقت.');
@@ -132,7 +134,7 @@ export async function uploadMediaFile(options: UploadMediaOptions): Promise<Uplo
       credentials: 'include',
       headers: { 'X-CSRF-Token': csrf },
       signal,
-    });
+    }, { timeoutMs: 0 });
     if (!completeRes.ok) {
       const errBody = await completeRes.json().catch(() => ({}));
       throw new Error(errBody?.message || 'تعذر اعتماد اكتمال رفع الملف.');

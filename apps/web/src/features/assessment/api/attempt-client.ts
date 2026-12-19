@@ -184,9 +184,11 @@ export interface ResultDetail {
 }
 
 export class AttemptHttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  readonly status: number;
+  constructor(status: number, message: string) {
     super(message);
     this.name = 'AttemptHttpError';
+    this.status = status;
   }
 }
 
@@ -221,8 +223,8 @@ export const attemptClient = {
       body: JSON.stringify({ startKey }),
     }),
 
-  get: (id: string) =>
-    req<{ attempt: Attempt }>(`/api/v1/assessment-attempts/${id}`),
+  get: (id: string, signal?: AbortSignal) =>
+    req<{ attempt: Attempt }>(`/api/v1/assessment-attempts/${id}`, { signal }),
 
   advanceSection: (id: string, expectedSectionId: string, csrf: string) =>
     req<{ attempt: Attempt }>(`/api/v1/assessment-attempts/${id}/sections/advance`, {
@@ -268,13 +270,15 @@ export const attemptClient = {
   result: (id: string) =>
     req<{ result: Result }>(`/api/v1/assessment-attempts/${id}/result`),
 
-  results: (page = 1, limit = 20) =>
+  results: (page = 1, limit = 20, signal?: AbortSignal) =>
     req<ResultPage>(
       `/api/v1/assessment-attempts/results?page=${page}&limit=${limit}`,
+      { signal },
     ),
 
-  review: (id: string) =>
+  review: (id: string, signal?: AbortSignal) =>
     req<{ detail: ResultDetail }>(
       `/api/v1/assessment-attempts/${encodeURIComponent(id)}/review`,
+      { signal },
     ),
 };
