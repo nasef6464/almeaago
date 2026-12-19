@@ -132,7 +132,7 @@ func (r *Repository) VotePoll(
 		SELECT status,options,(time_limit_seconds IS NOT NULL AND started_at + (time_limit_seconds * interval '1 second') <= $3)
 		FROM classroom_polls
 		WHERE id=$1::uuid AND session_id=$2::uuid
-		FOR UPDATE
+		FOR SHARE
 	`, pollID, sessionID, now).Scan(&pollStatus, &optionsRaw, &expired); err != nil {
 		return realtime.Poll{}, mapError(err)
 	}
@@ -275,6 +275,7 @@ func (r *Repository) getPollByID(
 	if err = rows.Err(); err != nil {
 		return realtime.Poll{}, err
 	}
+	rows.Close()
 
 	if strings.TrimSpace(studentID) != "" {
 		var myVote int

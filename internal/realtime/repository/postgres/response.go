@@ -185,7 +185,7 @@ func (r *Repository) UpsertAnswer(
 		SELECT status,published_mode,COALESCE(active_batch_id::text,''),active_question_ordinal
 		FROM classroom_sessions
 		WHERE id=$1::uuid
-		FOR UPDATE
+		FOR SHARE
 	`, sessionID).Scan(&status, &mode, &activeBatchID, &activeOrdinal); err != nil {
 		return realtime.Response{}, mapError(err)
 	}
@@ -202,7 +202,7 @@ func (r *Repository) UpsertAnswer(
 		FROM classroom_questions q
 		JOIN classroom_batches b ON b.id=q.batch_id AND b.session_id=q.session_id
 		WHERE q.session_id=$1::uuid AND q.ordinal=$2
-		FOR UPDATE OF q,b
+		FOR SHARE OF q,b
 	`, sessionID, ordinal).Scan(
 		&batchID, &publishedAt, &revealedAt, &batchEndedAt, &competitionEnabled, &timerEndsAt, &questionEndsAt,
 	); err != nil {
@@ -358,6 +358,7 @@ func (r *Repository) Aggregate(
 	if err = rows.Err(); err != nil {
 		return realtime.Aggregate{}, err
 	}
+	rows.Close()
 
 	distributionRows, err := r.db.Query(ctx, `
 		SELECT question_ordinal,selected_option_index,count(*)::int

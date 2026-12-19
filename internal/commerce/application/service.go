@@ -9,6 +9,7 @@ import (
 
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	"github.com/nasef6464/almeaago/internal/platform/cache"
 )
 
 var (
@@ -45,14 +46,29 @@ type SchoolMembershipResolver interface {
 }
 
 type Service struct {
-	repo     Repository
-	catalog  CatalogResolver
-	taxonomy TaxonomyResolver
-	schools  SchoolMembershipResolver
+	repo               Repository
+	catalog            CatalogResolver
+	taxonomy           TaxonomyResolver
+	schools            SchoolMembershipResolver
+	publicCatalogCache PublicCatalogCacheStore
 }
 
-func NewService(repo Repository, catalog CatalogResolver, taxonomy TaxonomyResolver, schools SchoolMembershipResolver) *Service {
-	return &Service{repo: repo, catalog: catalog, taxonomy: taxonomy, schools: schools}
+// NewService composes the commerce use cases. An optional cache.Store can be
+// passed as the last argument to enable the short-lived PublicCatalog Redis
+// cache; existing callers keep compiling unchanged and run without the cache.
+func NewService(repo Repository, catalog CatalogResolver, taxonomy TaxonomyResolver, schools SchoolMembershipResolver, publicCatalogCache ...*cache.Store) *Service {
+	s := &Service{repo: repo, catalog: catalog, taxonomy: taxonomy, schools: schools}
+	if len(publicCatalogCache) > 0 {
+		s.WithPublicCatalogCache(publicCatalogCache[0])
+		return s
+	}
+	// Production injects the taxonomy repository, which owns the shared Redis
+	// cache store; reuse it so the existing cmd/api NewService call enables the
+	// public catalog cache without another argument. Stub taxonomies stay off.
+	if provider, ok := taxonomy.(PublicCatalogCacheProvider); ok {
+		s.WithPublicCatalogCache(provider.PublicCatalogCacheStore())
+	}
+	return s
 }
 
 func normalizePage(page, limit int, defaultLimit int) (int, int, error) {
@@ -244,7 +260,12 @@ func (s *Service) CreateProduct(ctx context.Context, actor identity.User, w comm
 	if err := s.validateProductTargets(ctx, &w); err != nil {
 		return commerce.Product{}, err
 	}
-	return s.repo.CreateProduct(ctx, actor.ID, w)
+	product, err := s.repo.CreateProduct(ctx, actor.ID, w)
+	if err != nil {
+		return commerce.Product{}, err
+	}
+	s.invalidatePublicCatalogCache(ctx)
+	return product, nil
 }
 
 func (s *Service) UpdateProduct(ctx context.Context, actor identity.User, id string, expectedRevision int, w commerce.ProductWrite) (commerce.Product, error) {
@@ -268,7 +289,12 @@ func (s *Service) UpdateProduct(ctx context.Context, actor identity.User, id str
 	if err = s.validateProductTargets(ctx, &w); err != nil {
 		return commerce.Product{}, err
 	}
-	return s.repo.UpdateProduct(ctx, actor.ID, id, expectedRevision, w)
+	product, err := s.repo.UpdateProduct(ctx, actor.ID, id, expectedRevision, w)
+	if err != nil {
+		return commerce.Product{}, err
+	}
+	s.invalidatePublicCatalogCache(ctx)
+	return product, nil
 }
 
 func (s *Service) UpsertCourseOffer(ctx context.Context, actor identity.User, courseID string, w commerce.CourseOfferWrite) (commerce.Product, error) {
@@ -295,7 +321,12 @@ func (s *Service) UpsertCourseOffer(ctx context.Context, actor identity.User, co
 	if w.ExpectedCourseRevision != nil && *w.ExpectedCourseRevision < 1 {
 		return commerce.Product{}, ErrInvalidInput
 	}
-	return s.repo.UpsertCourseOffer(ctx, actor.ID, courseID, w)
+	product, err := s.repo.UpsertCourseOffer(ctx, actor.ID, courseID, w)
+	if err != nil {
+		return commerce.Product{}, err
+	}
+	s.invalidatePublicCatalogCache(ctx)
+	return product, nil
 }
 
 func (s *Service) ListEntitlements(ctx context.Context, actor identity.User, page, limit int, subjectType commerce.SubjectType, subjectID string) (commerce.EntitlementPage, error) {

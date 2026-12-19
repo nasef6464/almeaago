@@ -55,12 +55,29 @@ func (r *Repository) AppendBatch(
 	`, record.SessionID, nextBatch, record.Label).Scan(&batchID); err != nil {
 		return realtime.Batch{}, mapError(err)
 	}
-	for index, ref := range record.Questions {
+	if len(record.Questions) > 0 {
+		ordinals := make([]int32, len(record.Questions))
+		questionIDs := make([]string, len(record.Questions))
+		versions := make([]int32, len(record.Questions))
+		for index, ref := range record.Questions {
+			ordinals[index] = int32(nextOrdinal + index)
+			questionIDs[index] = ref.ID
+			versions[index] = int32(ref.Version)
+		}
 		if _, err = tx.Exec(ctx, `
 			INSERT INTO classroom_questions(
 				session_id,ordinal,batch_id,question_id,question_version
-			) VALUES($1::uuid,$2,$3::uuid,$4::uuid,$5)
-		`, record.SessionID, nextOrdinal+index, batchID, ref.ID, ref.Version); err != nil {
+			)
+			SELECT
+				$1::uuid,
+				requested.ordinal,
+				$2::uuid,
+				requested.question_id,
+				requested.question_version
+			FROM unnest($3::int[], $4::uuid[], $5::int[])
+				AS requested(ordinal, question_id, question_version)
+			ORDER BY requested.ordinal
+		`, record.SessionID, batchID, ordinals, questionIDs, versions); err != nil {
 			return realtime.Batch{}, mapError(err)
 		}
 	}

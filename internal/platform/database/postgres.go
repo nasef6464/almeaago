@@ -47,9 +47,10 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// configureQueryTimeouts bounds a single SQL statement and lock wait so a slow
-// or blocked query cannot pin a pool connection indefinitely. Values already
-// present in DATABASE_URL win; operators can override defaults via env.
+// configureQueryTimeouts bounds a single SQL statement, a lock wait, and idle
+// time inside a transaction so a slow, blocked, or abandoned query cannot pin
+// a pool connection indefinitely. Values already present in DATABASE_URL win;
+// operators can override defaults via env.
 func configureQueryTimeouts(cfg *pgxpool.Config) error {
 	if cfg.ConnConfig.RuntimeParams == nil {
 		cfg.ConnConfig.RuntimeParams = map[string]string{}
@@ -62,6 +63,7 @@ func configureQueryTimeouts(cfg *pgxpool.Config) error {
 	}{
 		{"DB_STATEMENT_TIMEOUT_MS", "statement_timeout", 10000, 100, 300000},
 		{"DB_LOCK_TIMEOUT_MS", "lock_timeout", 3000, 100, 60000},
+		{"DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", "idle_in_transaction_session_timeout", 15000, 100, 300000},
 	} {
 		if _, present := cfg.ConnConfig.RuntimeParams[setting.param]; present {
 			continue

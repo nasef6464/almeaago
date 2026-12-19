@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
 	taxonomy "github.com/nasef6464/almeaago/internal/taxonomy/domain"
 )
 
@@ -332,6 +333,9 @@ func (r *Repository) invalidateBootstrapCache(ctx context.Context) {
 		return
 	}
 	_ = r.cache.Delete(ctx, taxonomyBootstrapFullKey, taxonomyBootstrapCoreKey)
+	// Taxonomy is the category surface: path/subject/level/skill mutations and
+	// deletes change public catalog eligibility, so bump that cache generation too.
+	commerceapp.InvalidatePublicCatalogCache(ctx, r.cache)
 }
 
 func writeTaxonomyAudit(ctx context.Context, tx pgx.Tx, actor, action, resourceType, resourceID string) error {

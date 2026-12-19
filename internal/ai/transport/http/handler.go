@@ -612,6 +612,15 @@ func (h *Handler) generateAssessment(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
+	// Extracting questions from an uploaded PDF can legitimately use most of the
+	// 60s generation budget. The server-wide 30s WriteTimeout would otherwise
+	// close the connection before the result is written, so extend the write
+	// deadline for this route only. This is best effort: wrapped writers that
+	// do not support deadlines (for example httptest.ResponseRecorder) return
+	// http.ErrNotSupported, and a failure to extend the deadline must not turn a
+	// completed generation into an error response.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(65 * time.Second))
+
 	result, err := h.service.GenerateAssessment(ctx, auth.User, input)
 	if err != nil {
 		writeError(w, err)

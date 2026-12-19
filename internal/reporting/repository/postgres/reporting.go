@@ -10,7 +10,7 @@ import (
 )
 
 type ReportRepository struct {
-	db *pgxpool.Pool
+	db directorQueryer
 }
 
 func NewReportRepository(db *pgxpool.Pool) *ReportRepository {
