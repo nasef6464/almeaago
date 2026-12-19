@@ -1,0 +1,304 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  BrainCircuit,
+  ChevronLeft,
+  Eye,
+  Flag,
+  Play,
+  Sparkles,
+} from 'lucide-react';
+import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistantPanel';
+import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
+import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
+import { optionLabel, showOptionText } from '../../questionPresentation';
+import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
+import { resolveReviewImage } from './reviewQuestionHelpers';
+
+interface ReviewQuestionCardProps {
+  question: ReviewQuestion;
+  displayNumber: number;
+  detail: ResultDetail;
+  saved: boolean;
+  saving: boolean;
+  onSave(questionId: string): void;
+  onZoomImage?: (url: string) => void;
+  onOpenSmartTeacher?: (question: ReviewQuestion) => void;
+  onOpenStepSolution?: (question: ReviewQuestion) => void;
+  onPrevious?: () => void;
+  onNext: () => void;
+  isLast: boolean;
+}
+
+export function ReviewQuestionCard({
+  question,
+  displayNumber,
+  detail,
+  saved,
+  saving,
+  onSave,
+  onZoomImage,
+  onOpenSmartTeacher,
+  onPrevious,
+  onNext,
+  isLast,
+}: ReviewQuestionCardProps) {
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const videoURL = detail.showExplanations ? question.videoUrl : '';
+  const resolvedImageUrl = useMemo(
+    () => resolveReviewImage(question),
+    [question.imageUrl, question.text],
+  );
+  const imageEmbeddedOptions = Boolean(resolvedImageUrl || question.imageAssetId);
+
+  return (
+    <article className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-black text-gray-500">
+          {question.learnerPresentation?.showQuestionNumber !== false
+            ? `سؤال ${question.learnerPresentation?.questionNumber || displayNumber} · `
+            : ''}
+          {question.points} درجة
+        </div>
+        <div className="flex gap-2">
+          {!question.answered ? (
+            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-black text-gray-600">
+              بدون إجابة
+            </span>
+          ) : question.correct ? (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-700">
+              صحيح
+            </span>
+          ) : (
+            <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-black text-rose-700">
+              خطأ
+            </span>
+          )}
+          {question.markedForReview ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700">
+              <Flag size={12} />
+              للمراجعة
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        disabled={saved || saving}
+        onClick={() => onSave(question.questionId)}
+        className="mt-3 inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-60"
+      >
+        <Bookmark size={14} />
+        {saved ? 'تم الحفظ' : saving ? 'جاري الحفظ...' : 'حفظ للمراجعة'}
+      </button>
+
+      {!imageEmbeddedOptions && question.passage ? (
+        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
+          <div className="mb-1.5 flex items-center gap-1.5 font-black text-amber-900">
+            <BookOpen size={14} className="text-amber-700" />
+            <span>قطعة استيعاب المقروء:</span>
+          </div>
+          <p className="whitespace-pre-line rounded-xl border border-amber-100 bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-800">
+            {question.passage}
+          </p>
+        </div>
+      ) : null}
+
+      {resolvedImageUrl || question.imageAssetId ? (
+        <div className="my-4 overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center">
+          <button
+            type="button"
+            onClick={() => (resolvedImageUrl ? onZoomImage?.(resolvedImageUrl) : undefined)}
+            className="group relative block w-full cursor-zoom-in"
+            title="اضغط لتكبير الصورة وفحص الرسم البياني أو الهندسي"
+          >
+            {resolvedImageUrl ? (
+              <img
+                loading="lazy"
+                decoding="async"
+                src={resolvedImageUrl}
+                alt={question.imageAlt || 'صورة السؤال'}
+                className="mx-auto max-h-[min(320px,36dvh)] w-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
+              />
+            ) : question.imageAssetId ? (
+              <QuestionAssetImage
+                assetId={question.imageAssetId}
+                alt={question.imageAlt || 'صورة السؤال'}
+                onZoom={onZoomImage}
+              />
+            ) : null}
+          </button>
+        </div>
+      ) : null}
+
+      {!imageEmbeddedOptions && question.text ? (
+        <h3 className="mt-3 whitespace-pre-wrap text-base font-black text-gray-900">{question.text}</h3>
+      ) : !resolvedImageUrl && !question.imageAssetId ? (
+        <h3 className="mt-3 text-base font-black text-gray-900">{question.text || 'سؤال بصري'}</h3>
+      ) : null}
+
+      <div className={`mt-4 grid gap-2 ${imageEmbeddedOptions ? 'grid-cols-4' : ''}`}>
+        {question.options.map((option, displayIndex) => {
+          const labelIndex = imageEmbeddedOptions ? option.index : displayIndex;
+          const selected = question.selectedOptionIndex === option.index;
+          const correct = detail.showAnswers && question.correctOptionIndex === option.index;
+          return (
+            <div
+              key={option.index}
+              className={`rounded-xl border p-3 text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${
+                correct
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                  : selected && !question.correct
+                    ? 'border-rose-300 bg-rose-50 text-rose-900'
+                    : selected
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-900'
+                      : 'border-gray-100 bg-gray-50 text-gray-700'
+              }`}
+            >
+              {imageEmbeddedOptions || question.learnerPresentation?.showOptionLabels !== false ? (
+                <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
+                  {optionLabel(
+                    labelIndex,
+                    question.learnerPresentation,
+                    imageEmbeddedOptions ? option.text : undefined,
+                    imageEmbeddedOptions &&
+                      question.options.some((item) => /^[a-d]$/i.test(item.text.trim())),
+                  )}
+                </span>
+              ) : null}
+              {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false)
+                ? option.text
+                : ''}
+              {!imageEmbeddedOptions && option.assetId ? (
+                <div className="mt-2 rounded-xl bg-white p-3">
+                  <QuestionAssetImage
+                    assetId={option.assetId}
+                    alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`}
+                    onZoom={onZoomImage}
+                  />
+                </div>
+              ) : null}
+              {selected ? <span className="mr-2 text-xs">اختيارك</span> : null}
+              {correct ? <span className="mr-2 text-xs">الإجابة الصحيحة</span> : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {showNotes && (
+        <section
+          aria-label="ملاحظات السؤال"
+          className="mt-4 space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm leading-7"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-black text-indigo-700">
+              مراجعة وتقييم السؤال
+            </h4>
+          </div>
+          {detail.showExplanations && (question.explanation || question.hint || question.solvingStrategy) ? (
+            <div className="space-y-2 text-slate-700">
+              {question.explanation && <p><strong>الشرح:</strong> {question.explanation}</p>}
+              {question.hint && <p><strong>تلميح:</strong> {question.hint}</p>}
+              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> {question.solvingStrategy}</p>}
+            </div>
+          ) : (
+            <p className="text-xs font-bold text-slate-500">
+              {detail.showExplanations
+                ? 'يمكنك مراجعة اختيارك وحالة إجابتك أعلاه.'
+                : 'الشرح التحريري غير متاح لهذا السؤال. يمكنك مراجعة اختيارك وحالة إجابتك أعلاه.'}
+            </p>
+          )}
+        </section>
+      )}
+      {videoURL && videoOpen && (
+        <AssessmentReviewVideo
+          url={videoURL}
+          title={`شرح السؤال ${displayNumber}`}
+          onClose={() => setVideoOpen(false)}
+        />
+      )}
+      {detail.showAnswers && detail.showExplanations ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {videoURL ? (
+              <button
+                type="button"
+                onClick={() => setVideoOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-xs transition hover:bg-emerald-700"
+              >
+                <Play size={15} />
+                <span>تشغيل شرح الفيديو</span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => onOpenSmartTeacher?.(question)}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 px-4 py-2 text-xs font-black text-white shadow-xs transition hover:from-emerald-700 hover:to-indigo-700 hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <Sparkles size={15} className="text-amber-300" />
+              <span>افتح المعلم الذكي والسبورة التفاعلية 🧑‍🏫</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAiAssistant((prev) => !prev)}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                showAiAssistant
+                  ? 'border border-violet-300 bg-violet-600 text-white'
+                  : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <BrainCircuit size={14} className={showAiAssistant ? 'text-white' : 'text-violet-600'} />
+              {showAiAssistant ? 'إخفاء المساعد' : 'اسأل المساعد النصي 💡'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {showAiAssistant && detail.showAnswers && detail.showExplanations ? (
+        <div className="mt-3">
+          <QuestionAssistantPanel
+            questionId={question.questionId}
+            attemptId={detail.result.attemptId}
+          />
+        </div>
+      ) : null}
+      <nav
+        aria-label="التنقل بين الأسئلة"
+        className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 sm:pt-5"
+      >
+        <button
+          type="button"
+          disabled={!onPrevious}
+          onClick={onPrevious}
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-black text-slate-700 disabled:bg-slate-50 disabled:text-slate-400 sm:px-4"
+        >
+          <ArrowRight size={15} /> السابق
+        </button>
+        <button
+          type="button"
+          aria-expanded={showNotes}
+          onClick={() => setShowNotes((open) => !open)}
+          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-black sm:px-4 ${
+            showNotes ? 'bg-amber-100 text-amber-800' : 'bg-indigo-50 text-indigo-700'
+          }`}
+        >
+          <Eye size={14} /> {showNotes ? 'إخفاء الملاحظات' : 'إظهار الملاحظات'}
+        </button>
+        <button
+          type="button"
+          onClick={onNext}
+          className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-2.5 py-2 text-xs font-black text-white sm:px-4"
+        >
+          {isLast ? 'إنهاء المراجعة' : 'التالي'} <ChevronLeft size={15} />
+        </button>
+      </nav>
+    </article>
+  );
+}
