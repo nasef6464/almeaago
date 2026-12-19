@@ -468,6 +468,64 @@ test('admin written update dry-run writes nothing then executes figure, skips up
 });
 
 
+
+test('admin written file creates missing code approved and rerun does not duplicate',async({page})=>{
+  await auth(page,admin);await mockBase(page);
+  const items=[writtenUpdate(1,'Q-OLD-1',false),writtenUpdate(2,'Q-NEW-2',false)];
+  let created=false;const creates:any[]=[];const workflows:any[]=[];const appends:any[]=[];
+  await page.route('**/api/v1/questions?**',r=>{
+    const search=new URL(r.request().url()).searchParams.get('search')||'';
+    if(!search)return json(r,{items:[summary()],page:1,limit:50,hasMore:false});
+    const matched=items.filter(item=>item.existingQuestionCode===search&&(item.number===1||created));
+    return json(r,{items:matched.map(item=>({...summary(),id:`id-${item.number}`,questionCode:item.existingQuestionCode,currentVersion:item.number===1?3:1})),page:1,limit:100,hasMore:false});
+  });
+  await page.route('**/api/v1/questions/id-1/staff',r=>json(r,{question:writtenCurrent(items[0],'approved',false)}));
+  await page.route('**/api/v1/questions/id-2/staff',r=>json(r,{question:{...writtenCurrent(items[1],'approved',true),currentVersion:1}}));
+  await page.route('**/api/v1/questions/id-1/versions',r=>{appends.push(r.request().postDataJSON());return json(r,{question:{...writtenCurrent(items[0],'pending_review',true),currentVersion:4}},201);});
+  await page.route(url=>url.pathname==='/api/v1/questions',r=>{
+    if(r.request().method()!=='POST'){
+      const search=new URL(r.request().url()).searchParams.get('search')||'';
+      if(!search)return json(r,{items:[summary()],page:1,limit:50,hasMore:false});
+      const matched=items.filter(item=>item.existingQuestionCode===search&&(item.number===1||created));
+      return json(r,{items:matched.map(item=>({...summary(),id:`id-${item.number}`,questionCode:item.existingQuestionCode,currentVersion:item.number===1?3:1})),page:1,limit:100,hasMore:false});
+    }
+    const body=r.request().postDataJSON();creates.push({csrf:r.request().headers()['x-csrf-token'],body});created=true;
+    return json(r,{question:{...writtenCurrent(items[1],'draft',true),currentVersion:1}},201);
+  });
+  await page.route('**/api/v1/questions/id-*/workflow',r=>{
+    const body=r.request().postDataJSON();workflows.push({url:r.request().url(),body});
+    const number=Number(r.request().url().match(/id-(\d+)\/workflow/)?.[1]);
+    return json(r,{question:{...writtenCurrent(items[number-1],body.status,true),currentVersion:number===1?4:1}});
+  });
+  await page.goto('/admin-dashboard/questions');
+  const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
+  await panel.getByLabel('مسار الأسئلة الجديدة').selectOption('path-1');
+  await panel.getByLabel('مادة الأسئلة الجديدة').selectOption('subject-1');
+  await panel.getByLabel('المهارة الرئيسية للأسئلة الجديدة').selectOption('skill-main');
+  await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText(/اختر مسار ومادة ومهارة رئيسية وفرعية/)).toBeVisible();
+  await expect(panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'})).toBeDisabled();
+  await panel.getByLabel('المهارة الفرعية للأسئلة الجديدة').selectOption('skill-sub');
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText('سيُحدّث',{exact:true})).toBeVisible();
+  await expect(panel.getByText('سيُنشأ',{exact:true})).toBeVisible();
+  expect(creates).toHaveLength(0);expect(appends).toHaveLength(0);expect(workflows).toHaveLength(0);
+  await panel.getByRole('button',{name:'تنفيذ تحديث الأسئلة'}).click();
+  await expect(panel.getByText(/اكتمل تحديث الأسئلة: 2 من 2/)).toBeVisible();
+  expect(creates).toHaveLength(1);
+  expect(creates[0].csrf).toBe('csrf-question-bank');
+  expect(creates[0].body.questionCode).toBe('Q-NEW-2');
+  expect(creates[0].body.ownerType).toBe('platform');
+  expect(creates[0].body.version.pathId).toBe('path-1');
+  expect(creates[0].body.version.subjectId).toBe('subject-1');
+  expect(creates[0].body.version.skillLinks).toEqual([{skillId:'skill-main',relationType:'main'},{skillId:'skill-sub',relationType:'sub'}]);
+  expect(workflows.filter(w=>w.url.includes('id-2')).map(w=>w.body.status)).toEqual(['pending_review','approved']);
+  await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
+  await expect(panel.getByText('محدث أصلًا')).toBeVisible();
+  expect(creates).toHaveLength(1);
+});
+
 test('admin written update sends draft through pending review before approval',async({page})=>{
   await auth(page,admin);await mockBase(page);
   const items=[writtenUpdate(1,'Q-DRAFT-1',false)];

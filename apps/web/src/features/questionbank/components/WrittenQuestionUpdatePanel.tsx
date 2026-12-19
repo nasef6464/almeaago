@@ -6,6 +6,7 @@ import {
 } from '../api/questionbank-client';
 import { questionStatusLabel } from '../questionLabels';
 import {
+  buildWrittenQuestionCreateVersion,
   buildWrittenQuestionVersion,
   figureStem,
   isWrittenQuestionAlreadyUpdated,
@@ -14,7 +15,7 @@ import {
   type WrittenQuestionUpdate,
 } from '../utils/writtenQuestionUpdates';
 
-type RowState = 'ready' | 'already' | 'approve' | 'error' | 'done' | 'failed' | 'not-started';
+type RowState = 'ready' | 'create' | 'already' | 'approve' | 'error' | 'done' | 'failed' | 'not-started';
 
 interface UpdateRow {
   item: WrittenQuestionUpdate;
@@ -24,14 +25,18 @@ interface UpdateRow {
   figureSha256: string;
 }
 
+interface TaxonomyOption { id: string; name: string }
 interface Props {
-  skills: Array<{ id: string; name: string }>;
+  paths: TaxonomyOption[];
+  subjects: Array<TaxonomyOption & { pathId: string }>;
+  skills: Array<TaxonomyOption & { subjectId: string; parentSkillId?: string; kind: string }>;
   getCsrfToken: () => Promise<string>;
   onUpdated: () => void;
 }
 
 const stateLabel: Record<RowState, string> = {
-  ready: 'جاهز للتحديث',
+  ready: 'سيُحدّث',
+  create: 'سيُنشأ',
   already: 'محدث أصلًا',
   approve: 'جاهز للاعتماد',
   error: 'خطأ في الفحص',
@@ -69,17 +74,32 @@ function errorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'تعذر تنفيذ الخطوة.';
 }
 
-export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: Props) {
+export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfToken, onUpdated }: Props) {
   const [jsonFile, setJsonFile] = useState<File | null>(null);
   const [figureFiles, setFigureFiles] = useState<File[]>([]);
   const [rows, setRows] = useState<UpdateRow[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<'check' | 'execute' | ''>('');
+  const [createPathId, setCreatePathId] = useState('');
+  const [createSubjectId, setCreateSubjectId] = useState('');
+  const [createMainSkillId, setCreateMainSkillId] = useState('');
+  const [createSubSkillId, setCreateSubSkillId] = useState('');
   const runRef = useRef(0);
 
   const skillNames = useMemo(() => new Map(skills.map((skill) => [skill.id, skill.name])), [skills]);
-  const canExecute = rows.length > 0 && rows.every((row) => ['ready', 'already', 'approve'].includes(row.state));
+  const createSubjects = subjects.filter((subject) => !createPathId || subject.pathId === createPathId);
+  const createMainSkills = skills.filter((skill) => skill.subjectId === createSubjectId && skill.kind === 'main');
+  const createSubSkills = skills.filter((skill) => skill.subjectId === createSubjectId && skill.kind === 'sub' && skill.parentSkillId === createMainSkillId);
+  const classificationReady = Boolean(createPathId && createSubjectId && createMainSkillId
+    && subjects.some((subject) => subject.id === createSubjectId && subject.pathId === createPathId)
+    && createMainSkills.some((skill) => skill.id === createMainSkillId)
+    && (createSubSkills.length === 0 ? !createSubSkillId : createSubSkills.some((skill) => skill.id === createSubSkillId)));
+  const classificationLabel = classificationReady
+    ? [paths.find((path) => path.id === createPathId)?.name, subjects.find((subject) => subject.id === createSubjectId)?.name,
+      skillNames.get(createMainSkillId), createSubSkillId ? skillNames.get(createSubSkillId) : ''].filter(Boolean).join(' / ')
+    : '';
+  const canExecute = rows.length > 0 && rows.every((row) => ['ready', 'create', 'already', 'approve'].includes(row.state));
   const completed = rows.filter((row) => row.state === 'done' || row.state === 'already').length;
 
   function resetCheck() {
@@ -120,14 +140,18 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
             // question_code is unique in the database, so one exact match is decisive.
             if (matches.length >= 1 || !page.hasMore) break;
           }
+          if (matches.length === 0) {
+            checked.push(classificationReady
+              ? { item, current: null, state: 'create', message: `غير موجود؛ سيُنشأ جديدًا معتمدًا بنفس الكود تحت: ${classificationLabel}.`, figureSha256 }
+              : { item, current: null, state: 'error', message: 'غير موجود؛ اختر مسار ومادة ومهارة رئيسية وفرعية (إن وجدت فروع) للإنشاء ثم أعد الفحص.', figureSha256 });
+            if (run !== runRef.current) return;
+            setRows([...checked]);
+            continue;
+          }
           if (matches.length !== 1) {
-            checked.push({
-              item,
-              current: null,
-              state: 'error',
-              message: matches.length === 0 ? 'لم يوجد سؤال بهذا الكود.' : 'وجد أكثر من سؤال بهذا الكود.',
-              figureSha256,
-            });
+            checked.push({ item, current: null, state: 'error', message: 'وجد أكثر من سؤال بهذا الكود.', figureSha256 });
+            if (run !== runRef.current) return;
+            setRows([...checked]);
             continue;
           }
           const current = (await questionBankClient.get(matches[0].id)).question;
@@ -174,12 +198,12 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
     let stopped = false;
     try {
       const csrf = await getCsrfToken();
-      const approveCurrent = async (row: UpdateRow) => {
+      const approveCurrent = async (row: UpdateRow, origin = 'تحديث مكتوب') => {
         if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
         if (row.current.workflowStatus === 'draft' || row.current.workflowStatus === 'rejected') {
           const pending = await questionBankClient.workflow(
             row.current.id, row.current.currentVersion, 'pending_review',
-            'إرسال تحديث مكتوب للمراجعة بعد فحص المطابقة', csrf,
+            `إرسال ${origin} للمراجعة بعد فحص المطابقة`, csrf,
           );
           row.current = pending.question;
         }
@@ -188,14 +212,57 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
         }
         const approved = await questionBankClient.workflow(
           row.current.id, row.current.currentVersion, 'approved',
-          'اعتماد تحديث مكتوب بعد فحص المطابقة', csrf,
+          `اعتماد ${origin} بعد فحص المطابقة`, csrf,
         );
         row.current = approved.question;
       };
       for (let index = 0; index < nextRows.length; index += 1) {
         const row = nextRows[index];
-        if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
         try {
+          if (row.state === 'create') {
+            if (!classificationReady) throw new Error('تصنيف الإنشاء غير مكتمل. أعد الفحص.');
+            let appeared = false;
+            for (let pageNumber = 1; ; pageNumber += 1) {
+              const page = await questionBankClient.list({ page: pageNumber, limit: 100, search: row.item.existingQuestionCode });
+              if (page.items.some((entry) => entry.questionCode === row.item.existingQuestionCode)) { appeared = true; break; }
+              if (!page.hasMore) break;
+            }
+            if (appeared) {
+              throw new Error('ظهر سؤال بهذا الكود بعد الفحص. أعد الفحص قبل التنفيذ.');
+            }
+            let imageAssetId = '';
+            let figureAssetSha256 = '';
+            if (row.item.figure) {
+              const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(row.item.figure!.file));
+              if (!figureFile) throw new Error(`ملف الرسم ${row.item.figure.file} غير مرفق.`);
+              const asset = await questionBankClient.uploadAsset(figureFile, row.item.existingQuestionCode, 'question_image', csrf);
+              if (asset.status !== 'active') throw new Error('لم يكتمل التحقق من الرسم المرفوع.');
+              imageAssetId = asset.id;
+              figureAssetSha256 = asset.sha256;
+            }
+            const created = await questionBankClient.create({
+              questionCode: row.item.existingQuestionCode,
+              ownerType: 'platform',
+              ownerId: '',
+              assignedTeacherId: '',
+              version: buildWrittenQuestionCreateVersion(row.item, {
+                pathId: createPathId,
+                subjectId: createSubjectId,
+                skillLinks: [
+                  { skillId: createMainSkillId, relationType: 'main' },
+                  ...(createSubSkillId ? [{ skillId: createSubSkillId, relationType: 'sub' as const }] : []),
+                ],
+              }, imageAssetId, row.figureSha256, figureAssetSha256),
+            }, csrf);
+            row.current = created.question;
+            await approveCurrent(row, 'إنشاء مكتوب');
+            row.state = 'done';
+            row.message = `أُنشئ جديدًا واعتُمد بالإصدار ${row.current.currentVersion}.`;
+            if (run !== runRef.current) return;
+            setRows([...nextRows]);
+            continue;
+          }
+          if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
           const refreshed = (await questionBankClient.get(row.current.id)).question;
           if (refreshed.currentVersion !== row.current.currentVersion
             || refreshed.workflowStatus !== row.current.workflowStatus) {
@@ -239,7 +306,7 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
           row.state = 'failed';
           row.message = errorMessage(error);
           for (let rest = index + 1; rest < nextRows.length; rest += 1) {
-            if (['ready', 'approve', 'already'].includes(nextRows[rest].state)) {
+            if (['ready', 'create', 'approve', 'already'].includes(nextRows[rest].state)) {
               nextRows[rest].state = 'not-started';
               nextRows[rest].message = 'لم يبدأ بسبب توقف التنفيذ عند فشل سابق.';
             }
@@ -266,9 +333,9 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
     <section aria-label="تحديث أسئلة موجودة بملف مكتوب" className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black text-emerald-950">تحديث أسئلة موجودة بملف مكتوب</h2>
+          <h2 className="text-lg font-black text-emerald-950">تحديث أو إنشاء أسئلة بملف مكتوب</h2>
           <p className="mt-1 max-w-3xl text-sm font-semibold leading-7 text-emerald-900">
-            للمسؤول فقط. ارفع ملف JSON والرسوم، وافحص مطابقة كل كود أولًا. الفحص لا يكتب شيئًا؛ التنفيذ يحفظ إصدارًا جديدًا لكل سؤال ثم يعتمده، ويتوقف عند أول فشل.
+            للمسؤول فقط. ارفع ملف JSON والرسوم واختر تصنيف الأسئلة غير الموجودة، وافحص أولًا: الفحص لا يكتب شيئًا ويميّز «سيُحدّث» من «سيُنشأ»؛ التنفيذ يحدّث الموجود أو ينشئ الجديد بنفس كوده ثم يعتمده، ويتوقف عند أول فشل. إعادة نفس الملف لا تكرر المنشأ.
           </p>
         </div>
         {rows.length > 0 && <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-800">{completed}/{rows.length} مكتمل أو محدث</span>}
@@ -298,6 +365,41 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
             onChange={(event) => { setFigureFiles(Array.from(event.target.files ?? [])); resetCheck(); }}
           />
           <span className="mt-1 block text-xs font-semibold text-slate-500">PNG أو JPEG أو WebP، ويطابق الاسم الأساسي رسم JSON حتى لو كان في JSON بامتداد SVG.</span>
+        </label>
+      </div>
+
+      <div className="mt-4 grid gap-3 md:grid-cols-4">
+        <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
+          مسار الأسئلة الجديدة
+          <select aria-label="مسار الأسئلة الجديدة" value={createPathId} disabled={Boolean(busy)} className="mt-2 block w-full rounded-lg border border-slate-300 p-2 font-semibold"
+            onChange={(event) => { setCreatePathId(event.target.value); setCreateSubjectId(''); setCreateMainSkillId(''); setCreateSubSkillId(''); resetCheck(); }}>
+            <option value="">اختر المسار</option>
+            {paths.map((path) => <option key={path.id} value={path.id}>{path.name}</option>)}
+          </select>
+        </label>
+        <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
+          مادة الأسئلة الجديدة
+          <select aria-label="مادة الأسئلة الجديدة" value={createSubjectId} disabled={Boolean(busy) || !createPathId} className="mt-2 block w-full rounded-lg border border-slate-300 p-2 font-semibold"
+            onChange={(event) => { setCreateSubjectId(event.target.value); setCreateMainSkillId(''); setCreateSubSkillId(''); resetCheck(); }}>
+            <option value="">اختر المادة</option>
+            {createSubjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+          </select>
+        </label>
+        <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
+          المهارة الرئيسية للأسئلة الجديدة
+          <select aria-label="المهارة الرئيسية للأسئلة الجديدة" value={createMainSkillId} disabled={Boolean(busy) || !createSubjectId} className="mt-2 block w-full rounded-lg border border-slate-300 p-2 font-semibold"
+            onChange={(event) => { setCreateMainSkillId(event.target.value); setCreateSubSkillId(''); resetCheck(); }}>
+            <option value="">اختر المهارة الرئيسية</option>
+            {createMainSkills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+          </select>
+        </label>
+        <label className="block rounded-xl border border-emerald-200 bg-white p-3 text-sm font-black text-slate-800">
+          المهارة الفرعية للأسئلة الجديدة
+          <select aria-label="المهارة الفرعية للأسئلة الجديدة" value={createSubSkillId} disabled={Boolean(busy) || !createMainSkillId} className="mt-2 block w-full rounded-lg border border-slate-300 p-2 font-semibold"
+            onChange={(event) => { setCreateSubSkillId(event.target.value); resetCheck(); }}>
+            <option value="">{createSubSkills.length ? 'اختر المهارة الفرعية (إلزامية)' : 'لا فروع لهذه المهارة'}</option>
+            {createSubSkills.map((skill) => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+          </select>
         </label>
       </div>
 
@@ -350,7 +452,7 @@ export function WrittenQuestionUpdatePanel({ skills, getCsrfToken, onUpdated }: 
                     {row.current ? `v${row.current.currentVersion} · ${questionStatusLabel[row.current.workflowStatus]}` : 'غير موجود'}
                   </td>
                   <td className="p-3 font-semibold">
-                    {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || row.item.tagArabic || '—'}
+                    {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || (row.state === 'create' || row.state === 'done' ? classificationLabel : '') || row.item.tagArabic || '—'}
                   </td>
                   <td className="max-w-xs p-3 font-semibold leading-6">{row.current?.version.text || '—'}</td>
                   <td className="max-w-xs p-3 font-semibold leading-6">{row.item.text}{row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}</td>

@@ -258,6 +258,12 @@ type CurrentVersionSource = Pick<QuestionDetail, 'pathId' | 'subjectId' | 'skill
   version: Pick<QuestionDetail['version'], 'source' | 'examType' | 'videoUrl' | 'voiceExplanation' | 'sourceMeta' | 'year'>;
 };
 
+export interface WrittenQuestionClassification {
+  pathId: string;
+  subjectId: string;
+  skillLinks: QuestionDetail['skillLinks'];
+}
+
 export function buildWrittenQuestionVersion(
   item: WrittenQuestionUpdate,
   current: CurrentVersionSource,
@@ -315,4 +321,19 @@ export function buildWrittenQuestionVersion(
     options: item.options.map((text) => ({ text, assetId: '' })),
     skillLinks: current.skillLinks,
   };
+}
+
+export function buildWrittenQuestionCreateVersion(
+  item: WrittenQuestionUpdate,
+  classification: WrittenQuestionClassification,
+  imageAssetId: string,
+  figureSha256 = '',
+  figureAssetSha256 = '',
+): QuestionVersionWrite {
+  return buildWrittenQuestionVersion(item, {
+    pathId: classification.pathId,
+    subjectId: classification.subjectId,
+    skillLinks: classification.skillLinks,
+    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year },
+  }, imageAssetId, figureSha256, figureAssetSha256);
 }

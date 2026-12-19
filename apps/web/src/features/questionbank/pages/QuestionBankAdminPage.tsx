@@ -284,6 +284,8 @@ export function QuestionBankAdminPage() {
 
       {isAdmin && (
         <WrittenQuestionUpdatePanel
+          paths={list.taxonomy.paths}
+          subjects={list.taxonomy.subjects}
           skills={list.taxonomy.skills}
           getCsrfToken={getCsrfToken}
           onUpdated={() => list.setReload((value) => value + 1)}

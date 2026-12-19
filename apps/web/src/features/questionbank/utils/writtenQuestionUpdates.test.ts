@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildWrittenQuestionCreateVersion,
   buildWrittenQuestionVersion,
   figureStem,
   isWrittenQuestionAlreadyUpdated,
@@ -76,4 +77,19 @@ test('written update parser rejects empty aiContext, unknown ai fields and bad d
   assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, aiContext: { ...item.aiContext, correctAnswer: 'B' } }]), ['q03.png']).errors.join(' '), /غير معروفة/);
   assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, difficulty: 'impossible' }]), ['q03.png']).errors.join(' '), /صعوبة/);
   assert.match(parseWrittenQuestionUpdates(JSON.stringify([{ ...item, section: 0 }]), ['q03.png']).errors.join(' '), /قسم/);
+});
+
+test('create version builder uses chosen taxonomy and written presentation for a missing code', () => {
+  const version = buildWrittenQuestionCreateVersion(item, {
+    pathId: 'path-tahsili', subjectId: 'subject-math',
+    skillLinks: [{ skillId: 'main-19', relationType: 'main' }, { skillId: 'sub-19', relationType: 'sub' }],
+  }, 'asset-new', 'abc123', 'asset-sha');
+  assert.equal(version.pathId, 'path-tahsili');
+  assert.equal(version.subjectId, 'subject-math');
+  assert.deepEqual(version.skillLinks, [{ skillId: 'main-19', relationType: 'main' }, { skillId: 'sub-19', relationType: 'sub' }]);
+  assert.equal(version.type, 'mcq');
+  assert.equal(version.imageAssetId, 'asset-new');
+  assert.equal(version.year, item.year);
+  assert.deepEqual((version.sourceMeta as any).learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
+  assert.equal((version.sourceMeta as any).writtenUpdate.questionNumber, 3);
 });
