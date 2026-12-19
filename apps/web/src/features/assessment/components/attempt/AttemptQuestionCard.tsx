@@ -195,7 +195,9 @@ export function AttemptQuestionCard({
                         {label}
                       </span>
                     ) : null}
-                    {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? option.text : ''}
+                    {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
+                      <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(option.text) }} />
+                    ) : ''}
                   </span>
 
                   <span

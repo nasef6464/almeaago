@@ -99,13 +99,32 @@ export function renderMathInText(rawText: string): string {
 const QUESTION_BLANK_PATTERN = /(?:\.{3,}|…{2,}|_{3,}|ـ{3,})/g;
 
 /**
+ * Written hints sometimes carry a standalone slash fraction (2/5, 0/0)
+ * outside math markers. Render it as a real fraction, without touching
+ * existing math segments, HTML tags, URLs, or slash chains such as dates.
+ */
+export function wrapSlashFractions(value: string): string {
+  const segments = value.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|<[^>]+>)/g);
+  return segments
+    .map((segment, index) =>
+      index % 2 === 1
+        ? segment
+        : segment.replace(
+            /(?<![\w/.])(\d{1,3})\/(\d{1,3})(?![\w/]|\.\d)/g,
+            (_, numerator, denominator) => `$\\frac{${numerator}}{${denominator}}$`,
+          ),
+    )
+    .join('');
+}
+
+/**
  * Normalizes question text / option for safe rendering with rich KaTeX math support
  */
 export function normalizeQuestionHtml(value?: string | null): string {
   if (!value) return '';
   const decoded = decodeHtmlEntities(value);
   const sanitized = sanitizeHtml(decoded);
-  const withMath = renderMathInText(sanitized);
+  const withMath = renderMathInText(wrapSlashFractions(sanitized));
 
   // Format verbal blanks nicely
   const formatted = withMath.replace(
@@ -114,6 +133,10 @@ export function normalizeQuestionHtml(value?: string | null): string {
   );
   // Math and legacy entity decoding can generate markup after the initial
   // cleanup; sanitize the final output before any caller injects it into DOM.
-  return DOMPurify.sanitize(formatted);
+  // DOMPurify needs a browser window; outside one (unit tests) its default
+  // export is a factory without sanitize, and nothing is injected into a DOM.
+  return typeof DOMPurify.sanitize === 'function'
+    ? DOMPurify.sanitize(formatted)
+    : sanitizeHtml(formatted);
 }
 
