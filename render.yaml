@@ -14,12 +14,20 @@ services:
     startCommand: ./bin/almeaago-api
     healthCheckPath: /health/ready
     envVars:
+      # Live service still uses staging. CookieSecure defaults true for non-local deploys.
       - key: APP_ENV
         value: staging
+      - key: COOKIE_SECURE
+        value: "true"
       - key: HTTP_ADDR
         value: :10000
       - key: DEPLOYMENT_PROVIDER
         value: render
+      # Set after verifying the Vercel -> Render forwarding chain; leave unset for fail-closed.
+      # - key: TRUSTED_PROXY_CIDRS
+      #   value: ""
+      # - key: TRUSTED_PROXY_HOPS
+      #   value: "0"
       - key: DATABASE_URL
         sync: false
       - key: WEB_ORIGIN
@@ -50,6 +58,8 @@ services:
         sync: false
       - key: R2_PRESIGN_TTL_SECONDS
         value: "900"
+      - key: AI_PROVIDER_CHAIN_TIMEOUT_MS
+        value: "24000"
       - key: MEDIA_MAX_UPLOAD_BYTES
         value: "15728640"
 

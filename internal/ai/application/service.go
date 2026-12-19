@@ -57,13 +57,14 @@ type ProviderClient interface {
 }
 
 type Config struct {
-	CacheTTL         time.Duration
-	InteractionTTL   time.Duration
-	CircuitOpenFor   time.Duration
-	PerMinuteLimit   int
-	MaxOutputTokens  int
-	GlobalDailyLimit int
-	UserDailyLimit   int
+	CacheTTL             time.Duration
+	InteractionTTL       time.Duration
+	CircuitOpenFor       time.Duration
+	ProviderChainTimeout time.Duration
+	PerMinuteLimit       int
+	MaxOutputTokens      int
+	GlobalDailyLimit     int
+	UserDailyLimit       int
 }
 
 type Service struct {
@@ -174,6 +175,12 @@ func (s *Service) callProviderChain(
 	if s.providers == nil {
 		return ai.ProviderResponse{}, ErrUnavailable
 	}
+	budget := s.cfg.ProviderChainTimeout
+	if budget <= 0 {
+		budget = 24 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
 	settings, err := s.repo.ListProviderSettings(ctx)
 	if err != nil {
 		return ai.ProviderResponse{}, err
@@ -191,10 +198,17 @@ func (s *Service) callProviderChain(
 		if setting.MaxOutputTokens > s.cfg.MaxOutputTokens {
 			setting.MaxOutputTokens = s.cfg.MaxOutputTokens
 		}
+		if ctx.Err() != nil {
+			errorsSeen = append(errorsSeen, string(setting.Provider)+":chain_deadline_exceeded")
+			break
+		}
 		result, callErr := s.providers.Call(ctx, setting, prompt)
 		if callErr != nil {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":"+errorCategory(callErr))
 			_ = s.recordProviderFailure(ctx, setting, callErr, now)
+			if ctx.Err() != nil {
+				break
+			}
 			continue
 		}
 		if strings.TrimSpace(result.Text) == "" {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 
 	aiapp "github.com/nasef6464/almeaago/internal/ai/application"
 	ai "github.com/nasef6464/almeaago/internal/ai/domain"
@@ -32,8 +33,16 @@ type Handler struct {
 	limits  chatLimits
 }
 
-func New(service *aiapp.Service, auth Authenticator) http.Handler {
-	h := &Handler{service: service, auth: auth, limits: newChatLimits(guestChatDailyCap())}
+type Options struct {
+	RateLimitRedis *redis.Client
+}
+
+func New(service *aiapp.Service, auth Authenticator, options ...Options) http.Handler {
+	var client *redis.Client
+	if len(options) > 0 {
+		client = options[0].RateLimitRedis
+	}
+	h := &Handler{service: service, auth: auth, limits: newChatLimits(guestChatDailyCap(), client)}
 	r := chi.NewRouter()
 	r.Get("/admin/providers", h.adminProviders)
 	r.Patch("/admin/providers/{provider}", h.adminUpdateProvider)
@@ -446,17 +455,21 @@ func (h *Handler) questionAssistant(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, response)
 }
 
-// Process-local guard; it resets on restart and is not a distributed quota.
+// Shared via Redis when available; falls back to process-local counters.
 type chatLimits struct {
 	guestMinute, guestHour, guestDay, userMinute *ratelimit.Limiter
 }
 
-func newChatLimits(guestDaily int) chatLimits {
+func newChatLimits(guestDaily int, clients ...*redis.Client) chatLimits {
+	var client *redis.Client
+	if len(clients) > 0 {
+		client = clients[0]
+	}
 	return chatLimits{
-		guestMinute: ratelimit.New(5, time.Minute),
-		guestHour:   ratelimit.New(30, time.Hour),
-		guestDay:    ratelimit.New(guestDaily, 24*time.Hour),
-		userMinute:  ratelimit.New(20, time.Minute),
+		guestMinute: ratelimit.NewWithRedis(5, time.Minute, client, "ai-chat-guest-minute"),
+		guestHour:   ratelimit.NewWithRedis(30, time.Hour, client, "ai-chat-guest-hour"),
+		guestDay:    ratelimit.NewWithRedis(guestDaily, 24*time.Hour, client, "ai-chat-guest-day"),
+		userMinute:  ratelimit.NewWithRedis(20, time.Minute, client, "ai-chat-user-minute"),
 	}
 }
 

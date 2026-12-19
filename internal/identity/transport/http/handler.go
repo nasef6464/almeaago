@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/nasef6464/almeaago/internal/identity/application"
 	"github.com/nasef6464/almeaago/internal/identity/domain"
@@ -32,20 +33,22 @@ type GoogleOAuth interface {
 }
 
 type Options struct {
-	Google    GoogleOAuth
-	Admin     *application.AdminService
-	Account   *application.AccountService
-	WebOrigin string
+	Google         GoogleOAuth
+	Admin          *application.AdminService
+	Account        *application.AccountService
+	WebOrigin      string
+	CookieSecure   *bool
+	RateLimitRedis *redis.Client
 }
 
 type Handler struct {
-	service    *application.Service
-	production bool
-	google     GoogleOAuth
-	admin      *application.AdminService
-	account    *application.AccountService
-	webOrigin  string
-	webOrigins []string
+	service      *application.Service
+	cookieSecure bool
+	google       GoogleOAuth
+	admin        *application.AdminService
+	account      *application.AccountService
+	webOrigin    string
+	webOrigins   []string
 }
 
 type userResponse struct {
@@ -66,15 +69,21 @@ type userResponse struct {
 
 func New(service *application.Service, production bool, options ...Options) http.Handler {
 	handler := &Handler{
-		service:    service,
-		production: production,
-		webOrigin:  "http://localhost:5173",
-		webOrigins: []string{"http://localhost:5173"},
+		service:      service,
+		cookieSecure: production,
+		webOrigin:    "http://localhost:5173",
+		webOrigins:   []string{"http://localhost:5173"},
 	}
+	var rateLimitRedis *redis.Client
 	if len(options) > 0 {
 		handler.google = options[0].Google
 		handler.admin = options[0].Admin
 		handler.account = options[0].Account
+		handler.cookieSecure = production
+		if options[0].CookieSecure != nil {
+			handler.cookieSecure = *options[0].CookieSecure
+		}
+		rateLimitRedis = options[0].RateLimitRedis
 		if origins := parseAllowedWebOrigins(options[0].WebOrigin); len(origins) > 0 {
 			handler.webOrigins = origins
 			handler.webOrigin = origins[0]
@@ -82,7 +91,7 @@ func New(service *application.Service, production bool, options ...Options) http
 	}
 
 	router := chi.NewRouter()
-	passwordLimit := newFailedLoginLimit()
+	passwordLimit := newFailedLoginLimit(rateLimitRedis)
 
 	router.Post("/register", handler.register)
 	router.Post("/login", passwordLimit.wrap(handler.login))
@@ -436,8 +445,8 @@ func (h *Handler) setSessionCookie(w http.ResponseWriter, result application.Aut
 		Value:    result.SessionToken,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   h.production,
-		SameSite: sameSite(h.production),
+		Secure:   h.cookieSecure,
+		SameSite: sameSite(h.cookieSecure),
 		Expires:  result.ExpiresAt,
 		MaxAge:   maxAge,
 	})
@@ -449,8 +458,8 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   h.production,
-		SameSite: sameSite(h.production),
+		Secure:   h.cookieSecure,
+		SameSite: sameSite(h.cookieSecure),
 		MaxAge:   -1,
 		Expires:  time.Unix(1, 0),
 	})
@@ -462,7 +471,7 @@ func (h *Handler) setOAuthCookie(w http.ResponseWriter, name, value string) {
 		Value:    value,
 		Path:     "/api/v1/auth/google",
 		HttpOnly: true,
-		Secure:   h.production,
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(googleStateTTL.Seconds()),
 		Expires:  time.Now().Add(googleStateTTL),
@@ -476,7 +485,7 @@ func (h *Handler) clearOAuthCookies(w http.ResponseWriter) {
 			Value:    "",
 			Path:     "/api/v1/auth/google",
 			HttpOnly: true,
-			Secure:   h.production,
+			Secure:   h.cookieSecure,
 			SameSite: http.SameSiteLaxMode,
 			MaxAge:   -1,
 			Expires:  time.Unix(1, 0),
@@ -584,8 +593,8 @@ func presentUser(user domain.User) userResponse {
 	}
 }
 
-func sameSite(production bool) http.SameSite {
-	if production {
+func sameSite(secure bool) http.SameSite {
+	if secure {
 		return http.SameSiteNoneMode
 	}
 	return http.SameSiteLaxMode
