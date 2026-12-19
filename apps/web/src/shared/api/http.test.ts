@@ -128,6 +128,10 @@ test('apiFetch aborts a request when its timeout elapses', async (t) => {
   globalThis.fetch = fetchHonoringAbort((signal) => {
     seenSignal = signal;
   });
+  // Node 22 unrefs AbortSignal.timeout's timer; keep this test's event loop alive
+  // until the short timeout fires (Node 24 already keeps it alive).
+  const keepAlive = setTimeout(() => {}, 1000);
+  t.after(() => clearTimeout(keepAlive));
 
   await assert.rejects(
     apiFetch('/api/v1/slow', {}, { timeoutMs: 20 }),
