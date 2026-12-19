@@ -151,7 +151,7 @@ export const TeacherSkillsRadarTab: React.FC<TeacherSkillsRadarTabProps> = ({
             <label className="text-[11px] font-black text-slate-600 mb-1 block">مستوى التمكن</label>
             <select
               value={skillLevelFilter}
-              onChange={(e) => setSkillLevelFilter(e.target.value as any)}
+              onChange={(e) => { const value = e.target.value; if (value === 'all' || value === 'critical' || value === 'watch' || value === 'mastered') setSkillLevelFilter(value); }}
               className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             >
               <option value="all">كل المستويات</option>

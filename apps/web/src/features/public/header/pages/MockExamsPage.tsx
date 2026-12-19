@@ -6,10 +6,14 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Award, BookOpen, CheckCircle2, Clock, ListChecks, Target } from 'lucide-react';
 import { Card } from './Card';
+import type { CategoryPath } from '../../../learning/navigation/types';
 
-const renderPathIcon = (path: any) => {
-  if (path?.icon || path?.iconUrl) {
-    return path.iconUrl ? <img loading="lazy" decoding="async" src={path.iconUrl} alt={path.name || 'مسار'} className="w-7 h-7 object-contain"/> : resolveIconComponent(path.icon, 'w-7 h-7 object-contain', '📚');
+const stringField = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+const renderPathIcon = (path: CategoryPath) => {
+  const icon = stringField(path?.icon);
+  const iconUrl = stringField(path?.iconUrl);
+  if (icon || iconUrl) {
+    return iconUrl ? <img loading="lazy" decoding="async" src={iconUrl} alt={path.name || 'مسار'} className="w-7 h-7 object-contain"/> : resolveIconComponent(icon, 'w-7 h-7 object-contain', '📚');
   }
   return (path?.name || '').includes('تحصيلي') ? <BookOpen size={28} /> : <Target size={28} />;
 };

@@ -47,7 +47,7 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
   const [showTactics, setShowTactics] = useState(true);
   const [copiedShare, setCopiedShare] = useState(false);
 
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(Date.now());
 
   useEffect(() => {

@@ -6,6 +6,15 @@ import type {
 } from '../api/questionbank-client';
 import type { QuestionCreateState } from '../questionCreate';
 
+interface LearnerPresentationMeta {
+  questionNumber?: string;
+  showQuestionNumber?: boolean;
+  showOptionLabels?: boolean;
+  showOptionText?: boolean;
+  optionLabelStyle?: 'arabic' | 'latin';
+  optionLabels?: string[];
+}
+
 export function buildClonedCreateState(
   q: QuestionDetail,
   row: QuestionSummary,
@@ -19,8 +28,9 @@ export function buildClonedCreateState(
     rawOptions[2] || '',
     rawOptions[3] || '',
   ];
-  const lp = (v.sourceMeta as Record<string, any> | undefined)?.learnerPresentation || {};
-  const passage = String((v.sourceMeta as Record<string, any> | undefined)?.passage || '');
+  const sourceMeta = v.sourceMeta as Record<string, unknown> | undefined;
+  const lp = (sourceMeta?.learnerPresentation as LearnerPresentationMeta | undefined) || {};
+  const passage = String(sourceMeta?.passage || '');
   const mainLink = (q.skillLinks || []).find((l) => l.relationType === 'main');
   const subLink = (q.skillLinks || []).find((l) => l.relationType === 'sub');
   const freshCode = `Q-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;

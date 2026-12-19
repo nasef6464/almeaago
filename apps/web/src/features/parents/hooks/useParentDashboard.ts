@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { notificationClient } from '../../notifications/api/notification-client';
 import type { NotificationPreferences } from '../../notifications/api/notification-types';
@@ -49,6 +49,29 @@ export function useParentDashboard() {
   const [unlinkTarget, setUnlinkTarget] = useState<{ studentId: string; name: string } | null>(null);
   const [unlinkConfirmName, setUnlinkConfirmName] = useState('');
   const [recentlyUnlinked, setRecentlyUnlinked] = useState<RecentlyUnlinkedStudent[]>([]);
+  const copiedTimerRef = useRef<number | null>(null);
+  const copiedCoachTimerRef = useRef<number | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  const scheduleTimeout = (
+    timerRef: MutableRefObject<number | null>,
+    callback: () => void,
+    delayMs: number,
+  ) => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      callback();
+    }, delayMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      if (copiedCoachTimerRef.current !== null) window.clearTimeout(copiedCoachTimerRef.current);
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (authLoading || !user || !user.roles.includes('parent')) return;
@@ -220,7 +243,7 @@ export function useParentDashboard() {
     try {
       await navigator.clipboard.writeText(weeklySummaryText);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      scheduleTimeout(copiedTimerRef, () => setCopied(false), 2000);
     } catch {
       setError('تعذر نسخ الملخص على هذا المتصفح.');
     }
@@ -230,7 +253,7 @@ export function useParentDashboard() {
     try {
       await navigator.clipboard.writeText(coachRecommendation);
       setCopiedCoach(true);
-      setTimeout(() => setCopiedCoach(false), 2000);
+      scheduleTimeout(copiedCoachTimerRef, () => setCopiedCoach(false), 2000);
     } catch {}
   }
 
@@ -253,7 +276,7 @@ export function useParentDashboard() {
           ? '✅ تم حفظ تفعيل ملخصات واتساب الأسبوعية (يتطلب رقم هاتف ومزود واتساب مهيأ).'
           : 'تم حفظ إيقاف ملخصات واتساب الأسبوعية.',
       );
-      setTimeout(() => setFeedback(''), 3500);
+      scheduleTimeout(feedbackTimerRef, () => setFeedback(''), 3500);
     } catch (e) {
       setPrefError(e instanceof Error ? e.message : 'تعذر حفظ تفضيل ملخصات واتساب');
     } finally {
@@ -275,7 +298,7 @@ export function useParentDashboard() {
       setError(e instanceof Error ? e.message : 'تعذر إرسال التقرير الأسبوعي حالياً.');
     } finally {
       setRequestReportLoading(false);
-      setTimeout(() => setFeedback(''), 4500);
+      scheduleTimeout(feedbackTimerRef, () => setFeedback(''), 4500);
     }
   };
 
@@ -288,7 +311,7 @@ export function useParentDashboard() {
       const res = await parentsClient.decideApproval(item.id, decision, item.revision, csrf);
       setApprovals((prev) => prev.filter((row) => row.id !== item.id));
       setFeedback(res.message || (decision === 'approved' ? 'تم اعتماد الطلب بنجاح.' : 'تم رفض الطلب بنجاح.'));
-      setTimeout(() => setFeedback(''), 3500);
+      scheduleTimeout(feedbackTimerRef, () => setFeedback(''), 3500);
     } catch (e) {
       setApprovalsError(e instanceof Error ? e.message : 'تعذر تحديث حالة طلب الموافقة');
     } finally {

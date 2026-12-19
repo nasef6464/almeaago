@@ -1,9 +1,6 @@
 import { X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef } from 'react';
-
-const SharedVideoPlayer = lazy(async () => ({
-  default: (await import('../../learning/components/SharedVideoPlayer')).SharedVideoPlayer,
-}));
+import { useEffect, useRef } from 'react';
+import { LazySharedVideoPlayer } from '../../learning/components/LazySharedVideoPlayer';
 
 export function AssessmentReviewVideo({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -29,9 +26,7 @@ export function AssessmentReviewVideo({ url, title, onClose }: { url: string; ti
         <X size={22} />
       </button>
       <div className="aspect-video bg-black">
-        <Suspense fallback={<p role="status" className="grid h-full place-items-center text-sm font-bold text-white">جاري تجهيز المشغل...</p>}>
-          <SharedVideoPlayer url={url} title={title} />
-        </Suspense>
+        <LazySharedVideoPlayer url={url} title={title} />
       </div>
       <p className="bg-gray-50 p-3 text-center text-xs text-gray-500 sm:p-4 sm:text-sm">شرح تفصيلي مقدم من منصة المئة التعليمية</p>
     </dialog>

@@ -4,16 +4,35 @@
 
 export const API_BASE = String(import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
+/** Default per-request timeout for apiFetch; callers can override it per call. */
+export const DEFAULT_API_TIMEOUT_MS = 15_000;
+
 export interface ApiFetchOptions {
   baseUrl?: string;
   credentials?: RequestCredentials;
   /** Set to null to leave the browser's default Accept header untouched. */
   accept?: string | null;
+  /** Abort the request after this many milliseconds. Defaults to 15000; 0 disables the timeout. */
+  timeoutMs?: number;
 }
 
 export function apiUrl(path: string, baseUrl: string = API_BASE): string {
   if (/^https?:\/\//i.test(path)) return path;
   return `${baseUrl}${path}`;
+}
+
+// Vercel's edge returns its own NOT_FOUND for API paths that end in a slash
+// before the rewrite matches (LIVE-02/#419); the Go server accepts both forms.
+// Strip that slash before the query string and leave non-API paths untouched.
+export function normalizeApiPath(path: string): string {
+  if (!path.startsWith('/api/')) return path;
+  const queryIndex = path.indexOf('?');
+  const pathname = queryIndex === -1 ? path : path.slice(0, queryIndex);
+  const query = queryIndex === -1 ? '' : path.slice(queryIndex);
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return pathname.slice(0, -1) + query;
+  }
+  return path;
 }
 
 export function csrfHeaders(token: string): Record<string, string> {
@@ -88,16 +107,67 @@ export function userFacingError(error: unknown, fallback = 'تعذر تنفيذ 
   return fallback;
 }
 
+interface MergedSignal {
+  signal: AbortSignal;
+  cleanup: () => void;
+}
+
+function noop(): void {}
+
+// Prefer native timeout+any signals; fall back to a manual controller for older runtimes.
+function withTimeoutSignal(callerSignal: AbortSignal | null | undefined, timeoutMs: number): MergedSignal {
+  if (typeof AbortSignal.timeout === 'function' && (!callerSignal || typeof AbortSignal.any === 'function')) {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    return { signal: callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout, cleanup: noop };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException(`API request timed out after ${timeoutMs}ms`, 'TimeoutError'));
+  }, timeoutMs);
+  const onAbort = () => {
+    clearTimeout(timer);
+    controller.abort(callerSignal?.reason);
+  };
+  if (callerSignal?.aborted) {
+    clearTimeout(timer);
+    controller.abort(callerSignal.reason);
+  } else {
+    callerSignal?.addEventListener('abort', onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
 export function apiFetch(path: string, init: RequestInit = {}, options: ApiFetchOptions = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (options.accept !== null && !headers.has('Accept')) {
     headers.set('Accept', options.accept ?? 'application/json');
   }
-  return fetch(apiUrl(path, options.baseUrl), {
+  const requestInit: RequestInit = {
     ...init,
     credentials: init.credentials ?? options.credentials ?? 'include',
     headers,
-  });
+  };
+  let cleanup = noop;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_API_TIMEOUT_MS;
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    const merged = withTimeoutSignal(init.signal, timeoutMs);
+    requestInit.signal = merged.signal;
+    cleanup = merged.cleanup;
+  }
+  let pending: Promise<Response>;
+  try {
+    pending = fetch(apiUrl(normalizeApiPath(path), options.baseUrl), requestInit);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  return cleanup === noop ? pending : pending.finally(cleanup);
 }
 
 // Presigned object-storage URLs and data: URLs are not product API calls. They

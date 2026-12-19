@@ -8,6 +8,15 @@ import {
   parseWrittenQuestionUpdates,
 } from './writtenQuestionUpdates.ts';
 
+type WrittenSourceMeta = {
+  documentCode?: string;
+  learnerPresentation: { optionLabels: string[] };
+  writtenUpdate: { questionNumber: number; figureSha256: string };
+};
+
+const readWrittenSourceMeta = (sourceMeta: Record<string, unknown>): WrittenSourceMeta =>
+  sourceMeta as WrittenSourceMeta;
+
 const item = {
   existingQuestionCode: 'Q-OLD-03', number: 3, section: 1, stars: 3, year: 2024, page: 5,
   tagArabic: 'الأنماط', text: 'أوجد الشكل التالي.', options: ['مثلث', 'سداسي', 'سباعي', 'مربع'],
@@ -66,10 +75,11 @@ test('version builder preserves taxonomy and source while forcing written A-D pr
   assert.equal(version.source, 'كتاب تجميعات يلو');
   assert.equal(version.optionsEmbeddedInImage, false);
   assert.equal(version.imageAssetId, 'asset-new');
-  assert.deepEqual((version.sourceMeta as any).learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
-  assert.equal((version.sourceMeta as any).documentCode, 'COL26');
-  assert.equal((version.sourceMeta as any).writtenUpdate.questionNumber, 3);
-  assert.equal((version.sourceMeta as any).writtenUpdate.figureSha256, 'abc123');
+  const sourceMeta = readWrittenSourceMeta(version.sourceMeta);
+  assert.deepEqual(sourceMeta.learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
+  assert.equal(sourceMeta.documentCode, 'COL26');
+  assert.equal(sourceMeta.writtenUpdate.questionNumber, 3);
+  assert.equal(sourceMeta.writtenUpdate.figureSha256, 'abc123');
 });
 
 test('written update parser rejects empty aiContext, unknown ai fields and bad difficulty', () => {
@@ -90,6 +100,7 @@ test('create version builder uses chosen taxonomy and written presentation for a
   assert.equal(version.type, 'mcq');
   assert.equal(version.imageAssetId, 'asset-new');
   assert.equal(version.year, item.year);
-  assert.deepEqual((version.sourceMeta as any).learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
-  assert.equal((version.sourceMeta as any).writtenUpdate.questionNumber, 3);
+  const createdSourceMeta = readWrittenSourceMeta(version.sourceMeta);
+  assert.deepEqual(createdSourceMeta.learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
+  assert.equal(createdSourceMeta.writtenUpdate.questionNumber, 3);
 });

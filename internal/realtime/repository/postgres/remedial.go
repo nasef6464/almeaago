@@ -58,8 +58,11 @@ func (r *Repository) CreateRemedialSchedule(
 
 	var skillParam any
 	if trimmedSkill := strings.TrimSpace(record.SkillID); trimmedSkill != "" {
+		if !isCanonicalUUID(trimmedSkill) {
+			return realtime.RemedialSchedule{}, realtime.ErrInvalidInput
+		}
 		var skillExists bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id::text=$1)`, trimmedSkill).Scan(&skillExists); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM skills WHERE id=$1::uuid)`, trimmedSkill).Scan(&skillExists); err != nil {
 			return realtime.RemedialSchedule{}, mapError(err)
 		}
 		if !skillExists {

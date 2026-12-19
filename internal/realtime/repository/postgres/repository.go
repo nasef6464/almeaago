@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -16,8 +17,18 @@ type AuditWriter interface {
 	WriteTx(context.Context, pgx.Tx, operations.AuditEvent) error
 }
 
+// repositoryDB is the subset of *pgxpool.Pool used by Repository. Keeping it
+// narrow lets repository tests script statement lifecycles without a live
+// database; *pgxpool.Pool satisfies it directly.
+type repositoryDB interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 type Repository struct {
-	db    *pgxpool.Pool
+	db    repositoryDB
 	audit AuditWriter
 }
 
@@ -61,6 +72,16 @@ func scanSession(row scanner) (realtime.Session, error) {
 		&out.TotalQuestions,
 	)
 	return out, err
+}
+
+// canonicalUUIDPattern matches the canonical lower-case UUID text PostgreSQL
+// emits for uuid columns. Filtering string parameters through it keeps the
+// previous id::text matching semantics (unknown or malformed values simply do
+// not match) while letting the query use a uuid comparison and its index.
+var canonicalUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func isCanonicalUUID(value string) bool {
+	return canonicalUUIDPattern.MatchString(value)
 }
 
 func mapError(err error) error {

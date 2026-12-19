@@ -63,7 +63,7 @@ func (r *Repository) SaveWhiteboard(
 		SELECT status
 		FROM classroom_sessions
 		WHERE id=$1::uuid
-		FOR UPDATE
+		FOR SHARE
 	`, sessionID).Scan(&status); err != nil {
 		return realtime.WhiteboardState{}, mapError(err)
 	}

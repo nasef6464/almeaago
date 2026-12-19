@@ -63,6 +63,17 @@ func New(db *pgxpool.Pool, redisClient ...*redis.Client) *Repository {
 	return r
 }
 
+// PublicCatalogCacheStore exposes the taxonomy cache store so the commerce
+// public catalog can reuse the same Redis wiring. It returns nil when taxonomy
+// caching is not configured, keeping the commerce cache opt-in for tests and
+// stub taxonomies.
+func (r *Repository) PublicCatalogCacheStore() *cache.Store {
+	if r == nil {
+		return nil
+	}
+	return r.cache
+}
+
 func (r *Repository) PublicBootstrap(ctx context.Context, includeSkills bool) (taxonomy.Bootstrap, error) {
 	cacheKey := taxonomyBootstrapFullKey
 	if !includeSkills {

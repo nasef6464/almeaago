@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { useQuestionImportBatch } from '../hooks/useQuestionImportBatch';
 import { useQuestionImportDraft } from '../hooks/useQuestionImportDraft';
@@ -12,7 +13,10 @@ import { QuestionImportDraftBanners } from './QuestionImportDraftBanners';
 import { QuestionImportItemReview } from './QuestionImportItemReview';
 import { QuestionImportMediaFactoryBar } from './QuestionImportMediaFactoryBar';
 import { ImportReport } from './QuestionImportReport';
-import { QuestionPageCropper } from './QuestionPageCropper';
+
+const LazyQuestionPageCropper = lazy(() =>
+  import('./QuestionPageCropper').then((m) => ({ default: m.QuestionPageCropper })),
+);
 
 export interface QuestionImportPanelProps {
   getCsrfToken: () => Promise<string>;
@@ -165,23 +169,40 @@ function QuestionImportPanelInner({
         savedDraft={draft.savedDraft}
         pendingResumePdf={draft.pendingResumePdf}
         cropper={
-          <QuestionPageCropper
-            key={draftStorageKey}
-            disabled={pending !== null}
-            initialQuestionNumber={draft.startQuestionNum}
-            initialPdfPage={draft.pdfPage}
-            expectedResumePdfSha256={draft.pendingResumePdf?.sha256 || ''}
-            expectedResumePdfName={draft.pendingResumePdf?.name || ''}
-            onPdfPageChange={draft.setPdfPage}
-            onPdfLoaded={(meta) => {
-              draft.setActivePdfMeta(meta);
-              draft.setPendingResumePdf(null);
-              upload.setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص من صفحة ${draft.pdfPage}.`);
-            }}
-            onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
-              upload.uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
-            }
-          />
+          <RouteErrorBoundary
+            compact
+            title="تعذر تحميل أداة قص صفحات PDF"
+            resetKeys={[draftStorageKey]}
+          >
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-xs font-bold text-slate-600"
+                >
+                  جارٍ تحميل أداة قص صفحات PDF…
+                </div>
+              }
+            >
+              <LazyQuestionPageCropper
+                key={draftStorageKey}
+                disabled={pending !== null}
+                initialQuestionNumber={draft.startQuestionNum}
+                initialPdfPage={draft.pdfPage}
+                expectedResumePdfSha256={draft.pendingResumePdf?.sha256 || ''}
+                expectedResumePdfName={draft.pendingResumePdf?.name || ''}
+                onPdfPageChange={draft.setPdfPage}
+                onPdfLoaded={(meta) => {
+                  draft.setActivePdfMeta(meta);
+                  draft.setPendingResumePdf(null);
+                  upload.setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص من صفحة ${draft.pdfPage}.`);
+                }}
+                onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
+                  upload.uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
+                }
+              />
+            </Suspense>
+          </RouteErrorBoundary>
         }
         pdfPage={draft.pdfPage}
         batchId={draft.batchId}

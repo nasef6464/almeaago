@@ -11,7 +11,7 @@ import { ClassroomRosterDrawer } from '../components/session/ClassroomRosterDraw
 import { ClassroomSessionHeader } from '../components/session/ClassroomSessionHeader';
 import { ClassroomTeacherMobileRemote } from '../components/session/ClassroomTeacherMobileRemote';
 import { ClassroomTeacherSidebar } from '../components/session/ClassroomTeacherSidebar';
-import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { useClassroomTeacherSession } from '../hooks/useClassroomTeacherSession';
 
 export function ClassroomTeacherPage() {
@@ -141,7 +141,7 @@ export function ClassroomTeacherPage() {
                     إغلاق
                   </button>
                 </div>
-                <SmartWhiteboardCanvas
+                <LazySmartWhiteboardCanvas
                   sessionId={vm.session.id}
                   initialElements={vm.whiteboardElements}
                   initialTheme={vm.whiteboardTheme}

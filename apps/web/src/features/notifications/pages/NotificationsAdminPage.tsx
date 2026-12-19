@@ -19,6 +19,7 @@ export function NotificationsAdminPage(){
  const[previewConfirmed,setPreviewConfirmed]=useState(false);
  const previewSeqRef=useRef(0);
  const previewAbortRef=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{previewAbortRef.current?.abort()},[]);
  const[idempotencyKey,setIdempotencyKey]=useState(()=>typeof crypto!=='undefined'&&'randomUUID'in crypto?crypto.randomUUID():`camp-${Date.now()}`);
 
  useEffect(()=>{if(authLoading||!user||!user.roles.includes('admin'))return;const c=new AbortController();setBusy(true);setError('');

@@ -13,6 +13,11 @@ interface TeacherClassroomReportsSectionProps {
   onPrepareIntervention?: (skillOrClass: string) => void;
 }
 
+type ClassroomTimeFilter = 'all' | 'today' | 'week' | 'month';
+
+const isClassroomTimeFilter = (value: string): value is ClassroomTimeFilter =>
+  value === 'all' || value === 'today' || value === 'week' || value === 'month';
+
 export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSectionProps> = ({
   schoolId,
   assignments,
@@ -23,7 +28,7 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
   const [selectedReport, setSelectedReport] = useState<ClassroomReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
   const [classFilter, setClassFilter] = useState('all');
-  const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+  const [timeFilter, setTimeFilter] = useState<ClassroomTimeFilter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -33,9 +38,9 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
     try {
       const res = await classroomClient.teacherSessions();
       setSessions(res.sessions || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setSessions([]);
-      setError(err?.message || 'تعذر تحميل سجل الحصص الذكية.');
+      setError(err instanceof Error && err.message ? err.message : 'تعذر تحميل سجل الحصص الذكية.');
     } finally {
       setLoading(false);
     }
@@ -168,7 +173,10 @@ export const TeacherClassroomReportsSection: React.FC<TeacherClassroomReportsSec
 
             <select
               value={timeFilter}
-              onChange={(e) => setTimeFilter(e.target.value as any)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (isClassroomTimeFilter(value)) setTimeFilter(value);
+              }}
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none"
             >
               <option value="all">كامل الفترة</option>

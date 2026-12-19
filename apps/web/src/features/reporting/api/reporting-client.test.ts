@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import * as nodeModule from 'node:module';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+// The client uses extensionless runtime imports, which Node's type stripping
+// does not resolve on its own; teach this test process to resolve them to .ts.
+type ResolveContext = { parentURL?: string };
+type RegisterHooks = (hooks: {
+  resolve: (specifier: string, context: ResolveContext, nextResolve: (specifier: string, context: ResolveContext) => unknown) => unknown;
+}) => void;
+const registerHooks = (nodeModule as { registerHooks?: RegisterHooks }).registerHooks;
+let reportingClient: typeof import('./reporting-client.ts').reportingClient | undefined;
+if (registerHooks) {
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (error) {
+        if (!specifier.startsWith('.') || !context.parentURL) throw error;
+        const candidate = new URL(specifier + '.ts', context.parentURL);
+        if (!existsSync(fileURLToPath(candidate))) throw error;
+        return nextResolve(candidate.href, context);
+      }
+    },
+  });
+  reportingClient = (await import('./reporting-client.ts')).reportingClient;
+}
+const skip = registerHooks ? false : 'node:module registerHooks is unavailable';
+
+function spyTimeouts(t: test.TestContext) {
+  const original = AbortSignal.timeout;
+  const seen: number[] = [];
+  AbortSignal.timeout = ((ms: number) => {
+    seen.push(ms);
+    return original.call(AbortSignal, ms);
+  }) as typeof AbortSignal.timeout;
+  t.after(() => {
+    AbortSignal.timeout = original;
+  });
+  return seen;
+}
+
+function stubFetch(t: test.TestContext, body: string, contentType: string) {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    urls.push(String(input));
+    return new Response(body, { status: 200, headers: { 'Content-Type': contentType } });
+  }) as typeof fetch;
+  return urls;
+}
+
+test('exportCsv allows for a long streaming export', { skip }, async (t) => {
+  const seen = spyTimeouts(t);
+  const urls = stubFetch(t, 'id,score\n1,90\n', 'text/csv');
+
+  const blob = await reportingClient!.exportCsv({ pathId: 'p1' });
+
+  assert.deepEqual(seen, [120_000]);
+  assert.equal(urls[0], '/api/v1/reports/results.csv?pathId=p1');
+  assert.equal(await blob.text(), 'id,score\n1,90\n');
+});
+
+test('ordinary reporting requests stay on the default request timeout', { skip }, async (t) => {
+  const seen = spyTimeouts(t);
+  stubFetch(t, '{}', 'application/json');
+
+  await reportingClient!.overview({});
+
+  assert.deepEqual(seen, [15_000]);
+});

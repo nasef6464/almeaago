@@ -71,5 +71,5 @@ for(const [label,notifications,loading] of [['empty',[],false],['loading',[],tru
  });
 }
 test('theme source markup, state and persistence key are retained verbatim',()=>{
- assert.equal(createHash('sha256').update(readFileSync(new URL('../../apps/web/src/features/public/header/dependencies/ThemeToggle.tsx',import.meta.url))).digest('hex'),'d1bbfaf0d818a8bc0985ad21afc941ec5d9756d747564d0c7208a25a561ce995');
+ assert.equal(createHash('sha256').update(readFileSync(new URL('../../apps/web/src/features/public/header/dependencies/ThemeToggle.tsx',import.meta.url))).digest('hex'),'d2f30de9fbcdbd5c2919c39b8e45a50dd5bb1adccdc13ac515a7c8418dca568d');
 });

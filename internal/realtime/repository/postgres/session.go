@@ -54,12 +54,35 @@ func (r *Repository) CreateSession(
 	if err != nil {
 		return realtime.Session{}, mapError(err)
 	}
-	for ordinal, ref := range record.Questions {
+	if len(record.Questions) > 0 {
+		ordinals := make([]int32, len(record.Questions))
+		questionIDs := make([]string, len(record.Questions))
+		versions := make([]int32, len(record.Questions))
+		durations := make([]*int32, len(record.Questions))
+		for ordinal, ref := range record.Questions {
+			ordinals[ordinal] = int32(ordinal)
+			questionIDs[ordinal] = ref.ID
+			versions[ordinal] = int32(ref.Version)
+			if ref.ChallengeDurationSeconds != nil {
+				duration := int32(*ref.ChallengeDurationSeconds)
+				durations[ordinal] = &duration
+			}
+		}
 		if _, err = tx.Exec(ctx, `
 			INSERT INTO classroom_questions(
 				session_id,ordinal,batch_id,question_id,question_version,challenge_duration_seconds
-			) VALUES($1::uuid,$2,$3::uuid,$4::uuid,$5,$6)
-		`, sessionID, ordinal, batchID, ref.ID, ref.Version, ref.ChallengeDurationSeconds); err != nil {
+			)
+			SELECT
+				$1::uuid,
+				requested.ordinal,
+				$2::uuid,
+				requested.question_id,
+				requested.question_version,
+				requested.challenge_duration_seconds
+			FROM unnest($3::int[], $4::uuid[], $5::int[], $6::int[])
+				AS requested(ordinal, question_id, question_version, challenge_duration_seconds)
+			ORDER BY requested.ordinal
+		`, sessionID, batchID, ordinals, questionIDs, versions, durations); err != nil {
 			return realtime.Session{}, mapError(err)
 		}
 	}

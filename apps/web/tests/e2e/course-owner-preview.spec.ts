@@ -17,7 +17,12 @@ async function setup(page: Page, status = 200) {
 test('teacher previews own draft course read-only with real lesson content and no writes', async ({ page }) => {
   await setup(page);
   const mutations: string[] = [];
-  page.on('request', request => { if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) mutations.push(`${request.method()} ${request.url()}`); });
+  page.on('request', request => {
+    // Product writes only: embedded YouTube players also POST their own stats to youtube.com.
+    if (new URL(request.url()).origin === new URL(page.url()).origin && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
+      mutations.push(`${request.method()} ${request.url()}`);
+    }
+  });
   await page.goto('/course-preview/course-1');
   await expect(page.getByTestId('course-owner-preview-banner')).toContainText('معاينة للقراءة فقط');
   await expect(page.getByRole('heading', { name: 'دورة المعاينة قبل النشر', level: 1 })).toBeVisible();

@@ -127,24 +127,68 @@ func (r *Repository) assignmentScopeAllows(ctx context.Context, q interface {
 	if !classScope.AllowsClasses(classIDs) {
 		return assessment.ErrConflict
 	}
-	for _, id := range userIDs {
-		var inScope bool
+	if len(userIDs) > 0 {
+		uniqueUsers := make(map[string]struct{}, len(userIDs))
+		for _, id := range userIDs {
+			uniqueUsers[id] = struct{}{}
+		}
+		var matched int
 		if err := q.QueryRow(ctx, `
-			SELECT EXISTS(
-			  SELECT 1 FROM class_memberships cm
-			  JOIN classes c ON c.id=cm.class_id
-			  WHERE cm.user_id=$1::uuid AND cm.status='active'
-			    AND c.school_id=$2::uuid AND c.status='active'
-			    AND c.id::text = ANY($3::text[])
-			)
-		`, id, school, allowed).Scan(&inScope); err != nil {
+			SELECT count(DISTINCT cm.user_id)::int
+			FROM class_memberships cm
+			JOIN classes c ON c.id=cm.class_id
+			WHERE cm.user_id = ANY($1::uuid[]) AND cm.status='active'
+			  AND c.school_id=$2::uuid AND c.status='active'
+			  AND c.id = ANY($3::uuid[])
+		`, userIDs, school, allowed).Scan(&matched); err != nil {
 			return err
 		}
-		if !inScope {
+		if matched != len(uniqueUsers) {
 			return assessment.ErrConflict
 		}
 	}
 	return nil
+}
+
+// assignmentTargetsFor loads target IDs for a page of assignments in one
+// round trip instead of issuing target lookups per assignment.
+type assignmentTargets struct {
+	classIDs    []string
+	userIDs     []string
+	wholeSchool bool
+}
+
+func assignmentTargetsFor(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, ids []string) (map[string]assignmentTargets, error) {
+	out := make(map[string]assignmentTargets, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT a.id::text,
+		  COALESCE(ARRAY(SELECT class_id::text FROM assessment_assignment_classes WHERE assignment_id=a.id ORDER BY class_id), ARRAY[]::text[]),
+		  COALESCE(ARRAY(SELECT user_id::text FROM assessment_assignment_users WHERE assignment_id=a.id ORDER BY user_id), ARRAY[]::text[]),
+		  COALESCE(a.targets_entire_school, false)
+		FROM assessment_assignments a
+		WHERE a.id = ANY($1::uuid[])
+	`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var item assignmentTargets
+		if err := rows.Scan(&id, &item.classIDs, &item.userIDs, &item.wholeSchool); err != nil {
+			return nil, err
+		}
+		out[id] = item
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func assignmentTargetIDsFrom(ctx context.Context, q interface {

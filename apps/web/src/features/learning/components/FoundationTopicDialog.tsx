@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { contentClient } from '../../content/api/content-client';
 import type { LearnerLessonDetail, LearnerTopic, LearnerTopicSummary } from '../../content/api/content-types';
-import { SharedVideoPlayer } from './SharedVideoPlayer';
+import { LazySharedVideoPlayer } from './LazySharedVideoPlayer';
 import { lessonProgressClient } from '../api/learning-client';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
@@ -72,7 +72,7 @@ function FoundationLessonVideo({ topicId, lesson }: { topicId: string; lesson: L
     finally { saving.current = false; }
   }
   if (position === null) return error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></div> : <p role="status">جاري تحميل تقدم الدرس...</p>;
-  return <><SharedVideoPlayer url={lesson.videoUrl} title={lesson.title} initialPositionSeconds={position} interactiveQuestions={interactiveQuestions} onTimeUpdate={onProgress} onPause={onProgress} />{error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}</>;
+  return <><LazySharedVideoPlayer url={lesson.videoUrl} title={lesson.title} initialPositionSeconds={position} interactiveQuestions={interactiveQuestions} onTimeUpdate={onProgress} onPause={onProgress} />{error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}</>;
 }
 
 function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: string; subjectId: string; topicId: string }) {

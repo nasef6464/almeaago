@@ -1,13 +1,30 @@
 import { apiFetch } from '../../../shared/api/http';
+import { runTaxonomyMutation } from '../../content/api/taxonomy-cache';
 export type TaxonomyStatus = 'active' | 'inactive' | 'archived';
 
+// Known path display settings stay typed; the index signature keeps future or
+// stored keys (for example stageSelection: 'optional' from older forms) intact.
 export interface PathDisplaySettings {
-  stageSelection?: 'auto' | 'required' | 'none';
+  stageSelection?: string;
   stageLabel?: string;
-  studentTemplate?: 'standard' | 'simple';
+  studentTemplate?: string;
   showSubjectCards?: boolean;
   showMockExamCard?: boolean;
   showPackageCard?: boolean;
+  [key: string]: unknown;
+}
+
+export interface SubjectDisplaySettings {
+  showCourses?: boolean;
+  showSkills?: boolean;
+  lockSkillsForNonSubscribers?: boolean;
+  showBanks?: boolean;
+  lockBanksForNonSubscribers?: boolean;
+  showTests?: boolean;
+  lockTestsForNonSubscribers?: boolean;
+  showLibrary?: boolean;
+  lockLibraryForNonSubscribers?: boolean;
+  [key: string]: unknown;
 }
 
 export interface PathDisplayInput {
@@ -39,7 +56,7 @@ export interface AdminTaxonomyPath {
   showSubjectCards?: boolean;
   showMockExamCard?: boolean;
   showPackageCard?: boolean;
-  settings?: Record<string, any>;
+  settings?: PathDisplaySettings;
 }
 
 export interface AdminTaxonomyLevel {
@@ -67,7 +84,7 @@ export interface AdminTaxonomySubject {
   icon?: string;
   iconUrl?: string;
   iconStyle?: string;
-  settings?: Record<string, any>;
+  settings?: SubjectDisplaySettings;
 }
 
 export interface AdminTaxonomySkill {
@@ -106,8 +123,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+// Every taxonomy write goes through the invalidation runner: the
+// `almeaa:taxonomy-updated` event fires only after the server accepted it.
 function mutation(path: string, method: 'POST' | 'PATCH', body: unknown, csrf: string) {
-  return request<unknown>(path, { method, headers: { 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
+  return runTaxonomyMutation(() =>
+    request<unknown>(path, { method, headers: { 'X-CSRF-Token': csrf }, body: JSON.stringify(body) }),
+  );
 }
 
 export interface BulkDeleteResult {
@@ -124,16 +145,16 @@ export const taxonomyAdminClient = {
       skill: 'skills',
       skill_section: 'skill-sections',
     }[type];
-    return request<{deleted: boolean}>(`/api/v1/taxonomy/admin/${plural}/${encodeURIComponent(id)}`, {
+    return runTaxonomyMutation(() => request<{deleted: boolean}>(`/api/v1/taxonomy/admin/${plural}/${encodeURIComponent(id)}`, {
       method: 'DELETE', headers: { 'X-CSRF-Token': csrf },
-    });
+    }));
   },
   bulkDelete(type: 'path' | 'level' | 'subject' | 'skill' | 'skill_section', ids: string[], csrf: string) {
-    return request<BulkDeleteResult>(`/api/v1/taxonomy/admin/bulk-delete/${encodeURIComponent(type)}`, {
+    return runTaxonomyMutation(() => request<BulkDeleteResult>(`/api/v1/taxonomy/admin/bulk-delete/${encodeURIComponent(type)}`, {
       method: 'POST',
       headers: { 'X-CSRF-Token': csrf },
       body: JSON.stringify({ ids }),
-    });
+    }));
   },
   bootstrap(signal?: AbortSignal) {
     return request<AdminTaxonomyBootstrap>('/api/v1/taxonomy/admin/bootstrap', { signal });
@@ -154,7 +175,7 @@ export const taxonomyAdminClient = {
       showSubjectCards?: boolean;
       showMockExamCard?: boolean;
       showPackageCard?: boolean;
-      settings?: Record<string, any>;
+      settings?: PathDisplaySettings;
     },
     csrf: string
   ) {
@@ -178,7 +199,7 @@ export const taxonomyAdminClient = {
       showSubjectCards: boolean;
       showMockExamCard: boolean;
       showPackageCard: boolean;
-      settings: Record<string, any>;
+      settings: PathDisplaySettings;
     }>,
     csrf: string
   ) {
@@ -239,7 +260,7 @@ export const taxonomyAdminClient = {
       icon: string;
       iconUrl: string;
       iconStyle: string;
-      settings: Record<string, any>;
+      settings: SubjectDisplaySettings;
     }>,
     csrf: string
   ) {

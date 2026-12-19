@@ -3,8 +3,14 @@ export type HeaderPath={id:string;name:string;parentPathId?:string;isActive?:boo
 export type HeaderLevel={id:string;pathId:string;name:string};
 export type HeaderSubject={id:string;pathId:string;levelId?:string|null;name:string;icon?:string;color?:string};
 export type HeaderNavigationInput={homepageSettings?:Partial<HomepageSettings>|null;paths:HeaderPath[];levels:HeaderLevel[];subjects:HeaderSubject[];user?:{role?:string}|null;scope:{navigationPathVisible:(path:{id:string})=>boolean}};
+export type HeaderNavSubjectChild={id:string;label:string;link:string;icon?:string;color?:string;isChild?:boolean};
+export type HeaderNavGroupChild={id:string;label:string;link:string;isGroup:true;levelId:string;pathId:string;subjects:HeaderNavSubjectChild[]};
+export type HeaderNavDividerChild={isDivider:true};
+export type HeaderNavLeafChild={id:string;label:string;link:string;icon?:string;color?:string;iconName?:string;isMockExam?:boolean;isPackage?:boolean};
+export type HeaderNavChild=HeaderNavGroupChild|HeaderNavDividerChild|HeaderNavLeafChild;
+export type HeaderNavItem={id:string;label:string;link?:string;iconName?:string;children?:HeaderNavChild[]};
 // Reuse the original menu construction; authorization remains in Go services.
-export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,user,scope}:HeaderNavigationInput){
+export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,user,scope}:HeaderNavigationInput):HeaderNavItem[]{
  const text={main:'الرئيسية',blog:'المدونة',offersPrefix:'عروض وباقات'};
     const navSettings = homepageSettings?.navigation || {};
     const navItems = navSettings.items || [];
@@ -12,7 +18,7 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
     const isNavVisible = (id: string) => getNavItem(id)?.visible !== false;
     const getNavLabel = (id: string, fallback: string) => getNavItem(id)?.label?.trim() || fallback;
     const getNavOrder = (id: string, fallback: number) => Number(getNavItem(id)?.order ?? fallback);
-    const menu: Array<Record<string, any>> = [];
+    const menu: HeaderNavItem[] = [];
 
     if (isNavVisible('home')) {
       menu.push({ id: 'home', label: getNavLabel('home', text.main), link: '/', iconName: 'home' });
@@ -34,12 +40,13 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
 
     if (navSettings.showAutoPaths !== false) {
       topLevelPaths.forEach((path) => {
-        const menuNode: Record<string, any> = {
+        const pathChildren: HeaderNavChild[] = [];
+        const menuNode: HeaderNavItem = {
           id: path.id,
           label: path.name,
           link: `/category/${path.id}`,
           iconName: 'book',
-          children: [],
+          children: pathChildren,
         };
 
         const pathLevels = levels.filter((level) => level.pathId === path.id);
@@ -48,7 +55,7 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
         if (pathLevels.length > 0) {
           pathLevels.forEach((level) => {
             const levelSubjects = pathSubjects.filter((subject) => subject.levelId === level.id);
-            menuNode.children.push({
+            pathChildren.push({
               id: level.id,
               label: level.name,
               link: `/category/${path.id}?level=${level.id}`,
@@ -71,7 +78,7 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
           );
           if (unassignedSubjects.length > 0) {
             unassignedSubjects.forEach((subject) => {
-              menuNode.children.push({
+              pathChildren.push({
                 id: subject.id,
                 label: subject.name,
                 link: `/category/${path.id}?subject=${subject.id}`,
@@ -82,7 +89,7 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
           }
         } else {
           pathSubjects.forEach((subject) => {
-            menuNode.children.push({
+            pathChildren.push({
               id: subject.id,
               label: subject.name,
               link: `/category/${path.id}?subject=${subject.id}`,
@@ -93,12 +100,12 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
         }
 
         const subPaths = childPaths.filter((childPath) => childPath.parentPathId === path.id);
-        if (subPaths.length > 0 && menuNode.children.length > 0) {
-          menuNode.children.push({ isDivider: true });
+        if (subPaths.length > 0 && pathChildren.length > 0) {
+          pathChildren.push({ isDivider: true });
         }
 
         subPaths.forEach((subPath) => {
-          menuNode.children.push({
+          pathChildren.push({
             id: subPath.id,
             label: subPath.name,
             link: `/category/${subPath.id}`,
@@ -106,11 +113,11 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
         });
 
         if (pathSubjects.length > 0 || subPaths.length > 0 || pathLevels.length > 0) {
-          if (menuNode.children.length > 0) {
-            menuNode.children.push({ isDivider: true });
+          if (pathChildren.length > 0) {
+            pathChildren.push({ isDivider: true });
           }
 
-          menuNode.children.push({
+          pathChildren.push({
             id: `${path.id}_mock_exams`,
             label: `اختبارات محاكية ${path.name}`,
             link: `/category/${path.id}?tab=mock-exams`,
@@ -118,7 +125,7 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
             isMockExam: true,
           });
 
-          menuNode.children.push({
+          pathChildren.push({
             id: `${path.id}_packages`,
             label: `${text.offersPrefix} ${path.name}`,
             link: `/category/${path.id}?tab=packages`,
@@ -149,10 +156,13 @@ export function buildHeaderNavigation({homepageSettings,paths,levels,subjects,us
       });
     }
 
-    const moreChildren = [
-      isNavVisible('schools') ? { id: 'schools', label: getNavLabel('schools', 'شراكة المدارس'), link: '/for-schools', iconName: 'building' } : null,
-      isNavVisible('blog') ? { id: 'blog', label: getNavLabel('blog', text.blog), link: '/blog', iconName: 'layout-grid' } : null,
-    ].filter(Boolean);
+    const moreChildren: HeaderNavLeafChild[] = [];
+    if (isNavVisible('schools')) {
+      moreChildren.push({ id: 'schools', label: getNavLabel('schools', 'شراكة المدارس'), link: '/for-schools', iconName: 'building' });
+    }
+    if (isNavVisible('blog')) {
+      moreChildren.push({ id: 'blog', label: getNavLabel('blog', text.blog), link: '/blog', iconName: 'layout-grid' });
+    }
 
     if (moreChildren.length > 0) {
       menu.push({

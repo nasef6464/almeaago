@@ -41,21 +41,37 @@ func (r *Repository) CreateAssignment(ctx context.Context, actor string, roles [
 	if e != nil {
 		return assessment.Assignment{}, mapError(e)
 	}
-	for _, u := range w.UserIDs {
-		tag, e := tx.Exec(ctx, `INSERT INTO assessment_assignment_users(assignment_id,user_id) SELECT $1::uuid,cm.user_id FROM class_memberships cm JOIN classes c ON c.id=cm.class_id WHERE cm.user_id=$2::uuid AND cm.status='active' AND c.school_id=$3::uuid AND c.status='active' AND EXISTS(SELECT 1 FROM user_roles ur WHERE ur.user_id=cm.user_id AND ur.role='student') ON CONFLICT DO NOTHING`, id, u, w.SchoolID)
-		if e != nil {
-			return assessment.Assignment{}, mapError(e)
+	if len(w.UserIDs) > 0 {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO assessment_assignment_users(assignment_id,user_id)
+			SELECT $1::uuid, cm.user_id
+			FROM unnest($2::uuid[]) AS requested(user_id)
+			JOIN class_memberships cm ON cm.user_id=requested.user_id
+			JOIN classes c ON c.id=cm.class_id
+			WHERE cm.status='active' AND c.school_id=$3::uuid AND c.status='active'
+			  AND EXISTS(SELECT 1 FROM user_roles ur WHERE ur.user_id=cm.user_id AND ur.role='student')
+			ON CONFLICT DO NOTHING
+		`, id, w.UserIDs, w.SchoolID)
+		if err != nil {
+			return assessment.Assignment{}, mapError(err)
 		}
-		if tag.RowsAffected() == 0 {
+		if tag.RowsAffected() != int64(len(w.UserIDs)) {
 			return assessment.Assignment{}, assessment.ErrConflict
 		}
 	}
-	for _, cl := range w.ClassIDs {
-		tag, e := tx.Exec(ctx, `INSERT INTO assessment_assignment_classes(assignment_id,class_id) SELECT $1::uuid,c.id FROM classes c WHERE c.id=$2::uuid AND c.school_id=$3::uuid AND c.status='active' ON CONFLICT DO NOTHING`, id, cl, w.SchoolID)
-		if e != nil {
-			return assessment.Assignment{}, mapError(e)
+	if len(w.ClassIDs) > 0 {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO assessment_assignment_classes(assignment_id,class_id)
+			SELECT $1::uuid, c.id
+			FROM unnest($2::uuid[]) AS requested(class_id)
+			JOIN classes c ON c.id=requested.class_id
+			WHERE c.school_id=$3::uuid AND c.status='active'
+			ON CONFLICT DO NOTHING
+		`, id, w.ClassIDs, w.SchoolID)
+		if err != nil {
+			return assessment.Assignment{}, mapError(err)
 		}
-		if tag.RowsAffected() == 0 {
+		if tag.RowsAffected() != int64(len(w.ClassIDs)) {
 			return assessment.Assignment{}, assessment.ErrConflict
 		}
 	}
@@ -132,13 +148,18 @@ func (r *Repository) ListAssignments(ctx context.Context, actor string, roles []
 		return assessment.AssignmentPage{}, e
 	}
 	if !has(roles, identity.RoleAdmin) {
+		ids := make([]string, len(out.Items))
+		for i, item := range out.Items {
+			ids[i] = item.ID
+		}
+		targetsByID, targetErr := assignmentTargetsFor(ctx, r.db, ids)
+		if targetErr != nil {
+			return assessment.AssignmentPage{}, targetErr
+		}
 		filtered := make([]assessment.Assignment, 0, len(out.Items))
 		for _, item := range out.Items {
-			classIDs, userIDs, wholeSchool, targetErr := assignmentTargetIDsFrom(ctx, r.db, item.ID)
-			if targetErr != nil {
-				return assessment.AssignmentPage{}, targetErr
-			}
-			if scopeErr := r.assignmentScopeAllows(ctx, r.db, actor, roles, item.SchoolID, aid, classIDs, userIDs, wholeSchool); scopeErr != nil {
+			targets := targetsByID[item.ID]
+			if scopeErr := r.assignmentScopeAllows(ctx, r.db, actor, roles, item.SchoolID, aid, targets.classIDs, targets.userIDs, targets.wholeSchool); scopeErr != nil {
 				if errors.Is(scopeErr, assessment.ErrConflict) {
 					continue
 				}

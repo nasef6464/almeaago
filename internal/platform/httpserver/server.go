@@ -71,6 +71,7 @@ func New(addr string, deps Dependencies) *http.Server {
 	router := chi.NewRouter()
 	router.Use(
 		middleware.RequestID,
+		requestIDHeader,
 		ratelimit.PreservePeer,
 		middleware.RealIP,
 		metrics.Middleware,
@@ -243,6 +244,20 @@ func New(addr string, deps Dependencies) *http.Server {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+}
+
+// requestIDHeader echoes the request ID that middleware.RequestID stores in the
+// request context, so clients can correlate a response with the server log line
+// for the same request. It must run immediately after middleware.RequestID and
+// before middleware that can answer without reaching the route (CORS preflight
+// or recoverer), otherwise those responses would miss the header.
+func requestIDHeader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestID := middleware.GetReqID(r.Context()); requestID != "" {
+			w.Header().Set(middleware.RequestIDHeader, requestID)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {

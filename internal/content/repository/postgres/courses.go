@@ -60,6 +60,7 @@ func (r *Repository) CreateCourse(ctx context.Context, actorUserID string, write
 	if err := tx.Commit(ctx); err != nil {
 		return content.Course{}, err
 	}
+	r.invalidatePublicCatalogCache(ctx)
 	return r.GetCourse(ctx, id)
 }
 
@@ -106,6 +107,7 @@ func (r *Repository) UpdateCourse(ctx context.Context, actorUserID, courseID str
 	if err := tx.Commit(ctx); err != nil {
 		return content.Course{}, err
 	}
+	r.invalidatePublicCatalogCache(ctx)
 	return r.GetCourse(ctx, id)
 }
 
@@ -149,6 +151,7 @@ func (r *Repository) SetCourseWorkflow(ctx context.Context, actorUserID, courseI
 	if err := tx.Commit(ctx); err != nil {
 		return content.Course{}, err
 	}
+	r.invalidatePublicCatalogCache(ctx)
 	return r.GetCourse(ctx, courseID)
 }
 
@@ -191,6 +194,7 @@ func (r *Repository) SetCoursePublication(ctx context.Context, actorUserID, cour
 	if err := tx.Commit(ctx); err != nil {
 		return content.Course{}, err
 	}
+	r.invalidatePublicCatalogCache(ctx)
 	return r.GetCourse(ctx, courseID)
 }
 

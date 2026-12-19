@@ -146,6 +146,8 @@ export function LibraryEditorPanel({
       const sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
       const csrf = await getCsrfToken();
       const code = `LIB-${Date.now()}`;
+      // Upload handshakes opt out of the default 15s API timeout: storage
+      // verification can outlast it for large PDFs (the PUT below is separate).
       const presignRes = await apiFetch('/api/v1/media/uploads/presign', {
         method: 'POST',
         credentials: 'include',
@@ -157,7 +159,7 @@ export function LibraryEditorPanel({
           sizeBytes: file.size,
           sha256,
         }),
-      });
+      }, { timeoutMs: 0 });
       if (!presignRes.ok) {
         const errBody = await presignRes.json().catch(() => ({}));
         throw new Error(errBody?.message || 'تعذر تهيئة رفع ملف PDF.');
@@ -179,7 +181,7 @@ export function LibraryEditorPanel({
           method: 'POST',
           credentials: 'include',
           headers: { 'X-CSRF-Token': csrf },
-        });
+        }, { timeoutMs: 0 });
         if (!completeRes.ok) throw new Error('تعذر اعتماد اكتمال رفع ملف PDF.');
       }
       setPrimaryAssetId(presigned.asset.id);

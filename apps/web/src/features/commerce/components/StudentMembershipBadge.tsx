@@ -13,13 +13,25 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../../auth/state/AuthProvider';
+import type { AuthUser } from '../../auth/api/auth-types';
 import { publicCommerceClient, type StudentAccessSummary } from '../../public/header/commerce/commerce-public-client';
 import {
   resolveEffectiveAccess,
   type EffectiveEntitlement,
   type IndividualEntitlement,
+  type MembershipTierId,
   type SchoolContractContext,
 } from '../api/membership-types';
+
+type UserMembershipFallback = AuthUser & {
+  schoolId?: string;
+  schoolAllowedPaths?: string[];
+  schoolValidUntil?: string;
+  schoolLogoUrl?: string;
+  membershipTier?: MembershipTierId;
+  membershipValidUntil?: string;
+  membershipAllowedPaths?: string[];
+};
 
 interface StudentMembershipBadgeProps {
   overrideAccess?: EffectiveEntitlement;
@@ -74,18 +86,18 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
 
     // Extract school context from server summary or user fallback
     let schoolContract: SchoolContractContext | null = null;
-    const uAny = user as any;
+    const fallbackUser: UserMembershipFallback | null = user;
     if (serverSummary?.schoolName) {
       schoolContract = {
         schoolName: serverSummary.schoolName,
         allowedPaths: serverSummary.schoolAllowedPaths?.length ? serverSummary.schoolAllowedPaths : ['qudurat_general'],
       };
-    } else if (uAny && (uAny.schoolName || uAny.schoolId)) {
+    } else if (fallbackUser && (fallbackUser.schoolName || fallbackUser.schoolId)) {
       schoolContract = {
-        schoolName: uAny.schoolName || 'المدرسة الشريكة',
-        allowedPaths: uAny.schoolAllowedPaths || ['qudurat_general'],
-        validUntil: uAny.schoolValidUntil || undefined,
-        logoUrl: uAny.schoolLogoUrl || undefined,
+        schoolName: fallbackUser.schoolName || 'المدرسة الشريكة',
+        allowedPaths: fallbackUser.schoolAllowedPaths || ['qudurat_general'],
+        validUntil: fallbackUser.schoolValidUntil || undefined,
+        logoUrl: fallbackUser.schoolLogoUrl || undefined,
       };
     }
 
@@ -98,11 +110,11 @@ export const StudentMembershipBadge: React.FC<StudentMembershipBadgeProps> = ({
         allowedPaths: serverSummary.allowedPaths?.length ? serverSummary.allowedPaths : ['*'],
         status: 'active',
       });
-    } else if (user && (user as any).membershipTier) {
+    } else if (fallbackUser?.membershipTier) {
       individualEntitlements.push({
-        tierId: (user as any).membershipTier,
-        validUntil: (user as any).membershipValidUntil,
-        allowedPaths: (user as any).membershipAllowedPaths || ['*'],
+        tierId: fallbackUser.membershipTier,
+        validUntil: fallbackUser.membershipValidUntil,
+        allowedPaths: fallbackUser.membershipAllowedPaths || ['*'],
         status: 'active',
       });
     }

@@ -1,13 +1,18 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import {
+  collectFileSizeViolations,
   collectFrontendViolations,
   collectGoViolations,
   collectMetrics,
+  collectOversizedFiles,
   DEFAULT_ROOT,
+  loadBaseline,
   scanRepository,
 } from './architecture-guard.mjs';
 
@@ -22,6 +27,10 @@ function fixture(t) {
     writeFileSync(file, content, 'utf8');
   };
   return { root, write };
+}
+
+function numberedLines(count) {
+  return Array.from({ length: count }, (_, index) => '// line ' + (index + 1)).join('\n') + '\n';
 }
 
 test('exempts Go test files, which may wire real repositories', (t) => {
@@ -84,13 +93,123 @@ test('reports trend metrics without thresholds', (t) => {
   assert.equal(metrics.go.over1000, 0);
 });
 
-test('keeps the repository baseline valid', () => {
-  const result = scanRepository(DEFAULT_ROOT, {
-    directFetchAllowlist: JSON.parse(
-      readFileSync(new URL('architecture-baseline.json', import.meta.url), 'utf8'),
-    ).directFetchAllowlist,
+test('rejects a new non-test web file over the 500-line cap', (t) => {
+  const { root, write } = fixture(t);
+  const file = 'apps/web/src/features/demo/pages/NewPanel.tsx';
+  write(file, numberedLines(501));
+  const result = collectFileSizeViolations(root, {});
+  assert.equal(result.violations.length, 1);
+  assert.equal(result.violations[0].file, file);
+  assert.equal(result.violations[0].rule, 'fileSizeRatchet');
+  assert.equal(result.violations[0].lines, 501);
+  assert.equal(result.violations[0].cap, 500);
+  assert.match(result.violations[0].message, /501 lines/);
+  assert.deepEqual(result.stale, []);
+});
+
+test('rejects a new non-test internal Go file over the 700-line cap', (t) => {
+  const { root, write } = fixture(t);
+  const file = 'internal/demo/application/new_service.go';
+  write(file, numberedLines(701));
+  const result = collectFileSizeViolations(root, {});
+  assert.equal(result.violations.length, 1);
+  assert.equal(result.violations[0].file, file);
+  assert.equal(result.violations[0].rule, 'fileSizeRatchet');
+  assert.equal(result.violations[0].lines, 701);
+  assert.equal(result.violations[0].cap, 700);
+});
+
+test('allows files at the cap and exempts test files from the size ratchet', (t) => {
+  const { root, write } = fixture(t);
+  write('apps/web/src/features/demo/pages/AtCap.tsx', numberedLines(500));
+  write('internal/demo/application/at_cap.go', numberedLines(700));
+  write('apps/web/src/features/demo/pages/AtCap.test.tsx', numberedLines(900));
+  write('apps/web/src/features/demo/pages/AtCap.spec.ts', numberedLines(900));
+  write('internal/demo/application/at_cap_test.go', numberedLines(900));
+  assert.deepEqual(collectFileSizeViolations(root, {}), { violations: [], stale: [] });
+  assert.deepEqual(collectOversizedFiles(root), {});
+});
+
+test('rejects growth in an allowlisted oversized file', (t) => {
+  const { root, write } = fixture(t);
+  const file = 'apps/web/src/features/demo/pages/LegacyPage.tsx';
+  write(file, numberedLines(510));
+  let result = collectFileSizeViolations(root, { [file]: 510 });
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.stale, []);
+  write(file, numberedLines(520));
+  result = collectFileSizeViolations(root, { [file]: 510 });
+  assert.equal(result.violations.length, 1);
+  assert.equal(result.violations[0].file, file);
+  assert.equal(result.violations[0].rule, 'fileSizeRatchet');
+  assert.equal(result.violations[0].lines, 520);
+  assert.equal(result.violations[0].recordedLines, 510);
+  assert.equal(result.violations[0].cap, 500);
+  assert.match(result.violations[0].message, /grew from 510 to 520/);
+  assert.deepEqual(result.stale, []);
+});
+
+test('warns stale baseline when an allowlisted file drops below the cap', (t) => {
+  const { root, write } = fixture(t);
+  const file = 'apps/web/src/features/demo/pages/LegacyPage.tsx';
+  write(file, numberedLines(480));
+  const result = scanRepository(root, {
+    directFetchAllowlist: [],
+    oversizedAllowlist: { [file]: 520 },
   });
   assert.deepEqual(result.violations, []);
+  assert.equal(result.warnings.length, 1);
+  assert.equal(result.warnings[0].file, file);
+  assert.equal(result.warnings[0].rule, 'stale-baseline-entry');
+  assert.equal(result.warnings[0].lines, 480);
+  assert.equal(result.warnings[0].cap, 500);
+  assert.match(result.warnings[0].message, /480 lines/);
+});
+
+test('prints a stale file-size warning with the current size in CLI output', (t) => {
+  const { root, write } = fixture(t);
+  const file = 'apps/web/src/features/demo/pages/LegacyPage.tsx';
+  write(file, numberedLines(480));
+  write(
+    'scripts/engineering/architecture-baseline.json',
+    JSON.stringify({
+      version: 2,
+      directFetchAllowlist: [],
+      oversizedAllowlist: { [file]: 520 },
+    }),
+  );
+  const run = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('./architecture-guard.mjs', import.meta.url)), root],
+    { encoding: 'utf8' },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(
+    run.stdout,
+    /WARN \[stale baseline\] apps\/web\/src\/features\/demo\/pages\/LegacyPage\.tsx \(current 480 lines; cap 500\)/,
+  );
+});
+
+test('keeps the repository baseline valid', () => {
+  const baseline = loadBaseline(DEFAULT_ROOT);
+  const result = scanRepository(DEFAULT_ROOT, baseline);
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(collectOversizedFiles(DEFAULT_ROOT), baseline.oversizedAllowlist);
+});
+
+test('rejects a baseline without a valid oversizedAllowlist map', (t) => {
+  const { root, write } = fixture(t);
+  write('scripts/engineering/architecture-baseline.json', JSON.stringify({ directFetchAllowlist: [] }));
+  assert.throws(() => loadBaseline(root), /oversizedAllowlist object/);
+  write(
+    'scripts/engineering/architecture-baseline.json',
+    JSON.stringify({
+      directFetchAllowlist: [],
+      oversizedAllowlist: { 'apps/web/src/features/demo/pages/LegacyPage.tsx': '520' },
+    }),
+  );
+  assert.throws(() => loadBaseline(root), /positive integer line count/);
 });
 
 test('exempts web test harnesses from the runtime direct-fetch rule', (t) => {

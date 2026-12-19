@@ -32,7 +32,7 @@ func (r *Repository) ParentStudentAssessmentSnapshots(
 		       COALESCE(ROUND(AVG(score),3)::float8,0),
 		       COALESCE(SUM(time_spent_seconds),0)::bigint
 		FROM assessment_results
-		WHERE student_id::text=ANY($1::text[])
+		WHERE student_id=ANY($1::uuid[])
 		  AND finalized_at >= $2
 		GROUP BY student_id
 	`, studentIDs, since)
@@ -86,7 +86,7 @@ func (r *Repository) ParentStudentAssessmentSnapshots(
 			JOIN assessment_versions v
 			  ON v.assessment_id=r.assessment_id
 			 AND v.version=r.assessment_version
-			WHERE r.student_id::text=ANY($1::text[])
+			WHERE r.student_id=ANY($1::uuid[])
 		)
 		SELECT student_id::text,attempt_id::text,assessment_id::text,assessment_version,title,
 		       attempt_number,score::float8,total_questions,correct_answers,wrong_answers,unanswered,

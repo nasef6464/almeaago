@@ -48,7 +48,8 @@ export const reportingClient={
   },
   results:(query:ReportingQuery={},page=1,limit=20,signal?:AbortSignal)=>request<ReportingResultPage>('/api/v1/reports/results'+qs({...query,page,limit}),signal),
   async exportCsv(query:ReportingQuery={}){
-    const response=await apiFetch('/api/v1/reports/results.csv' + qs(query),{credentials:'include',headers:{Accept:'text/csv'}});
+    // Large exports can stream well past the default request timeout.
+    const response=await apiFetch('/api/v1/reports/results.csv' + qs(query),{credentials:'include',headers:{Accept:'text/csv'}},{timeoutMs:120_000});
     if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تصدير التقرير'}));throw new Error(body.message||'تعذر تصدير التقرير')}
     return response.blob();
   },

@@ -22,7 +22,7 @@ import type {
   WhiteboardElement,
   WhiteboardTheme,
 } from '../api/classroom-types';
-import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
 import { xapi } from '../api/classroom-xapi';
 
@@ -531,7 +531,7 @@ export function ClassroomStudentPage() {
         {/* Tab Content: Whiteboard */}
         {activeTab === 'whiteboard' && (
           <section className="space-y-4">
-            <SmartWhiteboardCanvas
+            <LazySmartWhiteboardCanvas
               sessionId={sessionId}
               isReadOnly={true}
               initialElements={whiteboardElements}
