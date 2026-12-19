@@ -27,11 +27,11 @@ import { isCoursePlayerRoute } from '../features/learning/utils/coursePlayerRout
 import { PlatformFontBootstrap } from '../features/presentation/PlatformFontBootstrap';
 import { AnnouncementAdsOverlay } from '../features/presentation/AnnouncementAdsOverlay';
 import { isHomepageLocation, isPlatformFontsLocation } from '../features/presentation/navigation';
-import { ChatWidget } from '../features/ai/components/ChatWidget';
-import { FloatingContactWidget } from '../features/support/FloatingContactWidget';
 
 // Lazy-load route modules without changing the role and refresh contracts.
 // Parent and supervisor dashboards remain eager to preserve auth initialization order.
+const ChatWidget = React.lazy(() => import('../features/ai/components/ChatWidget').then(m => ({ default: m.ChatWidget })));
+const FloatingContactWidget = React.lazy(() => import('../features/support/FloatingContactWidget').then(m => ({ default: m.FloatingContactWidget })));
 const AssessmentAttemptPage = React.lazy(() => import('../features/assessment/pages/AssessmentAttemptPage').then(m => ({ default: m.AssessmentAttemptPage })));
 const AssessmentResultsPage = React.lazy(() => import('../features/assessment/pages/AssessmentResultsPage').then(m => ({ default: m.AssessmentResultsPage })));
 const AssessmentAvailabilityPage = React.lazy(() => import('../features/assessment/pages/AssessmentAvailabilityPage').then(m => ({ default: m.AssessmentAvailabilityPage })));
@@ -457,10 +457,10 @@ export function App() {
         {!inCoursePlayer && <PwaInstallBanner />}
 
         {!inCoursePlayer && !inAssessmentResult && location.pathname !== '/quiz' ? (
-          <>
+          <Suspense fallback={null}>
             <ChatWidget publicHomepage={location.pathname === '/'} canPrepareBankDraft={user?.role === 'admin' || user?.roles?.includes('admin')} />
             <FloatingContactWidget />
-          </>
+          </Suspense>
         ) : null}
 
         {hideSiteHeader ? (
