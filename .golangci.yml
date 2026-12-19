@@ -66,17 +66,11 @@ linters:
         linters:
           - errcheck
         source: "SELECT pg_advisory_unlock"
-      # Pre-existing unused helpers in legacy repositories
-      - path: internal/(commerce/repository/postgres/checkout_repository|content/repository/postgres/helpers|questionbank/repository/postgres/store)\.go
+      # Pre-existing unused teacher-scope helper in legacy repositories
+      - path: internal/(content/repository/postgres/helpers|questionbank/repository/postgres/store)\.go
         linters:
           - unused
-        text: "(listPayments|validateTeacherScopeTx)"
-      # Pre-existing unused increment in legacy evidence_report
-      - path: internal/learning/repository/postgres/evidence_report\.go
-        linters:
-          - ineffassign
-          - staticcheck
-        text: "(argIdx|evIdx)"
+        text: "validateTeacherScopeTx"
 
 issues:
   max-issues-per-linter: 0
