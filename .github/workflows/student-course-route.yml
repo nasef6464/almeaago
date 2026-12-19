@@ -32,7 +32,7 @@ jobs:
         with: { node-version: "22" }
       - run: npm install --no-audit --no-fund
       - name: Cache Playwright Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('apps/web/package-lock.json') }}
@@ -77,7 +77,7 @@ jobs:
         working-directory: apps/web
         run: npm install --no-audit --no-fund
       - name: Cache Playwright Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('apps/web/package-lock.json') }}
