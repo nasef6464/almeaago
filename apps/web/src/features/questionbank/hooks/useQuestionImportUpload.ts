@@ -5,6 +5,7 @@ import type { EditableImportItem } from '../components/QuestionImportItemReview'
 import type { CroppedQuestionPayload } from '../components/QuestionPageCropper';
 import {
   executeBatchImageUpload,
+  revokeTrackedBlobUrls,
   type ImportPendingKind,
   type ImportUploadClient,
 } from '../utils/questionImportUploadExecutor';
@@ -42,6 +43,14 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
   const [uploadStatus, setUploadStatus] = useState('');
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const uploadLockRef = useRef(false);
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const trackedUrls = createdBlobUrlsRef.current;
+    return () => {
+      revokeTrackedBlobUrls(trackedUrls);
+    };
+  }, []);
 
   useEffect(() => {
     if (expandedEditorIdx === null) return;
@@ -54,17 +63,20 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
     }
     const assetId = items[expandedEditorIdx]?.version?.imageAssetId;
     if (!assetId || previewUrls[assetId]) return;
-    let active = true;
-    apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, { credentials: 'include' })
+    const controller = new AbortController();
+    apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, {
+      credentials: 'include',
+      signal: controller.signal,
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { asset?: { publicUrl?: string } } | null) => {
-        if (active && mountedRef.current && data?.asset?.publicUrl) {
+        if (!controller.signal.aborted && mountedRef.current && data?.asset?.publicUrl) {
           setPreviewUrls((prev) => ({ ...prev, [assetId]: data.asset!.publicUrl! }));
         }
       })
       .catch(() => undefined);
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [expandedEditorIdx, text, previewUrls, mountedRef]);
 
@@ -103,6 +115,13 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
       setStartQuestionNum: opts.setStartQuestionNum,
       setBatchId: opts.setBatchId,
       client,
+      createObjectUrl: (file) => {
+        const url = URL.createObjectURL(file);
+        if (url.startsWith('blob:')) {
+          createdBlobUrlsRef.current.add(url);
+        }
+        return url;
+      },
     });
   }
 

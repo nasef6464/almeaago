@@ -9,6 +9,7 @@ import {
 } from '../utils/questionImportDraftStorage.ts';
 import {
   executeBatchImageUpload,
+  revokeTrackedBlobUrls,
   type ImportPendingKind,
 } from '../utils/questionImportUploadExecutor.ts';
 
@@ -197,4 +198,21 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
   assert.equal(items[0].version.subjectId, 'subj-1');
   assert.equal(items[0].version.difficulty, 'hard');
   assert.equal(items[0].version.correctOptionIndex, 1);
+});
+
+test('revokeTrackedBlobUrls revokes only blob URLs and clears the tracked set', () => {
+  const revoked: string[] = [];
+  const tracked = new Set<string>([
+    'blob:https://example.test/1',
+    'https://cdn.example.test/image.webp',
+    'blob:https://example.test/2',
+  ]);
+
+  revokeTrackedBlobUrls(tracked, (url) => revoked.push(url));
+
+  assert.deepEqual(revoked, [
+    'blob:https://example.test/1',
+    'blob:https://example.test/2',
+  ]);
+  assert.equal(tracked.size, 0);
 });

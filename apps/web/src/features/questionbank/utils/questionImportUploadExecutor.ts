@@ -45,6 +45,18 @@ export interface ExecuteBatchUploadParams {
   createObjectUrl?: (file: File) => string;
 }
 
+export function revokeTrackedBlobUrls(
+  urls: Set<string>,
+  revoke: (url: string) => void = (url) => URL.revokeObjectURL(url),
+): void {
+  for (const url of urls) {
+    if (url.startsWith('blob:')) {
+      revoke(url);
+    }
+  }
+  urls.clear();
+}
+
 export async function executeBatchImageUpload({
   files,
   questionNumStart,

@@ -60,14 +60,14 @@ function QuestionImportPanelInner({
     };
   }, []);
 
-  let clearReportCallback = () => {};
-  let setUploadStatusCallback: (updater: string | ((prev: string) => string)) => void = () => {};
+  const clearReportRef = useRef<() => void>(() => {});
+  const setUploadStatusRef = useRef<(updater: string | ((prev: string) => string)) => void>(() => {});
 
   const draft = useQuestionImportDraft({
     draftStorageKey,
     defaultSkillId,
-    onResumed: () => clearReportCallback(),
-    onSetUploadStatus: (updater) => setUploadStatusCallback(updater),
+    onResumed: () => clearReportRef.current(),
+    onSetUploadStatus: (updater) => setUploadStatusRef.current(updater),
   });
 
   const batch = useQuestionImportBatch({
@@ -85,7 +85,6 @@ function QuestionImportPanelInner({
     discardSavedDraft: draft.discardSavedDraft,
     onImported,
   });
-  clearReportCallback = batch.clearReport;
 
   const upload = useQuestionImportUpload({
     pending,
@@ -111,7 +110,14 @@ function QuestionImportPanelInner({
     clearReport: batch.clearReport,
     setError: batch.setError,
   });
-  setUploadStatusCallback = upload.setUploadStatus;
+
+  useEffect(() => {
+    clearReportRef.current = batch.clearReport;
+  }, [batch.clearReport]);
+
+  useEffect(() => {
+    setUploadStatusRef.current = upload.setUploadStatus;
+  }, [upload.setUploadStatus]);
 
   return (
     <section
@@ -158,6 +164,25 @@ function QuestionImportPanelInner({
       <QuestionImportDraftBanners
         savedDraft={draft.savedDraft}
         pendingResumePdf={draft.pendingResumePdf}
+        cropper={
+          <QuestionPageCropper
+            key={draftStorageKey}
+            disabled={pending !== null}
+            initialQuestionNumber={draft.startQuestionNum}
+            initialPdfPage={draft.pdfPage}
+            expectedResumePdfSha256={draft.pendingResumePdf?.sha256 || ''}
+            expectedResumePdfName={draft.pendingResumePdf?.name || ''}
+            onPdfPageChange={draft.setPdfPage}
+            onPdfLoaded={(meta) => {
+              draft.setActivePdfMeta(meta);
+              draft.setPendingResumePdf(null);
+              upload.setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص من صفحة ${draft.pdfPage}.`);
+            }}
+            onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
+              upload.uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
+            }
+          />
+        }
         pdfPage={draft.pdfPage}
         batchId={draft.batchId}
         text={draft.text}
@@ -183,24 +208,6 @@ function QuestionImportPanelInner({
         onSubmit={(dryRun) => void batch.submit(dryRun)}
         onLookupBatch={() => void batch.lookupBatch()}
         onRollbackBatch={() => void batch.rollbackBatch()}
-      />
-
-      <QuestionPageCropper
-        key={draftStorageKey}
-        disabled={pending !== null}
-        initialQuestionNumber={draft.startQuestionNum}
-        initialPdfPage={draft.pdfPage}
-        expectedResumePdfSha256={draft.pendingResumePdf?.sha256 || ''}
-        expectedResumePdfName={draft.pendingResumePdf?.name || ''}
-        onPdfPageChange={draft.setPdfPage}
-        onPdfLoaded={(meta) => {
-          draft.setActivePdfMeta(meta);
-          draft.setPendingResumePdf(null);
-          upload.setUploadStatus(`تم التحقق من ملف PDF (${meta.name}) وجاهز للقص من صفحة ${draft.pdfPage}.`);
-        }}
-        onCropReady={({ file, sourceFile, questionNumber, extraSourceMeta }) =>
-          upload.uploadFilesToBatch([file], questionNumber, extraSourceMeta, sourceFile)
-        }
       />
 
       {batch.parsedItems.length > 0 ? (

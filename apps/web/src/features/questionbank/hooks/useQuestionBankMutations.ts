@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import {
   questionBankClient,
@@ -73,7 +73,7 @@ export function useQuestionBankMutations({
     collectionsVersion,
   );
 
-  let clearSelection = () => {};
+  const clearSelectionRef = useRef<() => void>(() => {});
   const workflowActions = useQuestionWorkflowActions({
     rows,
     setRows,
@@ -84,7 +84,7 @@ export function useQuestionBankMutations({
     setError,
     setNotice,
     setReload,
-    onAllRejected: () => clearSelection(),
+    onAllRejected: () => clearSelectionRef.current(),
   });
 
   const mediaUpload = useQuestionMediaUpload({
@@ -150,7 +150,10 @@ export function useQuestionBankMutations({
     workflow: workflowActions.workflow,
     openRejectionDialog: workflowActions.openRejectionDialog,
   });
-  clearSelection = () => bulk.setSelectedQuestionIds(new Set());
+  const { setSelectedQuestionIds } = bulk;
+  useEffect(() => {
+    clearSelectionRef.current = () => setSelectedQuestionIds(new Set());
+  }, [setSelectedQuestionIds]);
 
   const autoGenerateCode = () =>
     setCreate((prev) => ({ ...prev, questionCode: `Q-${Date.now().toString().slice(-6)}` }));

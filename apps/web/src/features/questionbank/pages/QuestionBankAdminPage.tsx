@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -28,13 +29,13 @@ export function QuestionBankAdminPage() {
     user?.role === 'teacher' || user?.roles?.includes('teacher') || isAdmin,
   );
 
-  let clearSelectionCallback = () => {};
+  const clearSelectionRef = useRef<() => void>(() => {});
   const list = useQuestionBankList({
     authLoading,
     userId: user?.id,
     isAdmin,
     isTeacher,
-    onRequestFailed: () => clearSelectionCallback(),
+    onRequestFailed: () => clearSelectionRef.current(),
   });
 
   const mutations = useQuestionBankMutations({
@@ -55,7 +56,10 @@ export function QuestionBankAdminPage() {
     setReload: list.setReload,
     getCsrfToken,
   });
-  clearSelectionCallback = () => mutations.setSelectedQuestionIds(new Set());
+  const { setSelectedQuestionIds } = mutations;
+  useEffect(() => {
+    clearSelectionRef.current = () => setSelectedQuestionIds(new Set());
+  }, [setSelectedQuestionIds]);
 
   if (authLoading) {
     return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;

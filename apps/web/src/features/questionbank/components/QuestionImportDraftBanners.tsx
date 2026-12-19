@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Loader2, RotateCcw, Search } from 'lucide-react';
 import type { SavedImportDraft } from '../hooks/useQuestionImportDraft';
 import type { ImportPendingKind } from '../hooks/useQuestionImportUpload';
@@ -5,6 +6,7 @@ import type { ImportPendingKind } from '../hooks/useQuestionImportUpload';
 interface QuestionImportDraftBannersProps {
   savedDraft: SavedImportDraft | null;
   pendingResumePdf: { sha256: string; name: string; pageCount?: number } | null;
+  cropper?: ReactNode;
   pdfPage: number;
   batchId: string;
   text: string;
@@ -26,6 +28,7 @@ interface QuestionImportDraftBannersProps {
 export function QuestionImportDraftBanners({
   savedDraft,
   pendingResumePdf,
+  cropper,
   pdfPage,
   batchId,
   text,
@@ -84,6 +87,8 @@ export function QuestionImportDraftBanners({
           لمواصلة القص من صفحة {pdfPage} دون إعادة الرفع.
         </div>
       ) : null}
+
+      {cropper}
 
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <label className="min-w-0 space-y-1 text-sm font-bold">
