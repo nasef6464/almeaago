@@ -562,3 +562,143 @@ test('supervisor all 7 tabs display truthful data, functional panels, and respec
  await expect(page.getByText('طالب الثانية')).toBeVisible();
  await expect(page.getByText('طالب الأولى')).toHaveCount(0);
 });
+
+for (const width of [390, 820, 1440]) {
+  test(`class-scoped supervisor overview and reports union render without 403 or overflow at ${width}px RTL`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await auth(page);
+    await page.route('**/api/v1/schools/context', (route) => json(route, { contexts: [contexts[0]] }));
+    await page.route('**/api/v1/schools/school-1/classes?*', (route) =>
+      json(route, {
+        classes: [
+          { id: 'class-a', schoolId: 'school-1', code: 'A', name: 'الأول أ', status: 'active' },
+          { id: 'class-b', schoolId: 'school-1', code: 'B', name: 'الأول ب', status: 'active' },
+        ],
+        pagination: { page: 1, limit: 100, total: 2, totalPages: 1 },
+      }),
+    );
+
+    const overviewRequests: string[] = [];
+    const forbiddenStatuses: number[] = [];
+    page.on('response', (res) => {
+      if (res.status() === 403) forbiddenStatuses.push(res.status());
+    });
+
+    await page.route('**/api/v1/reports/overview?*', (route) => {
+      const url = new URL(route.request().url());
+      const cls = url.searchParams.get('classId') || '';
+      overviewRequests.push(`${url.searchParams.get('schoolId') || ''}:${cls}`);
+      if (cls === 'class-a') {
+        return json(route, {
+          scope: { kind: 'supervisor', schoolId: 'school-1', classId: 'class-a', studentCount: 1, sampledStudentCount: 1, isTruncated: false, limits: { students: 500, results: 2000, attempts: 3000 }, canDetail: true, canExport: false },
+          assessment: { resultCount: 1, sampledResultCount: 1, resultsTruncated: false, attemptCount: 1, sampledAttemptCount: 1, attemptsTruncated: false, averageScore: 90, passed: 1, failed: 0, passRate: 100 },
+          weakestSkills: [],
+        } satisfies ReportingOverview);
+      }
+      return json(route, {
+        scope: { kind: 'supervisor', schoolId: 'school-1', studentCount: 2, sampledStudentCount: 2, isTruncated: false, limits: { students: 500, results: 2000, attempts: 3000 }, canDetail: true, canExport: false },
+        assessment: { resultCount: 2, sampledResultCount: 2, resultsTruncated: false, attemptCount: 2, sampledAttemptCount: 2, attemptsTruncated: false, averageScore: 75, passed: 2, failed: 0, passRate: 100 },
+        weakestSkills: [],
+      } satisfies ReportingOverview);
+    });
+
+    await page.route('**/api/v1/reports/results?*', (route) => {
+      const cls = new URL(route.request().url()).searchParams.get('classId') || '';
+      const allItems: ReportingResult[] = [
+        { attemptId: 'att-a', studentId: 'stu-a', studentName: 'طالب الأول أ', assessmentId: 'asm-1', assessmentVersion: 1, title: 'تقييم الفصل أ', pathId: 'p1', subjectId: 's1', score: 90, passed: true, correctAnswers: 9, wrongAnswers: 1, unanswered: 0, timeSpentSeconds: 60, finalizedAt: '2026-12-18T10:00:00Z' },
+        { attemptId: 'att-b', studentId: 'stu-b', studentName: 'طالب الأول ب', assessmentId: 'asm-1', assessmentVersion: 1, title: 'تقييم الفصل ب', pathId: 'p1', subjectId: 's1', score: 60, passed: true, correctAnswers: 6, wrongAnswers: 4, unanswered: 0, timeSpentSeconds: 70, finalizedAt: '2026-12-18T11:00:00Z' },
+      ];
+      const items = cls === 'class-a' ? [allItems[0]] : allItems;
+      return json(route, { items, page: 1, limit: 20, total: items.length, hasMore: false } satisfies ReportingResultPage);
+    });
+
+    await page.goto('/supervisor-dashboard?tab=overview');
+    await expect(page.getByText('75%', { exact: true })).toBeVisible();
+    await expect(page.getByText('فصول تحت الإشراف').locator('..')).toContainText('2');
+    expect(overviewRequests).toContain('school-1:');
+    expect(forbiddenStatuses).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await page.goto('/reports?schoolId=school-1');
+    await expect(page.getByText('طالب الأول أ · تقييم الفصل أ')).toBeVisible();
+    await expect(page.getByText('طالب الأول ب · تقييم الفصل ب')).toBeVisible();
+    await expect(page.getByText('75%', { exact: true })).toBeVisible();
+    expect(forbiddenStatuses).toEqual([]);
+
+    await page.getByLabel('فصل التقرير').selectOption('class-a');
+    await expect(page.getByText('طالب الأول أ · تقييم الفصل أ')).toBeVisible();
+    await expect(page.getByText('طالب الأول ب · تقييم الفصل ب')).toHaveCount(0);
+    await expect(page.getByText('90%', { exact: true }).first()).toBeVisible();
+
+    await page.getByLabel('فصل التقرير').selectOption('');
+    await expect(page.getByText('طالب الأول ب · تقييم الفصل ب')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+test('class-scoped supervisor overview and reports surface honest Arabic alert on 403 and recover on retry', async ({ page }) => {
+  await auth(page);
+  await page.route('**/api/v1/schools/context', (route) => json(route, { contexts: [contexts[0]] }));
+  await page.route('**/api/v1/schools/school-1/classes?*', (route) =>
+    json(route, { classes: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 1 } }),
+  );
+  let deny = true;
+  await page.route('**/api/v1/reports/overview?*', (route) =>
+    deny
+      ? json(route, { message: 'Forbidden' }, 403)
+      : json(route, {
+          scope: { kind: 'supervisor', schoolId: 'school-1', studentCount: 3, sampledStudentCount: 3, isTruncated: false, limits: { students: 500, results: 2000, attempts: 3000 }, canDetail: true, canExport: false },
+          assessment: { resultCount: 1, sampledResultCount: 1, resultsTruncated: false, attemptCount: 1, sampledAttemptCount: 1, attemptsTruncated: false, averageScore: 88, passed: 1, failed: 0, passRate: 100 },
+          weakestSkills: [],
+        }),
+  );
+  await page.route('**/api/v1/reports/results?*', (route) =>
+    deny
+      ? json(route, { message: 'Forbidden' }, 403)
+      : json(route, { items: [], page: 1, limit: 20, total: 0, hasMore: false }),
+  );
+
+  await page.goto('/supervisor-dashboard?tab=overview');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('ليس لديك صلاحية للوصول إلى تقارير هذا النطاق أو الفصل.');
+  deny = false;
+  await page.getByRole('button', { name: 'إعادة المحاولة' }).click();
+  await expect(page.getByText('88%', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  deny = true;
+  await page.goto('/reports?schoolId=school-1');
+  await expect(page.getByRole('alert')).toContainText('ليس لديك صلاحية للوصول إلى تقارير هذا النطاق أو الفصل.');
+});
+
+test('dual-role supervisor with student role opens school reports instead of failing with student-mode 403', async ({ page }) => {
+  await page.route('**/api/v1/auth/me', (route) =>
+    json(route, { user: { ...supervisor, roles: ['student', 'supervisor'] } }),
+  );
+  await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf' }));
+  await page.route('**/api/v1/schools/context', (route) => json(route, { contexts: [contexts[0]] }));
+  await page.route('**/api/v1/schools/school-1/classes?*', (route) =>
+    json(route, { classes: [{ id: 'class-a', schoolId: 'school-1', code: 'A', name: 'الأول أ', status: 'active' }], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } }),
+  );
+  const requestedUrls: string[] = [];
+  await page.route('**/api/v1/reports/overview*', (route) => {
+    const url = new URL(route.request().url());
+    requestedUrls.push(url.search);
+    if (!url.searchParams.get('schoolId')) return json(route, { message: 'Forbidden' }, 403);
+    return json(route, {
+      scope: { kind: 'supervisor', schoolId: 'school-1', studentCount: 1, sampledStudentCount: 1, isTruncated: false, limits: { students: 500, results: 2000, attempts: 3000 }, canDetail: true, canExport: false },
+      assessment: { resultCount: 1, sampledResultCount: 1, resultsTruncated: false, attemptCount: 1, sampledAttemptCount: 1, attemptsTruncated: false, averageScore: 95, passed: 1, failed: 0, passRate: 100 },
+      weakestSkills: [],
+    } satisfies ReportingOverview);
+  });
+  await page.route('**/api/v1/reports/results*', (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.get('schoolId')) return json(route, { message: 'Forbidden' }, 403);
+    return json(route, { items: [], page: 1, limit: 20, total: 0, hasMore: false } satisfies ReportingResultPage);
+  });
+
+  await page.goto('/reports?schoolId=school-1');
+  await expect(page.getByLabel('مدرسة التقرير', { exact: true })).toHaveValue('school-1');
+  await expect(page.getByText('95%', { exact: true }).first()).toBeVisible();
+  expect(requestedUrls.every((search) => search.includes('schoolId=school-1'))).toBe(true);
+});

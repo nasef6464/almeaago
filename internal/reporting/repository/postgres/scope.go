@@ -3,10 +3,27 @@ package postgres
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	reporting "github.com/nasef6464/almeaago/internal/reporting/domain"
 )
+
+func singleClassFilter(classID string) []string {
+	if classID == "" {
+		return nil
+	}
+	return []string{classID}
+}
+
+func hasMatchingID(ids []string, target string) bool {
+	for _, id := range ids {
+		if strings.EqualFold(id, target) {
+			return true
+		}
+	}
+	return false
+}
 
 func (r *ReportRepository) resolveAdminScope(
 	ctx context.Context,
@@ -26,7 +43,7 @@ func (r *ReportRepository) resolveAdminScope(
 			StudentIDs: ids, StudentCount: total, CanDetail: true, CanExport: true,
 		}, nil
 	}
-	ids, total, err := r.sampleSchoolStudents(ctx, query.SchoolID, query.ClassID, query.StudentLimit)
+	ids, total, err := r.sampleSchoolStudents(ctx, query.SchoolID, singleClassFilter(query.ClassID), query.StudentLimit)
 	if err != nil {
 		return reporting.ResolvedScope{}, err
 	}
@@ -78,7 +95,7 @@ func (r *ReportRepository) resolveSchoolAdminScope(
 	if !canAggregate {
 		return reporting.ResolvedScope{}, reporting.ErrForbidden
 	}
-	ids, total, err := r.sampleSchoolStudents(ctx, query.SchoolID, query.ClassID, query.StudentLimit)
+	ids, total, err := r.sampleSchoolStudents(ctx, query.SchoolID, singleClassFilter(query.ClassID), query.StudentLimit)
 	if err != nil {
 		return reporting.ResolvedScope{}, err
 	}
@@ -96,44 +113,92 @@ func (r *ReportRepository) resolveSupervisorScope(
 	if query.SchoolID == "" {
 		return reporting.ResolvedScope{}, reporting.ErrForbidden
 	}
-	var allowed bool
+
+	var hasSchoolScope bool
+	var allowedClassIDs []string
+	err := r.db.QueryRow(ctx, `
+		SELECT
+			COALESCE(bool_or(ss.scope_type = 'school'), false),
+			COALESCE(
+				array_agg(DISTINCT c.id::text ORDER BY c.id::text)
+					FILTER (WHERE ss.scope_type = 'class' AND c.id IS NOT NULL),
+				ARRAY[]::text[]
+			)
+		FROM school_supervisor_scopes ss
+		JOIN schools s
+		  ON s.id = ss.school_id
+		 AND s.status = 'active'
+		LEFT JOIN classes c
+		  ON c.id = ss.class_id
+		 AND c.school_id = ss.school_id
+		 AND c.status = 'active'
+		WHERE ss.supervisor_user_id = $1::uuid
+		  AND ss.school_id = $2::uuid
+		  AND ss.status = 'active'
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM school_memberships sm
+			WHERE sm.school_id = ss.school_id
+			  AND sm.user_id = ss.supervisor_user_id
+			  AND sm.role = 'supervisor'
+			  AND sm.status <> 'active'
+		  )
+	`, actor.ID, query.SchoolID).Scan(&hasSchoolScope, &allowedClassIDs)
+	if err != nil {
+		return reporting.ResolvedScope{}, err
+	}
+
+	var targetClassIDs []string
+	var restrictToClasses bool
 	if query.ClassID != "" {
-		err := r.db.QueryRow(ctx, `
-			SELECT EXISTS(
-				SELECT 1 FROM school_supervisor_scopes ss
-				WHERE ss.supervisor_user_id=$1::uuid
-				  AND ss.school_id=$2::uuid
-				  AND ss.status='active'
-				  AND (ss.scope_type='school' OR (ss.scope_type='class' AND ss.class_id=$3::uuid))
-			)
-		`, actor.ID, query.SchoolID, query.ClassID).Scan(&allowed)
-		if err != nil {
-			return reporting.ResolvedScope{}, err
+		if hasSchoolScope {
+			var classInSchool bool
+			err = r.db.QueryRow(ctx, `
+				SELECT EXISTS(
+					SELECT 1
+					FROM classes c
+					JOIN schools s ON s.id = c.school_id AND s.status = 'active'
+					WHERE c.id = $1::uuid
+					  AND c.school_id = $2::uuid
+					  AND c.status = 'active'
+				)
+			`, query.ClassID, query.SchoolID).Scan(&classInSchool)
+			if err != nil {
+				return reporting.ResolvedScope{}, err
+			}
+			if !classInSchool {
+				return reporting.ResolvedScope{}, reporting.ErrForbidden
+			}
+		} else if !hasMatchingID(allowedClassIDs, query.ClassID) {
+			return reporting.ResolvedScope{}, reporting.ErrForbidden
 		}
+		targetClassIDs = []string{query.ClassID}
+		restrictToClasses = true
 	} else {
-		err := r.db.QueryRow(ctx, `
-			SELECT EXISTS(
-				SELECT 1 FROM school_supervisor_scopes ss
-				WHERE ss.supervisor_user_id=$1::uuid
-				  AND ss.school_id=$2::uuid
-				  AND ss.status='active'
-				  AND ss.scope_type='school'
-			)
-		`, actor.ID, query.SchoolID).Scan(&allowed)
-		if err != nil {
-			return reporting.ResolvedScope{}, err
+		if !hasSchoolScope && len(allowedClassIDs) == 0 {
+			return reporting.ResolvedScope{}, reporting.ErrForbidden
+		}
+		if !hasSchoolScope {
+			targetClassIDs = allowedClassIDs
+			restrictToClasses = true
 		}
 	}
-	if !allowed {
-		return reporting.ResolvedScope{}, reporting.ErrForbidden
-	}
-	ids, total, err := r.sampleSchoolStudents(ctx, query.SchoolID, query.ClassID, query.StudentLimit)
+
+	ids, total, err := r.sampleSchoolStudents(ctx, query.SchoolID, targetClassIDs, query.StudentLimit)
 	if err != nil {
 		return reporting.ResolvedScope{}, err
 	}
 	return reporting.ResolvedScope{
-		Kind: reporting.ScopeSupervisor, ActorUserID: actor.ID, SchoolID: query.SchoolID, ClassID: query.ClassID,
-		StudentIDs: ids, StudentCount: total, CanDetail: true, CanExport: false,
+		Kind:              reporting.ScopeSupervisor,
+		ActorUserID:       actor.ID,
+		SchoolID:          query.SchoolID,
+		ClassID:           query.ClassID,
+		AllowedClassIDs:   targetClassIDs,
+		RestrictToClasses: restrictToClasses,
+		StudentIDs:        ids,
+		StudentCount:      total,
+		CanDetail:         true,
+		CanExport:         false,
 	}, nil
 }
 
@@ -206,7 +271,8 @@ func (r *ReportRepository) samplePlatformStudents(ctx context.Context, limit int
 
 func (r *ReportRepository) sampleSchoolStudents(
 	ctx context.Context,
-	schoolID, classID string,
+	schoolID string,
+	classIDs []string,
 	limit int,
 ) ([]string, int, error) {
 	args := []any{schoolID}
@@ -215,12 +281,12 @@ func (r *ReportRepository) sampleSchoolStudents(
 		JOIN users u ON u.id=sm.user_id AND u.status='active'
 		WHERE sm.school_id=$1::uuid AND sm.role='student' AND sm.status='active'
 	`
-	if classID != "" {
-		args = append(args, classID)
+	if len(classIDs) > 0 {
+		args = append(args, classIDs)
 		where += ` AND EXISTS(
 			SELECT 1 FROM class_memberships cm
 			JOIN classes c ON c.id=cm.class_id AND c.school_id=sm.school_id AND c.status='active'
-			WHERE cm.user_id=u.id AND cm.class_id=$2::uuid AND cm.status='active'
+			WHERE cm.user_id=u.id AND cm.class_id=ANY($2::uuid[]) AND cm.status='active'
 		)`
 	}
 	var total int

@@ -4,6 +4,9 @@ import type { SupervisorTab } from '../../hooks/useSupervisorDashboard';
 
 interface SupervisorOverviewTabProps {
   overviewReport: ReportingOverview | null;
+  overviewBusy?: boolean;
+  overviewError?: string;
+  onRetryOverview?: () => void;
   visibleRosterCount: number;
   classesCount: number;
   contextsCount: number;
@@ -27,6 +30,9 @@ const quickSections: Array<{
 
 export function SupervisorOverviewTab({
   overviewReport,
+  overviewBusy,
+  overviewError,
+  onRetryOverview,
   visibleRosterCount,
   classesCount,
   contextsCount,
@@ -34,6 +40,24 @@ export function SupervisorOverviewTab({
 }: SupervisorOverviewTabProps) {
   return (
     <div className="space-y-6">
+      {overviewError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-700"
+        >
+          <span>{overviewError}</span>
+          {onRetryOverview ? (
+            <button
+              type="button"
+              onClick={onRetryOverview}
+              className="rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100"
+            >
+              إعادة المحاولة
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4">
           <div className="flex items-center justify-between text-indigo-600">
@@ -41,7 +65,7 @@ export function SupervisorOverviewTab({
             <span className="text-[11px] font-bold">الطلاب</span>
           </div>
           <div className="mt-2 text-2xl font-black text-indigo-950">
-            {overviewReport?.scope.studentCount ?? visibleRosterCount}
+            {overviewError ? '—' : overviewBusy && !overviewReport ? '...' : (overviewReport?.scope.studentCount ?? visibleRosterCount)}
           </div>
           <div className="mt-0.5 text-xs text-indigo-700">إجمالي طلاب المدرسة</div>
         </div>
@@ -61,7 +85,7 @@ export function SupervisorOverviewTab({
             <span className="text-[11px] font-bold">الاختبارات</span>
           </div>
           <div className="mt-2 text-2xl font-black text-blue-950">
-            {overviewReport?.assessment.attemptCount ?? 0}
+            {overviewError ? '—' : (overviewReport?.assessment.attemptCount ?? 0)}
           </div>
           <div className="mt-0.5 text-xs text-blue-700">محاولات الاختبارات</div>
         </div>

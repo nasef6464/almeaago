@@ -31,7 +31,6 @@
     "apps/web/src/features/questionbank/components/QuestionAuthoringPanel.tsx": 514,
     "apps/web/src/features/questionbank/components/QuestionDrawingPad.tsx": 558,
     "apps/web/src/features/questionbank/components/QuestionPageCropper.tsx": 693,
-    "apps/web/src/features/questionbank/pages/QuizGeneratorPage.tsx": 524,
-    "apps/web/src/features/reporting/pages/ReportsPage.tsx": 575
+    "apps/web/src/features/questionbank/pages/QuizGeneratorPage.tsx": 524
   }
 }

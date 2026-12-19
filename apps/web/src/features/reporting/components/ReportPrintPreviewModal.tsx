@@ -1,0 +1,150 @@
+import { Printer } from 'lucide-react';
+import type { ReportingOverview, ReportingResultPage } from '../api/reporting-types';
+
+function formatPercent(value: number) {
+  return `${Math.round(value)}%`;
+}
+
+export function ReportPrintPreviewModal({
+  title,
+  scopeLabel,
+  dateFrom,
+  dateTo,
+  overview,
+  results,
+  onClose,
+}: {
+  title: string;
+  scopeLabel: string;
+  dateFrom: string;
+  dateTo: string;
+  overview: ReportingOverview;
+  results: ReportingResultPage | null;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      data-testid="report-print-preview"
+      dir="rtl"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 print:static print:bg-white print:p-0"
+    >
+      <div className="max-h-[90vh] w-full max-w-4xl space-y-5 overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl print:max-h-none print:rounded-none print:shadow-none">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+          <div>
+            <div className="text-xs font-black text-indigo-700">تقرير رسمي مقيد بالصلاحيات — حقائق الخادم المعتمدة</div>
+            <h2 className="mt-1 text-xl font-black text-slate-900">{title}</h2>
+            <p className="mt-1 text-xs font-bold text-slate-600">
+              النطاق: {scopeLabel} · الفترة: {dateFrom || 'البداية'} — {dateTo || 'اليوم'} · تاريخ الإصدار:{' '}
+              {new Date().toLocaleDateString('ar-SA')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white hover:bg-indigo-700"
+            >
+              <Printer size={14} /> طباعة / حفظ PDF
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق معاينة الطباعة"
+              className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+            >
+              إغلاق
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200 p-3">
+            <div className="text-[11px] font-bold text-slate-500">الطلاب في النطاق</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{overview.scope.studentCount}</div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 p-3">
+            <div className="text-[11px] font-bold text-slate-500">النتائج الموثقة</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{overview.assessment.resultCount}</div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 p-3">
+            <div className="text-[11px] font-bold text-slate-500">متوسط الدرجة</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{formatPercent(overview.assessment.averageScore)}</div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 p-3">
+            <div className="text-[11px] font-bold text-slate-500">نسبة النجاح</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{formatPercent(overview.assessment.passRate)}</div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-black text-slate-900">أبرز المهارات المحتاجة لدعم (3 أدلة على الأقل)</h3>
+          {overview.weakestSkills.length ? (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-right text-xs">
+                <thead className="bg-slate-50 font-black text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2">المهارة</th>
+                    <th className="px-3 py-2">الإتقان</th>
+                    <th className="px-3 py-2">عدد الأدلة</th>
+                    <th className="px-3 py-2">الطلاب المتأثرون</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {overview.weakestSkills.map((sk) => (
+                    <tr key={sk.skillId}>
+                      <td className="px-3 py-2 font-bold text-slate-900">{sk.skillName}</td>
+                      <td className="px-3 py-2 font-black text-rose-700">{formatPercent(sk.mastery)}</td>
+                      <td className="px-3 py-2">{sk.evidenceCount}</td>
+                      <td className="px-3 py-2">{sk.affectedStudents}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
+              لا توجد مهارات ضعيفة مستوفية لحد الأدلة في هذا النطاق.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-black text-slate-900">سجل النتائج الأخيرة (بدون مفاتيح الإجابة)</h3>
+          {results?.items.length ? (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-right text-xs">
+                <thead className="bg-slate-50 font-black text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2">التقييم</th>
+                    <th className="px-3 py-2">الطالب</th>
+                    <th className="px-3 py-2">الدرجة</th>
+                    <th className="px-3 py-2">صحيح / خطأ</th>
+                    <th className="px-3 py-2">التاريخ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {results.items.map((r) => (
+                    <tr key={r.attemptId}>
+                      <td className="px-3 py-2 font-bold text-slate-900">{r.title}</td>
+                      <td className="px-3 py-2">{r.studentName || '—'}</td>
+                      <td className="px-3 py-2 font-black text-indigo-700">{formatPercent(r.score)}</td>
+                      <td className="px-3 py-2">
+                        {r.correctAnswers} / {r.wrongAnswers}
+                      </td>
+                      <td className="px-3 py-2">{new Date(r.finalizedAt).toLocaleDateString('ar-SA')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-xl bg-slate-50 p-3 text-xs font-bold text-slate-500">لا توجد نتائج في النطاق الحالي.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

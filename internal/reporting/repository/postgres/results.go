@@ -43,29 +43,49 @@ func resultScopeClause(scope reporting.ResolvedScope, query reporting.Query, sta
 			  AND report_sm.role='student'
 			  AND report_sm.status='active'
 		)`)
+		scopedClassIDs := scope.AllowedClassIDs
+		restrictToClasses := scope.RestrictToClasses || scope.ClassID != "" || len(scopedClassIDs) > 0
 		if scope.ClassID != "" {
-			classParam := add(scope.ClassID)
-			clauses = append(clauses, `EXISTS(
-				SELECT 1 FROM class_memberships report_cm
-				JOIN classes report_c
-				  ON report_c.id=report_cm.class_id
-				 AND report_c.school_id=`+school+`::uuid
-				 AND report_c.status='active'
-				WHERE report_cm.user_id=a.student_id
-				  AND report_cm.class_id=`+classParam+`::uuid
-				  AND report_cm.status='active'
-			)`)
-			clauses = append(clauses, `(
-				(a.assignment_id IS NOT NULL AND EXISTS(
-					SELECT 1 FROM assessment_assignment_classes aac
-					WHERE aac.assignment_id=a.assignment_id AND aac.class_id=`+classParam+`::uuid
-				))
-				OR
-				(a.session_id IS NOT NULL AND EXISTS(
-					SELECT 1 FROM assessment_sessions ase
-					WHERE ase.id=a.session_id AND ase.class_id=`+classParam+`::uuid
-				))
-			)`)
+			scopedClassIDs = []string{scope.ClassID}
+		}
+		if restrictToClasses {
+			if len(scopedClassIDs) == 0 {
+				clauses = append(clauses, "FALSE")
+			} else {
+				classParam := add(scopedClassIDs)
+				clauses = append(clauses, `EXISTS(
+					SELECT 1 FROM class_memberships report_cm
+					JOIN classes report_c
+					  ON report_c.id=report_cm.class_id
+					 AND report_c.school_id=`+school+`::uuid
+					 AND report_c.status='active'
+					WHERE report_cm.user_id=a.student_id
+					  AND report_cm.class_id=ANY(`+classParam+`::uuid[])
+					  AND report_cm.status='active'
+				)`)
+				clauses = append(clauses, `(
+					(a.assignment_id IS NOT NULL AND EXISTS(
+						SELECT 1 FROM assessment_assignment_classes aac
+						JOIN classes report_target_c
+						  ON report_target_c.id=aac.class_id
+						 AND report_target_c.school_id=`+school+`::uuid
+						 AND report_target_c.status='active'
+						WHERE aac.assignment_id=a.assignment_id
+						  AND aac.class_id=ANY(`+classParam+`::uuid[])
+					))
+					OR
+					(a.session_id IS NOT NULL AND EXISTS(
+						SELECT 1 FROM assessment_sessions ase
+						JOIN classes report_session_c
+						  ON report_session_c.id=ase.class_id
+						 AND report_session_c.school_id=`+school+`::uuid
+						 AND report_session_c.status='active'
+						WHERE ase.id=a.session_id
+						  AND ase.school_id=`+school+`::uuid
+						  AND ase.class_id=ANY(`+classParam+`::uuid[])
+					))
+				)`)
+			}
 		}
 		if scope.Kind == reporting.ScopeTeacher {
 			actor := add(scope.ActorUserID)

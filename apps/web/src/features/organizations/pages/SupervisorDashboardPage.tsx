@@ -176,6 +176,9 @@ export function SupervisorDashboardPage() {
             {vm.tab === 'overview' ? (
               <SupervisorOverviewTab
                 overviewReport={vm.overviewReport}
+                overviewBusy={vm.overviewBusy}
+                overviewError={vm.overviewError}
+                onRetryOverview={vm.retryOverview}
                 visibleRosterCount={vm.visibleRoster.length}
                 classesCount={vm.classes.length}
                 contextsCount={vm.visibleContexts.length}
