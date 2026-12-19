@@ -20,7 +20,7 @@ import type {
   WhiteboardTheme,
 } from '../api/classroom-types';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
-import { SmartWhiteboardCanvas } from '../components/whiteboard/SmartWhiteboardCanvas';
+import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 
 type ProjectorMode = 'question' | 'whiteboard' | 'lobby' | 'podium';
 
@@ -342,9 +342,9 @@ export function ClassroomProjectorPage() {
         {/* Projector Mode 1: Whiteboard Mirror */}
         {mode === 'whiteboard' && (
           <section className="rounded-3xl border border-white/10 bg-white/5 p-4 shadow-2xl">
-            <SmartWhiteboardCanvas
+            <LazySmartWhiteboardCanvas
               sessionId={sessionId}
-              isReadOnly={true}
+              isReadOnly={true} fallbackVariant="dark"
               initialElements={whiteboardElements}
               initialTheme={whiteboardTheme}
             />
