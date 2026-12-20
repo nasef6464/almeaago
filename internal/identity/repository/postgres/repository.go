@@ -11,20 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nasef6464/almeaago/internal/identity/domain"
-	orgdomain "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
 
 type OrganizationScopeGateway interface {
 	SyncTx(
 		ctx context.Context,
 		tx pgx.Tx,
-		command orgdomain.AdminAccountScopeCommand,
+		command domain.AdminAccountScopeCommand,
 	) error
 	SnapshotTx(
 		ctx context.Context,
 		tx pgx.Tx,
 		userID string,
-	) (orgdomain.AdminAccountScopeSnapshot, error)
+	) (domain.AdminAccountScopeSnapshot, error)
 }
 
 type ContentScopeGateway interface {

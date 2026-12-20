@@ -103,7 +103,7 @@ func (s *Service) DirectorAddStudent(
 		len(input.Name) < 2 ||
 		len(input.Name) > 120 ||
 		!validDirectorEmail(input.Email) ||
-		!validDirectorPassword(input.Password) ||
+		!identity.ValidPassword(input.Password) ||
 		input.ClassID == "" {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}
@@ -280,23 +280,6 @@ func (s *Service) requireDirectorCapability(
 func validDirectorEmail(value string) bool {
 	address, err := mail.ParseAddress(value)
 	return err == nil && strings.EqualFold(address.Address, value)
-}
-
-func validDirectorPassword(value string) bool {
-	if len(value) < 8 || len(value) > 160 {
-		return false
-	}
-	hasLetter := false
-	hasDigit := false
-	for _, r := range value {
-		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') {
-			hasLetter = true
-		}
-		if r >= '0' && r <= '9' {
-			hasDigit = true
-		}
-	}
-	return hasLetter && hasDigit
 }
 
 func clampDirectorStudentLimit(limit int) int {

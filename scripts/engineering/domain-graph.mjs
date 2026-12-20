@@ -1,5 +1,5 @@
 // Domain-level coupling, not Go package import cycles. Build-tag variants are
-// deliberately combined for architecture diagnostics; no new blocking rules.
+// deliberately combined so supported variants share a single dependency policy.
 export function domainGraph(entries, prefix) {
   const domain = (path) => /^internal\/([^/]+)\//.exec(path)?.[1];
   const adjacency = new Map();

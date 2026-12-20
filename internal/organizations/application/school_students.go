@@ -85,7 +85,7 @@ func (s *Service) AdminAddStudent(
 		len(input.Name) < 2 ||
 		len(input.Name) > 120 ||
 		!validDirectorEmail(input.Email) ||
-		!validDirectorPassword(input.Password) ||
+		!identity.ValidPassword(input.Password) ||
 		input.ClassID == "" {
 		return org.DirectorStudentMutationResult{}, ErrInvalidInput
 	}

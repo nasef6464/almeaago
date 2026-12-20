@@ -1,10 +1,10 @@
 name: Backend CI
 on:
   pull_request:
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
+    paths: ["api/openapi/**","cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
+    paths: ["api/openapi/**","cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
   workflow_dispatch:
 concurrency:
   group: backend-ci-${{ github.ref }}
@@ -16,6 +16,26 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 2 }
+      - name: Prevent additions to the existing OpenAPI gap inventory
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          file=api/openapi/coverage-gaps.txt
+          git cat-file -e "$BASE_SHA^{commit}"
+          if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then
+            export LC_ALL=C
+            git show "$BASE_SHA:$file" | sort > "$RUNNER_TEMP/base-gaps"
+            sort "$file" > "$RUNNER_TEMP/current-gaps"
+            comm -13 "$RUNNER_TEMP/base-gaps" "$RUNNER_TEMP/current-gaps" > "$RUNNER_TEMP/new-gaps"
+            if test -s "$RUNNER_TEMP/new-gaps"; then
+              echo "::error::Document these operations instead of expanding the debt inventory"
+              cat "$RUNNER_TEMP/new-gaps"
+              exit 1
+            fi
+          fi
       - uses: actions/setup-go@v7
         with: { go-version: "1.27.5", cache: true }
       - name: Verify module lock

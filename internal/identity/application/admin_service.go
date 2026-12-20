@@ -97,7 +97,7 @@ func (s *AdminService) UpsertUser(
 	name = strings.TrimSpace(name)
 	email = normalizeEmail(email)
 	schoolID = strings.TrimSpace(schoolID)
-	if len(name) < 2 || !validEmail(email) || !validPassword(password) || !domain.ValidRole(role) {
+	if len(name) < 2 || !validEmail(email) || !domain.ValidPassword(password) || !domain.ValidRole(role) {
 		return domain.AdminUserRecord{}, ErrInvalidInput
 	}
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/nasef6464/almeaago/internal/identity/application"
 	"github.com/nasef6464/almeaago/internal/identity/domain"
+	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 )
 
 func (h *Handler) updateMyProfile(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +130,7 @@ func (h *Handler) accountAuthenticate(
 	if !ok {
 		return application.Authenticated{}, false
 	}
-	if err := h.service.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")); err != nil {
+	if err := h.service.VerifyCSRF(auth, identitysession.CSRFToken(r)); err != nil {
 		writeApplicationError(w, err)
 		return application.Authenticated{}, false
 	}

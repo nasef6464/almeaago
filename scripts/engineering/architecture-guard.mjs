@@ -65,10 +65,10 @@ function ruleForGoFile(relPath, importPath) {
   const source = relPath.match(/^internal\/([^/]+)\/([^/]+)(?:\/|$)/);
   if (!source) return null;
 
-  const [, sourceDomain, sourceLayer] = source;
+  const sourceLayer = source[2];
   const targetParts = target.match(/^internal\/([^/]+)\/([^/]+)(?:\/|$)/);
   if (!targetParts) return null;
-  const [, targetDomain, targetLayer] = targetParts;
+  const targetLayer = targetParts[2];
 
   if (sourceLayer === 'transport' && targetLayer === 'repository') {
     return {
@@ -88,10 +88,7 @@ function ruleForGoFile(relPath, importPath) {
       message: 'domain must not import application, repository, or transport packages',
     };
   }
-  // Cross-domain imports are known debt (identity <-> organizations) and are
-  // intentionally not enforced here. See ARCHITECTURE_GUARDRAILS.md.
-  void sourceDomain;
-  void targetDomain;
+  // Acyclic cross-module contracts are permitted. Check cycles on the full graph.
   return null;
 }
 
@@ -112,11 +109,24 @@ function collectGoArchitecture(root) {
       }
     }
   }
-  const functions = goFiles.flatMap(file => reports[file].functions.map(m => ({ ...m, file: toPosix(relative(root, file)) })));
+  const groups = new Map();
+  const functions = goFiles.flatMap(file => reports[file].functions.map(({bodyHash, ...metric}) => {
+    const location = { ...metric, file: toPosix(relative(root, file)) };
+    if (bodyHash) {
+      if (!groups.has(bodyHash)) groups.set(bodyHash, []);
+      groups.get(bodyHash).push(location);
+    }
+    return location;
+  }));
   const interfaces = goFiles.flatMap(file => reports[file].interfaces.map(m => ({ ...m, file: toPosix(relative(root, file)) })));
   const rank = (items, key) => [...items].sort((a,b) => b[key]-a[key] || a.file.localeCompare(b.file, 'en') || a.line-b.line).slice(0, 10);
   const code = { functions: functions.length, interfaces: interfaces.length, complexFunctions: functions.filter(m => m.complexity >= 15).length, longFunctions: functions.filter(m => m.lines >= 100).length, wideInterfaces: interfaces.filter(m => m.methods >= 8).length, topComplexity: rank(functions, 'complexity'), topLength: rank(functions, 'lines'), topInterfaces: rank(interfaces, 'methods') };
-  return { violations, code, dependencies: domainGraph(goFiles.map(file => [toPosix(relative(root, file)), reports[file].imports]), MODULE_PREFIX) };
+  code.duplicateBodies = [...groups.values()].filter(group => group.length > 1);
+  const dependencies = domainGraph(goFiles.map(file => [toPosix(relative(root, file)), reports[file].imports]), MODULE_PREFIX);
+  for (const cycle of dependencies.cycles) {
+    violations.push({ file: 'internal', rule: 'module-cycle', message: 'Mutually dependent modules: ' + cycle.join(', ') });
+  }
+  return { violations, code, dependencies };
 }
 
 export function collectGoViolations(root) {
@@ -349,9 +359,25 @@ function parseArguments(argv) {
   return { root, json, metrics };
 }
 
+function validateCheckout(root) {
+  const missing = ['go.mod', 'cmd/api/main.go', 'apps/web/package.json'].filter(file => !existsSync(join(root, file)));
+  if (!walkFiles(join(root, 'internal')).some(file => file.endsWith('.go') && !file.endsWith('_test.go'))) missing.push('internal');
+  if (!featureFiles(root).length) missing.push('apps/web/src/features');
+  if (missing.length) throw new Error('Incomplete checkout: ' + missing.join(', '));
+  if (!/^module\s+github\.com\/nasef6464\/almeaago\s*$/m.test(readFileSync(join(root, 'go.mod'), 'utf8'))) {
+    throw new Error('Unexpected Go module; cannot verify internal import boundaries');
+  }
+}
+
 function main() {
   const { root, json, metrics } = parseArguments(process.argv.slice(2));
-  const result = scanRepository(root, loadBaseline(root));
+  validateCheckout(root);
+  const baseline = loadBaseline(root);
+  const result = scanRepository(root, baseline);
+  if (baseline.directFetchAllowlist.length || Object.keys(baseline.oversizedAllowlist).length) {
+    result.violations.push({file: 'scripts/engineering/architecture-baseline.json', rule: 'baseline-expansion',
+      message: 'The zero-debt baseline cannot be expanded to bypass a guardrail.'});
+  }
 
   if (json) {
     console.log(JSON.stringify(result, null, 2));
@@ -381,7 +407,7 @@ function main() {
       console.log('Metrics (informational only):');
       console.log('  go: ' + JSON.stringify(result.metrics.go));
       console.log('  web: ' + JSON.stringify(result.metrics.web));
-      console.log('  domain dependencies (advisory): ' + JSON.stringify(result.metrics.dependencies));
+      console.log('  domain dependencies: ' + JSON.stringify(result.metrics.dependencies));
       console.log('  code metrics (advisory): ' + JSON.stringify(result.metrics.code));
     }
   }

@@ -8,7 +8,6 @@ import (
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	commerce "github.com/nasef6464/almeaago/internal/commerce/domain"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
-	learning "github.com/nasef6464/almeaago/internal/learning/domain"
 )
 
 var ErrAttemptExpired = assessment.ErrAttemptExpired
@@ -60,11 +59,11 @@ type singleShotAccessRepository interface {
 }
 
 type SubmissionEvidenceSource interface {
-	LearningSubmissionEvidence(context.Context, string, string) (learning.SubmissionEvidence, error)
+	LearningSubmissionEvidence(context.Context, string, string) (assessment.SubmissionEvidence, error)
 }
 
 type LearningEvidenceSink interface {
-	ApplyAssessmentSubmission(context.Context, learning.SubmissionEvidence) error
+	ApplyAssessmentSubmission(context.Context, assessment.SubmissionEvidence) error
 }
 
 type AttemptRewardSink interface {

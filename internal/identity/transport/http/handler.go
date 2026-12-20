@@ -335,7 +335,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")); err != nil {
+	if err := h.service.VerifyCSRF(auth, identitysession.CSRFToken(r)); err != nil {
 		writeApplicationError(w, err)
 		return
 	}
@@ -402,7 +402,7 @@ func (h *Handler) resendEmailVerification(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if err := h.service.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")); err != nil {
+	if err := h.service.VerifyCSRF(auth, identitysession.CSRFToken(r)); err != nil {
 		writeApplicationError(w, err)
 		return
 	}

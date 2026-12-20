@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/nasef6464/almeaago/internal/identity/domain"
-	orgdomain "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
 
 var (
@@ -18,7 +17,7 @@ var (
 func (r *Repository) syncOrganizationScopesTx(
 	ctx context.Context,
 	tx pgx.Tx,
-	command orgdomain.AdminAccountScopeCommand,
+	command domain.AdminAccountScopeCommand,
 ) error {
 	if r.orgScopes == nil {
 		return errOrganizationScopeGatewayUnavailable
@@ -94,7 +93,7 @@ func (r *Repository) adminUserRecordTx(
 		return domain.AdminUserRecord{}, errOrganizationScopeGatewayUnavailable
 	}
 	snapshot, err := r.orgScopes.SnapshotTx(ctx, tx, userID)
-	if errors.Is(err, orgdomain.ErrScopeNotFound) {
+	if errors.Is(err, domain.ErrScopeNotFound) {
 		return domain.AdminUserRecord{}, domain.ErrNotFound
 	}
 	if err != nil {

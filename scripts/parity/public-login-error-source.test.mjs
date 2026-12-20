@@ -30,8 +30,26 @@ test('Legacy Header smart-login error classes keep the original exact Arabic gui
   assert.equal(translate('too MANY LOGIN attempts'), 'توقف الدخول مؤقتًا لحماية حسابك. انتظر 15 دقيقة، أو اضغط «نسيت كلمة المرور» لاستعادة الدخول.');
 });
 
+test('the modal binds separate login and signup handlers from the form hook', () => {
+  const view = readFileSync(modal, 'utf8');
+  assert.match(view, /import\s*\{\s*useAuthForm\b[^}]*\}\s*from\s*['"]\.\/useAuthForm['"]/);
+  assert.match(view, /\}\s*=\s*useAuthForm\(/);
+  assert.match(view, /<form id="smart-login-form" onSubmit=\{submitLogin\}/);
+  assert.match(view, /<form id="signup-form" onSubmit=\{submitSignup\}/);
+});
+
 test('public login calls the source error mapper only in the smart-login catch', () => {
-  const source = readFileSync(modal, 'utf8');
+  const source = readFileSync(new URL('./useAuthForm.ts', modal), 'utf8');
+  const file = ts.createSourceFile('useAuthForm.ts', source, ts.ScriptTarget.Latest, true);
+  const handlers = new Map();
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node)) handlers.set(node.name?.text, node.getText(file));
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  assert.match(handlers.get('submitLogin'), /setAuthError\(legacyLoginErrorMessage\(/);
+  assert.doesNotMatch(handlers.get('submitSignup'), /legacyLoginErrorMessage/);
+  assert.match(handlers.get('submitSignup'), /حدث خطأ أثناء إنشاء الحساب/);
   assert.match(source, /import\s*\{\s*legacyLoginErrorMessage\s*\}\s*from\s*['"]\.\.\/utils\/publicLoginError['"]/);
   assert.match(source, /catch\s*\(error\)\s*\{\s*setAuthError\(legacyLoginErrorMessage\(error instanceof Error \? error\.message : 'حدث خطأ أثناء تسجيل الدخول'\)\)/);
   assert.match(source, /catch\s*\(error\)\s*\{\s*setAuthError\(error instanceof Error \? error\.message : 'حدث خطأ أثناء إنشاء الحساب'\)/, 'signup must retain its independent source error handling');

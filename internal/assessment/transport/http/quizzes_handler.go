@@ -42,7 +42,7 @@ func (h *QuizzesHandler) singleShotSubmit(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Authentication required"})
 		return
 	}
-	if h.auth.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")) != nil {
+	if h.auth.VerifyCSRF(auth, identitysession.CSRFToken(r)) != nil {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
 		return
 	}

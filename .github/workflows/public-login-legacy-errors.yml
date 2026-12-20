@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "apps/web/src/features/auth/components/AuthModal.tsx"
+      - "apps/web/src/features/auth/components/useAuthForm.ts"
       - "apps/web/src/features/auth/utils/publicLoginError.ts"
       - "apps/web/tests/e2e/public-login-legacy-errors.spec.ts"
       - "scripts/parity/public-login-error-source.test.mjs"

@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/nasef6464/almeaago/internal/identity/domain"
-	orgdomain "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
 
 func (r *Repository) AdminUpsertUser(
@@ -113,7 +112,7 @@ func (r *Repository) AdminUpsertUser(
 	schoolID := input.SchoolID
 	classIDs := append([]string(nil), input.ClassIDs...)
 	linkedStudentIDs := append([]string(nil), input.LinkedStudentIDs...)
-	if err := r.syncOrganizationScopesTx(ctx, tx, orgdomain.AdminAccountScopeCommand{
+	if err := r.syncOrganizationScopesTx(ctx, tx, domain.AdminAccountScopeCommand{
 		UserID:           userID,
 		Role:             input.Role,
 		RoleChanged:      roleChanged,
@@ -121,7 +120,7 @@ func (r *Repository) AdminUpsertUser(
 		ClassIDs:         &classIDs,
 		LinkedStudentIDs: &linkedStudentIDs,
 	}); err != nil {
-		if errors.Is(err, orgdomain.ErrScopeNotFound) {
+		if errors.Is(err, domain.ErrScopeNotFound) {
 			return domain.AdminUserRecord{}, domain.ErrNotFound
 		}
 		return domain.AdminUserRecord{}, err
@@ -254,7 +253,7 @@ func (r *Repository) AdminUpdateUser(
 			return domain.AdminUserRecord{}, err
 		}
 	}
-	if err := r.syncOrganizationScopesTx(ctx, tx, orgdomain.AdminAccountScopeCommand{
+	if err := r.syncOrganizationScopesTx(ctx, tx, domain.AdminAccountScopeCommand{
 		UserID:           targetID,
 		Role:             nextRole,
 		RoleChanged:      roleChanged,
@@ -262,7 +261,7 @@ func (r *Repository) AdminUpdateUser(
 		ClassIDs:         input.ClassIDs,
 		LinkedStudentIDs: input.LinkedStudentIDs,
 	}); err != nil {
-		if errors.Is(err, orgdomain.ErrScopeNotFound) {
+		if errors.Is(err, domain.ErrScopeNotFound) {
 			return domain.AdminUserRecord{}, domain.ErrNotFound
 		}
 		return domain.AdminUserRecord{}, err

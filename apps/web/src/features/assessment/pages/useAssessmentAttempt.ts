@@ -1,3 +1,4 @@
+import { useAttemptTimers } from './useAttemptTimers';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -24,14 +25,10 @@ export function useAssessmentAttempt() {
   const [draftChoice, setDraftChoice] = useState<{ attemptId: string; questionId: string; option: number } | null>(null);
   const [showConfirmSubmit, setShowConfirmSubmit] = useState(false);
   const [showConfirmSection, setShowConfirmSection] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
-  const [sectionSecondsLeft, setSectionSecondsLeft] = useState<number | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
 
   const actionRef = useRef('');
   const autoFinishedAttemptRef = useRef('');
-  const deadlineRef = useRef<number | null>(null);
   const scopeKey = `${user?.id || ''}:${assessmentId}:${attemptId}`;
   const mountedRef = useRef(false);
   useEffect(() => {
@@ -113,97 +110,10 @@ export function useAssessmentAttempt() {
     };
   }, [assessmentId, attemptId, loading, returnTo, user?.id]);
 
-  useEffect(() => {
-    if (!attempt || result) return;
-    if (attempt.expiresAt) {
-      const serverNow = attempt.serverTime ? new Date(attempt.serverTime).getTime() : Date.now();
-      const remaining = new Date(attempt.expiresAt).getTime() - serverNow;
-      deadlineRef.current = performance.now() + Math.max(0, remaining);
-      setSecondsLeft(Math.max(0, Math.ceil(remaining / 1000)));
-    } else {
-      deadlineRef.current = null;
-      setSecondsLeft(null);
-    }
-  }, [attempt?.id, attempt?.expiresAt, attempt?.serverTime, result]);
-
-  useEffect(() => {
-    if (!attempt || result) return;
-    const interval = setInterval(() => {
-      if (attempt.expiresAt) {
-        const diff = Math.max(0, Math.ceil(((deadlineRef.current ?? performance.now()) - performance.now()) / 1000));
-        setSecondsLeft(diff);
-        if (diff === 0 && !busy && !actionRef.current) {
-          if (draftChoice?.attemptId === attempt.id) {
-            // A disconnected, unsaved draft cannot be accepted after the
-            // deadline. Let submission use the server's last saved answer.
-            setDraftChoice(null);
-            return;
-          }
-          clearInterval(interval);
-          void submit();
-        }
-      } else {
-        setElapsedSeconds((prev) => prev + 1);
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [attempt?.id, attempt?.expiresAt, result, busy, draftChoice?.attemptId]);
-
-  useEffect(() => {
-    const progress = attempt?.sectionProgress;
-    if (!attempt || !progress?.deadline || !progress.serverTime || result) {
-      setSectionSecondsLeft(null);
-      return;
-    }
-    const remaining = new Date(progress.deadline).getTime() - new Date(progress.serverTime).getTime();
-    if (!Number.isFinite(remaining)) {
-      setSectionSecondsLeft(null);
-      return;
-    }
-    const localDeadline = Date.now() + Math.max(0, remaining);
-    const scope = scopeKey;
-    let active = true;
-    let refreshing = false;
-    let retryAt = 0;
-    const tick = () => {
-      const seconds = Math.max(0, Math.ceil((localDeadline - Date.now()) / 1000));
-      setSectionSecondsLeft(seconds);
-      if (seconds || refreshing || actionRef.current || Date.now() < retryAt) return;
-      refreshing = true;
-      attemptClient
-        .get(attempt.id)
-        .then((response) => {
-          if (!active || scopeRef.current !== scope) return;
-          if (response.attempt.sectionProgress?.currentSectionId !== progress.currentSectionId) {
-            setIndex(0);
-            setShowConfirmSection(false);
-          }
-          setAttempt(response.attempt);
-        })
-        .catch((cause) => {
-          if (active && scopeRef.current === scope) {
-            setError(cause instanceof Error ? cause.message : 'تعذر تحديث وقت القسم');
-          }
-          retryAt = Date.now() + 5000;
-        })
-        .finally(() => {
-          refreshing = false;
-        });
-    };
-    tick();
-    const interval = window.setInterval(tick, 1000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [
-    attempt?.id,
-    attempt?.sectionProgress?.currentSectionId,
-    attempt?.sectionProgress?.deadline,
-    attempt?.sectionProgress?.serverTime,
-    result,
-    scopeKey,
-  ]);
+  const { secondsLeft, sectionSecondsLeft, elapsedSeconds } = useAttemptTimers({
+    attempt, result, busy, actionRef, draftChoice, setDraftChoice, submit,
+    scopeKey, scopeRef, setIndex, setShowConfirmSection, setAttempt, setError,
+  });
 
   const answers = useMemo(
     () => new Map((attempt?.answers || []).map((answer) => [answer.questionId, answer])),

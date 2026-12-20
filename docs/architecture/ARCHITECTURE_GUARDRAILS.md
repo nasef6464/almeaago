@@ -5,17 +5,12 @@ Status: Active. The enforceable subset below is implemented in
 code, architecture-doc and engineering-script changes. No runtime behavior is
 changed by this document or the guard.
 
-## Why
+## Automated checks
 
-The modular-monolith boundaries in `docs/architecture/PROJECT_MAP.md` are sound,
-but the repository has no executable check that keeps them that way. Layer rules
-currently hold by convention only, and feature code no longer calls fetch() directly (all 36 migrated files now go
-through the shared API helpers). This guard turns the safest, already-true rules
-into executable checks and blocks new direct-fetch debt and layer violations.
-
-It does not attempt to score SOLID compliance or enforce arbitrary line counts.
-Metrics are reported for trend only. Large files and wide interfaces are reviewed
-per slice with the code-craft and system-design skills.
+Run the existing guard from a complete checkout with Node and Go installed.
+The CLI checks the module name, web manifest, API entry point and populated
+source trees before scanning. Missing inputs and parser failures return 2.
+Imports and function bodies use the standard Go parser from PRs #584–586.
 
 ## Enforced now
 
@@ -25,18 +20,18 @@ per slice with the code-craft and system-design skills.
 4. `internal/platform` must not import an application domain.
 5. Inside `apps/web/src/features`, production feature code (test/spec harness files are exempt) must not call `fetch()` directly. Use `shared/api/http` (`apiFetch` for product APIs, `externalFetch` for presigned/data URLs); the allowlist is empty and only an approved ADR can extend it.
 
-The current repository passes all five rules. Go test files (`_test.go`) are exempt
-from the Go rules because they may wire real repositories; all non-test Go files
-follow them. The direct-fetch allowlist in `scripts/engineering/architecture-baseline.json`
-is now empty; a new entry requires an ADR and owner review.
+6. No strongly connected group of two or more internal modules. See [ADR 0010](ADR-0010-DOMAIN-CONTRACTS.md).
+7. Production TypeScript and Go files stay within 500 and 700 physical lines respectively. Both exception maps are empty. The CLI rejects adding entries, including stale entries. A future policy change requires review of the guard and an ADR.
+8. Backend CI runs `TestMountedOpenAPI` on API and specification changes. It rejects documented methods absent from the wired router, normalizes path variable names and trailing slashes and compares undocumented methods with [the exact gap inventory](../../api/openapi/coverage-gaps.txt). New gaps fail even when the total stays constant. Remove resolved rows in the same PR. Backend CI forbids additions against the base branch. Three verb-dispatch handlers are explicitly mapped. This test does not certify payloads or authorization.
 
-## Explicitly not enforced yet
+## Review signals
 
-- cross-domain imports (for example identity <-> organizations); this is known
-  debt and needs an owner-approved port design before it can be ratcheted;
-- interface size, file size and function size (metrics only, no hard gates);
-- OpenAPI route coverage and CSRF duplication (planned follow-ups);
-- old branch snapshots or historical evidence directories.
+`--json` includes all graph edges and groups of matching formatted Go AST bodies
+with at least eight statements outside nested functions. Names and literal values in the body
+are significant. Short wrappers and renamed variants can be missed. Review
+the locations before sharing code. Similarity, complexity (15+), length
+(100+ lines) and direct interface methods (8+) do not block changes.
+Tests are excluded from production direction and size checks.
 
 ## How to use
 
@@ -63,10 +58,6 @@ its existing toolchain/ownership triggers plus pull requests and pushes touching
 `docs/engineering/**`. The
 extra job takes a few seconds in the existing lightweight workflow.
 
-## Follow-ups (not in this slice)
+## Verification
 
-1. Extend `apps/web/src/shared/api/http.ts` with shared error-envelope handling
-   (the direct-fetch allowlist is already empty).
-2. Add a CSRF route inventory check after the CSRF handling is centralized.
-3. Decide whether cross-domain ports are enforced; document with an ADR.
-4. Add OpenAPI route coverage checks when the missing result routes are documented.
+Run `go test ./cmd/api -run '^TestMountedOpenAPI$' -count=1 -v` to verify the missing operation inventory. For each gap compare the handler, caller, role, expected errors and real storage outcome before documenting the operation. Keep CSRF extraction in Identity transport, verification in Identity application and error mapping with the owning HTTP adapter. Preserve localized and legacy response envelopes.

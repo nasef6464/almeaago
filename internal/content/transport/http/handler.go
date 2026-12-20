@@ -40,7 +40,7 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 		return identityapp.Authenticated{}, false
 	}
 	if csrf {
-		if err := h.auth.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")); err != nil {
+		if err := h.auth.VerifyCSRF(auth, identitysession.CSRFToken(r)); err != nil {
 			writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
 			return identityapp.Authenticated{}, false
 		}

@@ -11,6 +11,8 @@ on:
       - "docs/engineering/**"
       - "docs/architecture/**"
       - "internal/**"
+      - "go.mod"
+      - "apps/web/package.json"
       - "cmd/**"
       - "apps/web/src/**"
       - "docs/migration/owner-handoff/**"

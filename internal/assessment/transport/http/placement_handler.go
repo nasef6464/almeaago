@@ -66,7 +66,7 @@ func (h *PlacementHandler) authn(w http.ResponseWriter, r *http.Request, csrf bo
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Authentication required"})
 		return identityapp.Authenticated{}, false
 	}
-	if csrf && h.auth.VerifyCSRF(a, r.Header.Get("X-CSRF-Token")) != nil {
+	if csrf && h.auth.VerifyCSRF(a, identitysession.CSRFToken(r)) != nil {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Invalid CSRF token"})
 		return identityapp.Authenticated{}, false
 	}

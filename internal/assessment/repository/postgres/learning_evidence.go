@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 
-	learning "github.com/nasef6464/almeaago/internal/learning/domain"
+	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 )
 
-func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, attemptID string) (learning.SubmissionEvidence, error) {
-	event := learning.SubmissionEvidence{StudentID: student, AttemptID: attemptID}
+func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, attemptID string) (assessment.SubmissionEvidence, error) {
+	event := assessment.SubmissionEvidence{StudentID: student, AttemptID: attemptID}
 	self, err := r.isSelfQuizAttempt(ctx, attemptID)
 	if err != nil {
 		return event, err
@@ -29,7 +29,7 @@ func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, at
 		return event, mapError(err)
 	}
 
-	event.Questions = []learning.QuestionEvidence{}
+	event.Questions = []assessment.QuestionEvidence{}
 	// Archived versions keep their own links, including an empty set. Older
 	// versions superseded before archival was available have no safe skill links.
 	rows, err := r.db.Query(ctx, `
@@ -76,7 +76,7 @@ func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, at
 		if !ok {
 			position = len(event.Questions)
 			index[questionID] = position
-			event.Questions = append(event.Questions, learning.QuestionEvidence{
+			event.Questions = append(event.Questions, assessment.QuestionEvidence{
 				QuestionID: questionID, QuestionVersion: version, Answered: answered, Correct: correct,
 				PathID: pathID, SubjectID: subjectID,
 			})
@@ -100,8 +100,8 @@ func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, at
 
 // selfQuizSubmissionEvidence reads the immutable attempt snapshot rather than
 // today's question-skill links, and allows the general quiz to span paths.
-func (r *Repository) selfQuizSubmissionEvidence(ctx context.Context, student, attemptID string) (learning.SubmissionEvidence, error) {
-	event := learning.SubmissionEvidence{StudentID: student, AttemptID: attemptID, SourceKind: "self"}
+func (r *Repository) selfQuizSubmissionEvidence(ctx context.Context, student, attemptID string) (assessment.SubmissionEvidence, error) {
+	event := assessment.SubmissionEvidence{StudentID: student, AttemptID: attemptID, SourceKind: "self"}
 	err := r.db.QueryRow(ctx, `SELECT COALESCE(s.path_id::text,''),COALESCE(s.subject_id::text,''),s.evidence_type,r.finalized_at
 		FROM assessment_attempts a JOIN self_quiz_settings s ON s.attempt_id=a.id
 		JOIN assessment_results r ON r.attempt_id=a.id AND r.student_id=a.student_id
@@ -118,10 +118,10 @@ func (r *Repository) selfQuizSubmissionEvidence(ctx context.Context, student, at
 		return event, err
 	}
 	defer rows.Close()
-	event.Questions = []learning.QuestionEvidence{}
+	event.Questions = []assessment.QuestionEvidence{}
 	indices := map[string]int{}
 	for rows.Next() {
-		var item learning.QuestionEvidence
+		var item assessment.QuestionEvidence
 		var skill string
 		if err = rows.Scan(&item.QuestionID, &item.QuestionVersion, &item.PathID, &item.SubjectID, &item.Answered, &item.Correct, &skill); err != nil {
 			return event, err
