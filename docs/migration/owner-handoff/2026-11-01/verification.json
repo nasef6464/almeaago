@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "975d3fdd87ae44b0c4b5e890d29c9da4103f0b6f",
+    "targetBaselineSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -200,6 +200,27 @@
         "evidenceType": "LOCAL_E2E",
         "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-bank-admin.spec.ts --reporter=line",
         "detail": "33/33 passed (6.0m) including new description/order/count/archive/restore lifecycle scenario."
+      },
+      {
+        "scope": "PR #592 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 592 -R nasef6464/almeaago",
+        "detail": "backend 59s; database 3m58s; frontend 1m5s; engineering-contracts 42s; overlap 10s; e2e 11m45s/10m28s/7m29s. Squash merged 6e5c5c7e."
+      },
+      {
+        "scope": "PR-5 custom option label unit/helper tests and gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "node --experimental-strip-types --test src/shared/questionPresentation.test.ts; npm run typecheck; npm test; npm run lint; npm run build; node scripts/parity/bundle-budget.mjs dist; node scripts/engineering/architecture-guard.mjs",
+        "detail": "2 new helper tests and 210/210 unit PASS; typecheck PASS; lint 0 errors/65 warnings; build PASS; bundle entry=111330 total=244841 css=27833; architecture guard PASS."
+      },
+      {
+        "scope": "PR-5 shuffled [2,0,1] custom-label E2E on attempt, review and public barcode",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/assessment-image-contract.spec.ts --reporter=line; npx playwright test tests/e2e/assessment-attempt-recovery-regression.spec.ts --grep \"shuffled text options\"",
+        "detail": "image-contract 16/16 1.8m including three new [2,0,1] custom-label tests; existing default display-letter shuffle test 1/1 22.7s PASS."
       }
     ]
   },
@@ -280,7 +301,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "975d3fdd87ae44b0c4b5e890d29c9da4103f0b6f",
+  "targetBaselineSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

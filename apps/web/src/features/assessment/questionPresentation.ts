@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 import { normalizeQuestionHtml } from '../../lib/questionHtml';
 
-export { optionLabel, showOptionLabels, showOptionText, resolveMathDirection } from '../../shared/questionPresentation';
+export { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText, resolveMathDirection } from '../../shared/questionPresentation';
 
 // Single shared display path for student/review/public screens and admin previews.
 export const formatQuestionHtmlForDisplay = (value?: string | null): string => normalizeQuestionHtml(value);

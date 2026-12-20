@@ -34,3 +34,18 @@ export function showOptionLabels(presentation: LearnerQuestionPresentation | und
 export function resolveMathDirection(presentation?: LearnerQuestionPresentation | null): QuestionMathDirection {
   return presentation?.mathDirection === 'rtl' ? 'rtl' : 'ltr';
 }
+
+/**
+ * Default labels follow the shuffled display order (A, B, C...). Authored
+ * custom labels are stored against the persisted option index instead, so they
+ * must keep following their original option identity after shuffling.
+ */
+export function resolveOptionLabelIndex(
+  presentation: LearnerQuestionPresentation | null | undefined,
+  optionIndex: number,
+  displayIndex: number,
+  forceOriginalIndex = false,
+): number {
+  const hasCustomLabels = Boolean(presentation?.optionLabels?.some((label) => label.trim()));
+  return forceOriginalIndex || hasCustomLabels ? optionIndex : displayIndex;
+}

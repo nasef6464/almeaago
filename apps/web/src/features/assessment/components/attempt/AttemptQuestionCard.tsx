@@ -6,6 +6,7 @@ import type { Attempt } from '../../api/attempt-client';
 import {
   getQuizOptionGridClass,
   optionLabel,
+  resolveOptionLabelIndex,
   showOptionLabels,
   showOptionText,
 } from '../../questionPresentation';
@@ -149,7 +150,7 @@ export function AttemptQuestionCard({
       >
         {question.options.map((option, displayIndex) => {
           const label = optionLabel(
-            imageEmbeddedOptions || isTahsili ? option.index : displayIndex,
+            resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions || isTahsili),
             question.learnerPresentation,
             imageEmbeddedOptions ? option.text : undefined,
             isTahsili,
