@@ -215,4 +215,60 @@ func TestImportServiceWebPBatchPostgresRoundTrip(t *testing.T) {
 	if storedCode != "QDR-QNT-BANK01-P004-Q07" || storedCorrect != 2 || storedOptCount != 4 || storedBatchStatus != "imported" || storedWorkflow != "pending_review" {
 		t.Fatalf("unexpected persisted state: code=%s correct=%d opts=%d batch=%s workflow=%s", storedCode, storedCorrect, storedOptCount, storedBatchStatus, storedWorkflow)
 	}
+
+	textMeta, err := json.Marshal(map[string]any{
+		"documentCode":          "BANK01",
+		"sourceItemId":          "BANK01-PDF002-P004-N08",
+		"pdfPageIndex":          2,
+		"printedPageNumber":     4,
+		"printedQuestionNumber": 8,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	textCorrect := 1
+	textBatch := questionapp.ImportBatchInput{
+		BatchID: "BANK01-P004-BATCH-02",
+		DryRun:  true,
+		Items: []questionapp.ImportItemInput{
+			{
+				QuestionCode: "QDR-QNT-BANK01-P004-Q08",
+				Version: questionapp.VersionInput{
+					PathID:             pathID,
+					SubjectID:          subjectID,
+					QuestionType:       "mcq",
+					TextContent:        "سؤال نصي مستورد بدون صورة",
+					CorrectOptionIndex: &textCorrect,
+					Explanation:        "شرح السؤال النصي",
+					Difficulty:         "medium",
+					SourceMeta:         textMeta,
+					SkillLinks:         []questionapp.SkillLinkInput{{SkillID: skillID, RelationType: "main"}},
+					Options: []questionapp.OptionInput{
+						{Text: "أ"}, {Text: "ب"}, {Text: "ج"}, {Text: "د"},
+					},
+				},
+			},
+		},
+	}
+	dryText, err := impSvc.Import(ctx, actor, textBatch)
+	if err != nil || dryText.Status != "PASS" || dryText.Prepared != 1 || len(dryText.Issues) != 0 || len(dryText.Conflicts) != 0 {
+		t.Fatalf("text-only dry-run failed: result=%#v err=%v", dryText, err)
+	}
+	textBatch.DryRun = false
+	writeText, err := impSvc.Import(ctx, actor, textBatch)
+	if err != nil || writeText.Status != "IMPORTED" || writeText.Inserted != 1 {
+		t.Fatalf("text-only write failed: result=%#v err=%v", writeText, err)
+	}
+	var textHashNull bool
+	var textWorkflow string
+	err = db.QueryRow(ctx, `
+		SELECT q.image_hash IS NULL, q.workflow_status
+		FROM questions q WHERE q.question_code = 'QDR-QNT-BANK01-P004-Q08'
+	`).Scan(&textHashNull, &textWorkflow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !textHashNull || textWorkflow != "pending_review" {
+		t.Fatalf("text-only import must store NULL image_hash and pending_review, got null=%v workflow=%s", textHashNull, textWorkflow)
+	}
 }

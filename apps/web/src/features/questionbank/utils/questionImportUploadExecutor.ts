@@ -31,6 +31,7 @@ export interface ExecuteBatchUploadParams {
   defaultSubjectId: string;
   defaultDifficulty: 'easy' | 'medium' | 'hard';
   defaultCorrectIndex: string;
+  questionCodePrefix?: string;
   batchId: string;
   getCsrfToken: () => Promise<string>;
   clearReport: () => void;
@@ -75,6 +76,7 @@ export async function executeBatchImageUpload({
   defaultSubjectId,
   defaultDifficulty,
   defaultCorrectIndex,
+  questionCodePrefix = 'QDR-QNT',
   batchId,
   getCsrfToken,
   clearReport,
@@ -117,6 +119,12 @@ export async function executeBatchImageUpload({
   const frozenDocCode = docCode.trim().toUpperCase();
   if (!/^[A-Z0-9_]{2,24}$/.test(frozenDocCode)) {
     const msg = 'أدخل رمز مستند صالحًا (2 إلى 24 حرفًا أو رقمًا بالإنجليزية).';
+    setError(msg);
+    throw new Error(msg);
+  }
+  const frozenPrefix = questionCodePrefix.trim().toUpperCase() || 'QDR-QNT';
+  if (!/^[A-Z0-9_-]{2,48}$/.test(frozenPrefix)) {
+    const msg = 'بادئة رمز السؤال غير صالحة؛ تحقق من كودي المسار والمادة.';
     setError(msg);
     throw new Error(msg);
   }
@@ -186,7 +194,7 @@ export async function executeBatchImageUpload({
       const file = files[i];
       const qNum = frozenStartNum + i;
       const q2 = String(qNum).padStart(2, '0');
-      const questionCode = `QDR-QNT-${frozenDocCode}-P${p3}-Q${q2}`;
+      const questionCode = `${frozenPrefix}-${frozenDocCode}-P${p3}-Q${q2}`;
       const sourceItemId = `${frozenDocCode}-PDF${pdf3}-P${p3}-N${q2}`;
       setUploadStatus(`جارٍ تحويل ورفع صورة ${i + 1} من ${files.length} إلى WebP على R2...`);
       const asset = await client.uploadAsset(file, questionCode, 'question_import_image', csrf);

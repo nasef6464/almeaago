@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "4f1e9659a353834db11b19f05f9a45f37000e8b1",
+    "targetBaselineSha": "4856f05e61fbfe7636a789e9714db2ef7aab0c14",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -228,6 +228,27 @@
         "evidenceType": "CI",
         "command": "gh pr checks 594 -R nasef6464/almeaago",
         "detail": "frontend 1m13s; engineering-contracts 31s; overlap 17s; e2e 9m43s/15m17s/6m22s; web-only path filter so backend/database did not run. Squash merged 4f1e9659."
+      },
+      {
+        "scope": "PR-6 generalized import and authoring-kit local gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "go test -count=1 ./...; go vet ./...; npm run typecheck; npm test; npm run lint; npm run build; node scripts/parity/bundle-budget.mjs dist; node scripts/engineering/architecture-guard.mjs",
+        "detail": "Go full+vet PASS; typecheck PASS; 213/213 unit PASS; lint 0 errors/65 warnings; build PASS; bundle entry=111320 total=244831 css=27833; architecture-guard PASS."
+      },
+      {
+        "scope": "PR-6 text-only PostgreSQL import with NULL imageHash",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:55650/almeaa_pr2?sslmode=disable go test -count=1 ./internal/questionbank/repository/postgres -run TestImportServiceWebPBatchPostgresRoundTrip -v",
+        "detail": "23.28s PASS; text-only batch imported pending_review and questions.image_hash IS NULL; image batch still requires verified hash."
+      },
+      {
+        "scope": "PR-6 JSON file import and authoring-kit E2E plus import regressions",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-authoring-kit.spec.ts; question-bank-admin.spec.ts; question-factory-t5.spec.ts",
+        "detail": "new spec 2/2 45.7s includes text-only sourceMeta without imageHash; question-bank-admin full PASS; question-factory-t5 1/1 1.2m PASS."
       }
     ]
   },
@@ -308,7 +329,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4f1e9659a353834db11b19f05f9a45f37000e8b1",
+  "targetBaselineSha": "4856f05e61fbfe7636a789e9714db2ef7aab0c14",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

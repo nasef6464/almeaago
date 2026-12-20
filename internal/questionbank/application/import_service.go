@@ -224,17 +224,20 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 			result.Issues = append(result.Issues, importIssue(index, code, "DUPLICATE_SOURCE_ITEM_ID", "sourceItemId is duplicated inside the batch"))
 			duplicate = true
 		}
-		if seenHashes[imageHash] {
+		if imageHash != "" && seenHashes[imageHash] {
 			result.Issues = append(result.Issues, importIssue(index, code, "DUPLICATE_IMAGE_HASH", "imageHash is duplicated inside the batch"))
 			duplicate = true
 		}
-		seenCodes[code], seenSources[sourceID], seenHashes[imageHash] = true, true, true
+		seenCodes[code], seenSources[sourceID] = true, true
+		if imageHash != "" {
+			seenHashes[imageHash] = true
+		}
 		if duplicate {
 			continue
 		}
 		codes = append(codes, code)
 		sourceIDs = append(sourceIDs, sourceID)
-		if !command.AllowRepeatedImage {
+		if !command.AllowRepeatedImage && imageHash != "" {
 			hashes = append(hashes, imageHash)
 		}
 		commands = append(commands, command)
@@ -342,7 +345,7 @@ func (s *ImportService) normalizeImportItem(
 	source.SourceItemID = strings.ToUpper(strings.TrimSpace(source.SourceItemID))
 	source.ImageHash = strings.ToLower(strings.TrimSpace(source.ImageHash))
 	if !validDocumentCode(source.DocumentCode) || source.PDFPageIndex < 1 || source.PrintedPageNumber < 1 ||
-		source.PrintedQuestionNumber < 0 || !validSHA256Hex(source.ImageHash) {
+		source.PrintedQuestionNumber < 0 || (source.ImageHash != "" && !validSHA256Hex(source.ImageHash)) {
 		issue := importIssue(index, code, "INVALID_SOURCE_IDENTITY", "source coordinates or imageHash are invalid")
 		return question.ImportCommand{}, &issue
 	}
@@ -375,14 +378,15 @@ func (s *ImportService) normalizeImportItem(
 		}
 	}
 
-	expectedCode := fmt.Sprintf(
-		"QDR-QNT-%s-P%03d-Q%02d",
+	canonicalSuffix := fmt.Sprintf(
+		"-%s-P%03d-Q%02d",
 		source.DocumentCode,
 		source.PrintedPageNumber,
 		source.PrintedQuestionNumber,
 	)
-	if code != expectedCode {
-		issue := importIssue(index, code, "QUESTION_CODE_MISMATCH", "questionCode must match canonical source identity: "+expectedCode)
+	prefix := strings.TrimSuffix(code, canonicalSuffix)
+	if prefix == code || prefix == "" || strings.HasPrefix(prefix, "-") || strings.HasSuffix(prefix, "-") || len(prefix) > 64 {
+		issue := importIssue(index, code, "QUESTION_CODE_MISMATCH", "questionCode must have a path-subject prefix and the canonical source suffix: "+strings.TrimPrefix(canonicalSuffix, "-"))
 		return question.ImportCommand{}, &issue
 	}
 	expectedSourceID := fmt.Sprintf(
@@ -416,21 +420,22 @@ func (s *ImportService) normalizeImportItem(
 		issue := importIssue(index, code, "NOT_READY_FOR_REVIEW", "question is not ready for review: "+err.Error())
 		return question.ImportCommand{}, &issue
 	}
-	if version.ImageAssetID == "" {
-		issue := importIssue(index, code, "IMAGE_REQUIRED", "V2 quantitative import requires a verified WebP image asset")
-		return question.ImportCommand{}, &issue
-	}
-
-	asset, err := s.media.Get(ctx, actor, version.ImageAssetID)
-	if err != nil {
-		issue := importIssue(index, code, "MEDIA_NOT_VERIFIED", "image asset is not available")
-		return question.ImportCommand{}, &issue
-	}
-	expectedKey := "questions/v2/" + code + "/" + source.ImageHash + ".webp"
-	if asset.Status != media.StatusActive || asset.MimeType != "image/webp" ||
-		!strings.EqualFold(asset.SHA256, source.ImageHash) || asset.ObjectKey != expectedKey {
-		issue := importIssue(index, code, "MEDIA_IDENTITY_MISMATCH", "verified image asset does not match questionCode/imageHash")
-		return question.ImportCommand{}, &issue
+	if version.ImageAssetID != "" {
+		if !validSHA256Hex(source.ImageHash) {
+			issue := importIssue(index, code, "INVALID_SOURCE_IDENTITY", "imageHash is required for an image question")
+			return question.ImportCommand{}, &issue
+		}
+		asset, err := s.media.Get(ctx, actor, version.ImageAssetID)
+		if err != nil {
+			issue := importIssue(index, code, "MEDIA_NOT_VERIFIED", "image asset is not available")
+			return question.ImportCommand{}, &issue
+		}
+		expectedKey := "questions/v2/" + code + "/" + source.ImageHash + ".webp"
+		if asset.Status != media.StatusActive || asset.MimeType != "image/webp" ||
+			!strings.EqualFold(asset.SHA256, source.ImageHash) || asset.ObjectKey != expectedKey {
+			issue := importIssue(index, code, "MEDIA_IDENTITY_MISMATCH", "verified image asset does not match questionCode/imageHash")
+			return question.ImportCommand{}, &issue
+		}
 	}
 	if source.SourcePageAssetID != "" {
 		srcAsset, srcErr := s.media.Get(ctx, actor, strings.TrimSpace(source.SourcePageAssetID))
@@ -485,7 +490,9 @@ func normalizeImportSourceMeta(raw json.RawMessage, source importSourceMeta, bat
 	}
 	values["documentCode"] = source.DocumentCode
 	values["sourceItemId"] = source.SourceItemID
-	values["imageHash"] = source.ImageHash
+	if source.ImageHash != "" {
+		values["imageHash"] = source.ImageHash
+	}
 	values["pdfPageIndex"] = source.PDFPageIndex
 	values["printedPageNumber"] = source.PrintedPageNumber
 	values["printedQuestionNumber"] = source.PrintedQuestionNumber

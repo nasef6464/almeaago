@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { useAuth } from '../../auth/state/AuthProvider';
 import type { TaxonomyFull } from '../../content/api/content-types';
+import type { QuestionCollection } from '../api/questionbank-client';
 import { useQuestionImportBatch } from '../hooks/useQuestionImportBatch';
 import { useQuestionImportDraft } from '../hooks/useQuestionImportDraft';
 import {
@@ -18,6 +19,11 @@ import {
   resolveQuestionPresentationDefaults,
   type QuestionPresentationPreset,
 } from '../utils/questionPresentationDefaults';
+import {
+  buildQuestionFactoryKit,
+  downloadQuestionFactoryKit,
+  questionCodePrefix,
+} from '../utils/questionFactoryKit';
 
 const LazyQuestionPageCropper = lazy(() =>
   import('./QuestionPageCropper').then((m) => ({ default: m.QuestionPageCropper })),
@@ -31,6 +37,7 @@ export interface QuestionImportPanelProps {
   defaultSkillId?: string;
   skills?: Array<{ id: string; name: string; code?: string }>;
   taxonomy?: TaxonomyFull;
+  collections?: QuestionCollection[];
   onImported: () => void;
 }
 
@@ -39,16 +46,17 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
   const actorKey = user?.id || user?.email || 'anon';
   const isAdmin = Boolean(user?.roles?.includes('admin'));
   const draftStorageKey = `qbank_import_draft_v1:${actorKey}:${props.defaultPathId || ''}:${props.defaultSubjectId || ''}:${props.collectionId || 'all'}`;
-  const defaultPresentation = resolveQuestionPresentationDefaults(
-    props.taxonomy?.subjects.find((subject) => subject.id === props.defaultSubjectId),
-    props.taxonomy?.paths.find((path) => path.id === props.defaultPathId),
-  );
+  const selectedSubject = props.taxonomy?.subjects.find((subject) => subject.id === props.defaultSubjectId);
+  const selectedPath = props.taxonomy?.paths.find((path) => path.id === props.defaultPathId);
+  const defaultPresentation = resolveQuestionPresentationDefaults(selectedSubject, selectedPath);
+  const defaultCodePrefix = questionCodePrefix(selectedPath?.code, selectedSubject?.code);
   return (
     <QuestionImportPanelInner
       key={`${draftStorageKey}:${defaultPresentation.optionLabelStyle}:${defaultPresentation.mathDirection}`}
       draftStorageKey={draftStorageKey}
       isAdmin={isAdmin}
       defaultPresentation={defaultPresentation}
+      defaultCodePrefix={defaultCodePrefix}
       {...props}
     />
   );
@@ -65,10 +73,14 @@ function QuestionImportPanelInner({
   defaultSkillId = '',
   skills = [],
   defaultPresentation,
+  defaultCodePrefix,
+  taxonomy,
+  collections = [],
 }: QuestionImportPanelProps & {
   draftStorageKey: string;
   isAdmin: boolean;
   defaultPresentation: QuestionPresentationPreset;
+  defaultCodePrefix: string;
 }) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
   const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
@@ -125,6 +137,7 @@ function QuestionImportPanelInner({
     skillId: draft.skillId,
     defaultPathId,
     defaultSubjectId,
+    questionCodePrefix: defaultCodePrefix,
     defaultDifficulty: draft.defaultDifficulty,
     defaultCorrectIndex: draft.defaultCorrectIndex,
     batchId: draft.batchId,
@@ -148,6 +161,38 @@ function QuestionImportPanelInner({
     batch.clearReport();
   }
 
+  function importJsonFile(file: File | null) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      batch.setError('حجم ملف JSON يتجاوز الحد الأقصى (5 ميجابايت).');
+      return;
+    }
+    void file.text().then((value) => {
+      if (!mountedRef.current) return;
+      draft.setText(value);
+      batch.clearReport();
+    }).catch(() => {
+      if (mountedRef.current) batch.setError('تعذر قراءة ملف JSON. اختر ملفًا نصيًا صالحًا بترميز UTF-8.');
+    });
+  }
+
+  function downloadAuthoringKit() {
+    const path = taxonomy?.paths.find((item) => item.id === defaultPathId);
+    const subject = taxonomy?.subjects.find((item) => item.id === defaultSubjectId);
+    if (!path || !subject) {
+      batch.setError('اختر المسار والمادة أولًا ثم أعد تنزيل حزمة التأليف.');
+      return;
+    }
+    try {
+      downloadQuestionFactoryKit(buildQuestionFactoryKit({
+        path, subject, skills: taxonomy?.skills, collections, presentationDefault: defaultPresentation,
+      }));
+      batch.setError('');
+    } catch (failure) {
+      batch.setError(failure instanceof Error ? failure.message : 'تعذر تجهيز حزمة التأليف.');
+    }
+  }
+
   return (
     <section
       aria-labelledby="question-import-heading"
@@ -161,6 +206,21 @@ function QuestionImportPanelInner({
         <p className="mt-2 text-sm leading-7 text-gray-600">
           افحص دفعة من 100 سؤال كحد أقصى، ثم احفظها كقيد مراجعة (pending_review).
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-900 hover:bg-indigo-100">
+            <input type="file" accept=".json,application/json" className="sr-only" disabled={pending !== null}
+              onChange={(event) => { importJsonFile(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
+            استيراد ملف JSON
+          </label>
+          <button type="button" disabled={pending !== null || !defaultPathId || !defaultSubjectId}
+            onClick={downloadAuthoringKit}
+            className="min-h-10 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-black text-sky-900 hover:bg-sky-100 disabled:opacity-40">
+            تنزيل حزمة التأليف (JSON)
+          </button>
+          <span className="text-[11px] font-bold text-slate-500">
+            الحزمة تحتوي التصنيف الحقيقي وقالب JSON للاستخدام مع الذكاء الاصطناعي الخارجي.
+          </span>
+        </div>
       </header>
 
       <QuestionImportMediaFactoryBar
