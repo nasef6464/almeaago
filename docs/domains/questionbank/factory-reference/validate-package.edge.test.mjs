@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {validatePackage,splitBatches} from './validate-package.mjs';
+const sample=JSON.parse(readFileSync(new URL('./package.example.json',import.meta.url),'utf8'));
+const snapshot={id:'DEMO-NOT-LIVE',skillCodes:new Set(['DEMO-ADDITION'])};
+test('malformed packages fail without throwing',()=>{for(const x of [null,[],{},false,42,'bad'])assert.ok(validatePackage(x,snapshot).length);});
+test('UTF-8 byte limits match server text limit',()=>{const p=structuredClone(sample);p.items[0].text='س'.repeat(10001);assert.ok(validatePackage(p,snapshot).some(x=>x.field==='text'));});
+test('rejects invalid source coordinates',()=>{const p=structuredClone(sample);p.items[0].source.printedPageNumber=0;assert.ok(validatePackage(p,snapshot).some(x=>x.code==='invalid_coordinate'));});
+test('rejects blank choices',()=>{const p=structuredClone(sample);p.items[0].options[0]=' ';assert.ok(validatePackage(p,snapshot).some(x=>x.code==='invalid_options'));});
+test('rejects oversized package',()=>{const p=structuredClone(sample);p.items=Array(1001).fill(p.items[0]);assert.ok(validatePackage(p,snapshot).some(x=>x.code==='invalid_count'));assert.throws(()=>splitBatches(p.items));});
+test('does not mutate input',()=>{const p=structuredClone(sample),before=structuredClone(p);validatePackage(p,snapshot);splitBatches(p.items);assert.deepEqual(p,before);});
