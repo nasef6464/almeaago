@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { formatDigitsForRtl, renderRtlLatexExpression, renderRtlMathText } from './arabicRtlMath.ts';
+
+test('renders simple and compound fractions without inverting numerator and denominator', () => {
+  const simple = renderRtlLatexExpression('\\frac{5}{3}');
+  const numIdx = simple.indexOf('almeaa-rtl-frac-num');
+  const denIdx = simple.indexOf('almeaa-rtl-frac-den');
+  assert.ok(numIdx > 0 && denIdx > numIdx);
+  assert.match(simple, /almeaa-rtl-frac-num">.*?>5<\/span><\/span>/);
+  assert.match(simple, /almeaa-rtl-frac-den">.*?>3<\/span><\/span>/);
+
+  const compound = renderRtlLatexExpression('\\frac{1}{2} + \\frac{1}{3}');
+  const firstDen = compound.indexOf('>2<');
+  const opPlus = compound.indexOf('>+</span>');
+  const secondNum = compound.indexOf('>1<', opPlus);
+  assert.ok(firstDen > 0 && opPlus > firstDen && secondNum > opPlus);
+
+  const arabicFrac = renderRtlLatexExpression('\\frac{س + 1}{2}');
+  assert.match(arabicFrac, />س</);
+  assert.match(arabicFrac, />1</);
+  assert.match(arabicFrac, />2</);
+});
+
+test('renders square roots, nth roots, and roots over fractions with RTL left-opening SVG', () => {
+  const sq = renderRtlLatexExpression('\\sqrt{س + 1}');
+  assert.match(sq, /class="almeaa-rtl-sqrt"/);
+  assert.match(sq, /class="almeaa-rtl-sqrt-sign".*vector-effect="non-scaling-stroke"/);
+  assert.ok(sq.indexOf('almeaa-rtl-sqrt-sign') < sq.indexOf('almeaa-rtl-sqrt-body'));
+
+  const cube = renderRtlLatexExpression('\\sqrt[3]{27}');
+  assert.match(cube, /class="almeaa-rtl-sqrt-index">.*?>3</);
+  assert.match(cube, /class="almeaa-rtl-sqrt-body">.*?>27</);
+
+  const overFrac = renderRtlLatexExpression('\\sqrt{\\frac{9}{16}}');
+  assert.match(overFrac, /class="almeaa-rtl-sqrt-body">.*almeaa-rtl-frac/);
+  assert.match(overFrac, />9</);
+  assert.match(overFrac, />16</);
+});
+
+test('renders exponents, subscripts, absolute value, and inequalities cleanly', () => {
+  const poly = renderRtlLatexExpression('س^2 + 2س - 3');
+  assert.match(poly, /class="almeaa-rtl-sup">.*?>2</);
+  assert.match(poly, /<span class="almeaa-rtl-num" dir="ltr">2<\/span><span class="almeaa-rtl-ident">س<\/span>/);
+
+  const parenPow = renderRtlLatexExpression('(س + ص)^2');
+  assert.match(parenPow, /class="almeaa-rtl-paren">.*almeaa-rtl-sup.*?>2</);
+
+  const absExpr = renderRtlLatexExpression('|س - 4|');
+  assert.match(absExpr, /class="almeaa-rtl-abs">.*?>س<.*>-<.*>4</);
+
+  const ineqLt = renderRtlLatexExpression('س < 5');
+  assert.match(ineqLt, /class="almeaa-rtl-op">&lt;<\/span>/);
+  assert.doesNotMatch(ineqLt, /<5|< 5/);
+
+  const ops = renderRtlLatexExpression('س \\ge 3 \\times 4 \\div 2 \\pm 1 \\neq 0');
+  for (const sym of ['≥', '×', '÷', '±', '≠']) {
+    assert.ok(ops.includes(sym), `Missing operator ${sym}`);
+  }
+});
+
+test('supports Arabic-Indic and Western digit modes and preserves prose inequalities without XSS', () => {
+  assert.equal(formatDigitsForRtl('3.5 + 27', 'arabic-indic'), '٣٫٥ + ٢٧');
+  assert.equal(formatDigitsForRtl('٣٫٥ + ٢٧', 'western'), '3.5 + 27');
+
+  const indicExpr = renderRtlLatexExpression('\\frac{5}{3} + 12.5', { digits: 'arabic-indic' });
+  assert.match(indicExpr, />٥</);
+  assert.match(indicExpr, />٣</);
+  assert.match(indicExpr, />١٢٫٥</);
+
+  const proseAndXss = renderRtlMathText(
+    'إذا كان س < 5 و ص > 2 وكان $x + y = 7$ <img src=x onerror="window.xss=1"><script>alert(1)</script>',
+  );
+  assert.match(proseAndXss, /س &lt; 5 و ص &gt; 2/);
+  assert.doesNotMatch(proseAndXss, /<img\b|<script\b/i);
+  const tags = proseAndXss.match(/<[^>]+>/g) ?? [];
+  assert.ok(tags.every((tag) => !/\sonerror\s*=/i.test(tag)), 'onerror must never become a live HTML attribute');
+  assert.match(proseAndXss, /&lt;img src=x onerror=&quot;window\.xss=1&quot;&gt;/);
+  assert.match(proseAndXss, /dir="rtl"/);
+});
