@@ -244,7 +244,9 @@ func (s *Service) ReviewLibrary(ctx context.Context, actor identity.User, tab le
 		}
 		reviewQuestion := learning.ReviewQuestion{
 			ID: projection.ID, Version: projection.Version, Type: string(projection.QuestionType),
-			Text: projection.TextContent, ImageAssetID: projection.ImageAssetID, ImageAlt: projection.ImageAlt,
+			Text: projection.TextContent, Passage: projection.Passage,
+			LearnerPresentation: projection.LearnerPresentation,
+			ImageAssetID:        projection.ImageAssetID, ImageAlt: projection.ImageAlt,
 			OptionsEmbeddedInImage: projection.OptionsEmbeddedInImage, VideoURL: projection.VideoURL,
 			Difficulty: projection.Difficulty, CorrectOptionIndex: projection.CorrectOptionIndex,
 			Explanation: projection.Explanation, Hint: projection.Hint, SolvingStrategy: projection.SolvingStrategy,

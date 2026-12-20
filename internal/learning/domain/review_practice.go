@@ -1,18 +1,24 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
+)
 
 type ReviewPracticeQuestion struct {
-	ID                     string                 `json:"id"`
-	Version                int                    `json:"version"`
-	Type                   string                 `json:"type"`
-	Text                   string                 `json:"text"`
-	ImageAssetID           string                 `json:"imageAssetId"`
-	ImageAlt               string                 `json:"imageAlt"`
-	OptionsEmbeddedInImage bool                   `json:"optionsEmbeddedInImage"`
-	VideoURL               string                 `json:"videoUrl"`
-	Difficulty             string                 `json:"difficulty"`
-	Options                []ReviewQuestionOption `json:"options"`
+	ID                     string                        `json:"id"`
+	Version                int                           `json:"version"`
+	Type                   string                        `json:"type"`
+	Text                   string                        `json:"text"`
+	Passage                string                        `json:"passage,omitempty"`
+	ImageAssetID           string                        `json:"imageAssetId"`
+	ImageAlt               string                        `json:"imageAlt"`
+	OptionsEmbeddedInImage bool                          `json:"optionsEmbeddedInImage"`
+	VideoURL               string                        `json:"videoUrl"`
+	Difficulty             string                        `json:"difficulty"`
+	Options                []ReviewQuestionOption        `json:"options"`
+	LearnerPresentation    *question.LearnerPresentation `json:"learnerPresentation,omitempty"`
 }
 
 type ReviewPracticeItem struct {

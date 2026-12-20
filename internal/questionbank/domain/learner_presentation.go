@@ -15,6 +15,7 @@ type LearnerPresentation struct {
 	ShowOptionText     *bool    `json:"showOptionText,omitempty"`
 	OptionLabelStyle   string   `json:"optionLabelStyle,omitempty"`
 	OptionLabels       []string `json:"optionLabels,omitempty"`
+	MathDirection      string   `json:"mathDirection,omitempty"`
 }
 
 var ErrInvalidLearnerPresentation = errors.New("invalid learner presentation")
@@ -39,6 +40,13 @@ func ParseLearnerPresentation(source json.RawMessage) (*LearnerPresentation, err
 		return nil, ErrInvalidLearnerPresentation
 	}
 	p.QuestionNumber = strings.TrimSpace(p.QuestionNumber)
+	p.MathDirection = strings.ToLower(strings.TrimSpace(p.MathDirection))
+	if p.MathDirection == "" {
+		p.MathDirection = "ltr"
+	}
+	if p.MathDirection != "ltr" && p.MathDirection != "rtl" {
+		return nil, ErrInvalidLearnerPresentation
+	}
 	if len([]rune(p.QuestionNumber)) > 50 || len(p.OptionLabels) > 12 || (p.OptionLabelStyle != "" && p.OptionLabelStyle != "arabic" && p.OptionLabelStyle != "latin") {
 		return nil, ErrInvalidLearnerPresentation
 	}

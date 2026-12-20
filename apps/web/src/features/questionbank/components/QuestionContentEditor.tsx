@@ -125,6 +125,7 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
             previewText={text}
             previewOptions={v.type === 'essay' ? [] : options}
             previewExplanation={explanation}
+            previewPresentation={question.learnerPresentation}
           />
 
           <textarea

@@ -1,3 +1,4 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { request } from './learning-request';
 
 export type ReviewTab = 'saved' | 'mistakes' | 'all';
@@ -76,12 +77,14 @@ export interface ReviewQuestion {
   version: number;
   type: string;
   text: string;
+  passage?: string;
   imageAssetId: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
   videoUrl: string;
   difficulty: string;
   options: Array<{ index: number; text: string; assetId: string }>;
+  learnerPresentation?: LearnerQuestionPresentation;
   correctOptionIndex?: number;
   explanation: string;
   hint: string;
@@ -105,12 +108,14 @@ export interface ReviewPracticeQuestion {
   version: number;
   type: string;
   text: string;
+  passage?: string;
   imageAssetId: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
   videoUrl: string;
   difficulty: string;
   options: Array<{ index: number; text: string; assetId: string }>;
+  learnerPresentation?: LearnerQuestionPresentation;
 }
 
 export interface ReviewPracticeItem {

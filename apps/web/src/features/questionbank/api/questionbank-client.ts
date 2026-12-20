@@ -1,3 +1,4 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { apiFetch, externalFetch } from '../../../shared/api/http';
 export type QuestionWorkflowStatus='draft'|'pending_review'|'approved'|'rejected'|'archived';
 export type QuestionType='mcq'|'true_false'|'essay';
@@ -25,6 +26,7 @@ export interface QuestionSummary{
   imageUrl?:string;
   imageAssetId?:string;
   optionsEmbeddedInImage?:boolean;
+  learnerPresentation?:LearnerQuestionPresentation;
   options?:QuestionOption[];
   mainSkillId:string;
   skillIds:string[];

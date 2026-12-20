@@ -1,5 +1,7 @@
 package domain
 
+import "encoding/json"
+
 type ReviewRef struct {
 	QuestionID string
 	Version    int
@@ -20,4 +22,7 @@ type ReviewProjection struct {
 	VideoURL               string
 	Difficulty             string
 	Options                []Option
+	Passage                string
+	LearnerPresentation    *LearnerPresentation
+	AIContext              json.RawMessage `json:"-"`
 }

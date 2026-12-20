@@ -14,3 +14,17 @@ func TestLearnerPresentationPreservesExplicitFalseAndSafeFields(t *testing.T) {
 		t.Fatal("expected invalid style")
 	}
 }
+
+func TestLearnerPresentationMathDirectionDefaultsAndRejectsUnknown(t *testing.T) {
+	defaulted, err := ParseLearnerPresentation(json.RawMessage(`{"learnerPresentation":{"showOptionLabels":true}}`))
+	if err != nil || defaulted == nil || defaulted.MathDirection != "ltr" {
+		t.Fatalf("expected default ltr mathDirection: %+v %v", defaulted, err)
+	}
+	rtl, err := ParseLearnerPresentation(json.RawMessage(`{"learnerPresentation":{"mathDirection":" rtl "}}`))
+	if err != nil || rtl == nil || rtl.MathDirection != "rtl" {
+		t.Fatalf("expected normalized rtl mathDirection: %+v %v", rtl, err)
+	}
+	if _, err = ParseLearnerPresentation(json.RawMessage(`{"learnerPresentation":{"mathDirection":"up"}}`)); err == nil {
+		t.Fatal("expected invalid mathDirection to be rejected")
+	}
+}

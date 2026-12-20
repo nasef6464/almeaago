@@ -29,7 +29,9 @@ func (r *Repository) ReviewBatch(ctx context.Context, refs []question.ReviewRef)
 		SELECT qv.question_id::text,qv.version,qv.question_type,qv.text_content,
 		       COALESCE(qv.image_asset_id::text,''),qv.image_alt,qv.options_embedded_in_image,
 		       qv.correct_option_index,qv.explanation,qv.hint,qv.solving_strategy,
-		       COALESCE(qv.video_url,''),COALESCE(qv.difficulty,'')
+		       COALESCE(qv.video_url,''),COALESCE(qv.difficulty,''),
+		       COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.ai_context,'{}'::jsonb),
+		       COALESCE(jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation'),'{}'::jsonb)
 		FROM question_versions qv
 		WHERE `+predicate, args...)
 	if err != nil {
@@ -40,14 +42,18 @@ func (r *Repository) ReviewBatch(ctx context.Context, refs []question.ReviewRef)
 	byKey := make(map[string]*question.ReviewProjection, len(refs))
 	for rows.Next() {
 		var projection question.ReviewProjection
+		var aiContextJSON, learnerPresentationJSON []byte
 		if err = rows.Scan(
 			&projection.ID, &projection.Version, &projection.QuestionType, &projection.TextContent,
 			&projection.ImageAssetID, &projection.ImageAlt, &projection.OptionsEmbeddedInImage,
 			&projection.CorrectOptionIndex, &projection.Explanation, &projection.Hint,
 			&projection.SolvingStrategy, &projection.VideoURL, &projection.Difficulty,
+			&projection.Passage, &aiContextJSON, &learnerPresentationJSON,
 		); err != nil {
 			return nil, err
 		}
+		projection.AIContext = aiContextJSON
+		projection.LearnerPresentation, _ = question.ParseLearnerPresentation(learnerPresentationJSON)
 		key := fmt.Sprintf("%s:%d", projection.ID, projection.Version)
 		copy := projection
 		byKey[key] = &copy

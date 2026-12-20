@@ -201,6 +201,7 @@ func presentSummaries(rows []question.QuestionSummary) []map[string]any {
 			"imageUrl":               row.ImageURL,
 			"imageAssetId":           row.ImageAssetID,
 			"optionsEmbeddedInImage": row.OptionsEmbeddedInImage,
+			"learnerPresentation":    row.LearnerPresentation,
 			"mainSkillId":            row.MainSkillID,
 			"skillIds":               row.SkillIDs,
 			"updatedAt":              row.UpdatedAt,

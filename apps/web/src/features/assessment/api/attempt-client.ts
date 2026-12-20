@@ -1,14 +1,8 @@
 import { apiErrorText, apiFetch } from '../../../shared/api/http';
 import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
 
-export interface LearnerQuestionPresentation {
-  questionNumber?: string;
-  showQuestionNumber?: boolean;
-  showOptionLabels?: boolean;
-  showOptionText?: boolean;
-  optionLabelStyle?: 'arabic' | 'latin';
-  optionLabels?: string[];
-}
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+export type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 
 export interface AttemptQuestion {
   id: string;

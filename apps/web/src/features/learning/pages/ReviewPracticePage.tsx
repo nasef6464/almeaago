@@ -8,6 +8,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import {
   learningClient,
@@ -15,9 +17,6 @@ import {
   type ReviewPracticeItem,
   type ReviewTab,
 } from '../api/learning-client';
-
-const optionLetter = (index: number) =>
-  ['أ', 'ب', 'ج', 'د', 'هـ', 'و'][index] || String(index + 1);
 
 function submissionKey(cardId: string, updatedAt: string, selected: number) {
   const storageKey = `review-answer:${cardId}:${updatedAt}:${selected}`;
@@ -151,6 +150,7 @@ export function ReviewPracticePage() {
   }
 
   if (!current) return null;
+  const presentation = current.question.learnerPresentation;
 
   return (
     <main dir="rtl" className="mx-auto max-w-3xl space-y-3 p-3 sm:p-5">
@@ -168,8 +168,13 @@ export function ReviewPracticePage() {
 
         {!current.question.optionsEmbeddedInImage ? (
           <h1 className="text-base font-black text-gray-900 sm:text-xl">
-            {current.question.text || current.question.imageAlt || 'سؤال مراجعة'}
+            <QuestionRichContent value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'} mathDirection={presentation?.mathDirection} />
           </h1>
+        ) : null}
+        {!current.question.optionsEmbeddedInImage && current.question.passage ? (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
+            <QuestionRichContent as="div" className="whitespace-pre-line" value={current.question.passage} mathDirection={presentation?.mathDirection} />
+          </div>
         ) : null}
         {current.question.imageAssetId ? (
           <div className="mt-3">
@@ -180,6 +185,8 @@ export function ReviewPracticePage() {
         <div className={`mt-3 grid ${current.question.optionsEmbeddedInImage ? 'grid-cols-4' : 'grid-cols-1'} gap-2`}>
           {current.question.options.map((option) => {
             const chosen = selected === option.index;
+            const label = optionLabel(option.index, presentation, current.question.optionsEmbeddedInImage ? option.text : undefined, current.question.optionsEmbeddedInImage && current.question.options.some((candidate) => /^[a-d]$/i.test(candidate.text.trim())));
+            const showLabels = showOptionLabels(presentation, current.question.optionsEmbeddedInImage);
             const isCorrect = result?.correctOptionIndex === option.index;
             const chosenWrong = Boolean(result && chosen && !result.correct);
             return (
@@ -200,11 +207,12 @@ export function ReviewPracticePage() {
                         : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-indigo-200'
                 }`}
               >
-                {current.question.optionsEmbeddedInImage ? optionLetter(option.index) : option.text}
+                {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                {!current.question.optionsEmbeddedInImage && showOptionText(presentation, false) ? <QuestionRichContent value={option.text} mathDirection={presentation?.mathDirection} /> : null}
                 {!current.question.optionsEmbeddedInImage && option.assetId ? (
                   <QuestionAssetImage
                     assetId={option.assetId}
-                    alt={`صورة الخيار ${optionLetter(option.index)}`}
+                    alt={`صورة الخيار ${label}`}
                     className="mx-auto mt-2 max-h-36 max-w-full rounded-lg object-contain"
                   />
                 ) : null}
@@ -238,9 +246,9 @@ export function ReviewPracticePage() {
                 {result.correct ? <CheckCircle2 className="text-emerald-700" size={20} /> : <CircleX className="text-rose-700" size={20} />}
                 <span>{result.correct ? 'إجابة صحيحة' : 'إجابة غير صحيحة'}</span>
               </div>
-              {result.explanation ? <p className="mt-2 text-sm font-bold leading-7">{result.explanation}</p> : null}
-              {result.hint ? <p className="mt-2 text-sm leading-7"><strong>تلميح:</strong> {result.hint}</p> : null}
-              {result.solvingStrategy ? <p className="mt-2 text-sm leading-7"><strong>طريقة الحل:</strong> {result.solvingStrategy}</p> : null}
+              {result.explanation ? <p className="mt-2 text-sm font-bold leading-7"><QuestionRichContent value={result.explanation} mathDirection={presentation?.mathDirection} /></p> : null}
+              {result.hint ? <p className="mt-2 text-sm leading-7"><strong>تلميح:</strong> <QuestionRichContent value={result.hint} mathDirection={presentation?.mathDirection} /></p> : null}
+              {result.solvingStrategy ? <p className="mt-2 text-sm leading-7"><strong>طريقة الحل:</strong> <QuestionRichContent value={result.solvingStrategy} mathDirection={presentation?.mathDirection} /></p> : null}
               <p className="mt-2 text-xs font-black text-gray-600">المراجعة التالية: {new Date(result.nextReviewAt).toLocaleString('ar-SA')}</p>
             </div>
             <button type="button" onClick={next} className="mt-3 w-full rounded-xl bg-indigo-600 px-3 py-2 text-sm font-black text-white transition-colors hover:bg-indigo-700">

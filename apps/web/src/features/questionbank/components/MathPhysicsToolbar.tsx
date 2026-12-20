@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Eye, EyeOff, Sigma } from 'lucide-react';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { MathFormulaModal } from '../../classroom/components/whiteboard/MathFormulaModal';
 
 type SymbolCategory = 'qudrat' | 'tahsili_math' | 'physics' | 'chemistry';
@@ -100,6 +101,7 @@ export interface MathPhysicsToolbarProps {
   previewText: string;
   previewOptions?: string[];
   previewExplanation?: string;
+  previewPresentation?: LearnerQuestionPresentation;
 }
 
 export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
@@ -107,13 +109,11 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
   previewText,
   previewOptions = [],
   previewExplanation = '',
+  previewPresentation,
 }) => {
   const [category, setCategory] = useState<SymbolCategory>('qudrat');
   const [showFormulaModal, setShowFormulaModal] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-
-  const renderedQuestion = useMemo(() => normalizeQuestionHtml(previewText), [previewText]);
-  const renderedExplanation = useMemo(() => normalizeQuestionHtml(previewExplanation), [previewExplanation]);
 
   return (
     <div className="rounded-2xl border border-indigo-200 bg-white p-3 shadow-xs space-y-2.5" dir="rtl">
@@ -183,10 +183,12 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
           data-testid="question-authoring-math-preview"
         >
           <div className="text-[11px] font-black text-emerald-800">معاينة عرض السؤال والمعادلات للطالب:</div>
-          {renderedQuestion ? (
-            <div
+          {previewText.trim() ? (
+            <QuestionRichContent
+              as="div"
               className="rounded-lg bg-white p-2.5 font-medium leading-relaxed text-slate-900 border border-emerald-100 whitespace-pre-wrap"
-              dangerouslySetInnerHTML={{ __html: renderedQuestion }}
+              value={previewText}
+              mathDirection={previewPresentation?.mathDirection}
             />
           ) : (
             <p className="text-xs text-slate-400">اكتب نص السؤال لمعاينة المعادلات...</p>
@@ -197,19 +199,19 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
                 opt.trim() ? (
                   <div
                     key={idx}
-                    className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200"
-                    dangerouslySetInnerHTML={{
-                      __html: `${['أ', 'ب', 'ج', 'د'][idx] || idx + 1}) ${normalizeQuestionHtml(opt)}`,
-                    }}
-                  />
+                    className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200"
+                  >
+                    <span className="font-black text-slate-500">{optionLabel(idx, previewPresentation)}</span>
+                    <QuestionRichContent value={opt} mathDirection={previewPresentation?.mathDirection} />
+                  </div>
                 ) : null,
               )}
             </div>
           ) : null}
-          {renderedExplanation ? (
+          {previewExplanation.trim() ? (
             <div className="rounded-lg bg-white p-2 text-xs text-slate-700 border border-slate-200">
               <span className="font-black text-indigo-700">الشرح: </span>
-              <span dangerouslySetInnerHTML={{ __html: renderedExplanation }} />
+              <QuestionRichContent value={previewExplanation} mathDirection={previewPresentation?.mathDirection} />
             </div>
           ) : null}
         </div>

@@ -2,6 +2,8 @@ import { ArrowRight, Bookmark, BookOpen, CheckCircle2, ChevronLeft, ChevronRight
 import { Link, Navigate } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { type MasteryReadiness, type ReviewTab, type SkillProgress } from '../api/learning-client';
 
@@ -25,9 +27,6 @@ const readinessStatusLabel: Record<MasteryReadiness['status'], string> = {
   ready_for_recheck: 'جاهز لإعادة القياس',
   ready_to_advance: 'جاهز للانتقال',
 };
-
-const optionLetter = (index: number) =>
-  ['أ', 'ب', 'ج', 'د', 'هـ', 'و'][index] || String(index + 1);
 
 function formatGoalDate(value: string) {
   if (!value) return 'بدون موعد محدد';
@@ -378,18 +377,23 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
 
                 {!item.question.optionsEmbeddedInImage ? (
                   <h2 className="mt-3 text-base font-black leading-7 text-gray-900">
-                    {item.question.text || item.question.imageAlt || 'سؤال بصري'}
+                    <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} mathDirection={item.question.learnerPresentation?.mathDirection} />
                   </h2>
+                ) : null}
+                {!item.question.optionsEmbeddedInImage && item.question.passage ? (
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
+                    <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} mathDirection={item.question.learnerPresentation?.mathDirection} />
+                  </div>
                 ) : null}
                 {item.question.imageAssetId ? (
                   <div className="mt-3">
                     <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} />
                   </div>
                 ) : null}
-
                 <div className={`mt-4 grid gap-2 ${item.question.optionsEmbeddedInImage ? 'grid-cols-4' : 'grid-cols-2'}`}>
                   {item.question.options.map((option) => {
-                    const correct = item.question.correctOptionIndex === option.index;
+                    const presentation = item.question.learnerPresentation;
+                    const label = optionLabel(option.index, presentation, item.question.optionsEmbeddedInImage ? option.text : undefined, item.question.optionsEmbeddedInImage && item.question.options.some((candidate) => /^[a-d]$/i.test(candidate.text.trim()))), showLabels = showOptionLabels(presentation, item.question.optionsEmbeddedInImage), showText = !item.question.optionsEmbeddedInImage && showOptionText(presentation, false), correct = item.question.correctOptionIndex === option.index;
                     return (
                       <div
                         key={option.index}
@@ -399,14 +403,12 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                             : 'border-gray-100 bg-gray-50 text-gray-700'
                         }`}
                       >
-                        <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
-                          {optionLetter(option.index)}
-                        </span>
-                        {item.question.optionsEmbeddedInImage ? '' : option.text}
+                        {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                        {showText ? <QuestionRichContent value={option.text} mathDirection={presentation?.mathDirection} /> : null}
                         {!item.question.optionsEmbeddedInImage && option.assetId ? (
                           <QuestionAssetImage
                             assetId={option.assetId}
-                            alt={`صورة الخيار ${optionLetter(option.index)}`}
+                            alt={`صورة الخيار ${label}`}
                             className="mx-auto mt-2 max-h-36 max-w-full rounded-lg object-contain"
                           />
                         ) : null}
@@ -415,15 +417,13 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                     );
                   })}
                 </div>
-
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
-                    {item.question.explanation ? <p><strong>الشرح:</strong> {item.question.explanation}</p> : null}
-                    {item.question.hint ? <p><strong>تلميح:</strong> {item.question.hint}</p> : null}
-                    {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> {item.question.solvingStrategy}</p> : null}
+                    {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
+                    {item.question.hint ? <p><strong>تلميح:</strong> <QuestionRichContent value={item.question.hint} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
+                    {item.question.solvingStrategy ? <p><strong>طريقة الحل:</strong> <QuestionRichContent value={item.question.solvingStrategy} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
                   </div>
                 ) : null}
-
                 <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
                   <button
                     type="button"

@@ -13,6 +13,7 @@ export function QuestionPresentationEditor({ question, getCsrf, onUpdated }: { q
   const [showLabels, setShowLabels] = useState(current?.showOptionLabels !== false);
   const [showText, setShowText] = useState(typeof current?.showOptionText === 'boolean' ? current.showOptionText : !question.version.optionsEmbeddedInImage);
   const [style, setStyle] = useState<'arabic'|'latin'>(current?.optionLabelStyle === 'latin' ? 'latin' : 'arabic');
+  const [mathDirection, setMathDirection] = useState<'ltr'|'rtl'>(current?.mathDirection === 'rtl' ? 'rtl' : 'ltr');
   const [labels, setLabels] = useState<string[]>(question.options.map((_, index) => Array.isArray(current?.optionLabels) && typeof current.optionLabels[index] === 'string' ? current.optionLabels[index] : ''));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -34,7 +35,7 @@ export function QuestionPresentationEditor({ question, getCsrf, onUpdated }: { q
         imageAssetId: v.imageAssetId, imageAlt: v.imageAlt, optionsEmbeddedInImage: v.optionsEmbeddedInImage,
         correctOptionIndex: v.correctOptionIndex, explanation: v.explanation, hint: v.hint,
         solvingStrategy: v.solvingStrategy, videoUrl: v.videoUrl,
-        sourceMeta: {...meta, learnerPresentation: {...current, questionNumber: number.trim(), showQuestionNumber: showNumber, showOptionLabels: showLabels, showOptionText: showText, optionLabelStyle: style, optionLabels: labels}},
+        sourceMeta: {...meta, learnerPresentation: {...current, questionNumber: number.trim(), showQuestionNumber: showNumber, showOptionLabels: showLabels, showOptionText: showText, optionLabelStyle: style, optionLabels: labels, mathDirection}},
         aiContext: objectValue(v.aiContext)!, voiceExplanation: objectValue(v.voiceExplanation)!,
         difficulty: v.difficulty, examType: v.examType, source: v.source, year: v.year,
         revisionNote: 'تعديل طريقة عرض السؤال', options: question.options.map(option=>({text:option.text,assetId:option.assetId})), skillLinks: question.skillLinks,
@@ -49,6 +50,7 @@ export function QuestionPresentationEditor({ question, getCsrf, onUpdated }: { q
       <p className="text-xs text-slate-600">سيُحفظ التعديل في إصدار جديد من السؤال.</p>
       <label className="block text-xs font-bold">رقم السؤال (اختياري)<input aria-label="رقم السؤال في الإصدار" maxLength={50} value={number} onChange={e=>setNumber(e.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
       <label className="block text-xs font-bold">حروف الاختيارات<select aria-label="حروف الاختيارات في الإصدار" value={style} onChange={e=>setStyle(e.target.value as 'arabic'|'latin')} className="mt-1 w-full rounded-lg border p-2"><option value="arabic">أ، ب، ج، د</option><option value="latin">A, B, C, D</option></select></label>
+      <label className="block text-xs font-bold">اتجاه الرياضيات<select aria-label="اتجاه الرياضيات في الإصدار" value={mathDirection} onChange={e=>setMathDirection(e.target.value as 'ltr'|'rtl')} className="mt-1 w-full rounded-lg border p-2"><option value="ltr">LTR — KaTeX</option><option value="rtl">RTL — arabicRtlMath</option></select></label>
       <div className="flex flex-wrap gap-3 text-xs font-bold"><label><input type="checkbox" checked={showNumber} onChange={e=>setShowNumber(e.target.checked)} /> إظهار رقم السؤال</label><label><input type="checkbox" checked={showLabels} onChange={e=>setShowLabels(e.target.checked)} /> إظهار الرموز</label><label><input type="checkbox" checked={showText} onChange={e=>setShowText(e.target.checked)} /> إظهار النصوص</label></div>
       <div className="grid grid-cols-2 gap-2">{labels.map((label,index)=><label key={index} className="text-xs font-bold">رمز الاختيار {index+1}<input aria-label={`رمز الاختيار ${index+1} في الإصدار`} maxLength={24} value={label} onChange={e=>setLabels(old=>old.map((v,i)=>i===index?e.target.value:v))} placeholder={style==='latin'?['A','B','C','D'][index]:['أ','ب','ج','د'][index]} className="mt-1 w-full rounded-lg border p-2" /></label>)}</div>
       {message ? <p role="alert" className="text-xs font-bold text-rose-700">{message}</p> : null}

@@ -215,9 +215,7 @@ function canonicalJson(value: unknown): string {
 
 export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = ''): boolean {
   const sourceMeta = objectValue(current.version.sourceMeta);
-  const presentation = objectValue(sourceMeta?.learnerPresentation);
   const writtenUpdate = objectValue(sourceMeta?.writtenUpdate);
-  const labels = Array.isArray(presentation?.optionLabels) ? presentation.optionLabels : [];
   return current.version.type === 'mcq'
     && current.version.text === item.text
     && current.version.correctOptionIndex === item.correctIndex
@@ -245,14 +243,7 @@ export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, cur
       ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
       : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`)
     && current.options.length === item.options.length
-    && current.options.every((option, index) => option.index === index && option.text === item.options[index] && !option.assetId)
-    && presentation?.questionNumber === String(item.number)
-    && presentation?.showQuestionNumber === true
-    && presentation?.showOptionLabels === true
-    && presentation?.optionLabelStyle === 'latin'
-    && presentation?.showOptionText === true
-    && labels.length === 4
-    && labels.every((label, index) => label === ['A', 'B', 'C', 'D'][index]);
+    && current.options.every((option, index) => option.index === index && option.text === item.options[index] && !option.assetId);
 }
 
 export function isWrittenQuestionAlreadyUpdated(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = ''): boolean {
@@ -269,6 +260,17 @@ export interface WrittenQuestionClassification {
   skillLinks: QuestionDetail['skillLinks'];
 }
 
+function defaultWrittenLearnerPresentation(questionNumber: number): Record<string, unknown> {
+  return {
+    questionNumber: String(questionNumber),
+    showQuestionNumber: true,
+    showOptionLabels: true,
+    showOptionText: true,
+    optionLabelStyle: 'latin',
+    optionLabels: ['A', 'B', 'C', 'D'],
+  };
+}
+
 export function buildWrittenQuestionVersion(
   item: WrittenQuestionUpdate,
   current: CurrentVersionSource,
@@ -278,6 +280,7 @@ export function buildWrittenQuestionVersion(
 ): QuestionVersionWrite {
   const currentSourceMeta = objectValue(current.version.sourceMeta) ?? {};
   const voiceExplanation = objectValue(current.version.voiceExplanation) ?? {};
+  const currentPresentation = objectValue(currentSourceMeta.learnerPresentation);
   return {
     pathId: current.pathId,
     subjectId: current.subjectId,
@@ -305,14 +308,7 @@ export function buildWrittenQuestionVersion(
         figureAssetSha256: item.figure ? figureAssetSha256 : '',
         correctionNote: item.correctionNote,
       },
-      learnerPresentation: {
-        questionNumber: String(item.number),
-        showQuestionNumber: true,
-        showOptionLabels: true,
-        showOptionText: true,
-        optionLabelStyle: 'latin',
-        optionLabels: ['A', 'B', 'C', 'D'],
-      },
+      ...(currentPresentation ? { learnerPresentation: currentPresentation } : {}),
     },
     aiContext: item.aiContext,
     voiceExplanation,
@@ -335,10 +331,17 @@ export function buildWrittenQuestionCreateVersion(
   figureSha256 = '',
   figureAssetSha256 = '',
 ): QuestionVersionWrite {
-  return buildWrittenQuestionVersion(item, {
+  const created = buildWrittenQuestionVersion(item, {
     pathId: classification.pathId,
     subjectId: classification.subjectId,
     skillLinks: classification.skillLinks,
     version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year ?? null },
   }, imageAssetId, figureSha256, figureAssetSha256);
+  return {
+    ...created,
+    sourceMeta: {
+      ...created.sourceMeta,
+      learnerPresentation: defaultWrittenLearnerPresentation(item.number),
+    },
+  };
 }

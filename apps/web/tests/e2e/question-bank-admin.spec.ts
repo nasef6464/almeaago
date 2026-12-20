@@ -475,7 +475,7 @@ test('admin written update dry-run writes nothing then executes figure, skips up
   expect(uploads).toBe(1);expect(appends).toHaveLength(2);expect(workflows).toHaveLength(2);
   expect(appends[0].body.version.imageAssetId).toBe(asset.id);
   expect(appends[0].body.version.optionsEmbeddedInImage).toBe(false);
-  expect(appends[0].body.version.sourceMeta.learnerPresentation.optionLabels).toEqual(['A','B','C','D']);
+  expect(appends[0].body.version.sourceMeta.learnerPresentation).toBeUndefined();
   expect(appends[0].body.version.year).toBe(2024);
   expect(appends[1].body.version.imageAssetId).toBe('');
   expect(appends[1].body.version.year).toBeNull();

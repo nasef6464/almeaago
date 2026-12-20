@@ -1,6 +1,7 @@
 import { Archive, ExternalLink, Play, X } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel } from '../../../shared/questionPresentation';
 import type { TaxonomyFull } from '../../content/api/content-types';
 import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import type { QuestionDetail, QuestionWorkflowStatus } from '../api/questionbank-client';
@@ -42,6 +43,7 @@ export function QuestionReviewDetailModal({
   workflow,
   openRejectionDialog,
 }: QuestionReviewDetailModalProps) {
+  const mathDirection = detail.learnerPresentation?.mathDirection;
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
       <article className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
@@ -100,12 +102,9 @@ export function QuestionReviewDetailModal({
               </span>
             </div>
           </div>
-          <h3
-            className="mt-2 text-base font-black leading-relaxed"
-            dangerouslySetInnerHTML={{
-              __html: normalizeQuestionHtml(detail.version.text || 'سؤال بصري / صورة'),
-            }}
-          />
+          <h3 className="mt-2 text-base font-black leading-relaxed">
+            <QuestionRichContent value={detail.version.text || 'سؤال بصري / صورة'} mathDirection={mathDirection} />
+          </h3>
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
             <span>{typeLabel[detail.version.type]}</span>
             <span>•</span>
@@ -185,13 +184,9 @@ export function QuestionReviewDetailModal({
                           isCorrect ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'
                         }`}
                       >
-                        {['أ', 'ب', 'ج', 'د'][i] || i + 1}
+                        {optionLabel(i, detail.learnerPresentation)}
                       </span>
-                      <span
-                        dangerouslySetInnerHTML={{
-                          __html: normalizeQuestionHtml(opt.text || `خيار ${i + 1}`),
-                        }}
-                      />
+                      <QuestionRichContent value={opt.text || `خيار ${i + 1}`} mathDirection={mathDirection} />
                     </div>
                     {isCorrect ? (
                       <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
@@ -209,22 +204,14 @@ export function QuestionReviewDetailModal({
         {detail.version.explanation ? (
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-xs leading-relaxed text-indigo-950">
             <b className="text-indigo-900">الشرح وتوضيح الإجابة:</b>{' '}
-            <span
-              dangerouslySetInnerHTML={{
-                __html: normalizeQuestionHtml(detail.version.explanation),
-              }}
-            />
+            <QuestionRichContent value={detail.version.explanation} mathDirection={mathDirection} />
           </div>
         ) : null}
 
         {detail.version.solvingStrategy ? (
           <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-xs leading-relaxed text-emerald-950">
             <b className="text-emerald-900">استراتيجية الحل السريع في قياس:</b>{' '}
-            <span
-              dangerouslySetInnerHTML={{
-                __html: normalizeQuestionHtml(detail.version.solvingStrategy),
-              }}
-            />
+            <QuestionRichContent value={detail.version.solvingStrategy} mathDirection={mathDirection} />
           </div>
         ) : null}
 

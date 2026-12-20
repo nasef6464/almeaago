@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistantPanel';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
+import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { formatQuestionHtmlForDisplay, optionLabel, showOptionText } from '../../questionPresentation';
+import { optionLabel, showOptionLabels, showOptionText } from '../../questionPresentation';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
 
@@ -103,9 +104,11 @@ export function ReviewQuestionCard({
             <BookOpen size={14} className="text-amber-700" />
             <span>قطعة استيعاب المقروء:</span>
           </div>
-          <div
+          <QuestionRichContent
+            as="div"
             className="whitespace-pre-line rounded-xl border border-amber-100 bg-white/80 p-2.5 text-xs font-medium leading-relaxed text-slate-800"
-            dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.passage) }}
+            value={question.passage}
+            mathDirection={question.learnerPresentation?.mathDirection}
           />
         </div>
       ) : null}
@@ -138,15 +141,16 @@ export function ReviewQuestionCard({
       ) : null}
 
       {!imageEmbeddedOptions && question.text ? (
-        <h3
-          className="mt-3 whitespace-pre-wrap text-base font-black text-gray-900"
-          dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.text) }}
-        />
+        <h3 className="mt-3 whitespace-pre-wrap text-base font-black text-gray-900">
+          <QuestionRichContent value={question.text} mathDirection={question.learnerPresentation?.mathDirection} />
+        </h3>
       ) : !resolvedImageUrl && !question.imageAssetId ? (
-        <h3
-          className="mt-3 text-base font-black text-gray-900"
-          dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.text || 'سؤال بصري') }}
-        />
+        <h3 className="mt-3 text-base font-black text-gray-900">
+          <QuestionRichContent
+            value={question.text || 'سؤال بصري'}
+            mathDirection={question.learnerPresentation?.mathDirection}
+          />
+        </h3>
       ) : null}
 
       <div className={`mt-4 grid gap-2 ${imageEmbeddedOptions ? 'grid-cols-4' : ''}`}>
@@ -167,7 +171,7 @@ export function ReviewQuestionCard({
                       : 'border-gray-100 bg-gray-50 text-gray-700'
               }`}
             >
-              {imageEmbeddedOptions || question.learnerPresentation?.showOptionLabels !== false ? (
+              {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
                 <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
                   {optionLabel(
                     labelIndex,
@@ -179,7 +183,7 @@ export function ReviewQuestionCard({
                 </span>
               ) : null}
               {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
-                <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(option.text) }} />
+                <QuestionRichContent value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
               ) : null}
               {!imageEmbeddedOptions && option.assetId ? (
                 <div className="mt-2 rounded-xl bg-white p-3">
@@ -209,9 +213,9 @@ export function ReviewQuestionCard({
           </div>
           {detail.showExplanations && (question.explanation || question.hint || question.solvingStrategy) ? (
             <div className="space-y-2 text-slate-700">
-              {question.explanation && <p><strong>الشرح:</strong> <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.explanation) }} /></p>}
-              {question.hint && <p><strong>تلميح:</strong> <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.hint) }} /></p>}
-              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.solvingStrategy) }} /></p>}
+              {question.explanation && <p><strong>الشرح:</strong> <QuestionRichContent value={question.explanation} mathDirection={question.learnerPresentation?.mathDirection} /></p>}
+              {question.hint && <p><strong>تلميح:</strong> <QuestionRichContent value={question.hint} mathDirection={question.learnerPresentation?.mathDirection} /></p>}
+              {question.solvingStrategy && <p><strong>طريقة الحل:</strong> <QuestionRichContent value={question.solvingStrategy} mathDirection={question.learnerPresentation?.mathDirection} /></p>}
             </div>
           ) : (
             <p className="text-xs font-bold text-slate-500">

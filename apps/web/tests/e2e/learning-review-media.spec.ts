@@ -103,3 +103,57 @@ test('failed media lookup preserves review and retries without losing the questi
   await page.reload();
   await expect(page.getByRole('img', { name: 'صورة السؤال' })).toBeVisible();
 });
+
+
+test('embedded-option review cards keep option labels when showOptionLabels is false', async ({ page }) => {
+  await mockStudent(page);
+  await mockMedia(page);
+  const clippedQuestion = {
+    ...question,
+    optionsEmbeddedInImage: true,
+    learnerPresentation: { showOptionLabels: false, showOptionText: false, optionLabelStyle: 'arabic', mathDirection: 'ltr' },
+    options: ['أ', 'ب', 'ج', 'د'].map((label, index) => ({ index, text: 'نص مخفي ' + label, assetId: '' })),
+  };
+  await page.route('**/api/v1/review/library?**', route => json(route, {
+    items: [{ card, question: clippedQuestion }], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/review?pathId=path-1&subjectId=subject-1&tab=saved');
+  await expect(page.getByRole('img', { name: 'صورة السؤال' })).toBeVisible();
+  for (const label of ['أ', 'ب', 'ج', 'د']) await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('نص مخفي أ')).toHaveCount(0);
+
+  await page.route('**/api/v1/review/practice?**', route => json(route, {
+    items: [{ card, question: clippedQuestion }], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/review/practice?pathId=path-1&subjectId=subject-1&tab=saved');
+  await expect(page.getByRole('img', { name: 'صورة السؤال' })).toBeVisible();
+  for (const label of ['أ', 'ب', 'ج', 'د']) await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();
+  await expect(page.getByText('نص مخفي أ')).toHaveCount(0);
+});
+
+
+test('legacy embedded-option review cards keep their original Latin labels', async ({ page }) => {
+  await mockStudent(page);
+  await mockMedia(page);
+  const legacyQuestion = {
+    ...question,
+    optionsEmbeddedInImage: true,
+    learnerPresentation: undefined,
+    options: ['a', 'b', 'c', 'd'].map((label, index) => ({ index, text: label, assetId: '' })),
+  };
+  await page.route('**/api/v1/review/library?**', route => json(route, {
+    items: [{ card, question: legacyQuestion }], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/dashboard?pathId=path-1&subjectId=subject-1&tab=review&mode=saved');
+  await expect(page.getByRole('img', { name: 'صورة السؤال' })).toBeVisible();
+  for (const label of ['A', 'B', 'C', 'D']) await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('a', { exact: true })).toHaveCount(0);
+
+  await page.route('**/api/v1/review/practice?**', route => json(route, {
+    items: [{ card, question: legacyQuestion }], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/review/practice?pathId=path-1&subjectId=subject-1&tab=saved');
+  await expect(page.getByRole('img', { name: 'صورة السؤال' })).toBeVisible();
+  for (const label of ['A', 'B', 'C', 'D']) await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();
+  await expect(page.getByText('a', { exact: true })).toHaveCount(0);
+});
