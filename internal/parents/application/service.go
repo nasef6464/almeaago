@@ -16,10 +16,10 @@ import (
 )
 
 var (
-	ErrForbidden                    = errors.New("parent operation forbidden")
+	ErrForbidden                    = parents.ErrForbidden
 	ErrInvalidInput                 = errors.New("invalid parent request")
-	ErrNotFound                     = errors.New("parent resource not found")
-	ErrConflict                     = errors.New("parent resource conflict")
+	ErrNotFound                     = parents.ErrNotFound
+	ErrConflict                     = parents.ErrConflict
 	ErrNoLinkedChildren             = errors.New("no linked children for parent account")
 	ErrSelfLinkRequiresVerification = errors.New("parent self-link requires verified school or student approval")
 	ErrConfirmationMismatch         = errors.New("parent unlink confirmation name mismatch")
@@ -533,7 +533,7 @@ func (s *Service) DecideApproval(
 	}
 	studentID, status, parentStatus, _, err := s.approvals.GetApprovalTarget(ctx, requestID)
 	if err != nil {
-		return parents.PaymentApproval{}, ErrNotFound
+		return parents.PaymentApproval{}, err
 	}
 	if !hasActiveChild(authority, studentID) {
 		return parents.PaymentApproval{}, ErrForbidden
@@ -541,11 +541,7 @@ func (s *Service) DecideApproval(
 	if status != "pending" || parentStatus != "pending" {
 		return parents.PaymentApproval{}, ErrConflict
 	}
-	out, err := s.approvals.DecideApproval(ctx, requestID, actor.ID, decision, expectedRevision)
-	if err != nil {
-		return parents.PaymentApproval{}, ErrConflict
-	}
-	return out, nil
+	return s.approvals.DecideApproval(ctx, requestID, actor.ID, decision, expectedRevision)
 }
 
 func (s *Service) LinkStudentFailClosed(ctx context.Context, actor identity.User) error {

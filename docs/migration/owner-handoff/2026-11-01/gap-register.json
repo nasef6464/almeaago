@@ -2,23 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f",
+    "targetBaselineSha": "917ca3a92862e1c55d18548ab11e5cf08654bbc5",
     "programStatus": "PARTIAL",
-    "governanceAxisStatus": "IN_PROGRESS_CLOSURE_BATCH",
+    "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/pr3-learner-rich-display-rollout",
-        "owner": "deepseek",
-        "scope": "PR-3: learner and staff rich-display rollout, no migration."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
         "priority": "P0",
         "owner": "governance",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "evidenceType": "STATIC_UNIT",
         "scope": "Reconcile Plan03, CHECKPOINT_AR (reverse-chronological + archive), gap-register, verification, handbook (28/28 skills), pillars, root TEST_* docs, broken links, overlap ownership rules, progressive disclosure budgets, and objective maturity scorecard.",
         "ownedFiles": [
@@ -31,7 +25,7 @@
           "scripts/parity/pr-overlap-audit.mjs",
           ".github/workflows/docs-engineering-ci.yml"
         ],
-        "next": "Run local checks, independent diff review, push single batch with [vercel skip], verify exact-head engineering-contracts and overlap checks."
+        "next": "Merged #588 at 3d2bd217. Keep ledger and resume checks active."
       },
       {
         "id": "ARCH-SOLID-BUNDLE-20261219",
@@ -183,7 +177,7 @@
         "id": "QF-PR3-RICH-DISPLAY-20261220",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
+        "status": "MERGED",
         "evidenceType": "REAL_LOCAL_AND_E2E",
         "branch": "feat/pr3-learner-rich-display-rollout",
         "baseSha": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f",
@@ -197,7 +191,21 @@
           "internal/questionbank/repository/postgres/classroom_reader.go",
           "internal/realtime/transport/http/handler_presenters.go"
         ],
-        "next": "Commit/push PR-3, exact-head CI, review/merge; then Q1b or import generalisation."
+        "next": "Merged #590 at 917ca3a9. DeepSeek to verify custom option labels on shuffled attempts and review."
+      },
+      {
+        "id": "ENGINEERING-20261220",
+        "priority": "P1",
+        "owner": "engineering",
+        "status": "PARTIAL",
+        "evidenceType": "REAL_LOCAL_AND_STATIC",
+        "scope": "Parent decisions and coupon release, enrollment CSRF, commerce inputs, 375/450 mounted operations.",
+        "ownedFiles": [
+          "internal/parents/repository/postgres/repository.go",
+          "internal/content/transport/http/courses.go",
+          "api/openapi/coverage-gaps.txt"
+        ],
+        "next": "Check CI on the submitted head. Coordinate remaining 75 operations by owner. Cross-role parity and production restore remain unverified."
       }
     ]
   },

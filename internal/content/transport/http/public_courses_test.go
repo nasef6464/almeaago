@@ -44,6 +44,33 @@ func (s staticAuthStub) VerifyCSRF(auth identityapp.Authenticated, rawToken stri
 	return nil
 }
 
+type enrollmentAuth struct{ staticAuthStub }
+
+func (enrollmentAuth) VerifyCSRF(_ identityapp.Authenticated, token string) error {
+	if token != "valid" {
+		return identityapp.ErrCSRF
+	}
+	return nil
+}
+
+func TestEnrollmentAliasesRequireCSRF(t *testing.T) {
+	auth := enrollmentAuth{staticAuthStub{user: identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}}}
+	handler := NewCourses(contentapp.NewService(publicReaderStub{}), auth)
+	for _, route := range []string{"/free-course-123/enroll", "/free-course-123/join"} {
+		for token, want := range map[string]int{"": 403, "wrong": 403, "valid": 200} {
+			req := httptest.NewRequest(http.MethodPost, route, nil)
+			if token != "" {
+				req.Header.Set("X-CSRF-Token", token)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("%s token %q: got %d, want %d", route, token, rec.Code, want)
+			}
+		}
+	}
+}
+
 func TestAnonymousPublicCoursesRead(t *testing.T) {
 	handler := NewCourses(contentapp.NewService(publicReaderStub{}), nil)
 	response := httptest.NewRecorder()

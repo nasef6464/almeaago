@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
@@ -78,4 +81,26 @@ func (r *Repository) ParentAuthority(ctx context.Context, parentUserID string) (
 		return org.ParentAuthority{}, err
 	}
 	return rows[parentUserID], nil
+}
+
+// LockParentAuthorityTx holds one qualifying link through the caller's commit.
+// Keep the same student, role and optional school checks as ParentAuthorities.
+func (r *Repository) LockParentAuthorityTx(ctx context.Context, tx pgx.Tx, parentID, studentID string) (bool, error) {
+	var authorized bool
+	err := tx.QueryRow(ctx, `
+  SELECT true
+  FROM parent_student_relationships ps
+  JOIN users student ON student.id=ps.student_user_id AND student.status='active'
+  JOIN user_roles ur ON ur.user_id=student.id AND ur.role='student'
+  WHERE ps.parent_user_id=$1::uuid AND ps.student_user_id=$2::uuid AND ps.status='active'
+    AND (ps.school_id IS NULL OR EXISTS (
+      SELECT 1 FROM schools s WHERE s.id=ps.school_id AND s.status='active' FOR SHARE
+    ))
+  ORDER BY ps.created_at, ps.id
+  LIMIT 1 FOR SHARE OF ps, student, ur
+ `, parentID, studentID).Scan(&authorized)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return authorized, err
 }

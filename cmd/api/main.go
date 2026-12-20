@@ -381,7 +381,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	organizationsHandler := organizationshttp.New(organizationsService, identityService, schoolInquiryService)
 	schoolContractsHandler := organizationshttp.NewSchoolContractHandler(schoolContractService, identityService)
 	classroomHandler := realtimehttp.New(realtimeService, identityService, realtimeBroker, cfg.WebOrigin)
-	parentRepository := parentrepo.NewRepository(db)
+	parentRepository := parentrepo.NewWithApprovalGateways(db, organizationsRepository, commerceRepository)
 	parentService := parentapp.NewService(organizationsService, identityRepository, assessmentRepository, learningRepository).
 		WithExtras(parentRepository, parentRepository, parentWeeklySender{comm: communicationService})
 	parentsHandler := parentshttp.New(parentService, identityService)

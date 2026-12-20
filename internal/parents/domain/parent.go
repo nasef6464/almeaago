@@ -1,10 +1,17 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	learning "github.com/nasef6464/almeaago/internal/learning/domain"
+)
+
+var (
+	ErrForbidden = errors.New("parent operation forbidden")
+	ErrNotFound  = errors.New("parent resource not found")
+	ErrConflict  = errors.New("parent resource conflict")
 )
 
 type LinkedStudent struct {

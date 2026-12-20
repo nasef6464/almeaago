@@ -47,24 +47,31 @@ func (stubLearning) ParentStudentLearningSnapshots(context.Context, []string, in
 }
 
 type stubApprovals struct {
-	items        []parents.PaymentApproval
-	targetChild  string
-	targetStatus string
-	targetParent string
-	targetRev    int
-	decided      string
+	readErr, writeErr error
+	items             []parents.PaymentApproval
+	targetChild       string
+	targetStatus      string
+	targetParent      string
+	targetRev         int
+	decided           string
 }
 
 func (s *stubApprovals) ListPendingApprovals(context.Context, []string) ([]parents.PaymentApproval, error) {
 	return s.items, nil
 }
 func (s *stubApprovals) GetApprovalTarget(context.Context, string) (string, string, string, int, error) {
+	if s.readErr != nil {
+		return "", "", "", 0, s.readErr
+	}
 	if s.targetChild == "" {
 		return "", "", "", 0, ErrNotFound
 	}
 	return s.targetChild, s.targetStatus, s.targetParent, s.targetRev, nil
 }
 func (s *stubApprovals) DecideApproval(_ context.Context, id, _, decision string, rev int) (parents.PaymentApproval, error) {
+	if s.writeErr != nil {
+		return parents.PaymentApproval{}, s.writeErr
+	}
 	s.decided = decision
 	return parents.PaymentApproval{ID: id, StudentID: s.targetChild, ParentApprovalStatus: decision, Revision: rev + 1}, nil
 }
@@ -132,6 +139,20 @@ func TestParentM3Actions(t *testing.T) {
 	if err != nil || out.ParentApprovalStatus != "approved" || approvals.decided != "approved" {
 		t.Fatalf("expected approval success, got %+v err=%v", out, err)
 	}
+	for _, cause := range []error{errors.New("database offline"), ErrConflict, ErrForbidden} {
+		approvals.writeErr = cause
+		if _, err := svc.DecideApproval(context.Background(), parentActor, "req-1", "rejected", 1); !errors.Is(err, cause) {
+			t.Errorf("write error = %v, want %v", err, cause)
+		}
+	}
+	approvals.writeErr = nil
+	for _, cause := range []error{errors.New("read timeout"), ErrNotFound} {
+		approvals.readErr = cause
+		if _, err := svc.DecideApproval(context.Background(), parentActor, "req-1", "approved", 1); !errors.Is(err, cause) {
+			t.Errorf("read error = %v, want %v", err, cause)
+		}
+	}
+	approvals.readErr = nil
 	approvals.targetChild = "other-child"
 	if _, err := svc.DecideApproval(context.Background(), parentActor, "req-2", "approved", 1); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for unlinked child approval, got %v", err)

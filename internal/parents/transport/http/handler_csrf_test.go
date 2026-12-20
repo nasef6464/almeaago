@@ -181,6 +181,23 @@ func TestParentWriteRoutesRequireCSRFToken(t *testing.T) {
 	}
 }
 
+func TestParentDecisionRejectsAmbiguousBodyBeforeWrite(t *testing.T) {
+	for _, body := range []string{
+		`{"expectedRevision":1}{}`,
+		`{"expectedRevision":1,"decision":"approved"}`,
+		`{"expectedRevision":1}` + strings.Repeat(" ", 8192),
+	} {
+		h := newParentCSRFHarness()
+		req := httptest.NewRequest(http.MethodPost, "/approvals/req-1/reject", strings.NewReader(body))
+		req.Header.Set("X-CSRF-Token", "valid-token")
+		rec := httptest.NewRecorder()
+		h.handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest || h.approvals.decisions != 0 {
+			t.Fatalf("status %d, decisions %d", rec.Code, h.approvals.decisions)
+		}
+	}
+}
+
 func TestParentReadRoutesDoNotRequireCSRFToken(t *testing.T) {
 	h := newParentCSRFHarness()
 	rec := httptest.NewRecorder()

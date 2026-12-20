@@ -84,7 +84,7 @@ func TestRedeemAndSeatUseOrganizationsMembershipProjection(t *testing.T) {
 	if len(repo.redeemSchools) != 1 || repo.redeemSchools[0] != "school-1" {
 		t.Fatalf("missing school projection: %#v", repo.redeemSchools)
 	}
-	if _, err := s.AssignSchoolSeat(context.Background(), checkoutAdmin(), "school-entitlement-1", "student-1"); err != nil {
+	if _, err := s.AssignSchoolSeat(context.Background(), checkoutAdmin(), "018f0000-0000-7000-b000-000000000001", "018f0000-0000-7000-b000-000000000002"); err != nil {
 		t.Fatal(err)
 	}
 	if len(repo.assignSchools) != 1 || repo.assignSchools[0] != "school-1" {
@@ -98,5 +98,23 @@ func TestRedeemPropagatesAlreadyRedeemedFlag(t *testing.T) {
 	out, err := s.Redeem(context.Background(), checkoutUser(), "access-1")
 	if err != nil || !out.AlreadyRedeemed {
 		t.Fatalf("alreadyRedeemed not propagated: %+v %v", out, err)
+	}
+}
+
+func TestSchoolSeatInvalidIDsRejectedBeforeRepository(t *testing.T) {
+	s := NewAccessService(&accessRepoStub{}, productReaderStub{}, schoolResolverStub{ids: []string{"school"}})
+	ctx := context.Background()
+	admin := checkoutAdmin()
+	if _, err := s.ListSchoolSeats(ctx, admin, "bad", 1, 10); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("list: %v", err)
+	}
+	if _, err := s.AssignSchoolSeat(ctx, admin, "018f0000-0000-7000-b000-000000000001", "bad"); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("assign: %v", err)
+	}
+	if _, err := s.RevokeSchoolSeat(ctx, admin, "bad", 1, "reason"); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("revoke: %v", err)
+	}
+	if _, err := s.ListSchoolSeats(ctx, checkoutUser(), "bad", 1, 10); !errors.Is(err, ErrForbidden) {
+		t.Errorf("authorization must run first: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 
@@ -101,12 +102,22 @@ func (s *AccessService) Redeem(ctx context.Context, actor identity.User, code st
 	return s.repo.RedeemAccessCode(ctx, actor.ID, schoolIDs, code)
 }
 
+// PostgreSQL accepts optional braces and hyphens after groups of four hex digits.
+var seatIDPattern = regexp.MustCompile(`(?i)^(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}$`)
+
+func validSeatID(id string) bool {
+	if strings.HasPrefix(id, "{") && strings.HasSuffix(id, "}") {
+		id = id[1 : len(id)-1]
+	}
+	return seatIDPattern.MatchString(id)
+}
+
 func (s *AccessService) ListSchoolSeats(ctx context.Context, actor identity.User, schoolEntitlementID string, page, limit int) (commerce.SchoolSeatPage, error) {
 	if !actor.HasRole(identity.RoleAdmin) {
 		return commerce.SchoolSeatPage{}, ErrForbidden
 	}
 	schoolEntitlementID = strings.TrimSpace(schoolEntitlementID)
-	if schoolEntitlementID == "" {
+	if !validSeatID(schoolEntitlementID) {
 		return commerce.SchoolSeatPage{}, ErrInvalidInput
 	}
 	page, limit, err := normalizePage(page, limit, 50)
@@ -122,7 +133,7 @@ func (s *AccessService) AssignSchoolSeat(ctx context.Context, actor identity.Use
 	}
 	schoolEntitlementID = strings.TrimSpace(schoolEntitlementID)
 	userID = strings.TrimSpace(userID)
-	if schoolEntitlementID == "" || userID == "" {
+	if !validSeatID(schoolEntitlementID) || !validSeatID(userID) {
 		return commerce.SchoolSeatAssignment{}, ErrInvalidInput
 	}
 	if s.schools == nil {
@@ -144,7 +155,7 @@ func (s *AccessService) RevokeSchoolSeat(ctx context.Context, actor identity.Use
 	}
 	id = strings.TrimSpace(id)
 	reason = strings.TrimSpace(reason)
-	if id == "" || expected < 1 || reason == "" || len(reason) > 1000 {
+	if !validSeatID(id) || expected < 1 || reason == "" || len(reason) > 1000 {
 		return commerce.SchoolSeatAssignment{}, ErrInvalidInput
 	}
 	return s.repo.RevokeSchoolSeat(ctx, actor.ID, id, expected, reason)
