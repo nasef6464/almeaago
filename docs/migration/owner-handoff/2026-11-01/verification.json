@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "4856f05e61fbfe7636a789e9714db2ef7aab0c14",
+    "targetBaselineSha": "0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -249,6 +249,13 @@
         "evidenceType": "LOCAL_E2E",
         "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-authoring-kit.spec.ts; question-bank-admin.spec.ts; question-factory-t5.spec.ts",
         "detail": "new spec 2/2 45.7s includes text-only sourceMeta without imageHash; question-bank-admin full PASS; question-factory-t5 1/1 1.2m PASS."
+      },
+      {
+        "scope": "PR #596 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 596 -R nasef6464/almeaago",
+        "detail": "backend 1m5s; database 4m21s; frontend 1m34s; engineering-contracts 36s; overlap 12s; e2e 12m24s/11m15s/6m44s. Squash merged 0ab2842b."
       }
     ]
   },
@@ -329,7 +336,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4856f05e61fbfe7636a789e9714db2ef7aab0c14",
+  "targetBaselineSha": "0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

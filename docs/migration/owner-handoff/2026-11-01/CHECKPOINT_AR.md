@@ -2,13 +2,15 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 20 ديسمبر 2026 — PR-6 تعميم الاستيراد النصي وحزمة التأليف الأولى (محلي — QF-4/QF-5)
+## 20 ديسمبر 2026 — PR-6 تعميم الاستيراد النصي وحزمة التأليف الأولى (مدمج #596 — QF-4/QF-5)
 
 - **المرجع:** مواصفة ChatGPT الكاملة `ALMEAA_Question_Factory_Master_AR.txt` وحزمة `ALMEAA_factory_foundation.zip` وماكيت `تطوير إدخال الأسئلة.html` من مجلد تنزيلات المالك (وليست في git). القرار: QF-0→QF-10، مع تأجيل المراحل المؤجلة وعدم إنشاء خدمة/جدول/مخطط موازٍ. الخريطة أُضيفت إلى `plan03`.
-- **الفرع:** `feat/pr6-question-factory-authoring-kit` من `main=4856f05e` (محلي غير مدفوع).
+- **الفرع:** `feat/pr6-question-factory-authoring-kit` من `main=4856f05e`؛ الرأس `33eb5408` ثم squash `0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673`. CI على الرأس: backend 1m5s، database 4m21s، frontend 1m34s، engineering-contracts 36s، overlap 12s، e2e 12m24s/11m15s/6m44s.
 - **ما تغيّر:** `import_service.go` يقبل أي بادئة مسار/مادة مع بقاء لاحقة المصدر القياسية `<DOC>-P###-Q##`؛ للأسئلة النصية `imageAssetId` و`imageHash` اختياريان (يخزّن `image_hash` NULL ويُستبعد الفراغ من كشف التعارض)، بينما الصور تظل تتطلب بصمة وWebP موثقًا. `QuestionImportPanel` يضيف قراءة ملف JSON وتنزيل حزمة التأليف من التصنيف الحقيقي؛ `questionFactoryKit.ts` يصدّر النطاق والمهارات والبنوك وافتراضيات العرض وقالب العنصر وعقد المصدر وتعليمات الاستخدام الخارجي؛ ومولد رمز الرفع يستخدم كودي المسار/المادة بدل QDR-QNT الثابتة. OpenAPI و`plan03` محدثان. لا migration.
 - **التحقق:** `go test -count=1 ./...` PASS و`go vet ./...` PASS؛ `TestImportServiceWebPBatchPostgresRoundTrip` PASS (23.28s) ويشمل دفعة نصية ثانية بـ`image_hash IS NULL`؛ `npm run typecheck` PASS؛ `npm test` 213/213؛ lint 0 errors/65 warnings قائمة؛ build PASS؛ bundle `entry=111,320 total=244,831 css=27,833` PASS؛ archguard PASS؛ E2E `question-factory-authoring-kit` 2/2 (45.7s)؛ `question-bank-admin` كامل PASS؛ `question-factory-t5` 1/1 (1.2m).
 - **العينات الذهبية:** الكتب المتاحة في `C:\book\TAHSELY MATH` و`C:\book\كتب العلوم` مرجع عينات مصرح به من المالك؛ والمالك أفاد أن بعض المحتوى موجود أصلًا كصور في المنصة وبعض الكتب مُدخلة كتابةً/ناقصة. لن يُعاد رفعها؛ تُسجّل حالة كل عينة وتُغطي الصور والنص وما هو مفقود.
+
+- **النتيجة:** #596 مدمج؛ QF-4 ما زال جزئيًا (الحزمة JSON أولية لا ZIP)، وQF-5 نصي/معمم مع بيتا. التالي حسب خطة QF: العينات الذهبية QF-2 ثم QF-6 مساحة عمل المصنع وفق الماكيت.
 
 ## 20 ديسمبر 2026 — PR-5 إصلاح تسميات الخيارات المخصصة مع الخلط [2,0,1] (مدمج #594)
 
