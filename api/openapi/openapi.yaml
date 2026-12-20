@@ -388,9 +388,8 @@ paths:
     post:
       operationId: questionBankImportBatchV2
       description: >
-        Platform-admin-only V2 quantitative question import. dryRun defaults to true.
-        A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Imported questions are saved in pending_review so an admin can direct-approve or return them through the question workflow; they are not visible to learners before approval. Image bytes must already be uploaded
-        and verified by Media/R2; this endpoint accepts metadata/asset IDs only.
+        Platform-admin-only question import for any path/subject scope. dryRun defaults to true.
+        A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Imported questions are saved in pending_review so an admin can direct-approve or return them through the question workflow; they are not visible to learners before approval. questionCode must end with a canonical source suffix: <documentCode>-P<printedPageNumber:03>-Q<printedQuestionNumber:02>; any safe path-subject prefix is accepted. Text-only questions are supported (imageAssetId and imageHash optional). Image questions still need imageHash and bytes uploaded and verified by Media/R2; this endpoint accepts metadata/asset IDs only.
       responses:
         "200": { description: Dry-run PASS report }
         "201": { description: Batch imported in pending_review, awaiting admin review }

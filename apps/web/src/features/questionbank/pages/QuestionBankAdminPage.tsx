@@ -301,6 +301,7 @@ export function QuestionBankAdminPage() {
           defaultSkillId={list.filters.mainSkillId || list.selectedSkillId}
           skills={list.skills.filter((s) => s.kind === 'main')}
           taxonomy={list.taxonomy}
+          collections={list.filterCollections.items}
           getCsrfToken={getCsrfToken}
           onImported={() => list.setReload((value) => value + 1)}
         />

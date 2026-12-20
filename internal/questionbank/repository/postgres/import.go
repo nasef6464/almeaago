@@ -19,7 +19,13 @@ func (r *Repository) ImportConflicts(
 	ctx context.Context,
 	questionCodes, sourceItemIDs, imageHashes []string,
 ) ([]question.ImportConflict, error) {
-	return importConflicts(ctx, r.db, questionCodes, sourceItemIDs, imageHashes)
+	filteredHashes := make([]string, 0, len(imageHashes))
+	for _, hash := range imageHashes {
+		if hash != "" {
+			filteredHashes = append(filteredHashes, hash)
+		}
+	}
+	return importConflicts(ctx, r.db, questionCodes, sourceItemIDs, filteredHashes)
 }
 
 func (r *Repository) ValidateImportBatch(
@@ -164,7 +170,7 @@ func (r *Repository) WriteImportBatch(
 			)
 			VALUES (
 				$1,1,'pending_review','platform',NULL,$2::uuid,$3::uuid,$4::uuid,NULLIF($12,'')::uuid,NULLIF($13,'')::uuid,
-				$5,$6,$7,$8,$9,$10,$11
+				$5,$6,NULLIF($7,''),$8,$9,$10,$11
 			)
 			RETURNING id::text
 		`,
@@ -492,7 +498,7 @@ func importIdentityLists(commands []question.ImportCommand) ([]string, []string,
 	for _, command := range commands {
 		codes = append(codes, command.Create.QuestionCode)
 		sourceIDs = append(sourceIDs, command.Provenance.SourceItemID)
-		if !command.AllowRepeatedImage {
+		if !command.AllowRepeatedImage && command.Provenance.ImageHash != "" {
 			hashes = append(hashes, command.Provenance.ImageHash)
 		}
 	}

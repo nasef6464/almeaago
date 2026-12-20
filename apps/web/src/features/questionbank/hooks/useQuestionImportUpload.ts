@@ -29,6 +29,7 @@ interface UseQuestionImportUploadOptions {
   defaultSubjectId: string;
   defaultDifficulty: 'easy' | 'medium' | 'hard';
   defaultCorrectIndex: string;
+  questionCodePrefix?: string;
   batchId: string;
   setBatchId: (next: string) => void;
   expandedEditorIdx: number | null;
@@ -104,6 +105,7 @@ export function useQuestionImportUpload(opts: UseQuestionImportUploadOptions) {
       defaultSubjectId: opts.defaultSubjectId,
       defaultDifficulty: opts.defaultDifficulty,
       defaultCorrectIndex: opts.defaultCorrectIndex,
+      questionCodePrefix: opts.questionCodePrefix,
       batchId: opts.batchId,
       getCsrfToken: opts.getCsrfToken,
       clearReport: opts.clearReport,

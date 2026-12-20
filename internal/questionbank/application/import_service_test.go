@@ -184,6 +184,58 @@ func TestImportDryRunRejectsQuestionNotReadyForReview(t *testing.T) {
 	}
 }
 
+func TestImportAcceptsGeneralSubjectPrefixAndTextOnlyQuestion(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	service, repo := importServiceFixture(hash)
+	item := validImportItem(hash)
+	var sourceMeta map[string]any
+	if err := json.Unmarshal(item.Version.SourceMeta, &sourceMeta); err != nil {
+		t.Fatalf("unmarshal source metadata: %v", err)
+	}
+	delete(sourceMeta, "imageHash")
+	item.Version.SourceMeta, _ = json.Marshal(sourceMeta)
+	item.QuestionCode = "VRB-ENG-DOC1-P012-Q03"
+	item.Version.TextContent = "ما ناتج ٢ + ٢؟"
+	item.Version.ImageAssetID = ""
+	input := ImportBatchInput{BatchID: "BATCH-TEXT-001", DryRun: true, Items: []ImportItemInput{item}}
+	result, err := service.Import(context.Background(), importAdmin(), input)
+	if err != nil || result.Status != "PASS" || result.Prepared != 1 || !repo.preflightSaved {
+		t.Fatalf("text-only import dry run: result=%#v err=%v", result, err)
+	}
+	input.DryRun = false
+	result, err = service.Import(context.Background(), importAdmin(), input)
+	if err != nil || result.Status != "IMPORTED" || len(repo.written) != 1 {
+		t.Fatalf("text-only import write: result=%#v err=%v written=%d", result, err, len(repo.written))
+	}
+	if got := repo.written[0].Create; got.QuestionCode != item.QuestionCode || got.Version.TextContent != item.Version.TextContent || got.Version.ImageAssetID != "" {
+		t.Fatalf("unexpected written text-only command: %#v", got)
+	}
+	if got := repo.written[0].Provenance.ImageHash; got != "" {
+		t.Fatalf("text-only import must not require or invent imageHash, got %q", got)
+	}
+}
+
+func TestImportRequiresImageHashForImageQuestion(t *testing.T) {
+	hash := strings.Repeat("d", 64)
+	service, _ := importServiceFixture(hash)
+	item := validImportItem(hash)
+	var sourceMeta map[string]any
+	if err := json.Unmarshal(item.Version.SourceMeta, &sourceMeta); err != nil {
+		t.Fatalf("unmarshal source metadata: %v", err)
+	}
+	delete(sourceMeta, "imageHash")
+	item.Version.SourceMeta, _ = json.Marshal(sourceMeta)
+	result, err := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-IMAGE-NOHASH", DryRun: true, Items: []ImportItemInput{item},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "INVALID" || len(result.Issues) != 1 || result.Issues[0].Code != "INVALID_SOURCE_IDENTITY" {
+		t.Fatalf("image question without imageHash must be rejected: %#v", result)
+	}
+}
+
 func TestImportDryRunDigestRejectsChangedPayload(t *testing.T) {
 	hash := strings.Repeat("b", 64)
 	service, _ := importServiceFixture(hash)

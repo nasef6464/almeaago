@@ -117,6 +117,7 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
     defaultSubjectId: 'subj-1',
     defaultDifficulty: 'hard',
     defaultCorrectIndex: '1',
+    questionCodePrefix: 'TAH-MTH',
     batchId: batchIdState,
     getCsrfToken: async () => 'csrf-1',
     clearReport: () => {},
@@ -193,7 +194,8 @@ test('executeBatchImageUpload freezes input fields and prevents concurrent uploa
     version: { pathId: string; subjectId: string; difficulty: string; correctOptionIndex: number };
   }>;
   assert.equal(items.length, 1);
-  assert.equal(items[0].questionCode, 'QDR-QNT-DOC07-P015-Q04');
+  assert.equal(items[0].questionCode, 'TAH-MTH-DOC07-P015-Q04');
+  assert.equal(uploadedCalls[0].code, 'TAH-MTH-DOC07-P015-Q04');
   assert.equal(items[0].version.pathId, 'path-1');
   assert.equal(items[0].version.subjectId, 'subj-1');
   assert.equal(items[0].version.difficulty, 'hard');
