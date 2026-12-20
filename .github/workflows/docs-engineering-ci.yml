@@ -6,16 +6,34 @@ on:
     branches: [main]
     paths:
       - "AGENTS.md"
+      - "README.md"
+      - "TEST_INFRA.md"
+      - "TEST_READY.md"
+      - "Makefile"
       - ".agents/**"
       - "scripts/engineering/**"
+      - "scripts/parity/pr-overlap-audit.mjs"
+      - "scripts/parity/pr-overlap-audit.test.mjs"
+      - "docs/ALMEAA_ENGINEERING_PILLARS_MASTER.md"
+      - "docs/CURRENT_STATE.md"
+      - "docs/ENGINEERING_GUARDRAILS.md"
+      - "docs/DEVELOPMENT_PROTOCOL.md"
+      - "docs/PROJECT_EXECUTION_PLAN_AR.md"
       - "docs/engineering/**"
       - "docs/architecture/**"
+      - "docs/migration/*.md"
+      - "docs/migration/owner-handoff/**"
+      - "docs/migration/evidence/batch-g1-student-walkthrough/**"
+      - "docs/blueprint/**"
+      - "docs/learning-intelligence/**"
+      - "docs/visual-baseline/**"
+      - "docs/superpowers/**"
+      - "docs/archive/checkpoints/**"
       - "internal/**"
       - "go.mod"
       - "apps/web/package.json"
       - "cmd/**"
       - "apps/web/src/**"
-      - "docs/migration/owner-handoff/**"
       - ".github/workflows/docs-engineering-ci.yml"
   workflow_dispatch:
 
@@ -37,9 +55,12 @@ jobs:
           node-version: "22"
       - name: Run lightweight engineering toolchain contracts
         run: |
-          node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs
+          node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs scripts/engineering/docs-governance.test.mjs
           node scripts/engineering/agent-toolchain.mjs doctor
-          node scripts/engineering/skill-router.mjs --check
+          node scripts/engineering/skill-router.mjs --check --budget
+          node scripts/engineering/agent-toolchain.mjs docs-check
+          node scripts/engineering/agent-toolchain.mjs ledgers
+          node scripts/engineering/agent-toolchain.mjs budget
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -48,3 +69,9 @@ jobs:
         run: |
           node --test scripts/engineering/architecture-guard.test.mjs
           node scripts/engineering/architecture-guard.mjs --metrics
+      - name: Record objective static maturity snapshot
+        run: |
+          echo "## Objective Static Maturity Snapshot (NOT runtime parity)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          node scripts/engineering/agent-toolchain.mjs maturity | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

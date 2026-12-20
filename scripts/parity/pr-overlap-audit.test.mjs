@@ -73,3 +73,18 @@ test('truncates report paths but preserves collision count', () => {
   assert.match(report, /25 shared file\(s\)/);
   assert.match(report, /23 more/);
 });
+
+test('maps previously unassigned active domains, governance, and shared frontend boundaries', () => {
+  assert.equal(ownerForPath('internal/questionbank/application/create.go'), 'questionbank-ai');
+  assert.equal(ownerForPath('internal/media/application/service.go'), 'questionbank-ai');
+  assert.equal(ownerForPath('internal/ai/application/service.go'), 'questionbank-ai');
+  assert.equal(ownerForPath('internal/reporting/application/service.go'), 'shared-domain');
+  assert.equal(ownerForPath('internal/identity/transport/http/handler.go'), 'shared-domain');
+  assert.equal(ownerForPath('internal/parents/application/service.go'), 'schools');
+  assert.equal(ownerForPath('internal/realtime/application/whiteboard.go'), 'schools');
+  assert.equal(ownerForPath('apps/web/src/features/questionbank/components/QuestionBankTable.tsx'), 'questionbank-ai');
+  assert.equal(ownerForPath('apps/web/src/shared/api/http.ts'), 'shared-frontend');
+  assert.equal(ownerForPath('.agents/skills/almeaa-rbac-audit/SKILL.md'), 'governance');
+  assert.equal(ownerForPath('AGENTS.md'), 'governance');
+  assert.equal(ownerForPath('scripts/engineering/agent-toolchain.mjs'), 'governance');
+});

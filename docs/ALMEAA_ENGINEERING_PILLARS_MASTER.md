@@ -1,9 +1,24 @@
 # ALMEAA — الدليل الهندسي الشامل للمحاور المؤسسية
 ## Engineering Pillars Master Reference — EdTech Enterprise Standard
 
-**الإصدار**: 2.1 — 23 نوفمبر 2026
-**المرجع**: `c:\almeaago\almeaago` (Go + PostgreSQL + Redis + React/Vite)  
-**الغرض**: المرجع الهندسي لمحاور A–H ضمن خطة التنفيذ الوحيدة وAGENTS.md. اقرأ الفهرس والأقسام المتأثرة بالشريحة، لا الملف كاملًا افتراضيًا. حالات الجرد المؤرخة فرضيات حتى إعادة التحقق من HEAD؛ لا تتحول إلى طابور مستقل.
+**الإصدار**: 2.2 — 20 ديسمبر 2026 (مصالحة الأدلة مقابل `origin/main` `be2a1600`)
+**المرجع**: `nasef6464/almeaago` (Go + PostgreSQL + Redis + React/Vite)
+**الغرض**: المرجع الهندسي لمحاور A–H ضمن خطة التنفيذ الوحيدة و`AGENTS.md`. اقرأ الفهرس والأقسام المتأثرة بالشريحة، لا الملف كاملًا افتراضيًا. حالات الجرد المؤرخة في نوفمبر 2026 تاريخية ولا يُعتمد عليها دون مطابقة جدول «دلتا التحقق الفعلي» أدناه أو إعادة الفحص من `HEAD`.
+
+## دلتا التحقق الفعلي من الكود — 20 ديسمبر 2026 (`be2a1600`)
+
+> يُصحح هذا الجدول القيم التاريخية المؤرخة في 21–23 نوفمبر 2026 أدناه (دون حذف السجل التاريخي).
+
+| المحور | القيمة التاريخية (نوفمبر) | الواقع المتحقق منه في الكود (`ec0b9c23`) | الدليل / الحد المتبقي |
+| :--- | :--- | :--- | :--- |
+| **A1 الفهارس** | عتبة `Seq Scan > 100 rows` ثابتة | مُلغاة كقاعدة ثابتة؛ يُقيّم كل فهرس بخطة الاستعلام وتكلفة الكتابة (`AGENT_ENGINEERING_HANDBOOK.md`) | `migrations/` بها **88 زوجًا** حتى `000091` |
+| **A4 الصور الكسولة** | `20/57` (`35%`) | **`50/57`** عنصر JSX `<img` غير اختباري يحمل `loading="lazy"` | فحص ساكن لملفات `.tsx` في `apps/web/src` (ليس قياس Core Web Vitals) |
+| **A6 Skeleton** | `15/61` صفحة | **`71`** ملف `*Page.tsx`؛ **`10`** ملفات إنتاجية تستخدم `Skeleton` | فجوة التغطية ما زالت `PARTIAL` |
+| **B1 Rate Limit** | مفقود على Auth | `internal/platform/ratelimit/{limiter,peer,redis_backend}.go` ومحدد الدخول وحماية البروكسي مدمجة في `#576` (`a7f7fb3f`) | التحقق الحي من `APP_ENV` وترويسات البروكسي بعد النشر |
+| **C2/C3 Observability** | لا Request-ID ولا metrics | `X-Request-Id` و`internal/platform/observability/metrics.go` و`GET /api/v1/operations/observability` موجودة | لم يُتحقق من المراقبة الإنتاجية/SLO بعد |
+| **D4 Bundle Report** | لا تقرير في CI | `scripts/parity/bundle-budget.mjs` (`300KB/360KB/45KB` gzip) مفعّل في `frontend.yml` (`#575`: `243,920` إجمالي / `27,709` CSS) | `VERIFIED` على مستوى البوابة |
+| **D5 Print CSS** | مفقود | **`12`** ملفًا في `apps/web/src` تتضمن قواعد `@media print` أو `print:` | لم يُعتمد تصدير الكتب الثلاثي بعد |
+| **F3 إمكانية الوصول** | `WCAG 2.1 AA` / `jest-axe` | الهدف الموحّد **`WCAG 2.2 AA`**؛ الاختبارات الآلية تستخدم `@axe-core/playwright` (لا Jest) | فحص الدخان مفعّل (`#511`)؛ الاعتماد الكامل `PARTIAL` |
 
 ---
 
@@ -59,7 +74,7 @@
 ├── [F] محاور الامتثال والتدويل (Compliance & i18n)
 │   ├── F1. اللوائح السعودية والخصوصية (KSA Data Privacy)
 │   ├── F2. التدويل الكامل (Full RTL / i18n)
-│   ├── F3. معايير إمكانية الوصول (WCAG 2.1 AA)
+│   ├── F3. معايير إمكانية الوصول (WCAG 2.2 AA)
 │   └── F4. سجل التدقيق الكامل (Full Audit Trail)
 │
 ├── [G] قابلية صيانة البنية وعقود API
@@ -88,6 +103,7 @@
 -- قبل إضافة أي فهرس: نفذ EXPLAIN ANALYZE ووثق النتيجة
 EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
 SELECT ... FROM table WHERE condition;
+-- عتبة "100 صف" التاريخية أدناه مُلغاة؛ قيّم كل فهرس بخطة الاستعلام وتكلفة الكتابة (راجع AGENT_ENGINEERING_HANDBOOK.md).
 -- لا تضف INDEX إلا إذا كان Seq Scan على أكثر من 100 صف
 ```
 
@@ -600,13 +616,11 @@ return <DataView data={data} />;
 
 ---
 
-### F3. معايير إمكانية الوصول (WCAG 2.1 AA)
+### F3. معايير إمكانية الوصول (WCAG 2.2 AA)
 
 | الحالة | المنجز |
 | :--- | :--- |
-| `MISSING` | لا يوجد تقرير WCAG. لا يوجد فحص آلي للـ aria attributes أو contrast ratio. |
-
-**المطلوب**: دمج `jest-axe` في pipeline الاختبار لاكتشاف مخالفات WCAG تلقائياً.
+| `PARTIAL` | فحص الدخان الآلي بـ `@axe-core/playwright` أُضيف في PR `#511` (`070e668d`)؛ المراجعة اليدوية والاعتماد الكامل لجميع الشاشات ما زالا `PARTIAL`. *(ملاحظة: استُبدل مرجع `WCAG 2.1 AA` / `jest-axe` التاريخي بالهدف الموحّد `WCAG 2.2 AA`؛ المستودع لا يستخدم Jest.)* |
 
 ---
 
@@ -700,3 +714,4 @@ return <DataView data={data} />;
 | التاريخ | التحديث | بواسطة |
 | :--- | :--- | :--- |
 | 2026-11-21 | إنشاء الوثيقة الأولى (v2.0) شاملة 6 مجموعات و24+ محوراً | Antigravity + Swarm (backend-auditor, frontend-auditor, pedagogy-auditor, devops-auditor) |
+| 2026-12-20 | تحديث المصالحة (v2.2): إضافة دلتا التحقق الفعلي عند `ec0b9c23`، توحيد `WCAG 2.2 AA` و`@axe-core/playwright`، وإزالة المسار المحلي الثابت | Documentation & Governance Closure |

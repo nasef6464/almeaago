@@ -3,7 +3,7 @@
 Clean rebuild of the ALMEAA education platform from a verified product blueprint.
 
 ## Approved stack
-React + TypeScript · Go · PostgreSQL · Redis · Cloudflare R2 · OpenAPI · WebSocket · Modular Monolith.
+React + TypeScript + Tailwind CSS + Vite + KaTeX · Go + sqlc · PostgreSQL · Redis · Cloudflare R2 · OpenAPI · WebSocket · Playwright · Modular Monolith.
 
 ## Repositories
 - New implementation: `nasef6464/almeaago`
@@ -22,10 +22,13 @@ React + TypeScript · Go · PostgreSQL · Redis · Cloudflare R2 · OpenAPI · W
 - CI/Vercel/Render/DB/bandwidth/AI consumption is budgeted.
 - A feature is complete only at `PARITY_PROVEN`.
 
-## Start here
-1. `docs/CURRENT_STATE.md`
-2. `docs/PROJECT_EXECUTION_PLAN_AR.md`
-3. `docs/architecture/PROJECT_MAP.md`
-4. `docs/architecture/VISUAL_PARITY_POLICY.md`
-5. `docs/architecture/RESOURCE_BUDGET_POLICY.md`
-6. `docs/blueprint/00_MASTER_INDEX_AR.md`
+## Start here (canonical authority order)
+1. `AGENTS.md` (binding multi-agent rules, Real-Stack acceptance, Local First / Cloud Last)
+2. `docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md` (sole execution plan)
+3. `docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md` (active operational handoff)
+4. `docs/engineering/AGENT_ENGINEERING_HANDBOOK.md` (pillar-to-skill routing for the 28 canonical skills)
+5. `docs/ALMEAA_ENGINEERING_PILLARS_MASTER.md` (Pillars A–H)
+6. `docs/architecture/PROJECT_MAP.md` (codebase map & guardrails)
+7. `docs/blueprint/00_MASTER_INDEX_AR.md` (product blueprints)
+
+> Note: `docs/CURRENT_STATE.md` and `docs/PROJECT_EXECUTION_PLAN_AR.md` are preserved as historical summaries, not active queues or competing plans.

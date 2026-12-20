@@ -1,4 +1,6 @@
-# Current State
+# Current State (Historical Summary — Frozen 2026-11-23)
+
+> **تحديث حوكمة (20 ديسمبر 2026):** هذا الملف محفوظ كملخص تاريخي حتى 23 نوفمبر 2026 (`f0bbb96b`) وليس طابور العمل النشط. ارجع دائمًا إلى [`docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md`](migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md) (الخطة الوحيدة) و[`docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md`](migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md) (نقطة الاستئناف النشطة) و`gap-register.json` (`canonicalSnapshot20261220`).
 
 ## الحالة المفحوصة — 23 نوفمبر 2026
 

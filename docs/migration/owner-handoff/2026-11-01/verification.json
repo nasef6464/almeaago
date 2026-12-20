@@ -1,5 +1,87 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "canonicalSnapshot20261220": {
+    "dateRiyadh": "2026-12-20",
+    "targetBaselineSha": "be2a1600749a4f4920db54054f5be097019f9434",
+    "programStatus": "PARTIAL",
+    "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
+    "measuredInventory": {
+      "migrationsUp": 88,
+      "migrationsDown": 88,
+      "highestMigration": "000091_lesson_progress_course_student_index",
+      "openApiPaths": 270,
+      "openApiOperations": 325,
+      "githubWorkflows": 24,
+      "canonicalSkills": 28,
+      "internalGoFiles": 930,
+      "internalGoTestFiles": 362,
+      "internalGoIntegrationTestFiles": 104,
+      "webNonTestTsFiles": 687,
+      "webPageFiles": 71,
+      "webE2eSpecFiles": 155,
+      "directFetchAllowlist": 0,
+      "oversizedAllowlistWeb": 0,
+      "oversizedAllowlistGo": 0
+    },
+    "checks": [
+      {
+        "command": "node scripts/engineering/agent-toolchain.mjs doctor",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "28 tracked skills, 0 metadata issues; external tools remain UNKNOWN."
+      },
+      {
+        "command": "node scripts/engineering/skill-router.mjs --check --budget",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "28/28 tracked canonical skills reachable, 28/28 handbook covered, max route primary 8,765 B <= 12,288 B."
+      },
+      {
+        "command": "node scripts/engineering/agent-toolchain.mjs docs-check",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "378 active markdown files scanned, 299/299 relative links valid, 0 file:/// links, 0 stale 14-skill claims, checkpoint top SHA valid."
+      },
+      {
+        "command": "node scripts/engineering/agent-toolchain.mjs ledgers",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "30/30 tracked non-lockfile JSON files valid; canonicalSnapshot20261220 schema, ownedFiles, and role targetAnchors verified."
+      },
+      {
+        "command": "node scripts/engineering/agent-toolchain.mjs budget",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "CHECKPOINT_AR.md reduced from 316,513 B (1,118 L) to 8,114 B (43 L); AGENTS.md (35,523 B / 163 L), handbook, 28 skills, 2 rules within caps."
+      },
+      {
+        "command": "node scripts/engineering/agent-toolchain.mjs maturity",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "governanceStatus=VERIFIED_STATIC_GATES_PASS; ownershipCoverage=2894/2894 (0 unassigned); productRuntimeParityStatus=PARTIAL."
+      },
+      {
+        "command": "node scripts/engineering/architecture-guard.mjs --metrics",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "0 dependency-direction, cycle, direct-fetch, or file-size violations; directFetchAllowlist=0; oversizedAllowlist=0 (go: 930 total incl. cmd/tests; web: 734 total incl. tests)."
+      },
+      {
+        "command": "node --test scripts/engineering/*.test.mjs scripts/parity/pr-overlap-audit.test.mjs scripts/parity/pr-gate-readiness.test.mjs",
+        "result": "PASS",
+        "evidenceType": "UNIT",
+        "passed": 58,
+        "failed": 0,
+        "scope": "All governance, skill-router, docs-governance, architecture-guard (Go AST), overlap-audit, and gate-readiness unit tests."
+      },
+      {
+        "scope": "Production deployment, live Render/Vercel header checks, MongoDB reconciliation/restore drill, full all-role paired visual parity",
+        "result": "UNVERIFIED",
+        "evidenceType": "NOT_EXECUTED",
+        "reason": "Outside documentation/governance closure scope; requires authorized release window and live/staging checks."
+      }
+    ]
+  },
   "current20261123": {
     "dateRiyadh": "2026-11-23",
     "sourceSha": "ed28102d7084899856de0371dc2c93a3d602d518",

@@ -1,8 +1,10 @@
-# Test Infrastructure & E2E Architecture — Al-Mawrid Enterprise Platform
+# Test Infrastructure & E2E Architecture — ALMEAA Platform
+
+> **Governance Clarification (2026-12-20):** The Track 1–4 Playwright specs described below use `page.route('**/api/**', ...)` HTTP mocks. Under `AGENTS.md` (Real-Stack User Journey Acceptance), green mocked E2E tests verify **UI/request contract behavior only** — they do **not** certify real Go/PostgreSQL persistence, RBAC, scoring, or production readiness.
 
 ## 1. Overview & Principles
 
-This document defines the End-to-End (E2E) testing infrastructure, architectural standards, runners, execution environments, and quality thresholds for the **Al-Mawrid (almeaago)** enterprise educational platform.
+This document defines the End-to-End (E2E) testing infrastructure, architectural standards, runners, execution environments, and quality thresholds for the **ALMEAA (`almeaago`)** educational platform.
 
 The testing methodology adheres to **strict opaque-box verification**:
 - **Black-Box Observation**: Tests interact exclusively with visible UI elements (roles, headings, buttons, inputs, labels) and assert observable HTTP/network contracts. Internal component state is never monkey-patched.
@@ -50,10 +52,10 @@ End-to-end multi-role institutional journeys mirroring actual school operational
 
 | Component | Specification | Description |
 |---|---|---|
-| **E2E Test Runner** | Playwright (`@playwright/test` v1.63.0) | Multi-browser headless automation engine |
-| **Browser Engine** | Chromium (pinned build `1248`) | Located at `C:\Users\nasef\AppData\Local\ms-playwright\chromium-1248\chrome-win64\chrome.exe` |
-| **Development Web Server** | Vite v8.3.0 (`http://127.0.0.1:4173`) | Serves React 19 SPA with Tailwind CSS & KaTeX |
-| **Mocking & Interception** | `page.route('**/api/**', ...)` | Server-authoritative contract mocking adhering to `PROJECT.md` |
+| **E2E Test Runner** | Playwright (`@playwright/test` `^1.55.0` in `apps/web/package.json`) | Multi-browser headless automation engine |
+| **Browser Engine** | Chromium (Playwright-managed or preinstalled CI Chromium) | Run `npx playwright install chromium` locally if missing |
+| **Development Web Server** | Vite `8.3.8` (`http://127.0.0.1:5173` in `apps/web/playwright.config.ts`; `127.0.0.1:4173` in root `playwright.config.ts`) | Serves React 19 SPA with Tailwind CSS & KaTeX |
+| **Mocking & Interception** | `page.route('**/api/**', ...)` | Mocked UI/contract tests only (NOT real-stack PostgreSQL acceptance) |
 | **Viewports Tested** | Desktop (1440x900), Tablet (820x1180), Mobile (390x844) | Validates responsive Arabic RTL layouts across screen sizes |
 | **Assertion Framework** | Playwright `expect` with auto-retrying web assertions | Eliminates flaky waits; validates DOM accessibility and visibility |
 
@@ -62,7 +64,7 @@ End-to-end multi-role institutional journeys mirroring actual school operational
 ## 4. Execution Commands
 
 ### Run Full Enterprise E2E Test Suite
-From `c:\almeaago\almeaago\apps\web`:
+From `apps/web` (the spec files live under `apps/web/tests/e2e/`, not root `tests/e2e/`):
 ```bash
 npx playwright test tests/e2e/enterprise_b2b_journeys.spec.ts --project=chromium
 ```

@@ -32,3 +32,35 @@ test('invalid command fails',t=>{assert.equal(fixture(t).run('invalid').status,2
 test('resume returns bounded checkpoint and actual head',t=>{const f=fixture(t);f.put('docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md','# Resume\n\n## Latest\n'+ 'x'.repeat(3000)+'\n## Old\nOLD_HISTORY');const r=f.run('resume');assert.equal(r.status,0,r.stderr);const v=JSON.parse(r.stdout);assert.equal(v.head,f.git('rev-parse','HEAD').toString().trim());assert.equal(v.checkpointTruncated,true);assert.ok(!v.latestCheckpoint.includes('OLD_HISTORY'));assert.ok(v.latestCheckpoint.length<=2400);});
 test('impact reports committed changes and deletion',t=>{const f=fixture(t);const base=f.git('rev-parse','HEAD').toString().trim();f.git('rm','src/b.ts');f.put('internal/a/a.go','package a\n');f.git('add','--all');f.git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','change');const r=f.run('impact',base);assert.equal(r.status,0,r.stderr);const v=JSON.parse(r.stdout);assert.equal(v.changedCount,2);assert.ok(v.deletions.includes('D\tsrc/b.ts'));assert.ok(v.areas.some(a=>a.startsWith('Go backend')));});
 test('impact rejects non-SHA input',t=>{assert.equal(fixture(t).run('impact','--help').status,2);});
+test('docs-check, ledgers, budget, and maturity dispatch through CLI',t=>{
+ const f=fixture(t);
+ for(const name of ['agent-toolchain.mjs','docs-governance.mjs','skill-router.mjs','architecture-guard.mjs','domain-graph.mjs','architecture-baseline.json','go-imports/main.go']){
+  f.put('scripts/engineering/'+name,readFileSync(new URL('./'+name,import.meta.url),'utf8'));
+ }
+ f.put('scripts/parity/pr-overlap-audit.mjs',readFileSync(new URL('../parity/pr-overlap-audit.mjs',import.meta.url),'utf8'));
+ f.put('apps/web/package.json',JSON.stringify({name:'web'}));
+ f.put('cmd/api/main.go','package main\nfunc main(){}\n');
+ f.put('docs/engineering/AGENT_ENGINEERING_HANDBOOK.md','# Handbook\n| area | almeaa-test |\n');
+ f.put('docs/engineering/ANTIGRAVITY_EXECUTION_STANDARD_AR.md','# Standard\nUses 28 skills.\n');
+ f.put('docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md','# CP\n\n## 2026-12-20 (`be2a1600`)\n- ok\n');
+ f.put('docs/migration/owner-handoff/2026-11-01/gap-register.json',JSON.stringify({schemaVersion:2,canonicalSnapshot20261220:{dateRiyadh:'2026-12-20',targetBaselineSha:'be2a1600749a4f4920db54054f5be097019f9434',items:[{id:'G1',status:'LOCAL_VERIFIED',ownedFiles:['AGENTS.md']}]}}));
+ f.put('docs/migration/owner-handoff/2026-11-01/verification.json',JSON.stringify({schemaVersion:2,canonicalSnapshot20261220:{dateRiyadh:'2026-12-20',targetBaselineSha:'be2a1600749a4f4920db54054f5be097019f9434',checks:[{command:'test',result:'PASS'}]}}));
+ f.put('docs/migration/owner-handoff/2026-11-01/role-workflows.json',JSON.stringify({schemaVersion:1,roles:[{id:'visitor',targetAnchors:['AGENTS.md']}]}));
+ f.git('add','--all');f.git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','gov-fixture');
+ const dir=f.git('rev-parse','--show-toplevel').toString().trim();
+ for(const mode of ['docs-check','ledgers','budget']){
+  const r=spawnSync(process.execPath,['scripts/engineering/agent-toolchain.mjs',mode],{cwd:dir,encoding:'utf8'});
+  assert.equal(r.status,0,`${mode} stdout: ${r.stdout} stderr: ${r.stderr}`);
+  const v=JSON.parse(r.stdout);
+  assert.equal(typeof v.head,'string');
+ }
+ const mat=spawnSync(process.execPath,['scripts/engineering/agent-toolchain.mjs','maturity'],{cwd:dir,encoding:'utf8'});
+ assert.equal(mat.status,1,`maturity stderr: ${mat.stderr}`);
+ const mv=JSON.parse(mat.stdout);
+ assert.equal(mv.kind,'OBJECTIVE_STATIC_MATURITY_NOT_RUNTIME_PARITY');
+ assert.equal(mv.governanceStatus,'PARTIAL');
+ assert.equal(mv.gates.docsLinks.status,'VERIFIED');
+ assert.equal(mv.gates.ledgers.status,'VERIFIED');
+ assert.equal(mv.gates.progressiveDisclosure.status,'VERIFIED');
+ assert.equal(mv.gates.architectureGuard.status,'VERIFIED');
+});

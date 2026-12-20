@@ -69,7 +69,7 @@
 ### 5. الشعار وشهادات التقدير (Branding & QR Certificates):
 - يتاح إدخال رابط مباشر أو رفع صورة لشعار المدرسة.
 - يظهر الشعار بجانب اسم المدرسة في ترويسة لوحة مدير المدرسة والمشرفين والمعلمين.
-- نافذة شهادة التقدير [`TeacherCertificateModal.tsx`](file:///c:/almeaago/almeaago/apps/web/src/features/organizations/components/TeacherCertificateModal.tsx) تستخدم شعار المدرسة مع كود QR مشفر يتضمن بيانات التحقق (اسم الطالب، المهارة، المدرسة، المعرف، والتاريخ).
+- نافذة شهادة التقدير [`TeacherCertificateModal.tsx`](../../../apps/web/src/features/organizations/components/TeacherCertificateModal.tsx) تستخدم شعار المدرسة مع كود QR مشفر يتضمن بيانات التحقق (اسم الطالب، المهارة، المدرسة، المعرف، والتاريخ).
 
 ---
 

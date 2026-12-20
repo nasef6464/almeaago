@@ -1,11 +1,10 @@
 # Development Protocol
 
 ## Before work
-1. Read CURRENT_STATE.md.
-2. Read WORKING_SET.md.
-3. Read relevant blueprint/domain docs.
-4. Identify exact domain owner.
-5. Define tests and parity evidence before implementation.
+1. Read `AGENTS.md`, active `docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md`, and `docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md` (via `node scripts/engineering/agent-toolchain.mjs resume`).
+2. Run `node scripts/engineering/skill-router.mjs <task>` and inspect relevant blueprint/domain docs.
+3. Identify exact domain owner and open PR overlap before editing.
+4. Define tests and parity evidence before implementation.
 
 ## During work
 - Keep business logic out of HTTP handlers.
@@ -19,7 +18,7 @@
 ## After work
 - Run targeted tests first.
 - Run required CI gate once.
-- Update CURRENT_STATE + PARITY_MATRIX + WORKING_SET.
+- Update `CHECKPOINT_AR.md`, `gap-register.json`, and `verification.json` (`CURRENT_STATE.md` is historical summary only).
 - Record the next exact action.
 - Do not call a feature complete without evidence.
 

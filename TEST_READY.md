@@ -1,11 +1,13 @@
-# TEST_READY: Enterprise E2E Test Suite (Tracks 1 - 4)
+# TEST_READY: Enterprise Mocked E2E Suite (Tracks 1 - 4)
+
+> **Governance Clarification (2026-12-20):** These Track 1–4 Playwright specs use `page.route` HTTP interception (`MOCKED` evidence class). Under `AGENTS.md`, `PASS` here proves browser rendering and intercepted payload contracts only — **not** real Go/PostgreSQL persistence, authorization isolation, or `PARITY_PROVEN` release readiness. Historical rows below are preserved as suite inventory; verify live counts with `node` / Playwright directly.
 
 ## 1. Quick Test Command
 
-To execute the enterprise E2E test suite across all 30 features:
+To execute the mocked enterprise E2E test suite across all 30 features:
 
 ```bash
-# From c:\almeaago\almeaago\apps\web
+# From apps/web (specs live under apps/web/tests/e2e/, not root tests/e2e/)
 npm run e2e -- tests/e2e/track1_schools_acquisition.spec.ts tests/e2e/track2_schools_contracts_modules.spec.ts tests/e2e/track3_hybrid_access_interactive_video.spec.ts tests/e2e/track4_enterprise_ai_system.spec.ts tests/e2e/enterprise_b2b_journeys.spec.ts --project=chromium
 ```
 
@@ -33,15 +35,13 @@ npm run e2e -- tests/e2e/track4_enterprise_ai_system.spec.ts
 
 | Metric | Value | Status |
 |---|---|---|
-| **Total Features Covered** | **30 of 30 (100%)** | ✅ Complete |
-| **Total Test Cases** | **326 Tests** | ✅ Ready & Verified |
-| **Tier 1: Feature Coverage** | 150 Tests (5 tests/feature) | ✅ Fully Implemented |
-| **Tier 2: Boundary & Scale** | 150 Tests (5 tests/feature) | ✅ Fully Implemented |
-| **Tier 3: Cross-Feature Interactions** | 12 Tests | ✅ Fully Implemented |
-| **Tier 4: Institutional Scenarios** | 14 Tests (Scenarios A, B, C, D) | ✅ Fully Implemented |
-| **Test Runner** | Playwright v1.63.0 (`@playwright/test`) | ✅ Verified |
-| **Browser Engine** | Chromium (pinned build `1248`) | ✅ Verified |
-| **Target App** | Vite React 19 SPA (`http://127.0.0.1:4173`) | ✅ Verified |
+| **Total Features Covered** | **30 of 30 (mocked UI specs)** | MOCKED — not real-stack parity |
+| **Total Test Cases (`test(` count)** | **323 Tests** (`52+80+65+100+26`; verified 2026-12-20) | Re-run Playwright to verify current pass state |
+| **Tier 1/2 Spec Counts (verified 2026-12-20)** | `track1`: 52, `track2`: 80, `track3`: 65, `track4`: 100 | Static `test(` count |
+| **Journeys (`enterprise_b2b_journeys.spec.ts`)** | 26 Tests (Tiers 3 & 4) | Static `test(` count |
+| **Test Runner** | Playwright (`@playwright/test ^1.55.0` in `apps/web/package.json`) | Declared version |
+| **Browser Engine** | Chromium (Playwright-managed) | Install via Playwright if missing |
+| **Target App** | Vite `8.3.8` React 19 SPA (`127.0.0.1:5173` in `apps/web`, `127.0.0.1:4173` at root) | Declared config |
 
 ---
 
@@ -109,14 +109,12 @@ npm run e2e -- tests/e2e/track4_enterprise_ai_system.spec.ts
 
 ## 4. Test Files Location & Layout
 
-All spec files are co-located in both primary locations:
-1. `c:\almeaago\almeaago\apps\web\tests\e2e\` (Standard Web App Playwright test directory)
-2. `c:\almeaago\almeaago\tests\e2e\` (Root test directory matching PROJECT.md layout)
+All spec files live under `apps/web/tests/e2e/` (root `tests/` contains only `live_student_walkthrough.mjs`):
 
-- `track1_schools_acquisition.spec.ts` (50 tests)
-- `track2_schools_contracts_modules.spec.ts` (80 tests)
-- `track3_hybrid_access_interactive_video.spec.ts` (70 tests)
-- `track4_enterprise_ai_system.spec.ts` (100 tests)
-- `enterprise_b2b_journeys.spec.ts` (26 tests)
+- `apps/web/tests/e2e/track1_schools_acquisition.spec.ts` (52 `test(` calls)
+- `apps/web/tests/e2e/track2_schools_contracts_modules.spec.ts` (80 `test(` calls)
+- `apps/web/tests/e2e/track3_hybrid_access_interactive_video.spec.ts` (65 `test(` calls)
+- `apps/web/tests/e2e/track4_enterprise_ai_system.spec.ts` (100 `test(` calls)
+- `apps/web/tests/e2e/enterprise_b2b_journeys.spec.ts` (26 `test(` calls)
 - `TEST_INFRA.md` (Test Infrastructure Specification)
-- `TEST_READY.md` (This Readiness Document)
+- `TEST_READY.md` (This Mocked Suite Inventory)

@@ -43,10 +43,10 @@ This directory contains the complete **Evidence and Reference Baseline Pack** cr
 
 ### Detailed Specification Reports
 
-1. [**`MEASUREMENTS.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/MEASUREMENTS.md)
+1. [**`MEASUREMENTS.md`**](./MEASUREMENTS.md)
    - Layout widths, main container max-widths, section paddings, card sizes, border radiuses, and grid specifications across Desktop (1440px), Tablet (820px), and Mobile (390px).
 
-2. [**`SECTION_INVENTORY.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/SECTION_INVENTORY.md)
+2. [**`SECTION_INVENTORY.md`**](./SECTION_INVENTORY.md)
    - Top-to-bottom inventory of all 10 visual sections in `almeaacodax/pages/Landing.tsx` and layout shells:
      1. Announcement Pill Banner
      2. Hero Section & Interactive Showcase (with 4 floating KPI cards)
@@ -59,19 +59,19 @@ This directory contains the complete **Evidence and Reference Baseline Pack** cr
      9. Testimonials Section (Glassmorphism success stories)
      10. Site Header & Footer
 
-3. [**`ASSET_INVENTORY.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/ASSET_INVENTORY.md)
+3. [**`ASSET_INVENTORY.md`**](./ASSET_INVENTORY.md)
    - Matrix of all 28 images, icons, and illustrations used on the landing page, documenting their filenames, paths, display contexts, and parity status in V2.
 
-4. [**`TYPOGRAPHY.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/TYPOGRAPHY.md)
+4. [**`TYPOGRAPHY.md`**](./TYPOGRAPHY.md)
    - Computed typography measurements including font family (`Tajawal`), weights (400, 700, 900), font sizes, line heights, letter spacing, and gradient color stops for Hero, Sections, Cards, Buttons, Navigation, and Footer across all three viewports.
 
-5. [**`DYNAMIC_BEHAVIOR.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/DYNAMIC_BEHAVIOR.md)
+5. [**`DYNAMIC_BEHAVIOR.md`**](./DYNAMIC_BEHAVIOR.md)
    - Exhaustive audit of all dynamic and configurable behaviors: `HomepageSettings` schema, API data sources, fallback states, carousel rotation timers, hover animations, modal triggers, and admin customizability.
 
-6. [**`DIFF_REPORT.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/DIFF_REPORT.md)
+6. [**`DIFF_REPORT.md`**](./DIFF_REPORT.md)
    - Exact side-by-side pixel and structural comparison between legacy and V2 across every section, categorizing differences into `MISSING_IN_V2`, `EXTRA_IN_V2`, `SIZE_MISMATCH`, `TYPOGRAPHY_MISMATCH`, `COLOR_MISMATCH`, and `DYNAMIC_BEHAVIOR_MISSING`.
 
-7. [**`ROUTE_MAP.md`**](file:///c:/almeaago/almeaago/docs/visual-baseline/exact-legacy-public-ui/ROUTE_MAP.md)
+7. [**`ROUTE_MAP.md`**](./ROUTE_MAP.md)
    - Complete mapping of all legacy links, buttons, CTAs, and navigation triggers to their respective V2 destinations and parity availability.
 
 8. **`measurements_extracted.json`**

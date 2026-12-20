@@ -18,12 +18,12 @@ description: >-
 
 ## متطلبات التشغيل
 - التأكد من تشغيل الخوادم المحلية:
-  - Frontend: `http://localhost:5173`
-  - Backend API: `http://localhost:8080`
-  - Database: PostgreSQL on 5432
+  - Frontend: `http://127.0.0.1:5173` (`apps/web/playwright.config.ts`) أو `http://127.0.0.1:4173` (root `playwright.config.ts`)
+  - Backend API: `http://127.0.0.1:8080`
+  - Database: PostgreSQL محلي معزول على loopback (وفق `LOCAL_TOOLCHAIN_AR.md` — يمنع الاتصال بالإنتاج)
 - استخدام أوامر تشغيل اختبارات Playwright:
   ```powershell
-  cd c:\almeaago\almeaago\apps\web
+  cd apps/web
   npx playwright test tests/e2e/<spec-name>.spec.ts --project=chromium
   ```
 
