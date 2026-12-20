@@ -17,8 +17,8 @@ var (
 
 type QALiveRepository interface {
 	ListQAQuestions(ctx context.Context, includeHidden bool, courseID, filter, search string, limit int) (content.QAListResult, error)
-	CreateQAQuestion(ctx context.Context, authorID, courseID, pathID, subjectID, subjectName, question, requestID string) (content.QAQuestion, error)
-	ListQAReplies(ctx context.Context, questionID string) ([]content.QAReply, error)
+	CreateQAQuestion(ctx context.Context, authorID, courseID, pathID, subjectID, subjectName, question, requestID string, includeHidden bool) (content.QAQuestion, error)
+	ListQAReplies(ctx context.Context, questionID string, includeHidden bool) ([]content.QAReply, error)
 	CreateQAReply(ctx context.Context, questionID, authorID, body, requestID string, isInstructor bool) (content.QAReply, error)
 	ResolveQAQuestion(ctx context.Context, actorID, questionID string) error
 	ListLearnerLiveSessions(ctx context.Context, userID string, includeHidden bool) (content.LearnerLiveSessionsFeed, error)
@@ -86,7 +86,7 @@ func (s *Service) CreateQAQuestion(ctx context.Context, actor identity.User, cou
 	if !ok {
 		return content.QAQuestion{}, content.ErrConflict
 	}
-	return repo.CreateQAQuestion(ctx, actor.ID, courseID, pathID, subjectID, subjectName, question, requestID)
+	return repo.CreateQAQuestion(ctx, actor.ID, courseID, pathID, subjectID, subjectName, question, requestID, isQAStaff(actor))
 }
 
 func (s *Service) ListQAReplies(ctx context.Context, actor identity.User, questionID string) ([]content.QAReply, error) {
@@ -101,7 +101,7 @@ func (s *Service) ListQAReplies(ctx context.Context, actor identity.User, questi
 	if !ok {
 		return nil, content.ErrConflict
 	}
-	return repo.ListQAReplies(ctx, questionID)
+	return repo.ListQAReplies(ctx, questionID, isQAStaff(actor))
 }
 
 func (s *Service) CreateQAReply(ctx context.Context, actor identity.User, questionID, body, requestID string) (content.QAReply, error) {

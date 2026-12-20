@@ -12,16 +12,17 @@ import (
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
+// All learner reads and replies use the same visibility rules for question q.
+const learnerQAVisibility = `(q.path_id IS NULL OR EXISTS (SELECT 1 FROM paths p WHERE p.id=q.path_id AND p.status='active' AND COALESCE(p.presentation->>'isVisible','true') <> 'false'))
+AND (q.course_id IS NULL OR EXISTS (SELECT 1 FROM courses c WHERE c.id=q.course_id AND c.workflow_status='approved' AND c.is_published=true AND c.is_visible=true))`
+
 func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, courseID, filter, search string, limit int) (content.QAListResult, error) {
 	out := content.QAListResult{Items: []content.QAQuestion{}}
 	args := []any{}
 	where := []string{"1=1"}
 
 	if !includeHidden {
-		where = append(where, `
-			(q.path_id IS NULL OR EXISTS (SELECT 1 FROM paths p WHERE p.id=q.path_id AND p.status='active' AND COALESCE(p.presentation->>'isVisible','true') <> 'false'))
-			AND (q.course_id IS NULL OR EXISTS (SELECT 1 FROM courses c WHERE c.id=q.course_id AND c.workflow_status='approved' AND c.is_published=true AND c.is_visible=true))
-		`)
+		where = append(where, learnerQAVisibility)
 	}
 	if courseID != "" {
 		args = append(args, courseID)
@@ -126,7 +127,7 @@ func (r *Repository) ListQAQuestions(ctx context.Context, includeHidden bool, co
 	return out, nil
 }
 
-func (r *Repository) CreateQAQuestion(ctx context.Context, authorID, courseID, pathID, subjectID, subjectName, question, requestID string) (content.QAQuestion, error) {
+func (r *Repository) CreateQAQuestion(ctx context.Context, authorID, courseID, pathID, subjectID, subjectName, question, requestID string, includeHidden bool) (content.QAQuestion, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return content.QAQuestion{}, err
@@ -135,17 +136,32 @@ func (r *Repository) CreateQAQuestion(ctx context.Context, authorID, courseID, p
 
 	var insertedID string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO course_qa_questions(course_id, path_id, subject_id, author_id, request_id, subject_name, question)
-		VALUES(NULLIF($1,'')::uuid, NULLIF($2,'')::uuid, NULLIF($3,'')::uuid, $4::uuid, $5, $6, $7)
-		ON CONFLICT (author_id, request_id) DO NOTHING
-		RETURNING id::text
-	`, courseID, pathID, subjectID, authorID, requestID, subjectName, question).Scan(&insertedID)
-	created := true
+		WITH target AS (
+			SELECT q.* FROM (VALUES (NULLIF($1,'')::uuid, NULLIF($2,'')::uuid)) q(course_id, path_id)
+			WHERE $8 OR (`+learnerQAVisibility+`)
+		), added AS (
+			INSERT INTO course_qa_questions(course_id, path_id, subject_id, author_id, request_id, subject_name, question)
+			SELECT course_id, path_id, NULLIF($3,'')::uuid, $4::uuid, $5, $6, $7 FROM target
+			ON CONFLICT (author_id, request_id) DO NOTHING
+			RETURNING id
+		)
+		SELECT COALESCE((SELECT id::text FROM added),'') FROM target
+	`, courseID, pathID, subjectID, authorID, requestID, subjectName, question, includeHidden).Scan(&insertedID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		created = false
+		return content.QAQuestion{}, content.ErrNotFound
+	}
+	created := insertedID != ""
+	if err == nil && !created {
 		err = tx.QueryRow(ctx, `
 			SELECT id::text FROM course_qa_questions WHERE author_id=$1::uuid AND request_id=$2
-		`, authorID, requestID).Scan(&insertedID)
+			  AND course_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid
+			  AND path_id IS NOT DISTINCT FROM NULLIF($4,'')::uuid
+			  AND subject_id IS NOT DISTINCT FROM NULLIF($5,'')::uuid
+			  AND subject_name=$6 AND question=$7
+		`, authorID, requestID, courseID, pathID, subjectID, subjectName, question).Scan(&insertedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return content.QAQuestion{}, content.ErrConflict
+		}
 	}
 	if err != nil {
 		return content.QAQuestion{}, mapError(err)
@@ -194,15 +210,16 @@ func (r *Repository) CreateQAQuestion(ctx context.Context, authorID, courseID, p
 	return out, nil
 }
 
-func (r *Repository) ListQAReplies(ctx context.Context, questionID string) ([]content.QAReply, error) {
+func (r *Repository) ListQAReplies(ctx context.Context, questionID string, includeHidden bool) ([]content.QAReply, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT r.id::text, r.question_id::text, r.author_id::text, COALESCE(u.name,'مستخدم'), r.body, r.is_instructor, r.created_at
 		FROM course_qa_replies r
+		JOIN course_qa_questions q ON q.id=r.question_id
 		LEFT JOIN users u ON u.id=r.author_id
-		WHERE r.question_id=$1::uuid
+		WHERE r.question_id=$1::uuid AND ($2 OR (`+learnerQAVisibility+`))
 		ORDER BY r.created_at ASC, r.id ASC
 		LIMIT 100
-	`, questionID)
+	`, questionID, includeHidden)
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -229,27 +246,32 @@ func (r *Repository) CreateQAReply(ctx context.Context, questionID, authorID, bo
 	}
 	defer tx.Rollback(ctx)
 
-	var exists bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM course_qa_questions WHERE id=$1::uuid)`, questionID).Scan(&exists); err != nil {
-		return content.QAReply{}, mapError(err)
-	}
-	if !exists {
-		return content.QAReply{}, content.ErrNotFound
-	}
-
+	// Check visibility in the INSERT snapshot. Distinguish a hidden target
+	// from an exact retry without emitting a second audit event.
 	var replyID string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO course_qa_replies(question_id, author_id, request_id, body, is_instructor)
-		VALUES($1::uuid, $2::uuid, $3, $4, $5)
-		ON CONFLICT (question_id, author_id, request_id) DO NOTHING
-		RETURNING id::text
+		WITH target AS (
+			SELECT q.id FROM course_qa_questions q
+			WHERE q.id=$1::uuid AND ($5 OR (`+learnerQAVisibility+`))
+		), added AS (
+			INSERT INTO course_qa_replies(question_id, author_id, request_id, body, is_instructor)
+			SELECT id, $2::uuid, $3, $4, $5 FROM target
+			ON CONFLICT (question_id, author_id, request_id) DO NOTHING
+			RETURNING id
+		)
+		SELECT COALESCE((SELECT id::text FROM added),'') FROM target
 	`, questionID, authorID, requestID, body, isInstructor).Scan(&replyID)
-	created := true
 	if errors.Is(err, pgx.ErrNoRows) {
-		created = false
+		return content.QAReply{}, content.ErrNotFound
+	}
+	created := replyID != ""
+	if err == nil && !created {
 		err = tx.QueryRow(ctx, `
-			SELECT id::text FROM course_qa_replies WHERE question_id=$1::uuid AND author_id=$2::uuid AND request_id=$3
-		`, questionID, authorID, requestID).Scan(&replyID)
+			SELECT id::text FROM course_qa_replies WHERE question_id=$1::uuid AND author_id=$2::uuid AND request_id=$3 AND body=$4
+		`, questionID, authorID, requestID, body).Scan(&replyID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return content.QAReply{}, content.ErrConflict
+		}
 	}
 	if err != nil {
 		return content.QAReply{}, mapError(err)
@@ -272,6 +294,7 @@ func (r *Repository) CreateQAReply(ctx context.Context, questionID, authorID, bo
 	err = tx.QueryRow(ctx, `
 		SELECT r.id::text, r.question_id::text, r.author_id::text, COALESCE(u.name,'مستخدم'), r.body, r.is_instructor, r.created_at
 		FROM course_qa_replies r
+		JOIN course_qa_questions q ON q.id=r.question_id
 		LEFT JOIN users u ON u.id=r.author_id
 		WHERE r.id=$1::uuid
 	`, replyID).Scan(&out.ID, &out.QuestionID, &out.AuthorID, &out.AuthorName, &out.Body, &out.IsInstructor, &out.CreatedAt)

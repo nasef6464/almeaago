@@ -2,15 +2,33 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
+	content "github.com/nasef6464/almeaago/internal/content/domain"
+	contenthttp "github.com/nasef6464/almeaago/internal/content/transport/http"
+	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 )
+
+type qaTestSession struct{ user identity.User }
+
+func (s qaTestSession) Authenticate(context.Context, string) (identityapp.Authenticated, error) {
+	return identityapp.Authenticated{User: s.user}, nil
+}
+func (s qaTestSession) VerifyCSRF(_ identityapp.Authenticated, token string) error {
+	if token != "valid" {
+		return identityapp.ErrCSRF
+	}
+	return nil
+}
 
 func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	dsn := os.Getenv("DATABASE_URL")
@@ -92,8 +110,24 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	teacher := identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}
 
 	// Hidden-path question must not be visible to students.
-	if _, err := svc.CreateQAQuestion(ctx, teacher, "", hiddenPath, "", "عام", "سؤال من مسار مخفي", "qa-req-hidden-01"); err != nil {
+	if _, err := svc.CreateQAQuestion(ctx, student, "", hiddenPath, "", "", "hidden path", "qa-hidden-03"); !errors.Is(err, content.ErrNotFound) {
+		t.Errorf("hidden question should be denied: %v", err)
+	}
+	hidden, err := svc.CreateQAQuestion(ctx, teacher, "", hiddenPath, "", "عام", "سؤال من مسار مخفي", "qa-req-hidden-01")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := svc.CreateQAReply(ctx, teacher, hidden.ID, "staff reply", "qa-hidden-01"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := svc.ListQAReplies(ctx, student, hidden.ID); err != nil || len(rows) != 0 {
+		t.Errorf("student read hidden replies: count=%d err=%v", len(rows), err)
+	}
+	if _, err := svc.CreateQAReply(ctx, student, hidden.ID, "student reply", "qa-hidden-02"); !errors.Is(err, content.ErrNotFound) {
+		t.Errorf("hidden reply should be denied: %v", err)
+	}
+	if rows, err := svc.ListQAReplies(ctx, teacher, hidden.ID); err != nil || len(rows) != 1 {
+		t.Errorf("staff should see exactly one reply: count=%d err=%v", len(rows), err)
 	}
 	q1, err := svc.CreateQAQuestion(ctx, student, courseID, visiblePath, subjectID, "الكمي", "كيف أحل المعادلات التربيعية؟", "qa-req-vis-001")
 	if err != nil {
@@ -105,6 +139,9 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 		t.Fatalf("QA question idempotency failed: %+v vs %+v err=%v", q1Dup, q1, err)
 	}
 
+	if _, err := svc.CreateQAQuestion(ctx, student, courseID, visiblePath, subjectID, "changed", "new question", "qa-req-vis-001"); !errors.Is(err, content.ErrConflict) {
+		t.Errorf("changed question should conflict: %v", err)
+	}
 	studentFeed, err := svc.ListQAQuestions(ctx, student, "", "all", "", 50)
 	if err != nil || len(studentFeed.Items) != 1 || studentFeed.Items[0].ID != q1.ID {
 		t.Fatalf("student QA feed must exclude hidden path: %+v err=%v", studentFeed, err)
@@ -118,11 +155,58 @@ func TestQALiveSessionsScopeAndIdempotencyPostgres(t *testing.T) {
 	if err != nil || !rep.IsInstructor {
 		t.Fatalf("teacher reply failed: %+v err=%v", rep, err)
 	}
+	if duplicate, err := svc.CreateQAReply(ctx, teacher, q1.ID, rep.Body, "qa-reply-0001"); err != nil || duplicate.ID != rep.ID {
+		t.Errorf("reply retry: %v", err)
+	}
+	if _, err := svc.CreateQAReply(ctx, teacher, q1.ID, "different reply", "qa-reply-0001"); !errors.Is(err, content.ErrConflict) {
+		t.Errorf("changed reply should conflict: %v", err)
+	}
+	// Exercise the HTTP boundary against the same isolated data. Only the
+	// authenticated session is supplied by the test.
+	t.Run("HTTP reply visibility and retries", func(t *testing.T) {
+		for _, tc := range []struct {
+			actor                      identity.User
+			method, id, token, payload string
+			status                     int
+			contains                   string
+		}{
+			{student, "GET", hidden.ID, "", "", 200, `"items":[]`},
+			{teacher, "GET", hidden.ID, "", "", 200, "staff reply"},
+			{student, "POST", hidden.ID, "valid", `{"body":"reply","requestId":"student-reply-01"}`, 404, ""},
+			{student, "POST", q1.ID, "", `{"body":"reply","requestId":"student-reply-02"}`, 403, ""},
+			{student, "POST", q1.ID, "valid", `{"body":"reply","requestId":"student-reply-02"} {}`, 400, ""},
+			{teacher, "POST", q1.ID, "valid", `{"body":"changed","requestId":"qa-reply-0001"}`, 409, ""},
+			{teacher, "POST", q1.ID, "valid", `{"body":"استخدم القانون العام","requestId":"qa-reply-0001"}`, 201, rep.ID},
+		} {
+			req := httptest.NewRequest(tc.method, "/qa/"+tc.id+"/replies", strings.NewReader(tc.payload))
+			req.Header.Set("X-CSRF-Token", tc.token)
+			w := httptest.NewRecorder()
+			contenthttp.NewLearningSpaces(svc, qaTestSession{user: tc.actor}).ServeHTTP(w, req)
+			if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.contains) || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Errorf("%s want %d got %d: %s", tc.method, tc.status, w.Code, w.Body.String())
+			}
+		}
+	})
 	if err := svc.ResolveQAQuestion(ctx, student, q1.ID); err == nil {
 		t.Fatalf("student must not be able to resolve QA question directly")
 	}
 	if err := svc.ResolveQAQuestion(ctx, teacher, q1.ID); err != nil {
 		t.Fatalf("resolve failed: %v", err)
+	}
+	if rows, err := svc.ListQAReplies(ctx, student, q1.ID); err != nil || len(rows) != 1 || rows[0].ID != rep.ID {
+		t.Errorf("visible reply missing: %v", err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE courses SET is_visible=false WHERE id=$1", courseID); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := svc.ListQAReplies(ctx, student, q1.ID); err != nil || len(rows) != 0 {
+		t.Errorf("hidden course replies: %v", err)
+	}
+	if _, err := svc.CreateQAReply(ctx, student, q1.ID, "new reply", "qa-course-hidden"); !errors.Is(err, content.ErrNotFound) {
+		t.Errorf("reply after hiding course: %v", err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE courses SET is_visible=true WHERE id=$1", courseID); err != nil {
+		t.Fatal(err)
 	}
 	afterReply, err := svc.ListQAQuestions(ctx, student, courseID, "answered", "القانون", 50)
 	if err != nil || len(afterReply.Items) != 1 || !afterReply.Items[0].HasAnswer || !afterReply.Items[0].IsResolved {
