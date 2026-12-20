@@ -144,3 +144,22 @@ func TestHeadRequiresAudioTrackAndNoVideoTrackForExplanationAudio(t *testing.T) 
 		})
 	}
 }
+
+func TestPresignPutSupportsSharedFigureAndRejectsSVG(t *testing.T) {
+	hash := strings.Repeat("9", 64)
+	client := New(Config{CloudName: "staging", APIKey: "testkey", APISecret: "testsecret", Clock: fixedClock})
+	key := "questions/shared/v1/" + hash + ".webp"
+	target, err := client.PresignPut(key, "image/webp", hash, 10*time.Minute)
+	if err != nil {
+		t.Fatalf("expected shared figure Cloudinary presign success, got %v", err)
+	}
+	if target.FormFields["public_id"] != "questions/shared/v1/"+hash {
+		t.Fatalf("unexpected public_id: %#v", target.FormFields)
+	}
+	if want := "https://res.cloudinary.com/staging/image/upload/" + key; client.PublicURL(key) != want {
+		t.Fatalf("unexpected public URL: %q", client.PublicURL(key))
+	}
+	if _, err := client.PresignPut("questions/shared/v1/"+hash+".svg", "image/svg+xml", hash, 10*time.Minute); err == nil {
+		t.Fatal("shared figure must reject raw SVG keys")
+	}
+}

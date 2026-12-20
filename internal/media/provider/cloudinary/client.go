@@ -166,6 +166,8 @@ func parseKey(key string) (typ, publicID, mime, sha string, ok bool) {
 	switch {
 	case len(parts) == 4 && parts[0] == "questions" && parts[1] == "v2":
 		typ, code, base = "image", parts[2], parts[3]
+	case len(parts) == 4 && parts[0] == "questions" && parts[1] == "shared" && parts[2] == "v1":
+		typ, code, base = "image", "shared", parts[3]
 	case len(parts) == 5 && parts[0] == "questions" && parts[1] == "audio" && parts[2] == "v1":
 		typ, code, base = "video", parts[3], parts[4]
 	default:

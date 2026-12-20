@@ -418,3 +418,122 @@ func TestPresignCourseAndLessonMediaKinds(t *testing.T) {
 		}
 	})
 }
+
+func TestPresignSharedFigureWithoutQuestionCodeUsesContentAddressedKeyAndDeduplicates(t *testing.T) {
+	teacher := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
+	otherTeacher := identity.User{ID: "teacher-2", Roles: []identity.Role{identity.RoleTeacher}}
+
+	for _, tc := range []struct {
+		name         string
+		mime         string
+		ext          string
+		questionCode string
+		shaChar      string
+	}{
+		{name: "webp without question code", mime: "image/webp", ext: "webp", questionCode: "", shaChar: "a"},
+		{name: "png without question code", mime: "image/png", ext: "png", questionCode: "", shaChar: "b"},
+		{name: "jpeg ignores valid question code in key", mime: "image/jpeg", ext: "jpg", questionCode: "BIO-01", shaChar: "c"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sha := strings.Repeat(tc.shaChar, 64)
+			repo := &repoStub{}
+			service := NewService(repo, &providerStub{available: true}, 2*1024*1024, 15*time.Minute)
+
+			res, err := service.Presign(context.Background(), teacher, PresignInput{
+				Kind:         media.UploadQuestionSharedFigure,
+				QuestionCode: tc.questionCode,
+				SHA256:       sha,
+				MimeType:     tc.mime,
+				SizeBytes:    2048,
+			})
+			if err != nil {
+				t.Fatalf("expected shared figure presign success, got %v", err)
+			}
+			wantKey := "questions/shared/v1/" + sha + "." + tc.ext
+			if !res.UploadRequired || res.Target == nil {
+				t.Fatalf("expected direct upload target, got %+v", res)
+			}
+			if res.Asset.ObjectKey != wantKey {
+				t.Fatalf("expected objectKey %q, got %q", wantKey, res.Asset.ObjectKey)
+			}
+			if res.Asset.PublicURL != "https://cdn.example/"+wantKey {
+				t.Fatalf("expected public URL for shared figure, got %q", res.Asset.PublicURL)
+			}
+
+			// Reusing the same active SHA-256 by another author returns the existing asset without re-upload.
+			activeAsset := res.Asset
+			activeAsset.Status = media.StatusActive
+			dedupeService := NewService(&repoStub{live: activeAsset}, &providerStub{available: true}, 2*1024*1024, 15*time.Minute)
+			reused, err := dedupeService.Presign(context.Background(), otherTeacher, PresignInput{
+				Kind:      media.UploadQuestionSharedFigure,
+				SHA256:    sha,
+				MimeType:  tc.mime,
+				SizeBytes: 2048,
+			})
+			if err != nil {
+				t.Fatalf("expected SHA deduplication reuse, got %v", err)
+			}
+			if reused.UploadRequired || reused.Target != nil || reused.Asset.ID != activeAsset.ID {
+				t.Fatalf("expected uploadRequired=false and existing asset ID %q, got %+v", activeAsset.ID, reused)
+			}
+		})
+	}
+}
+
+func TestPresignSharedFigureRejectsSVGInvalidInputsAndStudents(t *testing.T) {
+	teacher := identity.User{ID: "teacher-1", Roles: []identity.Role{identity.RoleTeacher}}
+	student := identity.User{ID: "student-1", Roles: []identity.Role{identity.RoleStudent}}
+	sha := strings.Repeat("d", 64)
+	service := NewService(&repoStub{}, &providerStub{available: true}, 1024, 15*time.Minute)
+
+	for _, tc := range []struct {
+		name  string
+		actor identity.User
+		input PresignInput
+		want  error
+	}{
+		{
+			name:  "rejects raw SVG mime",
+			actor: teacher,
+			input: PresignInput{Kind: media.UploadQuestionSharedFigure, SHA256: sha, MimeType: "image/svg+xml", SizeBytes: 256},
+			want:  ErrInvalidInput,
+		},
+		{
+			name:  "rejects SVG mime with parameters",
+			actor: teacher,
+			input: PresignInput{Kind: media.UploadQuestionSharedFigure, SHA256: sha, MimeType: "image/svg+xml; charset=utf-8", SizeBytes: 256},
+			want:  ErrInvalidInput,
+		},
+		{
+			name:  "rejects pdf mime",
+			actor: teacher,
+			input: PresignInput{Kind: media.UploadQuestionSharedFigure, SHA256: sha, MimeType: "application/pdf", SizeBytes: 256},
+			want:  ErrInvalidInput,
+		},
+		{
+			name:  "rejects oversized upload",
+			actor: teacher,
+			input: PresignInput{Kind: media.UploadQuestionSharedFigure, SHA256: sha, MimeType: "image/webp", SizeBytes: 1025},
+			want:  ErrInvalidInput,
+		},
+		{
+			name:  "rejects traversal in optional question code",
+			actor: teacher,
+			input: PresignInput{Kind: media.UploadQuestionSharedFigure, QuestionCode: "../evil", SHA256: sha, MimeType: "image/webp", SizeBytes: 256},
+			want:  ErrInvalidInput,
+		},
+		{
+			name:  "rejects non-staff student",
+			actor: student,
+			input: PresignInput{Kind: media.UploadQuestionSharedFigure, SHA256: sha, MimeType: "image/webp", SizeBytes: 256},
+			want:  ErrForbidden,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := service.Presign(context.Background(), tc.actor, tc.input)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("expected %v, got %v", tc.want, err)
+			}
+		})
+	}
+}
