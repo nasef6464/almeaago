@@ -238,3 +238,17 @@ test('Go import parser fails closed on malformed import declarations', (t) => {
   write('internal/demo/domain/item.go', 'package domain\nimport (\n');
   assert.throws(() => collectGoViolations(root), /Go import parser failed/);
 });
+
+test('reports deterministic domain coupling and cycles without changing blocking rules', (t) => {
+  const { root, write } = fixture(t);
+  write('internal/b/domain/b.go', 'package domain\nimport "' + MODULE + 'internal/a/domain"\n');
+  write('internal/a/domain/a.go', 'package domain\nimport ("' + MODULE + 'internal/b/domain"; "' + MODULE + 'internal/c/domain")\n');
+  write('internal/a/domain/other.go', 'package domain\nimport "' + MODULE + 'internal/b/domain"\n');
+  write('internal/c/domain/c.go', 'package domain\n');
+  write('internal/c/domain/ignored_test.go', 'package domain\nimport "' + MODULE + 'internal/a/domain"\n');
+  const result = scanRepository(root, { directFetchAllowlist: [], oversizedAllowlist: {} });
+  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.metrics.dependencies, {
+    domains: 3, edges: 3, graph: { a: ['b', 'c'], b: ['a'], c: [] }, cycles: [['a', 'b']],
+  });
+});
