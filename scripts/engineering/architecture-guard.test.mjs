@@ -252,3 +252,23 @@ test('reports deterministic domain coupling and cycles without changing blocking
     domains: 3, edges: 3, graph: { a: ['b', 'c'], b: ['a'], c: [] }, cycles: [['a', 'b']],
   });
 });
+
+test('reports explicit decisions and direct interface methods as advisory metrics', (t) => {
+  const { root, write } = fixture(t);
+  write('internal/demo/domain/item.go', [
+    'package domain',
+    'type Contract interface { A(); B(); Embedded }',
+    'func work(a, b bool) {',
+    '  if a && b {}',
+    '  for a {}',
+    '  _ = func() { if b {} }',
+    '}',
+  ].join('\n'));
+  const result = scanRepository(root, { directFetchAllowlist: [], oversizedAllowlist: {} });
+  assert.deepEqual(result.violations, []);
+  assert.equal(result.metrics.code.functions, 1);
+  assert.equal(result.metrics.code.topComplexity[0].complexity, 4);
+  assert.equal(result.metrics.code.topLength[0].lines, 5);
+  assert.equal(result.metrics.code.topInterfaces[0].methods, 2);
+  assert.equal(result.metrics.code.topInterfaces[0].embedded, 1);
+});
