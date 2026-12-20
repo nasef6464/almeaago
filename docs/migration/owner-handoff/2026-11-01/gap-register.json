@@ -2,15 +2,15 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "975d3fdd87ae44b0c4b5e890d29c9da4103f0b6f",
+    "targetBaselineSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
     "inFlightOpenPrs": [
       {
-        "branch": "feat/pr4-question-collection-lifecycle",
+        "branch": "feat/pr5-custom-option-labels-shuffle",
         "owner": "deepseek",
-        "scope": "PR-4/Q1b: collection lifecycle, archive visibility and unique count."
+        "scope": "PR-5: custom option label mapping under shuffled attempts/review/barcode."
       }
     ],
     "items": [
@@ -219,8 +219,8 @@
         "id": "QF-Q1B-COLLECTION-LIFECYCLE-20261220",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL_AND_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/pr4-question-collection-lifecycle",
         "baseSha": "917ca3a92862e1c55d18548ab11e5cf08654bbc5",
         "scope": "Q1b: collection description/sortOrder/archive lifecycle, distinct questionCount from effective membership, preservation for legacy updates, archive hide/restore boundaries, admin UI and OpenAPI.",
@@ -232,7 +232,28 @@
           "apps/web/src/features/questionbank/components/QuestionCollections.tsx",
           "internal/questionbank/repository/postgres/collections_integration_test.go"
         ],
-        "next": "Commit/push PR-4, exact-head CI, review/merge; then import generalisation or bulk/AI-context slice."
+        "next": "Merged; collection lifecycle, archive visibility and distinct count are baseline.",
+        "pr": 592,
+        "mergeCommit": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44"
+      },
+      {
+        "id": "QF-PR5-CUSTOM-LABEL-SHUFFLE-20261220",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "LOCAL_E2E",
+        "branch": "feat/pr5-custom-option-labels-shuffle",
+        "baseSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
+        "scope": "PR-5: custom optionLabels follow original option index under shuffled [2,0,1] attempts; default display-order labels preserved across attempt, review and public barcode.",
+        "ownedFiles": [
+          "apps/web/src/shared/questionPresentation.ts",
+          "apps/web/src/shared/questionPresentation.test.ts",
+          "apps/web/src/features/assessment/components/attempt/AttemptQuestionCard.tsx",
+          "apps/web/src/features/assessment/components/results/ReviewQuestionCard.tsx",
+          "apps/web/src/features/assessment/pages/PublicBarcodeAssessmentPage.tsx",
+          "apps/web/tests/e2e/assessment-image-contract.spec.ts"
+        ],
+        "next": "Commit/push PR-5, exact-head CI, review/merge; then import generalisation or bulk/AI-context slice."
       }
     ]
   },
@@ -312,7 +333,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "975d3fdd87ae44b0c4b5e890d29c9da4103f0b6f",
+  "targetBaselineSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

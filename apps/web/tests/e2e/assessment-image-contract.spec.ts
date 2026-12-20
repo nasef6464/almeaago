@@ -2,6 +2,7 @@ import {expect, test, type Page} from '@playwright/test';
 
 const user={id:'image-student',name:'طالب',email:'student@example.invalid',role:'student',roles:['student'],status:'active'};
 const imageQuestion={id:'q1',version:1,sectionId:'',sortOrder:0,points:1,type:'mcq',text:'نص مخصص للذكاء الاصطناعي',passage:'قطعة مخصصة للذكاء الاصطناعي',imageAssetId:'',imageUrl:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/%3E',imageAlt:'صورة السؤال',optionsEmbeddedInImage:true,learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:false},options:[{index:0,text:'نص اختيار سري',assetId:''},{index:1,text:'نص اختيار آخر',assetId:''}]};
+const customLabelQuestion={...imageQuestion,text:'سؤال تسميات مخصصة',passage:'',imageAssetId:'',imageUrl:'',imageAlt:'',optionsEmbeddedInImage:false,learnerPresentation:{optionLabelStyle:'latin',showOptionText:true,showOptionLabels:true,optionLabels:['تسمية-صفر','تسمية-واحد','تسمية-اثنان'],mathDirection:'ltr'},options:[{index:2,text:'نص الخيار ج',assetId:''},{index:0,text:'نص الخيار أ',assetId:''},{index:1,text:'نص الخيار ب',assetId:''}]};
 const result={attemptId:'attempt-1',score:100,totalQuestions:1,correctAnswers:1,wrongAnswers:0,unanswered:0,passed:true,timeSpentSeconds:1,finalizedAt:'2026-11-13T00:00:00Z'};
 async function auth(page:Page){
   await page.route('**/api/v1/auth/me',r=>r.fulfill({json:{user}}));
@@ -213,4 +214,36 @@ test('math renders in the student attempt, result review and public barcode scre
   await page.route('**/api/v1/public-assessments/mathcode/start', r => r.fulfill({json:{attempt:{id:'public-1',title:'اختبار',attemptNumber:1,status:'in_progress',questions:[mathQuestion],optionLayout:'auto'}},status:201}));
   await page.goto('/barcode-test/mathcode', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('article .katex')).toHaveCount(3);
+});
+
+test('shuffled [2,0,1] attempt maps custom labels to the original option index',async({page})=>{
+  await auth(page);
+  await page.route('**/api/v1/assessments/a1/attempts',r=>r.fulfill({json:{attempt:{id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',title:'اختبار',startedAt:new Date().toISOString(),expiresAt:null,showProgressBar:true,allowQuestionReview:true,questions:[customLabelQuestion],answers:[]}}}));
+  await page.goto('/assessments/a1/start',{waitUntil:'domcontentloaded'});
+  const options=page.locator('button').filter({hasText:'نص الخيار'});
+  await expect(options).toHaveCount(3);
+  await expect(options.nth(0)).toContainText('تسمية-اثنان');
+  await expect(options.nth(1)).toContainText('تسمية-صفر');
+  await expect(options.nth(2)).toContainText('تسمية-واحد');
+});
+
+test('shuffled [2,0,1] review maps custom labels to the original option index',async({page})=>{
+  await auth(page);
+  const question={...customLabelQuestion,questionId:'q1',questionVersion:1,selectedOptionIndex:2,correctOptionIndex:2,answered:true,correct:true,markedForReview:false,timeSpentSeconds:1};
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review',r=>r.fulfill({json:{detail:{result,assessmentId:'a1',assessmentVersion:1,title:'اختبار',attemptNumber:1,allowQuestionReview:true,showAnswers:true,showExplanations:true,showResultsReport:true,questions:[question]}}}));
+  await page.goto('/assessment-results/attempt-1',{waitUntil:'domcontentloaded'});
+  await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+  await expect(page.locator('div').filter({hasText:/^تسمية-اثنان\s*نص الخيار ج/}).last()).toBeVisible();
+  await expect(page.locator('div').filter({hasText:/^تسمية-صفر\s*نص الخيار أ/}).last()).toBeVisible();
+  await expect(page.locator('div').filter({hasText:/^تسمية-واحد\s*نص الخيار ب/}).last()).toBeVisible();
+});
+
+test('shuffled [2,0,1] public barcode maps custom labels to the original option index',async({page})=>{
+  await page.route('**/api/v1/public-assessments/testcode/start',r=>r.fulfill({json:{attempt:{id:'public-1',title:'اختبار',attemptNumber:1,status:'in_progress',questions:[customLabelQuestion],optionLayout:'auto'}},status:201}));
+  await page.goto('/barcode-test/testcode',{waitUntil:'domcontentloaded'});
+  const options=page.locator('article button').filter({hasText:'نص الخيار'});
+  await expect(options).toHaveCount(3);
+  await expect(options.nth(0)).toContainText('تسمية-اثنان');
+  await expect(options.nth(1)).toContainText('تسمية-صفر');
+  await expect(options.nth(2)).toContainText('تسمية-واحد');
 });

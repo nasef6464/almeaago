@@ -2,6 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 20 ديسمبر 2026 — PR-5 إصلاح تسميات الخيارات المخصصة مع الخلط [2,0,1] (محلي)
+
+- **الفرع:** `feat/pr5-custom-option-labels-shuffle` من `main=6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44`.
+- **الخلل المُثبت:** `learner_presentation.go` يربط `optionLabels` بالفهرس الأصلي، لكن `AttemptQuestionCard` و`ReviewQuestionCard` و`PublicBarcodeAssessmentPage` كانت تمرر `displayIndex` (موضع العرض) عند غياب صورة/تحصيلي، فتظهر التسميات المخصصة على الخيار الخطأ بعد خلط البدائل [2,0,1]. أُضيف `resolveOptionLabelIndex` المشترك: فهرس أصلي عند وجود تسميات مخصصة، وترتيب العرض للحروف الافتراضية (العقد الحالي)، ثم رُبط في الشاشات الثلاث.
+- **تحقق محلي:** اختبارات وحدة helper (2) ضمن 210/210 PASS؛ ثلاث اختبارات E2E جديدة لـ[2,0,1] على المحاولة والمراجعة والباركود ضمن `assessment-image-contract` 16/16 (1.8m)؛ اختبار الخلط الافتراضي القائم PASS (1/1, 22.7s)؛ typecheck PASS؛ lint 0 errors/65 warnings قائمة؛ build PASS؛ bundle `entry=111,330 total=244,841 css=27,833` PASS؛ architecture guard PASS.
+- **التالي:** دفع PR-5 ثم CI على SHA الدقيق والدمج؛ ثم تعميم الاستيراد أو إكمال bulk/AI Context.
+
 ## 20 ديسمبر 2026 — مراجعة الإغلاق الهندسي بعد #590 (أساس `917ca3a9`)
 
 - **المرجع** هو ترتيب Plan03. دُمجت الحوكمة #588 (`3d2bd217`) وعمل DeepSeek #582 و#589 و#590. فقرات «محلي» أدناه تاريخية. لا تغيير في المصنع أو الميزات أو الإنتاج.
@@ -18,12 +25,12 @@
 - **Q0 وQ1** أساس مدمج، **Q2 وQ3** نواة المجموعات والتصفية والاختبار الذاتي (#352 و#379 و#390، ترحيلان 75 و78، collection_source وself_quiz_snapshot_steps). ما زال قبول الأسرة والتعرّض والصعوبة والمهارات وربط G5 غير مثبت بالكامل.
 - **RW0** صياغة #362. **RW1** #409 و#415. **RW2** #411 و#417 و#435 وعقود #441 وترحيلات 83–86. **RW3** سجل المتعلم #413 دون استكمال الاعتراضات والإدارة والمالية. **RW4** حجز وتأكيد وتحرير في redemptions.go دون تسليم متجر متكامل. **RW5 وRW6 وRW7** لا إثبات كافٍ للهدايا والإحالات والمنح والتجربة النهائية.
 
-## 20 ديسمبر 2026 — PR-4 دورة حياة بنوك الأسئلة والعدّاد الفريد (محلي)
+## 20 ديسمبر 2026 — PR-4 دورة حياة بنوك الأسئلة والعدّاد الفريد (مدمج #592)
 
-- **الفرع:** `feat/pr4-question-collection-lifecycle` من `main=917ca3a92862e1c55d18548ab11e5cf08654bbc5`.
+- **الفرع:** `feat/pr4-question-collection-lifecycle`؛أُعيد تأسيسه فوق `main=975d3fdd` (بعد #591) عند `d427ae03` ثم squash في `6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44`. CI على الرأس: backend 59s، database 3m58s، frontend 1m5s، engineering-contracts 42s، overlap 10s، e2e 11m45s/10m28s/7m29s.
 - **ما تغيّر:** Migration `000092_question_collection_lifecycle` تضيف description/sort_order/is_archived + فهرس النطاق وتعيد تعريف `effective_question_collection_members` لاستبعاد الأرشيف؛ القراءة/الحفظ/الكتالوج تدعم الحقول الجديدة و`questionCount` المشتق من `COUNT(DISTINCT question_id)` على العضوية الفعلية؛ الحفظ القديم الذي لا يرسل الحقول الجديدة يحافظ عليها. الأرشفة تحفظ العضوية والأسئلة وتمنع الظهور في الكتالوج وself-quiz واختيار مصادر التقييم واستيراد/ربط المكتبة، وتقبل الاستعادة. واجهة الإدارة تعرض الوصف/الترتيب/العدّاد/الحالة وتتيح الأرشفة والاستعادة؛ OpenAPI و`CHECKPOINT` محدثان.
 - **تحقق محلي فعلي:** `TestQuestionCollectionPostgresRoundTrip` PASS (26.89s) على PostgreSQL معزولة 55650 مع كل migrations وdown/up 000092؛ تغطية HTTP decode للحقول الجديدة/الحقول الغائبة واختبار حدود الوصف/الترتيب؛ `go test -count=1 ./...` و`go vet ./...` PASS؛ Web typecheck/lint (0 errors/65 warnings)/208 unit/build PASS، bundle `entry=111,323 total=244,834 css=27,833` PASS، architecture guard PASS؛ Playwright `question-bank-admin` 33/33 (6.0m) بما فيه اختبار lifecycle الجديد.
-- **التالي:** دفع PR-4 ثم CI على SHA الدقيق والمراجعة/الدمج؛ ثم تعميم الاستيراد أو إكمال bulk/AI Context حسب الأولوية.
+- **النتيجة:** #592 مدمج في `main`؛ الخطوة التالية PR-5 لإغلاق ملاحظة تسميات الخيارات المخصصة مع ترتيب [2,0,1].
 
 ## 20 ديسمبر 2026 — PR-3 توحيد العرض الغني للأسئلة في كل الشاشات (مدمج #590)
 
