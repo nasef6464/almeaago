@@ -286,3 +286,27 @@ func TestCourseMediaRoutingPublicThumbnailAndPrivateDocsVideos(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedFigureRoutingUsesPublicBucketAndImmutableCache(t *testing.T) {
+	hash := strings.Repeat("f", 64)
+	client := New(Config{
+		AccountID:       "account123",
+		Bucket:          "almeaa-public",
+		PrivateBucket:   "almeaa-private",
+		PublicBaseURL:   "https://cdn.example",
+		AccessKeyID:     "k",
+		SecretAccessKey: "s",
+		Clock:           fixedClock,
+	})
+	key := "questions/shared/v1/" + hash + ".webp"
+	target, err := client.PresignPut(key, "image/webp", hash, 15*time.Minute)
+	if err != nil {
+		t.Fatalf("shared figure presign put: %v", err)
+	}
+	if !strings.Contains(target.URL, "/almeaa-public/"+key) || target.Headers["Cache-Control"] != cacheControl {
+		t.Fatalf("expected public bucket & immutable cache control, got %#v", target)
+	}
+	if got := client.PublicURL(key); got != "https://cdn.example/"+key {
+		t.Fatalf("expected public CDN URL, got %q", got)
+	}
+}

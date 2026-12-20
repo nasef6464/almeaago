@@ -207,3 +207,74 @@ func TestStudentMediaGetHidesPendingImage(t *testing.T) {
 		t.Fatalf("expected 404 for pending student media, got %d body=%s", response.Code, response.Body.String())
 	}
 }
+
+func TestPresignSharedFigureHTTPPolicy(t *testing.T) {
+	teacher := identityapp.Authenticated{User: identity.User{
+		ID:    "22222222-2222-7222-8222-222222222222",
+		Roles: []identity.Role{identity.RoleTeacher},
+	}}
+	student := identityapp.Authenticated{User: identity.User{
+		ID:    "33333333-3333-7333-8333-333333333333",
+		Roles: []identity.Role{identity.RoleStudent},
+	}}
+	sha := strings.Repeat("c", 64)
+
+	t.Run("accepts webp without questionCode", func(t *testing.T) {
+		service := mediaapp.NewService(&repoStub{}, providerStub{}, 1024*1024, 15*time.Minute)
+		handler := New(service, authStub{auth: teacher})
+		body := `{"kind":"question_shared_figure","sha256":"` + sha + `","mimeType":"image/webp","sizeBytes":2048}`
+		request := httptest.NewRequest(http.MethodPost, "/uploads/presign", strings.NewReader(body))
+		response := httptest.NewRecorder()
+
+		handler.ServeHTTP(response, request)
+
+		if response.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d body=%s", response.Code, response.Body.String())
+		}
+		got := response.Body.String()
+		for _, fragment := range []string{
+			`"uploadRequired":true`,
+			`"url":"https://upload.example/questions/shared/v1/` + sha + `.webp"`,
+			`"publicUrl":"https://cdn.example/questions/shared/v1/` + sha + `.webp"`,
+		} {
+			if !strings.Contains(got, fragment) {
+				t.Fatalf("missing %s in %s", fragment, got)
+			}
+		}
+	})
+
+	t.Run("rejects raw SVG and oversized payload with 400", func(t *testing.T) {
+		service := mediaapp.NewService(&repoStub{}, providerStub{}, 1024, 15*time.Minute)
+		handler := New(service, authStub{auth: teacher})
+
+		for _, body := range []string{
+			`{"kind":"question_shared_figure","sha256":"` + sha + `","mimeType":"image/svg+xml","sizeBytes":256}`,
+			`{"kind":"question_shared_figure","sha256":"` + sha + `","mimeType":"image/webp","sizeBytes":2048}`,
+		} {
+			request := httptest.NewRequest(http.MethodPost, "/uploads/presign", strings.NewReader(body))
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 for %s, got %d body=%s", body, response.Code, response.Body.String())
+			}
+		}
+	})
+
+	t.Run("rejects non-staff and missing CSRF with 403", func(t *testing.T) {
+		service := mediaapp.NewService(&repoStub{}, providerStub{}, 1024*1024, 15*time.Minute)
+		body := `{"kind":"question_shared_figure","sha256":"` + sha + `","mimeType":"image/webp","sizeBytes":256}`
+
+		for _, auth := range []authStub{
+			{auth: student},
+			{auth: teacher, csrfErr: errors.New("bad csrf")},
+		} {
+			handler := New(service, auth)
+			request := httptest.NewRequest(http.MethodPost, "/uploads/presign", strings.NewReader(body))
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusForbidden {
+				t.Fatalf("expected 403, got %d body=%s", response.Code, response.Body.String())
+			}
+		}
+	})
+}

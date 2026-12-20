@@ -1642,8 +1642,10 @@ paths:
       operationId: mediaPresignUpload
       description: >
         Staff-only CSRF-protected authorization for direct R2 upload. The Go API receives
-        metadata only, never image/audio bytes. Supported question images are JPEG/PNG/WebP.
-        Verified SHA-256 hashes are deduplicated.
+        metadata only, never image/audio bytes. Supported question images (including
+        question_shared_figure reusable assets, which do not require questionCode and map to
+        questions/shared/v1/{sha256}.{ext}) accept JPEG/PNG/WebP only and reject raw SVG.
+        Verified SHA-256 hashes are deduplicated across questions.
       responses:
         "200": { description: Existing verified asset or short-lived signed PUT target }
         "400": { description: Invalid purpose, MIME, size, question code, or SHA-256 }

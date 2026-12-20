@@ -17,14 +17,15 @@ const (
 type UploadKind string
 
 const (
-	UploadQuestionImage       UploadKind = "question_image"
-	UploadQuestionImportImage UploadKind = "question_import_image"
-	UploadQuestionSourcePage  UploadKind = "question_source_page"
-	UploadExplanationAudio    UploadKind = "explanation_audio"
-	UploadLibraryDocument     UploadKind = "library_document"
-	UploadCourseThumbnail     UploadKind = "course_thumbnail"
-	UploadCourseDocument      UploadKind = "course_document"
-	UploadLessonVideo         UploadKind = "lesson_video"
+	UploadQuestionImage        UploadKind = "question_image"
+	UploadQuestionImportImage  UploadKind = "question_import_image"
+	UploadQuestionSharedFigure UploadKind = "question_shared_figure"
+	UploadQuestionSourcePage   UploadKind = "question_source_page"
+	UploadExplanationAudio     UploadKind = "explanation_audio"
+	UploadLibraryDocument      UploadKind = "library_document"
+	UploadCourseThumbnail      UploadKind = "course_thumbnail"
+	UploadCourseDocument       UploadKind = "course_document"
+	UploadLessonVideo          UploadKind = "lesson_video"
 )
 
 // IsPrivateObjectKey is the single source of truth for private R2 bucket routing

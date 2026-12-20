@@ -233,13 +233,22 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 	input.QuestionCode = strings.TrimSpace(input.QuestionCode)
 	input.SHA256 = strings.ToLower(strings.TrimSpace(input.SHA256))
 	input.MimeType = canonicalMime(input.MimeType)
-	if input.SizeBytes <= 0 || input.SizeBytes > s.maxUpload || !validQuestionCode(input.QuestionCode) || !validSHA256(input.SHA256) {
+	if input.SizeBytes <= 0 || input.SizeBytes > s.maxUpload || !validSHA256(input.SHA256) {
+		return PresignInput{}, "", ErrInvalidInput
+	}
+	if input.Kind == media.UploadQuestionSharedFigure {
+		if input.QuestionCode != "" && !validQuestionCode(input.QuestionCode) {
+			return PresignInput{}, "", ErrInvalidInput
+		}
+		// Content-addressed key stays independent of any question code so figures deduplicate globally.
+		input.QuestionCode = ""
+	} else if !validQuestionCode(input.QuestionCode) {
 		return PresignInput{}, "", ErrInvalidInput
 	}
 
 	var ext string
 	switch input.Kind {
-	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadCourseThumbnail:
+	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadQuestionSharedFigure, media.UploadCourseThumbnail:
 		switch input.MimeType {
 		case "image/jpeg":
 			ext = "jpg"
@@ -299,6 +308,9 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 }
 
 func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
+	if kind == media.UploadQuestionSharedFigure {
+		return "questions/shared/v1/" + sha256 + "." + ext
+	}
 	prefix := "questions/v2"
 	if kind == media.UploadQuestionSourcePage {
 		prefix = "question-sources/v2"
