@@ -35,6 +35,10 @@ func (s *Service) SaveCollection(ctx context.Context, actor identity.User, c que
 		return question.Collection{}, ErrForbidden
 	}
 	c.Name = strings.TrimSpace(c.Name)
+	c.Description = strings.TrimSpace(c.Description)
+	if utf8.RuneCountInString(c.Description) > 500 || c.SortOrder < 0 || c.SortOrder > 1000000 {
+		return question.Collection{}, ErrInvalidInput
+	}
 	if c.Rule != nil {
 		rule := *c.Rule
 		rule.Source = strings.TrimSpace(rule.Source)

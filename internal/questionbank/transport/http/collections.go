@@ -27,7 +27,10 @@ func (h *Handler) saveCollection(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		question.Collection
-		ShowLibrary *bool `json:"showLibrary"`
+		ShowLibrary *bool   `json:"showLibrary"`
+		Description *string `json:"description"`
+		SortOrder   *int    `json:"sortOrder"`
+		IsArchived  *bool   `json:"isArchived"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -36,6 +39,18 @@ func (h *Handler) saveCollection(w http.ResponseWriter, r *http.Request) {
 	if in.ShowLibrary != nil {
 		in.Collection.ShowLibrary = *in.ShowLibrary
 		in.Collection.ShowLibrarySet = true
+	}
+	if in.Description != nil {
+		in.Collection.Description = *in.Description
+		in.Collection.DescriptionSet = true
+	}
+	if in.SortOrder != nil {
+		in.Collection.SortOrder = *in.SortOrder
+		in.Collection.SortOrderSet = true
+	}
+	if in.IsArchived != nil {
+		in.Collection.IsArchived = *in.IsArchived
+		in.Collection.IsArchivedSet = true
 	}
 	out, err := h.service.SaveCollection(r.Context(), auth.User, in.Collection)
 	if err != nil {

@@ -29,7 +29,8 @@ func (a authStub) VerifyCSRF(identityapp.Authenticated, string) error {
 }
 
 type repoStub struct {
-	current question.Question
+	current         question.Question
+	savedCollection question.Collection
 }
 
 func (r *repoStub) Create(context.Context, string, question.CreateCommand) (question.Question, error) {
@@ -49,6 +50,56 @@ func (r *repoStub) List(_ context.Context, query question.ListQuery) (question.Q
 }
 func (r *repoStub) Coverage(_ context.Context, query question.CoverageQuery) (question.Coverage, error) {
 	return question.Coverage{SkillPage: query.SkillPage, SkillLimit: query.SkillLimit}, nil
+}
+func (r *repoStub) ListCollections(context.Context, string, string) ([]question.Collection, error) {
+	return nil, nil
+}
+func (r *repoStub) SaveCollection(_ context.Context, _ string, c question.Collection) (question.Collection, error) {
+	if c.ID == "" {
+		c.ID = "11111111-1111-4111-8111-111111111111"
+	}
+	c.QuestionCount = 3
+	r.savedCollection = c
+	return c, nil
+}
+func (r *repoStub) QuestionCollectionIDs(context.Context, string) ([]string, error) { return nil, nil }
+func (r *repoStub) SetQuestionCollectionIDs(context.Context, string, string, []string) error {
+	return nil
+}
+
+func TestCollectionLifecycleFieldsDecodeOverLegacyEmbeddedShape(t *testing.T) {
+	repo := &repoStub{}
+	service := questionapp.NewService(repo)
+	auth := identityapp.Authenticated{User: identity.User{ID: "admin-1", Roles: []identity.Role{identity.RoleAdmin}}}
+	handler := New(service, authStub{auth: auth})
+	body := `{"pathId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","subjectId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","name":"بنك دورة الحياة","color":"blue","description":"وصف البنك","sortOrder":7,"isArchived":true,"showPractice":true}`
+	request := httptest.NewRequest(http.MethodPost, "/collections", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", response.Code, response.Body.String())
+	}
+	for _, want := range []string{`"description":"وصف البنك"`, `"sortOrder":7`, `"isArchived":true`, `"questionCount":3`} {
+		if !strings.Contains(response.Body.String(), want) {
+			t.Fatalf("missing %s in response %s", want, response.Body.String())
+		}
+	}
+	if repo.savedCollection.Description != "وصف البنك" || repo.savedCollection.SortOrder != 7 || !repo.savedCollection.IsArchived ||
+		!repo.savedCollection.DescriptionSet || !repo.savedCollection.SortOrderSet || !repo.savedCollection.IsArchivedSet {
+		t.Fatalf("lifecycle fields/decoding flags not preserved: %+v", repo.savedCollection)
+	}
+	legacyBody := `{"pathId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","subjectId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","name":"بنك قديم","color":"blue"}`
+	legacyRequest := httptest.NewRequest(http.MethodPut, "/collections/11111111-1111-4111-8111-111111111111", strings.NewReader(legacyBody))
+	legacyRequest.Header.Set("Content-Type", "application/json")
+	legacyResponse := httptest.NewRecorder()
+	handler.ServeHTTP(legacyResponse, legacyRequest)
+	if legacyResponse.Code != http.StatusOK {
+		t.Fatalf("legacy update expected 200, got %d body=%s", legacyResponse.Code, legacyResponse.Body.String())
+	}
+	if repo.savedCollection.DescriptionSet || repo.savedCollection.SortOrderSet || repo.savedCollection.IsArchivedSet {
+		t.Fatalf("omitted lifecycle fields must not overwrite: %+v", repo.savedCollection)
+	}
 }
 
 func approvedQuestion() question.Question {

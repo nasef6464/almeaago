@@ -43,7 +43,7 @@ func (r *Repository) ValidateImportBatch(
 		)
 		if err == nil && len(command.Create.CollectionIDs) > 0 {
 			var n int
-			err = tx.QueryRow(ctx, `SELECT count(*) FROM question_collections WHERE path_id=$1::uuid AND subject_id=$2::uuid AND id::text=ANY($3::text[])`, command.Create.PathID, command.Create.SubjectID, command.Create.CollectionIDs).Scan(&n)
+			err = tx.QueryRow(ctx, `SELECT count(*) FROM question_collections WHERE path_id=$1::uuid AND subject_id=$2::uuid AND NOT is_archived AND id::text=ANY($3::text[])`, command.Create.PathID, command.Create.SubjectID, command.Create.CollectionIDs).Scan(&n)
 			if err == nil && n != len(command.Create.CollectionIDs) {
 				err = question.ErrInvalidTaxonomy
 			}

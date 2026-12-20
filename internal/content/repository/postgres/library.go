@@ -208,7 +208,7 @@ func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, 
 	if err := tx.QueryRow(ctx, `
 		SELECT COUNT(DISTINCT c.id)
 		FROM unnest($1::text[]) AS u(cid)
-		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid
+		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid AND NOT c.is_archived
 	`, uniqueIDs, pathID, subjectID).Scan(&matched); err != nil {
 		return mapError(err)
 	}
@@ -226,7 +226,7 @@ func replaceLibraryCollectionsTx(ctx context.Context, tx pgx.Tx, libraryItemID, 
 		SELECT c.id, $1::uuid, c.path_id, c.subject_id,
 		       COALESCE((SELECT MAX(m.sort_order) + 1 FROM library_collection_members m WHERE m.collection_id = c.id), 0)
 		FROM unnest($4::text[]) AS u(cid)
-		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid
+		JOIN question_collections c ON c.id::text = u.cid AND c.path_id = $2::uuid AND c.subject_id = $3::uuid AND NOT c.is_archived
 		ON CONFLICT (collection_id, library_item_id) DO NOTHING
 	`, libraryItemID, pathID, subjectID, uniqueIDs); err != nil {
 		return mapError(err)

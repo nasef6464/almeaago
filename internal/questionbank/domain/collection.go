@@ -8,13 +8,20 @@ type Collection struct {
 	PathID         string          `json:"pathId"`
 	SubjectID      string          `json:"subjectId"`
 	Name           string          `json:"name"`
+	Description    string          `json:"description"`
 	Color          string          `json:"color"`
+	SortOrder      int             `json:"sortOrder"`
+	IsArchived     bool            `json:"isArchived"`
+	QuestionCount  int             `json:"questionCount"`
 	ShowPractice   bool            `json:"showPractice"`
 	ShowSkills     bool            `json:"showSkills"`
 	ShowExams      bool            `json:"showExams"`
 	ShowMocks      bool            `json:"showMocks"`
 	ShowLibrary    bool            `json:"showLibrary"`
 	ShowLibrarySet bool            `json:"-"`
+	DescriptionSet bool            `json:"-"`
+	SortOrderSet   bool            `json:"-"`
+	IsArchivedSet  bool            `json:"-"`
 }
 
 // CollectionRule matches metadata on the current question version.

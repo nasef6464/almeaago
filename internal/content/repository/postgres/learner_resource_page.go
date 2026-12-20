@@ -90,7 +90,7 @@ func (r *Repository) ListLearnerLibraryByCollection(ctx context.Context, pathID,
 		LEFT JOIN library_item_assets lia ON lia.library_item_id=li.id AND lia.purpose='primary'
 		LEFT JOIN assets a ON a.id=lia.asset_id AND a.status='active'
 		JOIN library_collection_members lcm ON lcm.library_item_id=li.id AND lcm.path_id=li.path_id AND lcm.subject_id=li.subject_id
-		JOIN question_collections qc ON qc.id=lcm.collection_id AND qc.path_id=li.path_id AND qc.subject_id=li.subject_id AND qc.show_library=true
+		JOIN question_collections qc ON qc.id=lcm.collection_id AND qc.path_id=li.path_id AND qc.subject_id=li.subject_id AND qc.show_library=true AND NOT qc.is_archived
 		WHERE li.path_id=$1::uuid AND li.subject_id=$2::uuid AND lcm.collection_id=$3::uuid
 		  AND li.workflow_status='approved' AND li.is_visible=true
 		ORDER BY lcm.sort_order ASC, li.updated_at DESC, li.id DESC

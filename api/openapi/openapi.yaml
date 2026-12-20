@@ -209,7 +209,7 @@ paths:
   /api/v1/questions/collection-catalog:
     get:
       operationId: visibleQuestionCollectionLabels
-      description: Lists only names, colors and IDs for banks enabled on a visible public taxonomy surface. Does not grant question or attempt access.
+      description: Lists only names, colors and IDs for active (not archived) banks enabled on a visible public taxonomy surface. Does not grant question or attempt access.
       parameters:
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: false, schema: { type: string, format: uuid }, description: Required except for path-wide mocks. }
@@ -220,7 +220,7 @@ paths:
   /api/v1/questions/collections:
     get:
       operationId: listQuestionCollections
-      description: List collection metadata for one path and subject. Platform administrator only.
+      description: List collection metadata for one path and subject. Platform administrator only. Includes description, sortOrder, isArchived and questionCount (distinct questions from effective membership; archived banks expose zero effective members). Ordered by archived flag then sortOrder and name.
       parameters:
         - { in: query, name: pathId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: subjectId, required: true, schema: { type: string, format: uuid } }
@@ -229,7 +229,7 @@ paths:
         "403": { description: Administrator required }
     post:
       operationId: createQuestionCollection
-      description: Add scoped collection metadata. Administrator and CSRF required.
+      description: Add scoped collection metadata (including optional description, sortOrder and isArchived). Administrator and CSRF required. questionCount is computed and read-only.
       responses:
         "200": { description: Collection created }
         "409": { description: Invalid scope or collection name conflict }
@@ -239,9 +239,8 @@ paths:
     put:
       operationId: updateQuestionCollection
       description: >
-        Update name, color, visibility (showPractice, showSkills, showExams, showMocks, showLibrary)
-        and the optional rule in the same scope. Omit showLibrary to preserve existing library
-        visibility. A rule matches source (case-insensitive exact match) and/or year, requiring
+        Update name, description, sortOrder, isArchived, color, visibility (showPractice, showSkills, showExams, showMocks, showLibrary)
+        and the optional rule in the same scope. Omit description, sortOrder, isArchived or showLibrary to preserve the existing value. Archiving is additive and never deletes questions, memberships or attempts; archived banks disappear from catalog, import, self-quiz and library visibility but can be restored. A rule matches source (case-insensitive exact match) and/or year, requiring
         both when supplied. Omit rule to preserve it; send source empty and year
         null to disable it. Existing manual links and exclusions remain.
       responses:

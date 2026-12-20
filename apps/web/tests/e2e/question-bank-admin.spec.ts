@@ -1060,6 +1060,42 @@ test('CollectionsManager shows error retry, resets page to 1 on scope change, an
   }
 });
 
+test('admin edits bank lifecycle and sees the distinct count change on archive and restore', async ({page})=>{
+  await auth(page,admin); await mockBase(page);
+  let bank:Record<string,unknown>={id:'bank-life',pathId:'path-1',subjectId:'subject-1',name:'بنك دورة الحياة',description:'وصف قديم',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false,showLibrary:false,sortOrder:3,isArchived:false,questionCount:7};
+  const saved:Array<Record<string,unknown>>=[];
+  await page.route('**/api/v1/questions/collections?**',r=>json(r,{items:[bank]}));
+  await page.route('**/api/v1/questions/collections/bank-life',async r=>{
+    const body=r.request().postDataJSON() as Record<string,unknown>; saved.push(body);
+    bank={...bank,...body,questionCount:body.isArchived?0:7};
+    return json(r,{item:bank});
+  });
+  await page.goto('/admin-dashboard/questions');
+  await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
+  await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await page.getByRole('button',{name:'إدارة البنوك',exact:true}).click();
+  await page.getByLabel('إدارة بنوك المادة').selectOption('bank-life');
+  const summary=page.getByTestId('collection-lifecycle-summary');
+  await expect(summary).toContainText('العدد الفريد: 7');
+  await expect(summary).toContainText('نشط');
+  await expect(page.getByLabel('وصف البنك (اختياري)')).toHaveValue('وصف قديم');
+  await page.getByLabel('وصف البنك (اختياري)').fill('وصف محدث للبنك');
+  await page.getByLabel('ترتيب البنك').fill('12');
+  await page.getByRole('button',{name:'حفظ البنك',exact:true}).click();
+  await expect.poll(()=>saved.at(-1)?.description).toBe('وصف محدث للبنك');
+  expect(saved.at(-1)).toMatchObject({sortOrder:12,isArchived:false});
+  await expect(summary).toContainText('العدد الفريد: 7');
+  await page.getByRole('checkbox',{name:/أرشفة البنك/}).check();
+  await page.getByRole('button',{name:'حفظ البنك',exact:true}).click();
+  await expect.poll(()=>saved.at(-1)?.isArchived).toBe(true);
+  await expect(summary).toContainText('مؤرشف');
+  await expect(summary).toContainText('العدد الفريد: 0');
+  await page.getByRole('checkbox',{name:/أرشفة البنك/}).uncheck();
+  await page.getByRole('button',{name:'حفظ البنك',exact:true}).click();
+  await expect.poll(()=>saved.at(-1)?.isArchived).toBe(false);
+  await expect(summary).toContainText('العدد الفريد: 7');
+});
+
 function buildTwoPagePdf(): Buffer {
   const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',

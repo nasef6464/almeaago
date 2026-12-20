@@ -157,7 +157,7 @@ func (s *selfQuizSnapshotStep) resolveCollectionBank() (string, error) {
 	bank := ""
 	if s.in.CollectionID != "" {
 		err := s.tx.QueryRow(s.ctx, `SELECT id::text FROM question_collections
-      WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid
+      WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid AND NOT is_archived
       AND CASE $4 WHEN 'skills' THEN show_skills ELSE show_practice END FOR SHARE`,
 			s.in.CollectionID, s.in.PathID, s.in.SubjectID, s.in.CollectionSurface).Scan(&bank)
 		if errors.Is(err, pgx.ErrNoRows) {
