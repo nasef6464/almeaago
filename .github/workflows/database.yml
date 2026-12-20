@@ -432,7 +432,9 @@ jobs:
       - name: Verify commerce package checkout and access policies against restored PostgreSQL
         env:
           COMMERCE_JOURNEY_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_restore_verify?sslmode=disable
-        run: go test ./internal/commerce/repository/postgres -count=1 -v
+        run: |
+          go test ./internal/commerce/repository/postgres -count=1 -v
+          go test ./internal/parents/repository/postgres -run '^TestParentDiscountSettlementPostgres$' -count=1 -v
 
       - name: Verify questionbank WebP batch import and HTTP media round-trip against PostgreSQL
         env:

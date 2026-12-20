@@ -37,6 +37,26 @@ paths:
         "403": { description: Admin role or CSRF required }
         "409": { description: Taxonomy hierarchy conflict }
   /api/v1/taxonomy/admin/paths/{id}:
+    delete:
+      operationId: adminDeletePath
+      summary: "Administrator deletes a taxonomy record without dependent data"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     patch:
       operationId: taxonomyAdminUpdatePath
       description: Lifecycle-safe path update; code is not mutable.
@@ -50,6 +70,26 @@ paths:
       responses:
         "201": { description: Level created under an active path }
   /api/v1/taxonomy/admin/levels/{id}:
+    delete:
+      operationId: adminDeleteLevel
+      summary: "Administrator deletes a taxonomy record without dependent data"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     patch:
       operationId: taxonomyAdminUpdateLevel
       responses:
@@ -60,6 +100,26 @@ paths:
       responses:
         "201": { description: Subject created with optional same-path active level }
   /api/v1/taxonomy/admin/subjects/{id}:
+    delete:
+      operationId: adminDeleteSubject
+      summary: "Administrator deletes a taxonomy record without dependent data"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     patch:
       operationId: taxonomyAdminUpdateSubject
       responses:
@@ -70,6 +130,26 @@ paths:
       responses:
         "201": { description: Main/sub skill created with hierarchy validation }
   /api/v1/taxonomy/admin/skills/{id}:
+    delete:
+      operationId: adminDeleteSkill
+      summary: "Administrator deletes a taxonomy record without dependent data"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     patch:
       operationId: taxonomyAdminUpdateSkill
       responses:
@@ -4042,6 +4122,26 @@ paths:
         "409": { description: Taxonomy, owner, asset, or relational conflict }
 
   /api/v1/courses/{id}:
+    delete:
+      operationId: deleteCourse
+      summary: "Delete a permitted content record subject to dependency checks"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     get:
       operationId: contentGetCourseStaff
       responses:
@@ -4094,6 +4194,26 @@ paths:
         "409": { description: Taxonomy, owner, or asset conflict }
 
   /api/v1/lessons/{id}:
+    delete:
+      operationId: deleteLesson
+      summary: "Delete a permitted content record subject to dependency checks"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     get:
       operationId: contentGetLessonStaff
       responses:
@@ -4143,6 +4263,26 @@ paths:
         "409": { description: Parent, taxonomy, or skill conflict }
 
   /api/v1/foundation/topics/{id}:
+    delete:
+      operationId: deleteFoundationTopic
+      summary: "Delete a permitted content record subject to dependency checks"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     get:
       operationId: contentGetFoundationTopicStaff
       responses:
@@ -4181,6 +4321,26 @@ paths:
         "409": { description: Taxonomy, owner, or asset conflict }
 
   /api/v1/library/{id}:
+    delete:
+      operationId: deleteLibraryItem
+      summary: "Delete a permitted content record subject to dependency checks"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     get:
       operationId: contentGetLibraryItemStaff
       responses:
@@ -4292,6 +4452,27 @@ paths:
         "409": { description: Revision, workflow, or composition bound conflict }
 
   /api/v1/courses/{id}/modules/{moduleId}:
+    delete:
+      operationId: deleteCourseModule
+      summary: "Delete a permitted content record subject to dependency checks"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "path", "name": "moduleId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
     put:
       operationId: contentUpdateCourseModule
       description: CSRF-protected optimistic module update/archive; approved or archived courses cannot be composed in place.
@@ -6175,8 +6356,1037 @@ paths:
         }
       }
     }
+  /api/v1/auth/me/password:
+    post:
+      operationId: changeOwnPassword
+      summary: "Change the signed-in account password using the current password"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currentPassword: {"type": "string"}
+                newPassword: {"type": "string"}
+              required: ["currentPassword", "newPassword"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/parents/linked-students:
+    post:
+      operationId: parentLinkRequiresVerification
+      summary: "Reject unverified parent self-linking without creating a relationship"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Direct linking denied. Verified school or student approval required." }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/commerce/access/summary:
+    get:
+      operationId: commerceAccessSummary
+      summary: "Read the signed-in account access summary without caching"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"summary": {"type": "object"}}, "required": ["summary"]}
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/commerce/catalog/memberships:
+    get:
+      operationId: commerceMembershipOffers
+      summary: "List public membership offers without caching"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}}, "required": ["items"]}
+        "500": { description: "Internal server error" }
+
+  /api/v1/commerce/catalog/payment-options:
+    get:
+      operationId: commercePaymentOptions
+      summary: "Return methods enabled by the current gateway mode"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"methods": {"type": "array", "items": {"type": "string"}}, "gatewayMode": {"type": "string"}}}
+
+  /api/v1/commerce/catalog/products:
+    get:
+      operationId: commercePublicCatalog
+      summary: "List public products in a learning scope"
+      parameters:
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer"}}
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
+        - {"in": "query", "name": "pathId", "required": false, "schema": {"type": "string"}}
+        - {"in": "query", "name": "subjectId", "required": false, "schema": {"type": "string"}}
+        - {"in": "query", "name": "contentType", "required": false, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}}
+        "400": { description: "Invalid request" }
+        "500": { description: "Internal server error" }
+
+  /api/v1/commerce/checkout/requests/by-key:
+    get:
+      operationId: recoverOwnCheckout
+      summary: "Recover only the caller’s payment request after an uncertain checkout"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-Checkout-Key", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 160, "description": "No control characters. Maximum 160 bytes after trimming."}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"request": {"type": "object"}}, "required": ["request"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/commerce/access-codes/redeem:
+    post:
+      operationId: redeemCommerceCode
+      summary: "Redeem a code within the caller’s current school scope"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {"type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]+$"}
+              required: ["code"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"accessCode": {"type": "object"}, "entitlement": {"type": "object"}, "alreadyRedeemed": {"type": "boolean"}}}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/commerce/admin/school-entitlements/{id}/seats:
+    get:
+      operationId: adminSchoolSeats
+      summary: "Administrator lists assignments for a school entitlement"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "query", "name": "page", "required": false, "schema": {"type": "integer"}}
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "page": {"type": "integer"}, "limit": {"type": "integer"}, "hasMore": {"type": "boolean"}}}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    post:
+      operationId: adminAssignSeat
+      summary: "Administrator assigns a seat to an eligible school member"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId: {"type": "string", "format": "uuid"}
+              required: ["userId"]
+              additionalProperties: false
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"seat": {"type": "object"}}, "required": ["seat"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/commerce/admin/school-seats/{id}/revoke:
+    patch:
+      operationId: adminRevokeSeat
+      summary: "Administrator revokes an active assignment and its entitlement"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expectedRevision: {"type": "integer", "minimum": 1}
+                reason: {"type": "string", "minLength": 1, "description": "Up to 1000 bytes after trimming."}
+              required: ["expectedRevision", "reason"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"seat": {"type": "object"}}, "required": ["seat"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/notifications/me/preferences:
+    get:
+      operationId: myNotificationPreferences
+      summary: "Read notification preferences for the current account"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"preferences": {"type": "object"}}, "required": ["preferences"]}
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    patch:
+      operationId: updateParentNotificationPreferences
+      summary: "Parent updates the WhatsApp digest preference at the expected revision"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parentWhatsAppDigestEnabled: {"type": "boolean"}
+                expectedRevision: {"type": "integer", "minimum": 0}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"preferences": {"type": "object"}}, "required": ["preferences"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/notifications/stream:
+    get:
+      operationId: notificationStream
+      summary: "Subscribe to private notification events for the current account"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: "Event stream with heartbeat and user-scoped notifications"
+          content:
+            text/event-stream:
+              schema: {"type": "string"}
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/schools/inquiries:
+    post:
+      operationId: submitSchoolInquiry
+      summary: "Submit a public school inquiry with a 64 KiB request limit"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refNumber: {"type": "string"}
+                schoolName: {"type": "string"}
+                city: {"type": "string"}
+                directorName: {"type": "string"}
+                phone: {"type": "string"}
+                email: {"type": "string"}
+                studentCount: {"type": "integer"}
+                tierId: {"type": "string"}
+                tierName: {"type": "string"}
+                paths: {"type": "array", "items": {"type": "string"}}
+                notes: {"type": "string"}
+                totalAnnualEstimate: {"type": "number"}
+                createdAt: {"type": "string"}
+              required: ["schoolName", "directorName", "phone"]
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"success": {"type": "boolean"}, "refNumber": {"type": "string"}, "id": {"type": "string", "format": "uuid"}}}
+        "400": { description: "Invalid request" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/schools/{schoolId}/contract:
+    get:
+      operationId: getSchoolContractAlias
+      summary: "Administrator reads the current school contract without caching"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "schoolId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"contract": {"type": "object"}}, "required": ["contract"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    put:
+      operationId: upsertSchoolContractAlias
+      summary: "Administrator sets the school modules and validity period"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "schoolId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: {"type": "string", "enum": ["active", "inactive", "expired"]}
+                modules: {"type": "array", "items": {"type": "string"}}
+                validFrom: {"type": ["string", "null"], "format": "date-time"}
+                validUntil: {"type": ["string", "null"], "format": "date-time"}
+                expectedRevision: {"type": "integer", "minimum": 0}
+                metadata: {}
+              required: ["status"]
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"contract": {"type": "object"}}, "required": ["contract"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/mine:
+    get:
+      operationId: mineSessionBookings
+      summary: "Student lists own bookings"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}}, "required": ["bookings"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/admin:
+    get:
+      operationId: adminSessionBookings
+      summary: "Administrator lists bookings with an optional status filter"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
+        - {"in": "query", "name": "status", "required": false, "schema": {"type": "string", "enum": ["all", "pending", "confirmed", "rejected", "cancelled"]}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}}, "required": ["bookings"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/teacher:
+    get:
+      operationId: teacherSessionBookings
+      summary: "Teacher or administrator lists assigned bookings"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"bookings": {"type": "array", "items": {"type": "object"}}}, "required": ["bookings"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/:
+    post:
+      operationId: createSessionBooking
+      summary: "Student requests a session for today or later, using a title or target label"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {"type": "string", "maxLength": 240}
+                targetLabel: {"type": "string", "maxLength": 240}
+                scheduledDate: {"type": "string", "format": "date"}
+                scheduledTime: {"type": "string", "minLength": 3, "maxLength": 40}
+                notes: {"type": "string", "maxLength": 2000}
+                requestKey: {"type": "string", "minLength": 8, "maxLength": 100}
+                pathId: {"type": "string"}
+                stageId: {"type": "string"}
+                subjectId: {"type": "string"}
+                sectionId: {"type": "string"}
+                skillIds: {"type": "array", "items": {"type": "string", "format": "uuid"}}
+              required: ["scheduledDate", "scheduledTime", "requestKey"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"booking": {"type": "object"}}, "required": ["booking"]}
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"booking": {"type": "object"}}, "required": ["booking"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/admin/{bookingId}:
+    patch:
+      operationId: adminUpdateSessionBooking
+      summary: "Administrator updates status, teacher or notes"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "bookingId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bookingStatus: {"type": "string", "enum": ["pending", "confirmed", "rejected", "cancelled"]}
+                teacherId: {"type": "string"}
+                assignedTeacherName: {"type": "string"}
+                adminNotes: {"type": "string"}
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"booking": {"type": "object"}}, "required": ["booking"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/teacher/{bookingId}/reject:
+    patch:
+      operationId: teacherRejectSessionBooking
+      summary: "Teacher or administrator rejects an assigned booking"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "bookingId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"booking": {"type": "object"}}, "required": ["booking"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/session-bookings/{bookingId}/cancel:
+    patch:
+      operationId: cancelOwnSessionBooking
+      summary: "Student cancels an eligible booking they own"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "bookingId", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"booking": {"type": "object"}}, "required": ["booking"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/courses/{id}/enroll:
+    post:
+      operationId: enrollFreeCourse
+      summary: "Enroll in a free course. Paid courses return 403 COURSE_PURCHASE_REQUIRED."
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"success": {"type": "boolean"}, "enrolled": {"type": "boolean"}, "alreadyEnrolled": {"type": "boolean"}, "courseId": {"type": "string", "format": "uuid"}, "enrolledAt": {"type": "string", "format": "date-time"}, "message": {"type": "string"}}, "required": ["success", "enrolled", "alreadyEnrolled", "courseId", "enrolledAt", "message"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/courses/{id}/join:
+    post:
+      operationId: joinFreeCourse
+      summary: "Enroll in a free course. Paid courses return 403 COURSE_PURCHASE_REQUIRED."
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"success": {"type": "boolean"}, "enrolled": {"type": "boolean"}, "alreadyEnrolled": {"type": "boolean"}, "courseId": {"type": "string", "format": "uuid"}, "enrolledAt": {"type": "string", "format": "date-time"}, "message": {"type": "string"}}, "required": ["success", "enrolled", "alreadyEnrolled", "courseId", "enrolledAt", "message"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/courses/public:
+    get:
+      operationId: listPublicCourses
+      summary: "List published courses"
+      parameters:
+        - {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}}, "required": ["items"]}
+        "400": { description: "Invalid request" }
+        "500": { description: "Internal server error" }
+
+  /api/v1/courses/bulk-delete:
+    post:
+      operationId: bulkDeleteCourses
+      summary: "Administrator bulk deletion with per-record blocked results"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: {"type": "array", "items": {"type": "string", "format": "uuid"}, "minItems": 1, "maxItems": 100}
+              required: ["ids"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deletedIds": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "blocked": {"type": "array", "items": {"type": "object"}}}, "required": ["deletedIds", "blocked"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/library/bulk-delete:
+    post:
+      operationId: bulkDeleteLibraryItems
+      summary: "Administrator bulk deletion with per-record blocked results"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: {"type": "array", "items": {"type": "string", "format": "uuid"}, "minItems": 1, "maxItems": 100}
+              required: ["ids"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deletedIds": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "blocked": {"type": "array", "items": {"type": "object"}}}, "required": ["deletedIds", "blocked"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/lessons/bulk-delete:
+    post:
+      operationId: bulkDeleteLessons
+      summary: "Administrator bulk deletion with per-record blocked results"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: {"type": "array", "items": {"type": "string", "format": "uuid"}, "minItems": 1, "maxItems": 100}
+              required: ["ids"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deletedIds": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "blocked": {"type": "array", "items": {"type": "object"}}}, "required": ["deletedIds", "blocked"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/foundation/topics/bulk-delete:
+    post:
+      operationId: bulkDeleteFoundationTopics
+      summary: "Administrator bulk deletion with per-record blocked results"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: {"type": "array", "items": {"type": "string", "format": "uuid"}, "minItems": 1, "maxItems": 100}
+              required: ["ids"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deletedIds": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "blocked": {"type": "array", "items": {"type": "object"}}}, "required": ["deletedIds", "blocked"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/taxonomy/admin/skill-sections/{id}:
+    delete:
+      operationId: adminDeleteSkillSection
+      summary: "Administrator deletes a taxonomy record without dependent data"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    patch:
+      operationId: adminPatchSkillSection
+      summary: "Update a skill section"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {"type": "string"}
+                sortOrder: {"type": "integer"}
+                status: {"type": "string"}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"section": {"type": "object"}}, "required": ["section"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/taxonomy/admin/bulk-delete/{kind}:
+    post:
+      operationId: adminBulkDeleteTaxonomy
+      summary: "Administrator bulk deletion with per-record blocked results"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "kind", "required": true, "schema": {"type": "string", "enum": ["path", "level", "subject", "skill", "skill_section"]}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: {"type": "array", "items": {"type": "string", "format": "uuid"}, "minItems": 1, "maxItems": 100}
+              required: ["ids"]
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"deletedIds": {"type": "array", "items": {"type": "string", "format": "uuid"}}, "blocked": {"type": "array", "items": {"type": "object"}}}, "required": ["deletedIds", "blocked"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/taxonomy/admin/skill-sections:
+    post:
+      operationId: adminCreateSkillSection
+      summary: "Create a section in a subject"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subjectId: {"type": "string", "format": "uuid"}
+                name: {"type": "string"}
+                sortOrder: {"type": "integer"}
+              required: ["subjectId", "name"]
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"section": {"type": "object"}}, "required": ["section"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/taxonomy/admin/skills/{id}/section:
+    put:
+      operationId: adminAssignSkillSection
+      summary: "Set a skill section or clear it using an empty string"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sectionId: {"type": "string"}
+              required: ["sectionId"]
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"skill": {"type": "object"}}, "required": ["skill"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "409": { description: "Revision or state conflict" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/content/announcement-ads:
+    get:
+      operationId: adminListAnnouncementAds
+      summary: "List announcements for administration"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"announcementAds": {"type": "array", "items": {"type": "object"}}}, "required": ["announcementAds"]}
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    post:
+      operationId: createAnnouncementAd
+      summary: "Create an announcement as administrator"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {"type": "string"}
+                body: {"type": "string"}
+                imageUrl: {"type": "string"}
+                ctaLabel: {"type": "string"}
+                ctaUrl: {"type": "string"}
+                audience: {"type": "string"}
+                displayMode: {"type": "string"}
+                frequency: {"type": "string"}
+                imageFit: {"type": "string"}
+                delaySeconds: {"type": "integer"}
+                isActive: {"type": "boolean"}
+                priority: {"type": "integer"}
+                startsAt: {"type": "integer"}
+                endsAt: {"type": "integer"}
+              additionalProperties: false
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"announcementAd": {"type": "object"}}, "required": ["announcementAd"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "413": { description: "Request body too large" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
+  /api/v1/content/public-announcement-ads:
+    get:
+      operationId: listPublicAnnouncementAds
+      summary: "List public announcements"
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"announcementAds": {"type": "array", "items": {"type": "object"}}}, "required": ["announcementAds"]}
+        "500": { description: "Internal server error" }
+
+  /api/v1/content/announcement-ads/{id}:
+    patch:
+      operationId: patchAnnouncementAd
+      summary: "Edit an announcement as administrator"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: {"type": "string"}
+                body: {"type": "string"}
+                imageUrl: {"type": "string"}
+                ctaLabel: {"type": "string"}
+                ctaUrl: {"type": "string"}
+                audience: {"type": "string"}
+                displayMode: {"type": "string"}
+                frequency: {"type": "string"}
+                imageFit: {"type": "string"}
+                delaySeconds: {"type": "integer"}
+                isActive: {"type": "boolean"}
+                priority: {"type": "integer"}
+                startsAt: {"type": "integer", "nullable": true}
+                endsAt: {"type": "integer", "nullable": true}
+              additionalProperties: false
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"announcementAd": {"type": "object"}}, "required": ["announcementAd"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "413": { description: "Request body too large" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+    delete:
+      operationId: deleteAnnouncementAd
+      summary: "Delete an announcement as administrator"
+      security: [{SessionCookie: []}, {BearerToken: []}]
+      parameters:
+        - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        - {"in": "header", "name": "X-CSRF-Token", "required": true, "schema": {"type": "string"}}
+      responses:
+        "200":
+          description: "Success"
+          content:
+            application/json:
+              schema: {"type": "object", "properties": {"success": {"type": "boolean"}}, "required": ["success"]}
+        "400": { description: "Invalid request" }
+        "401": { description: "Authentication required or credentials rejected" }
+        "403": { description: "Insufficient scope or invalid CSRF token" }
+        "404": { description: "Resource not found" }
+        "500": { description: "Internal server error" }
+        "503": { description: "Service unavailable" }
+
 components:
   securitySchemes:
+    SessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
+    BearerToken: { type: http, scheme: bearer }
     RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
     RewardsBearer: { type: http, scheme: bearer }
   schemas:

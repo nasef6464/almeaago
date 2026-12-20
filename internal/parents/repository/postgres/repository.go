@@ -8,22 +8,37 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	parents "github.com/nasef6464/almeaago/internal/parents/domain"
 )
 
 var (
-	ErrNotFound = errors.New("parent resource not found")
-	ErrConflict = errors.New("parent resource conflict")
+	ErrNotFound = parents.ErrNotFound
+	ErrConflict = parents.ErrConflict
 )
 
+type ParentAuthorityLocker interface {
+	LockParentAuthorityTx(context.Context, pgx.Tx, string, string) (bool, error)
+}
+
+type DiscountReleaser interface {
+	ReleaseDiscountTx(context.Context, pgx.Tx, string) error
+}
+
 type Repository struct {
-	db *pgxpool.Pool
+	authority ParentAuthorityLocker
+	discounts DiscountReleaser
+	db        *pgxpool.Pool
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
+}
+
+func NewWithApprovalGateways(db *pgxpool.Pool, authority ParentAuthorityLocker, discounts DiscountReleaser) *Repository {
+	return &Repository{db: db, authority: authority, discounts: discounts}
 }
 
 func (r *Repository) ListPendingApprovals(ctx context.Context, studentIDs []string) ([]parents.PaymentApproval, error) {
@@ -83,12 +98,25 @@ func (r *Repository) ListPendingApprovals(ctx context.Context, studentIDs []stri
 	return items, rows.Err()
 }
 
+// Preserve the former id::text equality for malformed and noncanonical input
+// while allowing both statements to use the UUID primary key.
+func paymentRequestID(raw string) (pgtype.UUID, bool) {
+	raw = strings.TrimSpace(raw)
+	var id pgtype.UUID
+	err := id.Scan(raw)
+	return id, err == nil && id.Valid && id.String() == raw
+}
+
 func (r *Repository) GetApprovalTarget(ctx context.Context, requestID string) (studentID, status, parentStatus string, revision int, err error) {
+	id, ok := paymentRequestID(requestID)
+	if !ok {
+		return "", "", "", 0, ErrNotFound
+	}
 	err = r.db.QueryRow(ctx, `
 		SELECT user_id::text, status, parent_approval_status, revision
 		FROM commerce_payment_requests
-		WHERE id::text = $1
-	`, strings.TrimSpace(requestID)).Scan(&studentID, &status, &parentStatus, &revision)
+		WHERE id = $1
+	`, id).Scan(&studentID, &status, &parentStatus, &revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", "", 0, ErrNotFound
 	}
@@ -102,6 +130,18 @@ func (r *Repository) DecideApproval(
 	decision string,
 	expectedRevision int,
 ) (parents.PaymentApproval, error) {
+	id, valid := paymentRequestID(requestID)
+	if !valid || (decision != "rejected" && decision != "approved") {
+		return parents.PaymentApproval{}, ErrConflict
+	}
+	if r.authority == nil || r.discounts == nil {
+		return parents.PaymentApproval{}, errors.New("parent approval gateways are not configured")
+	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return parents.PaymentApproval{}, err
+	}
+	defer tx.Rollback(ctx)
 	var query string
 	if decision == "rejected" {
 		query = `
@@ -115,7 +155,7 @@ func (r *Repository) DecideApproval(
 				reviewer_notes = 'رفض ولي الأمر',
 				revision = req.revision + 1,
 				updated_at = now()
-			WHERE req.id::text = $1
+			WHERE req.id = $1
 			  AND req.status = 'pending'
 			  AND req.parent_approval_status = 'pending'
 			  AND req.revision = $3
@@ -139,7 +179,7 @@ func (r *Repository) DecideApproval(
 				parent_approved_at = now(),
 				revision = req.revision + 1,
 				updated_at = now()
-			WHERE req.id::text = $1
+			WHERE req.id = $1
 			  AND req.status = 'pending'
 			  AND req.parent_approval_status = 'pending'
 			  AND req.revision = $3
@@ -157,7 +197,7 @@ func (r *Repository) DecideApproval(
 		`
 	}
 	var out parents.PaymentApproval
-	err := r.db.QueryRow(ctx, query, strings.TrimSpace(requestID), strings.TrimSpace(parentUserID), expectedRevision).Scan(
+	err = tx.QueryRow(ctx, query, id, strings.TrimSpace(parentUserID), expectedRevision).Scan(
 		&out.ID,
 		&out.StudentID,
 		&out.ProductID,
@@ -172,7 +212,27 @@ func (r *Repository) DecideApproval(
 	if errors.Is(err, pgx.ErrNoRows) {
 		return parents.PaymentApproval{}, ErrConflict
 	}
-	return out, err
+	if err != nil {
+		return parents.PaymentApproval{}, err
+	}
+	// Recheck the actual payment owner under lock. A link can be revoked
+	// after the service resolved the list of children.
+	allowed, err := r.authority.LockParentAuthorityTx(ctx, tx, strings.TrimSpace(parentUserID), out.StudentID)
+	if err != nil {
+		return parents.PaymentApproval{}, err
+	}
+	if !allowed {
+		return parents.PaymentApproval{}, parents.ErrForbidden
+	}
+	if decision == "rejected" {
+		if err = r.discounts.ReleaseDiscountTx(ctx, tx, out.ID); err != nil {
+			return parents.PaymentApproval{}, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return parents.PaymentApproval{}, err
+	}
+	return out, nil
 }
 
 // RevokeStudentLink revokes every active relationship row for the pair,

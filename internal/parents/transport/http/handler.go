@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -200,7 +201,9 @@ func (h *Handler) decideApproval(w http.ResponseWriter, r *http.Request, decisio
 		return
 	}
 	var payload approvalDecisionPayload
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&payload); err != nil || dec.Decode(new(any)) != io.EOF {
 		writeError(w, parentapp.ErrInvalidInput)
 		return
 	}

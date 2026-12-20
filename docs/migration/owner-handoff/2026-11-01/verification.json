@@ -2,23 +2,23 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f",
+    "targetBaselineSha": "917ca3a92862e1c55d18548ab11e5cf08654bbc5",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
       "migrationsUp": 88,
       "migrationsDown": 88,
       "highestMigration": "000091_lesson_progress_course_student_index",
-      "openApiPaths": 270,
-      "openApiOperations": 325,
+      "openApiPaths": 305,
+      "openApiOperations": 375,
       "githubWorkflows": 24,
       "canonicalSkills": 28,
-      "internalGoFiles": 930,
-      "internalGoTestFiles": 362,
-      "internalGoIntegrationTestFiles": 104,
-      "webNonTestTsFiles": 687,
+      "internalGoFiles": 928,
+      "internalGoTestFiles": 367,
+      "internalGoIntegrationTestFiles": 106,
+      "webNonTestTsFiles": 690,
       "webPageFiles": 71,
-      "webE2eSpecFiles": 155,
+      "webE2eSpecFiles": 157,
       "directFetchAllowlist": 0,
       "oversizedAllowlistWeb": 0,
       "oversizedAllowlistGo": 0
@@ -40,7 +40,7 @@
         "command": "node scripts/engineering/agent-toolchain.mjs docs-check",
         "result": "PASS",
         "evidenceType": "STATIC",
-        "scope": "378 active markdown files scanned, 299/299 relative links valid, 0 file:/// links, 0 stale 14-skill claims, checkpoint top SHA valid."
+        "scope": "Active relative links, stale skill claims and checkpoint SHA validated."
       },
       {
         "command": "node scripts/engineering/agent-toolchain.mjs ledgers",
@@ -52,13 +52,13 @@
         "command": "node scripts/engineering/agent-toolchain.mjs budget",
         "result": "PASS",
         "evidenceType": "STATIC",
-        "scope": "CHECKPOINT_AR.md reduced from 316,513 B (1,118 L) to 8,114 B (43 L); AGENTS.md (35,523 B / 163 L), handbook, 28 skills, 2 rules within caps."
+        "scope": "Checkpoint and canonical skills within tracked size limits. See budget output for live sizes."
       },
       {
         "command": "node scripts/engineering/agent-toolchain.mjs maturity",
         "result": "PASS",
         "evidenceType": "STATIC",
-        "scope": "governanceStatus=VERIFIED_STATIC_GATES_PASS; ownershipCoverage=2894/2894 (0 unassigned); productRuntimeParityStatus=PARTIAL."
+        "scope": "Static governance and tracked ownership gates pass. Product runtime parity remains partial."
       },
       {
         "command": "node scripts/engineering/architecture-guard.mjs --metrics",
@@ -142,6 +142,36 @@
         "evidenceType": "LOCAL_E2E",
         "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/classroom.spec.ts tests/e2e/learning-review-media.spec.ts tests/e2e/question-rich-content-direction.spec.ts tests/e2e/question-rich-content-screens.spec.ts; npx playwright test tests/e2e/m2-student-parity.spec.ts --grep \"Quiz Generator\"",
         "detail": "classroom 7/7 52.3s; learning-review-media 8/8 54.6s; direction 7/7 23.4s; screens 6/6 4.7m; quiz generator guard 2/2 21.7s."
+      },
+      {
+        "command": "go test ./...",
+        "result": "PASS",
+        "evidenceType": "UNIT",
+        "scope": "Closure: Go suite with database-dependent cases separately scoped."
+      },
+      {
+        "command": "go vet ./...",
+        "result": "PASS",
+        "evidenceType": "STATIC",
+        "scope": "Closure: Go diagnostics."
+      },
+      {
+        "command": "go test ./cmd/api -run TestMountedOpenAPI -count=1",
+        "result": "PASS",
+        "evidenceType": "UNIT",
+        "scope": "Closure: 375 documented operations, 75 outstanding identities."
+      },
+      {
+        "command": "go test ./internal/parents/repository/postgres -run TestParentDiscountSettlementPostgres -count=3",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "scope": "Closure: Concurrent decision, rollback, coupon reuse and revoked authority on isolated PostgreSQL."
+      },
+      {
+        "command": "go test ./internal/content/transport/http -run TestEnrollmentAliasesRequireCSRF",
+        "result": "PASS",
+        "evidenceType": "UNIT",
+        "scope": "Closure: Missing and wrong CSRF blocked on both enrollment routes, valid accepted."
       }
     ]
   },

@@ -10,6 +10,11 @@ import (
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
+// ReleaseDiscountTx settles a rejected request under the caller's payment row lock.
+func (r *Repository) ReleaseDiscountTx(ctx context.Context, tx pgx.Tx, requestID string) error {
+	return settleDiscountTx(ctx, tx, requestID, "released")
+}
+
 func settleDiscountTx(ctx context.Context, tx pgx.Tx, requestID, status string) error {
 	var discountID string
 	var current string
