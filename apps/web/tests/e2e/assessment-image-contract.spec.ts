@@ -178,3 +178,39 @@ test('written public barcode question with a figure keeps text, passage and opti
   await expect(page.getByText('نص اختيار سري')).toBeVisible();
   await expect(page.getByText('نص اختيار آخر')).toBeVisible();
 });
+
+test('math renders in the student attempt, result review and public barcode screens', async ({page}) => {
+  await auth(page);
+  const mathQuestion = {
+    ...imageQuestion,
+    optionsEmbeddedInImage: false,
+    imageUrl: '',
+    imageAlt: '',
+    text: 'احسب $\\frac{1}{2}$',
+    passage: 'اقرأ \\(x^2\\)',
+    options: [{index: 0, text: '$\\sqrt{3}$', assetId: ''}, {index: 1, text: 'خيار عادي', assetId: ''}],
+    explanation: 'الشرح $y^2$',
+    hint: 'تلميح $x$',
+    solvingStrategy: '\\[z^2\\]',
+    learnerPresentation: {optionLabelStyle: 'latin', showOptionText: true, showOptionLabels: true},
+  };
+  await page.route('**/api/v1/assessments/a1/attempts', r => r.fulfill({json:{attempt:{id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',title:'اختبار',startedAt:new Date().toISOString(),expiresAt:null,showProgressBar:true,allowQuestionReview:true,questions:[mathQuestion],answers:[]}}}));
+  await page.goto('/assessments/a1/start', {waitUntil: 'domcontentloaded' });
+  await expect(page.locator('h2 .katex')).toHaveCount(1);
+  await expect(page.locator('h2 .katex annotation')).toHaveText('\\frac{1}{2}');
+  await expect(page.locator('.katex')).toHaveCount(3);
+
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({json:{detail:{result,assessmentId:'a1',assessmentVersion:1,title:'اختبار',attemptNumber:1,allowQuestionReview:true,showAnswers:true,showExplanations:true,showResultsReport:true,questions:[{...mathQuestion,questionId:'q1',questionVersion:1,selectedOptionIndex:0,correctOptionIndex:0,answered:true,correct:true,markedForReview:false,timeSpentSeconds:1}]}}}));
+  await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+  const review = page.getByRole('region', { name: 'السؤال الحالي' });
+  await expect(review.locator('h3 .katex')).toHaveCount(1);
+  await expect(review.locator('.katex')).toHaveCount(3);
+  await page.getByRole('button', { name: 'إظهار الملاحظات' }).click();
+  await expect(review.locator('.katex')).toHaveCount(6);
+  await expect(review.locator('.katex-display')).toHaveCount(1);
+
+  await page.route('**/api/v1/public-assessments/mathcode/start', r => r.fulfill({json:{attempt:{id:'public-1',title:'اختبار',attemptNumber:1,status:'in_progress',questions:[mathQuestion],optionLayout:'auto'}},status:201}));
+  await page.goto('/barcode-test/mathcode', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('article .katex')).toHaveCount(3);
+});

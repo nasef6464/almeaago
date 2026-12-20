@@ -20,3 +20,42 @@ test('shared rich question rendering removes executable markup and keeps math', 
   await expect(result.locator('svg[onload], a[href^="javascript:"]')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).sharedAttack)).toBeUndefined();
 });
+
+test('shared renderer supports backslash delimiters and slash fractions while preserving MathML semantics', async ({page}) => {
+  await page.goto('/tests/e2e/fixtures/question-math-render.html',{waitUntil:'domcontentloaded'});
+  const delimited=page.getByTestId('delimited');
+  await expect(delimited.locator('.katex')).toHaveCount(2);
+  await expect(delimited.locator('.katex-display')).toHaveCount(1);
+  await expect(delimited.locator('math annotation')).toHaveCount(2);
+  await expect(delimited.locator('math annotation').first()).toHaveText('\\frac{1}{2}');
+  expect(await delimited.evaluate(el => el.innerText)).not.toMatch(/\\frac|\\sqrt/);
+
+  const slash=page.getByTestId('slash');
+  await expect(slash.locator('.katex')).toHaveCount(2);
+  await expect(slash.locator('mfrac')).toHaveCount(2);
+
+  const decimal=page.getByTestId('decimal-date');
+  await expect(decimal.locator('.katex')).toHaveCount(0);
+  await expect(decimal).toContainText('5/2.5');
+  await expect(decimal).toContainText('12/5/2026');
+
+  const stored=page.getByTestId('stored-math');
+  await expect(stored.locator('.katex')).toHaveCount(1);
+  await expect(stored.locator('annotation')).toHaveText('x');
+});
+
+test('shared renderer strips styling/script paths and never decodes tags twice', async ({page}) => {
+  await page.goto('/tests/e2e/fixtures/question-math-render.html',{waitUntil:'domcontentloaded'});
+  const sanitized=page.getByTestId('sanitized');
+  await expect(sanitized.locator('strong')).toHaveText('سؤال');
+  await expect(sanitized.locator('.katex')).toHaveCount(1);
+  await expect(sanitized.locator('script')).toHaveCount(0);
+  await expect(sanitized.locator('[onmouseover]')).toHaveCount(0);
+  await expect(sanitized.locator('span[style="color:red"]')).toHaveCount(0);
+  await expect(sanitized.locator('a[href^="javascript:"]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).mathAttack)).toBeUndefined();
+
+  const entity=page.getByTestId('entity');
+  await expect(entity.locator('img')).toHaveCount(0);
+  await expect(entity).toContainText('<img src=x onerror=window.mathAttack=4>');
+});

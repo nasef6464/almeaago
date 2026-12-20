@@ -5,6 +5,7 @@ import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage
 import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel } from '../questionLabels';
 import { resolveQuestionMedia } from '../utils/questionMedia';
+import { normalizeQuestionHtml } from '../../../lib/questionHtml';
 
 type QuestionBankTableProps = {
   rows: QuestionSummary[];
@@ -126,9 +127,10 @@ export function QuestionBankTable({
                     <td className="px-6 py-4 align-top">
                       <div className="space-y-2.5">
                         {displayText ? (
-                          <div className="text-sm font-semibold text-gray-800 leading-relaxed max-w-[560px]">
-                            {displayText}
-                          </div>
+                          <div
+                            className="text-sm font-semibold text-gray-800 leading-relaxed max-w-[560px]"
+                            dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(displayText) }}
+                          />
                         ) : null}
 
                         {/* بطاقة صورة السؤال المباشرة الكبيرة */}
@@ -180,7 +182,7 @@ export function QuestionBankTable({
                                   <span className="w-5 h-5 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold text-[11px] shrink-0">
                                     {letter}
                                   </span>
-                                  <span className="truncate font-medium">{opt.text || `خيار ${letter}`}</span>
+                                  <span className="truncate font-medium" dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(opt.text || `خيار ${letter}`) }} />
                                 </div>
                               );
                             })}
