@@ -54,6 +54,7 @@ type QuestionSummary struct {
 	ImageURL               string
 	ImageAssetID           string
 	OptionsEmbeddedInImage bool
+	LearnerPresentation    *LearnerPresentation
 	MainSkillID            string
 	SkillIDs               []string
 	UpdatedAt              time.Time

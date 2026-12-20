@@ -1,11 +1,12 @@
 import { BookOpen } from 'lucide-react';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
+import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { Attempt } from '../../api/attempt-client';
 import {
-  formatQuestionHtmlForDisplay,
   getQuizOptionGridClass,
   optionLabel,
+  showOptionLabels,
   showOptionText,
 } from '../../questionPresentation';
 
@@ -83,22 +84,26 @@ export function AttemptQuestionCard({
             <BookOpen size={15} />
             <span>قطعة استيعاب المقروء:</span>
           </div>
-          <div
+          <QuestionRichContent
+            as="div"
             className="whitespace-pre-line text-sm font-medium leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.passage) }}
+            value={question.passage}
+            mathDirection={question.learnerPresentation?.mathDirection}
           />
         </div>
       ) : null}
 
       {!imageEmbeddedOptions && question.text ? (
-        <h2
-          className="text-base sm:text-lg font-black leading-relaxed"
-          dangerouslySetInnerHTML={{
-            __html: formatQuestionHtmlForDisplay(question.text),
-          }}
-        />
+        <h2 className="text-base sm:text-lg font-black leading-relaxed">
+          <QuestionRichContent value={question.text} mathDirection={question.learnerPresentation?.mathDirection} />
+        </h2>
       ) : !hasImage ? (
-        <h2 className="text-base font-black">{question.text || 'سؤال بصري'}</h2>
+        <h2 className="text-base font-black">
+          <QuestionRichContent
+            value={question.text || 'سؤال بصري'}
+            mathDirection={question.learnerPresentation?.mathDirection}
+          />
+        </h2>
       ) : null}
 
       {hasImage ? (
@@ -185,7 +190,7 @@ export function AttemptQuestionCard({
               >
                 <div className="flex h-full items-center justify-between gap-2.5">
                   <span className="min-w-0 flex-1 text-sm font-black leading-6">
-                    {imageEmbeddedOptions || question.learnerPresentation?.showOptionLabels !== false ? (
+                    {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
                       <span
                         className={`ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black ${
                           isSelected
@@ -199,7 +204,7 @@ export function AttemptQuestionCard({
                       </span>
                     ) : null}
                     {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
-                      <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(option.text) }} />
+                      <QuestionRichContent value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
                     ) : null}
                   </span>
 

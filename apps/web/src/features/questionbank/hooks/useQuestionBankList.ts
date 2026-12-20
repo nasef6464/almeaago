@@ -158,6 +158,7 @@ export function useQuestionBankList({
                       imageAssetId: detail.question.version.imageAssetId || item.imageAssetId,
                       imageUrl: detail.question.version.imageUrl || item.imageUrl,
                       optionsEmbeddedInImage: detail.question.version.optionsEmbeddedInImage,
+                      learnerPresentation: detail.question.learnerPresentation || item.learnerPresentation,
                       options: detail.question.options || item.options,
                     };
                   }

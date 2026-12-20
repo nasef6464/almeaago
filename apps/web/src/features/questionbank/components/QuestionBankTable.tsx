@@ -5,7 +5,8 @@ import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage
 import type { QuestionFilters, QuestionSummary, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel } from '../questionLabels';
 import { resolveQuestionMedia } from '../utils/questionMedia';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel, showOptionText } from '../../../shared/questionPresentation';
 
 type QuestionBankTableProps = {
   rows: QuestionSummary[];
@@ -127,9 +128,11 @@ export function QuestionBankTable({
                     <td className="px-6 py-4 align-top">
                       <div className="space-y-2.5">
                         {displayText ? (
-                          <div
+                          <QuestionRichContent
+                            as="div"
                             className="text-sm font-semibold text-gray-800 leading-relaxed max-w-[560px]"
-                            dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(displayText) }}
+                            value={displayText}
+                            mathDirection={row.learnerPresentation?.mathDirection}
                           />
                         ) : null}
 
@@ -172,17 +175,18 @@ export function QuestionBankTable({
                         {/* خيارات السؤال أ، ب، ج، د المطابقة للشكل القديم */}
                         {row.options && row.options.length > 0 && !row.optionsEmbeddedInImage && (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 max-w-[560px]">
-                            {row.options.map((opt, oIdx) => {
-                              const letter = ['A', 'B', 'C', 'D'][oIdx] || String.fromCharCode(65 + oIdx);
+                            {row.options.map((opt) => {
+                              const letter = optionLabel(opt.index, row.learnerPresentation);
+                              const showLabels = row.learnerPresentation?.showOptionLabels !== false;
                               return (
                                 <div
-                                  key={oIdx}
+                                  key={opt.index}
                                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs font-semibold text-gray-700"
                                 >
-                                  <span className="w-5 h-5 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold text-[11px] shrink-0">
+                                  {showLabels ? <span className="w-5 h-5 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold text-[11px] shrink-0">
                                     {letter}
-                                  </span>
-                                  <span className="truncate font-medium" dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(opt.text || `خيار ${letter}`) }} />
+                                  </span> : null}
+                                  {showOptionText(row.learnerPresentation, false) ? <QuestionRichContent className="truncate font-medium" value={opt.text || `خيار ${letter}`} mathDirection={row.learnerPresentation?.mathDirection} /> : null}
                                 </div>
                               );
                             })}

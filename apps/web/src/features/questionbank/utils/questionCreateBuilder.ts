@@ -126,6 +126,7 @@ export function buildQuestionCreatePayload(params: {
     showOptionLabels: create.showOptionLabels,
     showOptionText: create.showOptionText,
     optionLabelStyle: create.optionLabelStyle,
+    ...(create.mathDirection === 'rtl' ? { mathDirection: 'rtl' } : {}),
     ...(selectedLabels.some((label) => label.trim())
       ? { optionLabels: selectedLabels.map((label) => label.trim()) }
       : {}),

@@ -56,7 +56,8 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			COALESCE(qv.text_content, ''),
 			COALESCE(a.public_url, ''),
 			COALESCE(qv.image_asset_id::text, ''),
-			COALESCE(qv.options_embedded_in_image, false)
+			COALESCE(qv.options_embedded_in_image, false),
+			COALESCE(jsonb_build_object('learnerPresentation', qv.source_meta->'learnerPresentation'), '{}'::jsonb)
 		FROM questions q
 		JOIN question_versions qv
 		  ON qv.question_id=q.id AND qv.version=q.current_version
@@ -76,6 +77,7 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 	items := make([]question.QuestionSummary, 0, query.Limit+1)
 	for rows.Next() {
 		var row question.QuestionSummary
+		var learnerPresentationJSON []byte
 		if err := rows.Scan(
 			&row.ID,
 			&row.QuestionCode,
@@ -102,9 +104,11 @@ func (r *Repository) List(ctx context.Context, query question.ListQuery) (questi
 			&row.ImageURL,
 			&row.ImageAssetID,
 			&row.OptionsEmbeddedInImage,
+			&learnerPresentationJSON,
 		); err != nil {
 			return question.QuestionPage{}, err
 		}
+		row.LearnerPresentation, _ = question.ParseLearnerPresentation(learnerPresentationJSON)
 		items = append(items, row)
 	}
 	if err := rows.Err(); err != nil {

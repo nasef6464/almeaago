@@ -63,10 +63,14 @@ test('already updated detection requires approved exact written content and figu
   assert.equal(isWrittenQuestionAlreadyUpdated(item, { ...current, version: { ...current.version, imageAssetId: '' } }), false);
 });
 
-test('version builder preserves taxonomy and source while forcing written A-D presentation', () => {
+test('version builder preserves taxonomy, source and existing learner presentation', () => {
+  const preservedPresentation = {
+    questionNumber: '٣', showQuestionNumber: false, showOptionLabels: false, showOptionText: false,
+    optionLabelStyle: 'arabic', optionLabels: ['واحد', 'اثنان', 'ثلاثة', 'أربعة'], mathDirection: 'rtl',
+  };
   const current = {
     pathId: 'path-1', subjectId: 'subject-1', skillLinks: [{ skillId: 'main-1', relationType: 'main' }],
-    version: { source: 'كتاب تجميعات يلو', examType: 'tahsili', videoUrl: 'https://example.test/v', voiceExplanation: { text: 'صوت' }, sourceMeta: { documentCode: 'COL26' }, year: 2020 },
+    version: { source: 'كتاب تجميعات يلو', examType: 'tahsili', videoUrl: 'https://example.test/v', voiceExplanation: { text: 'صوت' }, sourceMeta: { documentCode: 'COL26', learnerPresentation: preservedPresentation }, year: 2020 },
   };
   const version = buildWrittenQuestionVersion(item, current, 'asset-new', 'abc123', 'asset-sha');
   assert.equal(version.pathId, 'path-1');
@@ -76,10 +80,25 @@ test('version builder preserves taxonomy and source while forcing written A-D pr
   assert.equal(version.optionsEmbeddedInImage, false);
   assert.equal(version.imageAssetId, 'asset-new');
   const sourceMeta = readWrittenSourceMeta(version.sourceMeta);
-  assert.deepEqual(sourceMeta.learnerPresentation.optionLabels, ['A', 'B', 'C', 'D']);
+  assert.deepEqual(sourceMeta.learnerPresentation, preservedPresentation);
   assert.equal(sourceMeta.documentCode, 'COL26');
   assert.equal(sourceMeta.writtenUpdate.questionNumber, 3);
   assert.equal(sourceMeta.writtenUpdate.figureSha256, 'abc123');
+  assert.equal(isWrittenQuestionAlreadyUpdated(item, {
+    workflowStatus: 'approved', version,
+    options: version.options.map((option, index) => ({ ...option, index })),
+  }, 'abc123', 'asset-sha'), true);
+});
+
+test('version builder does not add a forced Latin presentation when an old question had none', () => {
+  const current = {
+    pathId: 'path-1', subjectId: 'subject-1', skillLinks: [],
+    version: { source: 'كتاب', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: { documentCode: 'COL26' }, year: 2020 },
+  };
+  const version = buildWrittenQuestionVersion(item, current, 'asset-new', 'abc123', 'asset-sha');
+  const sourceMeta = readWrittenSourceMeta(version.sourceMeta);
+  assert.equal('learnerPresentation' in sourceMeta, false);
+  assert.equal(sourceMeta.documentCode, 'COL26');
 });
 
 test('written update parser rejects empty aiContext, unknown ai fields and bad difficulty', () => {

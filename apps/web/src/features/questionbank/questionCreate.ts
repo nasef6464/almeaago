@@ -24,6 +24,7 @@ export type QuestionCreateState = {
   showOptionText: boolean;
   optionLabelStyle: 'arabic' | 'latin';
   optionLabels: string[];
+  mathDirection?: 'ltr' | 'rtl';
   passage: string;
   showPassage: boolean;
   showAiContext: boolean;

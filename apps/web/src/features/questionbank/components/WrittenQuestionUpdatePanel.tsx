@@ -5,7 +5,7 @@ import {
   type QuestionDetail,
 } from '../api/questionbank-client';
 import { questionStatusLabel } from '../questionLabels';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import {
   buildWrittenQuestionCreateVersion,
   buildWrittenQuestionVersion,
@@ -455,12 +455,11 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
                   <td className="p-3 font-semibold">
                     {row.current?.skillLinks.map((link) => skillNames.get(link.skillId) ?? link.skillId).join('، ') || (row.state === 'create' || row.state === 'done' ? classificationLabel : '') || row.item.tagArabic || '—'}
                   </td>
-                  <td
-                    className="max-w-xs p-3 font-semibold leading-6"
-                    dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(row.current?.version.text || '—') }}
-                  />
                   <td className="max-w-xs p-3 font-semibold leading-6">
-                    <span dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(row.item.text) }} />
+                    <QuestionRichContent value={row.current?.version.text || '—'} mathDirection={row.current?.learnerPresentation?.mathDirection} />
+                  </td>
+                  <td className="max-w-xs p-3 font-semibold leading-6">
+                    <QuestionRichContent value={row.item.text} mathDirection={row.current?.learnerPresentation?.mathDirection} />
                     {row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}
                   </td>
                   <td className="p-3">

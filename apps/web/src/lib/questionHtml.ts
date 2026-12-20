@@ -2,10 +2,23 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import DOMPurify from 'dompurify';
 import { protectLatexForHtmlSanitizer, splitQuestionText } from './questionMath';
+import { renderRtlLatexExpression } from './rtlMath/arabicRtlMath';
+
+export type QuestionMathDirection = 'ltr' | 'rtl';
 
 const QUESTION_BLANK_PATTERN = /(?:\.{3,}|…{2,}|_{3,}|ـ{3,})/g;
 const BLANK_CLASS = 'question-blank font-mono px-1 rounded bg-amber-50 border border-amber-200';
-const TEXT_SKIP_SELECTOR = 'code, pre, script, style, textarea, math, annotation, annotation-xml, .katex';
+const TEXT_SKIP_SELECTOR = 'code, pre, script, style, textarea, math, annotation, annotation-xml, .katex, .almeaa-rtl-math, .almeaa-rtl-math-block';
+
+let rtlMathCssPromise: Promise<unknown> | null = null;
+
+/** Loads the RTL math stylesheet only when an RTL question is actually rendered. */
+export function loadRtlMathCss(): void {
+  if (typeof document === 'undefined' || rtlMathCssPromise) return;
+  rtlMathCssPromise = import('./rtlMath/rtlMath.css').catch(() => {
+    rtlMathCssPromise = null;
+  });
+}
 
 function appendTextWithBlanks(parent: Node, text: string): void {
   let last = 0;
@@ -43,12 +56,23 @@ function appendMath(parent: Node, value: string, display: boolean, raw: string):
   }
 }
 
+function appendRtlMath(parent: Node, value: string, display: boolean, raw: string): void {
+  try {
+    const recipe = document.createElement('template');
+    recipe.innerHTML = renderRtlLatexExpression(value, { displayMode: display });
+    parent.appendChild(recipe.content);
+  } catch {
+    // Unsupported RTL LaTeX stays inert text; never fall back to raw HTML.
+    parent.appendChild(document.createTextNode(raw));
+  }
+}
+
 /**
  * Browser-only display normalizer. Input HTML is sanitized with DOM first; all
  * math and blank markers are then built as DOM nodes from text-node content
  * only. There is deliberately no regex-sanitizer fallback for non-DOM runtimes.
  */
-export function normalizeQuestionHtml(value?: string | null): string {
+export function normalizeQuestionHtml(value?: string | null, mathDirection: QuestionMathDirection = 'ltr'): string {
   if (!value) return '';
   if (typeof document === 'undefined' || typeof DOMPurify.sanitize !== 'function') return '';
   const fragment = DOMPurify.sanitize(protectLatexForHtmlSanitizer(value), {
@@ -65,8 +89,10 @@ export function normalizeQuestionHtml(value?: string | null): string {
     if (node.parentElement?.closest(TEXT_SKIP_SELECTOR)) continue;
     const replacement = document.createDocumentFragment();
     for (const segment of splitQuestionText(node.data)) {
-      if (segment.kind === 'math') appendMath(replacement, segment.value, segment.display, segment.raw);
-      else appendTextWithBlanks(replacement, segment.value);
+      if (segment.kind === 'math') {
+        if (mathDirection === 'rtl') appendRtlMath(replacement, segment.value, segment.display, segment.raw);
+        else appendMath(replacement, segment.value, segment.display, segment.raw);
+      } else appendTextWithBlanks(replacement, segment.value);
     }
     node.replaceWith(replacement);
   }

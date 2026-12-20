@@ -80,6 +80,7 @@ func (s *Service) ReviewPractice(
 		}
 		safe := learning.ReviewPracticeQuestion{
 			ID: row.ID, Version: row.Version, Type: string(row.QuestionType), Text: row.TextContent,
+			Passage: row.Passage, LearnerPresentation: row.LearnerPresentation,
 			ImageAssetID: row.ImageAssetID, ImageAlt: row.ImageAlt,
 			OptionsEmbeddedInImage: row.OptionsEmbeddedInImage, VideoURL: row.VideoURL,
 			Difficulty: row.Difficulty,

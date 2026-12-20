@@ -194,6 +194,7 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 }
 
 func presentStaff(row question.Question) map[string]any {
+	learnerPresentation, _ := question.ParseLearnerPresentation(row.Version.SourceMeta)
 	return map[string]any{
 		"id": row.ID, "questionCode": row.QuestionCode, "currentVersion": row.CurrentVersion,
 		"workflowStatus": row.WorkflowStatus, "ownerType": row.OwnerType, "ownerId": row.OwnerID,
@@ -210,8 +211,9 @@ func presentStaff(row question.Question) map[string]any {
 			"examType": row.Version.ExamType, "source": row.Version.Source, "year": row.Version.SourceYear,
 			"revisionNote": row.Version.RevisionNote,
 		},
-		"options":    presentOptions(row.Options),
-		"skillLinks": presentSkillLinks(row.SkillLinks),
+		"options":             presentOptions(row.Options),
+		"skillLinks":          presentSkillLinks(row.SkillLinks),
+		"learnerPresentation": learnerPresentation,
 	}
 }
 

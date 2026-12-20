@@ -3,6 +3,8 @@ package domain
 import (
 	"math"
 	"time"
+
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
 type EvidenceType string
@@ -87,20 +89,22 @@ type ReviewQuestionOption struct {
 }
 
 type ReviewQuestion struct {
-	ID                     string                 `json:"id"`
-	Version                int                    `json:"version"`
-	Type                   string                 `json:"type"`
-	Text                   string                 `json:"text"`
-	ImageAssetID           string                 `json:"imageAssetId"`
-	ImageAlt               string                 `json:"imageAlt"`
-	OptionsEmbeddedInImage bool                   `json:"optionsEmbeddedInImage"`
-	VideoURL               string                 `json:"videoUrl"`
-	Difficulty             string                 `json:"difficulty"`
-	Options                []ReviewQuestionOption `json:"options"`
-	CorrectOptionIndex     *int                   `json:"correctOptionIndex,omitempty"`
-	Explanation            string                 `json:"explanation"`
-	Hint                   string                 `json:"hint"`
-	SolvingStrategy        string                 `json:"solvingStrategy"`
+	ID                     string                        `json:"id"`
+	Version                int                           `json:"version"`
+	Type                   string                        `json:"type"`
+	Text                   string                        `json:"text"`
+	Passage                string                        `json:"passage,omitempty"`
+	ImageAssetID           string                        `json:"imageAssetId"`
+	ImageAlt               string                        `json:"imageAlt"`
+	OptionsEmbeddedInImage bool                          `json:"optionsEmbeddedInImage"`
+	VideoURL               string                        `json:"videoUrl"`
+	Difficulty             string                        `json:"difficulty"`
+	Options                []ReviewQuestionOption        `json:"options"`
+	LearnerPresentation    *question.LearnerPresentation `json:"learnerPresentation,omitempty"`
+	CorrectOptionIndex     *int                          `json:"correctOptionIndex,omitempty"`
+	Explanation            string                        `json:"explanation"`
+	Hint                   string                        `json:"hint"`
+	SolvingStrategy        string                        `json:"solvingStrategy"`
 }
 
 type ReviewItem struct {

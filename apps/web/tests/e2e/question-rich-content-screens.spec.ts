@@ -1,0 +1,347 @@
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
+
+type Direction = 'ltr' | 'rtl';
+type Theme = 'light' | 'dark';
+const DIRECTIONS: Direction[] = ['ltr', 'rtl'];
+const WIDTHS = [390, 820, 1440] as const;
+const THEMES: Theme[] = ['light', 'dark'];
+const RTL_MATH = '.almeaa-rtl-math, .almeaa-rtl-math-block';
+
+const student = {
+  id: 'pr1-student', email: 'student@example.invalid', name: 'طالب', status: 'active',
+  avatarUrl: '', emailVerified: true, role: 'student', roles: ['student'],
+};
+const admin = {
+  id: 'pr1-admin', email: 'admin@example.invalid', name: 'مدير المنصة', status: 'active',
+  avatarUrl: '', emailVerified: true, role: 'admin', roles: ['admin'],
+};
+const result = {
+  attemptId: 'attempt-1', score: 100, totalQuestions: 1, correctAnswers: 1, wrongAnswers: 0,
+  unanswered: 0, passed: true, timeSpentSeconds: 1, finalizedAt: '2026-12-20T00:00:00Z',
+};
+const taxonomyCore = {
+  paths: [{ id: 'path-1', name: 'القدرات', code: 'QDR', sortOrder: 1 }],
+  subjects: [{ id: 'subject-1', pathId: 'path-1', name: 'الكمي', code: 'QNT', sortOrder: 1 }],
+};
+const taxonomyFull = {
+  ...taxonomyCore,
+  skills: [
+    { id: 'skill-main', subjectId: 'subject-1', code: 'NUM', name: 'الأعداد', description: '', kind: 'main', sortOrder: 1 },
+    { id: 'skill-sub', subjectId: 'subject-1', parentSkillId: 'skill-main', code: 'NUM-1', name: 'النسب', description: '', kind: 'sub', sortOrder: 1 },
+  ],
+};
+
+function json(route: Route, body: unknown, status = 200) {
+  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+}
+function presentation(direction: Direction) {
+  return {
+    questionNumber: '7', showQuestionNumber: true, showOptionLabels: true, showOptionText: true,
+    optionLabelStyle: direction === 'rtl' ? 'arabic' : 'latin', mathDirection: direction,
+  };
+}
+function mathQuestion(direction: Direction) {
+  return {
+    id: 'q1', version: 1, sectionId: '', sortOrder: 0, points: 1, type: 'mcq',
+    text: 'احسب $x^2 + \\frac{1}{2} + \\sqrt{4}$',
+    passage: 'اقرأ القطعة: $x^2$',
+    imageAssetId: '', imageUrl: '', imageAlt: '', optionsEmbeddedInImage: false,
+    learnerPresentation: presentation(direction),
+    options: [{ index: 0, text: '$\\sqrt{9}$', assetId: '' }, { index: 1, text: 'خيار ب', assetId: '' }],
+    explanation: 'الشرح $y^2$', hint: 'تلميح $x$', solvingStrategy: '\\[z^2\\]',
+  };
+}
+function reviewQuestion(direction: Direction) {
+  return {
+    ...mathQuestion(direction), questionId: 'q1', questionVersion: 1, selectedOptionIndex: 0,
+    correctOptionIndex: 0, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1,
+  };
+}
+function reviewDetail(direction: Direction) {
+  return { detail: {
+    result, assessmentId: 'a1', assessmentVersion: 1, title: 'اختبار', attemptNumber: 1,
+    allowQuestionReview: true, showAnswers: true, showExplanations: true, showResultsReport: true,
+    questions: [reviewQuestion(direction)],
+  } };
+}
+function reviewCard() {
+  return {
+    cardId: 'card-pr1', questionId: 'q1', questionVersion: 1, pathId: 'path-1', subjectId: 'subject-1',
+    reviewType: 'saved_review', savedForReview: true, savedAt: '2026-12-20T00:00:00Z', hasMistake: false,
+    nextReviewAt: '2026-12-20T00:00:00Z', skillIds: ['skill-main'], updatedAt: '2026-12-20T00:00:00Z',
+  };
+}
+function libraryQuestion(direction: Direction) {
+  const q = mathQuestion(direction);
+  return {
+    id: 'q1', version: 1, type: 'mcq', text: q.text, passage: q.passage,
+    imageAssetId: '', imageAlt: '', optionsEmbeddedInImage: false, videoUrl: '', difficulty: 'easy',
+    options: q.options, correctOptionIndex: 0, explanation: q.explanation, hint: q.hint,
+    solvingStrategy: q.solvingStrategy, learnerPresentation: q.learnerPresentation,
+  };
+}
+function practiceQuestion(direction: Direction) {
+  const q = libraryQuestion(direction);
+  return {
+    id: q.id, version: q.version, type: q.type, text: q.text, passage: q.passage,
+    imageAssetId: q.imageAssetId, imageAlt: q.imageAlt, optionsEmbeddedInImage: q.optionsEmbeddedInImage,
+    videoUrl: q.videoUrl, difficulty: q.difficulty, options: q.options, learnerPresentation: q.learnerPresentation,
+  };
+}
+function bankSummary(direction: Direction) {
+  return {
+    id: 'question-1', questionCode: 'Q-PR1', currentVersion: 1, workflowStatus: 'approved', ownerType: 'platform',
+    ownerId: '', pathId: 'path-1', subjectId: 'subject-1', assignedTeacherId: '', type: 'mcq', difficulty: 'medium',
+    examType: '', source: 'manual', year: null, hasImage: false, hasVideo: false, hasExplanation: true,
+    text: mathQuestion(direction).text, mainSkillId: 'skill-main', skillIds: ['skill-main'],
+    updatedAt: '2026-12-20T00:00:00Z', learnerPresentation: presentation(direction),
+  };
+}
+function bankDetail(direction: Direction) {
+  return {
+    ...bankSummary(direction), approvedBy: '', approvedAt: null, reviewerNotes: '', revenueSharePercentage: null,
+    version: {
+      version: 1, type: 'mcq', text: mathQuestion(direction).text, imageAssetId: '', imageAlt: '',
+      optionsEmbeddedInImage: false, correctOptionIndex: 0, explanation: mathQuestion(direction).explanation,
+      hint: mathQuestion(direction).hint, solvingStrategy: mathQuestion(direction).solvingStrategy, videoUrl: '',
+      sourceMeta: { learnerPresentation: presentation(direction), passage: mathQuestion(direction).passage },
+      aiContext: {}, voiceExplanation: {}, difficulty: 'medium', examType: '', source: 'manual', year: null, revisionNote: '',
+    },
+    options: mathQuestion(direction).options, skillLinks: [{ skillId: 'skill-main', relationType: 'main' }],
+  };
+}
+
+async function authStudent(page: Page) {
+  await page.route('**/api/v1/auth/me', (route) => json(route, { user: student }));
+  await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf' }));
+}
+async function authAdmin(page: Page) {
+  await page.route('**/api/v1/auth/me', (route) => json(route, { user: admin }));
+  await page.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf' }));
+}
+async function mockStudentBase(page: Page) {
+  await authStudent(page);
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=core', (route) => json(route, taxonomyCore));
+  await page.route('**/api/v1/mastery/progress?**', (route) => json(route, { items: [], page: 1, limit: 8, hasMore: false }));
+  await page.route('**/api/v1/mastery/next-action?**', (route) => json(route, { item: null }));
+  await page.route('**/api/v1/mastery/readiness?**', (route) => json(route, { readiness: null }));
+  await page.route('**/api/v1/mastery/goals?**', (route) => json(route, { items: [], page: 1, limit: 20, hasMore: false }));
+}
+
+async function openForTheme(page: Page, path: string, theme: Theme) {
+  await page.evaluate((dark) => {
+    try { window.localStorage.setItem('almeaa_theme', dark ? 'dark' : 'light'); } catch {}
+    document.documentElement.classList.toggle('dark', dark);
+  }, theme === 'dark');
+  await page.goto(path, { waitUntil: 'domcontentloaded' });
+  if (theme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
+}
+async function expectNoOverflow(page: Page, width: number) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+async function expectDirectionalMath(scope: Locator, direction: Direction) {
+  if (direction === 'ltr') {
+    await expect(scope.locator('.katex').first()).toBeVisible();
+    await expect(scope.locator('mfrac').first()).toBeAttached();
+    await expect(scope.locator('msup').first()).toBeAttached();
+    await expect(scope.locator(RTL_MATH)).toHaveCount(0);
+  } else {
+    const root = scope.locator(RTL_MATH).first();
+    await expect(root).toBeVisible();
+    await expect(root).toHaveAttribute('dir', 'rtl');
+    await expect(scope.locator('.almeaa-rtl-sqrt-svg').first()).toBeVisible();
+    await expect(scope.locator('.almeaa-rtl-frac').first()).toBeVisible();
+    await expect(scope.locator('.almeaa-rtl-scripts').first()).toBeVisible();
+    await expect(scope.locator('.katex')).toHaveCount(0);
+  }
+}
+async function expectOptionLabels(scope: Locator, direction: Direction) {
+  for (const label of direction === 'ltr' ? ['A', 'B'] : ['أ', 'ب']) {
+    await expect(scope.getByText(label, { exact: true }).first()).toBeVisible();
+  }
+}
+async function snap(page: Page, testInfo: TestInfo, screen: string, direction: Direction, width: number, theme: Theme) {
+  await page.screenshot({
+    path: testInfo.outputPath(screen + '-' + direction + '-' + theme + '-' + width + '.png'),
+    fullPage: true,
+  });
+}
+
+test.describe.configure({ timeout: 300_000 });
+
+test('attempt screen honors mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
+  await authStudent(page);
+  let direction: Direction = 'ltr';
+  await page.route('**/api/v1/assessments/a1/attempts', (route) => json(route, { attempt: {
+    id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress',
+    title: 'اختبار', startedAt: new Date().toISOString(), expiresAt: null, showProgressBar: true,
+    allowQuestionReview: true, questions: [mathQuestion(direction)], answers: [],
+  } }));
+  await page.goto('/assessments/a1/start', { waitUntil: 'domcontentloaded' });
+  for (const nextDirection of DIRECTIONS) {
+    direction = nextDirection;
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 915 });
+      for (const theme of THEMES) {
+        await openForTheme(page, '/assessments/a1/start', theme);
+        await expect(page.locator('h2').first()).toBeVisible();
+        await expectDirectionalMath(page.locator('main'), direction);
+        await expectOptionLabels(page.locator('main'), direction);
+        await expectNoOverflow(page, width);
+        await snap(page, testInfo, 'attempt', direction, width, theme);
+      }
+    }
+  }
+});
+
+test('result review screen honors mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
+  await authStudent(page);
+  let direction: Direction = 'ltr';
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review', (route) => json(route, reviewDetail(direction)));
+  await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
+  for (const nextDirection of DIRECTIONS) {
+    direction = nextDirection;
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 915 });
+      for (const theme of THEMES) {
+        await openForTheme(page, '/assessment-results/attempt-1', theme);
+        await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+        const review = page.getByRole('region', { name: 'السؤال الحالي' });
+        await expect(review).toBeVisible();
+        await expectDirectionalMath(review, direction);
+        await expectOptionLabels(review, direction);
+        const notes = page.getByRole('button', { name: 'إظهار الملاحظات' });
+        if (await notes.count()) await notes.first().click();
+        await expect(page.getByText('الشرح:').first()).toBeVisible();
+        await expectDirectionalMath(review, direction);
+        await expectNoOverflow(page, width);
+        await snap(page, testInfo, 'review', direction, width, theme);
+      }
+    }
+  }
+});
+
+test('review library screen honors passage, mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
+  await mockStudentBase(page);
+  let direction: Direction = 'ltr';
+  await page.route('**/api/v1/review/library?**', (route) => json(route, {
+    items: [{ card: reviewCard(), question: libraryQuestion(direction) }], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/dashboard?pathId=path-1&subjectId=subject-1&tab=review&mode=saved', { waitUntil: 'domcontentloaded' });
+  for (const nextDirection of DIRECTIONS) {
+    direction = nextDirection;
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 915 });
+      for (const theme of THEMES) {
+        await openForTheme(page, '/dashboard?pathId=path-1&subjectId=subject-1&tab=review&mode=saved', theme);
+        const article = page.locator('article').first();
+        await expect(article).toBeVisible();
+        await expect(article).toContainText('اقرأ القطعة');
+        await expectDirectionalMath(article, direction);
+        await expectOptionLabels(article, direction);
+        await page.getByRole('button', { name: 'إظهار الحل' }).click();
+        await expect(article.getByText('الشرح:').first()).toBeVisible();
+        await expectDirectionalMath(article, direction);
+        await expectNoOverflow(page, width);
+        await snap(page, testInfo, 'review-library', direction, width, theme);
+      }
+    }
+  }
+});
+
+test('review practice screen honors passage, answers, mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
+  await mockStudentBase(page);
+  let direction: Direction = 'ltr';
+  await page.route('**/api/v1/review/practice?**', (route) => json(route, {
+    items: [{ card: { ...reviewCard(), reviewType: 'error_recovery', savedForReview: false, hasMistake: true }, question: practiceQuestion(direction) }],
+    page: 1, limit: 20, hasMore: false,
+  }));
+  await page.route('**/api/v1/review/cards/card-pr1/answer', (route) => json(route, { result: {
+    submissionId: 'sub-1', cardId: 'card-pr1', questionId: 'q1', questionVersion: 1,
+    selectedOptionIndex: 1, correct: false, evidenceType: 'remediation', quality: 2,
+    correctOptionIndex: 0, explanation: 'الشرح $y^2$', hint: 'تلميح $x$', solvingStrategy: '\\[z^2\\]',
+    reviewTypeAfter: 'error_recovery', nextReviewAt: '2026-12-21T00:00:00Z',
+  } }));
+  await page.goto('/review/practice?pathId=path-1&subjectId=subject-1&tab=mistakes', { waitUntil: 'domcontentloaded' });
+  for (const nextDirection of DIRECTIONS) {
+    direction = nextDirection;
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 915 });
+      for (const theme of THEMES) {
+        await openForTheme(page, '/review/practice?pathId=path-1&subjectId=subject-1&tab=mistakes', theme);
+        const main = page.locator('main');
+        await expect(main.getByRole('heading').first()).toBeVisible();
+        await expect(main).toContainText('اقرأ القطعة');
+        await expectDirectionalMath(main, direction);
+        await expectOptionLabels(main, direction);
+        await page.getByRole('button', { name: /خيار ب/ }).click();
+        await page.getByRole('button', { name: 'تحقق وسجّل المراجعة' }).click();
+        await expect(main.getByText('إجابة غير صحيحة').first()).toBeVisible();
+        await expect(main.getByText('طريقة الحل:').first()).toBeVisible();
+        await expectDirectionalMath(main, direction);
+        await expectNoOverflow(page, width);
+        await snap(page, testInfo, 'review-practice', direction, width, theme);
+      }
+    }
+  }
+});
+
+test('public barcode screen honors mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
+  let direction: Direction = 'ltr';
+  await page.route('**/api/v1/public-assessments/*/start', (route) => json(route, { attempt: {
+    id: 'public-1', title: 'اختبار', attemptNumber: 1, status: 'in_progress',
+    questions: [mathQuestion(direction)], optionLayout: 'auto',
+  } }, 201));
+  await page.goto('/barcode-test/pr1code', { waitUntil: 'domcontentloaded' });
+  for (const nextDirection of DIRECTIONS) {
+    direction = nextDirection;
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 915 });
+      for (const theme of THEMES) {
+        await openForTheme(page, '/barcode-test/pr1code', theme);
+        const article = page.locator('article').first();
+        await expect(article).toBeVisible();
+        await expect(article).toContainText('اقرأ القطعة');
+        await expectDirectionalMath(article, direction);
+        await expectOptionLabels(article, direction);
+        await expectNoOverflow(page, width);
+        await snap(page, testInfo, 'public-barcode', direction, width, theme);
+      }
+    }
+  }
+});
+
+test('question bank table and review modal honor mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
+  await authAdmin(page);
+  let direction: Direction = 'ltr';
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full', (route) => json(route, taxonomyFull));
+  await page.route('**/api/v1/questions/coverage?**', (route) => json(route, {
+    questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0,
+    skills: [{ skillId: 'skill-main', relationType: 'main', questionCount: 1 }], skillPage: 1, skillLimit: 50, skillsHasMore: false,
+  }));
+  await page.route('**/api/v1/questions?**', (route) => json(route, { items: [bankSummary(direction)], page: 1, limit: 50, hasMore: false }));
+  await page.route('**/api/v1/questions/question-1/staff', (route) => json(route, { question: bankDetail(direction) }));
+  await page.goto('/admin-dashboard/questions', { waitUntil: 'domcontentloaded' });
+  for (const nextDirection of DIRECTIONS) {
+    direction = nextDirection;
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 915 });
+      for (const theme of THEMES) {
+        await openForTheme(page, '/admin-dashboard/questions', theme);
+        const row = page.locator('tbody tr').filter({ hasText: 'Q-PR1' }).first();
+        await expect(row).toBeVisible();
+        await expect(row.locator('.katex, .almeaa-rtl-math, .almeaa-rtl-math-block').first()).toBeVisible();
+        await expectDirectionalMath(row, direction);
+        await expectOptionLabels(row, direction);
+        await expectNoOverflow(page, width);
+        await snap(page, testInfo, 'question-bank-table', direction, width, theme);
+        await page.getByRole('button', { name: 'فتح', exact: true }).first().click();
+        const modal = page.getByRole('heading', { name: 'مراجعة وتعديل عرض السؤال' }).locator('xpath=ancestor::article');
+        await expect(modal).toBeVisible();
+        await expectDirectionalMath(modal, direction);
+        await expectOptionLabels(modal, direction);
+        await snap(page, testInfo, 'question-review-modal', direction, width, theme);
+      }
+    }
+  }
+});
