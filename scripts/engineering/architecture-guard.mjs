@@ -32,7 +32,7 @@ function walkFiles(dir, visited = []) {
   return visited;
 }
 
-function readImports(files) {
+function readGoReport(files) {
   if (files.length === 0) return {};
   const run = spawnSync('go', ['run', join(SCRIPT_DIR, 'go-imports', 'main.go')], {
     cwd: SCRIPT_DIR,
@@ -47,7 +47,7 @@ function readImports(files) {
   }
   const result = JSON.parse(run.stdout);
   for (const file of files) {
-    if (!Array.isArray(result[file])) throw new Error('Missing Go import report: ' + file);
+    if (!Array.isArray(result[file]?.imports) || !Array.isArray(result[file]?.functions) || !Array.isArray(result[file]?.interfaces)) throw new Error('Missing Go import report: ' + file);
   }
   return result;
 }
@@ -101,18 +101,22 @@ function collectGoArchitecture(root) {
     ...walkFiles(join(root, 'cmd')),
   ].filter((file) => extname(file) === '.go' && !file.endsWith('_test.go'));
 
-  const imports = readImports(goFiles);
+  const reports = readGoReport(goFiles);
   const violations = [];
   for (const file of goFiles) {
     const relPath = toPosix(relative(root, file));
-    for (const importPath of new Set(imports[file])) {
+    for (const importPath of new Set(reports[file].imports)) {
       const rule = ruleForGoFile(relPath, importPath);
       if (rule) {
         violations.push({ file: relPath, import: importPath, ...rule });
       }
     }
   }
-  return { violations, dependencies: domainGraph(goFiles.map(file => [toPosix(relative(root, file)), imports[file]]), MODULE_PREFIX) };
+  const functions = goFiles.flatMap(file => reports[file].functions.map(m => ({ ...m, file: toPosix(relative(root, file)) })));
+  const interfaces = goFiles.flatMap(file => reports[file].interfaces.map(m => ({ ...m, file: toPosix(relative(root, file)) })));
+  const rank = (items, key) => [...items].sort((a,b) => b[key]-a[key] || a.file.localeCompare(b.file, 'en') || a.line-b.line).slice(0, 10);
+  const code = { functions: functions.length, interfaces: interfaces.length, complexFunctions: functions.filter(m => m.complexity >= 15).length, longFunctions: functions.filter(m => m.lines >= 100).length, wideInterfaces: interfaces.filter(m => m.methods >= 8).length, topComplexity: rank(functions, 'complexity'), topLength: rank(functions, 'lines'), topInterfaces: rank(interfaces, 'methods') };
+  return { violations, code, dependencies: domainGraph(goFiles.map(file => [toPosix(relative(root, file)), reports[file].imports]), MODULE_PREFIX) };
 }
 
 export function collectGoViolations(root) {
@@ -326,7 +330,7 @@ export function scanRepository(root, baseline) {
             : 'oversizedAllowlist entry is no longer over the ' + entry.cap + '-line cap (current ' + entry.lines + ' lines); remove it to keep the ratchet tight',
       })),
     ],
-    metrics: { ...collectMetrics(root), dependencies: go.dependencies },
+    metrics: { ...collectMetrics(root), dependencies: go.dependencies, code: go.code },
   };
 }
 
@@ -378,6 +382,7 @@ function main() {
       console.log('  go: ' + JSON.stringify(result.metrics.go));
       console.log('  web: ' + JSON.stringify(result.metrics.web));
       console.log('  domain dependencies (advisory): ' + JSON.stringify(result.metrics.dependencies));
+      console.log('  code metrics (advisory): ' + JSON.stringify(result.metrics.code));
     }
   }
   process.exitCode = result.violations.length === 0 ? 0 : 1;
