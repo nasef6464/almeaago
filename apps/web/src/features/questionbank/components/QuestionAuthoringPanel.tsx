@@ -9,6 +9,7 @@ import { questionTypeLabel as typeLabel } from '../questionLabels';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { QuestionCollectionChecks } from './QuestionCollections';
 import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
+import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
 
 type QuestionCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
 // OCR disabled until an authoring-only multimodal endpoint verifies the image.
@@ -195,9 +196,14 @@ export function QuestionAuthoringPanel({
             <select
               aria-label="مادة السؤال الجديد"
               value={create.subjectId}
-              onChange={(e) =>
-                setCreate({ ...create, subjectId: e.target.value, sectionId: '', collectionIds: [], mainSkillId: '', subSkillId: '' })
-              }
+              onChange={(e) => {
+                const subjectId = e.target.value;
+                const defaults = resolveQuestionPresentationDefaults(
+                  createSubjects.find((subject) => subject.id === subjectId),
+                  taxonomy.paths.find((path) => path.id === create.pathId),
+                );
+                setCreate({ ...create, subjectId, sectionId: '', collectionIds: [], mainSkillId: '', subSkillId: '', ...defaults });
+              }}
               className="rounded-xl border p-2.5"
             >
               <option value="">اختر المادة</option>

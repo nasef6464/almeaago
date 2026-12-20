@@ -141,7 +141,7 @@ export function QuestionImportDraftBanners({
           onClick={() => onSubmit(false)}
           className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-sm font-black text-white disabled:opacity-40"
         >
-          استيراد الأسئلة كمسودات
+          استيراد الدفعة للمراجعة
         </button>
         <button
           type="button"

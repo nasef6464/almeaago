@@ -79,6 +79,41 @@
         "result": "UNVERIFIED",
         "evidenceType": "NOT_EXECUTED",
         "reason": "Outside documentation/governance closure scope; requires authorized release window and live/staging checks."
+      },
+      {
+        "scope": "PR-2 frontend typecheck/lint/unit/build and CI bundle budget",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "npm run typecheck; npm run lint; npm test; npm run build; node scripts/parity/bundle-budget.mjs dist",
+        "detail": "typecheck pass; lint 0 errors / 65 pre-existing warnings; unit 208/208; bundle entry=111301 total=244688 css=27709."
+      },
+      {
+        "scope": "PR-2 T5 factory E2E: subject defaults, per-batch override invalidation, pending_review default and legal approval flow",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-t5.spec.ts --reporter=line",
+        "detail": "1 passed (1.2m) with real Chromium against mocked API fixtures."
+      },
+      {
+        "scope": "PR-2 question-bank-admin E2E suite after import-state and presenter-default changes",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-bank-admin.spec.ts --reporter=line",
+        "detail": "32 passed (3.5m)."
+      },
+      {
+        "scope": "PR-2 real PostgreSQL import integration: pending_review persistence, publishability preflight and rollback",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "DATABASE_URL=postgres://postgres@127.0.0.1:55650/almeaa_pr2?sslmode=disable go test -count=1 ./internal/questionbank/repository/postgres -run Import -v; go test -count=1 ./internal/questionbank/transport/http -run Import -v",
+        "detail": "Isolated fresh cluster on port 55650 with 88 migrations; repository 16.8s and HTTP 16.1s PASS."
+      },
+      {
+        "scope": "PR-2 full Go tests/vet and architecture guard",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "go test -count=1 ./...; go vet ./...; node scripts/engineering/architecture-guard.mjs",
+        "detail": "All Go packages pass; vet pass; architecture guard PASS."
       }
     ]
   },
@@ -136,8 +171,10 @@
         "result": "PASS",
         "scope": "Local production bundle build on reviewed code; no deployment",
         "entryChunkKB": 1610.43,
-        "entryChunkGzipKB": 417.90,
-        "warnings": ["Vite reported chunks above 500 kB"]
+        "entryChunkGzipKB": 417.9,
+        "warnings": [
+          "Vite reported chunks above 500 kB"
+        ]
       },
       {
         "scope": "Real student browser journey on the current stack and paired Legacy RTL captures",
@@ -295,7 +332,7 @@
         "command": "same Go integration with HOMEPAGE_BROWSER_SUITE=editor",
         "result": "PASS",
         "browserPassed": 3,
-        "goDurationSeconds": 178.0,
+        "goDurationSeconds": 178,
         "scope": "real login/save/reload/guest/back/forward/logout at390/820/1440; exact brand+hero editor component PNGs"
       },
       {

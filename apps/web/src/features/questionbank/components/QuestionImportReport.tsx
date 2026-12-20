@@ -4,7 +4,7 @@ const statusLabels: Record<ImportResult['status'], string> = {
   PASS: 'الدفعة جاهزة للاستيراد.',
   INVALID: 'تحتاج الدفعة إلى تصحيح.',
   CONFLICT: 'بعض الأسئلة تتعارض مع أسئلة موجودة.',
-  IMPORTED: 'تم حفظ الأسئلة كمسودات.',
+  IMPORTED: 'تم حفظ الدفعة كقيد مراجعة (pending_review).',
 };
 
 const issueLabels: Readonly<Record<string, string>> = {
@@ -30,6 +30,7 @@ const issueLabels: Readonly<Record<string, string>> = {
   SOURCE_PAGE_HASH_MISMATCH: 'بصمة أصل صفحة المصدر لا تطابق البيانات المرسلة.',
   SOURCE_ARCHIVE_HASH_CONFLICT: 'بصمة PDF المصدر تتعارض مع بصمة الملف المؤرشف.',
   CROP_DIMENSIONS_MISMATCH: 'أبعاد القص المرسلة لا تطابق إحداثيات منطقة القص.',
+  NOT_READY_FOR_REVIEW: 'السؤال غير مكتمل للاعتماد: أضف الشرح المطلوب للسؤال المصور والإجابة الصحيحة.',
 };
 
 export function ImportReport({ result }: { result: ImportResult }) {
@@ -53,7 +54,7 @@ export function ImportReport({ result }: { result: ImportResult }) {
           <dd className="font-bold">{result.prepared}</dd>
         </div>
         <div>
-          <dt className="text-xs">حُفظت كمسودات</dt>
+          <dt className="text-xs">حُفظت كقيد مراجعة</dt>
           <dd className="font-bold">{result.inserted}</dd>
         </div>
       </dl>

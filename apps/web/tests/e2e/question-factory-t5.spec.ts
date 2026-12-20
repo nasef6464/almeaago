@@ -3,6 +3,10 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 const admin = { id: 'admin-t5-1', name: 'مدير المصنع', email: 'admin-t5@almeaa.test', role: 'admin', roles: ['admin'], emailVerified: true };
 const adminTwo = { id: 'admin-t5-2', name: 'مدير ثانٍ', email: 'admin-t5-2@almeaa.test', role: 'admin', roles: ['admin'], emailVerified: true };
+type ImportBatchBody = {
+  dryRun?: boolean;
+  items?: Array<{ version?: { sourceMeta?: { learnerPresentation?: Record<string, unknown> } } }>;
+};
 
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -73,7 +77,8 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   let bankSimCalls = 0;
   let failNextSim = true;
   let capturedFirstDHash = '';
-  let workflowStatusState = 'draft';
+  let workflowStatusState = 'pending_review';
+  const importBodies: ImportBatchBody[] = [];
   await page.route('**/api/v1/questions/import-similarity-candidates**', (r) => {
     bankSimCalls++;
     if (failNextSim) {
@@ -125,7 +130,8 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
     }),
   );
   await page.route('**/api/v1/questions/import-batches', (r) => {
-    const body = r.request().postDataJSON() as { dryRun?: boolean; batchId?: string };
+    const body = r.request().postDataJSON() as ImportBatchBody & { batchId?: string };
+    importBodies.push(body);
     if (body.dryRun) {
       return json(r, { status: 'PASS', mode: 'DRY_RUN', batchId: body.batchId, requested: 2, prepared: 2, inserted: 0, questionCodes: ['QDR-QNT-MATHPDF-P001-Q01', 'QDR-QNT-MATHPDF-P001-Q02'], issues: [], conflicts: [] });
     }
@@ -209,6 +215,8 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
 
   const factory = page.getByTestId('question-import-media-factory');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toHaveValue('arabic');
+  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toHaveValue('rtl');
   await factory.getByLabel('رمز المستند').fill('MATHPDF');
   await factory.getByLabel('الإجابة الصحيحة').selectOption('1');
   await factory.getByLabel('المهارة الرئيسية للاستيراد').selectOption('skill-main');
@@ -249,6 +257,8 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   // 3. Scope + Actor isolation: verify stored namespace in localStorage is NOT overwritten when switching scopes or actors
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-2');
   await expect(page.getByLabel('عناصر الدفعة بصيغة JSON')).toHaveValue('[]');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toHaveValue('arabic');
+  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toHaveValue('ltr');
   const storedSubj1 = await page.evaluate(() => window.localStorage.getItem('qbank_import_draft_v1:admin-t5-1:path-1:subject-1:all'));
   expect(storedSubj1).toBeTruthy();
   expect(JSON.parse(storedSubj1!).text).toContain('MATHPDF');
@@ -268,6 +278,8 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await page.reload();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
+  await expect(factory.getByLabel('حروف اختيارات الدفعة')).toHaveValue('arabic');
+  await expect(factory.getByLabel('اتجاه رياضيات الدفعة')).toHaveValue('rtl');
 
   const resumeBanner = page.getByTestId('question-import-resume-banner');
   await expect(resumeBanner).toBeVisible();
@@ -310,14 +322,14 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
   await expect(page.getByTestId('bank-similarity-badge-0')).toContainText('QDR-QNT-OLD-P001-Q01');
 
   const reviewPanel = page.getByTestId('question-import-item-review');
-  await reviewPanel.getByRole('checkbox', { name: 'جاهز للمسودة' }).first().check();
-  await expect(reviewPanel).toContainText('جاهز للمسودة 1 من 2 (لا يُعد اعتمادًا أكاديميًا)');
+  await reviewPanel.getByRole('checkbox', { name: 'جاهز للمراجعة' }).first().check();
+  await expect(reviewPanel).toContainText('جاهز للمراجعة 1 من 2 (لا يُعد اعتمادًا أكاديميًا)');
 
   // Bulk difficulty edit invalidates the review mark for edited items without altering correctOptionIndex
   const bulkBar = page.getByTestId('question-import-bulk-bar');
   await bulkBar.getByLabel('تطبيق الصعوبة جماعيًا').selectOption('hard');
   await bulkBar.getByRole('button', { name: 'تطبيق الصعوبة' }).click();
-  await expect(reviewPanel).toContainText('جاهز للمسودة 0 من 2');
+  await expect(reviewPanel).toContainText('جاهز للمراجعة 0 من 2');
 
   // Inline canonical AI Context & visual preview preserves original imageAssetId & cropRect
   await page.getByTestId('toggle-ai-context-0').click();
@@ -342,20 +354,37 @@ test('T5(b)+T5(c)+T5(d): real math PDF layout, keyed actor/scope isolation, bank
     { skillId: 'skill-geo', relationType: 'secondary' },
   ]);
 
-  // T5(e): Dry-run -> Write -> Batch workflow handoff (pending_review -> rejected with reason -> approved) + coverage gaps
+  // T5(e): Dry-run -> Write -> pending_review default -> rejected with reason -> pending_review -> direct admin approval
   await page.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' }).click();
-  await expect(page.getByRole('button', { name: 'استيراد الأسئلة كمسودات' })).toBeEnabled();
-  await page.getByRole('button', { name: 'استيراد الأسئلة كمسودات' }).click();
+  await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeEnabled();
+  const defaultBody = importBodies.at(-1)!;
+  expect(defaultBody.items?.[0]?.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'arabic', mathDirection: 'rtl' });
+
+  // Subject default can be overridden for this batch; a changed manifest invalidates the prior dry run.
+  await factory.getByLabel('حروف اختيارات الدفعة').selectOption('latin');
+  await factory.getByLabel('اتجاه رياضيات الدفعة').selectOption('ltr');
+  await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeDisabled();
+  await page.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' }).click();
+  await expect(page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' })).toBeEnabled();
+  const overriddenBody = importBodies.at(-1)!;
+  expect(overriddenBody.items).toHaveLength(2);
+  for (const item of overriddenBody.items ?? []) {
+    expect(item.version?.sourceMeta?.learnerPresentation).toMatchObject({ optionLabelStyle: 'latin', mathDirection: 'ltr' });
+  }
+  await page.getByRole('button', { name: 'استيراد الدفعة للمراجعة' }).click();
 
   const handoff = page.getByTestId('batch-workflow-handoff');
   await expect(handoff).toBeVisible();
   const row = handoff.getByTestId('batch-workflow-row-QDR-QNT-MATHPDF-P001-Q01');
-  await row.getByRole('button', { name: 'تقديم للمراجعة' }).click();
   await expect(row).toContainText('pending_review');
+  await expect(row.getByRole('button', { name: 'تقديم للمراجعة' })).toHaveCount(0);
   await row.getByLabel('ملاحظة مراجعة QDR-QNT-MATHPDF-P001-Q01').fill('يرجى توضيح الخطوة الأولى');
   await row.getByRole('button', { name: 'إرجاع للتعديل' }).click();
   await expect(row).toContainText('rejected');
-  await row.getByRole('button', { name: 'اعتماد أكاديمي' }).click();
+  await expect(row.getByRole('button', { name: 'اعتماد مباشر' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'تقديم للمراجعة' }).click();
+  await expect(row).toContainText('pending_review');
+  await row.getByRole('button', { name: 'اعتماد مباشر' }).click();
   await expect(row).toContainText('approved');
   await expect(page.getByTestId('batch-coverage-gaps')).toContainText('المعتمد 8');
 });

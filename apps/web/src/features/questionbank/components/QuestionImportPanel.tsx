@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { useAuth } from '../../auth/state/AuthProvider';
+import type { TaxonomyFull } from '../../content/api/content-types';
 import { useQuestionImportBatch } from '../hooks/useQuestionImportBatch';
 import { useQuestionImportDraft } from '../hooks/useQuestionImportDraft';
 import {
@@ -13,6 +14,10 @@ import { QuestionImportDraftBanners } from './QuestionImportDraftBanners';
 import { QuestionImportItemReview } from './QuestionImportItemReview';
 import { QuestionImportMediaFactoryBar } from './QuestionImportMediaFactoryBar';
 import { ImportReport } from './QuestionImportReport';
+import {
+  resolveQuestionPresentationDefaults,
+  type QuestionPresentationPreset,
+} from '../utils/questionPresentationDefaults';
 
 const LazyQuestionPageCropper = lazy(() =>
   import('./QuestionPageCropper').then((m) => ({ default: m.QuestionPageCropper })),
@@ -25,6 +30,7 @@ export interface QuestionImportPanelProps {
   defaultSubjectId?: string;
   defaultSkillId?: string;
   skills?: Array<{ id: string; name: string; code?: string }>;
+  taxonomy?: TaxonomyFull;
   onImported: () => void;
 }
 
@@ -33,11 +39,16 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
   const actorKey = user?.id || user?.email || 'anon';
   const isAdmin = Boolean(user?.roles?.includes('admin'));
   const draftStorageKey = `qbank_import_draft_v1:${actorKey}:${props.defaultPathId || ''}:${props.defaultSubjectId || ''}:${props.collectionId || 'all'}`;
+  const defaultPresentation = resolveQuestionPresentationDefaults(
+    props.taxonomy?.subjects.find((subject) => subject.id === props.defaultSubjectId),
+    props.taxonomy?.paths.find((path) => path.id === props.defaultPathId),
+  );
   return (
     <QuestionImportPanelInner
-      key={draftStorageKey}
+      key={`${draftStorageKey}:${defaultPresentation.optionLabelStyle}:${defaultPresentation.mathDirection}`}
       draftStorageKey={draftStorageKey}
       isAdmin={isAdmin}
+      defaultPresentation={defaultPresentation}
       {...props}
     />
   );
@@ -53,8 +64,16 @@ function QuestionImportPanelInner({
   defaultSubjectId = '',
   defaultSkillId = '',
   skills = [],
-}: QuestionImportPanelProps & { draftStorageKey: string; isAdmin: boolean }) {
+  defaultPresentation,
+}: QuestionImportPanelProps & {
+  draftStorageKey: string;
+  isAdmin: boolean;
+  defaultPresentation: QuestionPresentationPreset;
+}) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
+  const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
+    ...defaultPresentation,
+  }));
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -88,6 +107,7 @@ function QuestionImportPanelInner({
     getCsrfToken,
     discardSavedDraft: draft.discardSavedDraft,
     onImported,
+    defaultPresentation: batchPresentation,
   });
 
   const upload = useQuestionImportUpload({
@@ -123,6 +143,11 @@ function QuestionImportPanelInner({
     setUploadStatusRef.current = upload.setUploadStatus;
   }, [upload.setUploadStatus]);
 
+  function updateBatchPresentation(change: Partial<QuestionPresentationPreset>) {
+    setBatchPresentation((prev) => ({ ...prev, ...change }));
+    batch.clearReport();
+  }
+
   return (
     <section
       aria-labelledby="question-import-heading"
@@ -134,7 +159,7 @@ function QuestionImportPanelInner({
           <ShieldCheck size={18} className="text-sky-700" aria-hidden="true" /> استيراد الأسئلة
         </h2>
         <p className="mt-2 text-sm leading-7 text-gray-600">
-          افحص دفعة من 100 سؤال كحد أقصى، ثم احفظ الأسئلة كمسودات للمراجعة.
+          افحص دفعة من 100 سؤال كحد أقصى، ثم احفظها كقيد مراجعة (pending_review).
         </p>
       </header>
 
@@ -157,6 +182,10 @@ function QuestionImportPanelInner({
         onDefaultDifficultyChange={draft.setDefaultDifficulty}
         defaultCorrectIndex={draft.defaultCorrectIndex}
         onDefaultCorrectIndexChange={draft.setDefaultCorrectIndex}
+        optionLabelStyle={batchPresentation.optionLabelStyle}
+        onOptionLabelStyleChange={(optionLabelStyle) => updateBatchPresentation({ optionLabelStyle })}
+        mathDirection={batchPresentation.mathDirection}
+        onMathDirectionChange={(mathDirection) => updateBatchPresentation({ mathDirection })}
         skillId={draft.skillId}
         onSkillIdChange={draft.setSkillId}
         skills={skills}
@@ -285,7 +314,7 @@ function QuestionImportPanelInner({
 
       {pending && (
         <p role="status" className="text-sm font-bold text-sky-900">
-          {pending === 'check' ? 'جارٍ فحص الدفعة…' : 'جارٍ حفظ الأسئلة كمسودات…'}
+          {pending === 'check' ? 'جارٍ فحص الدفعة…' : 'جارٍ حفظ الدفعة كقيد مراجعة…'}
         </p>
       )}
       {batch.error && (

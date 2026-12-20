@@ -2,6 +2,15 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) محفوظ حرفيًا في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 20 ديسمبر 2026 — PR-1 مدمج وPR-2 مراجعة دفعات المصنع وافتراضيات العرض (محلي)
+
+- **PR #582 مدمج:** الرأس الخطي `0d1ce828` (فوق `main` `be2a1600`) دُمج squash في `a3f2daba1cf3539fd03eccf8f7f054a506fa6642` بعد تقدّم `main` إلى `3d2bd217` (حوكمة #588). حُلّ تعارض `architecture-baseline.json` بأخذ allowlist الفارغة من #587. CI الأخضر على الرأس `0d1ce828`: backend 43s، database 3m19s، frontend 59s، engineering-contracts 41s، overlap 11s، e2e (1/2/3) 10m53s/10m38s/5m55s. فشل backend الأول كان بسبب `fetch-depth: 2` و`BASE_SHA` غير المتاح مع merge commit؛ عُولج بتاريخ خطي نظيف دون تعديل workflows.
+- **PR-2 (فرع `feat/pr2-question-factory-defaults-and-review` من `main=a3f2daba`، محلي حتى الآن):**
+  - `questionPresentationDefaults` تحدد الافتراضي حسب المادة: قدرات كمي = أ–د + RTL؛ لفظي/أحياء/كيمياء = أ–د + LTR؛ تحصيلي رياضيات/فيزياء ورياضيات إنجليزية = A–D + LTR؛ fallback عربي/LTR. تُطبّق عند اختيار مادة السؤال، وتُرسل افتراضيًا في `sourceMeta.learnerPresentation` لكل عنصر دفعة استيراد، مع تبديل الحروف والاتجاه لكل دفعة؛ تغيير الافتراضي يبطل نتيجة dry-run السابقة.
+  - الاستيراد يحفظ افتراضيًا `pending_review` بعد preflight (لا draft)، ويرفض الأسئلة غير الجاهزة للاعتماد بـ`NOT_READY_FOR_REVIEW`؛ rollback مسموح للدفعات غير المعتمدة فقط (draft/pending_review)؛ واجهة الدفعة تعرض الانتقالات القانونية فقط، و«اعتماد مباشر» للأدمن من pending_review. OpenAPI محدّث.
+  - **تحقق محلي فعلي:** PostgreSQL معزولة جديدة `127.0.0.1:55650/almeaa_pr2` بعد 88 migration: `TestImportServiceWebPBatchPostgresRoundTrip` (16.8s) و`TestImportHTTPMediaEndToEndPostgres` (16.1s) PASS؛ T5 1/1 (1.2m)، `question-bank-admin` 32/32 (3.5m)، وحدات 208/208، typecheck/lint (0 errors)/build PASS، bundle-budget `entry=111,301 total=244,688 css=27,709` PASS، architecture guard PASS.
+  - **التالي:** دفع PR-2، CI على SHA الدقيق، مراجعة/دمج، ثم Q1b (دورة حياة البنوك: description/order/archive وعدّاد فريد) أو بوابة provenance للصور/PDF، ثم إثبات رحلات الأدوار على مكدس حقيقي.
+
 ## 20 ديسمبر 2026 — إغلاق حوكمة التوثيق والتخطيط والقياس (أساس `main`: `be2a1600`)
 
 - **المرجع الفعلي المفحوص (`origin/main`):** `be2a1600749a4f4920db54054f5be097019f9434` (بعد دمج `#576` `a7f7fb3f` و`#577` `567ad8d5` و`#578` `73190403` و`#579` `049f0da9` و`#580` `ec0b9c23` و`#581` `4e917f51` و`#583` `04ffefe8` و`#584` `1b281467` و`#585` `4473743f` و`#586` `24c41d4c` و`#587` `be2a1600`؛ وإغلاق `#571` غير مدمج لأن `#579` حلّ محله).

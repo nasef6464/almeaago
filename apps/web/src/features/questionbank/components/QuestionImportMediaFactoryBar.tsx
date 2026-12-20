@@ -20,6 +20,10 @@ interface QuestionImportMediaFactoryBarProps {
   onDefaultDifficultyChange: (difficulty: 'easy' | 'medium' | 'hard') => void;
   defaultCorrectIndex: string;
   onDefaultCorrectIndexChange: (index: string) => void;
+  optionLabelStyle: 'arabic' | 'latin';
+  onOptionLabelStyleChange: (style: 'arabic' | 'latin') => void;
+  mathDirection: 'ltr' | 'rtl';
+  onMathDirectionChange: (direction: 'ltr' | 'rtl') => void;
   skillId: string;
   onSkillIdChange: (skillId: string) => void;
   skills: Array<{ id: string; name: string; code?: string }>;
@@ -47,6 +51,10 @@ export function QuestionImportMediaFactoryBar({
   onDefaultDifficultyChange,
   defaultCorrectIndex,
   onDefaultCorrectIndexChange,
+  optionLabelStyle,
+  onOptionLabelStyleChange,
+  mathDirection,
+  onMathDirectionChange,
   skillId,
   onSkillIdChange,
   skills,
@@ -157,6 +165,27 @@ export function QuestionImportMediaFactoryBar({
             <option value="1">ب (1)</option>
             <option value="2">ج (2)</option>
             <option value="3">د (3)</option>
+          </select>
+          <span className="text-[11px] font-bold text-indigo-900">افتراضيات الدفعة:</span>
+          <select
+            aria-label="حروف اختيارات الدفعة"
+            value={optionLabelStyle}
+            onChange={(e) => onOptionLabelStyleChange(e.target.value as 'arabic' | 'latin')}
+            disabled={pending !== null}
+            className="rounded-lg border bg-white px-2 py-1 text-xs font-bold"
+          >
+            <option value="arabic">أ–د</option>
+            <option value="latin">A–D</option>
+          </select>
+          <select
+            aria-label="اتجاه رياضيات الدفعة"
+            value={mathDirection}
+            onChange={(e) => onMathDirectionChange(e.target.value as 'ltr' | 'rtl')}
+            disabled={pending !== null}
+            className="rounded-lg border bg-white px-2 py-1 text-xs font-bold"
+          >
+            <option value="ltr">LTR</option>
+            <option value="rtl">RTL</option>
           </select>
           {skills.length > 0 ? (
             <select

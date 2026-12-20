@@ -310,11 +310,11 @@ paths:
       operationId: questionBankImportBatchV2
       description: >
         Platform-admin-only V2 quantitative question import. dryRun defaults to true.
-        A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Image bytes must already be uploaded
+        A write is accepted only after the server has recorded a successful matching durable PostgreSQL preflight for the exact normalized manifest. Maximum 100 items. Imported questions are saved in pending_review so an admin can direct-approve or return them through the question workflow; they are not visible to learners before approval. Image bytes must already be uploaded
         and verified by Media/R2; this endpoint accepts metadata/asset IDs only.
       responses:
         "200": { description: Dry-run PASS report }
-        "201": { description: Draft-only batch imported }
+        "201": { description: Batch imported in pending_review, awaiting admin review }
         "400": { description: INVALID report with per-item issues, or an error for an invalid request }
         "403": { description: Platform admin or CSRF denied }
         "409": { description: CONFLICT report with existing question identities, or an error when a matching preflight is required }
@@ -333,14 +333,14 @@ paths:
     post:
       operationId: questionBankRollbackImportBatch
       description: >
-        Archive-only rollback. The entire batch must still be draft. Question rows,
+        Archive-only rollback. The entire batch must still be unapproved (draft or pending_review). Question rows,
         stable IDs, provenance and history are retained rather than hard-deleted.
       responses:
-        "200": { description: Batch rolled back by archiving imported drafts }
+        "200": { description: Batch rolled back by archiving imported unapproved questions }
         "400": { description: Invalid batch ID }
         "403": { description: Platform admin or CSRF denied }
         "404": { description: Import batch not found }
-        "409": { description: Batch contains non-draft questions or was already rolled back }
+        "409": { description: Batch contains approved/rejected/archived questions or was already rolled back }
 
   /api/v1/questions/import-similarity-candidates:
     get:

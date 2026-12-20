@@ -47,9 +47,12 @@ export function QuestionImportBatchStatus({
       </div>
       {Array.isArray(batchDetails.questions) && batchDetails.questions.length > 0 ? (
         <div data-testid="batch-workflow-handoff" className="space-y-2 border-t border-slate-200 pt-2">
-          <div className="text-slate-900">إسناد ومراجعة واعتماد مسودات الدفعة (لا يظهر للطالب قبل الاعتماد):</div>
+          <div className="text-slate-900">إسناد ومراجعة واعتماد أسئلة الدفعة (تُحفظ افتراضيًا كقيد مراجعة pending_review، ولا تظهر للطالب قبل الاعتماد):</div>
           {batchDetails.questions.map((q) => {
             const st = workflowStateById[q.ID]?.workflowStatus || q.WorkflowStatus;
+            const canSubmitForReview = st === 'draft' || st === 'rejected';
+            const canApprove = isAdmin && st === 'pending_review';
+            const canReject = isAdmin && (st === 'pending_review' || st === 'approved');
             return (
               <div
                 key={q.ID}
@@ -124,30 +127,36 @@ export function QuestionImportBatchStatus({
                     onChange={(e) => setWorkflowNotes((prev) => ({ ...prev, [q.ID]: e.target.value }))}
                     className="w-48 rounded border bg-white px-2 py-1 text-xs"
                   />
-                  <button
-                    type="button"
-                    disabled={workflowBusyId === q.ID}
-                    onClick={() => void runQuestionWorkflow(q.ID, 'pending_review')}
-                    className="rounded border border-sky-300 bg-sky-50 px-2 py-1 font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-40"
-                  >
-                    تقديم للمراجعة
-                  </button>
-                  <button
-                    type="button"
-                    disabled={workflowBusyId === q.ID}
-                    onClick={() => void runQuestionWorkflow(q.ID, 'rejected')}
-                    className="rounded border border-amber-300 bg-amber-50 px-2 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
-                  >
-                    إرجاع للتعديل
-                  </button>
-                  <button
-                    type="button"
-                    disabled={workflowBusyId === q.ID}
-                    onClick={() => void runQuestionWorkflow(q.ID, 'approved')}
-                    className="rounded border border-emerald-300 bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
-                  >
-                    اعتماد أكاديمي
-                  </button>
+                  {canSubmitForReview ? (
+                    <button
+                      type="button"
+                      disabled={workflowBusyId === q.ID}
+                      onClick={() => void runQuestionWorkflow(q.ID, 'pending_review')}
+                      className="rounded border border-sky-300 bg-sky-50 px-2 py-1 font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-40"
+                    >
+                      تقديم للمراجعة
+                    </button>
+                  ) : null}
+                  {canReject ? (
+                    <button
+                      type="button"
+                      disabled={workflowBusyId === q.ID}
+                      onClick={() => void runQuestionWorkflow(q.ID, 'rejected')}
+                      className="rounded border border-amber-300 bg-amber-50 px-2 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+                    >
+                      إرجاع للتعديل
+                    </button>
+                  ) : null}
+                  {canApprove ? (
+                    <button
+                      type="button"
+                      disabled={workflowBusyId === q.ID}
+                      onClick={() => void runQuestionWorkflow(q.ID, 'approved')}
+                      className="rounded border border-emerald-300 bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+                    >
+                      اعتماد مباشر
+                    </button>
+                  ) : null}
                 </div>
               </div>
             );

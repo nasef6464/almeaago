@@ -163,7 +163,7 @@ func (r *Repository) WriteImportBatch(
 				source_pdf_page_index, source_printed_page_number, source_printed_question_number
 			)
 			VALUES (
-				$1,1,'draft','platform',NULL,$2::uuid,$3::uuid,$4::uuid,NULLIF($12,'')::uuid,NULLIF($13,'')::uuid,
+				$1,1,'pending_review','platform',NULL,$2::uuid,$3::uuid,$4::uuid,NULLIF($12,'')::uuid,NULLIF($13,'')::uuid,
 				$5,$6,$7,$8,$9,$10,$11
 			)
 			RETURNING id::text
@@ -214,7 +214,7 @@ func (r *Repository) WriteImportBatch(
 		imported = append(imported, question.ImportedQuestion{
 			ID:                 questionID,
 			QuestionCode:       command.Create.QuestionCode,
-			WorkflowStatus:     question.WorkflowDraft,
+			WorkflowStatus:     question.WorkflowPendingReview,
 			AssignedTeacherID:  command.Create.AssignedTeacherID,
 			AssignedReviewerID: command.Create.AssignedReviewerID,
 		})
@@ -223,7 +223,7 @@ func (r *Repository) WriteImportBatch(
 	report, err := json.Marshal(map[string]any{
 		"status":        "IMPORTED",
 		"mode":          "WRITE",
-		"draftOnly":     true,
+		"draftOnly":     false,
 		"requested":     len(commands),
 		"inserted":      len(imported),
 		"questionCodes": codes,
@@ -380,7 +380,7 @@ func (r *Repository) RollbackImportBatch(
 			rows.Close()
 			return question.ImportBatch{}, err
 		}
-		if item.WorkflowStatus != question.WorkflowDraft {
+		if item.WorkflowStatus != question.WorkflowDraft && item.WorkflowStatus != question.WorkflowPendingReview {
 			rows.Close()
 			return question.ImportBatch{}, question.ErrConflict
 		}
@@ -399,7 +399,7 @@ func (r *Repository) RollbackImportBatch(
 		UPDATE questions
 		SET workflow_status='archived', updated_at=now()
 		WHERE import_batch_id=$1
-		  AND workflow_status='draft'
+		  AND workflow_status IN ('draft','pending_review')
 	`, batchID); err != nil {
 		return question.ImportBatch{}, err
 	}
