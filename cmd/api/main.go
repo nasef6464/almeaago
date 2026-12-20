@@ -223,13 +223,14 @@ func main() {
 		LMStudioModel:    cfg.LMStudioModel,
 	})
 	aiService := aiapp.NewServiceWithOperations(aiRepository, learningRepository, questionRepository, aiProvider, operationsService, aiapp.Config{
-		CacheTTL:         time.Duration(cfg.AIQuestionAssistantCacheMinutes) * time.Minute,
-		InteractionTTL:   time.Duration(cfg.AIInteractionRetentionDays) * 24 * time.Hour,
-		CircuitOpenFor:   time.Minute,
-		PerMinuteLimit:   cfg.AIQuestionAssistantPerMinute,
-		MaxOutputTokens:  cfg.AIQuestionAssistantMaxOutputTokens,
-		GlobalDailyLimit: cfg.AIGlobalDailyLimit,
-		UserDailyLimit:   cfg.AIUserDailyLimit,
+		CacheTTL:             time.Duration(cfg.AIQuestionAssistantCacheMinutes) * time.Minute,
+		InteractionTTL:       time.Duration(cfg.AIInteractionRetentionDays) * 24 * time.Hour,
+		CircuitOpenFor:       time.Minute,
+		ProviderChainTimeout: time.Duration(cfg.AIProviderChainTimeoutMS) * time.Millisecond,
+		PerMinuteLimit:       cfg.AIQuestionAssistantPerMinute,
+		MaxOutputTokens:      cfg.AIQuestionAssistantMaxOutputTokens,
+		GlobalDailyLimit:     cfg.AIGlobalDailyLimit,
+		UserDailyLimit:       cfg.AIUserDailyLimit,
 	})
 	learningService := learningapp.NewService(learningRepository, questionService)
 	masteryGoalService := learningapp.NewMasteryGoalService(learningRepository, taxonomyRepository)
@@ -308,7 +309,7 @@ func main() {
 	)
 	reportingHandler := reportinghttp.New(reportService, identityService)
 	operationsHandler := operationshttp.New(operationsService, identityService)
-	aiHandler := aihttp.New(aiService, identityService)
+	aiHandler := aihttp.New(aiService, identityService, aihttp.Options{RateLimitRedis: redisClient})
 	commerceHandler := commercehttp.NewWithProviderSecrets(
 		commerceService,
 		checkoutService,
@@ -376,16 +377,19 @@ func main() {
 		RedirectURI:  cfg.GoogleRedirectURI,
 	})
 	identityHandler := identityhttp.New(identityService, cfg.IsProduction(), identityhttp.Options{
-		Google:    googleClient,
-		Admin:     adminService,
-		Account:   accountService,
-		WebOrigin: cfg.WebOrigin,
+		Google:         googleClient,
+		Admin:          adminService,
+		Account:        accountService,
+		WebOrigin:      cfg.WebOrigin,
+		CookieSecure:   &cfg.CookieSecure,
+		RateLimitRedis: redisClient,
 	})
 
 	server := httpserver.New(cfg.HTTPAddr, httpserver.Dependencies{
 		Logger:                   logger,
 		Metrics:                  observability.DefaultHTTPMetrics,
 		AllowedOrigins:           cfg.WebOrigin,
+		ProxyPolicy:              cfg.ProxyPolicy,
 		DB:                       db,
 		Redis:                    redisClient,
 		Identity:                 identityHandler,

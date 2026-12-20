@@ -1,10 +1,11 @@
-// Package ratelimit is a small in-memory fixed-window limiter.
-// It protects a single API instance (Render). It is intentionally simple:
-// no Redis dependency, so it keeps working when Redis is down.
+// Package ratelimit is a small fixed-window limiter. It can use Redis for
+// shared counters across API instances and falls back to bounded in-memory
+// counters when Redis is absent or unavailable.
 package ratelimit
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,6 +22,10 @@ type Limiter struct {
 	Limit  int
 	Window time.Duration
 
+	backend          limitBackend
+	namespace        string
+	backendDownUntil atomic.Int64
+
 	mu      sync.Mutex
 	entries map[string]*window
 	lastGC  time.Time
@@ -34,6 +39,9 @@ func New(limit int, per time.Duration) *Limiter {
 // Allow records one event for key. It returns false and the time to wait
 // when the key is over its limit.
 func (l *Limiter) Allow(key string) (bool, time.Duration) {
+	if allowed, wait, handled := l.allowBackend(key); handled {
+		return allowed, wait
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	w, wait := l.takeLocked(key)
@@ -43,6 +51,9 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 // Reserve counts an in-flight event atomically and returns a one-use refund.
 // Refunds from an expired window cannot change the current window.
 func (l *Limiter) Reserve(key string) (refund func(), wait time.Duration) {
+	if refund, wait, handled := l.reserveBackend(key); handled {
+		return refund, wait
+	}
 	l.mu.Lock()
 	w, wait := l.takeLocked(key)
 	l.mu.Unlock()

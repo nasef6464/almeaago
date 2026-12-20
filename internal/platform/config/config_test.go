@@ -63,3 +63,91 @@ func TestLoadDefaultsToR2AndRequiresExplicitValidCloudinaryChoice(t *testing.T) 
 		t.Fatal("unknown media provider must fail closed")
 	}
 }
+
+func TestLoadResolvesCookieSecureAndRefusesExplicitFalseOnPublicHTTPS(t *testing.T) {
+	cases := []struct {
+		name, appEnv, origin, provider, raw string
+		wantSecure, wantErr                 bool
+	}{
+		{"local development HTTP", "development", "http://localhost:5173", "", "", false, false},
+		{"staging HTTPS", "staging", "https://almeaago.vercel.app", "", "", true, false},
+		{"production HTTPS", "production", "https://almeaago.vercel.app", "", "", true, false},
+		{"deployment provider forces secure", "development", "http://localhost:5173", "render", "", true, false},
+		{"local explicit true", "development", "http://localhost:5173", "", "true", true, false},
+		{"local explicit false allowed", "development", "http://localhost:5173", "", "false", false, false},
+		{"staging refuses explicit false", "staging", "https://almeaago.vercel.app", "", "false", false, true},
+		{"production refuses explicit false", "production", "https://almeaago.vercel.app", "", "false", false, true},
+		{"staging HTTP still refuses explicit false", "staging", "http://localhost:5173", "", "false", false, true},
+		{"HTTPS origin refuses explicit false", "development", "https://almeaago.vercel.app", "", "false", false, true},
+		{"invalid boolean", "development", "http://localhost:5173", "", "sometimes", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			baseEnv(t)
+			t.Setenv("APP_ENV", tc.appEnv)
+			t.Setenv("WEB_ORIGIN", tc.origin)
+			t.Setenv("DEPLOYMENT_PROVIDER", tc.provider)
+			t.Setenv("COOKIE_SECURE", tc.raw)
+			cfg, err := Load()
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected invalid/public cookie configuration to be refused")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.CookieSecure != tc.wantSecure {
+				t.Fatalf("CookieSecure = %v, want %v", cfg.CookieSecure, tc.wantSecure)
+			}
+		})
+	}
+}
+
+func TestLoadParsesTrustedProxyPolicyAndRejectsInvalidConfiguration(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("WEB_ORIGIN", "http://localhost:5173")
+	t.Setenv("DEPLOYMENT_PROVIDER", "")
+	t.Setenv("COOKIE_SECURE", "")
+	t.Setenv("TRUSTED_PROXY_CIDRS", "10.0.0.0/8, 203.0.113.5")
+	t.Setenv("TRUSTED_PROXY_HOPS", "2")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ProxyPolicy.CIDRs) != 2 || cfg.ProxyPolicy.Hops != 2 {
+		t.Fatalf("unexpected proxy policy: %+v", cfg.ProxyPolicy)
+	}
+	t.Setenv("TRUSTED_PROXY_CIDRS", "bad-cidr")
+	if _, err := Load(); err == nil {
+		t.Fatal("invalid CIDR must fail closed at startup")
+	}
+	t.Setenv("TRUSTED_PROXY_CIDRS", "")
+	t.Setenv("TRUSTED_PROXY_HOPS", "9")
+	if _, err := Load(); err == nil {
+		t.Fatal("out-of-range proxy hops must fail at startup")
+	}
+}
+
+func TestLoadValidatesProviderChainBudget(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("WEB_ORIGIN", "http://localhost:5173")
+	t.Setenv("DEPLOYMENT_PROVIDER", "")
+	t.Setenv("COOKIE_SECURE", "")
+	t.Setenv("AI_PROVIDER_CHAIN_TIMEOUT_MS", "")
+	cfg, err := Load()
+	if err != nil || cfg.AIProviderChainTimeoutMS != 24000 {
+		t.Fatalf("default chain budget: got %d, err %v", cfg.AIProviderChainTimeoutMS, err)
+	}
+	t.Setenv("AI_PROVIDER_CHAIN_TIMEOUT_MS", "29001")
+	if _, err := Load(); err == nil {
+		t.Fatal("chain budget at/above WriteTimeout must be rejected")
+	}
+	t.Setenv("AI_PROVIDER_CHAIN_TIMEOUT_MS", "29000")
+	if cfg, err = Load(); err != nil || cfg.AIProviderChainTimeoutMS != 29000 {
+		t.Fatalf("valid chain budget: got %d, err %v", cfg.AIProviderChainTimeoutMS, err)
+	}
+}

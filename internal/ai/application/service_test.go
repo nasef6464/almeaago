@@ -19,18 +19,19 @@ import (
 )
 
 type repoStub struct {
-	settings       []ai.ProviderSetting
-	cache          map[string]ai.CacheEntry
-	interactions   []ai.Interaction
-	successes      []ai.Provider
-	failures       []failureRecord
-	updateWrite    ai.ProviderSettingWrite
-	updateProvider ai.Provider
-	minuteCount    int
-	dailyGlobal    ai.DailyUsage
-	dailyUsers     map[string]ai.DailyUsage
-	usageSummary   ai.UsageSummary
-	insertErr      error
+	settings             []ai.ProviderSetting
+	cache                map[string]ai.CacheEntry
+	interactions         []ai.Interaction
+	successes            []ai.Provider
+	failures             []failureRecord
+	failureContextErrors []error
+	updateWrite          ai.ProviderSettingWrite
+	updateProvider       ai.Provider
+	minuteCount          int
+	dailyGlobal          ai.DailyUsage
+	dailyUsers           map[string]ai.DailyUsage
+	usageSummary         ai.UsageSummary
+	insertErr            error
 }
 
 type failureRecord struct {
@@ -61,8 +62,9 @@ func (r *repoStub) RecordProviderSuccess(_ context.Context, provider ai.Provider
 	r.successes = append(r.successes, provider)
 	return nil
 }
-func (r *repoStub) RecordProviderFailure(_ context.Context, provider ai.Provider, category string, openUntil *time.Time, _ time.Time) error {
+func (r *repoStub) RecordProviderFailure(ctx context.Context, provider ai.Provider, category string, openUntil *time.Time, _ time.Time) error {
 	r.failures = append(r.failures, failureRecord{provider: provider, openUntil: openUntil, category: category})
+	r.failureContextErrors = append(r.failureContextErrors, ctx.Err())
 	return nil
 }
 func (r *repoStub) CacheEntry(_ context.Context, key string, now time.Time) (ai.CacheEntry, error) {
@@ -305,6 +307,7 @@ type providerStub struct {
 	configured map[ai.Provider]bool
 	results    map[ai.Provider]ai.ProviderCallResult
 	errors     map[ai.Provider]error
+	delays     map[ai.Provider]time.Duration
 	calls      []ai.Provider
 	prompts    []string
 	maxTokens  []int
@@ -314,16 +317,28 @@ type providerStub struct {
 func (p *providerStub) SecretConfigured(provider ai.Provider) bool {
 	return p.configured[provider]
 }
-func (p *providerStub) Call(_ context.Context, setting ai.ProviderSetting, prompt string) (ai.ProviderCallResult, error) {
+func (p *providerStub) Call(ctx context.Context, setting ai.ProviderSetting, prompt string) (ai.ProviderCallResult, error) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.calls = append(p.calls, setting.Provider)
 	p.prompts = append(p.prompts, prompt)
 	p.maxTokens = append(p.maxTokens, setting.MaxOutputTokens)
-	if err := p.errors[setting.Provider]; err != nil {
+	delay := p.delays[setting.Provider]
+	err := p.errors[setting.Provider]
+	result := p.results[setting.Provider]
+	p.mu.Unlock()
+	if delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return ai.ProviderCallResult{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	if err != nil {
 		return ai.ProviderCallResult{}, err
 	}
-	return p.results[setting.Provider], nil
+	return result, nil
 }
 
 func (p *providerStub) CallMultimodal(ctx context.Context, setting ai.ProviderSetting, prompt string, media *ai.ChatImageData, jsonResponse bool) (ai.ProviderCallResult, error) {

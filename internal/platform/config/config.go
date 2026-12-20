@@ -5,6 +5,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/nasef6464/almeaago/internal/platform/ratelimit"
 )
 
 type Config struct {
@@ -14,6 +16,9 @@ type Config struct {
 	RedisURL    string
 	WebOrigin   string
 	LogLevel    string
+
+	CookieSecure bool
+	ProxyPolicy  ratelimit.ProxyPolicy
 
 	OTPPepper           string
 	WhatsAppOTPEndpoint string
@@ -53,6 +58,7 @@ type Config struct {
 	ClassroomPINSecret string
 
 	AIRequestTimeoutMS                 int
+	AIProviderChainTimeoutMS           int
 	AIQuestionAssistantCacheMinutes    int
 	AIQuestionAssistantPerMinute       int
 	AIQuestionAssistantMaxOutputTokens int
@@ -141,6 +147,22 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("Cloudinary credentials are required for MEDIA_STORAGE_PROVIDER=cloudinary")
 	}
 
+	cookieSecure, err := resolveCookieSecure(cfg.Environment, cfg.WebOrigin, os.Getenv("DEPLOYMENT_PROVIDER"), os.Getenv("COOKIE_SECURE"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.CookieSecure = cookieSecure
+
+	trustedProxyHops, err := intValue("TRUSTED_PROXY_HOPS", 0)
+	if err != nil {
+		return Config{}, fmt.Errorf("TRUSTED_PROXY_HOPS must be an integer")
+	}
+	proxyPolicy, err := ratelimit.ParseTrustedProxyPolicy(os.Getenv("TRUSTED_PROXY_CIDRS"), trustedProxyHops)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.ProxyPolicy = proxyPolicy
+
 	maxUpload, err := int64Value("MEDIA_MAX_UPLOAD_BYTES", 15*1024*1024)
 	if err != nil || maxUpload <= 0 {
 		return Config{}, fmt.Errorf("MEDIA_MAX_UPLOAD_BYTES must be a positive integer")
@@ -167,6 +189,10 @@ func Load() (Config, error) {
 	if err != nil || aiTimeoutMS < 1000 || aiTimeoutMS > 60000 {
 		return Config{}, fmt.Errorf("AI_REQUEST_TIMEOUT_MS must be between 1000 and 60000")
 	}
+	aiChainTimeoutMS, err := intValue("AI_PROVIDER_CHAIN_TIMEOUT_MS", 24000)
+	if err != nil || aiChainTimeoutMS < 1000 || aiChainTimeoutMS > 29000 {
+		return Config{}, fmt.Errorf("AI_PROVIDER_CHAIN_TIMEOUT_MS must be between 1000 and 29000")
+	}
 	aiCacheMinutes, err := intValue("AI_QUESTION_ASSISTANT_CACHE_MINUTES", 30)
 	if err != nil || aiCacheMinutes < 1 || aiCacheMinutes > 1440 {
 		return Config{}, fmt.Errorf("AI_QUESTION_ASSISTANT_CACHE_MINUTES must be between 1 and 1440")
@@ -192,6 +218,7 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("AI_PER_USER_DAILY_LIMIT must be between 1 and 20000")
 	}
 	cfg.AIRequestTimeoutMS = aiTimeoutMS
+	cfg.AIProviderChainTimeoutMS = aiChainTimeoutMS
 	cfg.AIQuestionAssistantCacheMinutes = aiCacheMinutes
 	cfg.AIQuestionAssistantPerMinute = aiPerMinute
 	cfg.AIQuestionAssistantMaxOutputTokens = aiMaxOutputTokens
@@ -204,6 +231,27 @@ func Load() (Config, error) {
 
 func (c Config) IsProduction() bool {
 	return c.Environment == "production"
+}
+
+// resolveCookieSecure defaults to Secure for any non-local deployment. An
+// explicit COOKIE_SECURE=false is allowed only for local HTTP development.
+func resolveCookieSecure(environment, webOrigin, deploymentProvider, raw string) (bool, error) {
+	env := strings.ToLower(strings.TrimSpace(environment))
+	origin := strings.ToLower(strings.TrimSpace(webOrigin))
+	publicDeployment := env == "production" || env == "staging" || strings.HasPrefix(origin, "https://") || strings.TrimSpace(deploymentProvider) != ""
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return publicDeployment, nil
+	case "1", "true", "yes", "on":
+		return true, nil
+	case "0", "false", "no", "off":
+		if publicDeployment {
+			return false, fmt.Errorf("COOKIE_SECURE=false is refused on staging/production, HTTPS origins, or a deployment provider")
+		}
+		return false, nil
+	default:
+		return false, fmt.Errorf("COOKIE_SECURE must be true or false")
+	}
 }
 
 func value(key, fallback string) string {

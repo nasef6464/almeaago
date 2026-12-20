@@ -20,6 +20,7 @@ type Dependencies struct {
 	Logger                   *slog.Logger
 	Metrics                  *observability.HTTPMetrics
 	AllowedOrigins           string
+	ProxyPolicy              ratelimit.ProxyPolicy
 	DB                       *pgxpool.Pool
 	Redis                    *redis.Client
 	Identity                 http.Handler
@@ -72,8 +73,7 @@ func New(addr string, deps Dependencies) *http.Server {
 	router.Use(
 		middleware.RequestID,
 		requestIDHeader,
-		ratelimit.PreservePeer,
-		middleware.RealIP,
+		ratelimit.PreservePeerWithPolicy(deps.ProxyPolicy),
 		metrics.Middleware,
 		middleware.Recoverer,
 		middleware.Compress(5),
@@ -241,7 +241,7 @@ func New(addr string, deps Dependencies) *http.Server {
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      30 * time.Second, // AI_PROVIDER_CHAIN_TIMEOUT_MS must stay below this.
 		IdleTimeout:       60 * time.Second,
 	}
 }
