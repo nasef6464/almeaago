@@ -59,3 +59,25 @@ test('shared renderer strips styling/script paths and never decodes tags twice',
   await expect(entity.locator('img')).toHaveCount(0);
   await expect(entity).toContainText('<img src=x onerror=window.mathAttack=4>');
 });
+
+
+test('comparison text and pmatrix survive HTML parsing without truncating math', async ({page}) => {
+  await page.goto('/tests/e2e/fixtures/question-math-render.html',{waitUntil:'domcontentloaded'});
+  const plain=page.getByTestId('plain-compare');
+  await expect(plain).toHaveText("إذا كان س < 5 و س > 2");
+  const comparison=page.getByTestId('math-compare');
+  await expect(comparison.locator('.katex')).toHaveCount(2);
+  await expect(comparison.locator('math annotation')).toHaveText(["a<b","c>d"]);
+  const pmatrix=page.getByTestId('matrix');
+  await expect(pmatrix.locator('.katex')).toHaveCount(1);
+  await expect(pmatrix.locator('math annotation')).toHaveText("\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}");
+});
+
+test('script, error handlers and javascript URLs inside math stay inert text', async ({page}) => {
+  await page.goto('/tests/e2e/fixtures/question-math-render.html',{waitUntil:'domcontentloaded'});
+  await expect(page.getByTestId('math-script').locator('script')).toHaveCount(0);
+  await expect(page.getByTestId('math-image').locator('img')).toHaveCount(0);
+  await expect(page.getByTestId('math-link').locator('a[href^="javascript:"]')).toHaveCount(0);
+  await expect(page.locator('[onerror]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).mathAttack)).toBeUndefined();
+});

@@ -12,6 +12,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	input.Explanation = sanitizeQuestionRichText(input.Explanation)
 	input.Hint = sanitizeQuestionRichText(input.Hint)
 	input.SolvingStrategy = sanitizeQuestionRichText(input.SolvingStrategy)
+	input.SourceMeta = sanitizeSourceMetaPassage(input.SourceMeta)
 	input.PathID = strings.TrimSpace(input.PathID)
 	input.SubjectID = strings.TrimSpace(input.SubjectID)
 	input.TextContent = strings.TrimSpace(input.TextContent)

@@ -35,7 +35,7 @@ function PublicQuestion({question,number,layout,selected,onSelect}:{question:Att
    <div className={`mt-4 grid gap-2 ${imageEmbeddedOptions?'grid-cols-4':layout==='two_columns'?'sm:grid-cols-2':layout==='horizontal'?'lg:grid-cols-4':''}`}>
     {question.options.map((option,index)=><button key={option.index} type="button" aria-pressed={selected===option.index} onClick={()=>onSelect(option.index)} className={`rounded-xl border p-3 text-right font-bold ${selected===option.index?'border-indigo-500 bg-indigo-50':''}`}>
     {imageEmbeddedOptions||question.learnerPresentation?.showOptionLabels!==false ? <span>{optionLabel(imageEmbeddedOptions?option.index:index,question.learnerPresentation,imageEmbeddedOptions?option.text:undefined,legacyLatin)}</span> : null}
-    {!imageEmbeddedOptions&&showOptionText(question.learnerPresentation,false)&&option.text ? <span dangerouslySetInnerHTML={{__html:formatQuestionHtmlForDisplay(option.text)}}/> : null}
+    {!imageEmbeddedOptions&&showOptionText(question.learnerPresentation,false)&&option.text ? <span className="mr-1" dangerouslySetInnerHTML={{__html:formatQuestionHtmlForDisplay(option.text)}}/> : null}
     {!imageEmbeddedOptions&&option.assetId ? <QuestionAssetImage assetId={option.assetId} alt="صورة الخيار"/> : null}
    </button>)}
   </div>

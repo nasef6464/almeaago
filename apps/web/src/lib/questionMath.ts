@@ -45,3 +45,23 @@ export function splitQuestionText(text: string): QuestionTextSegment[] {
   }
   return segments;
 }
+
+function escapeMathChar(char: string): string {
+  if (char === '&') return '&amp;';
+  if (char === '<') return '&lt;';
+  if (char === '>') return '&gt;';
+  return char;
+}
+
+/**
+ * Protects LaTeX text from the HTML parser before DOMPurify. Angle brackets and
+ * ampersands inside math delimiters become entities, so `$a<b$`, matrices and
+ * plain comparisons survive as text. Everything outside math is untouched so
+ * DOMPurify still sees and strips real markup.
+ */
+export function protectLatexForHtmlSanitizer(value: string): string {
+  if (!value) return '';
+  return splitMathSegments(value)
+    .map((segment) => (segment.kind === 'math' ? segment.raw.replace(/[&<>]/g, escapeMathChar) : segment.value))
+    .join('');
+}

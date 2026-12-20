@@ -1,7 +1,7 @@
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import DOMPurify from 'dompurify';
-import { splitQuestionText } from './questionMath';
+import { protectLatexForHtmlSanitizer, splitQuestionText } from './questionMath';
 
 const QUESTION_BLANK_PATTERN = /(?:\.{3,}|…{2,}|_{3,}|ـ{3,})/g;
 const BLANK_CLASS = 'question-blank font-mono px-1 rounded bg-amber-50 border border-amber-200';
@@ -51,7 +51,7 @@ function appendMath(parent: Node, value: string, display: boolean, raw: string):
 export function normalizeQuestionHtml(value?: string | null): string {
   if (!value) return '';
   if (typeof document === 'undefined' || typeof DOMPurify.sanitize !== 'function') return '';
-  const fragment = DOMPurify.sanitize(value, {
+  const fragment = DOMPurify.sanitize(protectLatexForHtmlSanitizer(value), {
     RETURN_DOM_FRAGMENT: true,
     ADD_TAGS: ['semantics', 'annotation'],
     FORBID_TAGS: ['style', 'script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'select', 'option', 'textarea', 'link', 'meta', 'base'],

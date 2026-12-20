@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { splitMathSegments, splitQuestionText } from './questionMath.ts';
+import { protectLatexForHtmlSanitizer, splitMathSegments, splitQuestionText } from './questionMath.ts';
 
 test('legacy dollar delimiters tokenize inline and display math without touching plain text', () => {
   const segments = splitQuestionText('قيمة $\\frac{1}{2}$ و $\\sqrt{3}$ و $(a+b)^6$');
@@ -40,4 +40,21 @@ test('escaped dollar signs stay literal and math tokens round-trip their source'
   const mixed = splitQuestionText('السعر \\$5 والجواب $x^2$');
   assert.equal(mixed.filter((item) => item.kind === 'math').length, 1);
   assert.equal(mixed.map((item) => (item.kind === 'math' ? item.raw : item.value)).join(''), 'السعر \\$5 والجواب $x^2$');
+});
+
+test('LaTeX pre-protection escapes comparison signs and matrix ampersands inside math only', () => {
+  const input = 'إذا كان س < 5 و س > 2 و $a<b$ و $c>d$ و $\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$';
+  const got = protectLatexForHtmlSanitizer(input);
+  assert.ok(got.includes('إذا كان س < 5 و س > 2'), 'plain comparisons stay outside math HTML protection');
+  assert.ok(got.includes('$a&lt;b$'));
+  assert.ok(got.includes('$c&gt;d$'));
+  assert.ok(got.includes('$\\begin{pmatrix} 1 &amp; 2 \\\\ 3 &amp; 4 \\end{pmatrix}$'));
+});
+
+test('LaTeX pre-protection turns markup inside math delimiters into inert text', () => {
+  const got = protectLatexForHtmlSanitizer('$<script>window.x=1</script>$ و $<img src=x onerror=window.x=2>$');
+  assert.equal(got.includes('<script'), false);
+  assert.equal(got.includes('<img'), false);
+  assert.ok(got.includes('&lt;script&gt;'));
+  assert.ok(got.includes('onerror=window.x=2')); // still text, not an attribute
 });
