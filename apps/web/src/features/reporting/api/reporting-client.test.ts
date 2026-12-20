@@ -42,7 +42,7 @@ function spyTimeouts(t: test.TestContext) {
   return seen;
 }
 
-function stubFetch(t: test.TestContext, body: string, contentType: string) {
+function stubFetchResponse(t: test.TestContext, body: string, contentType: string, status = 200) {
   const originalFetch = globalThis.fetch;
   const urls: string[] = [];
   t.after(() => {
@@ -50,9 +50,13 @@ function stubFetch(t: test.TestContext, body: string, contentType: string) {
   });
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     urls.push(String(input));
-    return new Response(body, { status: 200, headers: { 'Content-Type': contentType } });
+    return new Response(body, { status, headers: { 'Content-Type': contentType } });
   }) as typeof fetch;
   return urls;
+}
+
+function stubFetch(t: test.TestContext, body: string, contentType: string) {
+  return stubFetchResponse(t, body, contentType, 200);
 }
 
 test('exportCsv allows for a long streaming export', { skip }, async (t) => {
@@ -73,4 +77,22 @@ test('ordinary reporting requests stay on the default request timeout', { skip }
   await reportingClient!.overview({});
 
   assert.deepEqual(seen, [15_000]);
+});
+
+test('overview surfaces localized Arabic permission message on 403 Forbidden', { skip }, async (t) => {
+  stubFetchResponse(t, JSON.stringify({ message: 'Forbidden' }), 'application/json', 403);
+
+  await assert.rejects(
+    () => reportingClient!.overview({ schoolId: 'school-1' }),
+    (err: unknown) => err instanceof Error && err.message === 'ليس لديك صلاحية للوصول إلى تقارير هذا النطاق أو الفصل.',
+  );
+});
+
+test('overview preserves custom Arabic error message on 403', { skip }, async (t) => {
+  stubFetchResponse(t, JSON.stringify({ message: 'غير مصرح بهذا الفصل' }), 'application/json', 403);
+
+  await assert.rejects(
+    () => reportingClient!.overview({ schoolId: 'school-1', classId: 'class-denied' }),
+    (err: unknown) => err instanceof Error && err.message === 'غير مصرح بهذا الفصل',
+  );
 });

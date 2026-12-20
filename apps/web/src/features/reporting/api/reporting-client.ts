@@ -6,9 +6,14 @@ function qs(query:ReportingQuery&{page?:number;limit?:number}={}){
   Object.entries(query).forEach(([key,value])=>{if(value!==undefined&&value!==null&&value!=='')params.set(key,String(value))});
   const raw=params.toString();return raw?'?'+raw:'';
 }
+function errorMessageForResponse(status:number,rawMessage:unknown,fallback:string){
+  const text=typeof rawMessage==='string'?rawMessage.trim():'';
+  if(status===403&&(!text||text==='Forbidden'))return 'ليس لديك صلاحية للوصول إلى تقارير هذا النطاق أو الفصل.';
+  return text||fallback;
+}
 async function request<T>(path:string,signal?:AbortSignal):Promise<T>{
   const response=await apiFetch(path,{credentials:'include',headers:{Accept:'application/json'},signal});
-  if(!response.ok){const body=await response.json().catch(()=>({message:'تعذر تحميل التقرير'}));throw new Error(body.message||'تعذر تحميل التقرير')}
+  if(!response.ok){const body=await response.json().catch(()=>({message:''}));throw new Error(errorMessageForResponse(response.status,body.message,'تعذر تحميل التقرير'))}
   return response.json() as Promise<T>;
 }
 export const reportingClient={

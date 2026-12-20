@@ -60,13 +60,21 @@ func (s *stubAuthenticator) Authenticate(context.Context, string) (identityapp.A
 
 type stubReportRepo struct {
 	scope      reporting.ResolvedScope
+	scopeErr   error
+	lastUser   identitydomain.User
+	lastQuery  reporting.Query
 	overview   reporting.Overview
 	results    reporting.ResultPage
 	exportRows []reporting.ResultItem
 	exportTot  int
 }
 
-func (s *stubReportRepo) ResolveScope(context.Context, identitydomain.User, reporting.Query) (reporting.ResolvedScope, error) {
+func (s *stubReportRepo) ResolveScope(_ context.Context, actor identitydomain.User, query reporting.Query) (reporting.ResolvedScope, error) {
+	s.lastUser = actor
+	s.lastQuery = query
+	if s.scopeErr != nil {
+		return reporting.ResolvedScope{}, s.scopeErr
+	}
 	return s.scope, nil
 }
 func (s *stubReportRepo) Overview(context.Context, reporting.ResolvedScope, reporting.Query) (reporting.Overview, error) {
@@ -162,5 +170,63 @@ func TestReportingEndpointsCacheControl(t *testing.T) {
 	}
 	if got := w.Header().Get("Cache-Control"); got != "private, no-store" {
 		t.Fatalf("unauthenticated overview Cache-Control = %q, want 'private, no-store'", got)
+	}
+}
+
+func TestReportingSupervisorHTTPScopeAllowAndDeny(t *testing.T) {
+	const schoolID = "0199aabb-ccdd-7eee-8fff-001122334455"
+	const classID = "0199aabb-ccdd-7eee-8fff-001122334466"
+	supervisor := identitydomain.User{
+		ID:    "0199aabb-ccdd-7eee-8fff-001122334401",
+		Roles: []identitydomain.Role{identitydomain.RoleSupervisor},
+	}
+	auth := &stubAuthenticator{authenticated: identityapp.Authenticated{User: supervisor}}
+
+	allowedRepo := &stubReportRepo{
+		scope: reporting.ResolvedScope{
+			Kind:              reporting.ScopeSupervisor,
+			ActorUserID:       supervisor.ID,
+			SchoolID:          schoolID,
+			AllowedClassIDs:   []string{classID},
+			RestrictToClasses: true,
+			CanDetail:         true,
+			CanExport:         false,
+		},
+		overview: reporting.Overview{
+			Scope: reporting.ScopeSummary{Kind: reporting.ScopeSupervisor, SchoolID: schoolID, StudentCount: 2, CanDetail: true},
+		},
+		results: reporting.ResultPage{Page: 1, Limit: 20, Total: 0, Items: []reporting.ResultItem{}},
+	}
+	handler := New(reportingapp.NewService(allowedRepo), auth)
+
+	req := httptest.NewRequest(http.MethodGet, "/overview?schoolId="+schoolID, nil)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("supervisor overview without classId returned %d: %s", w.Code, w.Body.String())
+	}
+	if allowedRepo.lastQuery.SchoolID != schoolID || allowedRepo.lastQuery.ClassID != "" {
+		t.Fatalf("unexpected resolved query: %+v", allowedRepo.lastQuery)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/results?schoolId="+schoolID+"&page=1&limit=20", nil)
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("supervisor results without classId returned %d: %s", w.Code, w.Body.String())
+	}
+
+	forbiddenRepo := &stubReportRepo{scopeErr: reporting.ErrForbidden}
+	forbiddenHandler := New(reportingapp.NewService(forbiddenRepo), auth)
+	for _, target := range []string{
+		"/overview?schoolId=" + schoolID + "&classId=" + classID,
+		"/results?schoolId=" + schoolID + "&classId=" + classID + "&page=1&limit=20",
+	} {
+		req = httptest.NewRequest(http.MethodGet, target, nil)
+		w = httptest.NewRecorder()
+		forbiddenHandler.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("%s expected 403, got %d: %s", target, w.Code, w.Body.String())
+		}
 	}
 }

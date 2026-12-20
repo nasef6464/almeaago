@@ -60,14 +60,16 @@ func ClassifySkillEvidence(evidenceCount int, mastery float64) EvidenceStatus {
 }
 
 type ResolvedScope struct {
-	Kind         ScopeKind
-	ActorUserID  string
-	SchoolID     string
-	ClassID      string
-	StudentIDs   []string
-	StudentCount int
-	CanDetail    bool
-	CanExport    bool
+	Kind              ScopeKind
+	ActorUserID       string
+	SchoolID          string
+	ClassID           string
+	AllowedClassIDs   []string
+	RestrictToClasses bool
+	StudentIDs        []string
+	StudentCount      int
+	CanDetail         bool
+	CanExport         bool
 }
 
 type AppliedLimits struct {

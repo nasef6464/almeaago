@@ -3,8 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Activity, BarChart3, ClipboardList, Target, Users, Video } from 'lucide-react';
 import { apiFetch } from '../../../shared/api/http';
 import { useAuth } from '../../auth/state/AuthProvider';
-import { reportingClient } from '../../reporting/api/reporting-client';
-import type { ReportingOverview } from '../../reporting/api/reporting-types';
+import { useSupervisorOverviewReport } from './useSupervisorOverviewReport';
 import {
   OrganizationsApiError,
   organizationsClient,
@@ -125,7 +124,6 @@ export function useSupervisorDashboard() {
     failed: boolean;
     text: string;
   } | null>(null);
-  const [overviewReport, setOverviewReport] = useState<ReportingOverview | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   const visibleContexts = scopeOwner === user?.id ? contexts : [];
@@ -231,7 +229,7 @@ export function useSupervisorDashboard() {
   ]);
 
   useEffect(() => {
-    if (!currentSchool || !user?.id || !['students', 'tests'].includes(tab)) {
+    if (!currentSchool || !user?.id || !['overview', 'students', 'tests'].includes(tab)) {
       return;
     }
     const owner = user.id;
@@ -239,7 +237,7 @@ export function useSupervisorDashboard() {
     async function loadClasses() {
       const first = await organizationsClient.classes(schoolId, controller.signal);
       const rows = [...first.classes];
-      if (tab === 'students') {
+      if (['overview', 'students'].includes(tab)) {
         for (let index = 2; index <= first.pagination.totalPages; index++) {
           const next = await organizationsClient.classes(schoolId, controller.signal, index);
           rows.push(...next.classes);
@@ -290,22 +288,16 @@ export function useSupervisorDashboard() {
     }
   }
 
-  useEffect(() => {
-    if (!schoolId || !authorized || tab !== 'overview') {
-      return;
-    }
-    const controller = new AbortController();
-    reportingClient
-      .overview({ schoolId }, controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setOverviewReport(res);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setOverviewReport(null);
-      });
-    return () => controller.abort();
-  }, [schoolId, authorized, tab]);
+  const {
+    overviewReport,
+    overviewBusy,
+    overviewError,
+    retryOverview,
+  } = useSupervisorOverviewReport({
+    schoolId: currentSchool?.schoolId || '',
+    authorized,
+    active: tab === 'overview',
+  });
 
   useEffect(() => {
     setLiveMonitoringSessions([]);
@@ -472,6 +464,9 @@ export function useSupervisorDashboard() {
     transferNotice,
     moveStudent,
     overviewReport,
+    overviewBusy,
+    overviewError,
+    retryOverview,
     liveMonitoringSessions: liveMonitoringSchoolId === schoolId ? liveMonitoringSessions : [],
     liveMonitoringLoaded: liveMonitoringSchoolId === schoolId && liveMonitoringLoaded,
     liveMonitoringBusy,
