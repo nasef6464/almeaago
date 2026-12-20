@@ -18,6 +18,8 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { phoneticArabicFromKatex } from '../../../ai/services/aiMediaClient';
 import { parseChalkboardSteps } from '../../utils/chalkboardParser';
+import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
+import type { QuestionMathDirection } from '../../../../lib/questionHtml';
 
 export interface Step {
   stepNumber: number;
@@ -29,6 +31,7 @@ export interface Step {
 export interface StepSolutionPlayerProps {
   questionText?: string;
   explanation?: string;
+  mathDirection?: QuestionMathDirection;
   steps?: Step[];
   onComplete?: () => void;
 }
@@ -63,6 +66,7 @@ const DEFAULT_STEPS: Step[] = [
 export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
   questionText = 'أوجد قيمة x في المعادلة الآتية:',
   explanation,
+  mathDirection,
   steps,
   onComplete,
 }) => {
@@ -191,7 +195,7 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
         <div className={`px-6 py-3 border-b text-sm font-bold ${
           isDark ? 'border-slate-800/60 bg-slate-900/30 text-slate-300' : 'border-slate-100 bg-slate-50/70 text-slate-700'
         }`}>
-          {questionText}
+          <QuestionRichContent value={questionText} mathDirection={mathDirection} />
         </div>
       )}
 
@@ -209,11 +213,9 @@ export const StepSolutionPlayer: React.FC<StepSolutionPlayerProps> = ({
         {activeStep.latex && renderFormula(activeStep.latex)}
 
         {/* Step Explanation */}
-        <p className={`mt-2 max-w-xl text-base leading-7 font-bold ${
+        <QuestionRichContent as="p" className={`mt-2 max-w-xl text-base leading-7 font-bold ${
           isDark ? 'text-slate-300' : 'text-slate-600'
-        }`}>
-          {activeStep.explanation}
-        </p>
+        }`} value={activeStep.explanation} mathDirection={mathDirection} />
       </div>
 
       {/* Progress Dots */}

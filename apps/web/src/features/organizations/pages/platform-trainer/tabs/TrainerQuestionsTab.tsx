@@ -1,5 +1,6 @@
 import { Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
+import { QuestionRichContent } from '../../../../../shared/components/QuestionRichContent';
 
 export function TrainerQuestionsTab() {
   const { user, showToast, showError, trainerScope, questions, questionsLoading, reviewNotesById, setReviewNotesById, setShowCreateQuestionModal, handleReviewerDecision, toggleQuestionStatus, handleOpenQuestionPreview, handleDeleteQuestion } = useTrainerDashboard();
@@ -36,7 +37,7 @@ export function TrainerQuestionsTab() {
               className="rounded-3xl border border-slate-100 bg-white p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-900 leading-relaxed">{q.text || q.questionCode}</p>
+                <QuestionRichContent as="div" className="text-sm font-bold text-slate-900 leading-relaxed" value={q.text || q.questionCode} mathDirection={q.learnerPresentation?.mathDirection} />
                 <div className="flex flex-wrap items-center gap-2 mt-2 text-[10px] font-bold text-slate-500">
                   <span className="rounded-md bg-slate-100 px-2 py-0.5" dir="ltr">{q.questionCode}</span>
                   <span className="rounded-md bg-slate-100 px-2 py-0.5">

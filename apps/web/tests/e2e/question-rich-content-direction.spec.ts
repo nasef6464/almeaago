@@ -64,3 +64,22 @@ test('RTL LaTeX XSS payload stays inert inside appendRtlMath output', async ({ p
   await expect(node.locator('img, script, [onerror], a[href^="javascript:"]')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { rtlAttack?: number }).rtlAttack)).toBeUndefined();
 });
+
+test('RTL tables render structured math inside the responsive content boundary', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/question-rich-content.html', { waitUntil: 'domcontentloaded' });
+  const node = page.getByTestId('rtl-table');
+  await expect(node.locator('table')).toBeVisible();
+  await expect(node.locator('th')).toHaveText(['المادة', 'Value']);
+  await expect(node.locator('td')).toHaveCount(4);
+  await expect(node.locator('.almeaa-rtl-math').first()).toBeVisible();
+  expect(await node.locator('table').evaluate((table) => getComputedStyle(table).overflowX)).toBe('auto');
+});
+
+test('mixed Arabic/English direction markers survive sanitization inside RTL content', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/question-rich-content.html', { waitUntil: 'domcontentloaded' });
+  const node = page.getByTestId('rtl-mixed-language');
+  await expect(node.locator('p[dir="rtl"][lang="ar"]')).toContainText('اقرأ ثم أجب');
+  await expect(node.locator('p[dir="ltr"][lang="en"]')).toContainText('Solve');
+  await expect(node.locator('span[dir="ltr"][lang="en"]')).toContainText('Answer in English');
+  await expect(node.locator('.almeaa-rtl-math').first()).toBeVisible();
+});

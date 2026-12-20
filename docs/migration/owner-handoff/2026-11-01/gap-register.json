@@ -2,15 +2,15 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "be2a1600749a4f4920db54054f5be097019f9434",
+    "targetBaselineSha": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "IN_PROGRESS_CLOSURE_BATCH",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
     "inFlightOpenPrs": [
       {
-        "branch": "feat/pr2-question-factory-defaults-and-review",
+        "branch": "feat/pr3-learner-rich-display-rollout",
         "owner": "deepseek",
-        "scope": "PR-2: import pending_review contract, legal workflow actions and per-subject presentation defaults; branch not yet pushed at ledger time."
+        "scope": "PR-3: learner and staff rich-display rollout, no migration."
       }
     ],
     "items": [
@@ -163,8 +163,8 @@
         "id": "QF-PR2-REVIEW-DEFAULTS-20261220",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL_AND_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/pr2-question-factory-defaults-and-review",
         "baseSha": "a3f2daba1cf3539fd03eccf8f7f054a506fa6642",
         "scope": "PR-2: subject-based presentation defaults in authoring/import, per-batch override with dry-run invalidation, imported questions default pending_review, publishability preflight, legal state-aware workflow actions and admin direct approval.",
@@ -175,7 +175,29 @@
           "internal/questionbank/application/import_service.go",
           "internal/questionbank/repository/postgres/import.go"
         ],
-        "next": "Commit/push PR-2, exact-head CI, review and merge; then next safe slice."
+        "next": "Merged; use pending_review import contract as baseline for later question-factory slices.",
+        "pr": 589,
+        "mergeCommit": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f"
+      },
+      {
+        "id": "QF-PR3-RICH-DISPLAY-20261220",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL_AND_E2E",
+        "branch": "feat/pr3-learner-rich-display-rollout",
+        "baseSha": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f",
+        "scope": "PR-3: rich question display everywhere (flashcards, live classroom, video/lesson, staff previews), passage/presentation/image propagation, responsive tables and mixed Arabic/English direction fixtures.",
+        "ownedFiles": [
+          "apps/web/src/features/learning/pages/dashboard/FlashcardsTab.tsx",
+          "apps/web/src/features/classroom/pages/ClassroomStudentPage.tsx",
+          "apps/web/src/features/classroom/components/whiteboard/StepSolutionPlayer.tsx",
+          "apps/web/src/features/learning/components/VideoQuestionOverlay.tsx",
+          "apps/web/src/shared/components/QuestionRichContent.tsx",
+          "internal/questionbank/repository/postgres/classroom_reader.go",
+          "internal/realtime/transport/http/handler_presenters.go"
+        ],
+        "next": "Commit/push PR-3, exact-head CI, review/merge; then Q1b or import generalisation."
       }
     ]
   },

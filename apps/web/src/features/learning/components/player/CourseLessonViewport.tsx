@@ -32,6 +32,9 @@ interface CourseLessonViewportProps {
     text: string;
     options: string[];
     correctOptionIndex: number;
+    passage?: string;
+    imageUrl?: string;
+    learnerPresentation?: import('../../../../shared/questionPresentation').LearnerQuestionPresentation;
     mustPass: boolean;
     actionOnFail: 'continue' | 'rewatch';
     rewatchTimestamp: number;

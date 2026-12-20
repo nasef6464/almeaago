@@ -1,5 +1,7 @@
 import { CheckCircle2, HelpCircle, RotateCcw, X } from 'lucide-react';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { optionLabel } from '../../../shared/questionPresentation';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 export interface InteractiveQuestionItem {
   id: string;
@@ -8,6 +10,8 @@ export interface InteractiveQuestionItem {
   options: string[];
   correctOptionIndex: number;
   imageUrl?: string;
+  passage?: string;
+  learnerPresentation?: LearnerQuestionPresentation;
   mustPass?: boolean;
   actionOnFail?: 'continue' | 'rewatch';
   rewatchTimestamp?: number;
@@ -66,12 +70,21 @@ export function VideoQuestionOverlay({
           </div>
         ) : null}
 
-        {/* Question Text with KaTeX Math rendering */}
-        <div
+        {activeQuestion.passage ? (
+          <QuestionRichContent
+            as="div"
+            value={activeQuestion.passage}
+            mathDirection={activeQuestion.learnerPresentation?.mathDirection}
+            className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-right text-xs font-bold leading-7 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+          />
+        ) : null}
+
+        {/* Question Text with shared math rendering */}
+        <QuestionRichContent
+          as="div"
+          value={activeQuestion.text}
+          mathDirection={activeQuestion.learnerPresentation?.mathDirection}
           className="question-html mb-5 text-base font-bold leading-relaxed text-slate-900 sm:text-lg dark:text-white"
-          dangerouslySetInnerHTML={{
-            __html: normalizeQuestionHtml(activeQuestion.text),
-          }}
         />
 
         {/* Options Grid */}
@@ -107,13 +120,12 @@ export function VideoQuestionOverlay({
               >
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200/60 text-xs font-black text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                    {['أ', 'ب', 'ج', 'د', 'هـ'][idx] || idx + 1}
+                    {optionLabel(idx, activeQuestion.learnerPresentation)}
                   </span>
-                  <span
+                  <QuestionRichContent
                     className="question-html"
-                    dangerouslySetInnerHTML={{
-                      __html: normalizeQuestionHtml(option),
-                    }}
+                    value={option}
+                    mathDirection={activeQuestion.learnerPresentation?.mathDirection}
                   />
                 </div>
                 {isSelected && isCorrect ? (

@@ -71,6 +71,8 @@ func (r *Repository) ClassroomBatch(
 			q.current_version,
 			qv.question_type,
 			qv.text_content,
+			COALESCE(qv.source_meta->>'passage',''),
+			COALESCE(qv.source_meta,'{}'::jsonb),
 			COALESCE(qv.image_asset_id::text,''),
 			qv.image_alt,
 			qv.options_embedded_in_image,
@@ -100,11 +102,14 @@ func (r *Repository) ClassroomBatch(
 	out := make([]question.ClassroomQuestion, 0, len(questionIDs))
 	for rows.Next() {
 		var item question.ClassroomQuestion
+		var sourceMeta []byte
 		if err = rows.Scan(
 			&item.ID,
 			&item.Version,
 			&item.QuestionType,
 			&item.TextContent,
+			&item.Passage,
+			&sourceMeta,
 			&item.ImageAssetID,
 			&item.ImageAlt,
 			&item.OptionsEmbeddedInImage,
@@ -115,6 +120,7 @@ func (r *Repository) ClassroomBatch(
 		); err != nil {
 			return nil, err
 		}
+		item.LearnerPresentation, _ = question.ParseLearnerPresentation(sourceMeta)
 		out = append(out, item)
 	}
 	if err = rows.Err(); err != nil {
@@ -140,6 +146,8 @@ func (r *Repository) ClassroomBatchByRefs(
 			qv.version,
 			qv.question_type,
 			qv.text_content,
+			COALESCE(qv.source_meta->>'passage',''),
+			COALESCE(qv.source_meta,'{}'::jsonb),
 			COALESCE(qv.image_asset_id::text,''),
 			qv.image_alt,
 			qv.options_embedded_in_image,
@@ -165,11 +173,14 @@ func (r *Repository) ClassroomBatchByRefs(
 	byKey := make(map[string]question.ClassroomQuestion, len(refs))
 	for rows.Next() {
 		var item question.ClassroomQuestion
+		var sourceMeta []byte
 		if err = rows.Scan(
 			&item.ID,
 			&item.Version,
 			&item.QuestionType,
 			&item.TextContent,
+			&item.Passage,
+			&sourceMeta,
 			&item.ImageAssetID,
 			&item.ImageAlt,
 			&item.OptionsEmbeddedInImage,
@@ -180,6 +191,7 @@ func (r *Repository) ClassroomBatchByRefs(
 		); err != nil {
 			return nil, err
 		}
+		item.LearnerPresentation, _ = question.ParseLearnerPresentation(sourceMeta)
 		byKey[fmt.Sprintf("%s:%d", item.ID, item.Version)] = item
 	}
 	if err = rows.Err(); err != nil {

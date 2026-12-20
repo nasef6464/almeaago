@@ -1,3 +1,5 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+
 export type ClassroomSessionStatus='draft'|'scheduled'|'live'|'ended'|'archived';
 export type ClassroomPublishedMode='single'|'batch';
 export type ClassroomAttendanceStatus='present'|'late'|'absent'|'excused';
@@ -12,8 +14,9 @@ export interface ClassroomQuestionSummary{id:string;version:number;questionType:
 export interface ClassroomQuestionPage{items:ClassroomQuestionSummary[];page:number;limit:number;hasMore:boolean}
 export interface ClassroomOption{index:number;text:string;assetId:string}
 export interface ClassroomLiveQuestion{
- ordinal:number;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
- optionsEmbeddedInImage:boolean;options:ClassroomOption[];difficulty:string;revealed:boolean;
+  ordinal:number;questionId:string;questionVersion:number;text:string;imageAssetId:string;imageAlt:string;
+  passage?:string;learnerPresentation?:LearnerQuestionPresentation|null;
+  optionsEmbeddedInImage:boolean;options:ClassroomOption[];difficulty:string;revealed:boolean;
  correctOptionIndex:number|null;explanation:string;selectedOptionIndex:number|null;
  challengeEndsAt?:string|null;
 }

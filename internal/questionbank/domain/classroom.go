@@ -5,6 +5,8 @@ type ClassroomQuestion struct {
 	Version                int
 	QuestionType           QuestionType
 	TextContent            string
+	Passage                string
+	LearnerPresentation    *LearnerPresentation
 	ImageAssetID           string
 	ImageAlt               string
 	OptionsEmbeddedInImage bool

@@ -28,5 +28,11 @@ export function QuestionRichContent({
     if (direction === 'rtl') loadRtlMathCss();
   }, [direction]);
   const html = useMemo(() => normalizeQuestionHtml(value, direction), [value, direction]);
-  return <Tag className={className} data-math-direction={direction} dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <Tag
+      className={['question-rich-content', className].filter(Boolean).join(' ') || undefined}
+      data-math-direction={direction}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }

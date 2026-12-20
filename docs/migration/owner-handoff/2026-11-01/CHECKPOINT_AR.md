@@ -2,14 +2,21 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) محفوظ حرفيًا في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 20 ديسمبر 2026 — PR-1 مدمج وPR-2 مراجعة دفعات المصنع وافتراضيات العرض (محلي)
+## 20 ديسمبر 2026 — PR-3 توحيد العرض الغني للأسئلة في كل الشاشات (محلي)
+
+- **الفرع:** `feat/pr3-learner-rich-display-rollout` من `main=8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f` بعد دمج #589.
+- **ما تغيّر:** Flashcards تعرض passage/صورة/نصًا وشرحًا عبر `QuestionRichContent` مع حروف/اتجاه presentation؛ الفصل الحي يقرأ passage/presentation من `source_meta` في Go ويعرض صورة السؤال والخيارات/الشرح الغني عبر realtime للطالب والعرض؛ VideoQuestionOverlay/VideoQuestionPicker ومحرر الفيديو ومعاينة المالك و`StepSolutionPlayer` تستخدم نفس حدود العرض وتنقل presentation اختياريًا؛ معاينات QuizGenerator ومحرر أسئلة الاختبار وAI generator وTrainer Questions تستخدم `QuestionRichContent`؛ CSS يجعل الجداول تمرر أفقيًا داخل المحتوى، مع fixtures مختلطة عربي/إنجليزي وtable.
+- **تحقق محلي فعلي:** Go `go test -count=1 ./...` و`go vet ./...` PASS؛ PostgreSQL معزولة 55650: `TestClassroomToolsHTTPPostgresIntegration` PASS (1.19s) مع تحقق passage/presentation من SQL، وtest HTTP presenter يتحقق منهما في JSON. Web: typecheck PASS، lint 0 errors/65 warnings قائمة، 208/208 unit، build PASS، bundle `entry=111,320 total=244,823 css=27,825` PASS، architecture guard PASS. Playwright: classroom 7/7 (52.3s)، learning-review-media 8/8 (54.6s) بما فيه Flashcards، direction 7/7 (23.4s)، screens 6/6 (4.7m)، Quiz Generator guard 2/2 (21.7s).
+- **التالي:** دفع PR-3 ثم CI على SHA الدقيق والمراجعة/الدمج؛ ثم Q1b (دورة حياة البنوك والعدّاد الفريد) أو تعميم الاستيراد حسب الأولوية.
+
+## 20 ديسمبر 2026 — PR-1 وPR-2 مدمجان: عرض الأسئلة ومراجعة دفعات المصنع
 
 - **PR #582 مدمج:** الرأس الخطي `0d1ce828` (فوق `main` `be2a1600`) دُمج squash في `a3f2daba1cf3539fd03eccf8f7f054a506fa6642` بعد تقدّم `main` إلى `3d2bd217` (حوكمة #588). حُلّ تعارض `architecture-baseline.json` بأخذ allowlist الفارغة من #587. CI الأخضر على الرأس `0d1ce828`: backend 43s، database 3m19s، frontend 59s، engineering-contracts 41s، overlap 11s، e2e (1/2/3) 10m53s/10m38s/5m55s. فشل backend الأول كان بسبب `fetch-depth: 2` و`BASE_SHA` غير المتاح مع merge commit؛ عُولج بتاريخ خطي نظيف دون تعديل workflows.
-- **PR-2 (فرع `feat/pr2-question-factory-defaults-and-review` من `main=a3f2daba`، محلي حتى الآن):**
+- **PR-2 (مدمج #589):** فرع `feat/pr2-question-factory-defaults-and-review` من `main=a3f2daba`، الرأس `c20a3808`، squash `8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f`. CI على الرأس: backend 42s، database 4m19s، frontend 1m40s، engineering-contracts 34s، overlap 13s، e2e 9m42s/10m50s/6m36s.
   - `questionPresentationDefaults` تحدد الافتراضي حسب المادة: قدرات كمي = أ–د + RTL؛ لفظي/أحياء/كيمياء = أ–د + LTR؛ تحصيلي رياضيات/فيزياء ورياضيات إنجليزية = A–D + LTR؛ fallback عربي/LTR. تُطبّق عند اختيار مادة السؤال، وتُرسل افتراضيًا في `sourceMeta.learnerPresentation` لكل عنصر دفعة استيراد، مع تبديل الحروف والاتجاه لكل دفعة؛ تغيير الافتراضي يبطل نتيجة dry-run السابقة.
   - الاستيراد يحفظ افتراضيًا `pending_review` بعد preflight (لا draft)، ويرفض الأسئلة غير الجاهزة للاعتماد بـ`NOT_READY_FOR_REVIEW`؛ rollback مسموح للدفعات غير المعتمدة فقط (draft/pending_review)؛ واجهة الدفعة تعرض الانتقالات القانونية فقط، و«اعتماد مباشر» للأدمن من pending_review. OpenAPI محدّث.
   - **تحقق محلي فعلي:** PostgreSQL معزولة جديدة `127.0.0.1:55650/almeaa_pr2` بعد 88 migration: `TestImportServiceWebPBatchPostgresRoundTrip` (16.8s) و`TestImportHTTPMediaEndToEndPostgres` (16.1s) PASS؛ T5 1/1 (1.2m)، `question-bank-admin` 32/32 (3.5m)، وحدات 208/208، typecheck/lint (0 errors)/build PASS، bundle-budget `entry=111,301 total=244,688 css=27,709` PASS، architecture guard PASS.
-  - **التالي:** دفع PR-2، CI على SHA الدقيق، مراجعة/دمج، ثم Q1b (دورة حياة البنوك: description/order/archive وعدّاد فريد) أو بوابة provenance للصور/PDF، ثم إثبات رحلات الأدوار على مكدس حقيقي.
+  - **النتيجة:** #589 مدمج في `main`؛ الخطوة التالية صارت PR-3 لعرض الأسئلة الغني ثم Q1b أو بوابة provenance.
 
 ## 20 ديسمبر 2026 — إغلاق حوكمة التوثيق والتخطيط والقياس (أساس `main`: `be2a1600`)
 

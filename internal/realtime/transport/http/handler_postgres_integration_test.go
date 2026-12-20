@@ -17,6 +17,7 @@ import (
 	operationsrepo "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
 	organizationsrepo "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 	questionrepo "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
 	realtimeapp "github.com/nasef6464/almeaago/internal/realtime/application"
 	realtimerepo "github.com/nasef6464/almeaago/internal/realtime/repository/postgres"
@@ -149,7 +150,7 @@ func TestClassroomToolsHTTPPostgresIntegration(t *testing.T) {
 		{`INSERT INTO class_memberships(class_id,user_id,status) VALUES($1::uuid,$2::uuid,'active')`, []any{classBID, foreignStudentID}},
 		{`INSERT INTO teaching_assignments(school_id,teacher_id,class_id,subject_id,status) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,'active')`, []any{schoolID, teacherID, classID, subjectID}},
 		{`INSERT INTO questions(id,question_code,current_version,workflow_status,subject_id) VALUES($1::uuid,$2,1,'approved',$3::uuid)`, []any{questionID, qCode, subjectID}},
-		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES($1::uuid,1,'mcq','2+2=?',1,'4')`, []any{questionID}},
+		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation,source_meta) VALUES($1::uuid,1,'mcq','2+2=?',1,'4','{"passage":"فهم النص: 2+2","learnerPresentation":{"optionLabelStyle":"arabic","mathDirection":"rtl"}}'::jsonb)`, []any{questionID}},
 		{`INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1::uuid,1,0,'3'),($1::uuid,1,1,'4')`, []any{questionID}},
 		{`INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES($1::uuid,$2::uuid,'main')`, []any{questionID, skillID}},
 	} {
@@ -165,6 +166,11 @@ func TestClassroomToolsHTTPPostgresIntegration(t *testing.T) {
 	audit := operationsrepo.NewAuditWriter()
 	orgRepo := organizationsrepo.New(pool, audit)
 	qReader := questionapp.NewClassroomReader(questionrepo.New(pool, audit))
+	resolved, err := qReader.ResolveRefs(ctx, []question.ReviewRef{{QuestionID: questionID, Version: 1}})
+	if err != nil || len(resolved) != 1 || resolved[0].Passage != "فهم النص: 2+2" || resolved[0].LearnerPresentation == nil ||
+		resolved[0].LearnerPresentation.MathDirection != "rtl" || resolved[0].LearnerPresentation.OptionLabelStyle != "arabic" {
+		t.Fatalf("classroom question must expose passage and learnerPresentation: %#v err=%v", resolved, err)
+	}
 	rtRepo := realtimerepo.New(pool, audit)
 	svc := realtimeapp.NewService(rtRepo, orgRepo, qReader, nil, "test-secret")
 	auth := mapAuth{tokens: map[string]identity.User{

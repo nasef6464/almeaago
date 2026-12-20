@@ -154,8 +154,9 @@ test('student joins from QR, revises answer, and restores server truth after rec
  await page.route('**/api/v1/classroom/sessions/session-1/current',route=>{const now=new Date();return json(route,{state:{
   sessionId:'session-1',status:'live',publishedMode:'single',activeBatchId:'batch-1',activeQuestionOrdinal:0,
   challenge:{sessionId:'session-1',activeBatchId:'batch-1',competitionEnabled:true,challengeDurationSeconds:120,timerStartedAt:now.toISOString(),timerEndsAt:new Date(now.getTime()+120_000).toISOString(),expired:false,serverNow:now.toISOString()},
-  questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'٢ + ٢ = ؟',imageAssetId:'',imageAlt:'',
-   optionsEmbeddedInImage:false,options:[{index:0,text:'٣',assetId:''},{index:1,text:'٤',assetId:''}],
+  questions:[{ordinal:0,questionId:'question-1',questionVersion:3,text:'احسب $\\frac{1}{2} + \\sqrt{4}$ ثم اختر',imageAssetId:'',imageAlt:'',
+   passage:'اقرأ القطعة: $x^2$',learnerPresentation:{mathDirection:'rtl',optionLabelStyle:'arabic'},
+   optionsEmbeddedInImage:false,options:[{index:0,text:'$\\frac{1}{2}$',assetId:''},{index:1,text:'$\\sqrt{9}$',assetId:''}],
    difficulty:'easy',revealed:false,correctOptionIndex:null,explanation:'',selectedOptionIndex:selected}]
  }});});
  await page.route('**/api/v1/classroom/sessions/session-1/answers/0',route=>{
@@ -168,6 +169,9 @@ test('student joins from QR, revises answer, and restores server truth after rec
  await expect.poll(()=>new URL(page.url()).pathname).toBe('/classroom/session-1');
  await expect.poll(()=>qrJoinBody).toMatchObject({pin:'654321',method:'qr'});
  await expect(page.getByRole('heading',{name:'الحصة التفاعلية'})).toBeVisible();
+ await expect(page.getByText('اقرأ القطعة')).toBeVisible();
+ await expect(page.locator('.question-rich-content .almeaa-rtl-math').first()).toBeVisible();
+ await expect(page.getByTestId('classroom-answer-0-0').locator('.almeaa-rtl-math').first()).toBeVisible();
  await expect(page.getByText('تم كشف الحل بواسطة المعلم')).toHaveCount(0);
  await expect(page.getByTestId('student-challenge-timer')).toBeVisible();
  await page.getByTestId('classroom-answer-0-0').click();
