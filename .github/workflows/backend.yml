@@ -1,10 +1,10 @@
 name: Backend CI
 on:
   pull_request:
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
+    paths: ["api/openapi/**","cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
+    paths: ["api/openapi/**","cmd/**","internal/**","db/**","go.mod","go.sum","sqlc.yaml",".golangci.yml",".github/workflows/backend.yml"]
   workflow_dispatch:
 concurrency:
   group: backend-ci-${{ github.ref }}

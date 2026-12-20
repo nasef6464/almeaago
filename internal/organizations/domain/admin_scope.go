@@ -1,24 +1,10 @@
 package domain
 
-import (
-	"errors"
+import identity "github.com/nasef6464/almeaago/internal/identity/domain"
 
-	identity "github.com/nasef6464/almeaago/internal/identity/domain"
-)
+// Keep existing gateway callers compatible. Identity defines the account
+// projection while Organizations validates and persists its own relations.
+type AdminAccountScopeCommand = identity.AdminAccountScopeCommand
+type AdminAccountScopeSnapshot = identity.AdminAccountScopeSnapshot
 
-var ErrScopeNotFound = errors.New("organization scope record not found")
-
-type AdminAccountScopeCommand struct {
-	UserID           string
-	Role             identity.Role
-	RoleChanged      bool
-	SchoolID         *string
-	ClassIDs         *[]string
-	LinkedStudentIDs *[]string
-}
-
-type AdminAccountScopeSnapshot struct {
-	SchoolID         string
-	ClassIDs         []string
-	LinkedStudentIDs []string
-}
+var ErrScopeNotFound = identity.ErrScopeNotFound

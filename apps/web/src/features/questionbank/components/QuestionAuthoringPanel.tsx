@@ -1,3 +1,4 @@
+import { useQuestionImageExtraction } from './useQuestionImageExtraction';
 import { BookOpen, PlusCircle, Video, XCircle } from 'lucide-react';
 import { useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react';
 import type { TaxonomyFull } from '../../content/api/content-types';
@@ -5,7 +6,6 @@ import type { MediaAsset, QuestionCollection, QuestionType } from '../api/questi
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import type { QuestionCreateState } from '../questionCreate';
 import { questionTypeLabel as typeLabel } from '../questionLabels';
-import { extractQuestionFromImage } from '../utils/imageOcrExtract';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { QuestionCollectionChecks } from './QuestionCollections';
 import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
@@ -67,8 +67,9 @@ export function QuestionAuthoringPanel({
 }: QuestionAuthoringPanelProps) {
   type TargetField = 'text' | 'passage' | 'explanation' | 'solvingStrategy' | `option-${number}`;
   const [keepMediaAndPassage, setKeepMediaAndPassage] = useState(false);
-  const [ocrBusy, setOcrBusy] = useState(false);
-  const [ocrStatus, setOcrStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const { ocrBusy, ocrStatus, handleExtractFromImage } = useQuestionImageExtraction({
+    getCsrfToken, mediaFile, imagePreviewUrl, pathId: create.pathId, setCreate,
+  });
 
   const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<TargetField>({
     defaultField: 'text',
@@ -92,35 +93,6 @@ export function QuestionAuthoringPanel({
     },
     onImagePaste: handlePasteImage,
   });
-
-  const handleExtractFromImage = async () => {
-    if (!getCsrfToken || (!mediaFile && !imagePreviewUrl)) return;
-    setOcrBusy(true);
-    setOcrStatus(null);
-    try {
-      const csrf = await getCsrfToken();
-      const extracted = await extractQuestionFromImage(mediaFile, imagePreviewUrl, csrf, {
-        pathId: create.pathId,
-      });
-      setCreate((prev) => ({
-        ...prev,
-        text: extracted.text || prev.text,
-        options: extracted.options.some(Boolean) ? extracted.options : prev.options,
-        correctOptionIndex:
-          extracted.correctOptionIndex !== undefined ? extracted.correctOptionIndex : prev.correctOptionIndex,
-        explanation: extracted.explanation || prev.explanation,
-        solvingStrategy: extracted.solvingStrategy || prev.solvingStrategy,
-      }));
-      setOcrStatus({ kind: 'ok', text: 'تم استخراج النص والمعادلات والخيارات من الصورة بنجاح — راجعها قبل الحفظ.' });
-    } catch (error) {
-      setOcrStatus({
-        kind: 'err',
-        text: error instanceof Error ? error.message : 'تعذر استخراج النص من الصورة.',
-      });
-    } finally {
-      setOcrBusy(false);
-    }
-  };
 
   return (
     <section

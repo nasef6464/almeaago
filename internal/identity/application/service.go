@@ -136,7 +136,7 @@ func NewServiceWithOptions(repo Repository, options ServiceOptions) *Service {
 func (s *Service) Register(ctx context.Context, name, email, password string) (AuthResult, error) {
 	name = strings.TrimSpace(name)
 	email = normalizeEmail(email)
-	if len(name) < 2 || !validEmail(email) || !validPassword(password) {
+	if len(name) < 2 || !validEmail(email) || !domain.ValidPassword(password) {
 		return AuthResult{}, ErrInvalidInput
 	}
 
@@ -415,7 +415,7 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 }
 
 func (s *Service) ResetPassword(ctx context.Context, rawToken, password string) error {
-	if strings.TrimSpace(rawToken) == "" || !validPassword(password) {
+	if strings.TrimSpace(rawToken) == "" || !domain.ValidPassword(password) {
 		return ErrInvalidInput
 	}
 
@@ -536,22 +536,4 @@ func normalizeEmail(value string) string {
 func validEmail(value string) bool {
 	address, err := mail.ParseAddress(value)
 	return err == nil && strings.EqualFold(address.Address, value)
-}
-
-func validPassword(value string) bool {
-	if len(value) < 8 || len(value) > 160 {
-		return false
-	}
-
-	hasLetter := false
-	hasDigit := false
-	for _, r := range value {
-		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') {
-			hasLetter = true
-		}
-		if r >= '0' && r <= '9' {
-			hasDigit = true
-		}
-	}
-	return hasLetter && hasDigit
 }

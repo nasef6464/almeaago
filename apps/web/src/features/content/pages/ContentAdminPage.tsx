@@ -1,165 +1,43 @@
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  FolderTree,
-  GraduationCap,
-  Library,
-  Plus,
-  RefreshCcw,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-
-import { useAuth } from '../../auth/state/AuthProvider';
+import { renderContentEditor } from './renderContentEditor';
+import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, FolderTree, GraduationCap, Library, Plus, RefreshCcw, Search, Trash2 } from 'lucide-react';
 import { contentClient } from '../api/content-client';
-import { useContentAdminData } from '../hooks/useContentAdminData';
-import { useContentModeration, getCourseReadinessMeta } from '../hooks/useContentModeration';
-import { CourseCreatePanel } from '../components/CourseCreatePanel';
-import { CourseEditorPanel } from '../components/CourseEditorPanel';
-import { LessonEditorPanel } from '../components/LessonEditorPanel';
-import { LibraryEditorPanel } from '../components/LibraryEditorPanel';
-import { FoundationEditorPanel } from '../components/FoundationEditorPanel';
-import { CollectionsManager, useQuestionCollections } from '../../questionbank/components/QuestionCollections';
-import type { ContentWorkflowStatus, CourseSummary } from '../api/content-types';
+import { getCourseReadinessMeta } from '../hooks/useContentModeration';
+import { CollectionsManager } from '../../questionbank/components/QuestionCollections';
+import type { ContentWorkflowStatus } from '../api/content-types';
 import { CoursePreviewModal, ContentRejectionDialog } from '../components/ContentAdminModals';
 import { ContentAdminTable } from '../components/ContentAdminTable';
 import { ContentReviewQueueSection } from '../components/ContentReviewQueueSection';
-import { parseContentTab, tabLabel, workflowLabels, type ContentTab } from '../utils/contentAdminHelpers';
+import { tabLabel, workflowLabels, type ContentTab } from '../utils/contentAdminHelpers';
 import { AdminTablePageSkeleton, SkeletonTable } from '../../../components/ui/Skeleton';
 
+import { useContentWorkspace } from './useContentWorkspace';
+
 export function ContentAdminPage() {
-  const { user, loading: authLoading, getCsrfToken } = useAuth();
-  const isAdmin = user?.roles.includes('admin') ?? false;
-  const isTeacher = user?.roles.includes('teacher') ?? false;
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTabState] = useState(() => parseContentTab(searchParams.get('tab')));
-
-  const setTab = (nextTab: ContentTab) => {
-    setTabState(nextTab);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('tab', nextTab);
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    const urlTab = parseContentTab(searchParams.get('tab'));
-    if (urlTab !== tab) {
-      setTabState(urlTab);
-      setPage(1);
-    }
-  }, [searchParams]);
-  const [pathId, setPathId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [workflowStatus, setWorkflowStatus] = useState<ContentWorkflowStatus | ''>('');
-  const [libraryCollectionId, setLibraryCollectionId] = useState('');
-  const [showLibraryCollections, setShowLibraryCollections] = useState(false);
-  const [libraryCollectionsVersion, setLibraryCollectionsVersion] = useState(0);
-  const [savingOrder, setSavingOrder] = useState(false);
-  const [orderStatus, setOrderStatus] = useState('');
-  const libraryCollections = useQuestionCollections(
-    isAdmin && tab === 'library' ? pathId : '',
-    isAdmin && tab === 'library' ? subjectId : '',
-    libraryCollectionsVersion,
-  );
-  const [page, setPage] = useState(1);
-  const [reloadKey, setReloadKey] = useState(0);
-  const [creatingCourse, setCreatingCourse] = useState(false);
-  const [editingCourseId, setEditingCourseId] = useState(() => searchParams.get('editCourse') || '');
-  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
-  const [editingLibraryId, setEditingLibraryId] = useState<string | null>(null);
-  const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
-  const [previewCourse, setPreviewCourse] = useState<CourseSummary | null>(null);
-
-  const handleReload = useCallback(() => setReloadKey((value) => value + 1), []);
-
+  const workspace = useContentWorkspace();
   const {
-    taxonomy,
-    taxonomyError,
-    availableSubjects,
-    search,
-    setSearch,
-    listScope,
-    scopedRows,
-    setRows,
-    reviewQuestions,
-    scopedReviewQuestions,
-    scopedHasMore,
-    scopedLoading,
-    searchPending,
-    loadedListScope,
-    error,
-    deleteError,
-    deleteErrorScope,
-    teacherRequiresExactScope,
-    waitingForTeacherScope,
-    selectedIds,
-    setSelectedIds,
-    toggleSelectRow,
-    bulkDeleting,
-    deleteSingleRow,
-    bulkDeleteSelected,
-  } = useContentAdminData({
-    tab,
-    page,
-    setPage,
-    pathId,
-    subjectId,
-    setSubjectId,
-    libraryCollectionId,
-    workflowStatus,
-    reloadKey,
-    onReload: handleReload,
-    authLoading,
-    hasUser: Boolean(user),
-    isAdmin,
-    isTeacher,
-    getCsrfToken,
-  });
-
-  const {
-    mutatingCourseId,
-    mutatingLessonId,
-    mutatingLibraryId,
-    mutatingQuestionId,
-    rejectionTarget,
-    setRejectionTarget,
-    rejectionNotes,
-    setRejectionNotes,
-    rejectionSubmitting,
-    actionError,
-    actionNotice,
-    actionErrorScope,
-    setCourseWorkflow,
-    setLessonWorkflow,
-    setLibraryWorkflow,
-    setQuestionWorkflow,
-    rejectCourse,
-    rejectLesson,
-    rejectLibraryItem,
-    rejectQuestion,
-    submitRejection,
-    toggleCoursePublication,
-    prepareCourseForStudent,
-  } = useContentModeration({
-    tab,
-    listScope,
-    getCsrfToken,
-    onResetPage: () => setPage(1),
-    onReload: handleReload,
-  });
-
-  useEffect(() => {
-    if (tab === 'foundation' && !isAdmin) setTab('courses');
-  }, [isAdmin, tab]);
-
+    user, authLoading, getCsrfToken, isAdmin,
+    isTeacher, tab, setTab,
+    pathId, setPathId, subjectId, setSubjectId,
+    workflowStatus, setWorkflowStatus, libraryCollectionId, setLibraryCollectionId,
+    showLibraryCollections, setShowLibraryCollections, setLibraryCollectionsVersion, savingOrder,
+    setSavingOrder, orderStatus, setOrderStatus, libraryCollections,
+    page, setPage, setReloadKey,
+    setCreatingCourse, setEditingCourseId,
+    setEditingLessonId, setEditingLibraryId,
+    setEditingTopicId, previewCourse, setPreviewCourse, taxonomy,
+    taxonomyError, availableSubjects, search, setSearch,
+    listScope, scopedRows, setRows, scopedReviewQuestions: reviewQuestions,
+    scopedHasMore, scopedLoading, searchPending, loadedListScope,
+    error, deleteError, deleteErrorScope, teacherRequiresExactScope,
+    waitingForTeacherScope, selectedIds, setSelectedIds, toggleSelectRow,
+    bulkDeleting, deleteSingleRow, bulkDeleteSelected, mutatingCourseId,
+    mutatingLessonId, mutatingLibraryId, mutatingQuestionId, rejectionTarget,
+    setRejectionTarget, rejectionNotes, setRejectionNotes, rejectionSubmitting,
+    actionError, actionNotice, actionErrorScope, setCourseWorkflow,
+    setLessonWorkflow, setLibraryWorkflow, setQuestionWorkflow, rejectCourse,
+    rejectLesson, rejectLibraryItem, rejectQuestion, submitRejection,
+    toggleCoursePublication, prepareCourseForStudent,
+  } = workspace;
   if (authLoading) {
     return (
       <main dir="rtl" className="min-h-[calc(100vh-5rem)] bg-gray-50 dark:bg-slate-950 p-4 sm:p-8">
@@ -179,99 +57,8 @@ export function ContentAdminPage() {
     return <main className="min-h-[calc(100vh-5rem)] bg-gray-50 p-10 text-center font-black text-rose-700">هذه الشاشة متاحة للإدارة والمعلمين المخولين فقط.</main>;
   }
 
-  if (editingTopicId !== null) {
-    return (
-      <FoundationEditorPanel
-        topicId={editingTopicId || undefined}
-        coreTaxonomy={taxonomy}
-        initialPathId={pathId}
-        initialSubjectId={subjectId}
-        getCsrfToken={getCsrfToken}
-        onCancel={() => setEditingTopicId(null)}
-        onSaved={() => {
-          setEditingTopicId(null);
-          setTab('foundation');
-          setPage(1);
-          setReloadKey((value) => value + 1);
-        }}
-      />
-    );
-  }
-
-  if (editingLibraryId !== null) {
-    return (
-      <LibraryEditorPanel
-        itemId={editingLibraryId || undefined}
-        coreTaxonomy={taxonomy}
-        initialPathId={pathId}
-        initialSubjectId={subjectId}
-        lockScope={teacherRequiresExactScope}
-        getCsrfToken={getCsrfToken}
-        onCancel={() => setEditingLibraryId(null)}
-        onSaved={() => {
-          setEditingLibraryId(null);
-          setTab('library');
-          setPage(1);
-          setReloadKey((value) => value + 1);
-        }}
-      />
-    );
-  }
-
-  if (editingLessonId !== null) {
-    return (
-      <LessonEditorPanel
-        lessonId={editingLessonId || undefined}
-        coreTaxonomy={taxonomy}
-        initialPathId={pathId}
-        initialSubjectId={subjectId}
-        lockScope={teacherRequiresExactScope}
-        getCsrfToken={getCsrfToken}
-        onCancel={() => setEditingLessonId(null)}
-        onSaved={() => {
-          setEditingLessonId(null);
-          setTab('lessons');
-          setPage(1);
-          setReloadKey((value) => value + 1);
-        }}
-      />
-    );
-  }
-
-  if (editingCourseId) {
-    return (
-      <CourseEditorPanel
-        key={`${user.id}:${editingCourseId}`}
-        actorId={user.id}
-        courseId={editingCourseId}
-        coreTaxonomy={taxonomy}
-        isAdmin={isAdmin}
-        lockScope={teacherRequiresExactScope}
-        getCsrfToken={getCsrfToken}
-        onCancel={() => { setEditingCourseId(''); setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('editCourse'); return next; }); }}
-        onChanged={() => setReloadKey((value) => value + 1)}
-      />
-    );
-  }
-
-  if (creatingCourse) {
-    return (
-      <CourseCreatePanel
-        coreTaxonomy={taxonomy}
-        initialPathId={pathId}
-        initialSubjectId={subjectId}
-        lockScope={teacherRequiresExactScope}
-        getCsrfToken={getCsrfToken}
-        onCancel={() => setCreatingCourse(false)}
-        onCreated={() => {
-          setCreatingCourse(false);
-          setTab('courses');
-          setPage(1);
-          setReloadKey((value) => value + 1);
-        }}
-      />
-    );
-  }
+  const editor = renderContentEditor(workspace);
+  if (editor) return editor;
 
   const tabs: Array<{ id: ContentTab; label: string; icon: typeof BookOpen }> = [
     { id: 'courses', label: 'الدورات', icon: GraduationCap },
@@ -572,7 +359,7 @@ export function ContentAdminPage() {
                 <ContentReviewQueueSection
                   scopedLoading={scopedLoading}
                   scopedRows={scopedRows}
-                  scopedReviewQuestions={scopedReviewQuestions}
+                  scopedReviewQuestions={reviewQuestions}
                   error={error}
                   isAdmin={isAdmin}
                   mutatingIds={{

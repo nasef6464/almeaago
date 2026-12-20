@@ -166,8 +166,12 @@ test('warns stale baseline when an allowlisted file drops below the cap', (t) =>
   assert.match(result.warnings[0].message, /480 lines/);
 });
 
-test('prints a stale file-size warning with the current size in CLI output', (t) => {
+test('CLI reports stale sizes and rejects reintroduced exceptions', (t) => {
   const { root, write } = fixture(t);
+  write('go.mod', 'module github.com/nasef6464/almeaago\n');
+  write('apps/web/package.json', '{}');
+  write('cmd/api/main.go', 'package main');
+  write('internal/demo/demo.go', 'package demo');
   const file = 'apps/web/src/features/demo/pages/LegacyPage.tsx';
   write(file, numberedLines(480));
   write(
@@ -183,7 +187,8 @@ test('prints a stale file-size warning with the current size in CLI output', (t)
     [fileURLToPath(new URL('./architecture-guard.mjs', import.meta.url)), root],
     { encoding: 'utf8' },
   );
-  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /baseline-expansion/);
   assert.match(
     run.stdout,
     /WARN \[stale baseline\] apps\/web\/src\/features\/demo\/pages\/LegacyPage\.tsx \(current 480 lines; cap 500\)/,
@@ -239,7 +244,7 @@ test('Go import parser fails closed on malformed import declarations', (t) => {
   assert.throws(() => collectGoViolations(root), /Go import parser failed/);
 });
 
-test('reports deterministic domain coupling and cycles without changing blocking rules', (t) => {
+test('rejects cyclic domain coupling and reports deterministic edges', (t) => {
   const { root, write } = fixture(t);
   write('internal/b/domain/b.go', 'package domain\nimport "' + MODULE + 'internal/a/domain"\n');
   write('internal/a/domain/a.go', 'package domain\nimport ("' + MODULE + 'internal/b/domain"; "' + MODULE + 'internal/c/domain")\n');
@@ -247,7 +252,7 @@ test('reports deterministic domain coupling and cycles without changing blocking
   write('internal/c/domain/c.go', 'package domain\n');
   write('internal/c/domain/ignored_test.go', 'package domain\nimport "' + MODULE + 'internal/a/domain"\n');
   const result = scanRepository(root, { directFetchAllowlist: [], oversizedAllowlist: {} });
-  assert.deepEqual(result.violations, []);
+  assert.deepEqual(result.violations.map(v => v.rule), ['module-cycle']);
   assert.deepEqual(result.metrics.dependencies, {
     domains: 3, edges: 3, graph: { a: ['b', 'c'], b: ['a'], c: [] }, cycles: [['a', 'b']],
   });
@@ -271,4 +276,26 @@ test('reports explicit decisions and direct interface methods as advisory metric
   assert.equal(result.metrics.code.topLength[0].lines, 5);
   assert.equal(result.metrics.code.topInterfaces[0].methods, 2);
   assert.equal(result.metrics.code.topInterfaces[0].embedded, 1);
+});
+
+test('reports substantial duplicate bodies despite comments, preserving literal differences', t => {
+  const { root, write } = fixture(t);
+  const body = Array.from({length: 8}, (_, i) => 'send(' + i + ')').join(';');
+  write('internal/demo/logic.go', [
+    'package demo', 'func first(){' + body + '}',
+    'func second(){ /* note */ ' + body.replaceAll(';', '\n') + '}',
+    'func distinct(){' + body.replace('send(2)', 'send(7)') + '}',
+    'func small(){send(1)}', 'func trivial(){send(1)}',
+  ].join('\n'));
+  const result = scanRepository(root, { directFetchAllowlist: [], oversizedAllowlist: {} });
+  assert.deepEqual(result.metrics.code.duplicateBodies.map(group => group.map(m => m.name)), [['first', 'second']]);
+  assert.deepEqual(result.violations, []);
+});
+
+test('CLI fails closed for an incomplete checkout with a valid baseline', t => {
+  const {root, write} = fixture(t);
+  write('scripts/engineering/architecture-baseline.json', '{"directFetchAllowlist":[],"oversizedAllowlist":{}}');
+  const run = spawnSync(process.execPath, [join(DEFAULT_ROOT, 'scripts/engineering/architecture-guard.mjs'), root], {encoding:'utf8'});
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /Incomplete checkout/);
 });

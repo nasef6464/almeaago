@@ -10,6 +10,7 @@ import (
 
 	"github.com/nasef6464/almeaago/internal/identity/application"
 	"github.com/nasef6464/almeaago/internal/identity/domain"
+	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 )
 
 type optionalAdminString struct {
@@ -249,7 +250,7 @@ func (h *Handler) adminAuthenticate(
 		return application.Authenticated{}, false
 	}
 	if requireCSRF {
-		if err := h.service.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")); err != nil {
+		if err := h.service.VerifyCSRF(auth, identitysession.CSRFToken(r)); err != nil {
 			writeApplicationError(w, err)
 			return application.Authenticated{}, false
 		}

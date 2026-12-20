@@ -1,9 +1,11 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"os"
@@ -11,20 +13,21 @@ import (
 )
 
 type metric struct {
-	Name string `json:"name"`
-	Line int `json:"line"`
-	Lines int `json:"lines"`
-	Complexity int `json:"complexity"`
+	Name       string `json:"name"`
+	Line       int    `json:"line"`
+	Lines      int    `json:"lines"`
+	Complexity int    `json:"complexity"`
+	BodyHash   string `json:"bodyHash,omitempty"`
 }
 type interfaceMetric struct {
-	Name string `json:"name"`
-	Line int `json:"line"`
-	Methods int `json:"methods"`
-	Embedded int `json:"embedded"`
+	Name     string `json:"name"`
+	Line     int    `json:"line"`
+	Methods  int    `json:"methods"`
+	Embedded int    `json:"embedded"`
 }
 type report struct {
-	Imports []string `json:"imports"`
-	Functions []metric `json:"functions"`
+	Imports    []string          `json:"imports"`
+	Functions  []metric          `json:"functions"`
 	Interfaces []interfaceMetric `json:"interfaces"`
 }
 
@@ -55,7 +58,10 @@ func main() {
 					continue
 				}
 				start := fs.Position(d.Pos()).Line
-				r.Functions = append(r.Functions, metric{d.Name.Name, start, fs.Position(d.End()).Line-start+1, complexity(d.Body)})
+				r.Functions = append(r.Functions, metric{
+					Name: d.Name.Name, Line: start, Lines: fs.Position(d.End()).Line - start + 1,
+					Complexity: complexity(d.Body), BodyHash: bodyHash(d.Body),
+				})
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
 					ts, ok := spec.(*ast.TypeSpec)
@@ -83,6 +89,30 @@ func main() {
 	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 		fail(err)
 	}
+}
+
+// Ignore short wrappers. A fresh position table removes source layout while
+// retaining identifiers, operators and literals. No source text leaves Go.
+func bodyHash(body *ast.BlockStmt) string {
+	statements := 0
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BlockStmt, *ast.EmptyStmt:
+		case ast.Stmt:
+			statements++
+		}
+		return true
+	})
+	if statements < 8 {
+		return ""
+	}
+	hash := sha256.New()
+	if err := format.Node(hash, token.NewFileSet(), body); err != nil {
+		fail(err)
+	}
+	return fmt.Sprintf("%x", hash.Sum(nil))
 }
 
 // Count explicit decision points; nested function literals are separate scopes.

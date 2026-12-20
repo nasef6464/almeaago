@@ -1,21 +1,22 @@
+import { CANVAS_HEIGHT, CANVAS_WIDTH, drawArrowHead, drawBackgroundGrid, getCanvasPoint, prepareCanvas, type Point } from './questionCanvas';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
-  Circle,
-  Eraser,
-  Grid,
-  Hexagon,
-  ImagePlus,
-  Minus,
-  MousePointer2,
-  Move,
-  Pencil,
-  RotateCcw,
-  Square,
-  TextCursorInput,
-  Triangle,
-  TriangleRight,
-  X,
+    Activity,
+    Circle,
+    Eraser,
+    Grid,
+    Hexagon,
+    ImagePlus,
+    Minus,
+    MousePointer2,
+    Move,
+    Pencil,
+    RotateCcw,
+    Square,
+    TextCursorInput,
+    Triangle,
+    TriangleRight,
+    X,
 } from 'lucide-react';
 
 export type DrawingMode =
@@ -31,18 +32,11 @@ export type DrawingMode =
   | 'hexagon'
   | 'text';
 
-interface Point {
-  x: number;
-  y: number;
-}
-
 export interface QuestionDrawingPadProps {
   onInsertImage: (dataUrl: string) => void;
   onClose?: () => void;
 }
 
-const CANVAS_WIDTH = 720;
-const CANVAS_HEIGHT = 360;
 const MAX_UNDO_STEPS = 15;
 
 const QUICK_LABELS = ['س', 'ص', 'ع', 'θ', '90°', '60°', 'F⃗', 'v⃗', 'Ω', 'Δ', '→', '⇌'];
@@ -60,62 +54,6 @@ const modes: Array<{ id: DrawingMode; label: string; Icon: React.ComponentType<{
   { id: 'hexagon', label: 'سداسي / بنزين', Icon: Hexagon },
   { id: 'text', label: 'رمز / كتابة', Icon: TextCursorInput },
 ];
-
-const getCanvasPoint = (canvas: HTMLCanvasElement, event: React.PointerEvent<HTMLCanvasElement>): Point => {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
-    y: ((event.clientY - rect.top) / rect.height) * canvas.height,
-  };
-};
-
-const drawBackgroundGrid = (context: CanvasRenderingContext2D, width: number, height: number) => {
-  context.save();
-  context.strokeStyle = '#e2e8f0';
-  context.lineWidth = 1;
-  const step = 30;
-  for (let x = step; x < width; x += step) {
-    context.beginPath();
-    context.moveTo(x, 0);
-    context.lineTo(x, height);
-    context.stroke();
-  }
-  for (let y = step; y < height; y += step) {
-    context.beginPath();
-    context.moveTo(0, y);
-    context.lineTo(width, y);
-    context.stroke();
-  }
-  context.restore();
-};
-
-const prepareCanvas = (canvas: HTMLCanvasElement, withGrid = false) => {
-  const context = canvas.getContext('2d');
-  if (!context) return;
-
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  if (withGrid) {
-    drawBackgroundGrid(context, canvas.width, canvas.height);
-  }
-  context.strokeStyle = '#0f172a';
-  context.lineWidth = 4;
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-  context.font = '700 28px Arial, Tahoma, sans-serif';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-};
-
-const drawArrowHead = (context: CanvasRenderingContext2D, start: Point, end: Point) => {
-  const angle = Math.atan2(end.y - start.y, end.x - start.x);
-  const size = 16;
-
-  context.moveTo(end.x, end.y);
-  context.lineTo(end.x - size * Math.cos(angle - Math.PI / 6), end.y - size * Math.sin(angle - Math.PI / 6));
-  context.moveTo(end.x, end.y);
-  context.lineTo(end.x - size * Math.cos(angle + Math.PI / 6), end.y - size * Math.sin(angle + Math.PI / 6));
-};
 
 export const QuestionDrawingPad: React.FC<QuestionDrawingPadProps> = ({ onInsertImage, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

@@ -222,7 +222,7 @@ func (h *LegacyHandler) authenticate(
 		return identityapp.Authenticated{}, false
 	}
 	if requireCSRF {
-		if err := h.auth.VerifyCSRF(auth, r.Header.Get("X-CSRF-Token")); err != nil {
+		if err := h.auth.VerifyCSRF(auth, identitysession.CSRFToken(r)); err != nil {
 			writeIdentityError(w, err)
 			return identityapp.Authenticated{}, false
 		}

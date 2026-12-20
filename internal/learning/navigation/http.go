@@ -40,7 +40,7 @@ func NewHandler(service *Service, auth Authenticator) http.Handler {
 		}
 		var out Preferences
 		if r.Method == http.MethodPatch {
-			if auth.VerifyCSRF(actor, r.Header.Get("X-CSRF-Token")) != nil {
+			if auth.VerifyCSRF(actor, identitysession.CSRFToken(r)) != nil {
 				fail(403, "Invalid CSRF token")
 				return
 			}

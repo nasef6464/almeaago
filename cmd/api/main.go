@@ -11,6 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+
 	aiapp "github.com/nasef6464/almeaago/internal/ai/application"
 	aiprovider "github.com/nasef6464/almeaago/internal/ai/provider"
 	airepo "github.com/nasef6464/almeaago/internal/ai/repository/postgres"
@@ -110,6 +113,42 @@ func main() {
 	}
 	defer redisClient.Close()
 
+	server, rewardsService := buildServer(cfg, logger, db, redisClient)
+	go func() {
+		processRewardsOutbox := func() {
+			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
+			if err != nil || stats.DeadLettered > 0 {
+				// Record sanitized operational counts rather than raw payloads or SQL errors.
+				logger.Warn("rewards_outbox_incomplete", "failed", err != nil, "picked", stats.Picked, "processed", stats.Processed, "retry", stats.PendingRetry, "dead_letter", stats.DeadLettered)
+			}
+		}
+		processRewardsOutbox()
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				processRewardsOutbox()
+			}
+		}
+	}()
+	go func() {
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("api_failed", "error", err)
+			stop()
+		}
+	}()
+
+	<-ctx.Done()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = server.Shutdown(shutdownCtx)
+}
+
+// buildServer wires HTTP dependencies without starting listeners or the outbox worker.
+func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redisClient *redis.Client) (*http.Server, *rewardsapp.Service) {
 	auditWriter := operationsrepo.NewAuditWriter()
 	operationsReadRepository := operationsrepo.NewRepository(db, redisClient, auditWriter)
 	operationsService := operationsapp.NewService(operationsReadRepository, operationsapp.Config{
@@ -325,26 +364,6 @@ func main() {
 	learningService.WithRewards(rewardsSink)
 	lessonProgressService.WithRewards(rewardsSink)
 	assessmentAttemptService.WithRewards(rewardsSink)
-	go func() {
-		processRewardsOutbox := func() {
-			stats, err := rewardsService.ProcessPendingOutbox(ctx, 50)
-			if err != nil || stats.DeadLettered > 0 {
-				// Record sanitized operational counts rather than raw payloads or SQL errors.
-				logger.Warn("rewards_outbox_incomplete", "failed", err != nil, "picked", stats.Picked, "processed", stats.Processed, "retry", stats.PendingRetry, "dead_letter", stats.DeadLettered)
-			}
-		}
-		processRewardsOutbox()
-		ticker := time.NewTicker(10 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				processRewardsOutbox()
-			}
-		}
-	}()
 	taxonomyHandler := taxonomyhttp.New(taxonomyService, identityService)
 	assessmentHandler := assessmenthttp.NewWithDistribution(assessmentService, identityService, assessmentAssignmentService, assessmentPlacementService, assessmentAttemptService)
 	quizzesHandler := assessmenthttp.NewQuizzes(assessmentapp.NewCompletionService(assessmentRepository), identityService, assessmentAttemptService)
@@ -433,17 +452,7 @@ func main() {
 		PublicMockExams:          publicMockCatalogHandler,
 	})
 
-	go func() {
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("api_failed", "error", err)
-			stop()
-		}
-	}()
-
-	<-ctx.Done()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_ = server.Shutdown(shutdownCtx)
+	return server, rewardsService
 }
 
 type parentWeeklySender struct {

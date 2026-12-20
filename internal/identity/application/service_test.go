@@ -3,19 +3,21 @@ package application
 import (
 	"strings"
 	"testing"
+
+	"github.com/nasef6464/almeaago/internal/identity/domain"
 )
 
 func TestPasswordPolicyMatchesLegacyContract(t *testing.T) {
-	valid := []string{"Password1", "abc12345"}
+	valid := []string{"Password1", "abc12345", strings.Repeat("a", 159) + "1"}
 	invalid := []string{"short1", "abcdefgh", "12345678", "", strings.Repeat("a", 159) + "A1"}
 
 	for _, value := range valid {
-		if !validPassword(value) {
+		if !domain.ValidPassword(value) {
 			t.Fatalf("expected %q to be valid", value)
 		}
 	}
 	for _, value := range invalid {
-		if validPassword(value) {
+		if domain.ValidPassword(value) {
 			t.Fatalf("expected %q to be invalid", value)
 		}
 	}

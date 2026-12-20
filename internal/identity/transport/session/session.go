@@ -24,3 +24,9 @@ func Token(r *http.Request) string {
 	}
 	return strings.TrimSpace(parts[1])
 }
+
+// CSRFToken returns the unmodified header for Identity's session verifier.
+// Cookies and query parameters are never substitutes for the submitted token.
+func CSRFToken(r *http.Request) string {
+	return r.Header.Get("X-CSRF-Token")
+}

@@ -117,7 +117,7 @@ func (s *AccountService) ChangePassword(
 	if currentPassword == "" || !security.VerifyPassword(auth.User.PasswordHash, currentPassword) {
 		return ErrInvalidCredentials
 	}
-	if !validPassword(newPassword) {
+	if !domain.ValidPassword(newPassword) {
 		return ErrInvalidInput
 	}
 	pwRepo, ok := s.repo.(PasswordChangeRepository)
