@@ -192,6 +192,67 @@ COMMIT;
 	}
 	matched(138)
 
+	// Q1b: description/order/archive and a distinct count from effective membership.
+	c.Description = "بنك اختبار الحياة"
+	c.SortOrder = 7
+	c.DescriptionSet = true
+	c.SortOrderSet = true
+	saved, e := repo.SaveCollection(ctx, id, c)
+	if e != nil || saved.Description != c.Description || saved.SortOrder != 7 || saved.QuestionCount != 138 {
+		t.Fatalf("lifecycle save: %+v %v", saved, e)
+	}
+	legacy := saved
+	legacy.Description = ""
+	legacy.SortOrder = 0
+	legacy.DescriptionSet = false
+	legacy.SortOrderSet = false
+	legacy.IsArchivedSet = false
+	legacy.Name = "أحدث بعد الإحياء"
+	got, e := repo.SaveCollection(ctx, id, legacy)
+	if e != nil || got.Description != c.Description || got.SortOrder != 7 || got.QuestionCount != 138 {
+		t.Fatalf("legacy lifecycle update must preserve description/order: %+v %v", got, e)
+	}
+	rows, e = repo.ListCollections(ctx, path, subject)
+	if e != nil || len(rows) != 1 || rows[0].QuestionCount != 138 || rows[0].Description != c.Description || rows[0].SortOrder != 7 {
+		t.Fatalf("lifecycle list: %+v %v", rows, e)
+	}
+	catalog, e := repo.CollectionCatalog(ctx, path, subject, "training")
+	if e != nil || len(catalog) != 1 || catalog[0].ID != c.ID {
+		t.Fatalf("active bank must stay in catalog: %+v %v", catalog, e)
+	}
+	got.IsArchived = true
+	got.IsArchivedSet = true
+	archived, e := repo.SaveCollection(ctx, id, got)
+	if e != nil || !archived.IsArchived || archived.QuestionCount != 0 {
+		t.Fatalf("archive save: %+v %v", archived, e)
+	}
+	matched(0)
+	if catalog, e = repo.CollectionCatalog(ctx, path, subject, "training"); e != nil || len(catalog) != 0 {
+		t.Fatalf("archived bank leaked into catalog: %+v %v", catalog, e)
+	}
+	rows, e = repo.ListCollections(ctx, path, subject)
+	if e != nil || len(rows) != 1 || !rows[0].IsArchived || rows[0].QuestionCount != 0 {
+		t.Fatalf("archived bank must remain visible to admin list: %+v %v", rows, e)
+	}
+	got.IsArchived = false
+	restored, e := repo.SaveCollection(ctx, id, got)
+	if e != nil || restored.IsArchived || restored.QuestionCount != 138 {
+		t.Fatalf("restore bank: %+v %v", restored, e)
+	}
+	matched(138)
+
+	// Down/up must restore the lifecycle columns and archived-aware effective view.
+	for _, name := range []string{"000092_question_collection_lifecycle.down.sql", "000092_question_collection_lifecycle.up.sql"} {
+		delta, readErr := os.ReadFile("../../../../migrations/" + name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if _, e = db.Exec(ctx, string(delta)); e != nil {
+			t.Fatalf("migration %s: %v", name, e)
+		}
+	}
+	matched(138)
+
 	// Empty and excessive results are previewable but never confirmable.
 	filterYear = 1900
 	empty, e := repo.ChangeMatchingCollectionMembers(ctx, id, c.ID, filters, true, nil)

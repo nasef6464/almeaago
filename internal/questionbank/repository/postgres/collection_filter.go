@@ -37,7 +37,7 @@ func (r *Repository) ChangeMatchingCollectionMembers(ctx context.Context, actor,
 	var bankRevision time.Time
 	var ruleEnabled bool
 	err = tx.QueryRow(ctx, `SELECT updated_at,rule_source<>'' OR rule_year IS NOT NULL FROM question_collections
-		WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid FOR SHARE`, collectionID, q.PathID, q.SubjectID).Scan(&bankRevision, &ruleEnabled)
+		WHERE id=$1::uuid AND path_id=$2::uuid AND subject_id=$3::uuid AND NOT is_archived FOR SHARE`, collectionID, q.PathID, q.SubjectID).Scan(&bankRevision, &ruleEnabled)
 	if err != nil {
 		return out, mapError(err)
 	}

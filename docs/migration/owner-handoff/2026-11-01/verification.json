@@ -2,13 +2,13 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "917ca3a92862e1c55d18548ab11e5cf08654bbc5",
+    "targetBaselineSha": "975d3fdd87ae44b0c4b5e890d29c9da4103f0b6f",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
-      "migrationsUp": 88,
-      "migrationsDown": 88,
-      "highestMigration": "000091_lesson_progress_course_student_index",
+      "migrationsUp": 89,
+      "migrationsDown": 89,
+      "highestMigration": "000092_question_collection_lifecycle",
       "openApiPaths": 305,
       "openApiOperations": 375,
       "githubWorkflows": 24,
@@ -172,6 +172,34 @@
         "result": "PASS",
         "evidenceType": "UNIT",
         "scope": "Closure: Missing and wrong CSRF blocked on both enrollment routes, valid accepted."
+      },
+      {
+        "scope": "PR #590 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 590 -R nasef6464/almeaago",
+        "detail": "backend 45s; database 3m42s; frontend 1m14s; engineering-contracts 38s; overlap 10s; e2e 9m46s/9m35s/8m11s. Squash merged 917ca3a9."
+      },
+      {
+        "scope": "PR-4 Q1b collection lifecycle PostgreSQL integration and migration down/up",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:55650/almeaa_pr2?sslmode=disable go test -count=1 ./internal/questionbank/repository/postgres -run TestQuestionCollectionPostgresRoundTrip -v",
+        "detail": "26.89s PASS on fresh schema with all migrations incl. 000092; asserts distinct count, description/order preservation, archive hides catalog/effective membership, restore and 000092 down/up."
+      },
+      {
+        "scope": "PR-4 Q1b API validation/decode and frontend gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "go test ./internal/questionbank/... ./internal/content/... ./internal/assessment/...; go test -count=1 ./...; go vet ./...; npm run typecheck; npm run lint; npm test; npm run build; node scripts/parity/bundle-budget.mjs dist; node scripts/engineering/architecture-guard.mjs",
+        "detail": "HTTP lifecycle decode test PASS; application validation boundary PASS; full Go/vet PASS; typecheck/lint 0 errors; unit 208/208; bundle entry=111323 total=244834 css=27833; architecture guard PASS."
+      },
+      {
+        "scope": "PR-4 Q1b admin collection lifecycle E2E",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-bank-admin.spec.ts --reporter=line",
+        "detail": "33/33 passed (6.0m) including new description/order/count/archive/restore lifecycle scenario."
       }
     ]
   },
@@ -252,7 +280,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4c1a5a740b22a2e9c3de5e93b25832a587203b42",
+  "targetBaselineSha": "975d3fdd87ae44b0c4b5e890d29c9da4103f0b6f",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

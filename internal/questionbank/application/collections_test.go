@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
@@ -12,6 +13,27 @@ import (
 type collectionRepoProbe struct {
 	Repository
 	hit bool
+}
+
+func TestCollectionLifecycleValidation(t *testing.T) {
+	ctx := context.Background()
+	admin := identity.User{ID: "00000000-0000-0000-0000-000000000001", Roles: []identity.Role{identity.RoleAdmin}}
+	base := question.Collection{
+		PathID: "00000000-0000-0000-0000-000000000001", SubjectID: "00000000-0000-0000-0000-000000000002",
+		Name: "بنك", Color: "blue",
+	}
+	for name, change := range map[string]func(*question.Collection){
+		"description > 500": func(c *question.Collection) { c.Description = strings.Repeat("أ", 501) },
+		"negative sort":     func(c *question.Collection) { c.SortOrder = -1 },
+		"sort > max":        func(c *question.Collection) { c.SortOrder = 1000001 },
+	} {
+		c := base
+		change(&c)
+		service := NewService(&collectionRepoProbe{})
+		if _, err := service.SaveCollection(ctx, admin, c); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("%s: expected invalid input, got %v", name, err)
+		}
+	}
 }
 
 func (p *collectionRepoProbe) ListCollections(_ context.Context, path, subject string) ([]question.Collection, error) {

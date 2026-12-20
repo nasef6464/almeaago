@@ -18,12 +18,19 @@
 - **Q0 وQ1** أساس مدمج، **Q2 وQ3** نواة المجموعات والتصفية والاختبار الذاتي (#352 و#379 و#390، ترحيلان 75 و78، collection_source وself_quiz_snapshot_steps). ما زال قبول الأسرة والتعرّض والصعوبة والمهارات وربط G5 غير مثبت بالكامل.
 - **RW0** صياغة #362. **RW1** #409 و#415. **RW2** #411 و#417 و#435 وعقود #441 وترحيلات 83–86. **RW3** سجل المتعلم #413 دون استكمال الاعتراضات والإدارة والمالية. **RW4** حجز وتأكيد وتحرير في redemptions.go دون تسليم متجر متكامل. **RW5 وRW6 وRW7** لا إثبات كافٍ للهدايا والإحالات والمنح والتجربة النهائية.
 
-## 20 ديسمبر 2026 — PR-3 توحيد العرض الغني للأسئلة في كل الشاشات (محلي)
+## 20 ديسمبر 2026 — PR-4 دورة حياة بنوك الأسئلة والعدّاد الفريد (محلي)
 
-- **الفرع:** `feat/pr3-learner-rich-display-rollout` من `main=8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f` بعد دمج #589.
+- **الفرع:** `feat/pr4-question-collection-lifecycle` من `main=917ca3a92862e1c55d18548ab11e5cf08654bbc5`.
+- **ما تغيّر:** Migration `000092_question_collection_lifecycle` تضيف description/sort_order/is_archived + فهرس النطاق وتعيد تعريف `effective_question_collection_members` لاستبعاد الأرشيف؛ القراءة/الحفظ/الكتالوج تدعم الحقول الجديدة و`questionCount` المشتق من `COUNT(DISTINCT question_id)` على العضوية الفعلية؛ الحفظ القديم الذي لا يرسل الحقول الجديدة يحافظ عليها. الأرشفة تحفظ العضوية والأسئلة وتمنع الظهور في الكتالوج وself-quiz واختيار مصادر التقييم واستيراد/ربط المكتبة، وتقبل الاستعادة. واجهة الإدارة تعرض الوصف/الترتيب/العدّاد/الحالة وتتيح الأرشفة والاستعادة؛ OpenAPI و`CHECKPOINT` محدثان.
+- **تحقق محلي فعلي:** `TestQuestionCollectionPostgresRoundTrip` PASS (26.89s) على PostgreSQL معزولة 55650 مع كل migrations وdown/up 000092؛ تغطية HTTP decode للحقول الجديدة/الحقول الغائبة واختبار حدود الوصف/الترتيب؛ `go test -count=1 ./...` و`go vet ./...` PASS؛ Web typecheck/lint (0 errors/65 warnings)/208 unit/build PASS، bundle `entry=111,323 total=244,834 css=27,833` PASS، architecture guard PASS؛ Playwright `question-bank-admin` 33/33 (6.0m) بما فيه اختبار lifecycle الجديد.
+- **التالي:** دفع PR-4 ثم CI على SHA الدقيق والمراجعة/الدمج؛ ثم تعميم الاستيراد أو إكمال bulk/AI Context حسب الأولوية.
+
+## 20 ديسمبر 2026 — PR-3 توحيد العرض الغني للأسئلة في كل الشاشات (مدمج #590)
+
+- **الفرع:** `feat/pr3-learner-rich-display-rollout` من `main=8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f` بعد دمج #589؛ الرأس `5eb12bb3`، squash `917ca3a92862e1c55d18548ab11e5cf08654bbc5`. CI على الرأس: backend 45s، database 3m42s، frontend 1m14s، engineering-contracts 38s، overlap 10s، e2e 9m46s/9m35s/8m11s.
 - **ما تغيّر:** Flashcards تعرض passage/صورة/نصًا وشرحًا عبر `QuestionRichContent` مع حروف/اتجاه presentation؛ الفصل الحي يقرأ passage/presentation من `source_meta` في Go ويعرض صورة السؤال والخيارات/الشرح الغني عبر realtime للطالب والعرض؛ VideoQuestionOverlay/VideoQuestionPicker ومحرر الفيديو ومعاينة المالك و`StepSolutionPlayer` تستخدم نفس حدود العرض وتنقل presentation اختياريًا؛ معاينات QuizGenerator ومحرر أسئلة الاختبار وAI generator وTrainer Questions تستخدم `QuestionRichContent`؛ CSS يجعل الجداول تمرر أفقيًا داخل المحتوى، مع fixtures مختلطة عربي/إنجليزي وtable.
 - **تحقق محلي فعلي:** Go `go test -count=1 ./...` و`go vet ./...` PASS؛ PostgreSQL معزولة 55650: `TestClassroomToolsHTTPPostgresIntegration` PASS (1.19s) مع تحقق passage/presentation من SQL، وtest HTTP presenter يتحقق منهما في JSON. Web: typecheck PASS، lint 0 errors/65 warnings قائمة، 208/208 unit، build PASS، bundle `entry=111,320 total=244,823 css=27,825` PASS، architecture guard PASS. Playwright: classroom 7/7 (52.3s)، learning-review-media 8/8 (54.6s) بما فيه Flashcards، direction 7/7 (23.4s)، screens 6/6 (4.7m)، Quiz Generator guard 2/2 (21.7s).
-- **التالي:** دفع PR-3 ثم CI على SHA الدقيق والمراجعة/الدمج؛ ثم Q1b (دورة حياة البنوك والعدّاد الفريد) أو تعميم الاستيراد حسب الأولوية.
+- **النتيجة:** #590 مدمج في `main`؛ الخطوة التالية Q1b (دورة حياة البنوك والعدّاد الفريد).
 
 ## 20 ديسمبر 2026 — PR-1 وPR-2 مدمجان: عرض الأسئلة ومراجعة دفعات المصنع
 

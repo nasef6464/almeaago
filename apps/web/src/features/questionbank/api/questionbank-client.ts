@@ -124,7 +124,11 @@ export interface QuestionCollection {
   pathId: string;
   subjectId: string;
   name: string;
+  description?: string;
   color: 'blue' | 'red' | 'green' | 'gray' | 'violet';
+  sortOrder?: number;
+  isArchived?: boolean;
+  questionCount?: number;
   showPractice: boolean;
   showSkills: boolean;
   showExams: boolean;

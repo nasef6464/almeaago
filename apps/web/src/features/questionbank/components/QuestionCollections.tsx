@@ -12,7 +12,7 @@ const visibility = {
 } as const;
 const emptyRule = { source: '', year: null };
 const empty = (pathId: string, subjectId: string): QuestionCollection => ({
-  id: '', pathId, subjectId, name: '', color: 'blue',
+  id: '', pathId, subjectId, name: '', description: '', color: 'blue', sortOrder: 0, isArchived: false, questionCount: 0,
   showPractice: false, showSkills: false, showExams: false, showMocks: false, showLibrary: false,
 });
 
@@ -46,6 +46,8 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
   const [busy, setBusy] = useState(false);
   const rule = form.rule ?? emptyRule;
   const invalidYear = rule.year !== null && (!Number.isInteger(rule.year) || rule.year < 1900 || rule.year > 2200);
+  const sortOrder = form.sortOrder ?? 0;
+  const invalidSortOrder = !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 1000000;
   const availableSubjects = pathId ? subjects.filter(s => s.pathId === pathId) : subjects;
   if (!pathId || !subjectId) {
     return (
@@ -71,7 +73,7 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
     );
   }
   async function save() {
-    if (busy || !form.name.trim() || invalidYear) return;
+    if (busy || !form.name.trim() || invalidYear || invalidSortOrder) return;
     setBusy(true); setStatus('');
     try {
       const payload = collectionSavePayload({ ...form, rule }, collections.find(c => c.id === form.id));
@@ -114,6 +116,17 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
         {Object.entries(colors).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
     </div>
+    <p className="text-xs font-bold text-slate-600" data-testid="collection-lifecycle-summary">
+      {form.id ? <>العدد الفريد: {form.questionCount ?? 0} سؤال · الحالة: {form.isArchived ? 'مؤرشف' : 'نشط'}</> : 'بنك جديد — يحسب العدد الفريد بعد الحفظ من العضوية الفعلية.'}
+    </p>
+    <div className="grid gap-2 sm:grid-cols-[1fr_180px]">
+      <label>وصف البنك (اختياري)<textarea className={inputStyle} rows={2} maxLength={500} value={form.description ?? ''} disabled={busy}
+        onChange={e => setForm({ ...form, description: e.target.value })} /></label>
+      <label>ترتيب البنك<input className={inputStyle} type="number" min={0} max={1000000} step={1} value={sortOrder} disabled={busy}
+        onChange={e => setForm({ ...form, sortOrder: e.target.value === '' ? 0 : Number(e.target.value) })} />
+        {invalidSortOrder && <span role="alert" className="text-xs text-red-700">أدخل ترتيبًا صحيحًا من 0 إلى 1000000.</span>}
+      </label>
+    </div>
     <fieldset className="space-y-2 rounded-xl border p-3" disabled={busy}>
       <legend>إضافة الأسئلة تلقائيًا</legend>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -134,7 +147,11 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
       })}
     </fieldset>
     <p className="text-xs text-slate-600">تُحفظ إعدادات الظهور، دون نشر أي سؤال أو اختبار تلقائيًا.</p>
-    <button type="button" className={buttonStyle} disabled={busy || !form.name.trim() || invalidYear} onClick={() => void save()}>حفظ البنك</button>
+    <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+      <input type="checkbox" disabled={busy} checked={form.isArchived ?? false} onChange={e => setForm({ ...form, isArchived: e.target.checked })} />
+      أرشفة البنك (تبقى الأسئلة والعضويات وتاريخ المحاولات، ويختفي من الاستهلاك حتى الاستعادة)
+    </label>
+    <button type="button" className={buttonStyle} disabled={busy || !form.name.trim() || invalidYear || invalidSortOrder} onClick={() => void save()}>حفظ البنك</button>
     <p role="status" className="text-sm">{status}</p>
   </div>;
 }
@@ -142,11 +159,12 @@ export function CollectionsManager({ pathId, subjectId, collections, loading = f
 export function QuestionCollectionChecks({ collections, ids, onChange, disabled = false }: {
   collections: QuestionCollection[]; ids: string[]; onChange: (ids: string[]) => void; disabled?: boolean;
 }) {
+  const available = collections.filter(c => !c.isArchived);
   return <fieldset disabled={disabled} className="rounded-xl border p-3">
     <legend className="px-1 text-sm font-bold">بنوك السؤال</legend>
-    {collections.some(c => c.rule) && <p className="mb-2 text-xs text-slate-600">هذه خانات الربط اليدوي فقط. العضوية التلقائية تظهر عند فلترة قائمة الأسئلة بالبنك.</p>}
-    {collections.length === 0 ? <p className="text-xs text-slate-600">لا توجد بنوك متاحة في هذا النطاق.</p> :
-      <div className="flex flex-wrap gap-4">{collections.map(c => <label className="flex items-center gap-2 text-sm" key={c.id}>
+    {available.some(c => c.rule) && <p className="mb-2 text-xs text-slate-600">هذه خانات الربط اليدوي فقط. العضوية التلقائية تظهر عند فلترة قائمة الأسئلة بالبنك.</p>}
+    {available.length === 0 ? <p className="text-xs text-slate-600">لا توجد بنوك نشطة متاحة في هذا النطاق.</p> :
+      <div className="flex flex-wrap gap-4">{available.map(c => <label className="flex items-center gap-2 text-sm" key={c.id}>
         <input type="checkbox" checked={ids.includes(c.id)} onChange={e =>
           onChange(e.target.checked ? [...ids, c.id] : ids.filter(id => id !== c.id))
         } />{c.name}
