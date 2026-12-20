@@ -3,6 +3,7 @@
 // It enforces a small set of dependency-direction rules that are already true
 // on main and freezes the existing direct-fetch debt with an explicit baseline.
 
+import { domainGraph } from './domain-graph.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
@@ -94,7 +95,7 @@ function ruleForGoFile(relPath, importPath) {
   return null;
 }
 
-export function collectGoViolations(root) {
+function collectGoArchitecture(root) {
   const goFiles = [
     ...walkFiles(join(root, 'internal')),
     ...walkFiles(join(root, 'cmd')),
@@ -111,7 +112,11 @@ export function collectGoViolations(root) {
       }
     }
   }
-  return violations;
+  return { violations, dependencies: domainGraph(goFiles.map(file => [toPosix(relative(root, file)), imports[file]]), MODULE_PREFIX) };
+}
+
+export function collectGoViolations(root) {
+  return collectGoArchitecture(root).violations;
 }
 
 const FETCH_CALL = /\bfetch\s*\(/;
@@ -296,11 +301,11 @@ export function loadBaseline(root) {
 }
 
 export function scanRepository(root, baseline) {
-  const goViolations = collectGoViolations(root);
+  const go = collectGoArchitecture(root);
   const frontend = collectFrontendViolations(root, baseline.directFetchAllowlist || []);
   const fileSizes = collectFileSizeViolations(root, baseline.oversizedAllowlist || {});
   return {
-    violations: [...goViolations, ...frontend.violations, ...fileSizes.violations],
+    violations: [...go.violations, ...frontend.violations, ...fileSizes.violations],
     warnings: [
       ...frontend.stale.map((file) => ({
         file,
@@ -321,7 +326,7 @@ export function scanRepository(root, baseline) {
             : 'oversizedAllowlist entry is no longer over the ' + entry.cap + '-line cap (current ' + entry.lines + ' lines); remove it to keep the ratchet tight',
       })),
     ],
-    metrics: collectMetrics(root),
+    metrics: { ...collectMetrics(root), dependencies: go.dependencies },
   };
 }
 
@@ -372,6 +377,7 @@ function main() {
       console.log('Metrics (informational only):');
       console.log('  go: ' + JSON.stringify(result.metrics.go));
       console.log('  web: ' + JSON.stringify(result.metrics.web));
+      console.log('  domain dependencies (advisory): ' + JSON.stringify(result.metrics.dependencies));
     }
   }
   process.exitCode = result.violations.length === 0 ? 0 : 1;
