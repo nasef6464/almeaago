@@ -14,6 +14,9 @@ const cases = [
   { id: "math-script", source: "$<script>window.mathAttack=1</script>$" },
   { id: "math-image", source: "$<img src=x onerror=\"window.mathAttack=2\">$" },
   { id: "math-link", source: "$<a href=\"javascript:window.mathAttack=3\">x</a>$" },
+  { id: "stored-compare", source: "قارن بين $a&lt;b$ و $c&gt;d$" },
+  { id: "stored-matrix", source: "$\\begin{pmatrix} 1 &amp; 2 \\\\ 3 &amp; 4 \\end{pmatrix}$" },
+  { id: "stored-math-script", source: "$&lt;script&gt;window.mathAttack=9&lt;/script&gt;$" },
 ];
 
 createRoot(document.getElementById('root')!).render(

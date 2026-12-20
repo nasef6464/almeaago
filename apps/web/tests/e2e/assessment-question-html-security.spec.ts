@@ -81,3 +81,18 @@ test('script, error handlers and javascript URLs inside math stay inert text', a
   await expect(page.locator('[onerror]')).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).mathAttack)).toBeUndefined();
 });
+
+
+test('Go-stored entities round-trip to clean KaTeX without double-escaping', async ({page}) => {
+  await page.goto('/tests/e2e/fixtures/question-math-render.html',{waitUntil:'domcontentloaded'});
+  const compare=page.getByTestId('stored-compare');
+  await expect(compare.locator('.katex')).toHaveCount(2);
+  await expect(compare.locator('math annotation')).toHaveText(["a<b","c>d"]);
+  const matrix=page.getByTestId('stored-matrix');
+  await expect(matrix.locator('.katex')).toHaveCount(1);
+  await expect(matrix.locator('math annotation')).toHaveText(["\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}"]);
+  await expect(matrix).not.toContainText('amp;');
+  const script=page.getByTestId('stored-math-script');
+  await expect(script.locator('script')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).mathAttack)).toBeUndefined();
+});

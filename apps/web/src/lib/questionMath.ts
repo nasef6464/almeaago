@@ -55,13 +55,19 @@ function escapeMathChar(char: string): string {
 
 /**
  * Protects LaTeX text from the HTML parser before DOMPurify. Angle brackets and
- * ampersands inside math delimiters become entities, so `$a<b$`, matrices and
- * plain comparisons survive as text. Everything outside math is untouched so
- * DOMPurify still sees and strips real markup.
+ * free ampersands inside math delimiters become entities, so `$a<b$`, matrices
+ * and plain comparisons survive as text. Already-escaped `&amp;`, `&lt;` and
+ * `&gt;` are left untouched so Go-sanitized values round-trip without double
+ * escaping. Everything outside math is untouched so DOMPurify still strips
+ * real markup.
  */
 export function protectLatexForHtmlSanitizer(value: string): string {
   if (!value) return '';
   return splitMathSegments(value)
-    .map((segment) => (segment.kind === 'math' ? segment.raw.replace(/[&<>]/g, escapeMathChar) : segment.value))
+    .map((segment) =>
+      segment.kind === 'math'
+        ? segment.raw.replace(/[<>]/g, escapeMathChar).replace(/&(?!amp;|lt;|gt;)/g, '&amp;')
+        : segment.value,
+    )
     .join('');
 }

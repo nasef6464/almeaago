@@ -58,3 +58,12 @@ test('LaTeX pre-protection turns markup inside math delimiters into inert text',
   assert.ok(got.includes('&lt;script&gt;'));
   assert.ok(got.includes('onerror=window.x=2')); // still text, not an attribute
 });
+
+
+test('LaTeX pre-protection leaves stored entities intact instead of double-escaping them', () => {
+  const compare = '$a&lt;b$ و $c&gt;d$';
+  assert.equal(protectLatexForHtmlSanitizer(compare), compare);
+  const matrix = '$\\begin{pmatrix} 1 &amp; 2 \\\\ 3 &amp; 4 \\end{pmatrix}$';
+  assert.equal(protectLatexForHtmlSanitizer(matrix), matrix);
+  assert.equal(protectLatexForHtmlSanitizer('$a & b$'), '$a &amp; b$');
+});

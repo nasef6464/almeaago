@@ -32,7 +32,27 @@ func newQuestionRichTextPolicy() *bluemonday.Policy {
 	return p
 }
 
-var latexHTMLEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+func escapeMathForSanitizer(raw string) string {
+	var out strings.Builder
+	out.Grow(len(raw))
+	for i := 0; i < len(raw); i++ {
+		switch raw[i] {
+		case '&':
+			if strings.HasPrefix(raw[i:], "&amp;") || strings.HasPrefix(raw[i:], "&lt;") || strings.HasPrefix(raw[i:], "&gt;") {
+				out.WriteByte('&')
+			} else {
+				out.WriteString("&amp;")
+			}
+		case '<':
+			out.WriteString("&lt;")
+		case '>':
+			out.WriteString("&gt;")
+		default:
+			out.WriteByte(raw[i])
+		}
+	}
+	return out.String()
+}
 
 func closingDollarIndex(value string, from int) int {
 	for i := from; i < len(value); i++ {
@@ -58,14 +78,14 @@ func protectLatexForSanitizer(value string) string {
 			case '(':
 				if end := strings.Index(value[i+2:], "\\)"); end >= 0 {
 					stop := i + 2 + end + 2
-					out.WriteString(latexHTMLEscaper.Replace(value[i:stop]))
+					out.WriteString(escapeMathForSanitizer(value[i:stop]))
 					i = stop
 					continue
 				}
 			case '[':
 				if end := strings.Index(value[i+2:], "\\]"); end >= 0 {
 					stop := i + 2 + end + 2
-					out.WriteString(latexHTMLEscaper.Replace(value[i:stop]))
+					out.WriteString(escapeMathForSanitizer(value[i:stop]))
 					i = stop
 					continue
 				}
@@ -79,14 +99,14 @@ func protectLatexForSanitizer(value string) string {
 			if i+1 < len(value) && value[i+1] == '$' {
 				if end := strings.Index(value[i+2:], "$$"); end >= 0 {
 					stop := i + 2 + end + 2
-					out.WriteString(latexHTMLEscaper.Replace(value[i:stop]))
+					out.WriteString(escapeMathForSanitizer(value[i:stop]))
 					i = stop
 					continue
 				}
 			} else if i == 0 || value[i-1] != '\\' {
 				if close := closingDollarIndex(value, i+1); close >= 0 {
 					stop := close + 1
-					out.WriteString(latexHTMLEscaper.Replace(value[i:stop]))
+					out.WriteString(escapeMathForSanitizer(value[i:stop]))
 					i = stop
 					continue
 				}

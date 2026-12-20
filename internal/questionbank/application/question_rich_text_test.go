@@ -112,3 +112,18 @@ func TestNormalizeVersionSanitizesSourceMetaPassageAndPreservesOtherMeta(t *test
 		t.Fatalf("other source metadata was lost: %s", cmd.SourceMeta)
 	}
 }
+
+func TestQuestionRichTextSanitizationIsIdempotent(t *testing.T) {
+	inputs := []string{
+		`$a<b$ و $c>d$`,
+		`$\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}$`,
+		`إذا كان س < 5 و س > 2`,
+	}
+	for _, input := range inputs {
+		once := sanitizeQuestionRichText(input)
+		twice := sanitizeQuestionRichText(once)
+		if twice != once {
+			t.Fatalf("sanitization changed on second pass for %q: once %q, twice %q", input, once, twice)
+		}
+	}
+}
