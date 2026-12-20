@@ -19,18 +19,19 @@ import (
 )
 
 type repoStub struct {
-	settings       []ai.ProviderSetting
-	cache          map[string]ai.CacheEntry
-	interactions   []ai.Interaction
-	successes      []ai.Provider
-	failures       []failureRecord
-	updateWrite    ai.ProviderSettingWrite
-	updateProvider ai.Provider
-	minuteCount    int
-	dailyGlobal    ai.DailyUsage
-	dailyUsers     map[string]ai.DailyUsage
-	usageSummary   ai.UsageSummary
-	insertErr      error
+	settings             []ai.ProviderSetting
+	cache                map[string]ai.CacheEntry
+	interactions         []ai.Interaction
+	successes            []ai.Provider
+	failures             []failureRecord
+	failureContextErrors []error
+	updateWrite          ai.ProviderSettingWrite
+	updateProvider       ai.Provider
+	minuteCount          int
+	dailyGlobal          ai.DailyUsage
+	dailyUsers           map[string]ai.DailyUsage
+	usageSummary         ai.UsageSummary
+	insertErr            error
 }
 
 type failureRecord struct {
@@ -61,8 +62,9 @@ func (r *repoStub) RecordProviderSuccess(_ context.Context, provider ai.Provider
 	r.successes = append(r.successes, provider)
 	return nil
 }
-func (r *repoStub) RecordProviderFailure(_ context.Context, provider ai.Provider, category string, openUntil *time.Time, _ time.Time) error {
+func (r *repoStub) RecordProviderFailure(ctx context.Context, provider ai.Provider, category string, openUntil *time.Time, _ time.Time) error {
 	r.failures = append(r.failures, failureRecord{provider: provider, openUntil: openUntil, category: category})
+	r.failureContextErrors = append(r.failureContextErrors, ctx.Err())
 	return nil
 }
 func (r *repoStub) CacheEntry(_ context.Context, key string, now time.Time) (ai.CacheEntry, error) {

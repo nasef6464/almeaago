@@ -70,3 +70,16 @@ func TestTrustedProxyHopsAndMalformedChainFallBackToDirectPeer(t *testing.T) {
 		t.Fatal("invalid CIDR must fail")
 	}
 }
+
+func TestHopTrustIgnoresSpoofedVercelHeaderAndUsesXForwardedFor(t *testing.T) {
+	policy, err := ParseTrustedProxyPolicy("", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := http.Header{}
+	header.Set("X-Forwarded-For", "203.0.113.20")
+	header.Set("X-Vercel-Forwarded-For", "1.2.3.4")
+	if got := policy.Resolve("192.0.2.10:1234", header); got != "203.0.113.20" {
+		t.Fatalf("hop-only trust must ignore X-Vercel-Forwarded-For; got %q", got)
+	}
+}

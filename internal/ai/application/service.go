@@ -236,13 +236,15 @@ func (s *Service) recordProviderFailure(
 	callErr error,
 	now time.Time,
 ) error {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
 	nextFailures := setting.Health.ConsecutiveFailures + 1
 	var openUntil *time.Time
 	if nextFailures >= 3 {
 		value := now.Add(s.cfg.CircuitOpenFor)
 		openUntil = &value
 	}
-	return s.repo.RecordProviderFailure(ctx, setting.Provider, errorCategory(callErr), openUntil, now)
+	return s.repo.RecordProviderFailure(recordCtx, setting.Provider, errorCategory(callErr), openUntil, now)
 }
 
 func (s *Service) recordInteraction(

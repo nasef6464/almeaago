@@ -43,4 +43,7 @@ func TestProviderChainRespectsTotalTimeout(t *testing.T) {
 	if !strings.Contains(err.Error(), "provider_chain_failed") {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	if len(repo.failureContextErrors) != 1 || repo.failureContextErrors[0] != nil {
+		t.Fatalf("circuit-breaker failure must be recorded with a non-canceled context: %v", repo.failureContextErrors)
+	}
 }

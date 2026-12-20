@@ -82,10 +82,10 @@ func peerIPString(addr netip.Addr) string {
 	return addr.Unmap().String()
 }
 
-func forwardedAddresses(header http.Header) ([]netip.Addr, bool) {
-	values := header.Values("X-Vercel-Forwarded-For")
-	if len(values) == 0 {
-		values = header.Values("X-Forwarded-For")
+func forwardedAddresses(header http.Header, allowVercel bool) ([]netip.Addr, bool) {
+	values := header.Values("X-Forwarded-For")
+	if allowVercel && len(header.Values("X-Vercel-Forwarded-For")) > 0 {
+		values = header.Values("X-Vercel-Forwarded-For")
 	}
 	var addresses []netip.Addr
 	for _, value := range values {
@@ -105,14 +105,18 @@ func forwardedAddresses(header http.Header) ([]netip.Addr, bool) {
 
 // Resolve returns the canonical client key for a request. Forwarded headers
 // are used only when the direct peer is in a trusted CIDR or is one of the
-// explicitly configured rightmost hops. The first untrusted address from the
-// right is the client; anything else falls back to the direct peer.
+// explicitly configured rightmost hops. X-Forwarded-For is the default source;
+// X-Vercel-Forwarded-For is considered only when the direct peer is explicitly
+// trusted by CIDR (hop-only trust must not honour a spoofable Vercel header).
+// The first untrusted address from the right is the client; anything else
+// falls back to the direct peer.
 func (p ProxyPolicy) Resolve(remoteAddr string, header http.Header) string {
 	remote, ok := parsePeerAddress(remoteAddr)
 	if !ok {
 		return "unknown-peer"
 	}
-	forwarded, valid := forwardedAddresses(header)
+	allowVercel := len(p.CIDRs) > 0 && p.trusts(remote)
+	forwarded, valid := forwardedAddresses(header, allowVercel)
 	if !valid {
 		forwarded = nil
 	}
