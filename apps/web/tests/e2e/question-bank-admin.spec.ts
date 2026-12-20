@@ -77,6 +77,8 @@ test('question presentation stores label-only choices separately from their text
   let payload!: QuestionWritePayload;
   await page.route('**/api/v1/questions',r=>{payload=r.request().postDataJSON();return json(r,{question:detail()},201)});
   await openAnswerDraft(page);
+  await expect(page.getByLabel('حروف الاختيارات الافتراضية')).toHaveValue('arabic');
+  await expect(page.getByLabel('اتجاه الرياضيات الافتراضي')).toHaveValue('rtl');
   await page.getByLabel('رقم السؤال الاختياري').fill('23');
   await page.getByLabel('حروف الاختيارات الافتراضية').selectOption('latin');
   await page.getByLabel('إظهار نص الاختيارات').uncheck();
@@ -347,7 +349,7 @@ test('admin import requires a successful dry run before write',async({page})=>{
   });
 
   await page.goto('/admin-dashboard/questions');
-  const commit=page.getByRole('button',{name:'استيراد الأسئلة كمسودات'});
+  const commit=page.getByRole('button',{name:'استيراد الدفعة للمراجعة'});
   await expect(commit).toBeDisabled();
 
   await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_001');
@@ -361,7 +363,7 @@ test('admin import requires a successful dry run before write',async({page})=>{
   await expect(page.getByText('الدفعة جاهزة للاستيراد.')).toHaveCount(0);
   await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await commit.click();
-  await expect(page.getByText('تم حفظ الأسئلة كمسودات.')).toBeVisible();
+  await expect(page.getByText('تم حفظ الدفعة كقيد مراجعة (pending_review).')).toBeVisible();
   await expect(commit).toBeDisabled();
   expect(calls).toEqual([
     {dryRun:true,csrf:'csrf-question-bank'},
@@ -393,7 +395,7 @@ test('admin sees all structured import errors and conflicts in Arabic', async ({
   await panel.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_003');
   await panel.getByLabel('عناصر الدفعة بصيغة JSON').fill('[{},{}]');
   const check = panel.getByRole('button', { name: 'فحص الدفعة قبل الاستيراد' });
-  const save = panel.getByRole('button', { name: 'استيراد الأسئلة كمسودات' });
+  const save = panel.getByRole('button', { name: 'استيراد الدفعة للمراجعة' });
   await check.click();
   await expect(panel.getByText('تحتاج الدفعة إلى تصحيح.')).toBeVisible();
   await expect(panel.getByText(/تصنيف السؤال غير صالح/)).toBeVisible();
@@ -980,7 +982,7 @@ test('admin crops a question from a multi-region page image via pointer drag and
   // Execute Dry-Run -> Write
   await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await expect.poll(()=>dryRunCalled).toBe(true);
-  await page.getByRole('button',{name:'استيراد الأسئلة كمسودات'}).click();
+  await page.getByRole('button',{name:'استيراد الدفعة للمراجعة'}).click();
   await expect.poll(()=>writeCalled).toBe(true);
 
   // Interactive & RTL layout verification at 390 / 820 / 1440

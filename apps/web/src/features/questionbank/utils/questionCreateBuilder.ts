@@ -212,6 +212,7 @@ export function buildNextQuestionCreateState(
     showOptionLabels: keepOpen ? prev.showOptionLabels : true,
     showOptionText: keepOpen ? prev.showOptionText : true,
     optionLabelStyle: keepOpen ? prev.optionLabelStyle : 'arabic',
+    ...(keepOpen && prev.mathDirection ? { mathDirection: prev.mathDirection } : {}),
     optionLabels: ['', '', '', ''],
     passage: retainMedia ? prev.passage : '',
     showPassage: retainMedia ? prev.showPassage : false,

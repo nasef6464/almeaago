@@ -7,7 +7,11 @@
     "governanceAxisStatus": "IN_PROGRESS_CLOSURE_BATCH",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
     "inFlightOpenPrs": [
-      { "pr": 582, "branch": "feat/pr1-unified-question-display-and-ai-context", "owner": "deepseek", "scope": "PR-1 unified question display and AI context" }
+      {
+        "branch": "feat/pr2-question-factory-defaults-and-review",
+        "owner": "deepseek",
+        "scope": "PR-2: import pending_review contract, legal workflow actions and per-subject presentation defaults; branch not yet pushed at ledger time."
+      }
     ],
     "items": [
       {
@@ -143,6 +147,35 @@
         "evidenceType": "MIXED",
         "scope": "Same-data paired Legacy<->Go visual parity across all 7 roles at 390/820/1440 RTL and full WCAG 2.2 AA audit.",
         "next": "Run systematic real-stack paired captures after PR-1..PR-4 stabilize."
+      },
+      {
+        "id": "PR1-DISPLAY-AI-CONTEXT-20261220",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 582,
+        "mergeCommit": "a3f2daba1cf3539fd03eccf8f7f054a506fa6642",
+        "scope": "PR-1 unified question presentation, mathDirection, passage and AI context, option-label safety, hard AI budget and prompt-injection isolation. Exact-head CI green before squash merge.",
+        "next": "Use merged display contract for PR-2..PR-6; no duplicate presentation engine."
+      },
+      {
+        "id": "QF-PR2-REVIEW-DEFAULTS-20261220",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL_AND_E2E",
+        "branch": "feat/pr2-question-factory-defaults-and-review",
+        "baseSha": "a3f2daba1cf3539fd03eccf8f7f054a506fa6642",
+        "scope": "PR-2: subject-based presentation defaults in authoring/import, per-batch override with dry-run invalidation, imported questions default pending_review, publishability preflight, legal state-aware workflow actions and admin direct approval.",
+        "ownedFiles": [
+          "apps/web/src/features/questionbank/utils/questionPresentationDefaults.ts",
+          "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx",
+          "apps/web/src/features/questionbank/components/QuestionImportBatchStatus.tsx",
+          "internal/questionbank/application/import_service.go",
+          "internal/questionbank/repository/postgres/import.go"
+        ],
+        "next": "Commit/push PR-2, exact-head CI, review and merge; then next safe slice."
       }
     ]
   },

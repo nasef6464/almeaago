@@ -168,6 +168,7 @@ test('buildNextQuestionCreateState resets cleanly or keeps scope/media/passage a
     optionsEmbeddedInImage: true,
     passage: 'قطعة طويلة',
     showPassage: true,
+    mathDirection: 'rtl' as const,
   };
 
   const fullReset = buildNextQuestionCreateState(prev, false, false);
@@ -182,6 +183,8 @@ test('buildNextQuestionCreateState resets cleanly or keeps scope/media/passage a
   assert.equal(keepScopeOnly.mainSkillId, 'skill-1');
   assert.equal(keepScopeOnly.imageAssetId, '');
   assert.equal(keepScopeOnly.passage, '');
+  assert.equal(keepScopeOnly.mathDirection, 'rtl');
+  assert.equal(fullReset.mathDirection, undefined);
 
   const keepMedia = buildNextQuestionCreateState(prev, true, true);
   assert.equal(keepMedia.pathId, 'path-1');

@@ -18,6 +18,10 @@ import {
   type BankSimilarityMeta,
 } from '../utils/questionImportBatchHelpers';
 import type { ImportPendingKind } from './useQuestionImportUpload';
+import {
+  applyQuestionPresentationDefaultsToImportItems,
+  type QuestionPresentationPreset,
+} from '../utils/questionPresentationDefaults';
 
 interface UseQuestionImportBatchOptions {
   isAdmin: boolean;
@@ -35,6 +39,7 @@ interface UseQuestionImportBatchOptions {
   onImported: () => void;
   client?: typeof questionBankClient;
   authApi?: typeof authClient;
+  defaultPresentation: QuestionPresentationPreset;
 }
 
 export function useQuestionImportBatch({
@@ -53,6 +58,7 @@ export function useQuestionImportBatch({
   onImported,
   client = questionBankClient,
   authApi = authClient,
+  defaultPresentation,
 }: UseQuestionImportBatchOptions) {
   const [allowRepeatedImages, setAllowRepeatedImages] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -290,7 +296,7 @@ export function useQuestionImportBatch({
     try {
       const parsed: unknown = JSON.parse(text);
       if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 100) throw new Error();
-      items = parsed;
+      items = applyQuestionPresentationDefaultsToImportItems(parsed, defaultPresentation);
     } catch {
       return setError('أدخل قائمة بصيغة JSON تحتوي على سؤال واحد إلى 100 سؤال.');
     }

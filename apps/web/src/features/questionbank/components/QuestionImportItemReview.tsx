@@ -121,7 +121,7 @@ export function QuestionImportItemReview({
             </button>
           ) : null}
           <span className="text-emerald-800">
-            جاهز للمسودة {parsedItems.filter((it) => Boolean(reviewedKeys[itemReviewKey(it)])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
+                جاهز للمراجعة {parsedItems.filter((it) => Boolean(reviewedKeys[itemReviewKey(it)])).length} من {parsedItems.length} (لا يُعد اعتمادًا أكاديميًا)
           </span>
         </div>
       </div>
@@ -248,7 +248,7 @@ export function QuestionImportItemReview({
                       checked={Boolean(reviewedKeys[reviewKey])}
                       onChange={(e) => setReviewedKeys((prev) => ({ ...prev, [reviewKey]: e.target.checked }))}
                     />
-                    <span>جاهز للمسودة</span>
+                  <span>جاهز للمراجعة</span>
                   </label>
                   <button
                     type="button"

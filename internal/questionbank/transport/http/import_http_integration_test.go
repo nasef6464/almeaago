@@ -347,6 +347,7 @@ func TestImportHTTPMediaEndToEndPostgres(t *testing.T) {
 						{"text": "د", "assetId": ""},
 					},
 					"imageAssetId": presignOut.Asset.ID,
+					"explanation":  "شرح سؤال الاستيراد",
 					"skillLinks": []map[string]string{
 						{"skillId": skillID, "relationType": "main"},
 					},

@@ -405,6 +405,17 @@ func (s *ImportService) normalizeImportItem(
 		issue := importIssue(index, code, "INVALID_QUESTION", "question version validation failed")
 		return question.ImportCommand{}, &issue
 	}
+	if err := validatePublishable(question.Question{
+		Version: question.QuestionVersion{
+			QuestionType: version.QuestionType, ImageAssetID: version.ImageAssetID,
+			Explanation: version.Explanation, OptionsEmbeddedInImage: version.OptionsEmbeddedInImage,
+			CorrectOptionIndex: version.CorrectOptionIndex, AIContext: version.AIContext,
+		},
+		Options: version.Options,
+	}); err != nil {
+		issue := importIssue(index, code, "NOT_READY_FOR_REVIEW", "question is not ready for review: "+err.Error())
+		return question.ImportCommand{}, &issue
+	}
 	if version.ImageAssetID == "" {
 		issue := importIssue(index, code, "IMAGE_REQUIRED", "V2 quantitative import requires a verified WebP image asset")
 		return question.ImportCommand{}, &issue

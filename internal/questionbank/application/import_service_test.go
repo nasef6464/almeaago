@@ -165,6 +165,25 @@ func TestImportRequiresSuccessfulMatchingDryRunBeforeWrite(t *testing.T) {
 	}
 }
 
+func TestImportDryRunRejectsQuestionNotReadyForReview(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	service, repo := importServiceFixture(hash)
+	item := validImportItem(hash)
+	item.Version.Explanation = ""
+	result, err := service.Import(context.Background(), importAdmin(), ImportBatchInput{
+		BatchID: "BATCH-READY-001", DryRun: true, Items: []ImportItemInput{item},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Status != "INVALID" || len(result.Issues) != 1 || result.Issues[0].Code != "NOT_READY_FOR_REVIEW" {
+		t.Fatalf("expected NOT_READY_FOR_REVIEW before review, got %#v", result)
+	}
+	if repo.preflightSaved || len(repo.written) != 0 {
+		t.Fatal("a question missing the required image explanation must not be saved or written")
+	}
+}
+
 func TestImportDryRunDigestRejectsChangedPayload(t *testing.T) {
 	hash := strings.Repeat("b", 64)
 	service, _ := importServiceFixture(hash)

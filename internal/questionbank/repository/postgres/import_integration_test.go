@@ -161,6 +161,7 @@ func TestImportServiceWebPBatchPostgresRoundTrip(t *testing.T) {
 					ImageAssetID:           assetID,
 					OptionsEmbeddedInImage: true,
 					CorrectOptionIndex:     &correctIdx,
+					Explanation:            "شرح سؤال الاستيراد",
 					Difficulty:             "medium",
 					SourceMeta:             metaBytes,
 					SkillLinks: []questionapp.SkillLinkInput{
@@ -198,19 +199,20 @@ func TestImportServiceWebPBatchPostgresRoundTrip(t *testing.T) {
 	var storedCorrect int
 	var storedOptCount int
 	var storedBatchStatus string
+	var storedWorkflow string
 	err = db.QueryRow(ctx, `
 		SELECT q.question_code, v.correct_option_index,
 		       (SELECT count(*) FROM question_options o WHERE o.question_id = q.id AND o.version = v.version),
-		       b.status
+		       b.status, q.workflow_status
 		FROM questions q
 		JOIN question_versions v ON v.question_id = q.id AND v.version = q.current_version
 		JOIN question_import_batches b ON b.batch_id = $1
 		WHERE q.question_code = 'QDR-QNT-BANK01-P004-Q07'
-	`, batchInput.BatchID).Scan(&storedCode, &storedCorrect, &storedOptCount, &storedBatchStatus)
+	`, batchInput.BatchID).Scan(&storedCode, &storedCorrect, &storedOptCount, &storedBatchStatus, &storedWorkflow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if storedCode != "QDR-QNT-BANK01-P004-Q07" || storedCorrect != 2 || storedOptCount != 4 || storedBatchStatus != "imported" {
-		t.Fatalf("unexpected persisted state: code=%s correct=%d opts=%d batch=%s", storedCode, storedCorrect, storedOptCount, storedBatchStatus)
+	if storedCode != "QDR-QNT-BANK01-P004-Q07" || storedCorrect != 2 || storedOptCount != 4 || storedBatchStatus != "imported" || storedWorkflow != "pending_review" {
+		t.Fatalf("unexpected persisted state: code=%s correct=%d opts=%d batch=%s workflow=%s", storedCode, storedCorrect, storedOptCount, storedBatchStatus, storedWorkflow)
 	}
 }
