@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
+    "targetBaselineSha": "4f1e9659a353834db11b19f05f9a45f37000e8b1",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/pr5-custom-option-labels-shuffle",
-        "owner": "deepseek",
-        "scope": "PR-5: custom option label mapping under shuffled attempts/review/barcode."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -240,8 +234,8 @@
         "id": "QF-PR5-CUSTOM-LABEL-SHUFFLE-20261220",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "LOCAL_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/pr5-custom-option-labels-shuffle",
         "baseSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
         "scope": "PR-5: custom optionLabels follow original option index under shuffled [2,0,1] attempts; default display-order labels preserved across attempt, review and public barcode.",
@@ -253,7 +247,9 @@
           "apps/web/src/features/assessment/pages/PublicBarcodeAssessmentPage.tsx",
           "apps/web/tests/e2e/assessment-image-contract.spec.ts"
         ],
-        "next": "Commit/push PR-5, exact-head CI, review/merge; then import generalisation or bulk/AI-context slice."
+        "next": "Merged; review finding [2,0,1] closed with unit + E2E proof.",
+        "pr": 594,
+        "mergeCommit": "4f1e9659a353834db11b19f05f9a45f37000e8b1"
       }
     ]
   },
@@ -333,7 +329,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44",
+  "targetBaselineSha": "4f1e9659a353834db11b19f05f9a45f37000e8b1",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
