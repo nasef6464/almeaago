@@ -70,7 +70,44 @@ func TestMountedOpenAPI(t *testing.T) {
 	}
 	sort.Strings(missing)
 	t.Logf("matched %d, undocumented %d", documented, len(missing))
+	inventory, err := os.ReadFile("../../api/openapi/coverage-gaps.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range coverageChanges(missing, string(inventory)) {
+		t.Error(change)
+	}
+}
+
+// Compare identities, not counts. A newly documented endpoint must never
+// mask a new gap in the same PR. Remove resolved rows in that change.
+func coverageChanges(missing []string, inventory string) []string {
+	known := make(map[string]bool)
+	for _, row := range strings.Split(inventory, "\n") {
+		if route := strings.TrimSpace(row); route != "" {
+			known[route] = true
+		}
+	}
+	var changes []string
 	for _, route := range missing {
-		t.Log("missing", route)
+		if !known[route] {
+			changes = append(changes, "document new operation: "+route)
+		}
+		delete(known, route)
+	}
+	for route := range known {
+		changes = append(changes, "remove resolved gap: "+route)
+	}
+	sort.Strings(changes)
+	return changes
+}
+
+func TestCoverageChanges(t *testing.T) {
+	if changes := coverageChanges([]string{"GET /a"}, "GET /a\r\n"); len(changes) != 0 {
+		t.Fatal(changes)
+	}
+	changes := coverageChanges([]string{"POST /a"}, "GET /a\n")
+	if len(changes) != 2 || changes[0] != "document new operation: POST /a" || changes[1] != "remove resolved gap: GET /a" {
+		t.Fatalf("expected both a new gap and a stale entry, got %v", changes)
 	}
 }

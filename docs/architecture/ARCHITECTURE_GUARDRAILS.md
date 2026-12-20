@@ -22,7 +22,7 @@ Imports and function bodies use the standard Go parser from PRs #584–586.
 
 6. No strongly connected group of two or more internal modules. See [ADR 0010](ADR-0010-DOMAIN-CONTRACTS.md).
 7. Production TypeScript and Go files stay within 500 and 700 physical lines respectively. Both exception maps are empty. The CLI rejects adding entries, including stale entries. A future policy change requires review of the guard and an ADR.
-8. Backend CI runs `TestMountedOpenAPI` on API and specification changes. It rejects documented methods absent from the wired router, normalizes path variable names and trailing slashes and reports undocumented methods. Three verb-dispatch handlers are explicitly mapped. This test does not certify payloads or authorization.
+8. Backend CI runs `TestMountedOpenAPI` on API and specification changes. It rejects documented methods absent from the wired router, normalizes path variable names and trailing slashes and compares undocumented methods with [the exact gap inventory](../../api/openapi/coverage-gaps.txt). New gaps fail even when the total stays constant. Remove resolved rows in the same PR. Backend CI forbids additions against the base branch. Three verb-dispatch handlers are explicitly mapped. This test does not certify payloads or authorization.
 
 ## Review signals
 
@@ -60,4 +60,4 @@ extra job takes a few seconds in the existing lightweight workflow.
 
 ## Verification
 
-Run `go test ./cmd/api -run '^TestMountedOpenAPI$' -count=1 -v` to regenerate the missing operation inventory. For each gap compare the handler, caller, role, expected errors and real storage outcome before documenting the operation. Keep CSRF extraction in Identity transport, verification in Identity application and error mapping with the owning HTTP adapter. Preserve localized and legacy response envelopes.
+Run `go test ./cmd/api -run '^TestMountedOpenAPI$' -count=1 -v` to verify the missing operation inventory. For each gap compare the handler, caller, role, expected errors and real storage outcome before documenting the operation. Keep CSRF extraction in Identity transport, verification in Identity application and error mapping with the owning HTTP adapter. Preserve localized and legacy response envelopes.
