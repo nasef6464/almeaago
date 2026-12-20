@@ -59,4 +59,14 @@ if(mode==='doctor'){
  else {for(const m of s.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s*|\brequire\s*\(\s*)['"]((?:\.\.?\/)[^'"]+)['"]/g)){const base=posix.normalize(posix.join(posix.dirname(p),m[1]));const target=[base,...['.ts','.tsx','.js','.jsx','.mjs'].map(x=>base+x),...['ts','tsx','js','jsx'].map(x=>base+'/index.'+x)].find(x=>lookup.has(x));if(target)edges.push({from:p,to:target,kind:'relative-import-hint'});else unresolved.push({from:p,specifier:m[1]});}}
  }
  console.log(JSON.stringify({head:git('rev-parse','HEAD'),dirty:Boolean(git('status','--porcelain')),kind:'heuristic dependency hints, not Graphify or full semantic graph',nodes:paths,edges,unresolved},null,2));
-}else{console.error('Usage: node scripts/engineering/agent-toolchain.mjs doctor|resume [base-sha]|impact <base-sha>|map');process.exitCode=2;}
+}else if(['docs-check','ledgers','budget','maturity'].includes(mode)){
+ const gov=await import('./docs-governance.mjs');
+ const out=mode==='docs-check'?gov.checkDocsAndLinks(root,tracked)
+  :mode==='ledgers'?gov.checkLedgers(root,tracked)
+  :mode==='budget'?gov.checkProgressiveDisclosure(root,tracked)
+  :gov.computeMaturity(root,tracked);
+ console.log(JSON.stringify({head:git('rev-parse','HEAD'),...out},null,2));
+ if(mode==='maturity'){
+  if(out.governanceStatus!=='VERIFIED_STATIC_GATES_PASS')process.exitCode=1;
+ }else if(out.issues.length){process.exitCode=1;}
+}else{console.error('Usage: node scripts/engineering/agent-toolchain.mjs doctor|resume [base-sha]|impact <base-sha>|map|docs-check|ledgers|budget|maturity');process.exitCode=2;}

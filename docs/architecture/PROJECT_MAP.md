@@ -6,7 +6,7 @@
 - `internal/platform`: cross-cutting infrastructure only.
 - `internal/<domain>`: domain/application/repository/transport/infrastructure/tests.
 
-Domains: identity, organizations, taxonomy, content, media, questionbank, assessment, learning, commerce, parents, communication, realtime, ai, reporting, operations.
+Domains (17 + `platform`): identity, organizations, taxonomy, content, media, questionbank, assessment, learning, commerce, parents, communication, realtime, ai, reporting, operations, discovery, rewards.
 
 ## React
 - `apps/web/src/app`: composition/router/providers.

@@ -21,7 +21,7 @@ migrate-down:
 sqlc:
 	sqlc generate
 web-install:
-	cd apps/web && npm install
+	cd apps/web && npm ci
 web-dev:
 	cd apps/web && npm run dev
 web-build:

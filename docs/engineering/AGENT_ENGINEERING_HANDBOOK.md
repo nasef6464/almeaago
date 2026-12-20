@@ -1,5 +1,5 @@
 # ALMEAA — Engineering agent handbook and skill routing
-2026-12-03 | Proposed supplement to AGENTS.md and Engineering Pillars A–H. Not a competing roadmap, product redesign, or proof of runtime implementation.
+2026-12-20 | Active governance supplement to AGENTS.md and Engineering Pillars A–H. Not a competing roadmap, product redesign, or proof of runtime implementation.
 
 ## Entry and authority
 Read AGENTS.md, active plan03 and current checkpoint; inspect exact HEAD, open PRs, ownership and Legacy source. Read this routing table and only relevant pillar/skill sections. One implementation writer per owned scope; independent review proportional to risk. No production or unauthorized merge. Existing skills remain canonical under .agents/skills. New skills below are native project instructions, not imported executable packages.
@@ -27,7 +27,9 @@ Use `node scripts/engineering/skill-router.mjs <task> [additional-route ...]` to
 | E learning intelligence | learning-workflow-validator + content-taxonomy-guard + ai-tutor-guard | approved mathematical/pedagogical contract, deterministic scoring, replay guards |
 | B/G commerce | commerce-tap-guard | signed webhook, server pricing, atomic entitlement, retries |
 | B/G schools and parents | school-director-validator + rbac-audit | assignment, membership, contract and entitlement distinct; linked children only |
-| E/F Arabic content | arabic-normalizer + content-taxonomy-guard | original text, math, question identity, media/version and review |
+| E/F Arabic content | arabic-normalizer + content-taxonomy-guard + bilingual-item-authoring | original text, math, question identity, media/version and review |
+| E/F question & lesson production | bilingual-item-authoring + educational-content-review + instructional-content-production + educational-visual-design | reviewed banks/items, clean SVG/WebP visuals, curriculum alignment, no unreviewed publishing |
+| G/H code craftsmanship | code-craft | English technical identifiers/comments, SOLID module sizing, preserve Arabic/English learner contracts |
 | H delivery | pr-controller + release-orchestrator + ci-health-monitor | exact-head CI, real parity, reproducible checkpoint |
 | H toolchain/context | agent-context-evaluation + engineering-method | targeted context, pinned sources, evaluation and safe adoption |
 | G material system design | system-design | boundaries, alternatives, ADR, failure modes and rollback |
@@ -55,7 +57,7 @@ Existing A–H reference has useful goals but dated percentages and examples are
 - All: least privilege, no hidden external installs, no private context to external MCP, no automatic production access. If tools unavailable report BLOCKED and use official docs/manual checks when possible.
 
 ## Evaluation and adoption
-Test each new or changed skill with one positive trigger, one non-trigger, one failure/unsafe scenario, and a real representative task. Compare baseline and candidate on correctness, regression detection, evidence quality, context/time/cost where measurable. Capture tool/version, repo SHA and results; no synthetic PASS. Review external packages per AGENT_ENGINEERING_TOOL_REVIEW_2026-12-03.md. Skills are instructions, not enforcement: implement deterministic checks in existing CI only via approved tested PR. The existing Frontend CI runs the engineering toolchain fixture tests and doctor; this proves structural validity, not model skill effectiveness.
+Test each new or changed skill with one positive trigger, one non-trigger, one failure/unsafe scenario, and a real representative task. Compare baseline and candidate on correctness, regression detection, evidence quality, context/time/cost where measurable. Capture tool/version, repo SHA and results; no synthetic PASS. Review external packages per AGENT_ENGINEERING_TOOL_REVIEW_2026-12-03.md. Skills are instructions, not enforcement: implement deterministic checks in existing CI only via approved tested PR. `docs-engineering-ci.yml` (`engineering-contracts`) runs `agent-toolchain.mjs` (`doctor`, `docs-check`, `ledgers`, `budget`, `maturity`), `skill-router.mjs --check --budget`, and `architecture-guard.mjs --metrics`; `frontend.yml` also runs the core toolchain/router checks. This proves structural validity, not model skill effectiveness.
 
 ## References (reviewed 2026-12-03)
 - https://github.com/addyosmani/agent-skills — lifecycle engineering patterns; no wholesale import.

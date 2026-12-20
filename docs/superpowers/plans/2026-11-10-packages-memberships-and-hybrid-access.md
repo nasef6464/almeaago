@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19, TypeScript, Tailwind CSS, Lucide icons, Go 1.24, PostgreSQL, Vite.
 
-**Spec:** [`docs/superpowers/specs/2026-11-10-packages-memberships-and-hybrid-access-design.md`](file:///c:/almeaago/almeaago/docs/superpowers/specs/2026-11-10-packages-memberships-and-hybrid-access-design.md)
+**Spec:** [`docs/superpowers/specs/2026-11-10-packages-memberships-and-hybrid-access-design.md`](../specs/2026-11-10-packages-memberships-and-hybrid-access-design.md)
 
 ## Global Constraints
 - Strictly preserve school-sponsored entitlements: school students never get locked out of licensed school paths.

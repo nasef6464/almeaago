@@ -19,9 +19,8 @@ Imports and function bodies use the standard Go parser from PRs #584–586.
 3. `internal/<domain>/domain` must not import `application`, `repository`, or `transport` packages.
 4. `internal/platform` must not import an application domain.
 5. Inside `apps/web/src/features`, production feature code (test/spec harness files are exempt) must not call `fetch()` directly. Use `shared/api/http` (`apiFetch` for product APIs, `externalFetch` for presigned/data URLs); the allowlist is empty and only an approved ADR can extend it.
-
 6. No strongly connected group of two or more internal modules. See [ADR 0010](ADR-0010-DOMAIN-CONTRACTS.md).
-7. Production TypeScript and Go files stay within 500 and 700 physical lines respectively. Both exception maps are empty. The CLI rejects adding entries, including stale entries. A future policy change requires review of the guard and an ADR.
+7. Production TypeScript and Go files stay within 500 and 700 physical lines respectively. Both exception maps (`directFetchAllowlist` and `oversizedAllowlist`) are empty as of PR #587 (`be2a1600`). The CLI rejects adding entries, including stale entries. A future policy change requires review of the guard and an ADR.
 8. Backend CI runs `TestMountedOpenAPI` on API and specification changes. It rejects documented methods absent from the wired router, normalizes path variable names and trailing slashes and compares undocumented methods with [the exact gap inventory](../../api/openapi/coverage-gaps.txt). New gaps fail even when the total stays constant. Remove resolved rows in the same PR. Backend CI forbids additions against the base branch. Three verb-dispatch handlers are explicitly mapped. This test does not certify payloads or authorization.
 
 ## Review signals

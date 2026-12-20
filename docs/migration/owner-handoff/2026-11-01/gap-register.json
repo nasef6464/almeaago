@@ -1,5 +1,151 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "canonicalSnapshot20261220": {
+    "dateRiyadh": "2026-12-20",
+    "targetBaselineSha": "be2a1600749a4f4920db54054f5be097019f9434",
+    "programStatus": "PARTIAL",
+    "governanceAxisStatus": "IN_PROGRESS_CLOSURE_BATCH",
+    "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
+    "inFlightOpenPrs": [
+      { "pr": 582, "branch": "feat/pr1-unified-question-display-and-ai-context", "owner": "deepseek", "scope": "PR-1 unified question display and AI context" }
+    ],
+    "items": [
+      {
+        "id": "GOV-DOCS-20261220",
+        "priority": "P0",
+        "owner": "governance",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "STATIC_UNIT",
+        "scope": "Reconcile Plan03, CHECKPOINT_AR (reverse-chronological + archive), gap-register, verification, handbook (28/28 skills), pillars, root TEST_* docs, broken links, overlap ownership rules, progressive disclosure budgets, and objective maturity scorecard.",
+        "ownedFiles": [
+          "docs/migration/03_EXECUTION_AND_HANDOFF_PLAN_AR.md",
+          "docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md",
+          "docs/migration/owner-handoff/2026-11-01/gap-register.json",
+          "docs/migration/owner-handoff/2026-11-01/verification.json",
+          "scripts/engineering/docs-governance.mjs",
+          "scripts/engineering/agent-toolchain.mjs",
+          "scripts/parity/pr-overlap-audit.mjs",
+          ".github/workflows/docs-engineering-ci.yml"
+        ],
+        "next": "Run local checks, independent diff review, push single batch with [vercel skip], verify exact-head engineering-contracts and overlap checks."
+      },
+      {
+        "id": "ARCH-SOLID-BUNDLE-20261219",
+        "priority": "P1",
+        "owner": "engineering",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 587,
+        "mergeCommit": "be2a1600",
+        "scope": "architecture-guard with Go AST parser (#584-#586), ADR-0010 zero module cycles, directFetch=0, oversizedAllowlist=0 (28->0 retired in #587), OpenAPI coverage-gaps.txt, bundle-budget (243,920 B total gzip / 27,709 B CSS after #574+#575).",
+        "next": "Close remaining documented gaps in api/openapi/coverage-gaps.txt as owning endpoints are edited."
+      },
+      {
+        "id": "SUPERVISOR-SAM-SCOPE-20261220",
+        "priority": "P1",
+        "owner": "reporting/organizations",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 577,
+        "mergeCommit": "567ad8d5",
+        "scope": "SAM-12/14/15/22 supervisor reports, live monitoring states, parent empty/no-evidence UX (#573, #577), plus prior #478/#489 class scope.",
+        "next": "Run full real-stack multi-role visual parity verification before claiming PARITY_PROVEN."
+      },
+      {
+        "id": "PARENT-UNLINK-PROTECTION-20261216",
+        "priority": "P0",
+        "owner": "parents",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 476,
+        "mergeCommit": "3946a507",
+        "scope": "Parent unlink confirmation, undo window, audit, CSRF protection (migration 000088).",
+        "next": "Verify remaining parent report-transmission/consent flows on real stack."
+      },
+      {
+        "id": "QB-PR0A-OPTIONS-XSS-20261220",
+        "priority": "P0",
+        "owner": "questionbank/classroom",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 575,
+        "mergeCommit": "51521f56",
+        "scope": "PR-0A unified optionsEmbeddedInImage contract, disabled broken OCR button, closed whiteboard XSS (SEC-04), lazy KaTeX CSS.",
+        "next": "Complete DeepSeek PR-0B (#579) then PR-1 unified <QuestionRichContent/>."
+      },
+      {
+        "id": "QB-PR4A-SHARED-FIGURE-20261220",
+        "priority": "P1",
+        "owner": "media/questionbank",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 581,
+        "mergeCommit": "4e917f51",
+        "scope": "PR-4A (#578, 73190403) shared biology figure uploads and SVG->WebP 3x converter; PR-4B (#581, 4e917f51) deterministic figure templates and lazy Tajawal WebP embedding.",
+        "next": "Wire authoring UI in PR-4/PR-5."
+      },
+      {
+        "id": "QB-RTL-MATH-CORE-20261220",
+        "priority": "P1",
+        "owner": "questionbank/frontend-lib",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 580,
+        "mergeCommit": "ec0b9c23",
+        "scope": "Isolated deterministic Qudurat Arabic RTL math renderer (apps/web/src/lib/rtlMath/) + Native MathML spike + Chromium E2E.",
+        "next": "Wire behind mathDirection='rtl' in PR-1B."
+      },
+      {
+        "id": "SEC-HARDENING-PR-SEC",
+        "priority": "P0",
+        "owner": "deepseek",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "pr": 576,
+        "mergeCommit": "a7f7fb3f",
+        "scope": "Trusted proxy PeerIP, secure staging/prod cookies, SPA security headers, AI provider chain deadline.",
+        "next": "Verify APP_ENV and proxy headers in Render/Vercel after authorized deploy."
+      },
+      {
+        "id": "QB-WRITTEN-MIGRATION-PR0B-TO-PR6",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "PARTIAL",
+        "evidenceType": "MIXED",
+        "pr": 579,
+        "mergeCommit": "049f0da9",
+        "scope": "PR-0B (#579, 049f0da9) merged (superseded #571, closed); PR-1 (#582) open; PR-2..PR-6 remaining.",
+        "next": "Resolve #582 architecture-baseline conflict (keep empty per #587), merge #582, then execute PR-2 through PR-6."
+      },
+      {
+        "id": "PROD-DEPLOY-AND-SMOKE",
+        "priority": "RELEASE_GATE",
+        "owner": "release",
+        "status": "UNVERIFIED",
+        "evidenceType": "NOT_EXECUTED",
+        "scope": "Authorized backup + Render deploy (with migration 000091) + Vercel deploy + /health/ready + 5-min smoke + rollback plan.",
+        "next": "Await explicit owner release authorization after #576/#579 merge."
+      },
+      {
+        "id": "DATA-RECONCILIATION-AND-RESTORE",
+        "priority": "RELEASE_GATE",
+        "owner": "database",
+        "status": "UNVERIFIED",
+        "evidenceType": "NOT_EXECUTED",
+        "scope": "Full MongoDB->PostgreSQL reconciliation, restore drill on production-like backup, and cutover rehearsal.",
+        "next": "Rehearse in isolated staging environment with owner-authorized sanitized export."
+      },
+      {
+        "id": "ALL-ROLE-LEGACY-VISUAL-PARITY",
+        "priority": "P1",
+        "owner": "qa/parity",
+        "status": "PARTIAL",
+        "evidenceType": "MIXED",
+        "scope": "Same-data paired Legacy<->Go visual parity across all 7 roles at 390/820/1440 RTL and full WCAG 2.2 AA audit.",
+        "next": "Run systematic real-stack paired captures after PR-1..PR-4 stabilize."
+      }
+    ]
+  },
   "current20261123": {
     "dateRiyadh": "2026-11-23",
     "sourceSha": "ed28102d7084899856de0371dc2c93a3d602d518",

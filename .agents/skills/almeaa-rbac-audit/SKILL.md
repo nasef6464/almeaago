@@ -19,6 +19,8 @@ description: >-
 5. `school_admin` (مدير المدرسة): إدارة شؤون المدرسة المنتسب إليها فقط (المعلمين، الطلاب، الفصول، والتوزيع الصفي).
 6. `parent`: وصول محصور في الأبناء المرتبطين صراحة في جدول `parent_student_relationships`.
 
+*(نطاقات إضافية خارج ثوابت `Role` الستة في `internal/identity/domain/user.go`: مدربو المنصة بنطاقات المسار والمادة عبر `content_trainer_path_scopes` / `content_trainer_subject_scopes` في `PlatformTrainerDashboardPage`، وعزل الزائر/المسارات العامة دون تسرب بيانات خاصة.)*
+
 ## خطوات الفحص
 1. التأكد من وجود التحقق من التوكن (JWT/Session) في طبقة الـ Middleware.
 2. التحقق من فحص نطاق المدرسة (`school_id`) في كل استعلام لقاعدة البيانات لمنع القراءة العابرة للمدارس.
