@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {validatePackage,splitBatches} from './validate-package.mjs';
+const sample=JSON.parse(readFileSync(new URL('./package.example.json',import.meta.url),'utf8'));
+const snapshot={id:'DEMO-NOT-LIVE',skillCodes:new Set(['DEMO-ADDITION'])};
+test('sample passes local structural checks',()=>assert.deepEqual(validatePackage(sample,snapshot),[]));
+test('rejects stale snapshot',()=>assert.ok(validatePackage(sample,{...snapshot,id:'old'}).some(x=>x.code==='snapshot_mismatch')));
+test('rejects invalid index',()=>{const p=structuredClone(sample);p.items[0].correctOptionIndex=4;assert.ok(validatePackage(p,snapshot).some(x=>x.code==='invalid_index'));});
+test('rejects duplicate source and client keys',()=>{const p=structuredClone(sample);p.items.push(structuredClone(p.items[0]));assert.equal(validatePackage(p,snapshot).filter(x=>x.code==='duplicate').length,2);});
+test('rejects unknown skill and unexpected ownership',()=>{const p=structuredClone(sample);p.items[0].skillCode='unknown';assert.ok(validatePackage(p,snapshot).some(x=>x.code==='unknown_skill'));p.items[0].owner='admin';assert.ok(validatePackage(p,snapshot).some(x=>x.code==='invalid_item'));});
+test('rejects invalid presentation',()=>{const p=structuredClone(sample);p.items[0].presentation.mathDirection='auto';assert.ok(validatePackage(p,snapshot).some(x=>x.code==='invalid_presentation'));});
+test('batch boundaries preserve order',()=>{const a=Array.from({length:1000},(_,i)=>i);assert.equal(splitBatches(a).length,10);assert.deepEqual(splitBatches(a).flat(),a);assert.deepEqual(splitBatches(a.slice(0,101)).map(x=>x.length),[100,1]);assert.throws(()=>splitBatches([]));});
