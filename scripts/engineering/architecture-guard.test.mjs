@@ -218,3 +218,23 @@ test('exempts web test harnesses from the runtime direct-fetch rule', (t) => {
   write('apps/web/src/features/demo/api/client.spec.ts', 'export const fake = () => fetch("/api/v1/demo");\n');
   assert.equal(collectFrontendViolations(root, []).violations.length, 0);
 });
+
+test('Go parser ignores comments and string literals and reads raw import paths', (t) => {
+  const { root, write } = fixture(t);
+  write('internal/demo/domain/item.go', [
+    'package domain',
+    '// import "' + MODULE + 'internal/demo/repository"',
+    '/* import ("' + MODULE + 'internal/demo/transport") */',
+    'import alias `' + MODULE + 'internal/demo/application`',
+    'var _ = `import ("' + MODULE + 'internal/demo/repository")`',
+  ].join('\n'));
+  const violations = collectGoViolations(root);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].import, MODULE + 'internal/demo/application');
+});
+
+test('Go import parser fails closed on malformed import declarations', (t) => {
+  const { root, write } = fixture(t);
+  write('internal/demo/domain/item.go', 'package domain\nimport (\n');
+  assert.throws(() => collectGoViolations(root), /Go import parser failed/);
+});
