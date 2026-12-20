@@ -157,3 +157,35 @@ test('legacy embedded-option review cards keep their original Latin labels', asy
   for (const label of ['A', 'B', 'C', 'D']) await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible();
   await expect(page.getByText('a', { exact: true })).toHaveCount(0);
 });
+
+test('flashcards render rich passage, question image and RTL math from learner presentation', async ({ page }) => {
+  await mockStudent(page);
+  await mockMedia(page);
+  const richQuestion = {
+    ...question,
+    text: 'احسب $\\frac{1}{2} + \\sqrt{4}$ ثم اختر',
+    passage: 'اقرأ القطعة: $x^2 + 1$',
+    learnerPresentation: { optionLabelStyle: 'arabic' as const, mathDirection: 'rtl' as const },
+    explanation: 'الشرح: $y^2$',
+    options: [
+      { index: 0, text: '$\\frac{1}{2}$', assetId: '' },
+      { index: 1, text: '$\\sqrt{9}$', assetId: '' },
+    ],
+  };
+  await page.route('**/api/v1/review/library?**', route => json(route, {
+    items: [{ card, question: richQuestion }], page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/dashboard?tab=flashcards');
+  await expect(page.getByRole('heading', { name: 'بطاقات التذكر الذكية' })).toBeVisible();
+  const front = page.getByTestId('flashcard-question');
+  await expect(front.getByRole('img', { name: 'صورة السؤال' })).toBeVisible();
+  await expect(front.locator('.almeaa-rtl-math').first()).toBeVisible();
+  await expect(front).toContainText('اقرأ القطعة');
+  await expect(front).toContainText('احسب');
+  await page.getByText('انقر للقلب', { exact: true }).click();
+  const back = page.getByTestId('flashcard-answer');
+  await expect(back).toBeVisible();
+  await expect(back).toContainText('الشرح:');
+  await expect(back.locator('.almeaa-rtl-math').first()).toBeVisible();
+  await expect(back.getByText('أ', { exact: true })).toBeVisible();
+});

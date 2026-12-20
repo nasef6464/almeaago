@@ -22,6 +22,7 @@ export interface InteractiveVideoQuestion {
     text: string;
     options: string[];
     correctOptionIndex: number;
+    passage?: string; imageUrl?: string; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
   };
 }
 
@@ -200,6 +201,9 @@ export function useCourseLearning() {
       text: q.inlineQuestion.text,
       options: q.inlineQuestion.options,
       correctOptionIndex: q.inlineQuestion.correctOptionIndex,
+      passage: q.inlineQuestion.passage,
+      imageUrl: q.inlineQuestion.imageUrl,
+      learnerPresentation: q.inlineQuestion.learnerPresentation,
       mustPass: q.mustPass,
       actionOnFail: q.actionOnFail,
       rewatchTimestamp: q.rewatchTimestamp,

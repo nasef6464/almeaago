@@ -1,6 +1,7 @@
 import { useQuizGeneration } from './useQuizGeneration';
 import { ArrowRight, CheckCircle2, FileUp, Loader2, Save, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 
 export default function QuizGeneratorPage() {
@@ -235,7 +236,7 @@ return (
                     </button>
                   </div>
 
-                  <p className="text-sm sm:text-base font-black text-slate-900 leading-relaxed">{q.text}</p>
+                  <QuestionRichContent as="div" className="text-sm sm:text-base font-black text-slate-900 leading-relaxed" value={q.text} />
                   {classification.invalid ? (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900">
                       لا يمكن حفظ هذا السؤال: المهارة المحددة عند التوليد أو مهارتها الرئيسية غير متاحة ضمن مادة النتائج.
@@ -294,14 +295,14 @@ return (
                             : 'border-slate-200 bg-slate-50 text-slate-700'
                         }`}
                       >
-                        {opt}
+                        <QuestionRichContent value={opt} />
                       </li>
                     ))}
                   </ul>
                   {q.explanation && (
                     <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700">
                       <span className="font-black text-slate-900">الشرح: </span>
-                      {q.explanation}
+                      <QuestionRichContent value={q.explanation} />
                     </div>
                   )}
                 </article>

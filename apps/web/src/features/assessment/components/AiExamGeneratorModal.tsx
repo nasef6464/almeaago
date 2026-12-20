@@ -12,7 +12,7 @@ import {
   Trash2,
   Eye,
 } from 'lucide-react';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 export type { AiExamGeneratorResult } from './useAiExamGenerator';
 
@@ -378,9 +378,10 @@ export const AiExamGeneratorModal: React.FC<AiExamGeneratorModalProps> = ({
 
                     {/* Question Text */}
                     {previewMode[idx] ? (
-                      <div
+                      <QuestionRichContent
+                        as="div"
+                        value={q.text}
                         className="rounded-2xl border border-indigo-100 bg-indigo-50/30 p-3.5 text-xs font-bold leading-6 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                        dangerouslySetInnerHTML={{ __html: normalizeQuestionHtml(q.text) }}
                       />
                     ) : (
                       <textarea

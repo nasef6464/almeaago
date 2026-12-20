@@ -1,6 +1,6 @@
 import { Clock, HelpCircle, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import type { SharedVideoPlayerHandle } from '../../learning/components/SharedVideoPlayer';
 import type { InteractiveVideoQuestion } from './lessonEditorConstants';
 import { VideoQuestionPicker } from './VideoQuestionPicker';
@@ -83,6 +83,9 @@ export function LessonInteractiveQuestionsSection({
                 text: sq.text,
                 options: sq.options,
                 correctOptionIndex: sq.correctOptionIndex,
+                passage: sq.passage,
+                imageUrl: sq.imageUrl,
+                learnerPresentation: sq.learnerPresentation,
               },
             }));
             setInteractiveQuestions((prev) => [...prev, ...newItems]);
@@ -137,10 +140,10 @@ export function LessonInteractiveQuestionsSection({
                   {q.inlineQuestion.text.includes('$') ? (
                     <div className="mt-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 p-2 text-xs text-indigo-900">
                       <span className="font-bold text-[10px] text-indigo-600 block mb-0.5">معاينة المعادلات (KaTeX):</span>
-                      <div
-                        dangerouslySetInnerHTML={{
-                          __html: normalizeQuestionHtml(q.inlineQuestion.text),
-                        }}
+                      <QuestionRichContent
+                        as="div"
+                        value={q.inlineQuestion.text}
+                        mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection}
                       />
                     </div>
                   ) : null}

@@ -1,6 +1,7 @@
 import { ArrowRight, Search, Trash2, Sparkles, ZoomIn } from 'lucide-react';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 import { presentationObject, sourceIDs } from './assessmentEditorUtils';
+import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 
 export function AssessmentEditorQuestionsTab() {
   const { p, activeTab, setActiveTab, version, setVersion, sections, questions, setQuestions, setZoomedImageUrl, subjects, qRows, qKnown, setQPagination, qHasMore, qLoading, qError, setQReload, qSearch, setQSearch, questionSubjectId, setQuestionSubjectId, qDifficulty, setQDifficulty, sourceSubject, sourceBanks, setBankFilter, selectedSource, qScope, qPage, showAutoGenerate, setShowAutoGenerate, autoGenerating, autoGenCount, setAutoGenCount, autoGenDifficulty, setAutoGenDifficulty, autoGenSectionId, setAutoGenSectionId, mixScope, setMixInput, mixValues, savedMix, savedMixQuotas, addQuestion, removeQuestion, cancelAutoGeneration, handleAutoGenerate } = useAssessmentEditorModel();
@@ -258,7 +259,7 @@ export function AssessmentEditorQuestionsTab() {
                         ) : null}
 
                         {q.text ? (
-                          <p className="mt-1.5 text-xs text-gray-600 line-clamp-2 leading-relaxed">{q.text}</p>
+                          <QuestionRichContent as="div" className="mt-1.5 text-xs text-gray-600 line-clamp-2 leading-relaxed" value={q.text} />
                         ) : null}
                       </article>
                     );

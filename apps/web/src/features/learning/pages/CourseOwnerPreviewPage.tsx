@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { userFacingError } from '../../../shared/api/http';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { contentClient } from '../../content/api/content-client';
 import type { CourseDetail, CourseModule, LessonDetail } from '../../content/api/content-types';
 
@@ -24,14 +26,27 @@ function embedVideoUrl(raw: string, source: string): string {
   return raw;
 }
 
-function parseVideoBody(contentText: string): { text?: string; questions: Array<{ id: string; timestamp: number; text: string; options: string[] }> } {
+function parseVideoBody(contentText: string): {
+  text?: string;
+  questions: Array<{ id: string; timestamp: number; text: string; options: string[]; passage?: string; learnerPresentation?: LearnerQuestionPresentation }>;
+} {
   try {
     const parsed = JSON.parse(contentText) as { text?: unknown; interactiveQuestions?: unknown };
     const questions = Array.isArray(parsed.interactiveQuestions)
       ? parsed.interactiveQuestions.flatMap((raw) => {
-          const item = raw as { id?: unknown; timestamp?: unknown; inlineQuestion?: { text?: unknown; options?: unknown } };
+          const item = raw as {
+            id?: unknown; timestamp?: unknown;
+            inlineQuestion?: { text?: unknown; options?: unknown; passage?: unknown; learnerPresentation?: unknown };
+          };
           if (typeof item.inlineQuestion?.text !== 'string' || !Array.isArray(item.inlineQuestion.options)) return [];
-          return [{ id: String(item.id || 'question'), timestamp: Number(item.timestamp || 0), text: item.inlineQuestion.text, options: item.inlineQuestion.options.filter((o): o is string => typeof o === 'string') }];
+          return [{
+            id: String(item.id || 'question'), timestamp: Number(item.timestamp || 0), text: item.inlineQuestion.text,
+            options: item.inlineQuestion.options.filter((o): o is string => typeof o === 'string'),
+            passage: typeof item.inlineQuestion.passage === 'string' ? item.inlineQuestion.passage : undefined,
+            learnerPresentation: item.inlineQuestion.learnerPresentation && typeof item.inlineQuestion.learnerPresentation === 'object'
+              ? item.inlineQuestion.learnerPresentation as LearnerQuestionPresentation
+              : undefined,
+          }];
         })
       : [];
     return { text: typeof parsed.text === 'string' ? parsed.text : '', questions };
@@ -55,9 +70,12 @@ function LessonContent({ lesson }: { lesson: LessonDetail }) {
             {video.questions.map((question, index) => (
               <fieldset key={question.id} disabled className="rounded-xl border border-indigo-100 bg-white p-3">
                 <legend className="px-1 text-xs font-black text-indigo-700">سؤال {index + 1} — عند {question.timestamp} ثانية (معاينة قراءة فقط)</legend>
-                <p className="mb-2 text-sm font-bold text-slate-900">{question.text}</p>
+                {question.passage ? (
+                  <QuestionRichContent as="div" value={question.passage} mathDirection={question.learnerPresentation?.mathDirection} className="mb-2 rounded-lg bg-slate-50 p-2 text-xs font-bold leading-7 text-slate-600" />
+                ) : null}
+                <QuestionRichContent as="div" value={question.text} mathDirection={question.learnerPresentation?.mathDirection} className="mb-2 text-sm font-bold text-slate-900" />
                 <div className="grid gap-1.5">
-                  {question.options.map((option, optionIndex) => <label key={optionIndex} className="flex items-center gap-2 rounded-lg border border-slate-100 px-2 py-1.5 text-sm text-slate-700"><input type="radio" name={`preview-${question.id}`} disabled />{option}</label>)}
+                  {question.options.map((option, optionIndex) => <label key={optionIndex} className="flex items-center gap-2 rounded-lg border border-slate-100 px-2 py-1.5 text-sm text-slate-700"><input type="radio" name={`preview-${question.id}`} disabled /><QuestionRichContent value={option} mathDirection={question.learnerPresentation?.mathDirection} /></label>)}
                 </div>
               </fieldset>
             ))}

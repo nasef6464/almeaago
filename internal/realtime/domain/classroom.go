@@ -131,6 +131,8 @@ type StudentQuestion struct {
 	QuestionID             string
 	QuestionVersion        int
 	Text                   string
+	Passage                string
+	LearnerPresentation    any
 	ImageAssetID           string
 	ImageAlt               string
 	OptionsEmbeddedInImage bool

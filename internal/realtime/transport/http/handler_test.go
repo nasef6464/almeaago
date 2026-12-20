@@ -303,8 +303,9 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 		xapi: []realtime.XAPIStatement{{ID: "stmt-1", Timestamp: now}},
 	}
 	svc := realtimeapp.NewService(repo, httpOrgStub{}, httpQuestionStub{rows: []question.ClassroomQuestion{{
-		ID: "q-1", Version: 1, TextContent: "2+2?", Explanation: "لأن 2+2=4", CorrectOptionIndex: &correct,
-		Options: []question.Option{{Index: 0, Text: "3"}, {Index: 1, Text: "4"}},
+		ID: "q-1", Version: 1, TextContent: "2+2?", Passage: "فهم النص: 2+2", Explanation: "لأن 2+2=4", CorrectOptionIndex: &correct,
+		LearnerPresentation: &question.LearnerPresentation{OptionLabelStyle: "arabic", MathDirection: "rtl"},
+		Options:             []question.Option{{Index: 0, Text: "3"}, {Index: 1, Text: "4"}},
 	}}}, nil, "secret")
 	h := New(svc, stubAuth{}, nil, "http://127.0.0.1:5176")
 
@@ -355,6 +356,10 @@ func TestHTTPHandlersCSRF_RBAC_AndExplanationReveal(t *testing.T) {
 	rec := doReq(h, http.MethodGet, "/sessions/session-1/current", "student-token", "", nil)
 	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("لأن 2+2=4")) {
 		t.Fatalf("expected revealed explanation in studentState, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"passage":"فهم النص: 2+2"`)) ||
+		!bytes.Contains(rec.Body.Bytes(), []byte(`"learnerPresentation":{"optionLabelStyle":"arabic","mathDirection":"rtl"}`)) {
+		t.Fatalf("expected passage and learnerPresentation in studentState, got %s", rec.Body.String())
 	}
 	// Student hand raise -> 200, student GET hides other hands, teacher GET lists rows, student DELETE lowers own hand -> 200
 	if rec := doReq(h, http.MethodPost, "/sessions/session-1/hand-raise", "student-token", "valid-csrf", nil); rec.Code != http.StatusOK {

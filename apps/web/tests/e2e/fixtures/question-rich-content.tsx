@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import '../../../src/app/styles.css';
 import { QuestionRichContent } from '../../../src/shared/components/QuestionRichContent';
 import { optionLabel, type LearnerQuestionPresentation } from '../../../src/shared/questionPresentation';
 import type { QuestionMathDirection } from '../../../src/lib/questionHtml';
@@ -21,6 +22,16 @@ const CASES: FixtureCase[] = [
   { id: 'ltr-arabic-labels', direction: 'ltr', value: 'خيارات عربية', presentation: { optionLabelStyle: 'arabic' } },
   { id: 'rtl-arabic-labels', direction: 'rtl', value: 'خيارات عربية', presentation: { optionLabelStyle: 'arabic' } },
   { id: 'ltr-custom-labels', direction: 'ltr', value: 'خيارات مخصصة', presentation: { optionLabelStyle: 'latin', optionLabels: ['1', '2', '3', '4'] } },
+  {
+    id: 'rtl-table', direction: 'rtl',
+    value: '<table><thead><tr><th>المادة</th><th>Value</th></tr></thead><tbody><tr><td>الرياضيات</td><td>$\\frac{1}{2}$</td></tr><tr><td>Physics</td><td>$\\sqrt{4}$</td></tr></tbody></table>',
+    presentation: { optionLabelStyle: 'arabic' },
+  },
+  {
+    id: 'rtl-mixed-language', direction: 'rtl',
+    value: '<p dir="rtl" lang="ar">اقرأ ثم أجب:</p><p dir="ltr" lang="en">Solve $x^2 - 4 = 0$.</p><span dir="ltr" lang="en">Answer in English</span>',
+    presentation: { optionLabelStyle: 'arabic' },
+  },
 ];
 
 const params = new URLSearchParams(window.location.search);

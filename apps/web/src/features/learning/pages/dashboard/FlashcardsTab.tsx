@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../../auth/state/AuthProvider';
 import { learningClient, type ReviewItem } from '../../api/learning-client';
 import { contentClient } from '../../../content/api/content-client';
+import { QuestionAssetImage } from '../../components/QuestionAssetImage';
+import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
+import { optionLabel, showOptionLabels, showOptionText } from '../../../../shared/questionPresentation';
 
 export const FlashcardsTab: React.FC = () => {
   const { getCsrfToken } = useAuth();
@@ -66,7 +69,8 @@ export const FlashcardsTab: React.FC = () => {
         updatedAt: item.card.updatedAt,
         correctOptionIndex: q?.correctOptionIndex ?? correctOpt?.index ?? 0,
         wrongOptionIndex: wrongOpt?.index ?? ((q?.correctOptionIndex ?? 0) === 0 ? 1 : 0),
-        question: q?.text || 'سؤال مراجعة',
+        question: q,
+        answerOption: correctOpt ?? null,
         answer: correctOpt?.text || 'راجع الحل داخل المكتبة',
         explanation: q?.explanation || 'راجع درس التأسيس لتثبيت فهم هذه النقطة.',
       };
@@ -74,6 +78,15 @@ export const FlashcardsTab: React.FC = () => {
   }, [items]);
 
   const current = flashcards[currentIndex];
+  const currentPresentation = current?.question?.learnerPresentation;
+  const mathDirection = currentPresentation?.mathDirection;
+  const answerOption = current?.answerOption;
+  const answerTextVisible = Boolean(
+    answerOption?.text?.trim() && showOptionText(currentPresentation, current?.question?.optionsEmbeddedInImage ?? false),
+  );
+  const answerLabelVisible = Boolean(
+    current && showOptionLabels(currentPresentation, current.question.optionsEmbeddedInImage),
+  );
 
   const handleNext = async (known: boolean) => {
     if (!current || submitting) return;
@@ -215,17 +228,45 @@ export const FlashcardsTab: React.FC = () => {
 
         <div className="my-auto py-4 text-center">
           {!isFlipped ? (
-            <h3 className="text-lg sm:text-2xl font-black text-gray-900 dark:text-white leading-relaxed">
-              {current.question}
-            </h3>
+            <div className="space-y-4" data-testid="flashcard-question">
+              {current.question.passage ? (
+                <QuestionRichContent
+                  as="div"
+                  value={current.question.passage}
+                  mathDirection={mathDirection}
+                  className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-right text-xs font-bold leading-7 text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                />
+              ) : null}
+              {current.question.imageAssetId ? (
+                <QuestionAssetImage assetId={current.question.imageAssetId} alt={current.question.imageAlt || 'صورة السؤال'} />
+              ) : null}
+              <QuestionRichContent
+                as="div"
+                value={current.question.text || current.question.imageAlt || 'سؤال مراجعة'}
+                mathDirection={mathDirection}
+                className="text-lg sm:text-2xl font-black text-gray-900 dark:text-white leading-relaxed"
+              />
+            </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3" data-testid="flashcard-answer">
               <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                {current.answer}
+                {answerLabelVisible ? (
+                  <span className="me-2 inline-flex h-7 w-7 align-middle items-center justify-center rounded-lg bg-emerald-50 text-sm dark:bg-emerald-950/70">
+                    {optionLabel(current.correctOptionIndex, currentPresentation, answerOption?.text)}
+                  </span>
+                ) : null}
+                {answerTextVisible ? (
+                  <QuestionRichContent as="span" value={answerOption?.text} mathDirection={mathDirection} />
+                ) : !answerLabelVisible ? (
+                  <QuestionRichContent as="span" value={current.answer} mathDirection={mathDirection} />
+                ) : null}
               </div>
-              <p className="text-xs sm:text-sm font-bold text-gray-500 dark:text-slate-300 leading-relaxed max-w-lg mx-auto">
-                {current.explanation}
-              </p>
+              <QuestionRichContent
+                as="p"
+                value={current.explanation}
+                mathDirection={mathDirection}
+                className="text-xs sm:text-sm font-bold text-gray-500 dark:text-slate-300 leading-relaxed max-w-lg mx-auto"
+              />
             </div>
           )}
         </div>

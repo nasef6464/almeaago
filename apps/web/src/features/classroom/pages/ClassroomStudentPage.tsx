@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
 import { StepSolutionPlayer } from '../components/whiteboard/StepSolutionPlayer';
+import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
 
 
 export function ClassroomStudentPage() {
@@ -260,6 +263,7 @@ export function ClassroomStudentPage() {
               <StepSolutionPlayer
                 questionText={activeQuestion.text || 'شرح وحل السؤال:'}
                 explanation={activeQuestion.explanation || undefined}
+                mathDirection={activeQuestion.learnerPresentation?.mathDirection}
                 steps={
                   activeQuestion.explanation
                     ? undefined
@@ -297,6 +301,7 @@ export function ClassroomStudentPage() {
               <div className="space-y-4">
                 {visibleState.questions.map((q) => {
                   const remaining = questionChallengeRemaining(q.challengeEndsAt);
+                  const presentation = q.learnerPresentation ?? undefined;
                   return (
                   <section
                     key={q.ordinal}
@@ -315,15 +320,33 @@ export function ClassroomStudentPage() {
                       )}
                     </div>
 
-                    <h2 className="mt-3 text-lg font-black leading-8 text-slate-900 dark:text-white sm:text-xl">
-                      {q.text || 'سؤال بصري'}
-                    </h2>
+                    {q.passage ? (
+                      <QuestionRichContent
+                        as="div"
+                        value={q.passage}
+                        mathDirection={presentation?.mathDirection}
+                        className="mt-3 rounded-2xl border border-slate-100 bg-slate-50 p-3 text-right text-xs font-bold leading-7 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+                      />
+                    ) : null}
+                    {q.imageAssetId ? (
+                      <div className="mt-3">
+                        <QuestionAssetImage assetId={q.imageAssetId} alt={q.imageAlt || 'صورة السؤال'} />
+                      </div>
+                    ) : null}
+                    <QuestionRichContent
+                      as="div"
+                      value={q.text || q.imageAlt || 'سؤال بصري'}
+                      mathDirection={presentation?.mathDirection}
+                      className="mt-3 text-lg font-black leading-8 text-slate-900 dark:text-white sm:text-xl"
+                    />
 
                     <div className="mt-6 grid gap-3">
                       {q.options.map((o) => {
                         const isSelected = q.selectedOptionIndex === o.index;
                         const isCorrect = q.revealed && q.correctOptionIndex === o.index;
                         const isWrong = q.revealed && isSelected && !isCorrect;
+                        const labelsVisible = showOptionLabels(presentation, q.optionsEmbeddedInImage);
+                        const textVisible = showOptionText(presentation, q.optionsEmbeddedInImage);
 
                         return (
                           <button
@@ -344,16 +367,24 @@ export function ClassroomStudentPage() {
                             }`}
                           >
                             <div className="flex items-center gap-3">
-                              <span
-                                className={`flex h-8 w-8 items-center justify-center rounded-xl text-xs font-black ${
-                                  isSelected
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                }`}
-                              >
-                                {['أ', 'ب', 'ج', 'د', 'هـ'][o.index] || o.index + 1}
-                              </span>
-                              <span className="text-sm">{o.text || `الخيار ${o.index + 1}`}</span>
+                              {labelsVisible ? (
+                                <span
+                                  className={`flex h-8 w-8 items-center justify-center rounded-xl text-xs font-black ${
+                                    isSelected
+                                      ? 'bg-indigo-600 text-white'
+                                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {optionLabel(o.index, presentation, o.text)}
+                                </span>
+                              ) : null}
+                              {textVisible ? (
+                                <QuestionRichContent
+                                  className="text-sm"
+                                  value={o.text || `الخيار ${o.index + 1}`}
+                                  mathDirection={presentation?.mathDirection}
+                                />
+                              ) : null}
                             </div>
 
                             {action === `${q.ordinal}:${o.index}` && (
@@ -370,9 +401,12 @@ export function ClassroomStudentPage() {
                           طريقة الحل والشرح المعتمد:
                         </div>
                         {q.explanation ? (
-                          <p className="text-xs font-bold leading-6 text-emerald-900 dark:text-emerald-200">
-                            {q.explanation}
-                          </p>
+                          <QuestionRichContent
+                            as="div"
+                            value={q.explanation}
+                            mathDirection={presentation?.mathDirection}
+                            className="text-xs font-bold leading-6 text-emerald-900 dark:text-emerald-200"
+                          />
                         ) : null}
                       </div>
                     ) : (

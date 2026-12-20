@@ -5,7 +5,8 @@ import {
   type QuestionDetail,
   type QuestionSummary,
 } from '../../questionbank/api/questionbank-client';
-import { normalizeQuestionHtml } from '../../../lib/questionHtml';
+import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel } from '../../../shared/questionPresentation';
 
 export interface VideoQuestionPickerContext {
   pathId?: string;
@@ -17,9 +18,11 @@ export interface SelectedPickerQuestion {
   id: string;
   questionCode: string;
   text: string;
+  passage?: string;
   options: string[];
   correctOptionIndex: number;
   imageUrl?: string;
+  learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
 }
 
 interface VideoQuestionPickerProps {
@@ -129,6 +132,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
       for (const item of items) {
         const res = await questionBankClient.get(item.id);
         const detail = res.question;
+        const sourceMeta = detail.version?.sourceMeta as { passage?: unknown } | undefined;
         const options = Array.isArray(detail.options)
           ? detail.options.map((o) => o.text)
           : ['أ', 'ب', 'ج', 'د'];
@@ -136,9 +140,11 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
           id: detail.id,
           questionCode: detail.questionCode,
           text: detail.version?.text || 'سؤال',
+          passage: typeof sourceMeta?.passage === 'string' ? sourceMeta.passage : undefined,
           options,
           correctOptionIndex: detail.version?.correctOptionIndex ?? 0,
           imageUrl: detail.version?.imageAssetId ? `/api/v1/media/assets/${detail.version.imageAssetId}` : undefined,
+          learnerPresentation: detail.learnerPresentation,
         });
       }
       onConfirm(resolvedQuestions);
@@ -241,11 +247,11 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
                             {q.difficulty}
                           </span>
                         </div>
-                        <div
+                        <QuestionRichContent
+                          as="div"
                           className="mt-1 line-clamp-2 text-sm font-medium text-gray-800"
-                          dangerouslySetInnerHTML={{
-                            __html: normalizeQuestionHtml(q.text || q.source || q.questionCode),
-                          }}
+                          value={q.text || q.source || q.questionCode}
+                          mathDirection={q.learnerPresentation?.mathDirection}
                         />
                       </div>
                     </div>
@@ -341,11 +347,11 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
                   />
                 </div>
               ) : null}
-              <div
+              <QuestionRichContent
+                as="div"
                 className="text-base font-bold leading-relaxed text-gray-900"
-                dangerouslySetInnerHTML={{
-                  __html: normalizeQuestionHtml(previewingQuestion.version?.text),
-                }}
+                value={previewingQuestion.version?.text}
+                mathDirection={previewingQuestion.learnerPresentation?.mathDirection}
               />
               <div className="mt-4 space-y-2">
                 {previewingQuestion.options?.map((opt, i) => {
@@ -360,12 +366,11 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
                     >
                       <div className="flex items-center gap-2">
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-black text-slate-700">
-                          {['أ', 'ب', 'ج', 'د', 'هـ'][i] || i + 1}
+                          {optionLabel(i, previewingQuestion.learnerPresentation)}
                         </span>
-                        <span
-                          dangerouslySetInnerHTML={{
-                            __html: normalizeQuestionHtml(typeof opt === 'string' ? opt : opt.text),
-                          }}
+                        <QuestionRichContent
+                          value={typeof opt === 'string' ? opt : opt.text}
+                          mathDirection={previewingQuestion.learnerPresentation?.mathDirection}
                         />
                       </div>
                       {isCorrect ? (

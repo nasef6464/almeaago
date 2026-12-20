@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "be2a1600749a4f4920db54054f5be097019f9434",
+    "targetBaselineSha": "8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -114,6 +114,34 @@
         "evidenceType": "LOCAL",
         "command": "go test -count=1 ./...; go vet ./...; node scripts/engineering/architecture-guard.mjs",
         "detail": "All Go packages pass; vet pass; architecture guard PASS."
+      },
+      {
+        "scope": "PR #589 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 589 -R nasef6464/almeaago",
+        "detail": "backend 42s; database 4m19s; frontend 1m40s; engineering-contracts 34s; overlap 13s; e2e 9m42s/10m50s/6m36s. Squash merged 8c7c7ee5."
+      },
+      {
+        "scope": "PR-3 real PostgreSQL classroom rich-field projection",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "DATABASE_URL=postgres://postgres@127.0.0.1:55650/almeaa_pr2?sslmode=disable go test -count=1 ./internal/realtime/transport/http -run TestClassroomToolsHTTPPostgresIntegration -v",
+        "detail": "1.19s PASS; SQL read returns passage and learnerPresentation through realtime HTTP."
+      },
+      {
+        "scope": "PR-3 frontend typecheck/lint/unit/build/bundle and Go full/vet",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "npm run typecheck; npm run lint; npm test; npm run build; node scripts/parity/bundle-budget.mjs dist; go test -count=1 ./...; go vet ./...",
+        "detail": "typecheck pass; lint 0 errors/65 warnings; unit 208/208; bundle entry=111320 total=244823 css=27825; Go tests+vet pass; architecture guard pass."
+      },
+      {
+        "scope": "PR-3 Playwright: classroom, flashcards/review, rich-content direction+screens and quiz generator",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/classroom.spec.ts tests/e2e/learning-review-media.spec.ts tests/e2e/question-rich-content-direction.spec.ts tests/e2e/question-rich-content-screens.spec.ts; npx playwright test tests/e2e/m2-student-parity.spec.ts --grep \"Quiz Generator\"",
+        "detail": "classroom 7/7 52.3s; learning-review-media 8/8 54.6s; direction 7/7 23.4s; screens 6/6 4.7m; quiz generator guard 2/2 21.7s."
       }
     ]
   },

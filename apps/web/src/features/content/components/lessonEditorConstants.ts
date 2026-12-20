@@ -1,4 +1,5 @@
 import type { LessonType } from '../api/content-types';
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 
 export interface InteractiveVideoQuestion {
   id: string;
@@ -10,6 +11,9 @@ export interface InteractiveVideoQuestion {
     text: string;
     options: string[];
     correctOptionIndex: number;
+    passage?: string;
+    imageUrl?: string;
+    learnerPresentation?: LearnerQuestionPresentation;
   };
 }
 
