@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Deterministic, dependency-free architecture checks for ALMEAA.
+// Deterministic architecture checks using Node and the Go standard library for ALMEAA.
 // It enforces a small set of dependency-direction rules that are already true
 // on main and freezes the existing direct-fetch debt with an explicit baseline.
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,16 +31,24 @@ function walkFiles(dir, visited = []) {
   return visited;
 }
 
-function readImports(source) {
-  const imports = new Set();
-  const block = /import\s*\(([\s\S]*?)\)/g;
-  let match;
-  while ((match = block.exec(source))) {
-    for (const quoted of match[1].matchAll(/"([^"]+)"/g)) imports.add(quoted[1]);
+function readImports(files) {
+  if (files.length === 0) return {};
+  const run = spawnSync('go', ['run', join(SCRIPT_DIR, 'go-imports', 'main.go')], {
+    cwd: SCRIPT_DIR,
+    env: { ...process.env, GO111MODULE: 'off', GOTOOLCHAIN: 'local' },
+    input: JSON.stringify(files),
+    encoding: 'utf8',
+    timeout: 120000,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (run.error || run.status !== 0) {
+    throw new Error('Go import parser failed: ' + (run.error || run.stderr || run.status));
   }
-  const single = /^[ \t]*import\s+(?:[\w.]+\s+)?"([^"]+)"/gm;
-  while ((match = single.exec(source))) imports.add(match[1]);
-  return [...imports];
+  const result = JSON.parse(run.stdout);
+  for (const file of files) {
+    if (!Array.isArray(result[file])) throw new Error('Missing Go import report: ' + file);
+  }
+  return result;
 }
 
 function ruleForGoFile(relPath, importPath) {
@@ -91,11 +100,11 @@ export function collectGoViolations(root) {
     ...walkFiles(join(root, 'cmd')),
   ].filter((file) => extname(file) === '.go' && !file.endsWith('_test.go'));
 
+  const imports = readImports(goFiles);
   const violations = [];
   for (const file of goFiles) {
     const relPath = toPosix(relative(root, file));
-    const source = readFileSync(file, 'utf8');
-    for (const importPath of readImports(source)) {
+    for (const importPath of new Set(imports[file])) {
       const rule = ruleForGoFile(relPath, importPath);
       if (rule) {
         violations.push({ file: relPath, import: importPath, ...rule });

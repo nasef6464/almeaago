@@ -38,6 +38,10 @@ jobs:
           node --test scripts/engineering/agent-toolchain.test.mjs scripts/engineering/skill-router.test.mjs
           node scripts/engineering/agent-toolchain.mjs doctor
           node scripts/engineering/skill-router.mjs --check
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Check architecture guardrails
         run: |
           node --test scripts/engineering/architecture-guard.test.mjs
