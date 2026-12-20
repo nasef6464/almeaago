@@ -6,7 +6,7 @@ import type {PublicAttempt} from '../api/assessment-session-client';
 import type {AttemptQuestion,Result} from '../api/attempt-client';
 import {QuestionAssetImage} from '../../learning/components/QuestionAssetImage';
 import {QuestionImageZoomModal} from '../components/QuestionImageZoomModal';
-import {optionLabel,showOptionText} from '../questionPresentation';
+import {formatQuestionHtmlForDisplay,optionLabel,showOptionText} from '../questionPresentation';
 
 function stableKey(storage:Storage,key:string){let v=storage.getItem(key);if(!v){v=crypto.randomUUID()+crypto.randomUUID();storage.setItem(key,v)}return v}
 const pendingStarts = new Map<string, ReturnType<typeof assessmentSessionClient.publicStart>>();
@@ -29,13 +29,13 @@ function PublicQuestion({question,number,layout,selected,onSelect}:{question:Att
   const showNumber=question.learnerPresentation?.showQuestionNumber!==false;
   const legacyLatin=imageEmbeddedOptions && question.options.some(option=>/^[a-d]$/i.test(option.text.trim()));
   return <article className="rounded-3xl border bg-white p-5 shadow-sm">
-   {showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${question.learnerPresentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? (question.text||'سؤال نصي') : ''}</h2> : null}
+   {showNumber || !imageEmbeddedOptions ? <h2 className="font-black leading-8">{showNumber ? `${question.learnerPresentation?.questionNumber || number}. ` : ''}{!imageEmbeddedOptions ? <span dangerouslySetInnerHTML={{__html:formatQuestionHtmlForDisplay(question.text||'سؤال نصي')}}/> : ''}</h2> : null}
    {image ? <div className="mt-3"><QuestionAssetImage assetId={imageURL||question.imageAssetId} alt={question.imageAlt||'صورة السؤال'} onZoom={setZoomImage}/></div> : null}
-   {!imageEmbeddedOptions && question.passage ? <p className="mt-3 whitespace-pre-wrap">{question.passage}</p> : null}
+   {!imageEmbeddedOptions && question.passage ? <div className="mt-3 whitespace-pre-wrap" dangerouslySetInnerHTML={{__html:formatQuestionHtmlForDisplay(question.passage)}}/> : null}
    <div className={`mt-4 grid gap-2 ${imageEmbeddedOptions?'grid-cols-4':layout==='two_columns'?'sm:grid-cols-2':layout==='horizontal'?'lg:grid-cols-4':''}`}>
     {question.options.map((option,index)=><button key={option.index} type="button" aria-pressed={selected===option.index} onClick={()=>onSelect(option.index)} className={`rounded-xl border p-3 text-right font-bold ${selected===option.index?'border-indigo-500 bg-indigo-50':''}`}>
     {imageEmbeddedOptions||question.learnerPresentation?.showOptionLabels!==false ? <span>{optionLabel(imageEmbeddedOptions?option.index:index,question.learnerPresentation,imageEmbeddedOptions?option.text:undefined,legacyLatin)}</span> : null}
-    {!imageEmbeddedOptions&&showOptionText(question.learnerPresentation,false)&&option.text ? <span> {option.text}</span> : null}
+    {!imageEmbeddedOptions&&showOptionText(question.learnerPresentation,false)&&option.text ? <span className="mr-1" dangerouslySetInnerHTML={{__html:formatQuestionHtmlForDisplay(option.text)}}/> : null}
     {!imageEmbeddedOptions&&option.assetId ? <QuestionAssetImage assetId={option.assetId} alt="صورة الخيار"/> : null}
    </button>)}
   </div>

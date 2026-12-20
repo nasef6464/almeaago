@@ -8,6 +8,11 @@ import (
 )
 
 func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
+	input.TextContent = sanitizeQuestionRichText(input.TextContent)
+	input.Explanation = sanitizeQuestionRichText(input.Explanation)
+	input.Hint = sanitizeQuestionRichText(input.Hint)
+	input.SolvingStrategy = sanitizeQuestionRichText(input.SolvingStrategy)
+	input.SourceMeta = sanitizeSourceMetaPassage(input.SourceMeta)
 	input.PathID = strings.TrimSpace(input.PathID)
 	input.SubjectID = strings.TrimSpace(input.SubjectID)
 	input.TextContent = strings.TrimSpace(input.TextContent)
@@ -39,7 +44,7 @@ func normalizeVersion(input VersionInput) (question.VersionCommand, error) {
 	labelOnly := presentation != nil && presentation.ShowOptionLabels != nil && *presentation.ShowOptionLabels && presentation.ShowOptionText != nil && !*presentation.ShowOptionText
 	options := make([]question.Option, 0, len(input.Options))
 	for i, item := range input.Options {
-		text := strings.TrimSpace(item.Text)
+		text := sanitizeQuestionRichText(item.Text)
 		assetID := strings.TrimSpace(item.AssetID)
 		if text == "" && assetID == "" && !input.OptionsEmbeddedInImage && !labelOnly {
 			return question.VersionCommand{}, ErrInvalidInput

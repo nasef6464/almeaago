@@ -83,7 +83,10 @@ export function AttemptQuestionCard({
             <BookOpen size={15} />
             <span>قطعة استيعاب المقروء:</span>
           </div>
-          <p className="whitespace-pre-line text-sm font-medium leading-relaxed">{question.passage}</p>
+          <div
+            className="whitespace-pre-line text-sm font-medium leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(question.passage) }}
+          />
         </div>
       ) : null}
 
@@ -195,7 +198,9 @@ export function AttemptQuestionCard({
                         {label}
                       </span>
                     ) : null}
-                    {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? option.text : ''}
+                    {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
+                      <span dangerouslySetInnerHTML={{ __html: formatQuestionHtmlForDisplay(option.text) }} />
+                    ) : null}
                   </span>
 
                   <span
