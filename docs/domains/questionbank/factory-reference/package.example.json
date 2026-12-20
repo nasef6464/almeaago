@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "taxonomySnapshot": "DEMO-NOT-LIVE",
+  "items": [
+    {
+      "clientKey": "demo-001",
+      "skillCode": "DEMO-ADDITION",
+      "text": "ما ناتج ٢ + ٣؟",
+      "options": [
+        "٤",
+        "٥",
+        "٦",
+        "٧"
+      ],
+      "correctOptionIndex": 1,
+      "explanation": "٢ + ٣ = ٥",
+      "presentation": {
+        "optionLabelStyle": "arabic",
+        "mathDirection": "rtl"
+      },
+      "source": {
+        "documentCode": "DEMO",
+        "sourceItemId": "demo-001",
+        "printedPageNumber": 1,
+        "printedQuestionNumber": 1
+      }
+    }
+  ]
+}
