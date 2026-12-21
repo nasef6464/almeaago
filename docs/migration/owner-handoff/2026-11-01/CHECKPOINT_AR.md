@@ -9,16 +9,16 @@
 - **التحقق:** 232/232 وحدة (+19 للعقد/adapter)؛ typecheck/lint/build PASS؛ bundle 111,313/245,020/27,842؛ archguard PASS؛ go test ./... وgo vet PASS؛ PostgreSQL roundtrip 23.76s (image_hash وsource_pdf_page_index NULL)؛ E2E authoring-kit 3/3 (40.1s)؛ t5 منفردًا 54.9s PASS؛ question-bank-admin PASS (t5 أول محاولة تفشل بـCSRF timeout تحت الحمل ثم تمر منفردًا).
 - **النتيجة:** #602 مدمج؛ التالي QF-6B (محرر/معاينة) وQF-7 رحلات؛ يبقى ZIP الكامل والتحقق الخادمي لـsnapshot لاحقًا.
 
-## 21 ديسمبر 2026 — QF-6A/QF-6B/QF-6C مساحة عمل المصنع (A #600؛ B #604؛ C محلي)
+## 21 ديسمبر 2026 — QF-6A/QF-6B/QF-6C مساحة عمل المصنع (A #600؛ B #604؛ C #606)
 
 - **المرجع:** FACTORY_HANDOFF_AR (تنقل فقط، اختبار فاشل أولًا، دون renderer/API) وFACTORY_UI_SPEC_AR.
 - **QF-6A:** تبويبات RTL (بنك/مصنع/مجموعات للأدمن/مراجعة+عداد)، فتح «سؤال جديد»/«إدارة البنوك» للتبويب الصحيح واستعادة فلتر المراجعة؛ #600 (f6a305ed).
-- **QF-6B:** QuestionFactoryOperationsNav (إنشاء/الاستيراد الجماعي/تحديث الأسئلة، الأخيران أدمن فقط) وحالة factoryOperation تعرض عملية واحدة مع بقاء المسودة؛ بلا زيادة طلبات أسئلة؛ #604 (1d3e8feb؛ CI: frontend 1m34s/contracts 45s/overlap 14s/e2e 11m24s/12m47s/6m52s).
-- **QF-6C:** الفرع feat/qf6c-draft-preview من main=68b9e7e9. QuestionDraftPreview حيّة عبر QuestionRichContent: وضع طالب بلا إجابة/شرح، ومراجع يُبرز الإجابة الصحيحة والشرح/التلميح/الاستراتيجية، تحترم showOptionLabels/Text وLabels/Direction والقطعة والصورة. بجانب المحرر على xl وأسفله على 390/820؛ بلا API/renderer/migration.
+- **QF-6B:** QuestionFactoryOperationsNav (إنشاء/الاستيراد الجماعي/تحديث الأسئلة، الأخيران أدمن فقط) وحالة factoryOperation تعرض عملية واحدة مع بقاء المسودة؛ بلا زيادة طلبات أسئلة؛ #604 (1d3e8feb).
+- **QF-6C:** الفرع feat/qf6c-draft-preview من main=68b9e7e9؛ الرأس ff31d43a → squash ae3461b3؛ CI: frontend 1m41s، contracts 42s، overlap 10s، e2e 9m31s/15m15s/7m4s. QuestionDraftPreview حيّة عبر QuestionRichContent: وضع طالب بلا إجابة/شرح، ومراجع يُبرز الإجابة الصحيحة والشرح/التلميح/الاستراتيجية، تحترم showOptionLabels/Text وLabels/Direction والقطعة والصورة. بجانب المحرر على xl وأسفله على 390/820؛ بلا API/renderer/migration.
 - **التحقق:** QF-6C: E2E جديد 2/2 (43.2s)؛ qbank-admin كامل PASS؛ section-create+nav 6/6 (1.3m)؛ 232/232 وحدة؛ typecheck/lint/build؛ bundle 111,352/245,192/27,876؛ archguard PASS. QF-6A/B: 5/5 و5/5؛ authoring-kit 3/3؛ t5 1/1 (بعد flake CSRF تحت حمل)؛ 232 وحدة.
 - **لقطات QF-6B:** [1440](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-1440.png) وبجانبها qf6b-factory-{390,820}.png.
 - **لقطات QF-6C:** [1440](../../evidence/qf6c-draft-preview-20261221/qf6c-draft-preview-1440.png) وبجانبها qf6c-draft-preview-{390,820}.png.
-- **النتيجة:** QF-6A/6B مدموجان؛ QF-6C قيد PR محلي. التالي QF-7 تكامل الرحلات وZIP الكامل/تحقق snapshot الخادمي.
+- **النتيجة:** QF-6A/B/C مدموجة. التالي QF-7 تكامل الرحلات وZIP الكامل/تحقق snapshot الخادمي.
 
 
 ## 21 ديسمبر 2026 — متابعة ولي الأمر بعد #598 (أساس `96474285`)
