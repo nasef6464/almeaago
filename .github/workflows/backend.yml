@@ -24,7 +24,12 @@ jobs:
         run: |
           set -euo pipefail
           file=api/openapi/coverage-gaps.txt
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
           git cat-file -e "$BASE_SHA^{commit}"
+          git show "$BASE_SHA:api/openapi/openapi.yaml" > "$RUNNER_TEMP/base-openapi.yaml"
+          echo "OPENAPI_BASE_SPEC=$RUNNER_TEMP/base-openapi.yaml" >> "$GITHUB_ENV"
           if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then
             export LC_ALL=C
             git show "$BASE_SHA:$file" | sort > "$RUNNER_TEMP/base-gaps"

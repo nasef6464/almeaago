@@ -1,16 +1,16 @@
 {
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
-    "dateRiyadh": "2026-12-20",
-    "targetBaselineSha": "0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673",
+    "dateRiyadh": "2026-12-21",
+    "targetBaselineSha": "536a09b0497f84dd0a6ce52aebf4696f75cccde4",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
       "migrationsUp": 89,
       "migrationsDown": 89,
       "highestMigration": "000092_question_collection_lifecycle",
-      "openApiPaths": 305,
-      "openApiOperations": 375,
+      "openApiPaths": 354,
+      "openApiOperations": 433,
       "githubWorkflows": 24,
       "canonicalSkills": 28,
       "internalGoFiles": 928,
@@ -256,6 +256,18 @@
         "evidenceType": "CI",
         "command": "gh pr checks 596 -R nasef6464/almeaago",
         "detail": "backend 1m5s; database 4m21s; frontend 1m34s; engineering-contracts 36s; overlap 12s; e2e 12m24s/11m15s/6m44s. Squash merged 0ab2842b."
+      },
+      {
+        "command": "go test ./cmd/api -run TestMountedOpenAPI -count=1",
+        "result": "PASS",
+        "evidenceType": "UNIT",
+        "scope": "Contracts batch: 433 matched, 17 deferred. Operation IDs and response presence checked. PR CI compares parameter and response defects per operation to its base."
+      },
+      {
+        "command": "go test ./internal/content/repository/postgres -run TestQALiveSessionsScopeAndIdempotencyPostgres -count=1 -v",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "scope": "Contracts batch: #593 isolated PostgreSQL and HTTP with test sessions, including teacher and student visibility, CSRF, replay and changed payloads. PR CI 50661619603."
       }
     ]
   },
