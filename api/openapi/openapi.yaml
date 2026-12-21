@@ -20,10 +20,11 @@ paths:
       operationId: taxonomyAdminBootstrap
       description: >
         Platform-admin lifecycle view including active, inactive and archived paths,
-        levels, subjects and normalized main/sub skills. This authenticated response
+        levels, subjects and normalized main/sub skills plus a deterministic server-issued
+        snapshot kept in sync with active taxonomy fields. This authenticated response
         is private/no-store and is intended for taxonomy administration only.
       responses:
-        "200": { description: Full admin taxonomy lifecycle hierarchy }
+        "200": { description: Full admin taxonomy lifecycle hierarchy with snapshot }
         "401": { description: Authentication required }
         "403": { description: Platform admin required }
 

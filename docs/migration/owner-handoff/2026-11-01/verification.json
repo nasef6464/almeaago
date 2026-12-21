@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513",
+    "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -406,6 +406,20 @@
         "evidenceType": "CI",
         "command": "gh pr checks 608 -R nasef6464/almeaago",
         "detail": "frontend 1m36s; engineering-contracts 37s; overlap 20s; e2e 10m3s/10m39s/7m9s. Squash merged c9ba033f."
+      },
+      {
+        "scope": "QF-4E server taxonomy snapshot tests",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "go test ./internal/taxonomy/...; go test ./...; go vet ./...; npm test; typecheck; lint; build; bundle-budget; architecture-guard",
+        "detail": "TaxonomySnapshot determinism/order/active sensitivity tests; presenter snapshot test; 235/235 web units; build PASS; bundle 111340/245249/27881; arch PASS; Go full+vet PASS."
+      },
+      {
+        "scope": "QF-4E server snapshot E2E propagation",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "npx playwright test tests/e2e/question-factory-authoring-kit.spec.ts tests/e2e/question-factory-export-bundle.spec.ts --reporter=line --timeout=90000",
+        "detail": "4/4 44.2s: admin bootstrap fixture snapshot TAX-SNAPSHOT-TEST-1 appears as kit.taxonomySnapshot, manifest.taxonomySnapshot and taxonomy.taxonomySnapshot."
       }
     ]
   },
@@ -486,7 +500,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513",
+  "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

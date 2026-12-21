@@ -512,7 +512,7 @@ func presentAdminBootstrap(value taxonomy.Bootstrap) map[string]any {
 			Status:        string(row.Status),
 		})
 	}
-	return map[string]any{"paths": paths, "levels": levels, "subjects": subjects, "sections": presentSkillSections(value.Sections, true), "skills": skills}
+	return map[string]any{"snapshot": taxonomy.TaxonomySnapshot(value), "paths": paths, "levels": levels, "subjects": subjects, "sections": presentSkillSections(value.Sections, true), "skills": skills}
 }
 
 func presentBootstrap(value taxonomy.Bootstrap) map[string]any {

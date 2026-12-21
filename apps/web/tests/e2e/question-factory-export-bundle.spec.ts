@@ -14,7 +14,7 @@ const taxonomy={
     {id:'skill-2',subjectId:'subject-1',parentSkillId:'skill-1',code:'ALG-LIN',name:'المعادلات الخطية',description:'حل المعادلات',kind:'sub',sortOrder:2},
   ],
 };
-const adminTaxonomy={...taxonomy,levels:[],paths:taxonomy.paths.map((p)=>({...p,status:'active'})),subjects:taxonomy.subjects.map((s)=>({...s,status:'active'})),skills:taxonomy.skills.map((s)=>({...s,status:'active'}))};
+const adminTaxonomy={...taxonomy,snapshot:'TAX-SNAPSHOT-TEST-1',levels:[],paths:taxonomy.paths.map((p)=>({...p,status:'active'})),subjects:taxonomy.subjects.map((s)=>({...s,status:'active'})),skills:taxonomy.skills.map((s)=>({...s,status:'active'}))};
 const collection={id:'col-1',pathId:'path-1',subjectId:'subject-1',name:'بنك الجبر',description:'أسئلة أساسية',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false,sortOrder:1};
 
 function readStoredZip(bytes:Buffer):Map<string,Buffer>{
@@ -83,7 +83,7 @@ test('admin downloads a complete AI export ZIP with real taxonomy, schema and a 
   expect(manifest.bundleFormat).toBe('almeaa-question-factory-export-bundle/v1');
   expect(manifest.rootDirectory).toBe('almeaa-question-factory-tah-mth');
   expect(manifest.limits.maxItemsPerPackage).toBe(1000);
-  expect(manifest.taxonomySnapshot).toMatch(/^ALMEAA-SCOPE-/);
+  expect(manifest.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
   expect(manifest.files.map((file)=>file.path).sort()).toEqual(paths.filter((path)=>path!=='manifest.json').sort());
   for(const file of manifest.files) expect(file.bytes).toBe(Buffer.byteLength(text(file.path),'utf8'));
   const taxonomyDoc=JSON.parse(text('taxonomy.json')) as {taxonomySnapshot:string;skills:Array<{code:string}>;scope:{pathId:string;subjectId:string}};
