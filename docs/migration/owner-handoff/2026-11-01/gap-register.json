@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "b8abbf8d93fb4dd2b5ec90ba0340ea7a928daed1",
+    "targetBaselineSha": "4e7a41673c6e26b08eece9d428126d80302fb3fb",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf7b-student-visibility",
-        "owner": "deepseek",
-        "scope": "QF-7B: real student pending/approved visibility."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -450,8 +444,8 @@
         "id": "QF-7B-STUDENT-VISIBILITY-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf7b-student-visibility",
         "baseSha": "b8abbf8d93fb4dd2b5ec90ba0340ea7a928daed1",
         "scope": "QF-7B: real student session sees pending question as 404 and approved question as 200 with question text/options only (no correctOptionIndex/explanation/hint/solvingStrategy), staff endpoint 403.",
@@ -459,7 +453,9 @@
           "apps/web/tests/e2e/question-factory-live.spec.ts",
           "docs/migration/evidence/qf7-live-admin-journey-20261221/README_AR.md"
         ],
-        "next": "Push PR, exact-head CI, merge; then remaining QF-7 roles and QF-8."
+        "next": "Merged #623; next remaining QF-7 roles and QF-8.",
+        "pr": 623,
+        "mergeCommit": "4e7a41673c6e26b08eece9d428126d80302fb3fb"
       }
     ]
   },
@@ -539,7 +535,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "b8abbf8d93fb4dd2b5ec90ba0340ea7a928daed1",
+  "targetBaselineSha": "4e7a41673c6e26b08eece9d428126d80302fb3fb",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

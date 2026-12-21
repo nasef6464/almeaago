@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "b8abbf8d93fb4dd2b5ec90ba0340ea7a928daed1",
+    "targetBaselineSha": "4e7a41673c6e26b08eece9d428126d80302fb3fb",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -469,6 +469,13 @@
         "evidenceType": "REAL_LOCAL",
         "command": "QF7_LIVE=1 QF7_*_EMAIL=... QF7_PASSWORD=... PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000",
         "detail": "2/2 1.3m on b8abbf8d: real student login; pending learnerGet 404; after approval learnerGet 200 with text/options only and no answer/explanation fields; /staff 403; admin/teacher journeys still pass. Result JSON includes pendingLearnerStatus 404, approvedLearnerStatus 200, studentStaffStatus 403."
+      },
+      {
+        "scope": "PR #623 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 623 -R nasef6464/almeaago",
+        "detail": "frontend 1m37s; engineering-contracts 34s; overlap 12s; e2e 12m56s/10m41s/9m45s. Squash merged 4e7a4167."
       }
     ]
   },
@@ -549,7 +556,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "b8abbf8d93fb4dd2b5ec90ba0340ea7a928daed1",
+  "targetBaselineSha": "4e7a41673c6e26b08eece9d428126d80302fb3fb",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
