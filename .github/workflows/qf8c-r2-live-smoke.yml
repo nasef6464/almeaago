@@ -27,7 +27,7 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.MEDIA_MIGRATION_R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_MIGRATION_R2_SECRET_ACCESS_KEY }}
       R2_SMOKE_KEY: questions/v2/QF8C-R2-SMOKE-${{ github.run_id }}-${{ github.run_attempt }}.png
-      R2_SMOKE_EVIDENCE: r2-live-smoke.json
+      R2_SMOKE_EVIDENCE: ${{ github.workspace }}/r2-live-smoke.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
