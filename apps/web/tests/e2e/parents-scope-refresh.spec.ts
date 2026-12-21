@@ -150,3 +150,36 @@ test('weekly report reload waits for renewed child relationships and drops revok
   await expect(page.getByText('أحمد', { exact: true })).toHaveCount(0);
   expect(weeklyReads).toBeGreaterThanOrEqual(2);
 });
+
+test('weekly cards and copied summary distinguish missing measurements from a measured zero', async ({ page }) => {
+  await auth(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => { sessionStorage.setItem('weekly-copy', text); } },
+    });
+  });
+  const family = [...children, child('student-3', 'مريم')];
+  await page.route('**/api/v1/parents/dashboard?**', route => json(route, {
+    ...dashboard, children: family,
+    summary: { ...dashboard.summary, totalChildren: 3, visibleChildren: 3 },
+  }));
+  await page.route('**/api/v1/parents/weekly-report?**', route => json(route, {
+    periodStart: '2026-10-20T10:00:00Z', periodEnd: '2026-10-27T10:00:00Z',
+    children: family.map(({ studentId, name }, index) => ({
+      studentId, name, avatarUrl: '', schoolIds: [], assessmentCount: index,
+      averageScore: index === 2 ? 59.6 : 0, studyMinutes: index * 10, weakSkills: [], nextAction: '',
+    })),
+    page: 1, limit: 20, hasMore: false,
+  }));
+  await page.goto('/parent-dashboard');
+  await page.getByRole('button', { name: 'تقرير الأسبوع', exact: true }).click();
+  await expect(page.getByRole('article').filter({ hasText: 'سارة' })).toContainText('لا قياس');
+  await expect(page.getByRole('article').filter({ hasText: 'أحمد' })).toContainText('0%');
+  const rounded = page.getByRole('article').filter({ hasText: 'مريم' }).getByText('60%', { exact: true });
+  await expect(rounded).toHaveClass(/text-amber-800/);
+  await page.getByRole('button', { name: 'نسخ ملخص الأسبوع' }).click();
+  await expect(page.getByText('تم نسخ الملخص')).toBeVisible();
+  const copy = await page.evaluate(() => sessionStorage.getItem('weekly-copy'));
+  expect(copy).toContain('سارة: 0 اختبار · المتوسط لا قياس');
+  expect(copy).toContain('أحمد: 1 اختبار · المتوسط 0%');
+});

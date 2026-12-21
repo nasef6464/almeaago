@@ -474,7 +474,10 @@ func (s *Service) SendWeeklyReport(ctx context.Context, actor identity.User) (pa
 	}
 	lines := make([]string, 0, len(report.Children))
 	for _, child := range report.Children {
-		line := fmt.Sprintf("%s: %d اختبار (متوسط %.0f%%)", child.Name, child.AssessmentCount, math.Round(child.AverageScore))
+		line := child.Name + ": لا قياس هذا الأسبوع"
+		if child.AssessmentCount > 0 {
+			line = fmt.Sprintf("%s: %d اختبار (متوسط %.0f%%)", child.Name, child.AssessmentCount, math.Round(child.AverageScore))
+		}
 		if len(child.WeakSkills) > 0 {
 			line += fmt.Sprintf(" — مهارة للمتابعة: %s", child.WeakSkills[0].SkillName)
 		}

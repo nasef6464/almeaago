@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import{expect,test,type Page,type Route}from'@playwright/test';
 
 const parent={id:'parent-1',email:'parent@example.com',name:'ولي أمر',status:'active',avatarUrl:'',emailVerified:true,role:'parent',roles:['parent']};
@@ -24,7 +25,7 @@ const dashboard={
  page:1,limit:20,hasMore:false,
 };
 
-test('parent dashboard shows only canonical linked-child summary and deterministic next action',async({page})=>{
+async function openParentFollowup(page: Page) {
  await auth(page);
  await page.setViewportSize({width:390,height:844});
  await page.route('**/api/v1/parents/dashboard?**',route=>json(route,dashboard));
@@ -32,6 +33,25 @@ test('parent dashboard shows only canonical linked-child summary and determinist
  await page.route('**/api/v1/parents/weekly-report?**',route=>json(route,{periodStart:'2026-09-19T12:00:00Z',periodEnd:'2026-09-26T12:00:00Z',children:[{studentId:'student-1',name:'سارة',avatarUrl:'',schoolIds:['school-1'],assessmentCount:2,averageScore:71.5,studyMinutes:24,weakSkills:[weak],nextAction:weak.recommendedAction}],page:1,limit:20,hasMore:false}));
 
  await page.goto('/parent-dashboard');
+}
+
+test('parent follow-up identifies the active section and has accessible results and skills', async ({ page }) => {
+  await openParentFollowup(page);
+  const nav = page.getByRole('navigation', { name: 'أقسام لوحة ولي الأمر' });
+  for (const [name, content] of [['نتائج الأبناء', 'اختبار الكمي'], ['المهارات الضعيفة', 'تحتاج متابعة · 5 أدلة قياس']]) {
+    const button = nav.getByRole('button', { name, exact: true });
+    await button.focus();
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(nav.getByRole('button', { pressed: true })).toHaveCount(1);
+    await expect(page.getByText(content, { exact: true })).toBeVisible();
+    const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(scan.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+  }
+});
+
+test('parent dashboard shows only canonical linked-child summary and deterministic next action',async({page})=>{
+ await openParentFollowup(page);
  await expect(page.getByRole('heading',{name:'متابعة الأبناء ببساطة'})).toBeVisible();
  await expect(page.getByRole('button',{name:'التقرير',exact:true})).toBeVisible();
  await expect(page.getByRole('region',{name:'وصول سريع لولي الأمر'})).toHaveCount(0);
@@ -53,7 +73,7 @@ test('parent dashboard shows only canonical linked-child summary and determinist
 
  await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
  await expect(page.getByText('التقرير الأسبوعي المبسط')).toBeVisible();
- await expect(page.getByText(/هذه المرحلة تعرض التقرير فقط/)).toBeVisible();
+ await expect(page.getByText(/يُحسب المتوسط من اختبارات آخر 7 أيام فقط/)).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:'test-results/parent-dashboard-mobile.png',fullPage:true});
 });

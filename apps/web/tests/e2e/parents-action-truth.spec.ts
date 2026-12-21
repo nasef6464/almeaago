@@ -194,8 +194,13 @@ test('parent sends weekly report, approves pending payment request, and unlinks 
   });
 
   await page.goto('/parent-dashboard');
+  const feedback = page.getByRole('status', { name: 'حالة الطلب' });
+  await expect(feedback).toBeEmpty();
   await page.getByRole('button', { name: 'طلب التقرير' }).click();
   await expect.poll(() => sendReportCalls).toBe(1);
+  await expect(feedback).toContainText('تم إرسال التقرير الأسبوعي');
+  await page.getByRole('button', { name: 'إغلاق الرسالة' }).click();
+  await expect(feedback).toBeEmpty();
   await expect(page.getByText('التقرير الأسبوعي المبسط')).toBeVisible();
 
   await page.getByRole('button', { name: /الموافقات/ }).click();

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +99,30 @@ func (s *stubSender) SendParentWeeklySummary(_ context.Context, _, _, title, bod
 	s.title = title
 	s.body = body
 	return "camp-1", 1, 1, nil
+}
+
+type weeklyAssess struct{ stubAssess }
+
+func (weeklyAssess) ParentStudentAssessmentSnapshots(context.Context, []string, time.Time, int) (map[string]assessment.ParentStudentAssessmentSnapshot, error) {
+	return map[string]assessment.ParentStudentAssessmentSnapshot{
+		"taken": {WeeklyAssessmentCount: 1, WeeklyAverageScore: 0},
+	}, nil
+}
+
+func TestWeeklyNotificationDistinguishesNoMeasurementFromZero(t *testing.T) {
+	sender := &stubSender{}
+	svc := NewService(
+		stubAuthority{out: org.ParentAuthority{Relationships: []org.ParentStudentRelationship{
+			{ID: "a", ParentID: "p", StudentID: "idle", Status: "active"},
+			{ID: "b", ParentID: "p", StudentID: "taken", Status: "active"},
+		}}},
+		stubStudents{items: []identity.ParentStudentProfile{{ID: "idle", Name: "سارة"}, {ID: "taken", Name: "أحمد"}}},
+		weeklyAssess{}, stubLearning{},
+	).WithExtras(nil, nil, sender)
+	_, err := svc.SendWeeklyReport(context.Background(), identity.User{ID: "p", Roles: []identity.Role{identity.RoleParent}})
+	if err != nil || !strings.Contains(sender.body, "سارة: لا قياس هذا الأسبوع") || !strings.Contains(sender.body, "أحمد: 1 اختبار (متوسط 0%)") {
+		t.Fatalf("weekly report: %q, err=%v", sender.body, err)
+	}
 }
 
 func TestParentM3Actions(t *testing.T) {
