@@ -2,13 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 21 ديسمبر 2026 — QF-7C إغلاق أدوار QF-7 المحلية: فصل/مدرسة ومراجعة (محلي)
+## 21 ديسمبر 2026 — QF-7C إغلاق أدوار QF-7 المحلية: فصل/مدرسة ومراجعة (مدمج #625)
 
-- **الفرع:** feat/qf7c-full-role-closure من main=2a2b1546.
+- **الفرع:** feat/qf7c-full-role-closure من main=2a2b1546؛ الرأس d6b6b5df → squash 62edf47e؛ CI: frontend 1m18s/contracts 37s/overlap 14s/e2e 10m29s/12m21s/9m8s.
 - **ما أُثبت:** reviewer staff GET 200 يعرض correctOptionIndex/explanation بينما الطالب 403؛ المعلم في مدرسته (teacher-workspace + teaching assignment) ينشئ classroom-template 201 ويراه في قائمة القالب بنفس questionId؛ أدمن/طالب/معلم من QF-7A/B ما زالوا يمرون. أُضيف fixture اصطناعي صغير classes QF7-CLASS-1 + teaching_assignments على قاعدة QF-7 المحلية فقط لأن seed لا ينشئه.
 - **التحقق:** E2E حي 2/2 (1.0m) على 2a2b1546؛ QF7_LIVE؛ result JSON يتضمن reviewerStaffStatus=200 وclassroom result JSON؛ 235 وحدة/lint/arch سليمة.
 - **حدود:** AI يحتاج مزودًا خارجيًا وR2 الحقيقي غير مغطى؛ QF-8/QF-6C/QF-3 لاحقًا.
-- **النتيجة:** QF-7C قيد PR محلي؛ QF-7 مغلق محليًا للأدوار القابلة للاختبار.
+- **النتيجة:** QF-7C #625 مدموج؛ QF-7 مغلق محليًا للأدوار القابلة للاختبار (يبقى AI/R2 الخارجيان).
 
 ## 21 ديسمبر 2026 — QF-7B كشف السؤال المعتمد للطالب بعد الاعتماد (مدمج #623)
 
