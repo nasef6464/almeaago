@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
+    "targetBaselineSha": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf4e-server-taxonomy-snapshot",
-        "owner": "deepseek",
-        "scope": "QF-4E/QF-5E: server-issued taxonomy snapshot."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -389,8 +383,8 @@
         "id": "QF-4E-SERVER-SNAPSHOT-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "LOCAL_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf4e-server-taxonomy-snapshot",
         "baseSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
         "scope": "QF-4E/QF-5E: server-issued taxonomy snapshot from active taxonomy (domain SHA-256), exposed on admin bootstrap and preferred by the factory scope/kit/export contract instead of client FNV fingerprint.",
@@ -403,7 +397,9 @@
           "apps/web/src/features/questionbank/utils/factoryContract.ts",
           "api/openapi/openapi.yaml"
         ],
-        "next": "Push PR, exact-head CI, merge; then enforce snapshot match in import write and QF-7."
+        "next": "Merged #610; next enforce snapshot on import writes and QF-7.",
+        "pr": 610,
+        "mergeCommit": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5"
       }
     ]
   },
@@ -483,7 +479,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
+  "targetBaselineSha": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
