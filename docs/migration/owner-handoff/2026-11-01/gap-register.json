@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
+    "targetBaselineSha": "234c6bae116e1728c53460569a9769f19a0aa522",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf8-acceptance",
-        "owner": "deepseek",
-        "scope": "QF-8A: performance/security/accessibility acceptance."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -484,8 +478,8 @@
         "id": "QF-8A-ACCEPTANCE-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf8-acceptance",
         "baseSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
         "scope": "QF-8A: real-stack performance benchmark 100/1000/10000 imports, stale taxonomy snapshot rejection, 390/820/1440+keyboard a11y smoke, local media/AI boundary tests, acceptance report.",
@@ -494,7 +488,9 @@
           "apps/web/tests/e2e/question-factory-live.spec.ts",
           "docs/migration/evidence/qf8-acceptance-20261221/README_AR.md"
         ],
-        "next": "Push PR, exact-head CI, merge; remaining external AI/R2 and QF-6C/QF-3."
+        "next": "Merged #627; QF-8 local acceptance; remaining external AI/R2 and manual WCAG, QF-6C/QF-3.",
+        "pr": 627,
+        "mergeCommit": "234c6bae116e1728c53460569a9769f19a0aa522"
       }
     ]
   },
@@ -574,7 +570,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
+  "targetBaselineSha": "234c6bae116e1728c53460569a9769f19a0aa522",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

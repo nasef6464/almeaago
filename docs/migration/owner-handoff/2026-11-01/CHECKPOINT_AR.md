@@ -2,13 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 21 ديسمبر 2026 — QF-8A قبول الأداء والأمان والوصول (محلي)
+## 21 ديسمبر 2026 — QF-8A قبول الأداء والأمان والوصول (مدمج #627)
 
-- **الفرع:** feat/qf8-acceptance من main=9a84a94f.
+- **الفرع:** feat/qf8-acceptance من main=9a84a94f؛ الرأس 611ee95f → squash 234c6bae؛ CI: frontend 1m11s/contracts 39s/overlap 13s/e2e 11m43s/12m34s/6m44s.
 - **الأداء:** سكربت scripts/performance/qf8-import-benchmark.mjs على DB معزول almeaa_qf8_perf_20261221: 100=1.039s، 1000=9.536s، 10000=96.445s (104/s)؛ dry p95 498.5/223.3/483.4ms، write p95 537.2/1291.1/1108.2ms، قراءة p50 12.5/23.9/178.2ms؛ 240 طلبًا و11100 سؤالًا؛ RSS 17.4→73.1MB؛ xact 124→2596.
 - **الأمان/الوصول:** snapshot قديم حقيقي 400/TAXONOMY_SNAPSHOT_MISMATCH؛ فحص 390/820/1440 بلا overflow وArrowLeft للتبويبات؛ بقية QF7 تبقى تمر.
 - **الحدود:** media local object-store stub PASS 13.18s؛ AI local tests PASS بلا مزود مدفوع؛ لا WCAG يدوي ولا R2/AI سحابي.
-- **النتيجة:** QF-8A قيد PR محلي؛ QF-8 قبول محلي في حدود المختبر.
+- **النتيجة:** QF-8A #627 مدموج؛ QF-8 قبول محلي في حدود المختبر (AI/R2 حقيقي وWCAG يدوي غير مغطين).
 
 ## 21 ديسمبر 2026 — QF-7C إغلاق أدوار QF-7 المحلية: فصل/مدرسة ومراجعة (مدمج #625)
 
