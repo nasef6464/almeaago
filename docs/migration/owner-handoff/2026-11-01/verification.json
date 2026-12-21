@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
+    "targetBaselineSha": "1cff6c686b87368c888bfbf39b5df42d60010a75",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -448,6 +448,13 @@
         "evidenceType": "CI",
         "command": "gh pr checks 613 -R nasef6464/almeaago",
         "detail": "backend 1m8s; database 4m21s; frontend 1m38s; engineering-contracts 34s; overlap 13s; e2e 12m37s/12m11s/7m59s. Squash merged a1be981f."
+      },
+      {
+        "scope": "QF-7A real-stack admin factory journey",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 QF7_ADMIN_EMAIL=... QF7_TEACHER_EMAIL=... QF7_PASSWORD=... PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000",
+        "detail": "2/2 1.2m on main=1cff6c68: real /login admin -> admin bootstrap snapshot -> export kit JSON -> package -> import dry-run 200 PASS with snapshot -> write 201 IMPORTED -> bank pending_review -> approve 200 -> reload/API approved; DB source PDF/image NULL, v1 mcq index1; teacher factory create visible/admin ops hidden/admin bootstrap 403; zero API route mocks. Without QF7_LIVE spec skips (2 skipped). Evidence README/screenshots/result JSON."
       }
     ]
   },
@@ -528,7 +535,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
+  "targetBaselineSha": "1cff6c686b87368c888bfbf39b5df42d60010a75",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
