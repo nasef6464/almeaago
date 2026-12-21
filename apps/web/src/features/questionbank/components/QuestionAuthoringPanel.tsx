@@ -10,8 +10,10 @@ import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { QuestionCollectionChecks } from './QuestionCollections';
 import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
 import { QuestionFigureLibrary } from './QuestionFigureLibrary';
+import { QuestionEditorSectionNav } from './QuestionEditorSectionNav';
+import { QuestionDifficultyField, QuestionHintField } from './QuestionAuthoringMetadataFields';
+import { QuestionSourceAiSection } from './QuestionSourceAiSection';
 import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
-
 type QuestionCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
 // OCR disabled until an authoring-only multimodal endpoint verifies the image.
 type QuestionAuthoringPanelProps = {
@@ -40,7 +42,6 @@ type QuestionAuthoringPanelProps = {
   createQuestion: (keepOpen?: boolean, keepMediaAndPassage?: boolean) => Promise<void>;
   updateOption: (index: number, value: string) => void;
 };
-
 export function QuestionAuthoringPanel({
   setShowCreate,
   create,
@@ -72,7 +73,6 @@ export function QuestionAuthoringPanel({
   const { ocrBusy, ocrStatus, handleExtractFromImage } = useQuestionImageExtraction({
     getCsrfToken, mediaFile, imagePreviewUrl, pathId: create.pathId, setCreate,
   });
-
   const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<TargetField>({
     defaultField: 'text',
     getValue: (field) => {
@@ -95,7 +95,6 @@ export function QuestionAuthoringPanel({
     },
     onImagePaste: handlePasteImage,
   });
-
   return (
     <section
       data-testid="question-authoring-panel"
@@ -118,16 +117,7 @@ export function QuestionAuthoringPanel({
           <XCircle size={20} />
         </button>
       </div>
-
-      <nav aria-label="أقسام محرر السؤال" className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-amber-200 bg-white/70 p-2">
-        <a href="#qf-editor-classification" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">التصنيف والهوية</a>
-        <a href="#qf-editor-content" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">المحتوى العلمي</a>
-        <a href="#qf-editor-options" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">الاختيارات والإجابة</a>
-        <a href="#qf-editor-explanation" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">الشرح والتلميحات</a>
-        <a href="#qf-editor-display" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">إعدادات العرض</a>
-        <a href="#qf-editor-source-ai" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">المصدر والذكاء الاصطناعي</a>
-        <a href="#qf-editor-review" className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">التحقق والمعاينة</a>
-      </nav>
+      <QuestionEditorSectionNav />
 
       <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
         <div className="flex items-center justify-between">
@@ -190,15 +180,7 @@ export function QuestionAuthoringPanel({
               ))}
             </select>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="text-xs font-bold text-slate-700">مستوى الصعوبة
-              <select aria-label="مستوى صعوبة السؤال الجديد" value={create.difficulty} onChange={(e) => setCreate({ ...create, difficulty: e.target.value })} className="mt-1 w-full rounded-xl border bg-white p-2.5">
-                <option value="Easy">سهل</option>
-                <option value="Medium">متوسط</option>
-                <option value="Hard">صعب</option>
-              </select>
-            </label>
-          </div>
+          <QuestionDifficultyField create={create} setCreate={setCreate} />
           <div className="grid gap-2 sm:grid-cols-2">
             <select
               aria-label="مسار السؤال الجديد"
@@ -458,9 +440,7 @@ export function QuestionAuthoringPanel({
             className="min-h-16 w-full rounded-xl border p-3 leading-relaxed"
           />
 
-          <label className="block text-xs font-bold text-slate-700">تلميح السؤال (اختياري)
-            <textarea aria-label="تلميح السؤال الجديد" dir="auto" value={create.hint} onChange={(e) => setCreate({ ...create, hint: e.target.value })} placeholder="تلميح قصير يساعد الطالب دون كشف الإجابة..." className="mt-1 min-h-12 w-full rounded-xl border p-2.5" />
-          </label>
+          <QuestionHintField create={create} setCreate={setCreate} />
           <QuestionMediaUploadBox
             imageAlt={create.imageAlt}
             onImageAltChange={(value) => setCreate((prev) => ({ ...prev, imageAlt: value }))}
@@ -482,35 +462,7 @@ export function QuestionAuthoringPanel({
             onExtractFromImage={handleExtractFromImage}
           />
 
-          <section id="qf-editor-source-ai" className="scroll-mt-24 space-y-3 rounded-xl border border-slate-200 bg-white p-3">
-            <h3 className="text-sm font-black text-slate-900">المصدر والذكاء الاصطناعي</h3>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <label className="text-xs font-bold text-slate-700">نوع الاختبار
-                <input aria-label="نوع اختبار السؤال الجديد" value={create.examType} onChange={(e) => setCreate({ ...create, examType: e.target.value })} placeholder="مثال: قدرات، تحصيلي، مدرسي" className="mt-1 w-full rounded-xl border p-2 text-xs" />
-              </label>
-              <label className="text-xs font-bold text-slate-700">المصدر
-                <input aria-label="مصدر السؤال الجديد" value={create.source} onChange={(e) => setCreate({ ...create, source: e.target.value })} placeholder="مثال: manual أو اسم الكتاب" className="mt-1 w-full rounded-xl border p-2 text-xs" />
-              </label>
-            </div>
-            <details className="rounded-lg border border-slate-200 p-2">
-              <summary className="cursor-pointer text-xs font-bold text-slate-800">سياق الذكاء الاصطناعي والشرح الصوتي (اختياري)</summary>
-              <label className="mt-2 flex items-center gap-2 text-xs font-bold text-slate-700">
-                <input type="checkbox" checked={create.showAiContext} onChange={(e) => setCreate({ ...create, showAiContext: e.target.checked })} /> إظهار سياق الذكاء الاصطناعي
-              </label>
-              <label className="mt-2 block text-xs font-bold text-slate-700">النص المقروء للذكاء الاصطناعي
-                <textarea aria-label="نص سؤال قابل للقراءة للذكاء الاصطناعي" value={create.aiReadableText} onChange={(e) => setCreate({ ...create, aiReadableText: e.target.value })} className="mt-1 min-h-12 w-full rounded-lg border p-2 text-xs" />
-              </label>
-              <label className="mt-2 block text-xs font-bold text-slate-700">وصف الرسم للذكاء الاصطناعي
-                <textarea aria-label="وصف الرسم للذكاء الاصطناعي" value={create.aiVisualDescription} onChange={(e) => setCreate({ ...create, aiVisualDescription: e.target.value })} className="mt-1 min-h-12 w-full rounded-lg border p-2 text-xs" />
-              </label>
-              <label className="mt-2 flex items-center gap-2 text-xs font-bold text-slate-700">
-                <input type="checkbox" checked={create.showVoiceExplanation} onChange={(e) => setCreate({ ...create, showVoiceExplanation: e.target.checked })} /> إظهار الشرح الصوتي
-              </label>
-              <label className="mt-2 block text-xs font-bold text-slate-700">ملاحظات الشرح الصوتي
-                <textarea aria-label="ملاحظات الشرح الصوتي" value={create.voiceNotes} onChange={(e) => setCreate({ ...create, voiceNotes: e.target.value })} className="mt-1 min-h-10 w-full rounded-lg border p-2 text-xs" />
-              </label>
-            </details>
-          </section>
+          <QuestionSourceAiSection create={create} setCreate={setCreate} />
 
           <label className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs font-bold text-indigo-950 cursor-pointer">
             <input

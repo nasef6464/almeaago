@@ -11,7 +11,7 @@
 
 - **الفرع:** feat/qf8-closure-20261221 من main=1ff0a7c0.
 - **الوصول:** axe 6 شاشات × 3 مقاسات = 18 مسحًا → 0 مخالفات بعد إصلاح contrast (text-gray-400→600)، 9 checkbox labels، جدول focusable؛ 12 محطة Tab بأسماء وصول. اختبار question-factory-accessibility.spec.ts.
-- **المحرر:** فهرس 7 أقسام + إظهار الحقول الناقصة (الصعوبة، نوع الاختبار، المصدر، التلميح، AI context/voice)؛ مكتبة 7 قوالب رسومات reuse renderFigureTemplateSvg→PNG→same upload path. المتبقي: فصل الأقسام لمكونات مستقلة/تحرير معاملات القوالب.
+- **المحرر:** فهرس 7 أقسام + إظهار الحقول الناقصة (الصعوبة، نوع الاختبار، المصدر، التلميح، AI context/voice)؛ مكتبة 7 قوالب رسومات reuse renderFigureTemplateSvg→PNG→same upload path. فُصلت nav/source-AI/metadata إلى مكونات مستقلة؛ المتبقي: بقية الأقسام/تحرير معاملات القوالب.
 - **R2:** محجوب: لا R2_* env ولا إدارة تخزين؛ presign حقيقي 503 Media provider unavailable (r2-readiness.json). يحتاج اعتماد R2 تجريبي.
 - **التحقق:** axe 18/18، live QF7 2/2 (1.2m)، وحدة 235/235، e2e 9/9، tsc PASS. قيد PR.
 
