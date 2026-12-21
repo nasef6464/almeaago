@@ -2,11 +2,6 @@ name: QF-8C R2 live smoke
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/qf8c-editor-r2]
-    paths:
-      - .github/workflows/qf8c-r2-live-smoke.yml
-      - internal/media/provider/r2/live_smoke_test.go
 
 permissions:
   contents: read

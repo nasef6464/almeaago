@@ -1,0 +1,16 @@
+{
+  "checkedAt": "2026-12-21T20:50:36Z",
+  "objectKey": "questions/v2/QF8C-R2-SMOKE-50895933767-1.png",
+  "bytes": 66,
+  "sha256": "9bf43254a6c1f79e2ec4d6d117ab33893af8393af1e0bcf7a67debd106272678",
+  "putStatus": 200,
+  "headExists": true,
+  "headBytes": 66,
+  "headMimeType": "image/png",
+  "headShaMatches": true,
+  "getStatus": 200,
+  "getMatches": true,
+  "publicUrlSet": true,
+  "publicStatus": 200,
+  "publicMatches": true
+}

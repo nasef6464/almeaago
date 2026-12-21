@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "27717114be315a09a1d735d91b873adda8035b6a",
+    "targetBaselineSha": "236ab23c5c1734748e1dbfcedd4c5c01068aa916",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -539,6 +539,20 @@
         "evidenceType": "CI",
         "command": "gh pr checks 629 -R nasef6464/almeaago",
         "detail": "first exact-head CI failed architecture file-size (548>500); fixed by extracting nav/source-AI/metadata components to 500 lines; re-run: frontend 1m19s; engineering-contracts 44s; overlap 15s; e2e 12m50s/10m47s/7m14s. Squash merged 27717114."
+      },
+      {
+        "scope": "QF-8C real R2 roundtrip",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh workflow run qf8c-r2-live-smoke.yml (run 50895933767)",
+        "detail": "Used existing MEDIA_MIGRATION_R2_* GitHub secrets (masked). TestLiveR2Smoke 1.84s: PresignPut, PUT 200, Head exists/size/type/sha, signed GET 200 bytes match, public URL 200 bytes match; 66B synthetic PNG deleted. Evidence docs/migration/evidence/qf8c-r2-live/r2-live-smoke.json. Not covered: API+DB presign→complete→asset cycle."
+      },
+      {
+        "scope": "QF-8C editor and editable figure library completion",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "npx tsc --noEmit; npm test; QF7_LIVE=1 npx playwright test ...; npm run e2e authoring/nav",
+        "detail": "All 7 editor sections split into independent components; QuestionAuthoringPanel 354 lines; figure library has editable values for all 7 presets with preview/restore. axe 21 scans 0; live 2/2 57.3s; E2E 9/9; unit 235/235; architecture PASS."
       }
     ]
   },
@@ -619,7 +633,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "27717114be315a09a1d735d91b873adda8035b6a",
+  "targetBaselineSha": "236ab23c5c1734748e1dbfcedd4c5c01068aa916",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

@@ -23,5 +23,7 @@
   ],
   "missingInLocalEnvironment": true,
   "managementSurface": "R2 config is env-only; no platform admin storage setting found",
-  "verdict": "BLOCKED — requires non-production R2 test credentials; not tested on cloud"
+  "verdict": "RESOLVED — R2 live smoke passed in QF-8C",
+  "status": "RESOLVED",
+  "supersededBy": "../qf8c-r2-live/r2-live-smoke.json"
 }

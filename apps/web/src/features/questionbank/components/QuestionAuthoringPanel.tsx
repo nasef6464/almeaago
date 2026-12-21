@@ -6,12 +6,14 @@ import type { MediaAsset, QuestionCollection, QuestionType } from '../api/questi
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import type { QuestionCreateState } from '../questionCreate';
 import { questionTypeLabel as typeLabel } from '../questionLabels';
-import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { QuestionCollectionChecks } from './QuestionCollections';
 import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
-import { QuestionFigureLibrary } from './QuestionFigureLibrary';
 import { QuestionEditorSectionNav } from './QuestionEditorSectionNav';
-import { QuestionDifficultyField, QuestionHintField } from './QuestionAuthoringMetadataFields';
+import { QuestionDifficultyField } from './QuestionAuthoringMetadataFields';
+import { QuestionContentSection } from './QuestionContentSection';
+import { QuestionDisplaySettingsSection } from './QuestionDisplaySettingsSection';
+import { QuestionOptionsSection } from './QuestionOptionsSection';
+import { QuestionExplanationSection } from './QuestionExplanationSection';
 import { QuestionSourceAiSection } from './QuestionSourceAiSection';
 import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
 type QuestionCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
@@ -285,162 +287,14 @@ export function QuestionAuthoringPanel({
             </div>
           </div>
 
-          <h3 id="qf-editor-content" className="mt-5 scroll-mt-24 text-sm font-black text-amber-900">المحتوى العلمي</h3>
-          <div className="mt-2">
-            <MathPhysicsToolbar onInsertSnippet={insertAtCursor} previewText={create.text} previewOptions={create.options} previewExplanation={create.explanation} previewPresentation={{...create}} />
-          </div>
-
-          <textarea
-            aria-label="نص السؤال الجديد"
-            dir="auto"
-            value={create.text}
-            onFocus={registerFocus('text')}
-            onPaste={handleRichPaste('text')}
-            onChange={(e) => setCreate({ ...create, text: e.target.value })}
-            placeholder="نص السؤال... يدعم لصق النص والمعادلات من Word أو لصق صورة مباشرة بالضغط على Ctrl+V"
-            className="min-h-24 w-full rounded-xl border bg-white p-3 leading-relaxed"
-          />
-          <QuestionFigureLibrary onInsert={handleInsertDrawing} />
-          <h3 id="qf-editor-display" className="mt-4 scroll-mt-24 text-sm font-black text-indigo-900">إعدادات العرض</h3>
-          <fieldset className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
-            <legend className="px-1 text-xs font-black text-indigo-900">طريقة عرض السؤال والخيارات</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-bold text-slate-700">
-                رقم السؤال (اختياري)
-                <input
-                  aria-label="رقم السؤال الاختياري"
-                  maxLength={50}
-                  value={create.questionNumber}
-                  onChange={(e) => setCreate({ ...create, questionNumber: e.target.value })}
-                  placeholder="اتركه فارغاً لاستخدام ترقيم الاختبار"
-                  className="mt-1 w-full rounded-xl border bg-white p-2"
-                />
-              </label>
-              <label className="text-xs font-bold text-slate-700">
-                حروف الاختيارات الافتراضية
-                <select
-                  aria-label="حروف الاختيارات الافتراضية"
-                  value={create.optionLabelStyle}
-                  onChange={(e) =>
-                    setCreate({ ...create, optionLabelStyle: e.target.value as 'arabic' | 'latin' })
-                  }
-                  className="mt-1 w-full rounded-xl border bg-white p-2"
-                >
-                  <option value="arabic">أ، ب، ج، د</option>
-                  <option value="latin">A, B, C, D</option>
-                </select>
-              </label>
-              <label className="text-xs font-bold text-slate-700">اتجاه الرياضيات<select aria-label="اتجاه الرياضيات الافتراضي" value={create.mathDirection ?? 'ltr'} onChange={(e) => setCreate({ ...create, mathDirection: e.target.value as 'ltr' | 'rtl' })} className="mt-1 w-full rounded-xl border bg-white p-2"><option value="ltr">LTR — KaTeX</option><option value="rtl">RTL — arabicRtlMath</option></select></label>
-            </div>
-            <div className="flex flex-wrap gap-4 text-xs font-bold text-slate-700">
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="إظهار رقم السؤال"
-                  checked={create.showQuestionNumber}
-                  onChange={(e) => setCreate({ ...create, showQuestionNumber: e.target.checked })}
-                />{' '}
-                إظهار رقم السؤال
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="إظهار رموز الاختيارات"
-                  checked={create.showOptionLabels}
-                  onChange={(e) => setCreate({ ...create, showOptionLabels: e.target.checked })}
-                />{' '}
-                إظهار رموز الاختيارات
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="إظهار نص الاختيارات"
-                  checked={create.showOptionText}
-                  onChange={(e) => setCreate({ ...create, showOptionText: e.target.checked })}
-                />{' '}
-                إظهار نص الاختيارات
-              </label>
-            </div>
-          </fieldset>
-          <h3 id="qf-editor-options" className="mt-4 scroll-mt-24 text-sm font-black text-amber-900">الاختيارات والإجابة</h3>
-          {create.type !== 'essay' ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {create.options.map((v, i) => (
-                <label key={i} className="text-xs font-bold">
-                  الخيار {['أ', 'ب', 'ج', 'د'][i] || i + 1}
-                  <div className="mt-1 flex gap-2">
-                    <input
-                      aria-label={`رمز الخيار ${i + 1}`}
-                      maxLength={24}
-                      value={create.optionLabels[i]}
-                      onChange={(e) =>
-                        setCreate((prev) => ({
-                          ...prev,
-                          optionLabels: prev.optionLabels.map((label, index) =>
-                            index === i ? e.target.value : label
-                          ),
-                        }))
-                      }
-                      placeholder={
-                        create.optionLabelStyle === 'latin'
-                          ? ['A', 'B', 'C', 'D'][i]
-                          : ['أ', 'ب', 'ج', 'د'][i]
-                      }
-                      className="w-16 rounded-xl border p-2 text-center text-xs"
-                    />
-                    <input
-                      aria-label={`نص الخيار ${i + 1}`}
-                      dir="auto"
-                      value={v}
-                      onFocus={registerFocus(`option-${i}`)}
-                      onPaste={handleRichPaste(`option-${i}`)}
-                      onChange={(e) => updateOption(i, e.target.value)}
-                      placeholder={
-                        create.optionsEmbeddedInImage
-                          ? `قيمة الخيار في الصورة (أو الرمز)`
-                          : `محتوى الخيار ${i + 1}`
-                      }
-                      className="min-w-0 flex-1 rounded-xl border p-2 text-xs"
-                    />
-                    <input
-                      aria-label={`الإجابة الصحيحة ${i + 1}`}
-                      type="radio"
-                      name="correct-option"
-                      checked={create.correctOptionIndex === i}
-                      onChange={() => setCreate({ ...create, correctOptionIndex: i })}
-                      className="accent-emerald-600"
-                    />
-                  </div>
-                </label>
-              ))}
-            </div>
-          ) : null}
+          <QuestionContentSection create={create} setCreate={setCreate} insertAtCursor={insertAtCursor} registerFocus={registerFocus} handleRichPaste={handleRichPaste} handleInsertDrawing={handleInsertDrawing} />
+          <QuestionDisplaySettingsSection create={create} setCreate={setCreate} />
+          <QuestionOptionsSection create={create} setCreate={setCreate} updateOption={updateOption} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
         </div>
 
         <div className="space-y-3">
-          <h3 id="qf-editor-explanation" className="scroll-mt-24 text-sm font-black text-amber-900">الشرح والتلميحات</h3>
-          <textarea
-            aria-label="شرح السؤال الجديد"
-            dir="auto"
-            value={create.explanation}
-            onFocus={registerFocus('explanation')}
-            onPaste={handleRichPaste('explanation')}
-            onChange={(e) => setCreate({ ...create, explanation: e.target.value })}
-            placeholder="الشرح وتوضيح الإجابة الصحيحة..."
-            className="min-h-20 w-full rounded-xl border p-3 leading-relaxed"
-          />
-          <textarea
-            aria-label="استراتيجية الحل السريع للسؤال"
-            dir="auto"
-            value={create.solvingStrategy}
-            onFocus={registerFocus('solvingStrategy')}
-            onPaste={handleRichPaste('solvingStrategy')}
-            onChange={(e) => setCreate({ ...create, solvingStrategy: e.target.value })}
-            placeholder="استراتيجية قياس والحل السريع..."
-            className="min-h-16 w-full rounded-xl border p-3 leading-relaxed"
-          />
+          <QuestionExplanationSection create={create} setCreate={setCreate} registerFocus={registerFocus} handleRichPaste={handleRichPaste} />
 
-          <QuestionHintField create={create} setCreate={setCreate} />
           <QuestionMediaUploadBox
             imageAlt={create.imageAlt}
             onImageAltChange={(value) => setCreate((prev) => ({ ...prev, imageAlt: value }))}
