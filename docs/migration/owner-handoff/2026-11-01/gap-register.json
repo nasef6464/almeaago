@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "1cff6c686b87368c888bfbf39b5df42d60010a75",
+    "targetBaselineSha": "04fca78e64897b46bc1da79f4dc496b29909949a",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf7a-real-stack-journey",
-        "owner": "deepseek",
-        "scope": "QF-7A: real-stack admin factory + teacher RBAC journey proof."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -433,8 +427,8 @@
         "id": "QF-7A-LIVE-ADMIN-JOURNEY-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf7a-real-stack-journey",
         "baseSha": "1cff6c686b87368c888bfbf39b5df42d60010a75",
         "scope": "QF-7A: real-stack authenticated admin factory journey (/login -> export kit -> external package import -> dry-run -> write pending_review -> approve -> reload/API/DB approved) plus teacher factory RBAC/non-admin 403 check; zero API mocks.",
@@ -442,7 +436,9 @@
           "apps/web/tests/e2e/question-factory-live.spec.ts",
           "docs/migration/evidence/qf7-live-admin-journey-20261221/README_AR.md"
         ],
-        "next": "Push PR, exact-head CI, merge; then remaining QF-7 student/school/review/classroom/AI journeys and QF-8."
+        "next": "Merged #621; next remaining QF-7 roles and QF-8.",
+        "pr": 621,
+        "mergeCommit": "04fca78e64897b46bc1da79f4dc496b29909949a"
       }
     ]
   },
@@ -522,7 +518,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "1cff6c686b87368c888bfbf39b5df42d60010a75",
+  "targetBaselineSha": "04fca78e64897b46bc1da79f4dc496b29909949a",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

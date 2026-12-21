@@ -2,14 +2,14 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 21 ديسمبر 2026 — QF-7A إثبات رحلة المصنع الحقيقية (أدمن+معلم) (محلي)
+## 21 ديسمبر 2026 — QF-7A إثبات رحلة المصنع الحقيقية (أدمن+معلم) (مدمج #621)
 
-- **الفرع:** feat/qf7a-real-stack-journey من main=1cff6c68.
+- **الفرع:** feat/qf7a-real-stack-journey من main=1cff6c68؛ الرأس 22e8e9b9 → squash 04fca78e؛ CI: frontend 1m11s/contracts 27s/overlap 13s/e2e 10m11s/10m55s/8m28s.
 - **البيئة:** PostgreSQL محلي معزول (55650/almeaa_qf7_20261221، 89 migrations + seed قياسي)، Redis 56380، Go API 8080 بلا أي mock HTTP، Vite 5280.
 - **ما أُثبت:** دخول أدمن حقيقي من /login → admin bootstrap 200 (snapshot tax-v1) → تصدير kit JSON → بناء package من example → import adapter → dry-run 200 PASS (taxonomySnapshot مطابق) → write 201 IMPORTED → pending_review → اعتماد PATCH /workflow 200 approved → reload + GET questions → approved. PostgreSQL: source_pdf_page_index وimage_hash NULL، إصدار 1/mcq/index1. دور المعلم: إنشاء ظاهر، عمليات الأدمن مخفية، admin bootstrap 403.
 - **التحقق:** E2E الحي question-factory-live.spec.ts 2/2 (1.2m) على 1cff6c68؛ بدون QF7_LIVE يتخطى (2 skipped)؛ 235 وحدة/lint/arch. README + [pending](../../evidence/qf7-live-admin-journey-20261221/qf7-live-imported-pending-review.png) + [approved بعد reload](../../evidence/qf7-live-admin-journey-20261221/qf7-live-approved-reloaded.png) + qf7-live-result.json.
 - **حدود:** لا يغطي الطالب/المدرسة/المراجعة/الفصل/AI ولا R2 الحقيقي؛ عينة اصطناعية فقط.
-- **النتيجة:** QF-7A قيد PR محلي؛ بقية QF-7 وQF-8 لاحقًا.
+- **النتيجة:** QF-7A #621 مدموج؛ بقية QF-7 وQF-8 لاحقًا.
 
 ## 21 ديسمبر 2026 — QF-5F فرض snapshot خادمي في الاستيراد (مدمج #613)
 
