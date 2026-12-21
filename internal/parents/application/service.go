@@ -284,7 +284,15 @@ func (s *Service) Results(ctx context.Context, actor identity.User, studentID st
 	if !allowed {
 		return assessment.ParentResultPage{}, ErrForbidden
 	}
-	return s.assess.ParentStudentResults(ctx, studentID, page, limit)
+	out, err := s.assess.ParentStudentResults(ctx, studentID, page, limit)
+	if err != nil {
+		return assessment.ParentResultPage{}, err
+	}
+	// The dashboard renders items as a list even before the first assessment.
+	if out.Items == nil {
+		out.Items = []assessment.ParentResultSummary{}
+	}
+	return out, nil
 }
 
 func (s *Service) WeeklyReportsForParents(

@@ -9,6 +9,16 @@ import (
 	org "github.com/nasef6464/almeaago/internal/organizations/domain"
 )
 
+// School-scoped links follow the student's current membership in that
+// school. Family links without a school have their own independent authority.
+const activeParentSchool = `
+ SELECT 1
+ FROM schools school
+ JOIN school_memberships sm ON sm.school_id = school.id
+ WHERE school.id = ps.school_id AND school.status = 'active'
+   AND sm.user_id = ps.student_user_id AND sm.role = 'student' AND sm.status = 'active'
+`
+
 func (r *Repository) ParentAuthorities(
 	ctx context.Context,
 	parentUserIDs []string,
@@ -40,15 +50,7 @@ func (r *Repository) ParentAuthorities(
 			  WHERE ur.user_id = student.id
 			    AND ur.role = 'student'
 		  )
-		  AND (
-			  ps.school_id IS NULL
-			  OR EXISTS (
-				  SELECT 1
-				  FROM schools s
-				  WHERE s.id = ps.school_id
-				    AND s.status = 'active'
-			  )
-		  )
+		  AND (ps.school_id IS NULL OR EXISTS (`+activeParentSchool+`))
 		ORDER BY ps.parent_user_id,ps.created_at,ps.id
 	`, parentUserIDs)
 	if err != nil {
@@ -93,9 +95,7 @@ func (r *Repository) LockParentAuthorityTx(ctx context.Context, tx pgx.Tx, paren
   JOIN users student ON student.id=ps.student_user_id AND student.status='active'
   JOIN user_roles ur ON ur.user_id=student.id AND ur.role='student'
   WHERE ps.parent_user_id=$1::uuid AND ps.student_user_id=$2::uuid AND ps.status='active'
-    AND (ps.school_id IS NULL OR EXISTS (
-      SELECT 1 FROM schools s WHERE s.id=ps.school_id AND s.status='active' FOR SHARE
-    ))
+    AND (ps.school_id IS NULL OR EXISTS (`+activeParentSchool+` FOR SHARE OF school, sm))
   ORDER BY ps.created_at, ps.id
   LIMIT 1 FOR SHARE OF ps, student, ur
  `, parentID, studentID).Scan(&authorized)
