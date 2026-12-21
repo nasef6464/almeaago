@@ -23,6 +23,8 @@ type TaxonomyBootstrap = {
   skills: Array<{ id: string; subjectId: string; code: string; status: string }>;
 };
 
+let approvedQuestionId = '';
+
 async function loginFromUi(page: Page, email: string, password: string) {
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 30000 });
@@ -171,6 +173,13 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
     expect(approveResponse.status()).toBe(200);
     const approveBody = await approveResponse.json() as { question: { workflowStatus: string } };
     expect(approveBody.question.workflowStatus).toBe('approved');
+    approvedQuestionId = pendingItem.id;
+    const reviewerResponse = await page.request.get('/api/v1/questions/' + pendingItem.id + '/staff');
+    expect(reviewerResponse.status()).toBe(200);
+    const reviewerBody = await reviewerResponse.json() as { question: { workflowStatus: string; version: { correctOptionIndex: number; explanation: string } } };
+    expect(reviewerBody.question.workflowStatus).toBe('approved');
+    expect(reviewerBody.question.version.correctOptionIndex).toBe(1);
+    expect(reviewerBody.question.version.explanation).toBe('٢ + ٣ = ٥');
     await expect(page.getByText('تم تحديث حالة السؤال إلى «معتمد».', { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('qf7-live-approved.png'), fullPage: true });
 
@@ -204,7 +213,7 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
       questionCode, batchId, taxonomySnapshot: kit.taxonomySnapshot,
       dryRunStatus: dryBody.status, writeStatus: writeBody.status, workflowStatus: approveBody.question.workflowStatus,
       pendingLearnerStatus: pendingLearnerResponse.status(), approvedLearnerStatus: learnerResponse.status(),
-      studentStaffStatus: 403,
+      studentStaffStatus: 403, reviewerStaffStatus: reviewerResponse.status(),
     }, null, 2));
   });
 
@@ -224,5 +233,30 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
     await expect(operations.getByRole('button', { name: 'تصدير الحزمة' })).toHaveCount(0);
     await expect(operations.getByRole('button', { name: 'تحديث الأسئلة' })).toHaveCount(0);
     expect((await page.request.get('/api/v1/taxonomy/admin/bootstrap')).status()).toBe(403);
+
+    if (!approvedQuestionId) throw new Error('Approved question id missing');
+    const workspaceResponse = await page.request.get('/api/v1/schools/teacher-workspace');
+    expect(workspaceResponse.status()).toBe(200);
+    const workspaceBody = await workspaceResponse.json() as { schools?: Array<{ schoolId: string }> };
+    const schoolId = workspaceBody.schools?.[0]?.schoolId;
+    if (!schoolId) throw new Error('No teacher school membership in seed fixture');
+    const csrfResponse = await page.request.get('/api/v1/auth/csrf');
+    expect(csrfResponse.status()).toBe(200);
+    const csrf = (await csrfResponse.json() as { csrfToken: string }).csrfToken;
+    const beforeTemplates = await page.request.get('/api/v1/questions/classroom-templates?schoolId=' + encodeURIComponent(schoolId));
+    expect(beforeTemplates.status()).toBe(200);
+    const templateTitle = 'QF7 classroom ' + Date.now();
+    const createdTemplate = await page.request.post('/api/v1/questions/classroom-templates', {
+      headers: { 'X-CSRF-Token': csrf },
+      data: { schoolId, title: templateTitle, questionIds: [approvedQuestionId], challengeIds: [] },
+    });
+    expect(createdTemplate.status()).toBe(201);
+    const createdTemplateBody = await createdTemplate.json() as { template: { id: string; title: string; questionIds: string[]; schoolId: string; teacherId: string } };
+    expect(createdTemplateBody.template).toMatchObject({ title: templateTitle, schoolId });
+    expect(createdTemplateBody.template.questionIds).toContain(approvedQuestionId);
+    const afterTemplates = await page.request.get('/api/v1/questions/classroom-templates?schoolId=' + encodeURIComponent(schoolId));
+    expect(afterTemplates.status()).toBe(200);
+    const afterTemplatesBody = await afterTemplates.json() as { templates: Array<{ id: string; questionIds: string[] }> };
+    expect(afterTemplatesBody.templates.find((template) => template.id === createdTemplateBody.template.id)?.questionIds).toContain(approvedQuestionId);
   });
 });
