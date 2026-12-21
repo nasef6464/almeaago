@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "2a2b1546a17f820bc3fc429b7639692540944d09",
+    "targetBaselineSha": "62edf47e439241e8bf8899012b6c4cced06e60d4",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf7c-full-role-closure",
-        "owner": "deepseek",
-        "scope": "QF-7C: classroom/school/review closure."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -467,8 +461,8 @@
         "id": "QF-7C-CLASSROOM-REVIEW-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf7c-full-role-closure",
         "baseSha": "2a2b1546a17f820bc3fc429b7639692540944d09",
         "scope": "QF-7C: reviewer staff response exposes answer key while student 403; teacher with school teaching assignment creates/lists a school-scoped classroom template with the approved question; school membership/fixture path verified.",
@@ -476,7 +470,9 @@
           "apps/web/tests/e2e/question-factory-live.spec.ts",
           "docs/migration/evidence/qf7-live-admin-journey-20261221/README_AR.md"
         ],
-        "next": "Push PR, exact-head CI, merge; QF-7 locally closed except external AI/R2; then QF-8."
+        "next": "Merged #625; QF-7 local roles closed; remaining external AI/R2 and QF-8.",
+        "pr": 625,
+        "mergeCommit": "62edf47e439241e8bf8899012b6c4cced06e60d4"
       }
     ]
   },
@@ -556,7 +552,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "2a2b1546a17f820bc3fc429b7639692540944d09",
+  "targetBaselineSha": "62edf47e439241e8bf8899012b6c4cced06e60d4",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
