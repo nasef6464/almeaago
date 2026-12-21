@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "4889d00c3a37afe95fefca933c31b865a424855f",
+    "targetBaselineSha": "273e5a6b5cc2950475ef6d130a725ae48c3d5f56",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf4-qf5-external-package",
-        "owner": "deepseek",
-        "scope": "QF-4/5: external package contract + text import adapter."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -305,8 +299,8 @@
         "id": "QF-4-5-EXTERNAL-PACKAGE-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL_AND_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf4-qf5-external-package",
         "baseSha": "4889d00c3a37afe95fefca933c31b865a424855f",
         "scope": "QF-4/5: strict taxonomy scope, package schema/validator, authoring kit v2, external package adapter to text manifest without imageHash/PDF coordinates.",
@@ -319,7 +313,9 @@
           "internal/questionbank/repository/postgres/import.go",
           "api/openapi/openapi.yaml"
         ],
-        "next": "Push PR, exact-head CI, merge; then QF-6B/QF-7."
+        "next": "Merged #602; next QF-6B and QF-7.",
+        "pr": 602,
+        "mergeCommit": "273e5a6b5cc2950475ef6d130a725ae48c3d5f56"
       }
     ]
   },
@@ -399,7 +395,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4889d00c3a37afe95fefca933c31b865a424855f",
+  "targetBaselineSha": "273e5a6b5cc2950475ef6d130a725ae48c3d5f56",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
