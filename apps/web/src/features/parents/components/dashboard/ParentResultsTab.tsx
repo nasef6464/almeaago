@@ -48,7 +48,7 @@ export function ParentResultsTab({
                   <div className="mt-2 text-xs font-bold text-slate-500 flex items-center gap-3">
                     <span className="text-emerald-700">صحيح: {row.correctAnswers} ✓</span>
                     <span className="text-rose-700">خطأ: {row.wrongAnswers} ✗</span>
-                    <span className="text-slate-400">دون إجابة: {row.unanswered}</span>
+                    <span className="text-slate-600">دون إجابة: {row.unanswered}</span>
                   </div>
                 </div>
                 <div className={`rounded-2xl border px-4 py-3 text-2xl font-black text-center ${scoreTone(row.score)}`}>
@@ -57,7 +57,7 @@ export function ParentResultsTab({
               </article>
             ))
           ) : (
-            <div className="p-10 text-center text-xs font-bold text-slate-400">
+            <div className="p-10 text-center text-xs font-bold text-slate-600">
               لا توجد اختبارات مسجلة لهذا الطالب في الفترة الحالية.
             </div>
           )}

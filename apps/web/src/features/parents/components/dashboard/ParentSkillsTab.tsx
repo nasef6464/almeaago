@@ -26,7 +26,7 @@ export function ParentSkillsTab({ children, selectedId, selected, onSelect }: Pa
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="font-black text-slate-900 text-sm">{item.skillName}</div>
-                  <div className="mt-1 text-xs font-bold text-slate-400">{item.status} · {item.evidenceCount} أدلة قياس</div>
+                  <div className="mt-1 text-xs font-bold text-slate-600">{item.status === 'weak' ? 'تحتاج متابعة' : item.status} · {item.evidenceCount} أدلة قياس</div>
                 </div>
                 <span className={`rounded-xl border px-3 py-1.5 text-base font-black ${scoreTone(item.mastery)}`}>
                   {formatParentScore(item.mastery)}
