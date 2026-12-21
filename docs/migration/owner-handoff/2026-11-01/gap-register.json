@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "ec2930ef33526351f2f4df17857759488f2e6b41",
+    "targetBaselineSha": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf4d-export-bundle",
-        "owner": "deepseek",
-        "scope": "QF-4D/QF-6D: full export ZIP and export operation."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -367,8 +361,8 @@
         "id": "QF-4D-EXPORT-ZIP-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "LOCAL_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf4d-export-bundle",
         "baseSha": "ec2930ef33526351f2f4df17857759488f2e6b41",
         "scope": "QF-4D/QF-6D: full AI export ZIP (manifest, agent/readme guides, scoped taxonomy, schema, template/examples, rendering rules, executable validator) and dedicated export operation showing scope/counts with authorized admin bootstrap.",
@@ -381,7 +375,9 @@
           "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx",
           "apps/web/tests/e2e/question-factory-export-bundle.spec.ts"
         ],
-        "next": "Push PR, exact-head CI, merge; then server snapshot verification and QF-7."
+        "next": "Merged #608; next server snapshot verification and QF-7.",
+        "pr": 608,
+        "mergeCommit": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513"
       }
     ]
   },
@@ -461,7 +457,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "ec2930ef33526351f2f4df17857759488f2e6b41",
+  "targetBaselineSha": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
