@@ -23,6 +23,7 @@ import {
   type QuestionFactoryOperation,
 } from '../components/QuestionFactoryOperationsNav';
 import { QuestionDraftPreview } from '../components/QuestionDraftPreview';
+import { QuestionFactoryExportPanel } from '../components/QuestionFactoryExportPanel';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
@@ -397,6 +398,15 @@ export function QuestionBankAdminPage() {
           skills={list.taxonomy.skills}
           getCsrfToken={getCsrfToken}
           onUpdated={() => list.setReload((value) => value + 1)}
+        />
+      )}
+
+      {workspaceTab === 'factory' && isAdmin && factoryOperation === 'export' && (
+        <QuestionFactoryExportPanel
+          taxonomy={list.taxonomy}
+          defaultPathId={list.filters.pathId}
+          defaultSubjectId={list.filters.subjectId}
+          collections={list.filterCollections.items}
         />
       )}
 

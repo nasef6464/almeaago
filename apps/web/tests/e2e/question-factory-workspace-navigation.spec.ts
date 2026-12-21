@@ -55,6 +55,8 @@ test('admin gets factory workspace tabs without bank regression or extra questio
   await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toHaveCount(0);
   const importOperation=operations.getByRole('button',{name:'الاستيراد الجماعي'});
   const updateOperation=operations.getByRole('button',{name:'تحديث الأسئلة'});
+  const exportOperation=operations.getByRole('button',{name:'تصدير الحزمة'});
+  await expect(exportOperation).toBeVisible();
   await importOperation.click();
   await expect(importOperation).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toBeVisible();
@@ -63,6 +65,10 @@ test('admin gets factory workspace tabs without bank regression or extra questio
   await expect(updateOperation).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toBeVisible();
   await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toHaveCount(0);
+  await exportOperation.click();
+  await expect(exportOperation).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('region',{name:'تصدير حزمة المصنع'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toHaveCount(0);
   expect(questionRequests.length).toBe(callsBefore);
   await operations.getByRole('button',{name:'إنشاء سؤال'}).click();
   await expect(page.getByLabel('كود السؤال الجديد')).toBeVisible();
@@ -97,6 +103,7 @@ test('teacher factory navigation keeps authoring but not admin import/update con
   await expect(operations.getByRole('button',{name:'إنشاء سؤال'})).toBeVisible();
   await expect(operations.getByRole('button',{name:'الاستيراد الجماعي'})).toHaveCount(0);
   await expect(operations.getByRole('button',{name:'تحديث الأسئلة'})).toHaveCount(0);
+  await expect(operations.getByRole('button',{name:'تصدير الحزمة'})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth)).toBe(false);
 });
 

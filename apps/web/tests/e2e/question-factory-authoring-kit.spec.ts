@@ -10,7 +10,7 @@ const taxonomy={
 };
 const collection={id:'col-1',pathId:'path-1',subjectId:'subject-1',name:'بنك الجبر',description:'أسئلة أساسية',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false,sortOrder:1};
 const adminTaxonomy={...taxonomy,levels:[],paths:taxonomy.paths.map((p)=>({...p,status:'active'})),subjects:taxonomy.subjects.map((s)=>({...s,status:'active'})),skills:taxonomy.skills.map((s)=>({...s,status:'active'}))};
-async function openQuestionBank(page:Page){
+async function openQuestionBank(page:Page, operation:'import'|'export'='import'){
   await page.route('**/api/v1/auth/me',r=>json(r,{user:admin}));
   await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf-factory-kit'}));
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>json(r,taxonomy));
@@ -20,14 +20,15 @@ async function openQuestionBank(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
   await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
   await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
-  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await page.getByRole('button',{name:operation==='export'?'تصدير الحزمة':'الاستيراد الجماعي'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
 }
 test.setTimeout(90000);
 
 test('admin downloads an authoring kit with the real selected taxonomy and template', async ({page})=>{
-  await openQuestionBank(page);
+  await openQuestionBank(page,'export');
+  await expect(page.getByRole('region',{name:'تصدير حزمة المصنع'})).toBeVisible();
   const [download]=await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button',{name:'تنزيل حزمة التأليف (JSON)'}).click(),
@@ -94,7 +95,7 @@ test('admin uploads an external factory package and dry-runs the adapted text-on
     posted=r.request().postDataJSON() as typeof posted;
     return json(r,{status:'PASS',mode:'DRY_RUN',batchId:posted?.batchId??'',requested:1,prepared:1,inserted:0,questionCodes:['TAH-MTH-DOC01-P001-Q01'],issues:[],conflicts:[]});
   });
-  await openQuestionBank(page);
+  await openQuestionBank(page,'export');
   const [download]=await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button',{name:'تنزيل حزمة التأليف (JSON)'}).click(),
@@ -103,6 +104,8 @@ test('admin uploads an external factory package and dry-runs the adapted text-on
     taxonomySnapshot:string;
     packageContract:{example:Record<string,unknown>};
   };
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
+  await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toBeVisible();
   const example=structuredClone(kit.packageContract.example) as Record<string,unknown>;
   const pkg={schemaVersion:1,taxonomySnapshot:kit.taxonomySnapshot,items:[{
     ...example,text:'ما ناتج ٢ + ٣؟',options:['٤','٥','٦','٧'],correctOptionIndex:1,explanation:'٢ + ٣ = ٥',
