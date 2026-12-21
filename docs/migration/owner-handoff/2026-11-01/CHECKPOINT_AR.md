@@ -9,14 +9,14 @@
 - **التحقق:** 232/232 وحدة (+19 للعقد/adapter)؛ typecheck/lint/build PASS؛ bundle 111,313/245,020/27,842؛ archguard PASS؛ go test ./... وgo vet PASS؛ PostgreSQL roundtrip 23.76s (image_hash وsource_pdf_page_index NULL)؛ E2E authoring-kit 3/3 (40.1s)؛ t5 منفردًا 54.9s PASS؛ question-bank-admin PASS (t5 أول محاولة تفشل بـCSRF timeout تحت الحمل ثم تمر منفردًا).
 - **النتيجة:** #602 مدمج؛ التالي QF-6B (محرر/معاينة) وQF-7 رحلات؛ يبقى ZIP الكامل والتحقق الخادمي لـsnapshot لاحقًا.
 
-## 21 ديسمبر 2026 — QF-6A/QF-6B تنقل مساحة عمل المصنع وقائمة العمليات (QF-6A مدمج #600؛ QF-6B محلي)
+## 21 ديسمبر 2026 — QF-6A/QF-6B تنقل مساحة عمل المصنع وقائمة العمليات (QF-6A مدمج #600؛ QF-6B مدمج #604)
 
 - **المرجع:** `FACTORY_HANDOFF_AR.md` (تنقل فقط، اختبار فاشل أولًا، دون renderer/API) و`FACTORY_UI_SPEC_AR.md`.
 - **QF-6A:** `feat/qf6a-factory-navigation`؛ الأساس 536a09b0 ثم rebase فوق 8804c9f5؛ الرأس d2682df5 → squash f6a305ed. CI: frontend 59s، contracts 38s، overlap 16s، e2e 11m49s/11m4s/8m37s. أضاف QuestionFactoryWorkspaceNav (RTL: بنك/مصنع/مجموعات للأدمن/مراجعة+عداد) والعرض حسب التبويب، مع فتح «سؤال جديد»/«إدارة البنوك» للتبويب الصحيح واستعادة فلتر المراجعة؛ بلا API/renderer/migration.
-- **QF-6B:** `feat/qf6b-factory-operations` من main=62033c79. أضاف QuestionFactoryOperationsNav (إنشاء/الاستيراد الجماعي/تحديث الأسئلة، الأخيران أدمن فقط) وحالة factoryOperation لعرض عملية واحدة في كل مرة مع بقاء حالة المسودة؛ «سؤال جديد» يختار الإنشاء، وبلا زيادة طلبات أسئلة. بلا API/renderer/migration.
+- **QF-6B:** `feat/qf6b-factory-operations` من main=62033c79؛ الرأس 8e1543d6 → squash 1d3e8feb. CI: frontend 1m34s، contracts 45s، overlap 14s، e2e 11m24s/12m47s/6m52s. أضاف QuestionFactoryOperationsNav (إنشاء/الاستيراد الجماعي/تحديث الأسئلة، الأخيران أدمن فقط) وحالة factoryOperation لعرض عملية واحدة في كل مرة مع بقاء حالة المسودة؛ «سؤال جديد» يختار الإنشاء، وبلا زيادة طلبات أسئلة. بلا API/renderer/migration.
 - **التحقق:** QF-6B: E2E التنقل 5/5 (1.6m: مدخل إنشاء افتراضي، تبديل العمليات، أدوار، لوحة مفاتيح، 390/820/1440)؛ question-bank-admin كامل PASS؛ authoring-kit 3/3؛ t5 1/1 (1.1m، بعد flake CSRF تحت تشغيل مشترك). QF-6A: 5/5 (1.1m). 232/232 وحدة، typecheck/lint/build PASS، bundle 111,327/245,140/27,849، archguard PASS.
-- **لقطات QF-6B:** [390](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-390.png) · [820](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-820.png) · [1440](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-1440.png).
-- **النتيجة:** QF-6A #600 مدموج؛ QF-6B قيد PR محلي. التالي QF-6C (المحرر السباعي/المعاينة) وQF-7.
+- **لقطات QF-6B:** [1440](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-1440.png) وبجانبها `qf6b-factory-{390,820}.png` في نفس المجلد.
+- **النتيجة:** QF-6A #600 وQF-6B #604 مدموجان. التالي QF-6C (المحرر السباعي/المعاينة) وQF-7.
 
 
 ## 21 ديسمبر 2026 — متابعة ولي الأمر بعد #598 (أساس `96474285`)
