@@ -2,6 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 21 ديسمبر 2026 — QF-4/QF-5 عقد الحزمة الخارجية واستيراد النص المحوّل (محلي)
+
+- **المرجع:** QF-4/QF-5 من التسليم؛ عقد/validator/scope من فرع التصميم `24b9e961`. الأساس `main=4889d00c`، والفرع `feat/qf4-qf5-external-package`.
+- **ما تغيّر:** `factoryContract.ts` يضيف نطاق تصنيف صارم (active فقط، رموز فريدة، أبوة/دورات)، بصمة snapshot حتمية، `validateFactoryPackage`/تقسيم 100، وadapter يحوّل الحزمة الخارجية إلى manifest النصي (حل skillCode إلى UUID، questionCode، sourceMeta بلا imageHash/pdfPageIndex). `questionFactoryKit` v2 (scope + taxonomySnapshot + packageContract) ويُنزّل عبر `taxonomyAdminClient.bootstrap`. `QuestionImportPanel` يكتشف الحزمة الخارجية في ملف JSON ويحوّلها. المستورد يقبل النص دون pdfPageIndex/canonical sourceItemId ويخزّن NULL؛ الصور تبقى صارمة. OpenAPI وschema/example محدثان.
+- **التحقق:** 232/232 وحدة (+19 للعقد/adapter)؛ typecheck/lint/build PASS؛ bundle 111,313/245,020/27,842؛ archguard PASS؛ go test ./... وgo vet PASS؛ PostgreSQL roundtrip 23.76s (image_hash وsource_pdf_page_index NULL)؛ E2E authoring-kit 3/3 (40.1s)؛ t5 منفردًا 54.9s PASS؛ question-bank-admin PASS (t5 أول محاولة تفشل بـCSRF timeout تحت الحمل ثم تمر منفردًا).
+- **التالي:** دفع/CI/دمج ثم QF-6B (محرر/معاينة) وQF-7 رحلات؛ يبقى ZIP الكامل والتحقق الخادمي لـsnapshot لاحقًا.
+
 ## 21 ديسمبر 2026 — QF-6A تنقل مساحة عمل المصنع (مدمج #600)
 
 - **المرجع:** `FACTORY_HANDOFF_AR.md` أول مهمة (تنقل فقط، اختبار فاشل أولًا، دون renderer/API) و`FACTORY_UI_SPEC_AR.md`.

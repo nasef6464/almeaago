@@ -170,7 +170,7 @@ func (r *Repository) WriteImportBatch(
 			)
 			VALUES (
 				$1,1,'pending_review','platform',NULL,$2::uuid,$3::uuid,$4::uuid,NULLIF($12,'')::uuid,NULLIF($13,'')::uuid,
-				$5,$6,NULLIF($7,''),$8,$9,$10,$11
+				$5,$6,NULLIF($7,''),$8,NULLIF($9,0),$10,$11
 			)
 			RETURNING id::text
 		`,

@@ -193,6 +193,8 @@ func TestImportAcceptsGeneralSubjectPrefixAndTextOnlyQuestion(t *testing.T) {
 		t.Fatalf("unmarshal source metadata: %v", err)
 	}
 	delete(sourceMeta, "imageHash")
+	delete(sourceMeta, "pdfPageIndex")
+	sourceMeta["sourceItemId"] = "TEXT-SOURCE-001"
 	item.Version.SourceMeta, _ = json.Marshal(sourceMeta)
 	item.QuestionCode = "VRB-ENG-DOC1-P012-Q03"
 	item.Version.TextContent = "ما ناتج ٢ + ٢؟"
@@ -212,6 +214,9 @@ func TestImportAcceptsGeneralSubjectPrefixAndTextOnlyQuestion(t *testing.T) {
 	}
 	if got := repo.written[0].Provenance.ImageHash; got != "" {
 		t.Fatalf("text-only import must not require or invent imageHash, got %q", got)
+	}
+	if got := repo.written[0].Provenance; got.PDFPageIndex != 0 || got.SourceItemID != "TEXT-SOURCE-001" {
+		t.Fatalf("text-only import must keep PDF coordinates optional and preserve sourceItemId, got %#v", got)
 	}
 }
 

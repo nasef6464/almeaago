@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "f6a305ed532a7190c87b654d02baf3ea8f6e8759",
+    "targetBaselineSha": "4889d00c3a37afe95fefca933c31b865a424855f",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -308,6 +308,34 @@
         "evidenceType": "CI",
         "command": "gh pr checks 600 -R nasef6464/almeaago",
         "detail": "frontend 59s; engineering-contracts 38s; overlap 16s; e2e 11m49s/11m4s/8m37s. Squash merged f6a305ed."
+      },
+      {
+        "scope": "QF-4/5 factory contract/adapter unit tests",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "node --experimental-strip-types --test src/features/questionbank/utils/factoryContract.test.ts src/features/questionbank/utils/questionFactoryKit.test.ts; npm test",
+        "detail": "22/22 focused contract/adapter/kit tests; total 232/232; typecheck PASS."
+      },
+      {
+        "scope": "QF-4/5 PostgreSQL text import without imageHash/PDF coordinates",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL=... go test -count=1 ./internal/questionbank/repository/postgres -run TestImportServiceWebPBatchPostgresRoundTrip -v",
+        "detail": "23.76s PASS; text batch stores image_hash NULL and source_pdf_page_index NULL; image batch strict."
+      },
+      {
+        "scope": "QF-4/5 external package and authoring-kit E2E",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-authoring-kit.spec.ts --reporter=line --timeout=90000",
+        "detail": "3/3 40.1s: kit v2 download via admin bootstrap; external package validation + adapter dry-run; text-only manual manifest; t5 and qbank-admin regression PASS (t5 single rerun pass)."
+      },
+      {
+        "scope": "QF-4/5 build and full gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "npm run typecheck; npm test; npm run lint; npm run build; bundle-budget; architecture-guard; go test ./...; go vet ./...",
+        "detail": "unit 232; lint 0 errors/65 warnings; build PASS; bundle entry=111313 total=245020 css=27842; archguard PASS; Go full+vet PASS."
       }
     ]
   },
@@ -388,7 +416,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "f6a305ed532a7190c87b654d02baf3ea8f6e8759",
+  "targetBaselineSha": "4889d00c3a37afe95fefca933c31b865a424855f",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
