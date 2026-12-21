@@ -20,6 +20,7 @@ async function openQuestionBank(page:Page){
   await page.route('**/api/v1/questions?**',r=>json(r,{items:[],page:1,limit:50,hasMore:false}));
   await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
   await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+  await page.getByRole('button',{name:'الاستيراد الجماعي'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
 }

@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "273e5a6b5cc2950475ef6d130a725ae48c3d5f56",
+    "targetBaselineSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -343,6 +343,20 @@
         "evidenceType": "CI",
         "command": "gh pr checks 602 -R nasef6464/almeaago",
         "detail": "backend 1m0s; database 4m21s; frontend 1m37s; engineering-contracts 42s; overlap 11s; e2e 9m48s/15m1s/7m9s. Squash merged 273e5a6b."
+      },
+      {
+        "scope": "QF-6B factory operations navigation E2E",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "npx playwright test tests/e2e/question-factory-workspace-navigation.spec.ts --reporter=line --timeout=90000",
+        "detail": "5/5 1.6m: default create, import/update switches, admin-only ops, no extra question fetches, keyboard, 390/820/1440; screenshots qf6b-workspace-operations-20261221."
+      },
+      {
+        "scope": "QF-6B regression suite and gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "question-bank-admin.spec.ts; question-factory-authoring-kit.spec.ts; question-factory-t5.spec.ts; npm test; npm run typecheck; npm run lint; npm run build; bundle-budget; architecture-guard",
+        "detail": "question-bank-admin full PASS; authoring-kit 3/3; t5 1/1 after CSRF flake; unit 232/232; typecheck/lint/build PASS; bundle 111327/245140/27849; archguard PASS."
       }
     ]
   },
@@ -423,7 +437,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "273e5a6b5cc2950475ef6d130a725ae48c3d5f56",
+  "targetBaselineSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

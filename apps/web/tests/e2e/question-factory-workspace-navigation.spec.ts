@@ -45,12 +45,27 @@ test('admin gets factory workspace tabs without bank regression or extra questio
   await page.keyboard.press('ArrowRight');
   await expect(bankTab).toHaveAttribute('aria-selected','true');
   await expect(bankTab).toBeFocused();
+  const operations=page.getByRole('group',{name:'عمليات مصنع الأسئلة'});
   const callsBefore=questionRequests.length;
   await factoryTab.click();
   await expect(factoryTab).toHaveAttribute('aria-selected','true');
+  await expect(operations).toBeVisible();
+  await expect(page.getByLabel('كود السؤال الجديد')).toBeVisible();
+  await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toHaveCount(0);
+  const importOperation=operations.getByRole('button',{name:'الاستيراد الجماعي'});
+  const updateOperation=operations.getByRole('button',{name:'تحديث الأسئلة'});
+  await importOperation.click();
+  await expect(importOperation).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toHaveCount(0);
+  await updateOperation.click();
+  await expect(updateOperation).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toHaveCount(0);
   expect(questionRequests.length).toBe(callsBefore);
+  await operations.getByRole('button',{name:'إنشاء سؤال'}).click();
+  await expect(page.getByLabel('كود السؤال الجديد')).toBeVisible();
 
   await bankTab.click();
   await expect(bankTab).toHaveAttribute('aria-selected','true');
@@ -78,6 +93,10 @@ test('teacher factory navigation keeps authoring but not admin import/update con
   await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toHaveCount(0);
   await expect(page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'})).toHaveCount(0);
   await expect(page.getByLabel('كود السؤال الجديد')).toBeVisible();
+  const operations=page.getByRole('group',{name:'عمليات مصنع الأسئلة'});
+  await expect(operations.getByRole('button',{name:'إنشاء سؤال'})).toBeVisible();
+  await expect(operations.getByRole('button',{name:'الاستيراد الجماعي'})).toHaveCount(0);
+  await expect(operations.getByRole('button',{name:'تحديث الأسئلة'})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth)).toBe(false);
 });
 
@@ -88,8 +107,10 @@ for (const [width, height] of [[390,844],[820,1180],[1440,900]]) {
     await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
     await expect(page.getByRole('tablist',{name:'مساحة عمل بنك الأسئلة'})).toBeVisible();
     await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
+    await expect(page.getByLabel('كود السؤال الجديد')).toBeVisible({timeout:30000});
+    await page.screenshot({path:testInfo.outputPath(`qf6b-factory-${width}.png`),fullPage:true});
+    await page.getByRole('group',{name:'عمليات مصنع الأسئلة'}).getByRole('button',{name:'الاستيراد الجماعي'}).click();
     await expect(page.getByRole('region',{name:'استيراد الأسئلة'})).toBeVisible();
-    await page.screenshot({path:testInfo.outputPath(`qf6a-factory-${width}.png`),fullPage:true});
     await page.getByRole('tab',{name:'المراجعة'}).click();
     await expect(page.getByRole('tab',{name:'المراجعة'})).toHaveAttribute('aria-selected','true');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1)).toBe(false);
