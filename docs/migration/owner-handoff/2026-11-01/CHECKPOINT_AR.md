@@ -2,6 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 21 ديسمبر 2026 — QF-7B كشف السؤال المعتمد للطالب بعد الاعتماد (محلي)
+
+- **الفرع:** feat/qf7b-student-visibility من main=b8abbf8d.
+- **ما أُثبت:** سياق طالب حقيقي (دخول من /login)؛ قبل الاعتماد GET /api/v1/questions/{id} → 404؛ بعد الاعتماد → 200 مع النص والخيارات فقط دون correctOptionIndex/explanation/hint/solvingStrategy؛ GET /staff للطالب → 403. (إضافة إلى رحلة الأدمن والمعلم في QF-7A.)
+- **التحقق:** E2E الحي question-factory-live.spec.ts 2/2 (1.3m) على b8abbf8d؛ يعمل فقط مع QF7_LIVE؛ README/result محدثان (pendingLearnerStatus=404, approvedLearnerStatus=200, studentStaffStatus=403)؛ 235 وحدة/lint/arch سليمة.
+- **النتيجة:** QF-7B قيد PR محلي؛ بقية QF-7 (المدرسة/المراجعة/الفصل/AI/R2) وQF-8 لاحقًا.
+
 ## 21 ديسمبر 2026 — QF-7A إثبات رحلة المصنع الحقيقية (أدمن+معلم) (مدمج #621)
 
 - **الفرع:** feat/qf7a-real-stack-journey من main=1cff6c68؛ الرأس 22e8e9b9 → squash 04fca78e؛ CI: frontend 1m11s/contracts 27s/overlap 13s/e2e 10m11s/10m55s/8m28s.

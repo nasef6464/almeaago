@@ -1,4 +1,4 @@
-# QF-7A — إثبات رحلة المصنع الحقيقية (أدمن + معلم)
+# QF-7A/QF-7B — إثبات رحلة المصنع الحقيقية (أدمن + معلم + طالب)
 
 **التاريخ:** 21 ديسمبر 2026 — **الأساس:** main `1cff6c68` (بعد #612) — **النوع:** REAL LOCAL (بدون اعتراض أي طلب API).
 
@@ -25,7 +25,13 @@
 11. استعلام PostgreSQL مباشر: `workflow_status=approved`, `source_document_code` و`source_item_id` صحيحان، `source_pdf_page_index IS NULL`, `image_hash IS NULL`، إصدار 1، نوع mcq، correct_option_index 1.
 12. **دور المعلم:** دخول حقيقي، وصول لتبويب المصنع و«إنشاء سؤال»، وعدم ظهور الاستيراد/التصدير/التحديث، و`GET /api/v1/taxonomy/admin/bootstrap` → 403.
 
-بيانات آخر تشغيل: `questionCode=QUDRAT-QNT-QF7LIVECPFIF-P001-Q01`، `batchId=QF7LIVE-MXXCPGM1`، `taxonomySnapshot` كما في `qf7-live-result.json`.
+بيانات آخر تشغيل: `questionCode=QUDRAT-QNT-QF7LIVEDIEUM-P001-Q01`، `batchId=QF7LIVE-MXXDIFQV`، `taxonomySnapshot` كما في `qf7-live-result.json`.
+
+### دور الطالب (QF-7B)
+- تسجيل دخول طالب حقيقي في سياق متصفح مستقل.
+- السؤال قبل الاعتماد: `GET /api/v1/questions/{id}` → **404**.
+- بعد الاعتماد: نفس الطلب → **200** وتحتوي الاستجابة النص والخيارات فقط، دون `correctOptionIndex` أو `explanation` أو `hint` أو `solvingStrategy`؛ ونص الشرح غير موجود في JSON.
+- `GET /api/v1/questions/{id}/staff` للطالب → **403**.
 
 ## الأدلة
 

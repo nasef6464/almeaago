@@ -39,11 +39,12 @@ async function loginFromUi(page: Page, email: string, password: string) {
 test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () => {
   test.skip(!LIVE, 'requires isolated Go API + PostgreSQL + Redis and QF7_LIVE=1');
 
-  test('login -> export kit -> import external package -> pending_review -> approve -> persisted approved', async ({ page }, testInfo) => {
+  test('login -> export kit -> import external package -> pending_review -> approve -> student-safe approved', async ({ page, browser, baseURL }, testInfo) => {
     test.setTimeout(240_000);
     page.setDefaultTimeout(20_000);
     page.setDefaultNavigationTimeout(60_000);
     const adminEmail = required('QF7_ADMIN_EMAIL');
+    const studentEmail = required('QF7_STUDENT_EMAIL');
     const adminPassword = required('QF7_PASSWORD');
 
     await loginFromUi(page, adminEmail, adminPassword);
@@ -143,6 +144,19 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
     await expect(page.getByText('تم حفظ الدفعة كقيد مراجعة (pending_review).', { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('qf7-live-imported-pending-review.png'), fullPage: true });
 
+    const pendingListResponse = await page.request.get('/api/v1/questions?search=' + encodeURIComponent(questionCode) + '&page=1&limit=20');
+    expect(pendingListResponse.status()).toBe(200);
+    const pendingListBody = await pendingListResponse.json() as { items: Array<{ id: string; questionCode: string; workflowStatus: string }> };
+    const pendingItem = pendingListBody.items.find((item) => item.questionCode === questionCode);
+    expect(pendingItem?.workflowStatus).toBe('pending_review');
+    if (!pendingItem) throw new Error('Imported question id was not returned by the admin list');
+
+    const studentContext = await browser.newContext({ baseURL: baseURL || 'http://127.0.0.1:5280' });
+    const studentPage = await studentContext.newPage();
+    await loginFromUi(studentPage, studentEmail, adminPassword);
+    const pendingLearnerResponse = await studentPage.request.get('/api/v1/questions/' + pendingItem.id);
+    expect(pendingLearnerResponse.status()).toBe(404);
+
     await page.getByRole('tab', { name: 'بنك الأسئلة' }).click();
     await expect(page.getByLabel('بحث بنك الأسئلة')).toBeVisible();
     await page.getByLabel('بحث بنك الأسئلة').fill(questionCode);
@@ -173,9 +187,24 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
     const listBody = await listResponse.json() as { items: Array<{ questionCode: string; workflowStatus: string }> };
     const saved = listBody.items.find((item) => item.questionCode === questionCode);
     expect(saved?.workflowStatus).toBe('approved');
+
+    const learnerResponse = await studentPage.request.get('/api/v1/questions/' + pendingItem.id);
+    expect(learnerResponse.status()).toBe(200);
+    const learnerBody = await learnerResponse.json() as { question: Record<string, unknown> & { options: Array<{ text: string }> } };
+    expect(learnerBody.question).toMatchObject({ id: pendingItem.id, questionCode, type: 'mcq', text: 'ما ناتج ٢ + ٣؟' });
+    expect(learnerBody.question.options.map((option) => option.text)).toEqual(['٤', '٥', '٦']);
+    for (const secretField of ['correctOptionIndex', 'explanation', 'hint', 'solvingStrategy']) {
+      expect(learnerBody.question).not.toHaveProperty(secretField);
+    }
+    expect(JSON.stringify(learnerBody)).not.toContain('٢ + ٣ = ٥');
+    expect((await studentPage.request.get('/api/v1/questions/' + pendingItem.id + '/staff')).status()).toBe(403);
+    await studentContext.close();
+
     await writeFile(testInfo.outputPath('qf7-live-result.json'), JSON.stringify({
       questionCode, batchId, taxonomySnapshot: kit.taxonomySnapshot,
       dryRunStatus: dryBody.status, writeStatus: writeBody.status, workflowStatus: approveBody.question.workflowStatus,
+      pendingLearnerStatus: pendingLearnerResponse.status(), approvedLearnerStatus: learnerResponse.status(),
+      studentStaffStatus: 403,
     }, null, 2));
   });
 
