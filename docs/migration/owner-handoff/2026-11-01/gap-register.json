@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
+    "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf6b-factory-operations",
-        "owner": "deepseek",
-        "scope": "QF-6B: factory operations sub-navigation."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -327,8 +321,8 @@
         "id": "QF-6B-FACTORY-OPERATIONS-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "LOCAL_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf6b-factory-operations",
         "baseSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
         "scope": "QF-6B: factory operations group (create/import/update), one active operation at a time, preserving draft state and admin/teacher permissions without API/renderer changes.",
@@ -340,7 +334,9 @@
           "apps/web/tests/e2e/question-factory-t5.spec.ts",
           "apps/web/tests/e2e/question-factory-authoring-kit.spec.ts"
         ],
-        "next": "Push PR, exact-head CI, merge; then QF-6C editor/preview."
+        "next": "Merged #604; next QF-6C editor/preview and QF-7.",
+        "pr": 604,
+        "mergeCommit": "1d3e8febd5fbb386a703162a8ac49f98858995e9"
       }
     ]
   },
@@ -420,7 +416,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
+  "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

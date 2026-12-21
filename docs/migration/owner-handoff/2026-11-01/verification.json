@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
+    "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -357,6 +357,13 @@
         "evidenceType": "LOCAL",
         "command": "question-bank-admin.spec.ts; question-factory-authoring-kit.spec.ts; question-factory-t5.spec.ts; npm test; npm run typecheck; npm run lint; npm run build; bundle-budget; architecture-guard",
         "detail": "question-bank-admin full PASS; authoring-kit 3/3; t5 1/1 after CSRF flake; unit 232/232; typecheck/lint/build PASS; bundle 111327/245140/27849; archguard PASS."
+      },
+      {
+        "scope": "PR #604 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 604 -R nasef6464/almeaago",
+        "detail": "frontend 1m34s; engineering-contracts 45s; overlap 14s; e2e 11m24s/12m47s/6m52s. Squash merged 1d3e8feb."
       }
     ]
   },
@@ -437,7 +444,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "62033c799e7b76e6a2ddc6b222ca7c5da42ce936",
+  "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
