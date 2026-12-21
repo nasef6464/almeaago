@@ -2,6 +2,15 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 21 ديسمبر 2026 — QF-6A تنقل مساحة عمل المصنع (محلي)
+
+- **المرجع:** `FACTORY_HANDOFF_AR.md` أول مهمة (تنقل فقط، اختبار فاشل أولًا، دون renderer/API) و`FACTORY_UI_SPEC_AR.md`.
+- **الفرع:** `feat/qf6a-factory-navigation`؛ الأساس `main=536a09b0` وأُعيد تأسيسه فوق `8804c9f5` (بعد #598/#599).
+- **ما تغيّر:** `QuestionFactoryWorkspaceNav` (تبويبات RTL: بنك/مصنع/مجموعات للأدمن/مراجعة+عداد) و`QuestionBankAdminPage` (بنك/مصنع/مجموعات/مراجعة). «سؤال جديد» و«إدارة البنوك» يفتحان التبويب الصحيح؛ المراجعة تضبط pending_review وتعيد الفلتر. بلا API/renderer/migration.
+- **التحقق:** E2E الجديد 5/5 (1.1m: أدوار/لوحة مفاتيح RTL/390-820-1440/لا زيادة طلبات)؛ question-bank-admin كامل PASS؛ t5 1/1؛ authoring-kit 2/2؛ typecheck/213 وحدة/lint/build PASS؛ bundle 111,315/245,022/27,842؛ archguard PASS. rich-content-screens نجح منفردًا بعد cold timeout في مجموعة.
+- **لقطات:** [390](../../evidence/qf6a-workspace-nav-20261221/qf6a-factory-390.png) · [820](../../evidence/qf6a-workspace-nav-20261221/qf6a-factory-820.png) · [1440](../../evidence/qf6a-workspace-nav-20261221/qf6a-factory-1440.png).
+- **التالي:** دفع/دمج QF-6A ثم QF-4 عقد الحزمة وQF-5 adapter.
+
 ## 21 ديسمبر 2026 — متابعة ولي الأمر بعد #598 (أساس `96474285`)
 
 - **parent-child-followup** رابط المدرسة يتطلب عضوية الطالب النشطة في المدرسة نفسها عند العرض وعند قفل تفويض الدفع. لا تكفي عضوية مدرسة أخرى. الرابط العائلي المستقل يظل صالحًا. لا تُخزّن ردود ولي الأمر مؤقتًا.
@@ -18,20 +27,17 @@
 
 ## 20 ديسمبر 2026 — PR-6 تعميم الاستيراد النصي وحزمة التأليف الأولى (مدمج #596 — QF-4/QF-5)
 
-- **المرجع:** مواصفة ChatGPT الكاملة `ALMEAA_Question_Factory_Master_AR.txt` وحزمة `ALMEAA_factory_foundation.zip` وماكيت `تطوير إدخال الأسئلة.html` من مجلد تنزيلات المالك (وليست في git). القرار: QF-0→QF-10، مع تأجيل المراحل المؤجلة وعدم إنشاء خدمة/جدول/مخطط موازٍ. الخريطة أُضيفت إلى `plan03`.
-- **الفرع:** `feat/pr6-question-factory-authoring-kit` من `main=4856f05e`؛ الرأس `33eb5408` ثم squash `0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673`. CI على الرأس: backend 1m5s، database 4m21s، frontend 1m34s، engineering-contracts 36s، overlap 12s، e2e 12m24s/11m15s/6m44s.
-- **ما تغيّر:** `import_service.go` يقبل أي بادئة مسار/مادة مع بقاء لاحقة المصدر القياسية `<DOC>-P###-Q##`؛ للأسئلة النصية `imageAssetId` و`imageHash` اختياريان (يخزّن `image_hash` NULL ويُستبعد الفراغ من كشف التعارض)، بينما الصور تظل تتطلب بصمة وWebP موثقًا. `QuestionImportPanel` يضيف قراءة ملف JSON وتنزيل حزمة التأليف من التصنيف الحقيقي؛ `questionFactoryKit.ts` يصدّر النطاق والمهارات والبنوك وافتراضيات العرض وقالب العنصر وعقد المصدر وتعليمات الاستخدام الخارجي؛ ومولد رمز الرفع يستخدم كودي المسار/المادة بدل QDR-QNT الثابتة. OpenAPI و`plan03` محدثان. لا migration.
-- **التحقق:** `go test -count=1 ./...` PASS و`go vet ./...` PASS؛ `TestImportServiceWebPBatchPostgresRoundTrip` PASS (23.28s) ويشمل دفعة نصية ثانية بـ`image_hash IS NULL`؛ `npm run typecheck` PASS؛ `npm test` 213/213؛ lint 0 errors/65 warnings قائمة؛ build PASS؛ bundle `entry=111,320 total=244,831 css=27,833` PASS؛ archguard PASS؛ E2E `question-factory-authoring-kit` 2/2 (45.7s)؛ `question-bank-admin` كامل PASS؛ `question-factory-t5` 1/1 (1.2m).
-- **العينات الذهبية:** الكتب المتاحة في `C:\book\TAHSELY MATH` و`C:\book\كتب العلوم` مرجع عينات مصرح به من المالك؛ والمالك أفاد أن بعض المحتوى موجود أصلًا كصور في المنصة وبعض الكتب مُدخلة كتابةً/ناقصة. لن يُعاد رفعها؛ تُسجّل حالة كل عينة وتُغطي الصور والنص وما هو مفقود.
-
-- **النتيجة:** #596 مدمج؛ QF-4 ما زال جزئيًا (الحزمة JSON أولية لا ZIP)، وQF-5 نصي/معمم مع بيتا. التالي حسب خطة QF: العينات الذهبية QF-2 ثم QF-6 مساحة عمل المصنع وفق الماكيت.
+- **المرجع:** مواصفة ChatGPT الكاملة وحزمة foundation والماكيت (تنزيلات المالك؛ ليست في git)؛ القرار QF-0→QF-10 وخريطة plan03.
+- **الفرع:** `feat/pr6-question-factory-authoring-kit` من `4856f05e`؛ `33eb5408` → squash `0ab2842b`. CI: backend 1m5s، database 4m21s، frontend 1m34s، contracts 36s، overlap 12s، e2e 12m24s/11m15s/6m44s.
+- **ما تغيّر:** import_service يقبل بادئة مسار/مادة + لاحقة `<DOC>-P###-Q##`؛ imageAssetId/imageHash اختياريان للنص (NULL في DB واستبعاد الفراغ من التعارض) ومطلوبان للصور. QuestionImportPanel: ملف JSON وتنزيل questionFactoryKit من التصنيف الحقيقي/البنوك/الافتراضيات/قالب/عقد مصدر. رمز الرفع من كودي المسار/المادة. OpenAPI؛ بلا migration.
+- **التحقق:** go test ./... وvet PASS؛ PostgreSQL roundtrip 23.28s (يشمل نصًا بـimage_hash NULL)؛ 213 وحدة؛ typecheck/lint/build/bundle/archguard؛ new E2E 2/2؛ qbank-admin PASS؛ t5 1/1.
+- **العينات:** كتب `C:\book` مرجع للمالك؛ بعضها موجود في المنصة كصور وبعضها نصي/ناقص؛ لا إعادة رفع.
 
 ## 20 ديسمبر 2026 — PR-5 إصلاح تسميات الخيارات المخصصة مع الخلط [2,0,1] (مدمج #594)
 
-- **الفرع:** `feat/pr5-custom-option-labels-shuffle` من `main=6e5c5c7e`؛ الرأس `1292075e` ثم squash `4f1e9659a353834db11b19f05f9a45f37000e8b1`. CI على الرأس: frontend 1m13s، engineering-contracts 31s، overlap 17s، e2e 9m43s/15m17s/6m22s (web-only؛ backend/database لم يُفعّلا بفلترة المسارات).
-- **الخلل المُثبت:** `learner_presentation.go` يربط `optionLabels` بالفهرس الأصلي، لكن `AttemptQuestionCard` و`ReviewQuestionCard` و`PublicBarcodeAssessmentPage` كانت تمرر `displayIndex` (موضع العرض) عند غياب صورة/تحصيلي، فتظهر التسميات المخصصة على الخيار الخطأ بعد خلط البدائل [2,0,1]. أُضيف `resolveOptionLabelIndex` المشترك: فهرس أصلي عند وجود تسميات مخصصة، وترتيب العرض للحروف الافتراضية (العقد الحالي)، ثم رُبط في الشاشات الثلاث.
-- **تحقق محلي:** اختبارات وحدة helper (2) ضمن 210/210 PASS؛ ثلاث اختبارات E2E جديدة لـ[2,0,1] على المحاولة والمراجعة والباركود ضمن `assessment-image-contract` 16/16 (1.8m)؛ اختبار الخلط الافتراضي القائم PASS (1/1, 22.7s)؛ typecheck PASS؛ lint 0 errors/65 warnings قائمة؛ build PASS؛ bundle `entry=111,330 total=244,841 css=27,833` PASS؛ architecture guard PASS.
-- **النتيجة:** #594 مدمج؛ ملاحظة [2,0,1] مغلقة بإثبات وظيفي. التالي: تعميم الاستيراد أو إكمال bulk/AI Context.
+- **الفرع:** `feat/pr5-custom-option-labels-shuffle` من `6e5c5c7e`؛ `1292075e` → `4f1e9659`. CI: frontend 1m13s، contracts 31s، overlap 17s، e2e 9m43s/15m17s/6m22s.
+- **الخلل:** كانت ثلاث شاشات تستخدم displayIndex مع optionLabels المخصصة (فهرس أصلي)؛ أُضيف `resolveOptionLabelIndex` (أصلي للمخصصة/الصورة/التحصيلي، والعرض للحروف الافتراضية) في AttemptQuestionCard/ReviewQuestionCard/PublicBarcodeAssessmentPage.
+- **التحقق:** helper 2 + 213 وحدة PASS؛ image-contract 16/16 مع 3 E2E لـ[2,0,1]؛ اختبار الخلط الافتراضي PASS؛ typecheck/lint/build/bundle 111,330/244,841/27,833/archguard PASS.
 
 ## 20 ديسمبر 2026 — مراجعة الإغلاق الهندسي بعد #590
 

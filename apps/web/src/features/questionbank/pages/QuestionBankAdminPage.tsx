@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -14,9 +14,14 @@ import { QuestionBulkActions } from '../components/QuestionBulkActions';
 import { CollectionsManager } from '../components/QuestionCollections';
 import { QuestionFiltersPanel } from '../components/QuestionFiltersPanel';
 import { QuestionImportPanel } from '../components/QuestionImportPanel';
+import {
+  QuestionFactoryWorkspaceNav,
+  type QuestionFactoryWorkspaceTab,
+} from '../components/QuestionFactoryWorkspaceNav';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
+import type { QuestionFilters } from '../api/questionbank-client';
 import { useQuestionBankList } from '../hooks/useQuestionBankList';
 import { useQuestionBankMutations } from '../hooks/useQuestionBankMutations';
 
@@ -61,6 +66,9 @@ export function QuestionBankAdminPage() {
     clearSelectionRef.current = () => setSelectedQuestionIds(new Set());
   }, [setSelectedQuestionIds]);
 
+  const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
+  const reviewReturnWorkflowStatusRef = useRef<QuestionFilters['workflowStatus']>('');
+
   if (authLoading) {
     return <main className="p-10 text-center font-black">جاري التحقق من الصلاحيات...</main>;
   }
@@ -69,58 +77,68 @@ export function QuestionBankAdminPage() {
     return <QuestionBankAuthGuard variant="forbidden" email={user.email} />;
   }
 
+  function seedCreateScope() {
+    if (!list.filters.pathId || !list.filters.subjectId) return;
+    mutations.setCreate((prev) => ({
+      ...prev,
+      pathId: list.filters.pathId || '',
+      subjectId: list.filters.subjectId || '',
+      sectionId: '',
+      mainSkillId: '',
+      subSkillId: '',
+      collectionIds: list.filters.collectionId ? [list.filters.collectionId] : [],
+    }));
+  }
+
+  function openFactoryCreate() {
+    if (!mutations.showCreate) seedCreateScope();
+    mutations.setShowCreate(true);
+    setWorkspaceTab('factory');
+  }
+
+  function toggleCreatePanel() {
+    if (workspaceTab !== 'factory' || !mutations.showCreate) {
+      openFactoryCreate();
+      return;
+    }
+    mutations.setShowCreate(false);
+  }
+
+  function toggleCollectionsPanel() {
+    if (!isAdmin) return;
+    if (workspaceTab === 'collections' && list.showCollectionManager) {
+      list.setShowCollectionManager(false);
+      setWorkspaceTab('bank');
+      return;
+    }
+    if (!list.showCollectionManager) list.setShowCollectionManager(true);
+    setWorkspaceTab('collections');
+  }
+
+  function selectWorkspaceTab(next: QuestionFactoryWorkspaceTab) {
+    if (next === 'collections' && !isAdmin) return;
+    if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
+    if (next === 'factory' && !mutations.showCreate) openFactoryCreate();
+    if (next === 'review' && workspaceTab !== 'review') {
+      reviewReturnWorkflowStatusRef.current = list.filters.workflowStatus || '';
+      if (list.filters.workflowStatus !== 'pending_review') {
+        list.setFilters((prev) => ({ ...prev, page: 1, workflowStatus: 'pending_review' }));
+      }
+    } else if (workspaceTab === 'review' && next !== 'review') {
+      list.setFilters((prev) => ({ ...prev, page: 1, workflowStatus: reviewReturnWorkflowStatusRef.current }));
+    }
+    setWorkspaceTab(next);
+  }
+
   return (
     <main dir="rtl" className="mx-auto max-w-7xl space-y-5 pb-12" data-testid="question-bank-admin">
       <QuestionBankHeader
         isAdmin={isAdmin}
         showCollectionManager={list.showCollectionManager}
         onRefresh={() => list.setReload((x) => x + 1)}
-        onToggleCreate={() => {
-          if (!mutations.showCreate && list.filters.pathId && list.filters.subjectId) {
-            mutations.setCreate((prev) => ({
-              ...prev,
-              pathId: list.filters.pathId || '',
-              subjectId: list.filters.subjectId || '',
-              sectionId: '',
-              mainSkillId: '',
-              subSkillId: '',
-              collectionIds: list.filters.collectionId ? [list.filters.collectionId] : [],
-            }));
-          }
-          mutations.setShowCreate((x) => !x);
-        }}
-        onToggleCollections={() => list.setShowCollectionManager((x) => !x)}
+        onToggleCreate={toggleCreatePanel}
+        onToggleCollections={toggleCollectionsPanel}
       />
-
-      {isAdmin && list.showCollectionManager && (
-        <section className="rounded-2xl border bg-white p-4">
-          <CollectionsManager
-            key={`${list.filters.pathId}:${list.filters.subjectId}`}
-            pathId={list.filters.pathId || ''}
-            subjectId={list.filters.subjectId || ''}
-            collections={list.filterCollections.items}
-            loading={list.filterCollections.loading}
-            loadError={list.filterCollections.error}
-            onRetry={() => list.setCollectionsVersion((x) => x + 1)}
-            getCsrf={getCsrfToken}
-            paths={list.taxonomy.paths}
-            subjects={list.taxonomy.subjects}
-            onSelectScope={(p, s) => {
-              list.clearLinkedSkill();
-              list.setFilters((prev) => ({
-                ...prev,
-                page: 1,
-                pathId: p,
-                subjectId: s,
-                collectionId: '',
-                mainSkillId: '',
-                skillIds: [],
-              }));
-            }}
-            onSaved={() => list.setCollectionsVersion((x) => x + 1)}
-          />
-        </section>
-      )}
 
       {list.selectedSkillId ? (
         <section
@@ -176,7 +194,65 @@ export function QuestionBankAdminPage() {
         tahsiliPath={list.tahsiliPath}
       />
 
-      {mutations.showCreate ? (
+      <QuestionFactoryWorkspaceNav
+        activeTab={workspaceTab}
+        isAdmin={isAdmin}
+        pendingReview={list.hasCurrentResults ? list.coverage.pendingReview : null}
+        onChange={selectWorkspaceTab}
+      />
+
+      <div
+        id="question-factory-workspace-panel"
+        role="tabpanel"
+        aria-labelledby={`question-factory-tab-${workspaceTab}`}
+        className="space-y-5"
+      >
+      {workspaceTab === 'review' ? (
+        <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
+          تم تطبيق فلتر «بانتظار المراجعة». راجع العناصر ثم افتح السؤال لاعتماده أو إعادته.
+        </p>
+      ) : null}
+
+      {workspaceTab === 'collections' && isAdmin && list.showCollectionManager && (
+        <section className="rounded-2xl border bg-white p-4">
+          <CollectionsManager
+            key={`${list.filters.pathId}:${list.filters.subjectId}`}
+            pathId={list.filters.pathId || ''}
+            subjectId={list.filters.subjectId || ''}
+            collections={list.filterCollections.items}
+            loading={list.filterCollections.loading}
+            loadError={list.filterCollections.error}
+            onRetry={() => list.setCollectionsVersion((x) => x + 1)}
+            getCsrf={getCsrfToken}
+            paths={list.taxonomy.paths}
+            subjects={list.taxonomy.subjects}
+            onSelectScope={(p, s) => {
+              list.clearLinkedSkill();
+              list.setFilters((prev) => ({
+                ...prev,
+                page: 1,
+                pathId: p,
+                subjectId: s,
+                collectionId: '',
+                mainSkillId: '',
+                skillIds: [],
+              }));
+            }}
+            onSaved={() => list.setCollectionsVersion((x) => x + 1)}
+          />
+        </section>
+      )}
+
+
+      {workspaceTab === 'factory' ? (
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className="text-lg font-black text-slate-800">عمليات مصنع الأسئلة</h2>
+          <p className="text-xs font-bold text-slate-500">إنشاء، استيراد، تحديث، وتصدير وفق التصنيف الحالي.</p>
+        </div>
+      ) : null}
+
+
+      {workspaceTab === 'factory' && mutations.showCreate ? (
         <QuestionAuthoringPanel
           setShowCreate={mutations.setShowCreate}
           create={mutations.create}
@@ -205,6 +281,8 @@ export function QuestionBankAdminPage() {
         />
       ) : null}
 
+      {(workspaceTab === 'bank' || workspaceTab === 'review') && (
+        <>
       {list.hasCurrentResults && isAdmin && list.filterCollections.items.length > 0 && (
         <MatchingCollectionMembers
           key={list.matchingScopeKey}
@@ -258,6 +336,8 @@ export function QuestionBankAdminPage() {
         cloneToBuilder={mutations.cloneToBuilder}
         deleteQuestion={mutations.deleteQuestion}
       />
+        </>
+      )}
 
       {mutations.zoomImageUrl ? (
         <QuestionImageZoomModal
@@ -282,7 +362,7 @@ export function QuestionBankAdminPage() {
         />
       ) : null}
 
-      {isAdmin && (
+      {workspaceTab === 'factory' && isAdmin && (
         <WrittenQuestionUpdatePanel
           paths={list.taxonomy.paths}
           subjects={list.taxonomy.subjects}
@@ -292,7 +372,7 @@ export function QuestionBankAdminPage() {
         />
       )}
 
-      {isAdmin && (
+      {workspaceTab === 'factory' && isAdmin && (
         <QuestionImportPanel
           key={list.filters.collectionId || 'unscoped'}
           collectionId={list.filters.collectionId}
@@ -321,6 +401,7 @@ export function QuestionBankAdminPage() {
           submitRejection={mutations.submitRejection}
         />
       ) : null}
+      </div>
     </main>
   );
 }

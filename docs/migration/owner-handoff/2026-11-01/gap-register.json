@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "96474285dda755a883c793b8ddba6e0ba6422e96",
+    "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf6a-factory-navigation",
+        "owner": "deepseek",
+        "scope": "QF-6A: factory workspace navigation tabs inside current question bank page."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -273,6 +279,25 @@
         "next": "Merged #596; QF-4 remains partial (starter JSON kit, not full ZIP), QF-5 text/generalized import baseline. Next: QF-2 golden samples then QF-6 factory workspace.",
         "pr": 596,
         "mergeCommit": "0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673"
+      },
+      {
+        "id": "QF-6A-WORKSPACE-NAV-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "LOCAL_E2E",
+        "branch": "feat/qf6a-factory-navigation",
+        "baseSha": "536a09b0497f84dd0a6ce52aebf4696f75cccde4",
+        "scope": "QF-6A: extract factory workspace tabs inside existing QuestionBankAdminPage, preserve actions, permissions, no API/renderer change or extra tab-switch fetches.",
+        "ownedFiles": [
+          "apps/web/src/features/questionbank/components/QuestionFactoryWorkspaceNav.tsx",
+          "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx",
+          "apps/web/tests/e2e/question-factory-workspace-navigation.spec.ts",
+          "apps/web/tests/e2e/question-bank-admin.spec.ts",
+          "apps/web/tests/e2e/question-factory-t5.spec.ts",
+          "apps/web/tests/e2e/question-factory-authoring-kit.spec.ts"
+        ],
+        "next": "Push PR, exact-head CI, merge; then QF-4 export contract and QF-5 import adapter."
       }
     ]
   },
@@ -352,7 +377,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673",
+  "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
