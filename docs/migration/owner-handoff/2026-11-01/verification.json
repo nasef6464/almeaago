@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "236ab23c5c1734748e1dbfcedd4c5c01068aa916",
+    "targetBaselineSha": "043f4e9de2cd1ea8202df8545812e4a1e9b805d3",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -553,6 +553,13 @@
         "evidenceType": "REAL_LOCAL",
         "command": "npx tsc --noEmit; npm test; QF7_LIVE=1 npx playwright test ...; npm run e2e authoring/nav",
         "detail": "All 7 editor sections split into independent components; QuestionAuthoringPanel 354 lines; figure library has editable values for all 7 presets with preview/restore. axe 21 scans 0; live 2/2 57.3s; E2E 9/9; unit 235/235; architecture PASS."
+      },
+      {
+        "scope": "PR #631 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 631 -R nasef6464/almeaago",
+        "detail": "backend 1m6s; frontend 1m39s; engineering-contracts 47s; overlap 14s; e2e 10m0s/15m0s/8m35s. Squash merged 043f4e9d."
       }
     ]
   },
@@ -633,7 +640,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "236ab23c5c1734748e1dbfcedd4c5c01068aa916",
+  "targetBaselineSha": "043f4e9de2cd1ea8202df8545812e4a1e9b805d3",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
