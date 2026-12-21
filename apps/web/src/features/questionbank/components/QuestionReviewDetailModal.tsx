@@ -57,7 +57,7 @@ export function QuestionReviewDetailModal({
           <button
             type="button"
             onClick={() => setDetail(null)}
-            className="p-2 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+            className="p-2 rounded-xl text-gray-600 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
           >
             <X size={20} />
           </button>

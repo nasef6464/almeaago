@@ -1,0 +1,262 @@
+{
+  "viewports": [
+    390,
+    820,
+    1440
+  ],
+  "scanned": 18,
+  "violationCounts": [
+    {
+      "width": 390,
+      "screen": "bank",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-create",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-figure-library",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-import",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-export",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-update",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
+      "screen": "bank",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-create",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-figure-library",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-import",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-export",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-update",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "bank",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-create",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-figure-library",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-import",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-export",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-update",
+      "count": 0,
+      "ids": []
+    }
+  ],
+  "seriousOrCritical": [],
+  "keyboardStops": [
+    {
+      "tag": "BUTTON",
+      "name": "تحديث"
+    },
+    {
+      "tag": "BUTTON",
+      "name": "سؤال جديد"
+    },
+    {
+      "tag": "BUTTON",
+      "name": "إدارة البنوك"
+    },
+    {
+      "tag": "INPUT",
+      "name": "بحث بنك الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "name": "مسار فلتر الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "name": "مادة فلتر الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "name": "حالة فلتر الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "name": "نوع فلتر الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "name": "مهارة رئيسية فلتر الأسئلة"
+    },
+    {
+      "tag": "SELECT",
+      "name": "ارتباط مهاري فلتر الأسئلة"
+    },
+    {
+      "tag": "BUTTON",
+      "name": "الكل"
+    },
+    {
+      "tag": "BUTTON",
+      "name": "يحتوي فيديو شرح"
+    }
+  ],
+  "unnamedKeyboardStops": [],
+  "allViolations": [
+    {
+      "width": 390,
+      "screen": "bank",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-create",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-figure-library",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-import",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-export",
+      "violations": []
+    },
+    {
+      "width": 390,
+      "screen": "factory-update",
+      "violations": []
+    },
+    {
+      "width": 820,
+      "screen": "bank",
+      "violations": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-create",
+      "violations": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-figure-library",
+      "violations": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-import",
+      "violations": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-export",
+      "violations": []
+    },
+    {
+      "width": 820,
+      "screen": "factory-update",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "bank",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-create",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-figure-library",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-import",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-export",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-update",
+      "violations": []
+    }
+  ]
+}

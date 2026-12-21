@@ -9,8 +9,11 @@ import { questionTypeLabel as typeLabel } from '../questionLabels';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { QuestionCollectionChecks } from './QuestionCollections';
 import { QuestionMediaUploadBox } from './QuestionMediaUploadBox';
+import { QuestionFigureLibrary } from './QuestionFigureLibrary';
+import { QuestionEditorSectionNav } from './QuestionEditorSectionNav';
+import { QuestionDifficultyField, QuestionHintField } from './QuestionAuthoringMetadataFields';
+import { QuestionSourceAiSection } from './QuestionSourceAiSection';
 import { resolveQuestionPresentationDefaults } from '../utils/questionPresentationDefaults';
-
 type QuestionCollectionsState = { loading: boolean; error: string; items: QuestionCollection[] };
 // OCR disabled until an authoring-only multimodal endpoint verifies the image.
 type QuestionAuthoringPanelProps = {
@@ -39,7 +42,6 @@ type QuestionAuthoringPanelProps = {
   createQuestion: (keepOpen?: boolean, keepMediaAndPassage?: boolean) => Promise<void>;
   updateOption: (index: number, value: string) => void;
 };
-
 export function QuestionAuthoringPanel({
   setShowCreate,
   create,
@@ -71,7 +73,6 @@ export function QuestionAuthoringPanel({
   const { ocrBusy, ocrStatus, handleExtractFromImage } = useQuestionImageExtraction({
     getCsrfToken, mediaFile, imagePreviewUrl, pathId: create.pathId, setCreate,
   });
-
   const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<TargetField>({
     defaultField: 'text',
     getValue: (field) => {
@@ -94,7 +95,6 @@ export function QuestionAuthoringPanel({
     },
     onImagePaste: handlePasteImage,
   });
-
   return (
     <section
       data-testid="question-authoring-panel"
@@ -117,6 +117,7 @@ export function QuestionAuthoringPanel({
           <XCircle size={20} />
         </button>
       </div>
+      <QuestionEditorSectionNav />
 
       <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
         <div className="flex items-center justify-between">
@@ -145,7 +146,8 @@ export function QuestionAuthoringPanel({
         ) : null}
       </div>
 
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <h3 id="qf-editor-classification" className="mt-5 scroll-mt-24 text-sm font-black text-amber-900">التصنيف والهوية</h3>
+      <div className="mt-2 grid gap-3 lg:grid-cols-2">
         <div className="space-y-2">
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="flex gap-2">
@@ -178,6 +180,7 @@ export function QuestionAuthoringPanel({
               ))}
             </select>
           </div>
+          <QuestionDifficultyField create={create} setCreate={setCreate} />
           <div className="grid gap-2 sm:grid-cols-2">
             <select
               aria-label="مسار السؤال الجديد"
@@ -282,7 +285,8 @@ export function QuestionAuthoringPanel({
             </div>
           </div>
 
-          <div className="mt-4">
+          <h3 id="qf-editor-content" className="mt-5 scroll-mt-24 text-sm font-black text-amber-900">المحتوى العلمي</h3>
+          <div className="mt-2">
             <MathPhysicsToolbar onInsertSnippet={insertAtCursor} previewText={create.text} previewOptions={create.options} previewExplanation={create.explanation} previewPresentation={{...create}} />
           </div>
 
@@ -296,6 +300,8 @@ export function QuestionAuthoringPanel({
             placeholder="نص السؤال... يدعم لصق النص والمعادلات من Word أو لصق صورة مباشرة بالضغط على Ctrl+V"
             className="min-h-24 w-full rounded-xl border bg-white p-3 leading-relaxed"
           />
+          <QuestionFigureLibrary onInsert={handleInsertDrawing} />
+          <h3 id="qf-editor-display" className="mt-4 scroll-mt-24 text-sm font-black text-indigo-900">إعدادات العرض</h3>
           <fieldset className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
             <legend className="px-1 text-xs font-black text-indigo-900">طريقة عرض السؤال والخيارات</legend>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -356,6 +362,7 @@ export function QuestionAuthoringPanel({
               </label>
             </div>
           </fieldset>
+          <h3 id="qf-editor-options" className="mt-4 scroll-mt-24 text-sm font-black text-amber-900">الاختيارات والإجابة</h3>
           {create.type !== 'essay' ? (
             <div className="grid gap-2 sm:grid-cols-2">
               {create.options.map((v, i) => (
@@ -411,6 +418,7 @@ export function QuestionAuthoringPanel({
         </div>
 
         <div className="space-y-3">
+          <h3 id="qf-editor-explanation" className="scroll-mt-24 text-sm font-black text-amber-900">الشرح والتلميحات</h3>
           <textarea
             aria-label="شرح السؤال الجديد"
             dir="auto"
@@ -432,6 +440,7 @@ export function QuestionAuthoringPanel({
             className="min-h-16 w-full rounded-xl border p-3 leading-relaxed"
           />
 
+          <QuestionHintField create={create} setCreate={setCreate} />
           <QuestionMediaUploadBox
             imageAlt={create.imageAlt}
             onImageAltChange={(value) => setCreate((prev) => ({ ...prev, imageAlt: value }))}
@@ -452,6 +461,8 @@ export function QuestionAuthoringPanel({
             ocrStatus={ocrStatus}
             onExtractFromImage={handleExtractFromImage}
           />
+
+          <QuestionSourceAiSection create={create} setCreate={setCreate} />
 
           <label className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs font-bold text-indigo-950 cursor-pointer">
             <input

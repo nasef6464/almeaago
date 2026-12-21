@@ -1,0 +1,27 @@
+{
+  "checkedAt": "2026-12-21T19:02:18.701Z",
+  "base": "1ff0a7c0",
+  "provider": "r2",
+  "apiProbe": {
+    "endpoint": "POST /api/v1/media/uploads/presign",
+    "body": {
+      "kind": "question_image",
+      "mimeType": "image/png",
+      "sizeBytes": 1024
+    },
+    "status": 503,
+    "message": "Media provider unavailable"
+  },
+  "envNamesChecked": [
+    "R2_ACCOUNT_ID",
+    "R2_BUCKET",
+    "R2_PUBLIC_BASE_URL",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_ENDPOINT",
+    "R2_PRIVATE_BUCKET"
+  ],
+  "missingInLocalEnvironment": true,
+  "managementSurface": "R2 config is env-only; no platform admin storage setting found",
+  "verdict": "BLOCKED — requires non-production R2 test credentials; not tested on cloud"
+}

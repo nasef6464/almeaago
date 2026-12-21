@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "234c6bae116e1728c53460569a9769f19a0aa522",
+    "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -511,6 +511,27 @@
         "evidenceType": "CI",
         "command": "gh pr checks 627 -R nasef6464/almeaago",
         "detail": "frontend 1m11s; engineering-contracts 39s; overlap 13s; e2e 11m43s/12m34s/6m44s. Squash merged 234c6bae."
+      },
+      {
+        "scope": "QF-8B live accessibility closure (axe + keyboard)",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 npx playwright test tests/e2e/question-factory-accessibility.spec.ts --timeout=300000",
+        "detail": "6 screens x 3 viewports = 18 scans, 0 violations after fixes; 12 keyboard Tab stops all named; fixed contrast, row checkbox labels, scrollable table focus. Before: contrast/label/scrollable serious issues."
+      },
+      {
+        "scope": "QF-8B seven-section editor + figure library",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "npx tsc --noEmit; npm test; npx playwright test authoring-kit/workspace-navigation; QF7_LIVE live",
+        "detail": "7-section nav + difficulty/examType/source/hint/AI context/voice fields + 7 figure presets rendered via renderFigureTemplateSvg to PNG upload path. 235/235 unit, 9/9 authoring/nav E2E, live 2/2 1.2m, tsc PASS. Future: split components and editable template params."
+      },
+      {
+        "scope": "QF-8B real R2 upload",
+        "result": "BLOCKED",
+        "evidenceType": "BLOCKED",
+        "command": "POST /api/v1/media/uploads/presign with admin",
+        "detail": "503 Media provider unavailable; no R2_* env or admin storage config. r2-readiness.json documented; needs non-production R2 test creds."
       }
     ]
   },
@@ -591,7 +612,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "234c6bae116e1728c53460569a9769f19a0aa522",
+  "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

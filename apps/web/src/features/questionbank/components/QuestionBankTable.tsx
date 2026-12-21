@@ -60,7 +60,7 @@ export function QuestionBankTable({
 }: QuestionBankTableProps) {
   return (
     <article className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" role="region" aria-label="جدول بنك الأسئلة" tabIndex={0}>
         <table className="w-full text-right border-collapse">
           <thead className="bg-slate-50 border-b border-gray-200">
             <tr>
@@ -93,14 +93,14 @@ export function QuestionBankTable({
               </td></tr>
             ) : !hasCurrentResults ? (
               <tr>
-                <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-400">
+                <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-600">
                   <Loader2 className="animate-spin text-violet-700 inline ml-2" size={20} />
                   جاري تحميل بنك الأسئلة والصور...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-400">
+                <td colSpan={7} className="p-12 text-center text-sm font-bold text-gray-600">
                   لا توجد أسئلة تطابق معايير الفلترة المحددة.
                 </td>
               </tr>
@@ -120,6 +120,7 @@ export function QuestionBankTable({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleSelectQuestion(row.id)}
+                        aria-label={`تحديد السؤال ${row.questionCode}`}
                         className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                       />
                     </td>
@@ -149,7 +150,7 @@ export function QuestionBankTable({
                               className="h-48 sm:h-56 w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
                               loading="lazy"
                             />
-                            <div className="line-clamp-1 text-[11px] font-bold text-gray-400 mt-1 flex items-center justify-between">
+                            <div className="line-clamp-1 text-[11px] font-bold text-gray-600 mt-1 flex items-center justify-between">
                               <span>اضغط معاينة لرؤية السؤال كاملاً.</span>
                               <Eye size={13} className="text-indigo-500" />
                             </div>
@@ -164,12 +165,12 @@ export function QuestionBankTable({
                               alt={row.questionCode}
                               className="h-48 sm:h-56 w-full object-contain cursor-pointer hover:scale-[1.02] transition-transform duration-200"
                             />
-                            <div className="line-clamp-1 text-[11px] font-bold text-gray-400 mt-1">
+                            <div className="line-clamp-1 text-[11px] font-bold text-gray-600 mt-1">
                               اضغط معاينة لرؤية السؤال كاملاً.
                             </div>
                           </div>
                         ) : !displayText ? (
-                          <div className="text-sm text-gray-400">سؤال بدون نص أو صورة</div>
+                          <div className="text-sm text-gray-600">سؤال بدون نص أو صورة</div>
                         ) : null}
 
                         {/* خيارات السؤال أ، ب، ج، د المطابقة للشكل القديم */}
@@ -246,7 +247,7 @@ export function QuestionBankTable({
                               </div>
                             ))
                           ) : (
-                            <span className="text-xs text-gray-400">غير مرتبط</span>
+                            <span className="text-xs text-gray-600">غير مرتبط</span>
                           )}
                         </div>
                       </div>
@@ -280,15 +281,15 @@ export function QuestionBankTable({
                     <td className="px-6 py-4 align-top">
                       <div className="min-w-[140px] p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1 text-xs font-bold text-gray-600">
                         <div className="flex items-center justify-between">
-                          <span className="text-gray-400 font-medium">المحاولات:</span>
+                          <span className="text-gray-600 font-medium">المحاولات:</span>
                           <span className="text-gray-900 font-black">١</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-gray-400 font-medium">الدقة:</span>
+                          <span className="text-gray-600 font-medium">الدقة:</span>
                           <span className="text-gray-900 font-black">١٠٠٪</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-gray-400 font-medium">متوسط الوقت:</span>
+                          <span className="text-gray-600 font-medium">متوسط الوقت:</span>
                           <span className="text-gray-900 font-black">٠ ث</span>
                         </div>
                       </div>
