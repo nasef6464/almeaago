@@ -349,6 +349,7 @@ test('admin import requires a successful dry run before write',async({page})=>{
   });
 
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const commit=page.getByRole('button',{name:'استيراد الدفعة للمراجعة'});
   await expect(commit).toBeDisabled();
 
@@ -391,6 +392,7 @@ test('admin sees all structured import errors and conflicts in Arabic', async ({
       ] }, 409);
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const panel = page.getByRole('region', { name: 'استيراد الأسئلة' });
   await panel.getByLabel('معرف دفعة الاستيراد').fill('BATCH_2026_003');
   await panel.getByLabel('عناصر الدفعة بصيغة JSON').fill('[{},{}]');
@@ -465,6 +467,7 @@ test('admin written update dry-run writes nothing then executes figure, skips up
     return json(r,{question:{...writtenCurrent(items[number-1],'approved',true),currentVersion:4}});
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
   await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
   await panel.getByLabel('ملفات رسوم الأسئلة').setInputFiles({name:'q01.webp',mimeType:'image/webp',buffer:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
@@ -516,6 +519,7 @@ test('admin written file creates missing code approved and rerun does not duplic
     return json(r,{question:{...writtenCurrent(items[number-1],body.status,true),currentVersion:number===1?4:1}});
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
   await panel.getByLabel('مسار الأسئلة الجديدة').selectOption('path-1');
   await panel.getByLabel('مادة الأسئلة الجديدة').selectOption('subject-1');
@@ -555,6 +559,7 @@ test('admin written update sends draft through pending review before approval',a
     return json(r,{question:{...writtenCurrent(items[0],body.status,true),currentVersion:4}});
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
   await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
   await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
@@ -571,6 +576,7 @@ test('admin written update stops at first failure and marks the rest not started
   const appends:string[]=[];
   await page.route('**/api/v1/questions/id-*/versions',r=>{appends.push(r.request().url());return json(r,{message:'تعارض إصدار'},409);});
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
   await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'updates.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(items))});
   await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
@@ -584,6 +590,7 @@ test('admin written update stops at first failure and marks the rest not started
 test('admin written update rejects invalid JSON before any write',async({page})=>{
   await auth(page,admin);await mockBase(page);
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   const panel=page.getByRole('region',{name:'تحديث أسئلة موجودة بملف مكتوب'});
   await panel.getByLabel('ملف تحديثات الأسئلة JSON').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{bad')});
   await panel.getByRole('button',{name:'فحص التحديثات قبل التنفيذ'}).click();
@@ -736,6 +743,7 @@ test('admin uploads batch question images to R2 WebP and builds import manifest'
     return json(r,{asset:{id:'asset-webp-1',publicUrl:'https://cdn.example.test/q1.webp',mimeType:'image/webp',sizeBytes:16,sha256:'a'.repeat(64),version:1,status:'active'},uploadRequired:false});
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
   const factory=page.getByTestId('question-import-media-factory');
@@ -775,6 +783,7 @@ test('question import factory fails closed when WebP encoding fails without call
     HTMLCanvasElement.prototype.toBlob=function(cb){ cb(null); };
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
   const factory=page.getByTestId('question-import-media-factory');
@@ -805,6 +814,7 @@ test('admin customizes per-item answer and difficulty and inspects or rolls back
     return json(r,{batch:{batchId:'BATCH_BANK01_P004',status:'rolled_back',requestedCount:1,insertedCount:1,createdAt:'2026-12-04T18:00:00Z',questions:[]}});
   });
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
   const factory=page.getByTestId('question-import-media-factory');
@@ -900,6 +910,7 @@ test('admin crops a question from a multi-region page image via pointer drag and
   });
 
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
   const factory=page.getByTestId('question-import-media-factory');
@@ -1164,6 +1175,7 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
   });
 
   await page.goto('/admin-dashboard/questions');
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
 
@@ -1216,6 +1228,7 @@ test('admin navigates multi-page PDF, crops page 2 with private PDF archival, an
 
   // Reload and verify draft resume banner restores manifest and pdfPage
   await page.reload();
+  await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
   await page.getByLabel('مسار فلتر الأسئلة').selectOption('path-1');
   await page.getByLabel('مادة فلتر الأسئلة').selectOption('subject-1');
   const resumeBanner=page.getByTestId('question-import-resume-banner');

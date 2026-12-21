@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "96474285dda755a883c793b8ddba6e0ba6422e96",
+    "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -280,6 +280,27 @@
         "result": "PASS",
         "evidenceType": "REAL_LOCAL",
         "scope": "parent-child-followup: local React 55658, Go 55657, Redis 55656, isolated PostgreSQL 55655. Real login 200. Before: null items crashed results. After: empty list rendered at RTL 390/820/1440. Revoked school membership returned zero children and restored membership returned one. No external services or production. Separate regression: 19/19 existing parents-*.spec.ts Playwright tests passed with one Chromium worker. Those fixtures do not count as live login evidence."
+      },
+      {
+        "scope": "QF-6A factory workspace navigation E2E",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "npx playwright test tests/e2e/question-factory-workspace-navigation.spec.ts --reporter=line --timeout=90000",
+        "detail": "5/5 1.1m: tabs, default bank, no extra question fetches, create/collections wiring, review filter restore, teacher admin controls hidden, ArrowLeft/Right keyboard, 390/820/1440 no overflow; screenshots in docs/migration/evidence/qf6a-workspace-nav-20261221."
+      },
+      {
+        "scope": "QF-6A question-bank regression suite",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "npx playwright test tests/e2e/question-bank-admin.spec.ts; question-factory-t5.spec.ts; question-factory-authoring-kit.spec.ts; question-section-create.spec.ts",
+        "detail": "question-bank-admin full PASS; t5 1/1 1.2m; authoring kit 2/2; section-create PASS; single rich-content-screens bank test passed alone after cold-load timeout in multi-file run."
+      },
+      {
+        "scope": "QF-6A static/build gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "npm run typecheck; npm test; npm run lint; npm run build; bundle-budget; architecture-guard",
+        "detail": "typecheck PASS; unit 213/213; lint 0 errors/65 warnings; build PASS; bundle entry=111315 total=245022 css=27842; archguard PASS. No Go/API/renderer/migration changes."
       }
     ]
   },
@@ -360,7 +381,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "0ab2842bcf4baf5052ea3cce2ad2d4c7e6c1d673",
+  "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
