@@ -2,13 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 21 ديسمبر 2026 — QF-4D/QF-6D حزمة التصدير الكاملة ZIP وعملية التصدير (محلي)
+## 21 ديسمبر 2026 — QF-4D/QF-6D حزمة التصدير الكاملة ZIP وعملية التصدير (مدمج #608)
 
-- **الفرع:** feat/qf4d-export-bundle من main=ec2930ef.
+- **الفرع:** feat/qf4d-export-bundle من main=ec2930ef؛ الرأس dcdff067 → squash c9ba033f؛ CI: FE 1m36s/contracts 37s/overlap 20s/e2e 10m3s/10m39s/7m9s.
 - **ما تغيّر:** QuestionFactoryOperationsNav أضاف «تصدير الحزمة» (أدمن)؛ QuestionFactoryExportPanel ينزّل ZIP الكامل أو JSON بعد تحقق taxonomyAdminClient؛ نُقل زر التنزيل من الاستيراد. questionFactoryExportBundle يبني manifest/AGENTS/README_AR/taxonomy/skills-guide/schema/template/examples/rendering-rules/validator/kitJSON؛ factoryExportZip يكتب ZIP store-only CRC32 بلا اعتماديات؛ validate-package.mjs مضمّن مع CLI يقرأ taxonomy.json. بلا API/DB.
-- **التحقق:** E2E ZIP 1/1 (36.5s؛ فتح الحزمة + manifest + validator على القالب وعلى حزمة خاطئة)؛ authoring-kit+nav 8/8 (1.1m)؛ qbank-admin PASS؛ t5 1/1 (44.4s)؛ draft-preview 2/2؛ 234/234 وحدة؛ typecheck/lint/build؛ bundle 111,347/245,256/27,881؛ archguard PASS.
+- **التحقق:** E2E ZIP 1/1 (36.5s؛ manifest+validator)؛ kit/nav 8/8؛ qbank-admin PASS؛ t5 1/1 (44.4s)؛ 234 وحدة؛ typecheck/lint/build؛ bundle 111,347/245,256/27,881؛ archguard PASS.
 - **لقطات:** [1440](../../evidence/qf4d-export-bundle-20261221/qf4d-export-panel-1440.png).
-- **النتيجة:** QF-4D/QF-6D قيد PR محلي؛ يبقى تحقق snapshot الخادمي وQF-7.
+- **النتيجة:** QF-4D/QF-6D مدمجان #608؛ يبقى تحقق snapshot الخادمي وQF-7.
 
 ## 21 ديسمبر 2026 — QF-4/QF-5 عقد الحزمة الخارجية واستيراد النص المحوّل (مدمج #602)
 
