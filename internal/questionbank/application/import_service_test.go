@@ -403,3 +403,82 @@ func TestImportValidatesSourcePageProvenanceAndCropBounds(t *testing.T) {
 		t.Fatalf("expected CROP_DIMENSIONS_MISMATCH, got %#v", dimRes)
 	}
 }
+
+type importSnapshotStub struct {
+	value string
+	calls int
+	err   error
+}
+
+func (s *importSnapshotStub) AdminSnapshot(context.Context) (string, error) {
+	s.calls++
+	return s.value, s.err
+}
+
+func TestImportRequiresCurrentTaxonomySnapshotAndBindsItToDryRun(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	service, repo := importServiceFixture(hash)
+	snapshot := &importSnapshotStub{value: "tax-v1-current"}
+	service.SetTaxonomySnapshotter(snapshot)
+	item := validImportItem(hash)
+	base := ImportBatchInput{BatchID: "BATCH-SNAPSHOT-001", DryRun: true, Items: []ImportItemInput{item}}
+
+	res, err := service.Import(context.Background(), importAdmin(), base)
+	if err != nil || res.Status != "INVALID" || len(res.Issues) != 1 || res.Issues[0].Code != "TAXONOMY_SNAPSHOT_MISMATCH" || res.Issues[0].Index != -1 {
+		t.Fatalf("missing snapshot must be rejected: result=%#v err=%v", res, err)
+	}
+	if repo.preflightSaved {
+		t.Fatal("missing snapshot must not save a preflight")
+	}
+
+	stale := base
+	stale.TaxonomySnapshot = "tax-v1-old"
+	res, err = service.Import(context.Background(), importAdmin(), stale)
+	if err != nil || res.Status != "INVALID" || len(res.Issues) != 1 || res.Issues[0].Code != "TAXONOMY_SNAPSHOT_MISMATCH" {
+		t.Fatalf("stale snapshot must be rejected: result=%#v err=%v", res, err)
+	}
+	if snapshot.calls != 2 {
+		t.Fatalf("expected one server snapshot lookup per import attempt, got %d", snapshot.calls)
+	}
+
+	valid := base
+	valid.TaxonomySnapshot = "tax-v1-current"
+	res, err = service.Import(context.Background(), importAdmin(), valid)
+	if err != nil || res.Status != "PASS" || !repo.preflightSaved {
+		t.Fatalf("matching snapshot should dry-run pass: result=%#v err=%v", res, err)
+	}
+
+	// A taxonomy edit invalidates the preflight even when the same manifest is sent.
+	snapshot.value = "tax-v1-next"
+	write := valid
+	write.DryRun = false
+	res, err = service.Import(context.Background(), importAdmin(), write)
+	if err != nil || res.Status != "INVALID" || len(res.Issues) != 1 || res.Issues[0].Code != "TAXONOMY_SNAPSHOT_MISMATCH" {
+		t.Fatalf("taxonomy change must block write: result=%#v err=%v", res, err)
+	}
+	if len(repo.written) != 0 {
+		t.Fatal("snapshot mismatch must not write")
+	}
+}
+
+func TestImportDigestBindsTaxonomySnapshot(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	service, repo := importServiceFixture(hash)
+	input := ImportBatchInput{BatchID: "BATCH-SNAPSHOT-DIGEST", DryRun: true, TaxonomySnapshot: "tax-v1-a", Items: []ImportItemInput{validImportItem(hash)}}
+	if result, err := service.Import(context.Background(), importAdmin(), input); err != nil || result.Status != "PASS" {
+		t.Fatalf("dry run with snapshot should pass: result=%#v err=%v", result, err)
+	}
+	write := input
+	write.DryRun = false
+	write.TaxonomySnapshot = "tax-v1-b"
+	if _, err := service.Import(context.Background(), importAdmin(), write); !errors.Is(err, ErrDryRunRequired) {
+		t.Fatalf("changed snapshot must require a new dry run, got %v", err)
+	}
+	if len(repo.written) != 0 {
+		t.Fatal("changed snapshot must not write")
+	}
+	write.TaxonomySnapshot = "tax-v1-a"
+	if result, err := service.Import(context.Background(), importAdmin(), write); err != nil || result.Status != "IMPORTED" {
+		t.Fatalf("matching snapshot should write: result=%#v err=%v", result, err)
+	}
+}

@@ -2,6 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 21 ديسمبر 2026 — QF-5F فرض snapshot خادمي في الاستيراد (محلي)
+
+- **الفرع:** feat/qf5f-server-snapshot-enforcement من main=4442fae8.
+- **ما تغيّر:** ImportBatchInput/HTTP + client.importBatch + useQuestionImportBatch يحملون taxonomySnapshot (من admin bootstrap عند فتح الاستيراد)؛ ImportService يتحقق عبر taxonomy.AdminSnapshot ويرفض المفقود/القديم بـINVALID TAXONOMY_SNAPSHOT_MISMATCH؛ snapshot داخل digest للـpreflight فيلزم dry-run جديد عند تغير التصنيف؛ OpenAPI. بلا DB.
+- **التحقق:** Go: اختبارات خدمة + digest + AdminSnapshot؛ go test ./... + vet PASS؛ PostgreSQL 17.25s PASS. Web: 235 وحدة؛ typecheck/lint/build؛ bundle 111,343/245,252/27,881؛ arch PASS. E2E: authoring-kit 4/4 (43.7s؛ snapshot+رفض 400)، qbank-admin PASS، t5 52.2s، nav+draft 7/7.
+- **النتيجة:** QF-5F قيد PR محلي؛ يتبقى QF-7.
+
 ## 21 ديسمبر 2026 — QF-4E/QF-5E snapshot تصنيف خادمي (مدمج #610)
 
 - **الفرع:** feat/qf4e-server-taxonomy-snapshot من main=767882a0؛ الرأس 94c8815c → squash 372b184b؛ CI: backend 50s، database 4m28s، frontend 1m21s، contracts 38s، overlap 16s، e2e 11m49s/12m40s/9m50s.

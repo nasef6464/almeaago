@@ -68,7 +68,7 @@ test('admin downloads an authoring kit with the real selected taxonomy and templ
 });
 
 test('admin loads a JSON question file into the import manifest and dry-runs a custom TAH-MTH code', async ({page})=>{
-  let posted: { dryRun: boolean; batchId: string; items: Array<{questionCode:string; version?:{sourceMeta?:Record<string,unknown>}}> } | null=null;
+  let posted: { dryRun: boolean; batchId: string; taxonomySnapshot?: string; items: Array<{questionCode:string; version?:{sourceMeta?:Record<string,unknown>}}> } | null=null;
   await page.route('**/api/v1/questions/import-batches',r=>{
     posted=r.request().postDataJSON() as typeof posted;
     return json(r,{status:'PASS',mode:'DRY_RUN',batchId:posted?.batchId??'',requested:1,prepared:1,inserted:0,questionCodes:['TAH-MTH-DOC01-P001-Q01'],issues:[],conflicts:[]});
@@ -84,13 +84,14 @@ test('admin loads a JSON question file into the import manifest and dry-runs a c
   await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await expect.poll(()=>posted?.items?.[0]?.questionCode).toBe('TAH-MTH-DOC01-P001-Q01');
   expect(posted?.dryRun).toBe(true);
+  expect(posted?.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
   expect(posted?.items?.[0]?.version?.sourceMeta).not.toHaveProperty('imageHash');
   expect(posted?.batchId).toBe('BATCH_TAH_MTH_FILE');
   await expect(page.getByText('الدفعة جاهزة للاستيراد.',{exact:true})).toBeVisible();
 });
 
 test('admin uploads an external factory package and dry-runs the adapted text-only manifest', async ({page})=>{
-  let posted: { dryRun: boolean; batchId: string; items: Array<{questionCode:string; version?:{sourceMeta?:Record<string,unknown>; skillLinks?:Array<{skillId:string;relationType:string}>}}> } | null=null;
+  let posted: { dryRun: boolean; batchId: string; taxonomySnapshot?: string; items: Array<{questionCode:string; version?:{sourceMeta?:Record<string,unknown>; skillLinks?:Array<{skillId:string;relationType:string}>}}> } | null=null;
   await page.route('**/api/v1/questions/import-batches',r=>{
     posted=r.request().postDataJSON() as typeof posted;
     return json(r,{status:'PASS',mode:'DRY_RUN',batchId:posted?.batchId??'',requested:1,prepared:1,inserted:0,questionCodes:['TAH-MTH-DOC01-P001-Q01'],issues:[],conflicts:[]});
@@ -126,8 +127,27 @@ test('admin uploads an external factory package and dry-runs the adapted text-on
   await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
   await expect.poll(()=>posted?.items?.[0]?.questionCode).toBe('TAH-MTH-DOC01-P001-Q01');
   expect(posted?.dryRun).toBe(true);
+  expect(posted?.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
   expect(posted?.batchId).toBe('BATCH_AI_PACKAGE');
   expect(posted?.items?.[0]?.version?.sourceMeta).not.toHaveProperty('imageHash');
   expect(posted?.items?.[0]?.version?.sourceMeta).not.toHaveProperty('pdfPageIndex');
   await expect(page.getByText('الدفعة جاهزة للاستيراد.',{exact:true})).toBeVisible();
+});
+
+test('admin sees a server taxonomy snapshot rejection with a clear Arabic label', async ({page})=>{
+  let posted: { taxonomySnapshot?: string; batchId?: string } | null=null;
+  await page.route('**/api/v1/questions/import-batches',r=>{
+    posted=r.request().postDataJSON() as typeof posted;
+    return json(r,{status:'INVALID',mode:'DRY_RUN',batchId:posted?.batchId??'',requested:1,prepared:1,inserted:0,questionCodes:['TAH-MTH-DOC01-P001-Q01'],issues:[{index:-1,questionCode:'',code:'TAXONOMY_SNAPSHOT_MISMATCH',message:'taxonomy snapshot is missing or stale'}],conflicts:[]},400);
+  });
+  await openQuestionBank(page);
+  await page.getByLabel('عناصر الدفعة بصيغة JSON').fill(JSON.stringify([{
+    questionCode:'TAH-MTH-DOC01-P001-Q01',
+    version:{pathId:'path-1',subjectId:'subject-1',type:'mcq',difficulty:'medium',text:'ما ناتج ٢ + ٢؟',optionsEmbeddedInImage:false,correctOptionIndex:0,options:[{text:'٣',assetId:''},{text:'٤',assetId:''}],explanation:'الإجابة ثلاثة',skillLinks:[{skillId:'skill-1',relationType:'main'}],sourceMeta:{documentCode:'DOC01',sourceItemId:'DOC01-001',printedPageNumber:1,printedQuestionNumber:1}},
+  }]));
+  await page.getByLabel('معرف دفعة الاستيراد').fill('BATCH_STALE_SNAPSHOT');
+  await page.getByRole('button',{name:'فحص الدفعة قبل الاستيراد'}).click();
+  await expect(page.getByText('بصمة التصنيف مفقودة أو قديمة. أعد تنزيل حزمة التصدير ثم أعد فحص الدفعة.')).toBeVisible();
+  await expect(page.getByText('الدفعة',{exact:true})).toBeVisible();
+  expect(posted?.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
 });

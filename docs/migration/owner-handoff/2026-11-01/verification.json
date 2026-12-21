@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5",
+    "targetBaselineSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -427,6 +427,20 @@
         "evidenceType": "CI",
         "command": "gh pr checks 610 -R nasef6464/almeaago",
         "detail": "backend 50s; database 4m28s; frontend 1m21s; engineering-contracts 38s; overlap 16s; e2e 11m49s/12m40s/9m50s. Squash merged 372b184b."
+      },
+      {
+        "scope": "QF-5F server snapshot enforcement Go tests",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "go test ./internal/questionbank/application ./internal/taxonomy/application ./internal/taxonomy/transport/http ./internal/questionbank/transport/http; go test ./...; go vet ./...; PostgreSQL roundtrip",
+        "detail": "Missing/stale/matching provider cases; taxonomy change after dry-run invalidates write; snapshot bound into preflight digest; AdminSnapshot test; full Go+vet PASS; PostgreSQL roundtrip 17.25s PASS."
+      },
+      {
+        "scope": "QF-5F client snapshot flow and gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "authoring-kit; qbank-admin; t5; workspace-nav+draft-preview; npm test; typecheck; lint; build; bundle-budget; architecture-guard",
+        "detail": "authoring-kit 4/4 43.7s (posts TAX-SNAPSHOT-TEST-1; 400 mismatch Arabic label), qbank-admin PASS, t5 52.2s, nav+draft 7/7; 235 unit; bundle 111343/245252/27881; arch PASS."
       }
     ]
   },
@@ -507,7 +521,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5",
+  "targetBaselineSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

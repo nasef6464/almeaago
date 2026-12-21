@@ -31,6 +31,7 @@ const issueLabels: Readonly<Record<string, string>> = {
   SOURCE_ARCHIVE_HASH_CONFLICT: 'بصمة PDF المصدر تتعارض مع بصمة الملف المؤرشف.',
   CROP_DIMENSIONS_MISMATCH: 'أبعاد القص المرسلة لا تطابق إحداثيات منطقة القص.',
   NOT_READY_FOR_REVIEW: 'السؤال غير مكتمل للاعتماد: أضف الشرح المطلوب للسؤال المصور والإجابة الصحيحة.',
+  TAXONOMY_SNAPSHOT_MISMATCH: 'بصمة التصنيف مفقودة أو قديمة. أعد تنزيل حزمة التصدير ثم أعد فحص الدفعة.',
 };
 
 export function ImportReport({ result }: { result: ImportResult }) {
@@ -62,7 +63,7 @@ export function ImportReport({ result }: { result: ImportResult }) {
         <ul aria-label="ملاحظات الفحص" className="mt-3 list-disc space-y-2 ps-5 text-amber-950">
           {result.issues.map((issue, index) => (
             <li key={`${issue.index}-${issue.code}-${index}`}>
-              <span className="font-bold">العنصر {issue.index + 1}</span>{' '}
+              <span className="font-bold">{issue.index < 0 ? 'الدفعة' : `العنصر ${issue.index + 1}`}</span>{' '}
               {issue.questionCode && (
                 <>
                   <bdi className="break-all">{issue.questionCode}</bdi>{' '}

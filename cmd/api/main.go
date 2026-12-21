@@ -311,6 +311,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		30*time.Minute,
 	)
 	questionImportService.SetScopeValidator(contentRepository)
+	questionImportService.SetTaxonomySnapshotter(taxonomyService)
 
 	whatsAppDelivery := whatsappprovider.NewWebhook(
 		cfg.WhatsAppOTPEndpoint,
