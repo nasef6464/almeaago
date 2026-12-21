@@ -97,6 +97,7 @@ export function QuestionAuthoringPanel({
 
   return (
     <section
+      data-testid="question-authoring-panel"
       onPaste={handlePasteImage}
       className="rounded-3xl border border-amber-200 bg-amber-50/40 p-4 shadow-sm sm:p-5"
     >

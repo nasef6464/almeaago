@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
+    "targetBaselineSha": "68b9e7e92ea5b2d5534085d1f68f5c1832bcf310",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf6c-draft-preview",
+        "owner": "deepseek",
+        "scope": "QF-6C: live draft preview and responsive layout."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -337,6 +343,23 @@
         "next": "Merged #604; next QF-6C editor/preview and QF-7.",
         "pr": 604,
         "mergeCommit": "1d3e8febd5fbb386a703162a8ac49f98858995e9"
+      },
+      {
+        "id": "QF-6C-DRAFT-PREVIEW-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "LOCAL_E2E",
+        "branch": "feat/qf6c-draft-preview",
+        "baseSha": "68b9e7e92ea5b2d5534085d1f68f5c1832bcf310",
+        "scope": "QF-6C: live student/reviewer draft preview using QuestionRichContent, student mode hides answers/explanation, reviewer mode reveals key, responsive beside editor at desktop and below at 390/820.",
+        "ownedFiles": [
+          "apps/web/src/features/questionbank/components/QuestionDraftPreview.tsx",
+          "apps/web/src/features/questionbank/components/QuestionAuthoringPanel.tsx",
+          "apps/web/src/features/questionbank/pages/QuestionBankAdminPage.tsx",
+          "apps/web/tests/e2e/question-factory-draft-preview.spec.ts"
+        ],
+        "next": "Push PR, exact-head CI, merge; then QF-7 journey integration."
       }
     ]
   },
@@ -416,7 +439,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
+  "targetBaselineSha": "68b9e7e92ea5b2d5534085d1f68f5c1832bcf310",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
