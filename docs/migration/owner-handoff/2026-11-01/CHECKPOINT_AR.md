@@ -2,14 +2,14 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 21 ديسمبر 2026 — QF-6A تنقل مساحة عمل المصنع (محلي)
+## 21 ديسمبر 2026 — QF-6A تنقل مساحة عمل المصنع (مدمج #600)
 
 - **المرجع:** `FACTORY_HANDOFF_AR.md` أول مهمة (تنقل فقط، اختبار فاشل أولًا، دون renderer/API) و`FACTORY_UI_SPEC_AR.md`.
-- **الفرع:** `feat/qf6a-factory-navigation`؛ الأساس `main=536a09b0` وأُعيد تأسيسه فوق `8804c9f5` (بعد #598/#599).
+- **الفرع:** `feat/qf6a-factory-navigation`؛ الأساس `main=536a09b0` وأُعيد تأسيسه فوق `8804c9f5` (بعد #598/#599)؛ الرأس `d2682df5` ثم squash `f6a305ed`. CI: frontend 59s، contracts 38s، overlap 16s، e2e 11m49s/11m4s/8m37s.
 - **ما تغيّر:** `QuestionFactoryWorkspaceNav` (تبويبات RTL: بنك/مصنع/مجموعات للأدمن/مراجعة+عداد) و`QuestionBankAdminPage` (بنك/مصنع/مجموعات/مراجعة). «سؤال جديد» و«إدارة البنوك» يفتحان التبويب الصحيح؛ المراجعة تضبط pending_review وتعيد الفلتر. بلا API/renderer/migration.
 - **التحقق:** E2E الجديد 5/5 (1.1m: أدوار/لوحة مفاتيح RTL/390-820-1440/لا زيادة طلبات)؛ question-bank-admin كامل PASS؛ t5 1/1؛ authoring-kit 2/2؛ typecheck/213 وحدة/lint/build PASS؛ bundle 111,315/245,022/27,842؛ archguard PASS. rich-content-screens نجح منفردًا بعد cold timeout في مجموعة.
 - **لقطات:** [390](../../evidence/qf6a-workspace-nav-20261221/qf6a-factory-390.png) · [820](../../evidence/qf6a-workspace-nav-20261221/qf6a-factory-820.png) · [1440](../../evidence/qf6a-workspace-nav-20261221/qf6a-factory-1440.png).
-- **التالي:** دفع/دمج QF-6A ثم QF-4 عقد الحزمة وQF-5 adapter.
+- **النتيجة:** #600 مدمج؛ التالي QF-4 عقد الحزمة وQF-5 adapter.
 
 ## 21 ديسمبر 2026 — متابعة ولي الأمر بعد #598 (أساس `96474285`)
 

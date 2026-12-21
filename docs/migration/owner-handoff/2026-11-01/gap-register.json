@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
+    "targetBaselineSha": "f6a305ed532a7190c87b654d02baf3ea8f6e8759",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf6a-factory-navigation",
-        "owner": "deepseek",
-        "scope": "QF-6A: factory workspace navigation tabs inside current question bank page."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -284,8 +278,8 @@
         "id": "QF-6A-WORKSPACE-NAV-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "LOCAL_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf6a-factory-navigation",
         "baseSha": "536a09b0497f84dd0a6ce52aebf4696f75cccde4",
         "scope": "QF-6A: extract factory workspace tabs inside existing QuestionBankAdminPage, preserve actions, permissions, no API/renderer change or extra tab-switch fetches.",
@@ -297,7 +291,9 @@
           "apps/web/tests/e2e/question-factory-t5.spec.ts",
           "apps/web/tests/e2e/question-factory-authoring-kit.spec.ts"
         ],
-        "next": "Push PR, exact-head CI, merge; then QF-4 export contract and QF-5 import adapter."
+        "next": "Merged #600; QF-6A navigation baseline. Next QF-4 export contract then QF-5 adapter.",
+        "pr": 600,
+        "mergeCommit": "f6a305ed532a7190c87b654d02baf3ea8f6e8759"
       }
     ]
   },
@@ -377,7 +373,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
+  "targetBaselineSha": "f6a305ed532a7190c87b654d02baf3ea8f6e8759",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

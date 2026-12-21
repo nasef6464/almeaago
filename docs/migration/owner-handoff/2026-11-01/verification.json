@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
+    "targetBaselineSha": "f6a305ed532a7190c87b654d02baf3ea8f6e8759",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -301,6 +301,13 @@
         "evidenceType": "LOCAL",
         "command": "npm run typecheck; npm test; npm run lint; npm run build; bundle-budget; architecture-guard",
         "detail": "typecheck PASS; unit 213/213; lint 0 errors/65 warnings; build PASS; bundle entry=111315 total=245022 css=27842; archguard PASS. No Go/API/renderer/migration changes."
+      },
+      {
+        "scope": "PR #600 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 600 -R nasef6464/almeaago",
+        "detail": "frontend 59s; engineering-contracts 38s; overlap 16s; e2e 11m49s/11m4s/8m37s. Squash merged f6a305ed."
       }
     ]
   },
@@ -381,7 +388,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "8804c9f5fd6fbd7d7561046d945fa50df1eea6a7",
+  "targetBaselineSha": "f6a305ed532a7190c87b654d02baf3ea8f6e8759",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
