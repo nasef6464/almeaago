@@ -18,6 +18,10 @@ import {
   QuestionFactoryWorkspaceNav,
   type QuestionFactoryWorkspaceTab,
 } from '../components/QuestionFactoryWorkspaceNav';
+import {
+  QuestionFactoryOperationsNav,
+  type QuestionFactoryOperation,
+} from '../components/QuestionFactoryOperationsNav';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
@@ -67,6 +71,7 @@ export function QuestionBankAdminPage() {
   }, [setSelectedQuestionIds]);
 
   const [workspaceTab, setWorkspaceTab] = useState<QuestionFactoryWorkspaceTab>('bank');
+  const [factoryOperation, setFactoryOperation] = useState<QuestionFactoryOperation>('create');
   const reviewReturnWorkflowStatusRef = useRef<QuestionFilters['workflowStatus']>('');
 
   if (authLoading) {
@@ -93,6 +98,7 @@ export function QuestionBankAdminPage() {
   function openFactoryCreate() {
     if (!mutations.showCreate) seedCreateScope();
     mutations.setShowCreate(true);
+    setFactoryOperation('create');
     setWorkspaceTab('factory');
   }
 
@@ -118,7 +124,7 @@ export function QuestionBankAdminPage() {
   function selectWorkspaceTab(next: QuestionFactoryWorkspaceTab) {
     if (next === 'collections' && !isAdmin) return;
     if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
-    if (next === 'factory' && !mutations.showCreate) openFactoryCreate();
+    if (next === 'factory' && factoryOperation === 'create' && !mutations.showCreate) openFactoryCreate();
     if (next === 'review' && workspaceTab !== 'review') {
       reviewReturnWorkflowStatusRef.current = list.filters.workflowStatus || '';
       if (list.filters.workflowStatus !== 'pending_review') {
@@ -128,6 +134,11 @@ export function QuestionBankAdminPage() {
       list.setFilters((prev) => ({ ...prev, page: 1, workflowStatus: reviewReturnWorkflowStatusRef.current }));
     }
     setWorkspaceTab(next);
+  }
+
+  function selectFactoryOperation(next: QuestionFactoryOperation) {
+    setFactoryOperation(next);
+    if (next === 'create' && !mutations.showCreate) openFactoryCreate();
   }
 
   return (
@@ -251,8 +262,21 @@ export function QuestionBankAdminPage() {
         </div>
       ) : null}
 
+      {workspaceTab === 'factory' ? (
+        <QuestionFactoryOperationsNav
+          active={factoryOperation}
+          isAdmin={isAdmin}
+          onChange={selectFactoryOperation}
+        />
+      ) : null}
 
-      {workspaceTab === 'factory' && mutations.showCreate ? (
+      {workspaceTab === 'factory' && factoryOperation === 'create' && !mutations.showCreate ? (
+        <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-4 text-sm font-bold text-slate-600">
+          إنشاء السؤال مغلق حاليًا. اختر «إنشاء سؤال» من القائمة أو «سؤال جديد» لفتح نموذج جديد.
+        </p>
+      ) : null}
+
+      {workspaceTab === 'factory' && factoryOperation === 'create' && mutations.showCreate ? (
         <QuestionAuthoringPanel
           setShowCreate={mutations.setShowCreate}
           create={mutations.create}
@@ -362,7 +386,7 @@ export function QuestionBankAdminPage() {
         />
       ) : null}
 
-      {workspaceTab === 'factory' && isAdmin && (
+      {workspaceTab === 'factory' && isAdmin && factoryOperation === 'update' && (
         <WrittenQuestionUpdatePanel
           paths={list.taxonomy.paths}
           subjects={list.taxonomy.subjects}
@@ -372,7 +396,7 @@ export function QuestionBankAdminPage() {
         />
       )}
 
-      {workspaceTab === 'factory' && isAdmin && (
+      {workspaceTab === 'factory' && isAdmin && factoryOperation === 'import' && (
         <QuestionImportPanel
           key={list.filters.collectionId || 'unscoped'}
           collectionId={list.filters.collectionId}
