@@ -123,6 +123,17 @@ func (s *Service) AdminBootstrap(ctx context.Context, actor identity.User) (taxo
 	return s.repo.AdminBootstrap(ctx)
 }
 
+// AdminSnapshot returns the current server-issued active-taxonomy fingerprint for
+// trusted server-side consumers (import validation). It is not an HTTP route and
+// performs no caller authorization; callers must already be within a trusted boundary.
+func (s *Service) AdminSnapshot(ctx context.Context) (string, error) {
+	value, err := s.repo.AdminBootstrap(ctx)
+	if err != nil {
+		return "", err
+	}
+	return taxonomy.TaxonomySnapshot(value), nil
+}
+
 func (s *Service) CreatePath(ctx context.Context, actor identity.User, write taxonomy.PathWrite) (taxonomy.Path, error) {
 	if !actor.HasRole(identity.RoleAdmin) {
 		return taxonomy.Path{}, ErrForbidden

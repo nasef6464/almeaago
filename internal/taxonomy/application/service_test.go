@@ -11,6 +11,7 @@ import (
 
 type repoStub struct {
 	includeSkills bool
+	admin         taxonomy.Bootstrap
 }
 
 func (r *repoStub) PublicBootstrap(_ context.Context, includeSkills bool) (taxonomy.Bootstrap, error) {
@@ -18,7 +19,7 @@ func (r *repoStub) PublicBootstrap(_ context.Context, includeSkills bool) (taxon
 	return taxonomy.Bootstrap{}, nil
 }
 func (r *repoStub) AdminBootstrap(context.Context) (taxonomy.Bootstrap, error) {
-	return taxonomy.Bootstrap{}, nil
+	return r.admin, nil
 }
 
 func (r *repoStub) CreatePath(context.Context, string, taxonomy.PathWrite) (taxonomy.Path, error) {
@@ -87,4 +88,17 @@ func TestAdminBootstrapRequiresPlatformAdmin(t *testing.T) {
 
 func taxonomyActorForService(role identity.Role) identity.User {
 	return identity.User{ID: "actor-1", Roles: []identity.Role{role}}
+}
+
+func TestAdminSnapshotUsesAdminBootstrap(t *testing.T) {
+	value := taxonomy.Bootstrap{
+		Paths:    []taxonomy.Path{{ID: "p1", Code: "QDR", Name: "القدرات", Status: taxonomy.StatusActive}},
+		Subjects: []taxonomy.Subject{{ID: "s1", PathID: "p1", Code: "QNT", Name: "الكمي", Status: taxonomy.StatusActive}},
+		Skills:   []taxonomy.Skill{{ID: "k1", SubjectID: "s1", Code: "NUM", Name: "الأعداد", Kind: "main", Status: taxonomy.StatusActive}},
+	}
+	service := NewService(&repoStub{admin: value})
+	got, err := service.AdminSnapshot(context.Background())
+	if err != nil || got != taxonomy.TaxonomySnapshot(value) {
+		t.Fatalf("AdminSnapshot mismatch: got=%q err=%v", got, err)
+	}
 }

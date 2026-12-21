@@ -53,6 +53,15 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
   const selectedPath = props.taxonomy?.paths.find((path) => path.id === props.defaultPathId);
   const defaultPresentation = resolveQuestionPresentationDefaults(selectedSubject, selectedPath);
   const defaultCodePrefix = questionCodePrefix(selectedPath?.code, selectedSubject?.code);
+  const [taxonomySnapshot, setTaxonomySnapshot] = useState('');
+  useEffect(() => {
+    let active = true;
+    taxonomyAdminClient.bootstrap()
+      .then((bootstrap) => { if (active) setTaxonomySnapshot(bootstrap.snapshot ?? ''); })
+      .catch(() => { if (active) setTaxonomySnapshot(''); });
+    return () => { active = false; };
+  }, [props.defaultPathId, props.defaultSubjectId]);
+  const resolvedTaxonomySnapshot = taxonomySnapshot;
   return (
     <QuestionImportPanelInner
       key={`${draftStorageKey}:${defaultPresentation.optionLabelStyle}:${defaultPresentation.mathDirection}`}
@@ -60,6 +69,7 @@ export function QuestionImportPanel(props: QuestionImportPanelProps) {
       isAdmin={isAdmin}
       defaultPresentation={defaultPresentation}
       defaultCodePrefix={defaultCodePrefix}
+      taxonomySnapshot={resolvedTaxonomySnapshot}
       {...props}
     />
   );
@@ -79,11 +89,13 @@ function QuestionImportPanelInner({
   defaultCodePrefix,
   taxonomy,
   collections = [],
+  taxonomySnapshot = '',
 }: QuestionImportPanelProps & {
   draftStorageKey: string;
   isAdmin: boolean;
   defaultPresentation: QuestionPresentationPreset;
   defaultCodePrefix: string;
+  taxonomySnapshot?: string;
 }) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
   const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
@@ -123,6 +135,7 @@ function QuestionImportPanelInner({
     discardSavedDraft: draft.discardSavedDraft,
     onImported,
     defaultPresentation: batchPresentation,
+    taxonomySnapshot,
   });
 
   const upload = useQuestionImportUpload({

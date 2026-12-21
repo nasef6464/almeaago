@@ -32,6 +32,19 @@ async function mockBase(page: Page) {
       ],
     }),
   );
+  await page.route('**/api/v1/taxonomy/admin/bootstrap', (r) => json(r, {
+    snapshot: 'TAX-SNAPSHOT-T5',
+    paths: [{ id: 'path-1', name: 'القدرات', code: 'QDR', status: 'active' }],
+    levels: [],
+    subjects: [
+      { id: 'subject-1', pathId: 'path-1', name: 'الكمي', code: 'QNT', status: 'active' },
+      { id: 'subject-2', pathId: 'path-1', name: 'اللفظي', code: 'VRB', status: 'active' },
+    ],
+    skills: [
+      { id: 'skill-main', pathId: 'path-1', subjectId: 'subject-1', kind: 'main', name: 'الجبر والمعادلات', code: 'ALG', status: 'active' },
+      { id: 'skill-geo', pathId: 'path-1', subjectId: 'subject-1', kind: 'main', name: 'الهندسة', code: 'GEO', status: 'active' },
+    ],
+  }));
   await page.route('**/api/v1/questions/collections**', (r) => json(r, { items: [] }));
   await page.route('**/api/v1/questions?**', (r) => json(r, { items: [], page: 1, limit: 50, hasMore: false }));
   await page.route('**/api/v1/questions/import-batches', (r) =>

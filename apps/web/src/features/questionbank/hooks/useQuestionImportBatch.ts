@@ -40,6 +40,7 @@ interface UseQuestionImportBatchOptions {
   client?: typeof questionBankClient;
   authApi?: typeof authClient;
   defaultPresentation: QuestionPresentationPreset;
+  taxonomySnapshot?: string;
 }
 
 export function useQuestionImportBatch({
@@ -59,6 +60,7 @@ export function useQuestionImportBatch({
   client = questionBankClient,
   authApi = authClient,
   defaultPresentation,
+  taxonomySnapshot,
 }: UseQuestionImportBatchOptions) {
   const [allowRepeatedImages, setAllowRepeatedImages] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -307,6 +309,7 @@ export function useQuestionImportBatch({
         collectionIds: collectionId ? [collectionId] : undefined,
         assignedTeacherId: assignedTeacherId || undefined,
         assignedReviewerId: assignedReviewerId || undefined,
+        taxonomySnapshot: taxonomySnapshot || undefined,
       });
       setResult(report);
       if (!dryRun && report.status === 'IMPORTED') {

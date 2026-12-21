@@ -35,15 +35,24 @@ type ImportScopeValidator interface {
 	CanReviewQuestions(ctx context.Context, userID, pathID, subjectID string) (bool, error)
 }
 
+type ImportTaxonomySnapshotter interface {
+	AdminSnapshot(ctx context.Context) (string, error)
+}
+
 type ImportService struct {
-	repo          ImportRepository
-	media         ImportMediaResolver
-	scope         ImportScopeValidator
-	validationTTL time.Duration
+	repo             ImportRepository
+	media            ImportMediaResolver
+	scope            ImportScopeValidator
+	taxonomySnapshot ImportTaxonomySnapshotter
+	validationTTL    time.Duration
 }
 
 func (s *ImportService) SetScopeValidator(scope ImportScopeValidator) {
 	s.scope = scope
+}
+
+func (s *ImportService) SetTaxonomySnapshotter(snapshotter ImportTaxonomySnapshotter) {
+	s.taxonomySnapshot = snapshotter
 }
 
 func NewImportService(
@@ -63,6 +72,7 @@ type ImportBatchInput struct {
 	CollectionIDs       []string          `json:"collectionIds,omitempty"`
 	AssignedTeacherID   string            `json:"assignedTeacherId,omitempty"`
 	AssignedReviewerID  string            `json:"assignedReviewerId,omitempty"`
+	TaxonomySnapshot    string            `json:"taxonomySnapshot,omitempty"`
 	BatchID             string            `json:"batchId"`
 	DryRun              bool              `json:"dryRun"`
 	Items               []ImportItemInput `json:"items"`
@@ -174,6 +184,20 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 		Conflicts:     []question.ImportConflict{},
 	}
 
+	snapshot := strings.TrimSpace(input.TaxonomySnapshot)
+	if s.taxonomySnapshot != nil {
+		current, snapErr := s.taxonomySnapshot.AdminSnapshot(ctx)
+		if snapErr != nil {
+			return question.ImportResult{}, snapErr
+		}
+		if snapshot == "" || snapshot != current {
+			result.Status = "INVALID"
+			result.Mode = mode(input.DryRun)
+			result.Issues = append(result.Issues, importIssue(-1, "", "TAXONOMY_SNAPSHOT_MISMATCH", "taxonomy snapshot is missing or stale; re-download the export kit and dry-run again"))
+			return result, nil
+		}
+	}
+
 	commands := make([]question.ImportCommand, 0, len(input.Items))
 	codes := make([]string, 0, len(input.Items))
 	sourceIDs := make([]string, 0, len(input.Items))
@@ -271,7 +295,7 @@ func (s *ImportService) Import(ctx context.Context, actor identity.User, input I
 		return result, nil
 	}
 
-	digest, err := importDigest(batchID, commands)
+	digest, err := importDigest(batchID, snapshot, commands)
 	if err != nil {
 		return question.ImportResult{}, err
 	}
@@ -506,11 +530,12 @@ func normalizeImportSourceMeta(raw json.RawMessage, source importSourceMeta, bat
 	return normalized
 }
 
-func importDigest(batchID string, commands []question.ImportCommand) (string, error) {
+func importDigest(batchID, taxonomySnapshot string, commands []question.ImportCommand) (string, error) {
 	raw, err := json.Marshal(struct {
-		BatchID  string                   `json:"batchId"`
-		Commands []question.ImportCommand `json:"commands"`
-	}{BatchID: batchID, Commands: commands})
+		BatchID          string                   `json:"batchId"`
+		TaxonomySnapshot string                   `json:"taxonomySnapshot,omitempty"`
+		Commands         []question.ImportCommand `json:"commands"`
+	}{BatchID: batchID, TaxonomySnapshot: taxonomySnapshot, Commands: commands})
 	if err != nil {
 		return "", err
 	}

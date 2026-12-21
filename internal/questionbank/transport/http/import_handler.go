@@ -22,6 +22,7 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 		CollectionIDs       []string                      `json:"collectionIds,omitempty"`
 		AssignedTeacherID   string                        `json:"assignedTeacherId,omitempty"`
 		AssignedReviewerID  string                        `json:"assignedReviewerId,omitempty"`
+		TaxonomySnapshot    string                        `json:"taxonomySnapshot,omitempty"`
 		BatchID             string                        `json:"batchId"`
 		DryRun              *bool                         `json:"dryRun"`
 		Items               []questionapp.ImportItemInput `json:"items"`
@@ -38,6 +39,7 @@ func (h *Handler) importBatch(w http.ResponseWriter, r *http.Request) {
 		CollectionIDs:       payload.CollectionIDs,
 		AssignedTeacherID:   payload.AssignedTeacherID,
 		AssignedReviewerID:  payload.AssignedReviewerID,
+		TaxonomySnapshot:    payload.TaxonomySnapshot,
 		BatchID:             payload.BatchID,
 		DryRun:              dryRun,
 		Items:               payload.Items,
