@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
+    "targetBaselineSha": "27717114be315a09a1d735d91b873adda8035b6a",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -532,6 +532,13 @@
         "evidenceType": "BLOCKED",
         "command": "POST /api/v1/media/uploads/presign with admin",
         "detail": "503 Media provider unavailable; no R2_* env or admin storage config. r2-readiness.json documented; needs non-production R2 test creds."
+      },
+      {
+        "scope": "PR #629 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 629 -R nasef6464/almeaago",
+        "detail": "first exact-head CI failed architecture file-size (548>500); fixed by extracting nav/source-AI/metadata components to 500 lines; re-run: frontend 1m19s; engineering-contracts 44s; overlap 15s; e2e 12m50s/10m47s/7m14s. Squash merged 27717114."
       }
     ]
   },
@@ -612,7 +619,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
+  "targetBaselineSha": "27717114be315a09a1d735d91b873adda8035b6a",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
