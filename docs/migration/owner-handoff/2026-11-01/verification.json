@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
+    "targetBaselineSha": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -420,6 +420,13 @@
         "evidenceType": "LOCAL_E2E",
         "command": "npx playwright test tests/e2e/question-factory-authoring-kit.spec.ts tests/e2e/question-factory-export-bundle.spec.ts --reporter=line --timeout=90000",
         "detail": "4/4 44.2s: admin bootstrap fixture snapshot TAX-SNAPSHOT-TEST-1 appears as kit.taxonomySnapshot, manifest.taxonomySnapshot and taxonomy.taxonomySnapshot."
+      },
+      {
+        "scope": "PR #610 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 610 -R nasef6464/almeaago",
+        "detail": "backend 50s; database 4m28s; frontend 1m21s; engineering-contracts 38s; overlap 16s; e2e 11m49s/12m40s/9m50s. Squash merged 372b184b."
       }
     ]
   },
@@ -500,7 +507,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
+  "targetBaselineSha": "372b184b2979601a0cc4ad9c1ce61a35794fd1d5",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

@@ -2,12 +2,12 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
-## 21 ديسمبر 2026 — QF-4E/QF-5E snapshot تصنيف خادمي (محلي)
+## 21 ديسمبر 2026 — QF-4E/QF-5E snapshot تصنيف خادمي (مدمج #610)
 
-- **الفرع:** feat/qf4e-server-taxonomy-snapshot من main=767882a0.
+- **الفرع:** feat/qf4e-server-taxonomy-snapshot من main=767882a0؛ الرأس 94c8815c → squash 372b184b؛ CI: backend 50s، database 4m28s، frontend 1m21s، contracts 38s، overlap 16s، e2e 11m49s/12m40s/9m50s.
 - **ما تغيّر:** taxonomy.TaxonomySnapshot: SHA-256 قانوني (مرتب بالمعرّف) للتصنيف النشط فقط paths/subjects/skills؛ admin/bootstrap يعيد حقل snapshot؛ AdminTaxonomyBootstrap.snapshot → FactoryTaxonomyScope.snapshot → buildFactoryTaxonomySnapshotId يفضّله على بصمة FNV. اختبارات domain/presenter/unit وتحديث OpenAPI. بلا DB/ترحيل.
 - **التحقق:** go test ./internal/taxonomy/... وgo test ./... + vet PASS؛ 235/235 وحدة؛ typecheck/lint/build؛ bundle 111,340/245,249/27,881؛ archguard PASS؛ E2E authoring-kit+export-bundle 4/4 (44.2s) يثبت TAX-SNAPSHOT-TEST-1 في kit/manifest/taxonomy.
-- **النتيجة:** snapshot صار خادميًا؛ ما زال ربط التحقق منه داخل import endpoint لاحقًا؛ ثم QF-7.
+- **النتيجة:** QF-4E/QF-5E مدمجان #610؛ snapshot صار خادميًا؛ ما زال ربط التحقق منه داخل import endpoint لاحقًا؛ ثم QF-7.
 
 ## 21 ديسمبر 2026 — QF-4D/QF-6D حزمة التصدير الكاملة ZIP وعملية التصدير (مدمج #608)
 
