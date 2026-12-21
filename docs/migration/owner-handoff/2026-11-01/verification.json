@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "536a09b0497f84dd0a6ce52aebf4696f75cccde4",
+    "targetBaselineSha": "96474285dda755a883c793b8ddba6e0ba6422e96",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -268,6 +268,18 @@
         "result": "PASS",
         "evidenceType": "REAL_LOCAL",
         "scope": "Contracts batch: #593 isolated PostgreSQL and HTTP with test sessions, including teacher and student visibility, CSRF, replay and changed payloads. PR CI 50661619603."
+      },
+      {
+        "command": "go test ./cmd/api -run TestParentSchoolMembershipHTTPPostgres -count=1",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "scope": "parent-child-followup: real persisted sessions, 401/403, authority, dashboard, results, weekly report, payment authorization in transaction, second school, revoked and restored membership, independent family link, private no-store."
+      },
+      {
+        "command": "Playwright CLI /login -> /parent-dashboard -> results and weekly report -> refresh and reload",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "scope": "parent-child-followup: local React 55658, Go 55657, Redis 55656, isolated PostgreSQL 55655. Real login 200. Before: null items crashed results. After: empty list rendered at RTL 390/820/1440. Revoked school membership returned zero children and restored membership returned one. No external services or production. Separate regression: 19/19 existing parents-*.spec.ts Playwright tests passed with one Chromium worker. Those fixtures do not count as live login evidence."
       }
     ]
   },

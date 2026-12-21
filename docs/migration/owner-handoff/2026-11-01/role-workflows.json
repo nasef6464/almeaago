@@ -53,7 +53,7 @@
       "labelAr": "ولي الأمر",
       "sourceAnchors": ["app/AppRouteTree.tsx", "pages/Dashboard.tsx", "components/ParentStudentLinker.tsx"],
       "targetAnchors": ["apps/web/src/features/parents/pages/ParentDashboardPage.tsx", "apps/web/src/features/parents/api/parents-client.ts"],
-      "workflows": [{"id": "parent-child-followup", "actions": ["read linked children", "select child", "read results", "read skills and weekly report", "refresh relationship changes", "reject unrelated child access"], "status": "PARTIAL", "actionCoverage": "UNKNOWN"}]
+      "workflows": [{"id": "parent-child-followup", "actions": ["read linked children", "select child", "read results", "read skills and weekly report", "refresh relationship changes", "reject unrelated child access"], "status": "PARTIAL", "actionCoverage": "PARTIAL", "evidence": "TestParentSchoolMembershipHTTPPostgres and real local browser login at 390/820/1440. Empty results, weekly view, revoked and restored school scope. Non-empty skill data and paired legacy comparison remain open."}]
     },
     {
       "id": "student",

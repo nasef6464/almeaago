@@ -30,6 +30,12 @@ type Handler struct {
 func New(service *parentapp.Service, auth Authenticator) http.Handler {
 	h := &Handler{service: service, auth: auth}
 	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			next.ServeHTTP(w, r)
+		})
+	})
 	r.Get("/authority", h.authority)
 	r.Get("/dashboard", h.dashboard)
 	r.Get("/children/{studentId}/results", h.results)

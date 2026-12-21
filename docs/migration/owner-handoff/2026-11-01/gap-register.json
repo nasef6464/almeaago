@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "536a09b0497f84dd0a6ce52aebf4696f75cccde4",
+    "targetBaselineSha": "96474285dda755a883c793b8ddba6e0ba6422e96",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
@@ -201,13 +201,13 @@
         "owner": "engineering",
         "status": "PARTIAL",
         "evidenceType": "REAL_LOCAL_AND_STATIC",
-        "scope": "Parent decisions, enrollment and commerce #591. Discussion visibility and retry integrity #593. 433/450 mounted operations documented.",
+        "scope": "Parent decisions, enrollment and commerce #591. Discussion visibility and retry integrity #593. 433/450 mounted operations #598. Parent school revocation and empty results verified locally.",
         "ownedFiles": [
           "internal/parents/repository/postgres/repository.go",
           "internal/content/transport/http/courses.go",
           "api/openapi/coverage-gaps.txt"
         ],
-        "next": "Coordinate the 17 remaining operation identities with DeepSeek and Harness before contract changes. Verify field-level semantics per journey. Cross-role parity and production restore remain unverified."
+        "next": "Retain coordination for 17 deferred operations. Verify non-empty parent follow-up and cross-role legacy parity. No production restore claim."
       },
       {
         "id": "QF-Q1B-COLLECTION-LIFECYCLE-20261220",
