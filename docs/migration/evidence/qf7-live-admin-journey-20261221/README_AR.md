@@ -25,7 +25,7 @@
 11. استعلام PostgreSQL مباشر: `workflow_status=approved`, `source_document_code` و`source_item_id` صحيحان، `source_pdf_page_index IS NULL`, `image_hash IS NULL`، إصدار 1، نوع mcq، correct_option_index 1.
 12. **دور المعلم:** دخول حقيقي، وصول لتبويب المصنع و«إنشاء سؤال»، وعدم ظهور الاستيراد/التصدير/التحديث، و`GET /api/v1/taxonomy/admin/bootstrap` → 403.
 
-بيانات آخر تشغيل: `questionCode=QUDRAT-QNT-QF7LIVECH4QI-P001-Q01`، `batchId=QF7LIVE-MXXCH5Y6`، `taxonomySnapshot` كما في `qf7-live-result.json`.
+بيانات آخر تشغيل: `questionCode=QUDRAT-QNT-QF7LIVECPFIF-P001-Q01`، `batchId=QF7LIVE-MXXCPGM1`، `taxonomySnapshot` كما في `qf7-live-result.json`.
 
 ## الأدلة
 
