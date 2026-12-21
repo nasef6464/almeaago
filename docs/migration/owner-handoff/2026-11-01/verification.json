@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "4e7a41673c6e26b08eece9d428126d80302fb3fb",
+    "targetBaselineSha": "2a2b1546a17f820bc3fc429b7639692540944d09",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -476,6 +476,13 @@
         "evidenceType": "CI",
         "command": "gh pr checks 623 -R nasef6464/almeaago",
         "detail": "frontend 1m37s; engineering-contracts 34s; overlap 12s; e2e 12m56s/10m41s/9m45s. Squash merged 4e7a4167."
+      },
+      {
+        "scope": "QF-7C live classroom and reviewer integration",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 QF7_*_EMAIL=... QF7_PASSWORD=... PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000",
+        "detail": "2/2 1.0m on 2a2b1546: reviewer staff 200 with correctOptionIndex/explanation; student 403; teacher workspace school assignment; classroom template create 201 and list read-back with approved questionId; admin/student/teacher journey still passes. Synthetic class/teaching_assignment fixture on QF7 DB only. result json includes reviewerStaffStatus=200; classroom result art."
       }
     ]
   },
@@ -556,7 +563,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4e7a41673c6e26b08eece9d428126d80302fb3fb",
+  "targetBaselineSha": "2a2b1546a17f820bc3fc429b7639692540944d09",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
