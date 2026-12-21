@@ -41,7 +41,7 @@ export function QuestionFiltersPanel({
           <Filter size={18} className="text-violet-700" />
           <h2 className="font-black text-gray-900">البحث وفلاتر التصفية المتقدمة</h2>
         </div>
-        <span className="text-xs font-bold text-gray-400">
+        <span className="text-xs font-bold text-gray-600">
           {rowsCount} {hasMore ? '+' : ''} سؤال معروض
         </span>
       </div>
@@ -49,7 +49,7 @@ export function QuestionFiltersPanel({
       {/* Level 1: Scope Selectors & Search */}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <label className="relative md:col-span-2">
-          <Search className="absolute right-3 top-3 text-gray-400" size={16} />
+          <Search className="absolute right-3 top-3 text-gray-600" size={16} />
           <input
             aria-label="بحث بنك الأسئلة"
             value={filters.search || ''}

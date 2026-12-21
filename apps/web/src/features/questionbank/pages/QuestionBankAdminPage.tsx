@@ -306,7 +306,10 @@ export function QuestionBankAdminPage() {
           createQuestion={mutations.createQuestion}
           updateOption={mutations.updateOption}
         />
-        <QuestionDraftPreview create={mutations.create} imagePreviewUrl={mutations.imagePreviewUrl} />
+        <div id="qf-editor-review" className="scroll-mt-24 space-y-2">
+          <h3 className="text-sm font-black text-amber-900">التحقق والمعاينة</h3>
+          <QuestionDraftPreview create={mutations.create} imagePreviewUrl={mutations.imagePreviewUrl} />
+        </div>
         </div>
       ) : null}
 

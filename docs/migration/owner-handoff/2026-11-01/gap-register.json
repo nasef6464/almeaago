@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "234c6bae116e1728c53460569a9769f19a0aa522",
+    "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf8-closure-20261221",
+        "owner": "deepseek",
+        "scope": "QF-8B accessibility closure, seven-section editor/figure library."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -491,6 +497,37 @@
         "next": "Merged #627; QF-8 local acceptance; remaining external AI/R2 and manual WCAG, QF-6C/QF-3.",
         "pr": 627,
         "mergeCommit": "234c6bae116e1728c53460569a9769f19a0aa522"
+      },
+      {
+        "id": "QF-8B-ACCESSIBILITY-EDITOR-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "branch": "feat/qf8-closure-20261221",
+        "baseSha": "1ff0a7c01a711bb8cd21c41a124725359aedee57",
+        "scope": "QF-8B: axe real-stack a11y fixes (0 violations across 18 scans/6 screens/3 viewports), seven-section authoring nav + missing fields, seven-template figure library, live regression.",
+        "ownedFiles": [
+          "apps/web/tests/e2e/question-factory-accessibility.spec.ts",
+          "apps/web/src/features/questionbank/components/QuestionFigureLibrary.tsx",
+          "docs/migration/evidence/qf8-acceptance-20261221/README_AR.md"
+        ],
+        "next": "Push PR, exact-head CI, merge; future: split section components + editable template params."
+      },
+      {
+        "id": "QF-8B-R2-REAL-CLOUD-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "BLOCKED",
+        "evidenceType": "BLOCKED",
+        "branch": "feat/qf8-closure-20261221",
+        "baseSha": "1ff0a7c01a711bb8cd21c41a124725359aedee57",
+        "scope": "Real cloud R2 upload/complete/asset verification.",
+        "blocker": "No non-production R2_* credentials in local environment and no admin storage settings; real presign probe returned 503 Media provider unavailable.",
+        "ownedFiles": [
+          "docs/migration/evidence/qf8-acceptance-20261221/r2-readiness.json"
+        ],
+        "next": "Provide non-production R2 credentials; then run upload→complete→asset."
       }
     ]
   },
@@ -570,7 +607,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "234c6bae116e1728c53460569a9769f19a0aa522",
+  "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

@@ -50,7 +50,7 @@ export function QuestionRejectionDialog({
           placeholder="مثال: راجع صياغة السؤال ووضّح المطلوب للطالب قبل إعادة الإرسال."
           className="mt-2 w-full rounded-2xl border border-gray-200 p-3 text-sm font-bold text-gray-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
         />
-        <p className="mt-2 text-xs font-bold text-gray-400">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح السؤال.</p>
+        <p className="mt-2 text-xs font-bold text-gray-600">الملاحظات إلزامية، وتصل المؤلف في إشعار داخل المنصة وتبقى ظاهرة له عند فتح السؤال.</p>
         <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
