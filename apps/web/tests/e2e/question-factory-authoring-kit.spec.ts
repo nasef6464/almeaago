@@ -9,7 +9,7 @@ const taxonomy={
   skills:[{id:'skill-1',subjectId:'subject-1',code:'ALG',name:'الجبر',description:'',kind:'main',sortOrder:1}],
 };
 const collection={id:'col-1',pathId:'path-1',subjectId:'subject-1',name:'بنك الجبر',description:'أسئلة أساسية',color:'blue',showPractice:true,showSkills:false,showExams:false,showMocks:false,sortOrder:1};
-const adminTaxonomy={...taxonomy,levels:[],paths:taxonomy.paths.map((p)=>({...p,status:'active'})),subjects:taxonomy.subjects.map((s)=>({...s,status:'active'})),skills:taxonomy.skills.map((s)=>({...s,status:'active'}))};
+const adminTaxonomy={...taxonomy,snapshot:'TAX-SNAPSHOT-TEST-1',levels:[],paths:taxonomy.paths.map((p)=>({...p,status:'active'})),subjects:taxonomy.subjects.map((s)=>({...s,status:'active'})),skills:taxonomy.skills.map((s)=>({...s,status:'active'}))};
 async function openQuestionBank(page:Page, operation:'import'|'export'='import'){
   await page.route('**/api/v1/auth/me',r=>json(r,{user:admin}));
   await page.route('**/api/v1/auth/csrf',r=>json(r,{csrfToken:'csrf-factory-kit'}));
@@ -57,7 +57,7 @@ test('admin downloads an authoring kit with the real selected taxonomy and templ
   expect(kit.itemTemplate.version.subjectId).toBe('subject-1');
   expect(kit.itemTemplate.version.skillLinks[0].skillId).toBe('skill-1');
   expect(kit.schemaVersion).toBe('almeaa-question-factory-kit/v2');
-  expect(kit.taxonomySnapshot).toMatch(/^ALMEAA-SCOPE-/);
+  expect(kit.taxonomySnapshot).toBe('TAX-SNAPSHOT-TEST-1');
   expect(kit.packageContract.taxonomySnapshot).toBe(kit.taxonomySnapshot);
   expect(kit.packageContract.example.skillCode).toBe('ALG');
   expect(kit.packageContract.maxItems).toBe(1000);

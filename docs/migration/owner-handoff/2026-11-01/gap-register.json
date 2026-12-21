@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513",
+    "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf4e-server-taxonomy-snapshot",
+        "owner": "deepseek",
+        "scope": "QF-4E/QF-5E: server-issued taxonomy snapshot."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -378,6 +384,26 @@
         "next": "Merged #608; next server snapshot verification and QF-7.",
         "pr": 608,
         "mergeCommit": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513"
+      },
+      {
+        "id": "QF-4E-SERVER-SNAPSHOT-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "LOCAL_E2E",
+        "branch": "feat/qf4e-server-taxonomy-snapshot",
+        "baseSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
+        "scope": "QF-4E/QF-5E: server-issued taxonomy snapshot from active taxonomy (domain SHA-256), exposed on admin bootstrap and preferred by the factory scope/kit/export contract instead of client FNV fingerprint.",
+        "ownedFiles": [
+          "internal/taxonomy/domain/snapshot.go",
+          "internal/taxonomy/domain/snapshot_test.go",
+          "internal/taxonomy/transport/http/handler.go",
+          "internal/taxonomy/transport/http/bootstrap_snapshot_test.go",
+          "apps/web/src/features/taxonomy/api/taxonomy-admin-client.ts",
+          "apps/web/src/features/questionbank/utils/factoryContract.ts",
+          "api/openapi/openapi.yaml"
+        ],
+        "next": "Push PR, exact-head CI, merge; then enforce snapshot match in import write and QF-7."
       }
     ]
   },
@@ -457,7 +483,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "c9ba033fa4c0a8bf5995452972ce6ed9992f3513",
+  "targetBaselineSha": "767882a022e2a3fc3fce1f277c27d3d0e534a7cc",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

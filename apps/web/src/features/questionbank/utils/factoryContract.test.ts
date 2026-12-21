@@ -132,3 +132,14 @@ test('adapter supplies sequence coordinates when the package omits printed numbe
   assert.equal(version.sourceMeta.printedPageNumber, 1);
   assert.equal(version.sourceMeta.printedQuestionNumber, 1);
 });
+
+test('factory snapshot prefers the server-issued taxonomy snapshot', () => {
+  const data = taxonomy();
+  (data as { snapshot?: string }).snapshot = 'tax-v1-server-test';
+  const scoped = buildFactoryTaxonomyScope(data, 'p', 's');
+  assert.equal(scoped.snapshot, 'tax-v1-server-test');
+  assert.equal(buildFactoryTaxonomySnapshotId(scoped), 'tax-v1-server-test');
+  const clientFallback = buildFactoryTaxonomyScope(taxonomy(), 'p', 's');
+  assert.equal(clientFallback.snapshot, undefined);
+  assert.match(buildFactoryTaxonomySnapshotId(clientFallback), /^ALMEAA-SCOPE-/);
+});

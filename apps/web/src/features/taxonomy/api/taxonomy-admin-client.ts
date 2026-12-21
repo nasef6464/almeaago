@@ -100,6 +100,7 @@ export interface AdminTaxonomySkill {
 }
 
 export interface AdminTaxonomyBootstrap {
+  snapshot?: string;
   paths: AdminTaxonomyPath[];
   levels: AdminTaxonomyLevel[];
   subjects: AdminTaxonomySubject[];

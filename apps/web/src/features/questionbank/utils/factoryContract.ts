@@ -2,6 +2,7 @@ import type { AdminTaxonomyBootstrap, AdminTaxonomySkill } from '../../taxonomy/
 import type { QuestionPresentationPreset } from './questionPresentationDefaults';
 
 export type FactoryTaxonomyScope = {
+  snapshot?: string;
   path: { id: string; code: string; name: string };
   subject: { id: string; code: string; name: string; levelId?: string };
   skills: Array<Pick<AdminTaxonomySkill, 'id' | 'code' | 'name' | 'description' | 'kind' | 'parentSkillId'>>;
@@ -44,6 +45,7 @@ export function buildFactoryTaxonomyScope(data: AdminTaxonomyBootstrap, pathId: 
     }
   }
   return {
+    ...(typeof data.snapshot === 'string' && data.snapshot.trim() ? { snapshot: data.snapshot.trim() } : {}),
     path: { id: path.id, code: path.code, name: path.name },
     subject: { id: subject.id, code: subject.code, name: subject.name, levelId: subject.levelId },
     skills: skills
@@ -63,6 +65,7 @@ function fnv1a64(value: string): string {
 
 /** Deterministic client-side scope fingerprint for a downloaded package; not an authorization token. */
 export function buildFactoryTaxonomySnapshotId(scope: FactoryTaxonomyScope): string {
+  if (scope.snapshot?.trim()) return scope.snapshot.trim();
   return 'ALMEAA-SCOPE-' + fnv1a64(JSON.stringify({
     path: scope.path.code,
     subject: scope.subject.code,

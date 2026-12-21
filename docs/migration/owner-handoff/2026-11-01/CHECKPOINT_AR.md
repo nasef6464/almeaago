@@ -2,6 +2,13 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 21 ديسمبر 2026 — QF-4E/QF-5E snapshot تصنيف خادمي (محلي)
+
+- **الفرع:** feat/qf4e-server-taxonomy-snapshot من main=767882a0.
+- **ما تغيّر:** taxonomy.TaxonomySnapshot: SHA-256 قانوني (مرتب بالمعرّف) للتصنيف النشط فقط paths/subjects/skills؛ admin/bootstrap يعيد حقل snapshot؛ AdminTaxonomyBootstrap.snapshot → FactoryTaxonomyScope.snapshot → buildFactoryTaxonomySnapshotId يفضّله على بصمة FNV. اختبارات domain/presenter/unit وتحديث OpenAPI. بلا DB/ترحيل.
+- **التحقق:** go test ./internal/taxonomy/... وgo test ./... + vet PASS؛ 235/235 وحدة؛ typecheck/lint/build؛ bundle 111,340/245,249/27,881؛ archguard PASS؛ E2E authoring-kit+export-bundle 4/4 (44.2s) يثبت TAX-SNAPSHOT-TEST-1 في kit/manifest/taxonomy.
+- **النتيجة:** snapshot صار خادميًا؛ ما زال ربط التحقق منه داخل import endpoint لاحقًا؛ ثم QF-7.
+
 ## 21 ديسمبر 2026 — QF-4D/QF-6D حزمة التصدير الكاملة ZIP وعملية التصدير (مدمج #608)
 
 - **الفرع:** feat/qf4d-export-bundle من main=ec2930ef؛ الرأس dcdff067 → squash c9ba033f؛ CI: FE 1m36s/contracts 37s/overlap 20s/e2e 10m3s/10m39s/7m9s.
@@ -82,12 +89,7 @@
 
 ## 20 ديسمبر 2026 — PR-1 وPR-2 مدمجان: عرض الأسئلة ومراجعة دفعات المصنع
 
-- **PR #582 مدمج:** الرأس الخطي `0d1ce828` (فوق `main` `be2a1600`) دُمج squash في `a3f2daba1cf3539fd03eccf8f7f054a506fa6642` بعد تقدّم `main` إلى `3d2bd217` (حوكمة #588). حُلّ تعارض `architecture-baseline.json` بأخذ allowlist الفارغة من #587. CI الأخضر على الرأس `0d1ce828`: backend 43s، database 3m19s، frontend 59s، engineering-contracts 41s، overlap 11s، e2e (1/2/3) 10m53s/10m38s/5m55s. فشل backend الأول كان بسبب `fetch-depth: 2` و`BASE_SHA` غير المتاح مع merge commit؛ عُولج بتاريخ خطي نظيف دون تعديل workflows.
-- **PR-2 (مدمج #589):** فرع `feat/pr2-question-factory-defaults-and-review` من `main=a3f2daba`، الرأس `c20a3808`، squash `8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f`. CI على الرأس: backend 42s، database 4m19s، frontend 1m40s، engineering-contracts 34s، overlap 13s، e2e 9m42s/10m50s/6m36s.
-  - `questionPresentationDefaults` تحدد الافتراضي حسب المادة: قدرات كمي = أ–د + RTL؛ لفظي/أحياء/كيمياء = أ–د + LTR؛ تحصيلي رياضيات/فيزياء ورياضيات إنجليزية = A–D + LTR؛ fallback عربي/LTR. تُطبّق عند اختيار مادة السؤال، وتُرسل افتراضيًا في `sourceMeta.learnerPresentation` لكل عنصر دفعة استيراد، مع تبديل الحروف والاتجاه لكل دفعة؛ تغيير الافتراضي يبطل نتيجة dry-run السابقة.
-  - الاستيراد يحفظ افتراضيًا `pending_review` بعد preflight (لا draft)، ويرفض الأسئلة غير الجاهزة للاعتماد بـ`NOT_READY_FOR_REVIEW`؛ rollback مسموح للدفعات غير المعتمدة فقط (draft/pending_review)؛ واجهة الدفعة تعرض الانتقالات القانونية فقط، و«اعتماد مباشر» للأدمن من pending_review. OpenAPI محدّث.
-  - **تحقق محلي فعلي:** PostgreSQL معزولة جديدة `127.0.0.1:55650/almeaa_pr2` بعد 88 migration: `TestImportServiceWebPBatchPostgresRoundTrip` (16.8s) و`TestImportHTTPMediaEndToEndPostgres` (16.1s) PASS؛ T5 1/1 (1.2m)، `question-bank-admin` 32/32 (3.5m)، وحدات 208/208، typecheck/lint (0 errors)/build PASS، bundle-budget `entry=111,301 total=244,688 css=27,709` PASS، architecture guard PASS.
-  - **النتيجة:** #589 مدمج في `main`؛ الخطوة التالية صارت PR-3 لعرض الأسئلة الغني ثم Q1b أو بوابة provenance.
+- **#582** و**#589** (a3f2daba، 8c7c7ee5): التفاصيل الكاملة (presentation defaults، pending_review، rollback، CI، وتحقق PostgreSQL المحلي) محفوظة في [checkpoint عند 536a09b0](https://github.com/nasef6464/almeaago/blob/536a09b0497f84dd0a6ce52aebf4696f75cccde4/docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md). المتبقي: PR-3 لعرض الأسئلة الغني ثم Q1b/بوابة provenance.
 
 ## 20 ديسمبر 2026 — إغلاق حوكمة التوثيق
 
