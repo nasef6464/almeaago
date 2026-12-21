@@ -119,6 +119,19 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
     expect(adapted[0].version.sourceMeta).not.toHaveProperty('imageHash');
     expect(adapted[0].version.sourceMeta).not.toHaveProperty('pdfPageIndex');
 
+    const csrfResponse = await page.request.get('/api/v1/auth/csrf');
+    expect(csrfResponse.status()).toBe(200);
+    const csrf = (await csrfResponse.json() as { csrfToken: string }).csrfToken;
+    const staleSnapshotResponse = await page.request.post('/api/v1/questions/import-batches', {
+      headers: { 'X-CSRF-Token': csrf },
+      data: { batchId: 'QF8STALE-' + Date.now().toString(36).toUpperCase(), dryRun: true, taxonomySnapshot: 'tax-v1-stale', items: adapted },
+    });
+    const staleSnapshotStatus = staleSnapshotResponse.status();
+    expect(staleSnapshotStatus).toBe(400);
+    const staleSnapshotBody = await staleSnapshotResponse.json() as { status: string; issues: Array<{ code: string }> };
+    expect(staleSnapshotBody.status).toBe('INVALID');
+    expect(staleSnapshotBody.issues.map((issue) => issue.code)).toContain('TAXONOMY_SNAPSHOT_MISMATCH');
+
     const batchId = 'QF7LIVE-' + Date.now().toString(36).toUpperCase();
     await page.getByLabel('معرف دفعة الاستيراد').fill(batchId);
     const dryResponsePromise = page.waitForResponse((response) =>
@@ -191,6 +204,16 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
     await expect(persistedRow.first()).toContainText('معتمد');
     await page.screenshot({ path: testInfo.outputPath('qf7-live-approved-reloaded.png'), fullPage: true });
 
+    for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.getByRole('heading', { name: 'مركز بنك الأسئلة' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    }
+    await page.getByRole('tab', { name: 'بنك الأسئلة' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: 'مصنع الأسئلة' })).toHaveAttribute('aria-selected', 'true');
+
     const listResponse = await page.request.get('/api/v1/questions?search=' + encodeURIComponent(questionCode) + '&page=1&limit=20');
     expect(listResponse.status()).toBe(200);
     const listBody = await listResponse.json() as { items: Array<{ questionCode: string; workflowStatus: string }> };
@@ -214,6 +237,7 @@ test.describe('QF-7 Live admin question-factory journey (zero API mocks)', () =>
       dryRunStatus: dryBody.status, writeStatus: writeBody.status, workflowStatus: approveBody.question.workflowStatus,
       pendingLearnerStatus: pendingLearnerResponse.status(), approvedLearnerStatus: learnerResponse.status(),
       studentStaffStatus: 403, reviewerStaffStatus: reviewerResponse.status(),
+      staleSnapshotStatus,
     }, null, 2));
   });
 

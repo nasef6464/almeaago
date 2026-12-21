@@ -1,0 +1,137 @@
+{
+  "benchmark": "QF-8 real-stack acceptance",
+  "date": "2026-12-21",
+  "baseMain": "9a84a94f",
+  "performance": {
+    "benchmark": "qf8-import-benchmark-v1",
+    "measuredAt": "2026-12-21T16:50:57.963Z",
+    "baseUrl": "http://127.0.0.1:8080",
+    "runTag": "F4LO",
+    "environment": "local isolated Go API + PostgreSQL + Redis; synthetic fixture data only",
+    "taxonomySnapshot": "tax-v1-b1b9acd3da03fbe06f5f8f556941a23206e0d93d8bde74f70396fbf98a8960c2",
+    "pathId": "018f0000-0000-7000-a000-000000000001",
+    "subjectId": "018f0000-0000-7000-b000-000000000001",
+    "skillId": "018f0000-0000-7000-c000-000000000001",
+    "totalRequests": 240,
+    "totalInserted": 11100,
+    "results": [
+      {
+        "scale": 100,
+        "inserted": 100,
+        "batches": 1,
+        "totalWallMs": 1039,
+        "throughputPerSec": 96,
+        "dryRunMs": {
+          "count": 1,
+          "p50": 498.5,
+          "p95": 498.5,
+          "max": 498.5
+        },
+        "writeMs": {
+          "count": 1,
+          "p50": 537.2,
+          "p95": 537.2,
+          "max": 537.2
+        },
+        "perBatchWallMs": 1039,
+        "readFirstPageMs": {
+          "count": 5,
+          "p50": 12.5,
+          "p95": 13.7,
+          "max": 13.7
+        }
+      },
+      {
+        "scale": 1000,
+        "inserted": 1000,
+        "batches": 10,
+        "totalWallMs": 9536,
+        "throughputPerSec": 105,
+        "dryRunMs": {
+          "count": 10,
+          "p50": 119.8,
+          "p95": 223.3,
+          "max": 223.3
+        },
+        "writeMs": {
+          "count": 10,
+          "p50": 757.4,
+          "p95": 1291.1,
+          "max": 1291.1
+        },
+        "perBatchWallMs": 954,
+        "readFirstPageMs": {
+          "count": 5,
+          "p50": 23.9,
+          "p95": 28,
+          "max": 28
+        }
+      },
+      {
+        "scale": 10000,
+        "inserted": 10000,
+        "batches": 100,
+        "totalWallMs": 96445,
+        "throughputPerSec": 104,
+        "dryRunMs": {
+          "count": 100,
+          "p50": 187.6,
+          "p95": 483.4,
+          "max": 801.7
+        },
+        "writeMs": {
+          "count": 100,
+          "p50": 628.2,
+          "p95": 1108.2,
+          "max": 1316.5
+        },
+        "perBatchWallMs": 964,
+        "readFirstPageMs": {
+          "count": 5,
+          "p50": 178.2,
+          "p95": 188.2,
+          "max": 188.2
+        }
+      }
+    ],
+    "dbRowsAfter": 11200,
+    "smokeInserted": 100,
+    "dbXactCommitBefore": 124,
+    "dbXactCommitAfter": 2596,
+    "dbXactCommitDelta": 2472,
+    "databaseSizeBytes": 59061951,
+    "apiRssBeforeMB": 17.4,
+    "apiRssAfterMB": 73.1,
+    "notes": "11200 includes a 100-item smoke run; benchmark totalInserted=11100. Xact includes smoke. Isolated local PostgreSQL 127.0.0.1:55650/almeaa_qf8_perf_20261221; API on 8080; Redis on 56380; log level warn."
+  },
+  "security": {
+    "staleSnapshotStatus": 400,
+    "studentPendingStatus": 404,
+    "studentApprovedStatus": 200,
+    "studentStaffStatus": 403,
+    "teacherAdminBootstrapStatus": 403
+  },
+  "accessibility": {
+    "viewports": [
+      390,
+      820,
+      1440
+    ],
+    "horizontalOverflow": false,
+    "keyboardArrow": "pass",
+    "evidence": "question-factory-live.spec.ts"
+  },
+  "externalBoundaries": {
+    "mediaSubstitute": {
+      "test": "TestImportHTTPMediaEndToEndPostgres",
+      "status": "PASS",
+      "seconds": 13.18,
+      "kind": "local object-store stub + real HTTP/PostgreSQL"
+    },
+    "aiLocalTests": {
+      "command": "go test ./internal/ai/...",
+      "status": "PASS",
+      "kind": "existing local/fake provider tests; no paid provider call"
+    }
+  }
+}

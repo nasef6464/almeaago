@@ -1,6 +1,6 @@
 {
-  "questionCode": "QUDRAT-QNT-QF7LIVEGRH6A-P001-Q01",
-  "batchId": "QF7LIVE-MXXGRHUQ",
+  "questionCode": "QUDRAT-QNT-QF7LIVEIM93L-P001-Q01",
+  "batchId": "QF7LIVE-MXXIMA4V",
   "taxonomySnapshot": "tax-v1-b1b9acd3da03fbe06f5f8f556941a23206e0d93d8bde74f70396fbf98a8960c2",
   "dryRunStatus": "PASS",
   "writeStatus": "IMPORTED",
@@ -8,5 +8,6 @@
   "pendingLearnerStatus": 404,
   "approvedLearnerStatus": 200,
   "studentStaffStatus": 403,
-  "reviewerStaffStatus": 200
+  "reviewerStaffStatus": 200,
+  "staleSnapshotStatus": 400
 }
