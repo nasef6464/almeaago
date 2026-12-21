@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
+    "targetBaselineSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf8-acceptance",
+        "owner": "deepseek",
+        "scope": "QF-8A: performance/security/accessibility acceptance."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -422,6 +428,73 @@
         "next": "Merged #613; next QF-7.",
         "pr": 613,
         "mergeCommit": "a1be981f24cb37ebb584d15d0735828f34133b60"
+      },
+      {
+        "id": "QF-7A-LIVE-ADMIN-JOURNEY-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "branch": "feat/qf7a-real-stack-journey",
+        "baseSha": "1cff6c686b87368c888bfbf39b5df42d60010a75",
+        "scope": "QF-7A: real-stack authenticated admin factory journey (/login -> export kit -> external package import -> dry-run -> write pending_review -> approve -> reload/API/DB approved) plus teacher factory RBAC/non-admin 403 check; zero API mocks.",
+        "ownedFiles": [
+          "apps/web/tests/e2e/question-factory-live.spec.ts",
+          "docs/migration/evidence/qf7-live-admin-journey-20261221/README_AR.md"
+        ],
+        "next": "Merged #621; next remaining QF-7 roles and QF-8.",
+        "pr": 621,
+        "mergeCommit": "04fca78e64897b46bc1da79f4dc496b29909949a"
+      },
+      {
+        "id": "QF-7B-STUDENT-VISIBILITY-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "branch": "feat/qf7b-student-visibility",
+        "baseSha": "b8abbf8d93fb4dd2b5ec90ba0340ea7a928daed1",
+        "scope": "QF-7B: real student session sees pending question as 404 and approved question as 200 with question text/options only (no correctOptionIndex/explanation/hint/solvingStrategy), staff endpoint 403.",
+        "ownedFiles": [
+          "apps/web/tests/e2e/question-factory-live.spec.ts",
+          "docs/migration/evidence/qf7-live-admin-journey-20261221/README_AR.md"
+        ],
+        "next": "Merged #623; next remaining QF-7 roles and QF-8.",
+        "pr": 623,
+        "mergeCommit": "4e7a41673c6e26b08eece9d428126d80302fb3fb"
+      },
+      {
+        "id": "QF-7C-CLASSROOM-REVIEW-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
+        "branch": "feat/qf7c-full-role-closure",
+        "baseSha": "2a2b1546a17f820bc3fc429b7639692540944d09",
+        "scope": "QF-7C: reviewer staff response exposes answer key while student 403; teacher with school teaching assignment creates/lists a school-scoped classroom template with the approved question; school membership/fixture path verified.",
+        "ownedFiles": [
+          "apps/web/tests/e2e/question-factory-live.spec.ts",
+          "docs/migration/evidence/qf7-live-admin-journey-20261221/README_AR.md"
+        ],
+        "next": "Merged #625; QF-7 local roles closed; remaining external AI/R2 and QF-8.",
+        "pr": 625,
+        "mergeCommit": "62edf47e439241e8bf8899012b6c4cced06e60d4"
+      },
+      {
+        "id": "QF-8A-ACCEPTANCE-20261221",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "branch": "feat/qf8-acceptance",
+        "baseSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
+        "scope": "QF-8A: real-stack performance benchmark 100/1000/10000 imports, stale taxonomy snapshot rejection, 390/820/1440+keyboard a11y smoke, local media/AI boundary tests, acceptance report.",
+        "ownedFiles": [
+          "scripts/performance/qf8-import-benchmark.mjs",
+          "apps/web/tests/e2e/question-factory-live.spec.ts",
+          "docs/migration/evidence/qf8-acceptance-20261221/README_AR.md"
+        ],
+        "next": "Push PR, exact-head CI, merge; remaining external AI/R2 and QF-6C/QF-3."
       }
     ]
   },
@@ -501,7 +574,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
+  "targetBaselineSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

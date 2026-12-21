@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
+    "targetBaselineSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -448,6 +448,62 @@
         "evidenceType": "CI",
         "command": "gh pr checks 613 -R nasef6464/almeaago",
         "detail": "backend 1m8s; database 4m21s; frontend 1m38s; engineering-contracts 34s; overlap 13s; e2e 12m37s/12m11s/7m59s. Squash merged a1be981f."
+      },
+      {
+        "scope": "QF-7A real-stack admin factory journey",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 QF7_ADMIN_EMAIL=... QF7_TEACHER_EMAIL=... QF7_PASSWORD=... PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000",
+        "detail": "2/2 1.2m on main=1cff6c68: real /login admin -> admin bootstrap snapshot -> export kit JSON -> package -> import dry-run 200 PASS with snapshot -> write 201 IMPORTED -> bank pending_review -> approve 200 -> reload/API approved; DB source PDF/image NULL, v1 mcq index1; teacher factory create visible/admin ops hidden/admin bootstrap 403; zero API route mocks. Without QF7_LIVE spec skips (2 skipped). Evidence README/screenshots/result JSON."
+      },
+      {
+        "scope": "PR #621 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 621 -R nasef6464/almeaago",
+        "detail": "frontend 1m11s; engineering-contracts 27s; overlap 13s; e2e 10m11s/10m55s/8m28s. Squash merged 04fca78e."
+      },
+      {
+        "scope": "QF-7B real student question visibility",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 QF7_*_EMAIL=... QF7_PASSWORD=... PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000",
+        "detail": "2/2 1.3m on b8abbf8d: real student login; pending learnerGet 404; after approval learnerGet 200 with text/options only and no answer/explanation fields; /staff 403; admin/teacher journeys still pass. Result JSON includes pendingLearnerStatus 404, approvedLearnerStatus 200, studentStaffStatus 403."
+      },
+      {
+        "scope": "PR #623 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 623 -R nasef6464/almeaago",
+        "detail": "frontend 1m37s; engineering-contracts 34s; overlap 12s; e2e 12m56s/10m41s/9m45s. Squash merged 4e7a4167."
+      },
+      {
+        "scope": "QF-7C live classroom and reviewer integration",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 QF7_*_EMAIL=... QF7_PASSWORD=... PLAYWRIGHT_VITE_PORT=5280 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000",
+        "detail": "2/2 1.0m on 2a2b1546: reviewer staff 200 with correctOptionIndex/explanation; student 403; teacher workspace school assignment; classroom template create 201 and list read-back with approved questionId; admin/student/teacher journey still passes. Synthetic class/teaching_assignment fixture on QF7 DB only. result json includes reviewerStaffStatus=200; classroom result art."
+      },
+      {
+        "scope": "PR #625 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 625 -R nasef6464/almeaago",
+        "detail": "frontend 1m18s; engineering-contracts 37s; overlap 14s; e2e 10m29s/12m21s/9m8s. Squash merged 62edf47e."
+      },
+      {
+        "scope": "QF-8A real-stack performance benchmark",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "node scripts/performance/qf8-import-benchmark.mjs (QF8_SCALES=100,1000,10000)",
+        "detail": "Isolated DB almeaa_qf8_perf_20261221: 100=1.039s, 1000=9.536s, 10000=96.445s (104/s); 240 requests, 11100 inserted; dry p95 498.5/223.3/483.4ms; write p95 537.2/1291.1/1108.2ms; read p50 12.5/23.9/178.2ms; RSS 17.4->73.1MB; xact 124->2596. Evidence benchmark-result.json/summary."
+      },
+      {
+        "scope": "QF-8A security/accessibility/boundary acceptance",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 npx playwright test tests/e2e/question-factory-live.spec.ts --timeout=240000; go test media/AI local",
+        "detail": "Live 2/2 1.3m: stale snapshot 400 INVALID TAXONOMY_SNAPSHOT_MISMATCH; 390/820/1440 no horizontal overflow; keyboard ArrowLeft tab switch; previous role/answer-safety pass. Media stub test PASS 13.18s; go test ./internal/ai/... PASS. Limitations: no manual WCAG, no real R2/AI provider."
       }
     ]
   },
@@ -528,7 +584,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
+  "targetBaselineSha": "9a84a94fc694e3390918b5c689eb80c2be7dc1f4",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

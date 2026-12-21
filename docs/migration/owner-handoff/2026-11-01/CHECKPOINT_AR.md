@@ -6,6 +6,37 @@
 
 - TestConcurrentDiscountCheckout على PostgreSQL محلي معزول. عند التنافس على آخر خصم أعاد الطلبان نفس المعرّف في 0/20 قبل الإصلاح و20/20 بعده. يُعاد فحص المستخدم والمفتاح والبيانات بعد الانتظار. اختبار العزل والتراجع عند فشل التدقيق واعتمادين بإيراد ومنحة واحدة نجح 10/10. نجحت اختبارات التجارة 71/71 وgo vet ورحلتا المتصفح الفعليتان 2/2 مع Redis وPostgreSQL.
 - راجع CI والدمج قبل الاعتماد. التالي قياس الأداء والتعافي. تبقى 17 عملية OpenAPI من حصر #598 للتنسيق مع DeepSeek.
+## 21 ديسمبر 2026 — QF-8A قبول الأداء والأمان والوصول (محلي)
+
+- **الفرع:** feat/qf8-acceptance من main=9a84a94f.
+- **الأداء:** سكربت scripts/performance/qf8-import-benchmark.mjs على DB معزول almeaa_qf8_perf_20261221: 100=1.039s، 1000=9.536s، 10000=96.445s (104/s)؛ dry p95 498.5/223.3/483.4ms، write p95 537.2/1291.1/1108.2ms، قراءة p50 12.5/23.9/178.2ms؛ 240 طلبًا و11100 سؤالًا؛ RSS 17.4→73.1MB؛ xact 124→2596.
+- **الأمان/الوصول:** snapshot قديم حقيقي 400/TAXONOMY_SNAPSHOT_MISMATCH؛ فحص 390/820/1440 بلا overflow وArrowLeft للتبويبات؛ بقية QF7 تبقى تمر.
+- **الحدود:** media local object-store stub PASS 13.18s؛ AI local tests PASS بلا مزود مدفوع؛ لا WCAG يدوي ولا R2/AI سحابي.
+- **النتيجة:** QF-8A قيد PR محلي؛ QF-8 قبول محلي في حدود المختبر.
+
+## 21 ديسمبر 2026 — QF-7C إغلاق أدوار QF-7 المحلية: فصل/مدرسة ومراجعة (مدمج #625)
+
+- **الفرع:** feat/qf7c-full-role-closure من main=2a2b1546؛ الرأس d6b6b5df → squash 62edf47e؛ CI: frontend 1m18s/contracts 37s/overlap 14s/e2e 10m29s/12m21s/9m8s.
+- **ما أُثبت:** reviewer staff GET 200 يعرض correctOptionIndex/explanation بينما الطالب 403؛ المعلم في مدرسته (teacher-workspace + teaching assignment) ينشئ classroom-template 201 ويراه في قائمة القالب بنفس questionId؛ أدمن/طالب/معلم من QF-7A/B ما زالوا يمرون. أُضيف fixture اصطناعي صغير classes QF7-CLASS-1 + teaching_assignments على قاعدة QF-7 المحلية فقط لأن seed لا ينشئه.
+- **التحقق:** E2E حي 2/2 (1.0m) على 2a2b1546؛ QF7_LIVE؛ result JSON يتضمن reviewerStaffStatus=200 وclassroom result JSON؛ 235 وحدة/lint/arch سليمة.
+- **حدود:** AI يحتاج مزودًا خارجيًا وR2 الحقيقي غير مغطى؛ QF-8/QF-6C/QF-3 لاحقًا.
+- **النتيجة:** QF-7C #625 مدموج؛ QF-7 مغلق محليًا للأدوار القابلة للاختبار (يبقى AI/R2 الخارجيان).
+
+## 21 ديسمبر 2026 — QF-7B كشف السؤال المعتمد للطالب بعد الاعتماد (مدمج #623)
+
+- **الفرع:** feat/qf7b-student-visibility من main=b8abbf8d؛ الرأس b3a809e6 → squash 4e7a4167؛ CI: frontend 1m37s/contracts 34s/overlap 12s/e2e 12m56s/10m41s/9m45s.
+- **ما أُثبت:** سياق طالب حقيقي (دخول من /login)؛ قبل الاعتماد GET /api/v1/questions/{id} → 404؛ بعد الاعتماد → 200 مع النص والخيارات فقط دون correctOptionIndex/explanation/hint/solvingStrategy؛ GET /staff للطالب → 403. (إضافة إلى رحلة الأدمن والمعلم في QF-7A.)
+- **التحقق:** E2E الحي question-factory-live.spec.ts 2/2 (1.3m) على b8abbf8d؛ يعمل فقط مع QF7_LIVE؛ README/result محدثان (pendingLearnerStatus=404, approvedLearnerStatus=200, studentStaffStatus=403)؛ 235 وحدة/lint/arch سليمة.
+- **النتيجة:** QF-7B #623 مدموج؛ بقية QF-7 (المدرسة/المراجعة/الفصل/AI/R2) وQF-8 لاحقًا.
+
+## 21 ديسمبر 2026 — QF-7A إثبات رحلة المصنع الحقيقية (أدمن+معلم) (مدمج #621)
+
+- **الفرع:** feat/qf7a-real-stack-journey من main=1cff6c68؛ الرأس 22e8e9b9 → squash 04fca78e؛ CI: frontend 1m11s/contracts 27s/overlap 13s/e2e 10m11s/10m55s/8m28s.
+- **البيئة:** PostgreSQL محلي معزول (55650/almeaa_qf7_20261221، 89 migrations + seed قياسي)، Redis 56380، Go API 8080 بلا أي mock HTTP، Vite 5280.
+- **ما أُثبت:** دخول أدمن حقيقي من /login → admin bootstrap 200 (snapshot tax-v1) → تصدير kit JSON → بناء package من example → import adapter → dry-run 200 PASS (taxonomySnapshot مطابق) → write 201 IMPORTED → pending_review → اعتماد PATCH /workflow 200 approved → reload + GET questions → approved. PostgreSQL: source_pdf_page_index وimage_hash NULL، إصدار 1/mcq/index1. دور المعلم: إنشاء ظاهر، عمليات الأدمن مخفية، admin bootstrap 403.
+- **التحقق:** E2E الحي question-factory-live.spec.ts 2/2 (1.2m) على 1cff6c68؛ بدون QF7_LIVE يتخطى (2 skipped)؛ 235 وحدة/lint/arch. README + [pending](../../evidence/qf7-live-admin-journey-20261221/qf7-live-imported-pending-review.png) + [approved بعد reload](../../evidence/qf7-live-admin-journey-20261221/qf7-live-approved-reloaded.png) + qf7-live-result.json.
+- **حدود:** لا يغطي الطالب/المدرسة/المراجعة/الفصل/AI ولا R2 الحقيقي؛ عينة اصطناعية فقط.
+- **النتيجة:** QF-7A #621 مدموج؛ بقية QF-7 وQF-8 لاحقًا.
 
 ## 21 ديسمبر 2026 — QF-5F فرض snapshot خادمي في الاستيراد (مدمج #613)
 
@@ -73,30 +104,9 @@
 - **الخلل:** كانت ثلاث شاشات تستخدم displayIndex مع optionLabels المخصصة (فهرس أصلي)؛ أُضيف `resolveOptionLabelIndex` (أصلي للمخصصة/الصورة/التحصيلي، والعرض للحروف الافتراضية) في AttemptQuestionCard/ReviewQuestionCard/PublicBarcodeAssessmentPage.
 - **التحقق:** helper 2 + 213 وحدة PASS؛ image-contract 16/16 مع 3 E2E لـ[2,0,1]؛ اختبار الخلط الافتراضي PASS؛ typecheck/lint/build/bundle 111,330/244,841/27,833/archguard PASS.
 
-## 20 ديسمبر 2026 — مراجعة الإغلاق الهندسي بعد #590
+## 20 ديسمبر 2026 — ما قبل #596: مراجعة #590 وPR-4 وPR-3
 
-[تفاصيل #591 والقياس المحلي قبل الاختصار](https://github.com/nasef6464/almeaago/blob/536a09b0497f84dd0a6ce52aebf4696f75cccde4/docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md) محفوظة عند `536a09b0`. التقييم التفصيلي التالي يخص وقت المراجعة.
-
-### حالة المراحل التعليمية من الكود دون فتح تطوير موازٍ
-
-- **G0** جزئي (#306 و#354). أغلق #346 دون دمج وأُجّل #458. **G1** جاهزية موجودة عبر MasteryReadinessFrom دون دورة أهداف معتمدة. **G2** عرض جزئي في SmartPathTab وReportsPage. **G3** evidence_report وintervention دون اكتمال اعتماد الأسرة وإعادة القياس. **G4** ملخصات الإدارة والمدرب #577 دون قبول كل التبويبات. **G5** جدولة واختيار تكيفي دون قياس المحلّل والبديل. **G6** عينات ذهبية دون معايرة وإنصاف مثبتين. **G7** غير معتمد. لا تفعيل لحدود أو ترحيلات تجريبية.
-- **T0** جرد جزئي (23 و25 و26 و28). **T1** طباعة وCSV (#406 و#423 و#446) دون قبول Excel شامل. **T2** شهادات (#410 و#416) دون ملف كامل. **T3** تقارير صفية (#304 و#325 و#408) دون أوراق ومفاتيح مكتملة. **T4** تدخلات وعزل إشرافي (#408 و#577) دون كل الموافقات. **T5** استيراد ومراجعة (#381–384 و#589) بقبول جزئي. **T6** صلاحيات وتكاملات متفرقة. **T7** لا اعتماد نهائي.
-- **Q0 وQ1** أساس مدمج، **Q2 وQ3** نواة المجموعات والتصفية والاختبار الذاتي (#352 و#379 و#390، ترحيلان 75 و78، collection_source وself_quiz_snapshot_steps). ما زال قبول الأسرة والتعرّض والصعوبة والمهارات وربط G5 غير مثبت بالكامل.
-- **RW0** صياغة #362. **RW1** #409 و#415. **RW2** #411 و#417 و#435 وعقود #441 وترحيلات 83–86. **RW3** سجل المتعلم #413 دون استكمال الاعتراضات والإدارة والمالية. **RW4** حجز وتأكيد وتحرير في redemptions.go دون تسليم متجر متكامل. **RW5 وRW6 وRW7** لا إثبات كافٍ للهدايا والإحالات والمنح والتجربة النهائية.
-
-## 20 ديسمبر 2026 — PR-4 دورة حياة بنوك الأسئلة والعدّاد الفريد (مدمج #592)
-
-- **الفرع:** `feat/pr4-question-collection-lifecycle`؛أُعيد تأسيسه فوق `main=975d3fdd` (بعد #591) عند `d427ae03` ثم squash في `6e5c5c7ee130eebe8d03235d4eff8cdd972a7b44`. CI على الرأس: backend 59s، database 3m58s، frontend 1m5s، engineering-contracts 42s، overlap 10s، e2e 11m45s/10m28s/7m29s.
-- **ما تغيّر:** Migration `000092_question_collection_lifecycle` تضيف description/sort_order/is_archived + فهرس النطاق وتعيد تعريف `effective_question_collection_members` لاستبعاد الأرشيف؛ القراءة/الحفظ/الكتالوج تدعم الحقول الجديدة و`questionCount` المشتق من `COUNT(DISTINCT question_id)` على العضوية الفعلية؛ الحفظ القديم الذي لا يرسل الحقول الجديدة يحافظ عليها. الأرشفة تحفظ العضوية والأسئلة وتمنع الظهور في الكتالوج وself-quiz واختيار مصادر التقييم واستيراد/ربط المكتبة، وتقبل الاستعادة. واجهة الإدارة تعرض الوصف/الترتيب/العدّاد/الحالة وتتيح الأرشفة والاستعادة؛ OpenAPI و`CHECKPOINT` محدثان.
-- **تحقق محلي فعلي:** `TestQuestionCollectionPostgresRoundTrip` PASS (26.89s) على PostgreSQL معزولة 55650 مع كل migrations وdown/up 000092؛ تغطية HTTP decode للحقول الجديدة/الحقول الغائبة واختبار حدود الوصف/الترتيب؛ `go test -count=1 ./...` و`go vet ./...` PASS؛ Web typecheck/lint (0 errors/65 warnings)/208 unit/build PASS، bundle `entry=111,323 total=244,834 css=27,833` PASS، architecture guard PASS؛ Playwright `question-bank-admin` 33/33 (6.0m) بما فيه اختبار lifecycle الجديد.
-- **النتيجة:** #592 مدمج في `main`؛ الخطوة التالية PR-5 لإغلاق ملاحظة تسميات الخيارات المخصصة مع ترتيب [2,0,1].
-
-## 20 ديسمبر 2026 — PR-3 توحيد العرض الغني للأسئلة في كل الشاشات (مدمج #590)
-
-- **الفرع:** `feat/pr3-learner-rich-display-rollout` من `main=8c7c7ee54712183e52d5bfc3ab01234fd59bdc3f` بعد دمج #589؛ الرأس `5eb12bb3`، squash `917ca3a92862e1c55d18548ab11e5cf08654bbc5`. CI على الرأس: backend 45s، database 3m42s، frontend 1m14s، engineering-contracts 38s، overlap 10s، e2e 9m46s/9m35s/8m11s.
-- **ما تغيّر:** Flashcards تعرض passage/صورة/نصًا وشرحًا عبر `QuestionRichContent` مع حروف/اتجاه presentation؛ الفصل الحي يقرأ passage/presentation من `source_meta` في Go ويعرض صورة السؤال والخيارات/الشرح الغني عبر realtime للطالب والعرض؛ VideoQuestionOverlay/VideoQuestionPicker ومحرر الفيديو ومعاينة المالك و`StepSolutionPlayer` تستخدم نفس حدود العرض وتنقل presentation اختياريًا؛ معاينات QuizGenerator ومحرر أسئلة الاختبار وAI generator وTrainer Questions تستخدم `QuestionRichContent`؛ CSS يجعل الجداول تمرر أفقيًا داخل المحتوى، مع fixtures مختلطة عربي/إنجليزي وtable.
-- **تحقق محلي فعلي:** Go `go test -count=1 ./...` و`go vet ./...` PASS؛ PostgreSQL معزولة 55650: `TestClassroomToolsHTTPPostgresIntegration` PASS (1.19s) مع تحقق passage/presentation من SQL، وtest HTTP presenter يتحقق منهما في JSON. Web: typecheck PASS، lint 0 errors/65 warnings قائمة، 208/208 unit، build PASS، bundle `entry=111,320 total=244,823 css=27,825` PASS، architecture guard PASS. Playwright: classroom 7/7 (52.3s)، learning-review-media 8/8 (54.6s) بما فيه Flashcards، direction 7/7 (23.4s)، screens 6/6 (4.7m)، Quiz Generator guard 2/2 (21.7s).
-- **النتيجة:** #590 مدمج في `main`؛ الخطوة التالية Q1b (دورة حياة البنوك والعدّاد الفريد).
+- التفاصيل الكاملة (مراجعة الإغلاق الهندسي بعد #590، PR-4 #592 دورة حياة البنوك والعدّاد الفريد، PR-3 #590 توحيد العرض الغني) محفوظة في [checkpoint عند 536a09b0](https://github.com/nasef6464/almeaago/blob/536a09b0497f84dd0a6ce52aebf4696f75cccde4/docs/migration/owner-handoff/2026-11-01/CHECKPOINT_AR.md).
 
 ## 20 ديسمبر 2026 — PR-1 وPR-2 مدمجان: عرض الأسئلة ومراجعة دفعات المصنع
 
