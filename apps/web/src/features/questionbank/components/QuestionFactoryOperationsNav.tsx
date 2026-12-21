@@ -1,6 +1,6 @@
-import { FilePenLine, PlusCircle, Upload } from 'lucide-react';
+import { Download, FilePenLine, PlusCircle, Upload } from 'lucide-react';
 
-export type QuestionFactoryOperation = 'create' | 'import' | 'update';
+export type QuestionFactoryOperation = 'create' | 'import' | 'update' | 'export';
 
 interface QuestionFactoryOperationsNavProps {
   active: QuestionFactoryOperation;
@@ -11,6 +11,7 @@ interface QuestionFactoryOperationsNavProps {
 const OPERATIONS = [
   { id: 'create', label: 'إنشاء سؤال', icon: PlusCircle },
   { id: 'import', label: 'الاستيراد الجماعي', icon: Upload, adminOnly: true },
+  { id: 'export', label: 'تصدير الحزمة', icon: Download, adminOnly: true },
   { id: 'update', label: 'تحديث الأسئلة', icon: FilePenLine, adminOnly: true },
 ] as const;
 

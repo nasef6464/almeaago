@@ -2,24 +2,30 @@
 
 > السجل التاريخي الكامل من 1 نوفمبر حتى 5 ديسمبر 2026 (312,230 بايت) مؤرشف مع تحديث الروابط في [`docs/archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md`](../../../archive/checkpoints/CHECKPOINT_2026-11-01_TO_2026-12-05_AR.md). يُحدَّث هذا الملف بترتيب زمني عكسي (الأحدث أولًا في الأعلى) حتى يعرض `node scripts/engineering/agent-toolchain.mjs resume` آخر حالة فعلية دائمًا.
 
+## 21 ديسمبر 2026 — QF-4D/QF-6D حزمة التصدير الكاملة ZIP وعملية التصدير (محلي)
+
+- **الفرع:** feat/qf4d-export-bundle من main=ec2930ef.
+- **ما تغيّر:** QuestionFactoryOperationsNav أضاف «تصدير الحزمة» (أدمن)؛ QuestionFactoryExportPanel ينزّل ZIP الكامل أو JSON بعد تحقق taxonomyAdminClient؛ نُقل زر التنزيل من الاستيراد. questionFactoryExportBundle يبني manifest/AGENTS/README_AR/taxonomy/skills-guide/schema/template/examples/rendering-rules/validator/kitJSON؛ factoryExportZip يكتب ZIP store-only CRC32 بلا اعتماديات؛ validate-package.mjs مضمّن مع CLI يقرأ taxonomy.json. بلا API/DB.
+- **التحقق:** E2E ZIP 1/1 (36.5s؛ فتح الحزمة + manifest + validator على القالب وعلى حزمة خاطئة)؛ authoring-kit+nav 8/8 (1.1m)؛ qbank-admin PASS؛ t5 1/1 (44.4s)؛ draft-preview 2/2؛ 234/234 وحدة؛ typecheck/lint/build؛ bundle 111,347/245,256/27,881؛ archguard PASS.
+- **لقطات:** [1440](../../evidence/qf4d-export-bundle-20261221/qf4d-export-panel-1440.png).
+- **النتيجة:** QF-4D/QF-6D قيد PR محلي؛ يبقى تحقق snapshot الخادمي وQF-7.
+
 ## 21 ديسمبر 2026 — QF-4/QF-5 عقد الحزمة الخارجية واستيراد النص المحوّل (مدمج #602)
 
-- **المرجع:** QF-4/QF-5 من التسليم؛ عقد/validator/scope من فرع التصميم `24b9e961`. الأساس `main=4889d00c`، والفرع `feat/qf4-qf5-external-package`؛ الرأس `7f65ed64` ثم squash `273e5a6b`. CI: backend 1m0s، database 4m21s، frontend 1m37s، contracts 42s، overlap 11s، e2e 9m48s/15m1s/7m9s.
-- **ما تغيّر:** `factoryContract.ts` يضيف نطاق تصنيف صارم (active فقط، رموز فريدة، أبوة/دورات)، بصمة snapshot حتمية، `validateFactoryPackage`/تقسيم 100، وadapter يحوّل الحزمة الخارجية إلى manifest النصي (حل skillCode إلى UUID، questionCode، sourceMeta بلا imageHash/pdfPageIndex). `questionFactoryKit` v2 (scope + taxonomySnapshot + packageContract) ويُنزّل عبر `taxonomyAdminClient.bootstrap`. `QuestionImportPanel` يكتشف الحزمة الخارجية في ملف JSON ويحوّلها. المستورد يقبل النص دون pdfPageIndex/canonical sourceItemId ويخزّن NULL؛ الصور تبقى صارمة. OpenAPI وschema/example محدثان.
-- **التحقق:** 232/232 وحدة (+19 للعقد/adapter)؛ typecheck/lint/build PASS؛ bundle 111,313/245,020/27,842؛ archguard PASS؛ go test ./... وgo vet PASS؛ PostgreSQL roundtrip 23.76s (image_hash وsource_pdf_page_index NULL)؛ E2E authoring-kit 3/3 (40.1s)؛ t5 منفردًا 54.9s PASS؛ question-bank-admin PASS (t5 أول محاولة تفشل بـCSRF timeout تحت الحمل ثم تمر منفردًا).
-- **النتيجة:** #602 مدمج؛ التالي QF-6B (محرر/معاينة) وQF-7 رحلات؛ يبقى ZIP الكامل والتحقق الخادمي لـsnapshot لاحقًا.
+- **الفرع:** feat/qf4-qf5-external-package من main=4889d00c؛ الرأس 7f65ed64 → squash 273e5a6b؛ CI: backend 1m0s، database 4m21s، frontend 1m37s، contracts 42s، overlap 11s، e2e 9m48s/15m1s/7m9s.
+- **ما تغيّر:** factoryContract (نطاق تصنيف صارم، snapshot، validateFactoryPackage/تقسيم 100، adapter للحزمة النصية مع skillCode→UUID وبلا imageHash/pdfPageIndex)؛ kit v2 + packageContract وتنزيل عبر taxonomyAdminClient.bootstrap؛ QuestionImportPanel يكتشف الحزمة الخارجية ويحوّلها؛ المستورد يقبل النص بلا pdfPageIndex/canonical sourceItemId ويخزّن NULL؛ OpenAPI/schema.
+- **التحقق:** 232 وحدة (+19)؛ typecheck/lint/build؛ bundle 111,313/245,020/27,842؛ arch؛ go test/vet؛ PostgreSQL roundtrip 23.76s؛ E2E 3/3 (40.1s)؛ t5 54.9s؛ qbank-admin PASS.
+- **النتيجة:** #602؛ يبقى ZIP الكامل وتحقق snapshot الخادمي وQF-7.
 
 ## 21 ديسمبر 2026 — QF-6A/QF-6B/QF-6C مساحة عمل المصنع (A #600؛ B #604؛ C #606)
 
-- **المرجع:** FACTORY_HANDOFF_AR (تنقل فقط، اختبار فاشل أولًا، دون renderer/API) وFACTORY_UI_SPEC_AR.
+- **المرجع:** FACTORY_HANDOFF_AR وFACTORY_UI_SPEC_AR.
 - **QF-6A:** تبويبات RTL (بنك/مصنع/مجموعات للأدمن/مراجعة+عداد)، فتح «سؤال جديد»/«إدارة البنوك» للتبويب الصحيح واستعادة فلتر المراجعة؛ #600 (f6a305ed).
-- **QF-6B:** QuestionFactoryOperationsNav (إنشاء/الاستيراد الجماعي/تحديث الأسئلة، الأخيران أدمن فقط) وحالة factoryOperation تعرض عملية واحدة مع بقاء المسودة؛ بلا زيادة طلبات أسئلة؛ #604 (1d3e8feb).
-- **QF-6C:** الفرع feat/qf6c-draft-preview من main=68b9e7e9؛ الرأس ff31d43a → squash ae3461b3؛ CI: frontend 1m41s، contracts 42s، overlap 10s، e2e 9m31s/15m15s/7m4s. QuestionDraftPreview حيّة عبر QuestionRichContent: وضع طالب بلا إجابة/شرح، ومراجع يُبرز الإجابة الصحيحة والشرح/التلميح/الاستراتيجية، تحترم showOptionLabels/Text وLabels/Direction والقطعة والصورة. بجانب المحرر على xl وأسفله على 390/820؛ بلا API/renderer/migration.
-- **التحقق:** QF-6C: E2E جديد 2/2 (43.2s)؛ qbank-admin كامل PASS؛ section-create+nav 6/6 (1.3m)؛ 232/232 وحدة؛ typecheck/lint/build؛ bundle 111,352/245,192/27,876؛ archguard PASS. QF-6A/B: 5/5 و5/5؛ authoring-kit 3/3؛ t5 1/1 (بعد flake CSRF تحت حمل)؛ 232 وحدة.
-- **لقطات QF-6B:** [1440](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-1440.png) وبجانبها qf6b-factory-{390,820}.png.
-- **لقطات QF-6C:** [1440](../../evidence/qf6c-draft-preview-20261221/qf6c-draft-preview-1440.png) وبجانبها qf6c-draft-preview-{390,820}.png.
-- **النتيجة:** QF-6A/B/C مدموجة. التالي QF-7 تكامل الرحلات وZIP الكامل/تحقق snapshot الخادمي.
-
+- **QF-6B:** QuestionFactoryOperationsNav (إنشاء/استيراد/تحديث، الأخيران أدمن) وحالة factoryOperation لعرض عملية واحدة مع بقاء المسودة؛ بلا زيادة طلبات أسئلة؛ #604 (1d3e8feb).
+- **QF-6C:** QuestionDraftPreview حيّة عبر QuestionRichContent: طالب بلا إجابة/شرح، ومراجع يُبرز الإجابة الصحيحة والشرح/التلميح/الاستراتيجية، تحترم خيارات العرض والقطعة والصورة. بجانب المحرر xl وأسفله 390/820؛ #606 (ae3461b3).
+- **التحقق:** QF-6C E2E 2/2 (43.2s)؛ qbank-admin PASS؛ section-create+nav 6/6 (1.3m)؛ 232 وحدة؛ typecheck/lint/build؛ bundle 111,352/245,192/27,876؛ arch. QF-6A/B 5/5+5/5؛ authoring-kit 3/3؛ t5 1/1.
+- **لقطات:** QF-6B [1440](../../evidence/qf6b-workspace-operations-20261221/qf6b-factory-1440.png)؛ QF-6C [1440](../../evidence/qf6c-draft-preview-20261221/qf6c-draft-preview-1440.png)؛ 390/820 بجانبهما في نفس المجلدين.
+- **النتيجة:** QF-6A/B/C مدموجة؛ التالي QF-7 وتصدير ZIP/تحقق snapshot.
 
 ## 21 ديسمبر 2026 — متابعة ولي الأمر بعد #598 (أساس `96474285`)
 

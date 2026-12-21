@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "ae3461b376f22ae96096d20254f397ff6553b4f7",
+    "targetBaselineSha": "ec2930ef33526351f2f4df17857759488f2e6b41",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -385,6 +385,20 @@
         "evidenceType": "CI",
         "command": "gh pr checks 606 -R nasef6464/almeaago",
         "detail": "frontend 1m41s; engineering-contracts 42s; overlap 10s; e2e 9m31s/15m15s/7m4s. Squash merged ae3461b3."
+      },
+      {
+        "scope": "QF-4D export ZIP bundle E2E",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "npx playwright test tests/e2e/question-factory-export-bundle.spec.ts --reporter=line --timeout=90000",
+        "detail": "1/1 36.5s: downloads ZIP, parses 11 entries, verifies manifest/snapshot/taxonomy/skills/schema/template/examples/rules, runs embedded validator CLI on valid template (exit 0) and invalid package (exit 1 unknown_skill); admin bootstrap only on requested export."
+      },
+      {
+        "scope": "QF-4D export regression and gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "authoring-kit.spec.ts; workspace-navigation.spec.ts; question-bank-admin.spec.ts; question-factory-t5.spec.ts; question-factory-draft-preview.spec.ts; npm test; typecheck; lint; build; bundle-budget; architecture-guard",
+        "detail": "authoring-kit+nav 8/8 1.1m; qbank-admin full PASS; t5 1/1 44.4s; draft-preview 2/2; unit 234/234; typecheck/lint/build PASS; bundle 111347/245256/27881; archguard PASS."
       }
     ]
   },
@@ -465,7 +479,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "ae3461b376f22ae96096d20254f397ff6553b4f7",
+  "targetBaselineSha": "ec2930ef33526351f2f4df17857759488f2e6b41",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

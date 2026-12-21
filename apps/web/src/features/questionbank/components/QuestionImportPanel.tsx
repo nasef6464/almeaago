@@ -26,11 +26,7 @@ import {
   buildFactoryTaxonomySnapshotId,
   formatFactoryIssues,
 } from '../utils/factoryContract';
-import {
-  buildQuestionFactoryKit,
-  downloadQuestionFactoryKit,
-  questionCodePrefix,
-} from '../utils/questionFactoryKit';
+import { questionCodePrefix } from '../utils/questionFactoryKit';
 
 const LazyQuestionPageCropper = lazy(() =>
   import('./QuestionPageCropper').then((m) => ({ default: m.QuestionPageCropper })),
@@ -90,7 +86,6 @@ function QuestionImportPanelInner({
   defaultCodePrefix: string;
 }) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
-  const [kitDownloading, setKitDownloading] = useState(false);
   const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
     ...defaultPresentation,
   }));
@@ -219,31 +214,6 @@ function QuestionImportPanelInner({
     }
   }
 
-  async function downloadAuthoringKit() {
-    if (kitDownloading) return;
-    if (!taxonomy?.paths.some((item) => item.id === defaultPathId) ||
-        !taxonomy?.subjects.some((item) => item.id === defaultSubjectId)) {
-      batch.setError('اختر المسار والمادة أولًا ثم أعد تنزيل حزمة التأليف.');
-      return;
-    }
-    setKitDownloading(true);
-    try {
-      const bootstrap = await taxonomyAdminClient.bootstrap();
-      const scope = buildFactoryTaxonomyScope(bootstrap, defaultPathId, defaultSubjectId);
-      downloadQuestionFactoryKit(buildQuestionFactoryKit({
-        scope,
-        taxonomySnapshot: buildFactoryTaxonomySnapshotId(scope),
-        collections,
-        presentationDefault: defaultPresentation,
-      }));
-      batch.setError('');
-    } catch {
-      batch.setError('تعذر التحقق من نطاق التصنيف المصرح أو تجهيز حزمة التأليف. حدّث الصفحة وتأكد من المسار والمادة والصلاحيات.');
-    } finally {
-      if (mountedRef.current) setKitDownloading(false);
-    }
-  }
-
   return (
     <section
       aria-labelledby="question-import-heading"
@@ -263,13 +233,8 @@ function QuestionImportPanelInner({
               onChange={(event) => { void importJsonFile(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
             استيراد ملف JSON
           </label>
-          <button type="button" disabled={pending !== null || kitDownloading || !defaultPathId || !defaultSubjectId}
-            onClick={() => { void downloadAuthoringKit(); }}
-            className="min-h-10 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-black text-sky-900 hover:bg-sky-100 disabled:opacity-40">
-            {kitDownloading ? 'جارٍ تجهيز الحزمة…' : 'تنزيل حزمة التأليف (JSON)'}
-          </button>
           <span className="text-[11px] font-bold text-slate-500">
-            الحزمة تحتوي التصنيف الحقيقي وقالب JSON للاستخدام مع الذكاء الاصطناعي الخارجي.
+            استورد حزمة التصدير الخارجية أو manifest JSON بعد التحقق منها.
           </span>
         </div>
       </header>
