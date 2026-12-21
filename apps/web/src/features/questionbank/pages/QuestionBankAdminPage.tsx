@@ -22,6 +22,7 @@ import {
   QuestionFactoryOperationsNav,
   type QuestionFactoryOperation,
 } from '../components/QuestionFactoryOperationsNav';
+import { QuestionDraftPreview } from '../components/QuestionDraftPreview';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
@@ -277,6 +278,7 @@ export function QuestionBankAdminPage() {
       ) : null}
 
       {workspaceTab === 'factory' && factoryOperation === 'create' && mutations.showCreate ? (
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <QuestionAuthoringPanel
           setShowCreate={mutations.setShowCreate}
           create={mutations.create}
@@ -303,6 +305,8 @@ export function QuestionBankAdminPage() {
           createQuestion={mutations.createQuestion}
           updateOption={mutations.updateOption}
         />
+        <QuestionDraftPreview create={mutations.create} imagePreviewUrl={mutations.imagePreviewUrl} />
+        </div>
       ) : null}
 
       {(workspaceTab === 'bank' || workspaceTab === 'review') && (

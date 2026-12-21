@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
+    "targetBaselineSha": "68b9e7e92ea5b2d5534085d1f68f5c1832bcf310",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -364,6 +364,20 @@
         "evidenceType": "CI",
         "command": "gh pr checks 604 -R nasef6464/almeaago",
         "detail": "frontend 1m34s; engineering-contracts 45s; overlap 14s; e2e 11m24s/12m47s/6m52s. Squash merged 1d3e8feb."
+      },
+      {
+        "scope": "QF-6C draft preview E2E",
+        "result": "PASS",
+        "evidenceType": "LOCAL_E2E",
+        "command": "npx playwright test tests/e2e/question-factory-draft-preview.spec.ts --reporter=line --timeout=90000",
+        "detail": "2/2 43.2s: student mode has no data-correct-option/answer/explanation; reviewer mode shows correct option and explanation; live text update; desktop side-by-side and 390/820 below; no overflow."
+      },
+      {
+        "scope": "QF-6C preview regression and gates",
+        "result": "PASS",
+        "evidenceType": "LOCAL",
+        "command": "question-bank-admin.spec.ts; question-section-create.spec.ts; question-factory-workspace-navigation.spec.ts; npm test; typecheck; lint; build; bundle-budget; architecture-guard",
+        "detail": "qbank-admin full PASS; section-create+nav 6/6 1.3m; unit 232/232; typecheck/lint/build PASS; bundle 111352/245192/27876; archguard PASS."
       }
     ]
   },
@@ -444,7 +458,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "1d3e8febd5fbb386a703162a8ac49f98858995e9",
+  "targetBaselineSha": "68b9e7e92ea5b2d5534085d1f68f5c1832bcf310",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
