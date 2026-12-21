@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
+    "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -441,6 +441,13 @@
         "evidenceType": "LOCAL_E2E",
         "command": "authoring-kit; qbank-admin; t5; workspace-nav+draft-preview; npm test; typecheck; lint; build; bundle-budget; architecture-guard",
         "detail": "authoring-kit 4/4 43.7s (posts TAX-SNAPSHOT-TEST-1; 400 mismatch Arabic label), qbank-admin PASS, t5 52.2s, nav+draft 7/7; 235 unit; bundle 111343/245252/27881; arch PASS."
+      },
+      {
+        "scope": "PR #613 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 613 -R nasef6464/almeaago",
+        "detail": "backend 1m8s; database 4m21s; frontend 1m38s; engineering-contracts 34s; overlap 13s; e2e 12m37s/12m11s/7m59s. Squash merged a1be981f."
       }
     ]
   },
@@ -521,7 +528,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
+  "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

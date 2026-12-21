@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
+    "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf5f-server-snapshot-enforcement",
-        "owner": "deepseek",
-        "scope": "QF-5F: server-enforced taxonomy snapshot on import."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -411,8 +405,8 @@
         "id": "QF-5F-SNAPSHOT-ENFORCEMENT-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "LOCAL_E2E",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf5f-server-snapshot-enforcement",
         "baseSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
         "scope": "QF-5F: import accepts and enforces server-issued taxonomySnapshot against current AdminSnapshot, rejects missing/stale with TAXONOMY_SNAPSHOT_MISMATCH, binds snapshot into preflight digest; client fetches snapshot on import panel mount and shows Arabic error.",
@@ -425,7 +419,9 @@
           "apps/web/src/features/questionbank/components/QuestionImportPanel.tsx",
           "apps/web/src/features/questionbank/components/QuestionImportReport.tsx"
         ],
-        "next": "Push PR, exact-head CI, merge; then QF-7."
+        "next": "Merged #613; next QF-7.",
+        "pr": 613,
+        "mergeCommit": "a1be981f24cb37ebb584d15d0735828f34133b60"
       }
     ]
   },
@@ -505,7 +501,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "4442fae8f8df6c601af0371f1b51184aadbd068c",
+  "targetBaselineSha": "a1be981f24cb37ebb584d15d0735828f34133b60",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
