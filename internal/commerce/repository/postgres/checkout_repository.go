@@ -112,6 +112,20 @@ func (r *Repository) FindUserPaymentRequest(ctx context.Context, userID, key str
 	return scanPayment(r.db.QueryRow(ctx, paymentSelect+` WHERE user_id=$1::uuid AND idempotency_key=$2`, userID, key))
 }
 
+func checkoutReplay(ctx context.Context, tx pgx.Tx, userID string, in commerce.CheckoutCreate) (commerce.PaymentRequest, error) {
+	existing, err := scanPayment(tx.QueryRow(ctx, paymentSelect+` WHERE user_id=$1::uuid AND idempotency_key=$2`, userID, in.IdempotencyKey))
+	if err != nil {
+		return commerce.PaymentRequest{}, err
+	}
+	if existing.ProductID != in.ProductID || existing.PaymentMethod != in.PaymentMethod ||
+		existing.DiscountCode != in.DiscountCode || existing.TransferSenderName != in.TransferSenderName ||
+		existing.TransferSenderBank != in.TransferSenderBank || existing.TransferReference != in.TransferReference ||
+		existing.TransferReceiptURL != in.TransferReceiptURL {
+		return commerce.PaymentRequest{}, commerce.ErrConflict
+	}
+	return existing, nil
+}
+
 func (r *Repository) CreatePaymentRequest(ctx context.Context, userID string, in commerce.CheckoutCreate, policy commerce.CheckoutPolicy, revenue commerce.RevenuePolicySnapshot) (commerce.PaymentRequest, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -119,15 +133,8 @@ func (r *Repository) CreatePaymentRequest(ctx context.Context, userID string, in
 	}
 	defer tx.Rollback(ctx)
 
-	existing, err := scanPayment(tx.QueryRow(ctx, paymentSelect+` WHERE user_id=$1::uuid AND idempotency_key=$2`, userID, in.IdempotencyKey))
-	if err == nil {
-		if existing.ProductID != in.ProductID || existing.PaymentMethod != in.PaymentMethod || existing.DiscountCode != in.DiscountCode || existing.TransferSenderName != in.TransferSenderName || existing.TransferSenderBank != in.TransferSenderBank || existing.TransferReference != in.TransferReference || existing.TransferReceiptURL != in.TransferReceiptURL {
-			return commerce.PaymentRequest{}, commerce.ErrConflict
-		}
-		return existing, nil
-	}
-	if !errors.Is(err, commerce.ErrNotFound) {
-		return commerce.PaymentRequest{}, err
+	if existing, err := checkoutReplay(ctx, tx, userID, in); !errors.Is(err, commerce.ErrNotFound) {
+		return existing, err
 	}
 
 	p, err := loadCheckoutProduct(ctx, tx, in.ProductID, true)
@@ -139,7 +146,12 @@ func (r *Repository) CreatePaymentRequest(ctx context.Context, userID string, in
 		return commerce.PaymentRequest{}, err
 	}
 	if in.DiscountCode != "" && !hasDiscount {
-		return commerce.PaymentRequest{}, commerce.ErrConflict
+		// A matching checkout may have reserved the last use while we waited for the discount row.
+		existing, err := checkoutReplay(ctx, tx, userID, in)
+		if errors.Is(err, commerce.ErrNotFound) {
+			return commerce.PaymentRequest{}, commerce.ErrConflict
+		}
+		return existing, err
 	}
 	discountAmount := int64(0)
 	discountID := ""
@@ -172,14 +184,7 @@ RETURNING id::text
 		revenue.CourseID, revenue.TrainerUserID, revenue.RevenueSharePercentage,
 		in.TransferSenderName, in.TransferSenderBank, in.TransferReference, in.TransferReceiptURL).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		existing, getErr := scanPayment(tx.QueryRow(ctx, paymentSelect+` WHERE user_id=$1::uuid AND idempotency_key=$2`, userID, in.IdempotencyKey))
-		if getErr != nil {
-			return commerce.PaymentRequest{}, getErr
-		}
-		if existing.ProductID != in.ProductID || existing.PaymentMethod != in.PaymentMethod || existing.DiscountCode != discountCode || existing.TransferSenderName != in.TransferSenderName || existing.TransferSenderBank != in.TransferSenderBank || existing.TransferReference != in.TransferReference || existing.TransferReceiptURL != in.TransferReceiptURL {
-			return commerce.PaymentRequest{}, commerce.ErrConflict
-		}
-		return existing, nil
+		return checkoutReplay(ctx, tx, userID, in)
 	}
 	if err != nil {
 		return commerce.PaymentRequest{}, mapError(err)
