@@ -2,17 +2,11 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
+    "targetBaselineSha": "27717114be315a09a1d735d91b873adda8035b6a",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [
-      {
-        "branch": "feat/qf8-closure-20261221",
-        "owner": "deepseek",
-        "scope": "QF-8B accessibility closure, seven-section editor/figure library."
-      }
-    ],
+    "inFlightOpenPrs": [],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -502,8 +496,8 @@
         "id": "QF-8B-ACCESSIBILITY-EDITOR-20261221",
         "priority": "P1",
         "owner": "deepseek",
-        "status": "LOCAL_VERIFIED",
-        "evidenceType": "REAL_LOCAL",
+        "status": "MERGED",
+        "evidenceType": "CI_VERIFIED",
         "branch": "feat/qf8-closure-20261221",
         "baseSha": "1ff0a7c01a711bb8cd21c41a124725359aedee57",
         "scope": "QF-8B: axe real-stack a11y fixes (0 violations across 18 scans/6 screens/3 viewports), seven-section authoring nav + missing fields, seven-template figure library, live regression.",
@@ -512,7 +506,9 @@
           "apps/web/src/features/questionbank/components/QuestionFigureLibrary.tsx",
           "docs/migration/evidence/qf8-acceptance-20261221/README_AR.md"
         ],
-        "next": "Push PR, exact-head CI, merge; future: split section components + editable template params."
+        "next": "Merged #629; remaining QF-8B scope: R2 blocked + manual WCAG + further component split/template params.",
+        "pr": 629,
+        "mergeCommit": "27717114be315a09a1d735d91b873adda8035b6a"
       },
       {
         "id": "QF-8B-R2-REAL-CLOUD-20261221",
@@ -607,7 +603,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "98976f7819e92ddad8c047bddcbfaf76f7627cd3",
+  "targetBaselineSha": "27717114be315a09a1d735d91b873adda8035b6a",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {
