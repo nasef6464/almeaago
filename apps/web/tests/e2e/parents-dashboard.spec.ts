@@ -53,7 +53,7 @@ test('parent dashboard shows only canonical linked-child summary and determinist
 
  await page.getByRole('button',{name:'تقرير الأسبوع',exact:true}).click();
  await expect(page.getByText('التقرير الأسبوعي المبسط')).toBeVisible();
- await expect(page.getByText(/هذه المرحلة تعرض التقرير فقط/)).toBeVisible();
+ await expect(page.getByText(/يُحسب المتوسط من اختبارات آخر 7 أيام فقط/)).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:'test-results/parent-dashboard-mobile.png',fullPage:true});
 });

@@ -3,6 +3,7 @@ import { CalendarDays } from 'lucide-react';
 import type { ParentWeeklyReport } from '../../api/parents-types';
 import {
   formatParentDate,
+  describeParentWeeklyAverage,
   formatParentScore,
   scoreTone,
 } from '../../pages/parent-dashboard/parentDashboardHelpers';
@@ -28,7 +29,7 @@ export function ParentWeeklyReportTab({
           <CalendarDays className="mt-1 text-emerald-600" size={22} />
           <div>
             <h2 className="text-xl font-black text-slate-900">التقرير الأسبوعي المبسط</h2>
-            <p className="mt-1 text-xs text-slate-500 font-bold">نافذة آخر 7 أيام من البيانات الموثقة. هذه المرحلة تعرض التقرير فقط؛ إرسال البريد/واتساب يتبع Communication ولا يتم تنفيذه من Parents.</p>
+            <p className="mt-1 text-xs text-slate-500 font-bold">يُحسب المتوسط من اختبارات آخر 7 أيام فقط. يظهر «لا قياس» إذا لم يُكمل الطالب أي اختبار خلال هذه الفترة.</p>
           </div>
         </div>
 
@@ -69,8 +70,8 @@ export function ParentWeeklyReportTab({
                       {row.assessmentCount} اختبار منجز · {row.studyMinutes} دقيقة تقييم خلال الأسبوع
                     </div>
                   </div>
-                  <div className={`rounded-xl border px-3 py-1.5 text-xl font-black ${scoreTone(row.averageScore)}`}>
-                    {formatParentScore(row.averageScore)}
+                  <div className={`rounded-xl border px-3 py-1.5 text-xl font-black ${row.assessmentCount > 0 ? scoreTone(Math.round(row.averageScore)) : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                    {describeParentWeeklyAverage(row.assessmentCount, row.averageScore).display}
                   </div>
                 </div>
 

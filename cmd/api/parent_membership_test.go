@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	identityrepo "github.com/nasef6464/almeaago/internal/identity/repository/postgres"
 	orgrepo "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
+	parents "github.com/nasef6464/almeaago/internal/parents/domain"
 	"github.com/nasef6464/almeaago/internal/platform/config"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 )
@@ -43,7 +44,11 @@ func TestParentSchoolMembershipHTTPPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, table := range []string{"users", "user_roles", "schools", "school_memberships", "parent_student_relationships", "auth_sessions"} {
+	// Create all tables before the first HTTP read so prepared queries bind to the isolated fixtures.
+	for _, table := range []string{
+		"users", "user_roles", "schools", "school_memberships", "parent_student_relationships", "auth_sessions",
+		"paths", "subjects", "skills", "skill_progress", "assessments", "assessment_versions", "assessment_attempts", "assessment_results",
+	} {
 		exec("CREATE TEMP TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)")
 	}
 	id := func(sql string, args ...any) string {
@@ -153,4 +158,48 @@ func TestParentSchoolMembershipHTTPPostgres(t *testing.T) {
 	exec("UPDATE school_memberships SET status='revoked' WHERE school_id=$1", school)
 	exec("INSERT INTO parent_student_relationships(parent_user_id,student_user_id,status,source) VALUES($1,$2,'active','admin')", parent, child)
 	check(true)
+	// Full history includes the older result, but only the two recent attempts contribute to the week.
+	skillID := seedParentLearningHistory(child, exec, id)
+	read := func(path string, target any) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(get(token, path, 200)), target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var d parents.Dashboard
+	read("dashboard", &d)
+	if len(d.Children) != 1 || d.Summary.WeeklyAssessmentCount != 2 || d.Summary.WeeklyAverageScore != 70 || d.Children[0].WeeklyStudyMinutes != 10 {
+		t.Fatalf("unexpected dashboard: %+v", d)
+	}
+	var w parents.WeeklyReport
+	read("weekly-report", &w)
+	if len(w.Children) != 1 {
+		t.Fatalf("weekly children: %d", len(w.Children))
+	}
+	c := w.Children[0]
+	if c.AssessmentCount != 2 || c.AverageScore != 70 || c.StudyMinutes != 10 || len(c.WeakSkills) != 1 || c.WeakSkills[0].SkillID != skillID || c.WeakSkills[0].Mastery != 42 {
+		t.Fatalf("weekly report: %+v", c)
+	}
+	var history struct{ Items []struct{ Score float64 } }
+	read("children/"+child+"/results", &history)
+	if len(history.Items) != 3 || history.Items[0].Score != 80 || history.Items[1].Score != 60 || history.Items[2].Score != 20 {
+		t.Fatalf("results: %+v", history)
+	}
+}
+
+func seedParentLearningHistory(child string, exec func(string, ...any), id func(string, ...any) string) string {
+	pathID := id(`INSERT INTO paths(code,name) VALUES('FAMILY21','TestPath') RETURNING id::text`)
+	subjectID := id(`INSERT INTO subjects(path_id,code,name) VALUES($1,'MATH21','Math') RETURNING id::text`, pathID)
+	skillID := id(`INSERT INTO skills(subject_id,code,name,kind) VALUES($1,'ALG21','AlgebraDemo','main') RETURNING id::text`, subjectID)
+	exec(`INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,status,attempts,evidence_count,recommended_action,last_evidence_at) VALUES($1,$2,$3,$4,42,'weak',3,3,'ReviewDemo',now());`, child, pathID, subjectID, skillID)
+	assessmentID := id(`INSERT INTO assessments(assessment_code) VALUES('REPORT21') RETURNING id::text`)
+	exec(`INSERT INTO assessment_versions(assessment_id,version,title,path_id,subject_id,assessment_kind,normal_mode) VALUES($1,1,'MathReportDemo',$2,$3,'normal','exam');`, assessmentID, pathID, subjectID)
+	exec(`WITH attempts AS (
+ INSERT INTO assessment_attempts(student_id,assessment_id,assessment_version,attempt_number,status,started_at,submitted_at) SELECT $1,$2,1,n,'submitted',now()-age*interval '1 day'-interval '5 minutes',now()-age*interval '1 day'
+ FROM (VALUES (1,10),(2,3),(3,1)) t(n,age) RETURNING *
+ )
+ INSERT INTO assessment_results(attempt_id,assessment_id,assessment_version,student_id,score,total_questions,correct_answers,wrong_answers,unanswered,passed,time_spent_seconds,finalized_at)
+ SELECT id,assessment_id,1,student_id,score,10,score/10,10-score/10,0,score>=60,300,submitted_at
+ FROM attempts JOIN (VALUES (1,20),(2,60),(3,80)) t(n,score) ON attempt_number=n;`, child, assessmentID)
+	return skillID
 }

@@ -12,6 +12,7 @@ import type {
 } from '../api/parents-types';
 import {
   formatParentDate,
+  describeParentWeeklyAverage,
   formatParentScore,
   type ParentTab,
 } from '../pages/parent-dashboard/parentDashboardHelpers';
@@ -229,7 +230,7 @@ export function useParentDashboard() {
       'ملخص متابعة ولي الأمر - منصة المئة',
       `الفترة: ${formatParentDate(weekly.periodStart)} — ${formatParentDate(weekly.periodEnd)}`,
       ...weekly.children.flatMap((row) => [
-        `${row.name}: ${row.assessmentCount} اختبار · متوسط ${formatParentScore(row.averageScore)} · ${row.studyMinutes} دقيقة تقييم`,
+        `${row.name}: ${row.assessmentCount} اختبار · المتوسط ${describeParentWeeklyAverage(row.assessmentCount, row.averageScore).display} · ${row.studyMinutes} دقيقة تقييم`,
         row.weakSkills.length
           ? `أولوية المهارات: ${row.weakSkills.slice(0, 3).map((skill) => `${skill.skillName} ${formatParentScore(skill.mastery)}`).join('، ')}`
           : 'لا توجد مهارات ضعيفة مسجلة حاليًا.',
