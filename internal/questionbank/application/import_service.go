@@ -341,11 +341,14 @@ func (s *ImportService) normalizeImportItem(
 		issue := importIssue(index, code, "INVALID_SOURCE_META", "canonical sourceMeta is required")
 		return question.ImportCommand{}, &issue
 	}
+	hasImage := strings.TrimSpace(item.Version.ImageAssetID) != ""
 	source.DocumentCode = strings.ToUpper(strings.TrimSpace(source.DocumentCode))
 	source.SourceItemID = strings.ToUpper(strings.TrimSpace(source.SourceItemID))
 	source.ImageHash = strings.ToLower(strings.TrimSpace(source.ImageHash))
-	if !validDocumentCode(source.DocumentCode) || source.PDFPageIndex < 1 || source.PrintedPageNumber < 1 ||
-		source.PrintedQuestionNumber < 0 || (source.ImageHash != "" && !validSHA256Hex(source.ImageHash)) {
+	if !validDocumentCode(source.DocumentCode) || source.PrintedPageNumber < 1 ||
+		source.PrintedQuestionNumber < 0 || (hasImage && source.PDFPageIndex < 1) || (!hasImage && source.PDFPageIndex < 0) ||
+		(source.ImageHash != "" && !validSHA256Hex(source.ImageHash)) ||
+		(!hasImage && (len(source.SourceItemID) < 3 || len(source.SourceItemID) > 200)) {
 		issue := importIssue(index, code, "INVALID_SOURCE_IDENTITY", "source coordinates or imageHash are invalid")
 		return question.ImportCommand{}, &issue
 	}
@@ -396,7 +399,7 @@ func (s *ImportService) normalizeImportItem(
 		source.PrintedPageNumber,
 		source.PrintedQuestionNumber,
 	)
-	if source.SourceItemID != expectedSourceID {
+	if hasImage && source.SourceItemID != expectedSourceID {
 		issue := importIssue(index, code, "SOURCE_ITEM_MISMATCH", "sourceItemId must match canonical source identity: "+expectedSourceID)
 		return question.ImportCommand{}, &issue
 	}
@@ -493,7 +496,9 @@ func normalizeImportSourceMeta(raw json.RawMessage, source importSourceMeta, bat
 	if source.ImageHash != "" {
 		values["imageHash"] = source.ImageHash
 	}
-	values["pdfPageIndex"] = source.PDFPageIndex
+	if source.PDFPageIndex > 0 {
+		values["pdfPageIndex"] = source.PDFPageIndex
+	}
 	values["printedPageNumber"] = source.PrintedPageNumber
 	values["printedQuestionNumber"] = source.PrintedQuestionNumber
 	values["importBatchId"] = batchID

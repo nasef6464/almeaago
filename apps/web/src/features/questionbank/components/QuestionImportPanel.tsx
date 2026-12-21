@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { useAuth } from '../../auth/state/AuthProvider';
 import type { TaxonomyFull } from '../../content/api/content-types';
+import { taxonomyAdminClient } from '../../taxonomy/api/taxonomy-admin-client';
 import type { QuestionCollection } from '../api/questionbank-client';
 import { useQuestionImportBatch } from '../hooks/useQuestionImportBatch';
 import { useQuestionImportDraft } from '../hooks/useQuestionImportDraft';
@@ -19,6 +20,12 @@ import {
   resolveQuestionPresentationDefaults,
   type QuestionPresentationPreset,
 } from '../utils/questionPresentationDefaults';
+import {
+  adaptFactoryPackageToImportItems,
+  buildFactoryTaxonomyScope,
+  buildFactoryTaxonomySnapshotId,
+  formatFactoryIssues,
+} from '../utils/factoryContract';
 import {
   buildQuestionFactoryKit,
   downloadQuestionFactoryKit,
@@ -83,6 +90,7 @@ function QuestionImportPanelInner({
   defaultCodePrefix: string;
 }) {
   const [pending, setPending] = useState<ImportPendingKind>(null);
+  const [kitDownloading, setKitDownloading] = useState(false);
   const [batchPresentation, setBatchPresentation] = useState<QuestionPresentationPreset>(() => ({
     ...defaultPresentation,
   }));
@@ -161,35 +169,78 @@ function QuestionImportPanelInner({
     batch.clearReport();
   }
 
-  function importJsonFile(file: File | null) {
+  async function importJsonFile(file: File | null) {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       batch.setError('حجم ملف JSON يتجاوز الحد الأقصى (5 ميجابايت).');
       return;
     }
-    void file.text().then((value) => {
-      if (!mountedRef.current) return;
+    let value: string;
+    try {
+      value = await file.text();
+    } catch {
+      if (mountedRef.current) batch.setError('تعذر قراءة ملف JSON. اختر ملفًا نصيًا صالحًا بترميز UTF-8.');
+      return;
+    }
+    if (!mountedRef.current) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
       draft.setText(value);
       batch.clearReport();
-    }).catch(() => {
-      if (mountedRef.current) batch.setError('تعذر قراءة ملف JSON. اختر ملفًا نصيًا صالحًا بترميز UTF-8.');
-    });
-  }
-
-  function downloadAuthoringKit() {
-    const path = taxonomy?.paths.find((item) => item.id === defaultPathId);
-    const subject = taxonomy?.subjects.find((item) => item.id === defaultSubjectId);
-    if (!path || !subject) {
-      batch.setError('اختر المسار والمادة أولًا ثم أعد تنزيل حزمة التأليف.');
+      return;
+    }
+    const externalPackage = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) &&
+      'schemaVersion' in parsed && parsed.schemaVersion === 1 && 'items' in parsed && Array.isArray(parsed.items);
+    if (!externalPackage) {
+      draft.setText(value);
+      batch.clearReport();
+      return;
+    }
+    if (!defaultPathId || !defaultSubjectId) {
+      batch.setError('اختر المسار والمادة أولًا قبل استيراد حزمة المصنع.');
       return;
     }
     try {
+      const bootstrap = await taxonomyAdminClient.bootstrap();
+      if (!mountedRef.current) return;
+      const scope = buildFactoryTaxonomyScope(bootstrap, defaultPathId, defaultSubjectId);
+      const adapted = adaptFactoryPackageToImportItems(parsed, scope, defaultPresentation);
+      if (adapted.issues.length > 0) {
+        batch.setError('حزمة المصنع غير صالحة: ' + formatFactoryIssues(adapted.issues));
+        return;
+      }
+      draft.setText(JSON.stringify(adapted.items, null, 2));
+      batch.clearReport();
+      batch.setError('');
+    } catch {
+      if (mountedRef.current) batch.setError('تعذر التحقق من نطاق التصنيف أو تحويل حزمة المصنع. حدّث الصفحة وتأكد من المسار والمادة والصلاحيات.');
+    }
+  }
+
+  async function downloadAuthoringKit() {
+    if (kitDownloading) return;
+    if (!taxonomy?.paths.some((item) => item.id === defaultPathId) ||
+        !taxonomy?.subjects.some((item) => item.id === defaultSubjectId)) {
+      batch.setError('اختر المسار والمادة أولًا ثم أعد تنزيل حزمة التأليف.');
+      return;
+    }
+    setKitDownloading(true);
+    try {
+      const bootstrap = await taxonomyAdminClient.bootstrap();
+      const scope = buildFactoryTaxonomyScope(bootstrap, defaultPathId, defaultSubjectId);
       downloadQuestionFactoryKit(buildQuestionFactoryKit({
-        path, subject, skills: taxonomy?.skills, collections, presentationDefault: defaultPresentation,
+        scope,
+        taxonomySnapshot: buildFactoryTaxonomySnapshotId(scope),
+        collections,
+        presentationDefault: defaultPresentation,
       }));
       batch.setError('');
-    } catch (failure) {
-      batch.setError(failure instanceof Error ? failure.message : 'تعذر تجهيز حزمة التأليف.');
+    } catch {
+      batch.setError('تعذر التحقق من نطاق التصنيف المصرح أو تجهيز حزمة التأليف. حدّث الصفحة وتأكد من المسار والمادة والصلاحيات.');
+    } finally {
+      if (mountedRef.current) setKitDownloading(false);
     }
   }
 
@@ -209,13 +260,13 @@ function QuestionImportPanelInner({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label className="inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-900 hover:bg-indigo-100">
             <input type="file" accept=".json,application/json" className="sr-only" disabled={pending !== null}
-              onChange={(event) => { importJsonFile(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
+              onChange={(event) => { void importJsonFile(event.target.files?.[0] ?? null); event.currentTarget.value = ''; }} />
             استيراد ملف JSON
           </label>
-          <button type="button" disabled={pending !== null || !defaultPathId || !defaultSubjectId}
-            onClick={downloadAuthoringKit}
+          <button type="button" disabled={pending !== null || kitDownloading || !defaultPathId || !defaultSubjectId}
+            onClick={() => { void downloadAuthoringKit(); }}
             className="min-h-10 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-black text-sky-900 hover:bg-sky-100 disabled:opacity-40">
-            تنزيل حزمة التأليف (JSON)
+            {kitDownloading ? 'جارٍ تجهيز الحزمة…' : 'تنزيل حزمة التأليف (JSON)'}
           </button>
           <span className="text-[11px] font-bold text-slate-500">
             الحزمة تحتوي التصنيف الحقيقي وقالب JSON للاستخدام مع الذكاء الاصطناعي الخارجي.

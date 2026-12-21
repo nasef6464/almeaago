@@ -218,8 +218,7 @@ func TestImportServiceWebPBatchPostgresRoundTrip(t *testing.T) {
 
 	textMeta, err := json.Marshal(map[string]any{
 		"documentCode":          "BANK01",
-		"sourceItemId":          "BANK01-PDF002-P004-N08",
-		"pdfPageIndex":          2,
+		"sourceItemId":          "BANK01-TEXT-008",
 		"printedPageNumber":     4,
 		"printedQuestionNumber": 8,
 	})
@@ -260,15 +259,16 @@ func TestImportServiceWebPBatchPostgresRoundTrip(t *testing.T) {
 		t.Fatalf("text-only write failed: result=%#v err=%v", writeText, err)
 	}
 	var textHashNull bool
+	var textPdfPageNull bool
 	var textWorkflow string
 	err = db.QueryRow(ctx, `
-		SELECT q.image_hash IS NULL, q.workflow_status
+		SELECT q.image_hash IS NULL, q.source_pdf_page_index IS NULL, q.workflow_status
 		FROM questions q WHERE q.question_code = 'QDR-QNT-BANK01-P004-Q08'
-	`).Scan(&textHashNull, &textWorkflow)
+	`).Scan(&textHashNull, &textPdfPageNull, &textWorkflow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !textHashNull || textWorkflow != "pending_review" {
-		t.Fatalf("text-only import must store NULL image_hash and pending_review, got null=%v workflow=%s", textHashNull, textWorkflow)
+	if !textHashNull || !textPdfPageNull || textWorkflow != "pending_review" {
+		t.Fatalf("text-only import must store NULL image_hash/source_pdf_page_index and pending_review, got null=%v pdfNull=%v workflow=%s", textHashNull, textPdfPageNull, textWorkflow)
 	}
 }

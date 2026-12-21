@@ -1,0 +1,287 @@
+import type { AdminTaxonomyBootstrap, AdminTaxonomySkill } from '../../taxonomy/api/taxonomy-admin-client';
+import type { QuestionPresentationPreset } from './questionPresentationDefaults';
+
+export type FactoryTaxonomyScope = {
+  path: { id: string; code: string; name: string };
+  subject: { id: string; code: string; name: string; levelId?: string };
+  skills: Array<Pick<AdminTaxonomySkill, 'id' | 'code' | 'name' | 'description' | 'kind' | 'parentSkillId'>>;
+};
+
+export interface FactoryPackageSnapshot {
+  id: string;
+  skillCodes: Set<string>;
+}
+
+export interface FactoryPackageIssue {
+  index: number;
+  field: string;
+  code: string;
+}
+
+export const FACTORY_PACKAGE_SCHEMA_VERSION = 1;
+export const FACTORY_PACKAGE_MAX_ITEMS = 1000;
+export const FACTORY_PACKAGE_BATCH_SIZE = 100;
+
+/** Pure scoped projection; the caller must already be authorized to read admin taxonomy. */
+export function buildFactoryTaxonomyScope(data: AdminTaxonomyBootstrap, pathId: string, subjectId: string): FactoryTaxonomyScope {
+  const path = data.paths.find((entry) => entry.id === pathId && entry.status === 'active');
+  const subject = data.subjects.find((entry) => entry.id === subjectId && entry.pathId === pathId && entry.status === 'active');
+  if (!path || !subject) throw new Error('Invalid taxonomy scope');
+  const skills = data.skills.filter((entry) => entry.subjectId === subjectId && entry.status === 'active');
+  const byId = new Map(skills.map((entry) => [entry.id, entry]));
+  const codes = new Set<string>();
+  for (const skill of skills) {
+    if (!skill.code.trim() || codes.has(skill.code)) throw new Error('Ambiguous skill code');
+    codes.add(skill.code);
+    const seen = new Set([skill.id]);
+    let parent = skill.parentSkillId;
+    if (skill.kind === 'sub' && !parent) throw new Error('Missing parent');
+    while (parent) {
+      const entry = byId.get(parent);
+      if (!entry || seen.has(parent)) throw new Error('Invalid skill ancestry');
+      seen.add(parent);
+      parent = entry.parentSkillId;
+    }
+  }
+  return {
+    path: { id: path.id, code: path.code, name: path.name },
+    subject: { id: subject.id, code: subject.code, name: subject.name, levelId: subject.levelId },
+    skills: skills
+      .map(({ id, code, name, description, kind, parentSkillId }) => ({ id, code, name, description, kind, parentSkillId }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  };
+}
+
+function fnv1a64(value: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const char of value) {
+    hash ^= BigInt(char.codePointAt(0) ?? 0);
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+/** Deterministic client-side scope fingerprint for a downloaded package; not an authorization token. */
+export function buildFactoryTaxonomySnapshotId(scope: FactoryTaxonomyScope): string {
+  return 'ALMEAA-SCOPE-' + fnv1a64(JSON.stringify({
+    path: scope.path.code,
+    subject: scope.subject.code,
+    skills: scope.skills.map((skill) => [skill.id, skill.code, skill.kind, skill.parentSkillId ?? '']),
+  })).toUpperCase();
+}
+
+const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+const hasOnly = (value: Record<string, unknown>, allowed: readonly string[]) => Object.keys(value).every((key) => allowed.includes(key));
+const validText = (value: unknown, maxBytes: number): value is string => typeof value === 'string' && value.trim().length > 0 && new TextEncoder().encode(value).length <= maxBytes;
+
+const PACKAGE_KEYS = ['schemaVersion', 'taxonomySnapshot', 'items'] as const;
+const ITEM_KEYS = ['clientKey', 'skillCode', 'text', 'options', 'correctOptionIndex', 'explanation', 'presentation', 'source'] as const;
+const SOURCE_KEYS = ['documentCode', 'sourceItemId', 'printedPageNumber', 'printedQuestionNumber'] as const;
+const PRESENTATION_KEYS = ['optionLabelStyle', 'mathDirection'] as const;
+
+export function validateFactoryPackage(pkg: unknown, snapshot: FactoryPackageSnapshot): FactoryPackageIssue[] {
+  const issues: FactoryPackageIssue[] = [];
+  const add = (index: number, field: string, code: string) => issues.push({ index, field, code });
+  if (!record(pkg) || pkg.schemaVersion !== FACTORY_PACKAGE_SCHEMA_VERSION || !hasOnly(pkg, PACKAGE_KEYS)) {
+    add(-1, 'package', 'invalid_package');
+    return issues;
+  }
+  if (!validText(snapshot.id, 128) || !(snapshot.skillCodes instanceof Set) || pkg.taxonomySnapshot !== snapshot.id) {
+    add(-1, 'taxonomySnapshot', 'snapshot_mismatch');
+  }
+  const items = pkg.items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > FACTORY_PACKAGE_MAX_ITEMS) {
+    add(-1, 'items', 'invalid_count');
+    return issues;
+  }
+  const clients = new Set<string>();
+  const sources = new Set<string>();
+  items.forEach((value, index) => {
+    if (!record(value) || !hasOnly(value, ITEM_KEYS)) {
+      add(index, 'item', 'invalid_item');
+      return;
+    }
+    for (const [field, max] of [['clientKey', 128], ['skillCode', 128], ['text', 20000], ['explanation', 30000]] as const) {
+      if (!validText(value[field], max)) add(index, field, 'invalid_text');
+    }
+    const clientKey = value.clientKey;
+    if (validText(clientKey, 128)) {
+      const key = clientKey.trim();
+      if (clients.has(key)) add(index, 'clientKey', 'duplicate');
+      clients.add(key);
+    }
+    if (!snapshot.skillCodes.has(String(value.skillCode ?? ''))) add(index, 'skillCode', 'unknown_skill');
+    const options = value.options;
+    const validOptions = Array.isArray(options) && options.length >= 2 && options.length <= 12 && options.every((option) => validText(option, 20000));
+    if (!validOptions) add(index, 'options', 'invalid_options');
+    const correctOptionIndex = value.correctOptionIndex;
+    if (typeof correctOptionIndex !== 'number' || !Number.isInteger(correctOptionIndex) || correctOptionIndex < 0 || !Array.isArray(options) || correctOptionIndex >= options.length) {
+      add(index, 'correctOptionIndex', 'invalid_index');
+    }
+    if (value.presentation !== undefined) {
+      const presentation = value.presentation;
+      const validPresentation = record(presentation) && hasOnly(presentation, PRESENTATION_KEYS)
+        && (!('optionLabelStyle' in presentation) || presentation.optionLabelStyle === 'arabic' || presentation.optionLabelStyle === 'latin')
+        && (!('mathDirection' in presentation) || presentation.mathDirection === 'rtl' || presentation.mathDirection === 'ltr');
+      if (!validPresentation) add(index, 'presentation', 'invalid_presentation');
+    }
+    const source = value.source;
+    if (!record(source) || !hasOnly(source, SOURCE_KEYS) || !validText(source.documentCode, 128) || !validText(source.sourceItemId, 256)) {
+      add(index, 'source', 'invalid_source');
+      return;
+    }
+    const sourceKey = source.sourceItemId.trim();
+    if (sources.has(sourceKey)) add(index, 'source.sourceItemId', 'duplicate');
+    sources.add(sourceKey);
+    for (const field of ['printedPageNumber', 'printedQuestionNumber'] as const) {
+      const coordinate = source[field];
+      if (field in source && (typeof coordinate !== 'number' || !Number.isSafeInteger(coordinate) || coordinate < 1)) {
+        add(index, 'source.' + field, 'invalid_coordinate');
+      }
+    }
+  });
+  return issues;
+}
+
+export function splitFactoryPackageBatches<T>(items: T[], size = FACTORY_PACKAGE_BATCH_SIZE): T[][] {
+  if (!Array.isArray(items) || items.length < 1 || items.length > FACTORY_PACKAGE_MAX_ITEMS) throw new RangeError('Expected 1–1000 items');
+  if (!Number.isInteger(size) || size < 1 || size > FACTORY_PACKAGE_BATCH_SIZE) throw new RangeError('Batch size must be 1–100');
+  const batches: T[][] = [];
+  for (let index = 0; index < items.length; index += size) batches.push(items.slice(index, index + size));
+  return batches;
+}
+
+
+export interface FactoryPackageSource {
+  documentCode: string;
+  sourceItemId: string;
+  printedPageNumber?: number;
+  printedQuestionNumber?: number;
+}
+
+export interface FactoryPackageItem {
+  clientKey: string;
+  skillCode: string;
+  text: string;
+  options: string[];
+  correctOptionIndex: number;
+  explanation: string;
+  presentation?: { optionLabelStyle?: 'arabic' | 'latin'; mathDirection?: 'rtl' | 'ltr' };
+  source: FactoryPackageSource;
+}
+
+export interface FactoryPackage {
+  schemaVersion: 1;
+  taxonomySnapshot: string;
+  items: FactoryPackageItem[];
+}
+
+export interface FactoryImportManifestItem {
+  questionCode: string;
+  version: Record<string, unknown>;
+}
+
+export interface FactoryPackageAdaptResult {
+  items: FactoryImportManifestItem[];
+  issues: FactoryPackageIssue[];
+}
+
+const padNumber = (value: number, width: number) => String(value).padStart(width, '0');
+const validDocumentCode = (value: string) => value.length > 0 && value.length <= 80 && /^[A-Z0-9_-]+$/.test(value);
+
+/** Converts a structurally valid external package into the existing import manifest. No network or persistence. */
+export function adaptFactoryPackageToImportItems(
+  pkg: unknown,
+  scope: FactoryTaxonomyScope,
+  presentationDefault: QuestionPresentationPreset,
+): FactoryPackageAdaptResult {
+  const snapshot: FactoryPackageSnapshot = {
+    id: buildFactoryTaxonomySnapshotId(scope),
+    skillCodes: new Set(scope.skills.map((skill) => skill.code)),
+  };
+  const validationIssues = validateFactoryPackage(pkg, snapshot);
+  if (validationIssues.length > 0) return { items: [], issues: validationIssues };
+  const data = pkg as FactoryPackage;
+  const pathId = scope.path.id;
+  const subjectId = scope.subject.id;
+  const prefix = [scope.path.code, scope.subject.code]
+    .map((value) => value.trim().toUpperCase().replace(/[^A-Z0-9_-]+/g, '_'))
+    .filter(Boolean)
+    .join('-') || 'QDR-QNT';
+  const skillsByCode = new Map(scope.skills.map((skill) => [skill.code, skill]));
+  const issues: FactoryPackageIssue[] = [];
+  const codes = new Set<string>();
+  const sourceIDs = new Set<string>();
+  const items: FactoryImportManifestItem[] = [];
+
+  data.items.forEach((item, index) => {
+    const skill = skillsByCode.get(item.skillCode);
+    if (!skill) {
+      issues.push({ index, field: 'skillCode', code: 'unknown_skill' });
+      return;
+    }
+    const documentCode = item.source.documentCode.trim().toUpperCase();
+    const sourceItemId = item.source.sourceItemId.trim().toUpperCase();
+    if (!validDocumentCode(documentCode)) {
+      issues.push({ index, field: 'source.documentCode', code: 'invalid_document_code' });
+      return;
+    }
+    if (sourceItemId.length < 3 || sourceItemId.length > 200) {
+      issues.push({ index, field: 'source.sourceItemId', code: 'invalid_source_item_id' });
+      return;
+    }
+    const printedPageNumber = item.source.printedPageNumber ?? 1;
+    const printedQuestionNumber = item.source.printedQuestionNumber ?? index + 1;
+    if (!Number.isInteger(printedPageNumber) || printedPageNumber < 1 || !Number.isInteger(printedQuestionNumber) || printedQuestionNumber < 0) {
+      issues.push({ index, field: 'source', code: 'invalid_coordinate' });
+      return;
+    }
+    const questionCode = `${prefix}-${documentCode}-P${padNumber(printedPageNumber, 3)}-Q${padNumber(printedQuestionNumber, 2)}`;
+    if (codes.has(questionCode)) {
+      issues.push({ index, field: 'questionCode', code: 'duplicate_question_code' });
+      return;
+    }
+    if (sourceIDs.has(sourceItemId)) {
+      issues.push({ index, field: 'source.sourceItemId', code: 'duplicate' });
+      return;
+    }
+    codes.add(questionCode);
+    sourceIDs.add(sourceItemId);
+    const learnerPresentation = {
+      ...presentationDefault,
+      ...(item.presentation?.optionLabelStyle ? { optionLabelStyle: item.presentation.optionLabelStyle } : {}),
+      ...(item.presentation?.mathDirection ? { mathDirection: item.presentation.mathDirection } : {}),
+    };
+    items.push({
+      questionCode,
+      version: {
+        pathId,
+        subjectId,
+        type: 'mcq',
+        difficulty: 'medium',
+        text: item.text,
+        optionsEmbeddedInImage: false,
+        correctOptionIndex: item.correctOptionIndex,
+        options: item.options.map((text) => ({ text, assetId: '' })),
+        explanation: item.explanation,
+        skillLinks: [{ skillId: skill.id, relationType: 'main' }],
+        sourceMeta: {
+          documentCode,
+          sourceItemId,
+          printedPageNumber,
+          printedQuestionNumber,
+          externalClientKey: item.clientKey,
+          learnerPresentation,
+        },
+      },
+    });
+  });
+  return { items: issues.length > 0 ? [] : items, issues };
+}
+
+export function formatFactoryIssues(issues: FactoryPackageIssue[]): string {
+  return issues
+    .slice(0, 4)
+    .map((issue) => `${issue.index >= 0 ? '#' + (issue.index + 1) + ' ' : ''}${issue.field}:${issue.code}`)
+    .join('، ');
+}
