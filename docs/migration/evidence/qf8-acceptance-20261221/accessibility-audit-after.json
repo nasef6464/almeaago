@@ -4,7 +4,7 @@
     820,
     1440
   ],
-  "scanned": 18,
+  "scanned": 21,
   "violationCounts": [
     {
       "width": 390,
@@ -26,6 +26,12 @@
     },
     {
       "width": 390,
+      "screen": "factory-figure-library-editor",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 390,
       "screen": "factory-import",
       "count": 0,
       "ids": []
@@ -62,6 +68,12 @@
     },
     {
       "width": 820,
+      "screen": "factory-figure-library-editor",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 820,
       "screen": "factory-import",
       "count": 0,
       "ids": []
@@ -93,6 +105,12 @@
     {
       "width": 1440,
       "screen": "factory-figure-library",
+      "count": 0,
+      "ids": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-figure-library-editor",
       "count": 0,
       "ids": []
     },
@@ -185,6 +203,11 @@
     },
     {
       "width": 390,
+      "screen": "factory-figure-library-editor",
+      "violations": []
+    },
+    {
+      "width": 390,
       "screen": "factory-import",
       "violations": []
     },
@@ -215,6 +238,11 @@
     },
     {
       "width": 820,
+      "screen": "factory-figure-library-editor",
+      "violations": []
+    },
+    {
+      "width": 820,
       "screen": "factory-import",
       "violations": []
     },
@@ -241,6 +269,11 @@
     {
       "width": 1440,
       "screen": "factory-figure-library",
+      "violations": []
+    },
+    {
+      "width": 1440,
+      "screen": "factory-figure-library-editor",
       "violations": []
     },
     {

@@ -7,21 +7,24 @@
 - TestConcurrentDiscountCheckout على PostgreSQL محلي معزول. عند التنافس على آخر خصم أعاد الطلبان نفس المعرّف في 0/20 قبل الإصلاح و20/20 بعده. يُعاد فحص المستخدم والمفتاح والبيانات بعد الانتظار. اختبار العزل والتراجع عند فشل التدقيق واعتمادين بإيراد ومنحة واحدة نجح 10/10. نجحت اختبارات التجارة 71/71 وgo vet ورحلتا المتصفح الفعليتان 2/2 مع Redis وPostgreSQL.
 - راجع CI والدمج قبل الاعتماد. التالي قياس الأداء والتعافي. تبقى 17 عملية OpenAPI من حصر #598 للتنسيق مع DeepSeek.
 
-## 21 ديسمبر 2026 — QF-8B إغلاق الوصول والمحرر السباعي/مكتبة الرسومات (مدمج #629)
+## 22 ديسمبر 2026 — QF-8C R2 حقيقي + إكمال المحرر السباعي (محلي/CI)
 
-- **الفرع:** feat/qf8-closure-20261221 من 1ff0a7c0 (rebase 98976f78)؛ الرأس e93e6c39 → squash 27717114؛ CI: frontend 1m19s/contracts 44s/overlap 15s/e2e 12m50s/10m47s/7m14s.
-- **الوصول:** axe 6 شاشات × 3 مقاسات = 18 مسحًا → 0 مخالفات بعد إصلاح contrast (text-gray-400→600)، 9 checkbox labels، جدول focusable؛ 12 محطة Tab بأسماء وصول. اختبار question-factory-accessibility.spec.ts.
-- **المحرر:** فهرس 7 أقسام + إظهار الحقول الناقصة (الصعوبة، نوع الاختبار، المصدر، التلميح، AI context/voice)؛ مكتبة 7 قوالب رسومات reuse renderFigureTemplateSvg→PNG→same upload path. فُصلت nav/source-AI/metadata إلى مكونات مستقلة؛ المتبقي: بقية الأقسام/تحرير معاملات القوالب.
-- **R2:** محجوب: لا R2_* env ولا إدارة تخزين؛ presign حقيقي 503 Media provider unavailable (r2-readiness.json). يحتاج اعتماد R2 تجريبي.
-- **التحقق:** axe 18/18، live QF7 2/2 (1.2m)، وحدة 235/235، e2e 9/9، tsc PASS. **النتيجة:** #629 مدموج؛ R2 يبقى BLOCKED لحين اعتماد تجريبي.
+- **الفرع:** feat/qf8c-editor-r2 من main=236ab23c.
+- **R2:** GitHub run 50895933767 (workflow qf8c-r2-live-smoke.yml، أسرار MEDIA_MIGRATION_R2_*): PresignPut→PUT 200→Head→PresignGet→Public 200 ثم حذف الكائن (66B PNG)؛ الدليل evidence/qf8c-r2-live/r2-live-smoke.json. يبقى غير مغطى: دورة API+DB الكاملة (presign→complete→asset).
+- **المحرر:** فُصلت كل الأقسام إلى مكونات مستقلة (nav/content/display/options/explanation/source-AI/metadata/figure library)؛ QuestionAuthoringPanel 354 سطرًا؛ تحرير قيم 7 قوالب (أطوال/زوايا/جهد/إحداثيات) بمعاينة واستعادة.
+- **التحقق:** axe 21/0؛ live 2/2 (57.3s)؛ E2E 9/9؛ وحدة 235/235؛ tsc+architecture PASS. قيد PR.
+
+## 21 ديسمبر 2026 — QF-8B إغلاق الوصول والمحرر السباعي (مدمج #629)
+
+- feat/qf8-closure-20261221 من 1ff0a7c0 (rebase 98976f78)؛ الرأس e93e6c39 → 27717114؛ CI: frontend 1m19s/contracts 44s/overlap 15s/e2e 12m50s/10m47s/7m14s.
+- axe 18/0 بعد إصلاح contrast/labels/table focus؛ 12 Tab؛ فهرس 7 أقسام + حقول الصعوبة/نوع الاختبار/المصدر/التلميح/AI context/voice + مكتبة 7 قوالب؛ فُصل nav/source-AI/metadata. التفاصيل: evidence/qf8-acceptance-20261221/README_AR.md.
+- التحقق: live 2/2 (1.2m)، 235/235، e2e 9/9، tsc PASS. R2 كان 503 ثم حُلّ في QF-8C.
 
 ## 21 ديسمبر 2026 — QF-8A قبول الأداء والأمان والوصول (مدمج #627)
 
-- **الفرع:** feat/qf8-acceptance من main=9a84a94f؛ الرأس 611ee95f → squash 234c6bae؛ CI: frontend 1m11s/contracts 39s/overlap 13s/e2e 11m43s/12m34s/6m44s.
-- **الأداء:** سكربت scripts/performance/qf8-import-benchmark.mjs على DB معزول almeaa_qf8_perf_20261221: 100=1.039s، 1000=9.536s، 10000=96.445s (104/s)؛ dry p95 498.5/223.3/483.4ms، write p95 537.2/1291.1/1108.2ms، قراءة p50 12.5/23.9/178.2ms؛ 240 طلبًا و11100 سؤالًا؛ RSS 17.4→73.1MB؛ xact 124→2596.
-- **الأمان/الوصول:** snapshot قديم حقيقي 400/TAXONOMY_SNAPSHOT_MISMATCH؛ فحص 390/820/1440 بلا overflow وArrowLeft للتبويبات؛ بقية QF7 تبقى تمر.
-- **الحدود:** media local object-store stub PASS 13.18s؛ AI local tests PASS بلا مزود مدفوع؛ لا WCAG يدوي ولا R2/AI سحابي.
-- **النتيجة:** QF-8A #627 مدموج؛ QF-8 قبول محلي في حدود المختبر (AI/R2 حقيقي وWCAG يدوي غير مغطين).
+- feat/qf8-acceptance من 9a84a94f؛ الرأس 611ee95f → 234c6bae؛ CI: frontend 1m11s/contracts 39s/overlap 13s/e2e 11m43s/12m34s/6m44s.
+- الأداء: 100/1000/10000 سؤال = 1.039/9.536/96.445s (104/s)؛ 240 طلبًا و11100 سؤالًا؛ dry p95 498.5/223.3/483.4ms؛ write p95 537.2/1291.1/1108.2ms؛ RSS 17.4→73.1MB؛ xact 124→2596. التفاصيل: [benchmark-result.json](../../evidence/qf8-acceptance-20261221/benchmark-result.json).
+- الأمان/الوصول: snapshot قديم 400؛ فحص 390/820/1440 بلا overflow وArrowLeft؛ axe 0؛ 235/235/tsc/arch. الحدود: object-store stub محلي + AI tests محلية، لا R2/AI سحابيًا ولا WCAG يدوي.
 
 ## 21 ديسمبر 2026 — QF-7C إغلاق أدوار QF-7 المحلية: فصل/مدرسة ومراجعة (مدمج #625)
 

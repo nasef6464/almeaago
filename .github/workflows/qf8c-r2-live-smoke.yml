@@ -1,0 +1,54 @@
+name: QF-8C R2 live smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qf8c-r2-live-smoke
+  cancel-in-progress: false
+
+jobs:
+  r2-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      R2_LIVE_SMOKE: '1'
+      R2_BUCKET: ${{ secrets.MEDIA_MIGRATION_R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.MEDIA_MIGRATION_R2_ENDPOINT }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.MEDIA_MIGRATION_R2_PUBLIC_BASE }}
+      R2_ACCESS_KEY_ID: ${{ secrets.MEDIA_MIGRATION_R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_MIGRATION_R2_SECRET_ACCESS_KEY }}
+      R2_SMOKE_KEY: questions/v2/QF8C-R2-SMOKE-${{ github.run_id }}-${{ github.run_attempt }}.png
+      R2_SMOKE_EVIDENCE: ${{ github.workspace }}/r2-live-smoke.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Derive non-secret account id from endpoint
+        shell: bash
+        run: |
+          ACCOUNT_ID=$(printf '%s' "$R2_ENDPOINT" | sed -E 's#^https?://([^.]+).*#\1#')
+          test -n "$ACCOUNT_ID"
+          echo "R2_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+      - name: Verify R2 access, upload, read and public delivery
+        run: go test ./internal/media/provider/r2 -run TestLiveR2Smoke -count=1 -v
+      - name: Upload sanitized smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qf8c-r2-live-smoke
+          path: r2-live-smoke.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Delete smoke object
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MEDIA_MIGRATION_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_MIGRATION_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: aws s3api delete-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" --key "$R2_SMOKE_KEY" >/dev/null || true

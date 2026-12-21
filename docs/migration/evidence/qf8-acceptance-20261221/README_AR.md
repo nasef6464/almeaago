@@ -5,7 +5,7 @@
 ## تحديث 21 ديسمبر — QF-8B: إغلاق الوصول + المحرر السباعي/مكتبة الرسومات
 
 ### تدقيق الوصول (axe + لوحة مفاتيح) — قبل/بعد
-- الاختبار: `question-factory-accessibility.spec.ts` — 6 شاشات × 3 مقاسات (390×844، 820×1180، 1440×1000) = **18 مسحًا**؛ يتطلب `QF7_LIVE=1`.
+- الاختبار: `question-factory-accessibility.spec.ts` — 6 شاشات × 3 مقاسات (390×844، 820×1180، 1440×1000) = **21 مسحًا**؛ يتطلب `QF7_LIVE=1`.
 - **قبل الإصلاح:** 21 عنصرًا مخالفًا فريدًا (تكراريًا على الشاشات) شملت `color-contrast` على نصوص رمادية صغيرة، و`label` على 9 مربعات اختيار صفوف في بنك الأسئلة، و`scrollable-region-focusable` في جدول البنك عند 390px.
 - **بعد الإصلاح:** **0 مخالفات** (كل الشاشات والمقاسات)، و12 محطة Tab لها اسم وصول غير فارغ، ولا أسماء مفقودة.
 - الإصلاحات: رفع تباين `text-gray-400` → `text-gray-600` في مكوّنات المصنع، إضافة `aria-label` لكل مربع اختيار صف باسم السؤال، وجعل حاوية الجدول `role="region" aria-label="جدول بنك الأسئلة" tabIndex={0}`.
@@ -17,9 +17,9 @@
 - أُضيفت مكتبة رسومات مستقلة `QuestionFigureLibrary.tsx` بسبعة قوالب علمية (مثلث، دائرة، مستطيل، متوازيان، خط أعداد، محاور، دائرة كهربائية) تعيد استخدام `renderFigureTemplateSvg`، وتحوّل SVG إلى PNG في المتصفح ثم تمرّر الناتج لنفس مسار التحقق والرفع `handleInsertDrawing`.
 - تم فصل فهرس الأقسام (`QuestionEditorSectionNav`) وقسم المصدر/AI (`QuestionSourceAiSection`) وحقول الصعوبة/التلميح (`QuestionAuthoringMetadataFields`) إلى مكوّنات مستقلة. ما زال عملًا مستقبليًا: فصل بقية الحقول إلى مكوّنات لكل قسم، وتوسيع محرر القوالب لتحرير قيم الأضلاع/الزوايا لا الاختيار من قوالب جاهزة.
 
-### R2 الحقيقي — محجوب بغياب اعتماد غير إنتاجي
+### R2 الحقيقي — كان محجوبًا ثم تم حله في QF-8C
 - لا توجد `R2_*` في بيئة التشغيل المحلية (المتغيرات تُقرأ من env فقط؛ لا شاشة إدارة تخزين في المنصة). استدعاء حقيقي لـ`POST /api/v1/media/uploads/presign` أعاد **503 `Media provider unavailable`** (لا رفع فعلي ولا مفاتيح).
-- الدليل: [r2-readiness.json](r2-readiness.json). المطلوب: قيم R2 تجريبية (bucket/account/access keys) لبيئة غير إنتاجية ثم إعادة اختبار upload→complete→asset. البديل المحلي السابق (object-store stub) لا يُعد إثباتًا لسحابة R2.
+- **تحديث QF-8C:** تم تشغيل R2 الحقيقي بنجاح (run 50895933767) عبر GitHub Actions باستخدام الأسرار الموجودة: PresignPut→PUT 200→Head→PresignGet→Public URL 200 ثم حذف الكائن. التفاصيل في [../qf8c-r2-live/README_AR.md](../qf8c-r2-live/README_AR.md) و[r2-live-smoke.json](../qf8c-r2-live/r2-live-smoke.json). يبقى غير مغطى دورة API الكاملة (presign→complete→asset) عبر PostgreSQL. الدليل السابق محفوظ في [r2-readiness.json](r2-readiness.json).
 
 ## 1) قياس الأداء — `scripts/performance/qf8-import-benchmark.mjs`
 

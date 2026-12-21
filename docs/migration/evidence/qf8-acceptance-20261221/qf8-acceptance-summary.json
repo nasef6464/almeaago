@@ -136,7 +136,7 @@
   },
   "accessibilityAudit": {
     "spec": "question-factory-accessibility.spec.ts",
-    "scans": 18,
+    "scans": 21,
     "viewports": [
       390,
       820,
@@ -145,7 +145,8 @@
     "violationsAfter": 0,
     "keyboardStops": 12,
     "unnamedKeyboardStops": 0,
-    "verdict": "PASS automated axe + keyboard/accessible names; manual screen-reader audit not claimed"
+    "verdict": "PASS automated axe + keyboard/accessible names; manual screen-reader audit not claimed",
+    "note": "includes editable figure template panel"
   },
   "editorAndFigures": {
     "sevenSectionNavigation": true,
@@ -159,12 +160,16 @@
       "aiVisualDescription",
       "voiceNotes"
     ],
-    "status": "local implementation; future: fully split section components + editable template parameters"
+    "status": "local implementation; future: fully split section components + editable template parameters",
+    "complete": true,
+    "componentSplit": "nav/content/display/options/explanation/source-AI/metadata/figure-library",
+    "editableTemplateValues": true
   },
   "r2": {
-    "status": "BLOCKED",
-    "probeStatus": 503,
-    "probeMessage": "Media provider unavailable",
-    "requires": "non-production R2 test credentials"
+    "status": "PASS",
+    "runId": 50895933767,
+    "workflow": "qf8c-r2-live-smoke.yml",
+    "evidence": "../qf8c-r2-live/r2-live-smoke.json",
+    "verified": "PresignPut, PUT 200, Head, PresignGet 200, Public URL 200; object deleted"
   }
 }
