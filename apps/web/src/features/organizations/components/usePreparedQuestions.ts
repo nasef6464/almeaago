@@ -4,7 +4,7 @@ import { classroomClient } from '../../classroom/api/classroom-client';
 import type { ClassroomQuestionSummary } from '../../classroom/api/classroom-types';
 import { questionBankClient, type ClassroomPreparedTemplate, type QuestionDetail } from '../../questionbank/api/questionbank-client';
 
-type QuestionPreview = Pick<QuestionDetail, 'id' | 'questionCode' | 'currentVersion' | 'workflowStatus' | 'text' | 'imageUrl' | 'difficulty' | 'options'> &
+type QuestionPreview = Pick<QuestionDetail, 'id' | 'questionCode' | 'currentVersion' | 'workflowStatus' | 'text' | 'imageUrl' | 'difficulty' | 'options' | 'learnerPresentation'> &
   Partial<Pick<QuestionDetail, 'version'>>;
 
 export function usePreparedQuestions({ schoolId, classId, subjectId }: { schoolId: string; classId: string; subjectId: string }) {

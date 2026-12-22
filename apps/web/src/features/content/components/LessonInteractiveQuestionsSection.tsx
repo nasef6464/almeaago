@@ -1,6 +1,7 @@
 import { Clock, HelpCircle, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { optionLabel } from '../../../shared/questionPresentation';
 import type { SharedVideoPlayerHandle } from '../../learning/components/SharedVideoPlayer';
 import type { InteractiveVideoQuestion } from './lessonEditorConstants';
 import { VideoQuestionPicker } from './VideoQuestionPicker';
@@ -153,7 +154,7 @@ export function LessonInteractiveQuestionsSection({
                   {q.inlineQuestion.options.map((opt, optIdx) => (
                     <div key={optIdx} className="flex items-center gap-2">
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-black text-slate-600">
-                        {['أ', 'ب', 'ج', 'د'][optIdx] || optIdx + 1}
+                        {optionLabel(optIdx, q.inlineQuestion.learnerPresentation)}
                       </span>
                       <input
                         disabled={!canMutate}

@@ -1,3 +1,17 @@
+import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+
+/**
+ * Drill questions are local data with no stored learnerPresentation, so the
+ * label style follows the declared category: Tahsili (math/physics) renders
+ * Latin A B C D, Qudurat (quantitative/verbal) stays Arabic. This mirrors
+ * resolveQuestionPresentationDefaults for authored questions.
+ */
+export function speedDrillPresentation(
+  question: Pick<SpeedDrillQuestion, 'category'>,
+): LearnerQuestionPresentation {
+  return { optionLabelStyle: question.category === 'تحصيلي' ? 'latin' : 'arabic' };
+}
+
 export interface SpeedDrillQuestion {
   id: string;
   question: string;

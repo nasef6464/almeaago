@@ -58,7 +58,7 @@ export interface ClassroomPreparedTemplate {
   updatedAt: string;
 }
 
-export type ApprovedQuestionPreview = Pick<QuestionDetail, 'id' | 'questionCode' | 'text' | 'imageUrl' | 'difficulty' | 'options'> & {
+export type ApprovedQuestionPreview = Pick<QuestionDetail, 'id' | 'questionCode' | 'text' | 'imageUrl' | 'difficulty' | 'options' | 'learnerPresentation'> & {
   version: number;
   embeddedOptionTexts?: string[];
 };

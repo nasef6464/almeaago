@@ -13,7 +13,7 @@ import { ReviewQuestionCard } from '../components/results/ReviewQuestionCard';
 import { hasReviewImage, reviewFilters } from '../components/results/reviewQuestionHelpers';
 import { useAssessmentResults } from '../hooks/useAssessmentResults';
 import { returnPathLabel } from '../navigation/returnPath';
-import { optionLabel } from '../questionPresentation';
+import { optionLabel, resolveOptionLabelIndex } from '../questionPresentation';
 
 const LazyInteractiveSmartTeacher = lazy(() =>
   import('../../ai/components/InteractiveSmartTeacher').then((m) => ({
@@ -321,7 +321,15 @@ export function AssessmentResultsPage({
               solvingStrategy={vm.activeSmartTeacherQuestion.solvingStrategy}
               options={vm.activeSmartTeacherQuestion.options?.map((opt, idx) => ({
                 index: idx,
-                label: optionLabel(idx),
+                label: optionLabel(
+                  resolveOptionLabelIndex(
+                    vm.activeSmartTeacherQuestion?.learnerPresentation,
+                    opt.index,
+                    idx,
+                    vm.activeSmartTeacherQuestion?.optionsEmbeddedInImage ?? false,
+                  ),
+                  vm.activeSmartTeacherQuestion?.learnerPresentation,
+                ),
                 text: opt.text,
               }))}
               selectedOptionIndex={vm.activeSmartTeacherQuestion.selectedOptionIndex}
