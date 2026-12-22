@@ -1,0 +1,116 @@
+name: QF-8D R2 media API cycle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/qf8d-r2-media-api]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qf8d-r2-media-api
+  cancel-in-progress: false
+
+jobs:
+  r2-media-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+        env: { POSTGRES_USER: almeaa, POSTGRES_PASSWORD: almeaa, POSTGRES_DB: almeaa }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U almeaa -d almeaa"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: mirror.gcr.io/library/redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      APP_ENV: test
+      WEB_ORIGIN: http://127.0.0.1:5280
+      HTTP_ADDR: 127.0.0.1:8080
+      CLASSROOM_PIN_SECRET: qf8d-ci-classroom-secret
+      AUTH_OTP_PEPPER: qf8d-ci-otp-pepper
+      COOKIE_SECURE: "false"
+      MEDIA_STORAGE_PROVIDER: r2
+      LOG_LEVEL: warn
+      R2_BUCKET: ${{ secrets.MEDIA_MIGRATION_R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.MEDIA_MIGRATION_R2_ENDPOINT }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.MEDIA_MIGRATION_R2_PUBLIC_BASE }}
+      R2_ACCESS_KEY_ID: ${{ secrets.MEDIA_MIGRATION_R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_MIGRATION_R2_SECRET_ACCESS_KEY }}
+      QF8D_ADMIN_EMAIL: admin@almeaa.com
+      QF8D_PASSWORD: Almeaa@2026
+      QF8D_QUESTION_CODE: QF8D-MEDIA-${{ github.run_id }}-${{ github.run_attempt }}
+      QF8D_EVIDENCE: r2-media-api-smoke.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Derive non-secret account id from endpoint
+        shell: bash
+        run: |
+          ACCOUNT_ID=$(printf '%s' "$R2_ENDPOINT" | sed -E 's#^https?://([^.]+).*#\1#')
+          test -n "$ACCOUNT_ID"
+          echo "R2_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+      - name: Apply all migrations
+        run: go run ./cmd/migrate up
+      - name: Seed synthetic accounts and taxonomy
+        env:
+          ALLOW_SEED: "true"
+        run: go run ./cmd/seed
+      - name: Build API
+        run: go build -o "$RUNNER_TEMP/qf8d-api" ./cmd/api
+      - name: Start API and wait for auth endpoint
+        shell: bash
+        run: |
+          nohup "$RUNNER_TEMP/qf8d-api" > "$RUNNER_TEMP/qf8d-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/qf8d-api.pid"
+          for attempt in $(seq 1 60); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/v1/auth/me || true)
+            if [ "$CODE" = "401" ]; then echo "API ready"; exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/qf8d-api.log"
+          exit 1
+      - name: Run full media API cycle against real R2
+        run: node scripts/engineering/qf8d-r2-media-api-smoke.mjs
+      - name: Upload sanitized media cycle evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qf8d-r2-media-api
+          path: r2-media-api-smoke.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Delete smoke media object
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MEDIA_MIGRATION_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_MIGRATION_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        shell: bash
+        run: |
+          if [ -f "$QF8D_EVIDENCE" ]; then
+            KEY=$(python3 -c "import json; print(json.load(open('$QF8D_EVIDENCE')).get('objectKey', ''))")
+            if [ -n "$KEY" ]; then aws s3api delete-object --endpoint-url "$R2_ENDPOINT" --bucket "$R2_BUCKET" --key "$KEY" >/dev/null || true; fi
+          fi
+      - name: Stop API
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/qf8d-api.pid" ]; then kill $(cat "$RUNNER_TEMP/qf8d-api.pid") || true; fi
