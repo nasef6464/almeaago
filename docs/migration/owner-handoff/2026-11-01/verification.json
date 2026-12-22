@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "220deef8609845aefe5ae5f7b21f320f085e0714",
+    "targetBaselineSha": "5aac50446652de80335cc28b46cfe973218b4d0d",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -574,6 +574,13 @@
         "evidenceType": "CI",
         "command": "gh pr checks 633 -R nasef6464/almeaago",
         "detail": "engineering-contracts 47s; overlap 14s (workflow/docs-only change, no frontend/backend run needed). Squash merged 220deef8."
+      },
+      {
+        "scope": "QF-10A read-only MCP smoke",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "node scripts/mcp/qf10-readonly-smoke.mjs (QF10_* env)",
+        "detail": "22/22 checks against real local API: initialize/capability list 3 tools, redacted search/detail/taxonomy, scope deny, missing session deny, session expiry, rate limit, audit JSONL 3 rows. Evidence docs/migration/evidence/qf10-mcp-readonly-20261222/smoke-result.json. No writes/DB; no external MCP client connection yet."
       }
     ]
   },
@@ -654,7 +661,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "220deef8609845aefe5ae5f7b21f320f085e0714",
+  "targetBaselineSha": "5aac50446652de80335cc28b46cfe973218b4d0d",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",

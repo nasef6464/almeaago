@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "almeaa-questionbank-readonly": {
+      "command": "node",
+      "args": [
+        "C:/almeaago/worktrees/fix-db-fonts/scripts/mcp/almeaa-questionbank-readonly.mjs"
+      ],
+      "env": {
+        "ALMEAA_MCP_BASE_URL": "http://127.0.0.1:8080",
+        "ALMEAA_MCP_SESSION_COOKIE": "<YOUR_PERSONAL_SESSION_COOKIE>",
+        "ALMEAA_MCP_SCOPES": "questions:read,questions:detail:read,taxonomy:read",
+        "ALMEAA_MCP_AUDIT_LOG": "C:/almeaago/tmp/qf10-mcp-audit.jsonl",
+        "ALMEAA_MCP_RATE_LIMIT_PER_MINUTE": "30",
+        "ALMEAA_MCP_SESSION_MAX_MINUTES": "60"
+      }
+    }
+  }
+}
