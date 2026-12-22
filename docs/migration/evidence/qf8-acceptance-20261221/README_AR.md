@@ -19,7 +19,7 @@
 
 ### R2 الحقيقي — كان محجوبًا ثم تم حله في QF-8C
 - لا توجد `R2_*` في بيئة التشغيل المحلية (المتغيرات تُقرأ من env فقط؛ لا شاشة إدارة تخزين في المنصة). استدعاء حقيقي لـ`POST /api/v1/media/uploads/presign` أعاد **503 `Media provider unavailable`** (لا رفع فعلي ولا مفاتيح).
-- **تحديث QF-8C:** تم تشغيل R2 الحقيقي بنجاح (run 50895933767) عبر GitHub Actions باستخدام الأسرار الموجودة: PresignPut→PUT 200→Head→PresignGet→Public URL 200 ثم حذف الكائن. التفاصيل في [../qf8c-r2-live/README_AR.md](../qf8c-r2-live/README_AR.md) و[r2-live-smoke.json](../qf8c-r2-live/r2-live-smoke.json). يبقى غير مغطى دورة API الكاملة (presign→complete→asset) عبر PostgreSQL. الدليل السابق محفوظ في [r2-readiness.json](r2-readiness.json).
+- **تحديث QF-8C:** تم تشغيل R2 الحقيقي بنجاح (run 50895933767) عبر GitHub Actions باستخدام الأسرار الموجودة: PresignPut→PUT 200→Head→PresignGet→Public URL 200 ثم حذف الكائن. التفاصيل في [../qf8c-r2-live/README_AR.md](../qf8c-r2-live/README_AR.md) و[r2-live-smoke.json](../qf8c-r2-live/r2-live-smoke.json). وغُطّيت لاحقًا دورة API الكاملة (presign→PUT→complete→asset) عبر PostgreSQL في QF-8D (run 50962486710، evidence/qf8d-r2-media-api). الدليل السابق محفوظ في [r2-readiness.json](r2-readiness.json).
 
 ## 1) قياس الأداء — `scripts/performance/qf8-import-benchmark.mjs`
 

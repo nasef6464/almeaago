@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "043f4e9de2cd1ea8202df8545812e4a1e9b805d3",
+    "targetBaselineSha": "e0f79e1741c190c3badaebdaaac5b14f782a93bb",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf8d-r2-media-api",
+        "owner": "deepseek",
+        "scope": "QF-8D R2 media API+DB complete cycle."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -540,6 +546,17 @@
         "next": "Merged #631; remaining: API+DB media complete cycle, manual WCAG, real AI provider, deferred QF-9/10.",
         "pr": 631,
         "mergeCommit": "043f4e9de2cd1ea8202df8545812e4a1e9b805d3"
+      },
+      {
+        "id": "QF-8D-R2-MEDIA-API-20261222",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "CI_VERIFIED",
+        "branch": "feat/qf8d-r2-media-api",
+        "baseSha": "e0f79e1741c190c3badaebdaaac5b14f782a93bb",
+        "scope": "QF-8D: real API+PostgreSQL+R2 lifecycle presign→PUT→complete→asset→public→DB, with isolated Postgres/Redis/Go API in GitHub Actions.",
+        "next": "Push PR, exact-head CI, merge; remaining manual WCAG + AI provider."
       }
     ]
   },
@@ -619,7 +636,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "043f4e9de2cd1ea8202df8545812e4a1e9b805d3",
+  "targetBaselineSha": "e0f79e1741c190c3badaebdaaac5b14f782a93bb",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

@@ -1,0 +1,16 @@
+{
+  "checkedAt": "2026-12-22T03:24:07.089Z",
+  "questionCode": "QF8D-MEDIA-50962486710-1",
+  "assetId": "01a29bc7-159b-74fa-bd22-4f98127e4a71",
+  "objectKey": "questions/v2/QF8D-MEDIA-50962486710-1/9bf43254a6c1f79e2ec4d6d117ab33893af8393af1e0bcf7a67debd106272678.png",
+  "bytes": 66,
+  "sha256": "9bf43254a6c1f79e2ec4d6d117ab33893af8393af1e0bcf7a67debd106272678",
+  "presignStatus": "pending_upload",
+  "uploadStatus": 200,
+  "completeStatus": "active",
+  "assetVerifiedAt": "2026-12-22T03:24:06.619631Z",
+  "publicStatus": 200,
+  "publicMatches": true,
+  "dbRow": "active|image/png|66|9bf43254a6c1f79e2ec4d6d117ab33893af8393af1e0bcf7a67debd106272678|true",
+  "readBackStatus": "active"
+}

@@ -2,8 +2,6 @@ name: QF-8D R2 media API cycle
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/qf8d-r2-media-api]
 
 permissions:
   contents: read
