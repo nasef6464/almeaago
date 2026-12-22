@@ -9,7 +9,7 @@
 - الكائن الاصطناعي: `questions/v2/QF8C-R2-SMOKE-50895933767-1.png` (66 بايت PNG) ثم **حُذف** في خطوة Cleanup (نجحت).
 - الدليل الخام: [r2-live-smoke.json](r2-live-smoke.json).
 - إعادة التشغيل (بعد الدمج على main): `gh workflow run qf8c-r2-live-smoke.yml -R nasef6464/almeaago` ثم تنزيل artifact `qf8c-r2-live-smoke`.
-- لا يزال غير مغطى: دورة `POST /media/uploads/presign → complete → asset` عبر API + PostgreSQL (الفحص الحالي لإعداد R2 وعميله الحقيقي والرفع/القراءة العامة).
+- **تحديث QF-8D:** غُطّيت لاحقًا دورة `POST /media/uploads/presign → PUT → complete → asset` عبر API + PostgreSQL + R2 الحقيقي في [../qf8d-r2-media-api/README_AR.md](../qf8d-r2-media-api/README_AR.md) (run 50962486710).
 
 ## 2) إكمال المحرر السباعي ومكتبة الرسومات
 - فُصلت الأقسام إلى مكوّنات مستقلة: `QuestionEditorSectionNav`، `QuestionContentSection`، `QuestionDisplaySettingsSection`، `QuestionOptionsSection`، `QuestionExplanationSection`، `QuestionSourceAiSection`، `QuestionAuthoringMetadataFields`، و`QuestionFigureLibrary`.

@@ -7,6 +7,12 @@
 - TestConcurrentDiscountCheckout على PostgreSQL محلي معزول. عند التنافس على آخر خصم أعاد الطلبان نفس المعرّف في 0/20 قبل الإصلاح و20/20 بعده. يُعاد فحص المستخدم والمفتاح والبيانات بعد الانتظار. اختبار العزل والتراجع عند فشل التدقيق واعتمادين بإيراد ومنحة واحدة نجح 10/10. نجحت اختبارات التجارة 71/71 وgo vet ورحلتا المتصفح الفعليتان 2/2 مع Redis وPostgreSQL.
 - راجع CI والدمج قبل الاعتماد. التالي قياس الأداء والتعافي. تبقى 17 عملية OpenAPI من حصر #598 للتنسيق مع DeepSeek.
 
+## 22 ديسمبر 2026 — QF-8D دورة R2 كاملة عبر API+PostgreSQL (CI)
+
+- **الفرع:** feat/qf8d-r2-media-api من e0f79e17.
+- **ما أُثبت:** GitHub run 50962486710 (1m37s، workflow qf8d-r2-media-api.yml): migrations+seed+API حقيقي مع أسرار R2 الموجودة → login/CSRF → presign pending → PUT 200 → complete active → GET asset active → public 200 bytes → DB assets.active|image/png|66|sha|verified؛ حُذف الكائن وأُوقف API.
+- **الدليل:** docs/migration/evidence/qf8d-r2-media-api/README_AR.md + r2-media-api-smoke.json. **النتيجة:** قيد PR محلي.
+
 ## 22 ديسمبر 2026 — QF-8C R2 حقيقي + إكمال المحرر السباعي (مدمج #631)
 
 - **الفرع:** feat/qf8c-editor-r2 من 236ab23c؛ الرأس f27c6a00 → squash 043f4e9d؛ CI: backend 1m6s/frontend 1m39s/contracts 47s/overlap 14s/e2e 10m0s/15m0s/8m35s.
@@ -26,13 +32,10 @@
 - الأداء: 100/1000/10000 سؤال = 1.039/9.536/96.445s (104/s)؛ 240 طلبًا و11100 سؤالًا؛ dry p95 498.5/223.3/483.4ms؛ write p95 537.2/1291.1/1108.2ms؛ RSS 17.4→73.1MB؛ xact 124→2596. التفاصيل: [benchmark-result.json](../../evidence/qf8-acceptance-20261221/benchmark-result.json).
 - الأمان/الوصول: snapshot قديم 400؛ فحص 390/820/1440 بلا overflow وArrowLeft؛ axe 0؛ 235/235/tsc/arch. الحدود: object-store stub محلي + AI tests محلية، لا R2/AI سحابيًا ولا WCAG يدوي.
 
-## 21 ديسمبر 2026 — QF-7C إغلاق أدوار QF-7 المحلية: فصل/مدرسة ومراجعة (مدمج #625)
+## 21 ديسمبر 2026 — QF-7C فصل/مدرسة ومراجعة (مدمج #625)
 
-- **الفرع:** feat/qf7c-full-role-closure من main=2a2b1546؛ الرأس d6b6b5df → squash 62edf47e؛ CI: frontend 1m18s/contracts 37s/overlap 14s/e2e 10m29s/12m21s/9m8s.
-- **ما أُثبت:** reviewer staff GET 200 يعرض correctOptionIndex/explanation بينما الطالب 403؛ المعلم في مدرسته (teacher-workspace + teaching assignment) ينشئ classroom-template 201 ويراه في قائمة القالب بنفس questionId؛ أدمن/طالب/معلم من QF-7A/B ما زالوا يمرون. أُضيف fixture اصطناعي صغير classes QF7-CLASS-1 + teaching_assignments على قاعدة QF-7 المحلية فقط لأن seed لا ينشئه.
-- **التحقق:** E2E حي 2/2 (1.0m) على 2a2b1546؛ QF7_LIVE؛ result JSON يتضمن reviewerStaffStatus=200 وclassroom result JSON؛ 235 وحدة/lint/arch سليمة.
-- **حدود:** AI يحتاج مزودًا خارجيًا وR2 الحقيقي غير مغطى؛ QF-8/QF-6C/QF-3 لاحقًا.
-- **النتيجة:** QF-7C #625 مدموج؛ QF-7 مغلق محليًا للأدوار القابلة للاختبار (يبقى AI/R2 الخارجيان).
+- feat/qf7c-full-role-closure من 2a2b1546؛ d6b6b5df→62edf47e؛ CI: front 1m18s/contracts 37s/overlap14s/e2e 10m29s/12m21s/9m8s.
+- reviewer staff 200 بالمفتاح، student 403؛ teacher workspace + classroom-template 201/readback؛ fixture class+teaching assignment محلي. live/unit/arch pass.
 
 ## 21 ديسمبر 2026 — QF-7B كشف السؤال المعتمد للطالب بعد الاعتماد (مدمج #623)
 
