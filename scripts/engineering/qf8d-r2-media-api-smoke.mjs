@@ -13,7 +13,9 @@ if (!email || !password || !questionCode) throw new Error('QF8D_ADMIN_EMAIL, QF8
 let cookie = '';
 let csrf = '';
 async function call(path, init = {}) {
-  const response = await fetch(base + path, init);
+  const headers = new Headers(init.headers || {});
+  if (cookie && !headers.has('cookie')) headers.set('cookie', cookie);
+  const response = await fetch(base + path, { ...init, headers });
   const text = await response.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
