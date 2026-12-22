@@ -7,18 +7,16 @@
 - TestConcurrentDiscountCheckout على PostgreSQL محلي معزول. عند التنافس على آخر خصم أعاد الطلبان نفس المعرّف في 0/20 قبل الإصلاح و20/20 بعده. يُعاد فحص المستخدم والمفتاح والبيانات بعد الانتظار. اختبار العزل والتراجع عند فشل التدقيق واعتمادين بإيراد ومنحة واحدة نجح 10/10. نجحت اختبارات التجارة 71/71 وgo vet ورحلتا المتصفح الفعليتان 2/2 مع Redis وPostgreSQL.
 - راجع CI والدمج قبل الاعتماد. التالي قياس الأداء والتعافي. تبقى 17 عملية OpenAPI من حصر #598 للتنسيق مع DeepSeek.
 
-## 22 ديسمبر 2026 — QF-8D دورة R2 كاملة عبر API+PostgreSQL (مدمج #633)
+## 22 ديسمبر 2026 — QF-10A MCP قراءة فقط لبنك الأسئلة (محلي)
 
-- **الفرع:** feat/qf8d-r2-media-api من e0f79e17؛ الرأس 3bb55e03 → squash 220deef8؛ CI: contracts 47s/overlap 14s (workflow/docs only).
-- **ما أُثبت:** GitHub run 50962486710 (1m37s، workflow qf8d-r2-media-api.yml): migrations+seed+API حقيقي مع أسرار R2 الموجودة → login/CSRF → presign pending → PUT 200 → complete active → GET asset active → public 200 bytes → DB assets.active|image/png|66|sha|verified؛ حُذف الكائن وأُوقف API.
-- **الدليل:** docs/migration/evidence/qf8d-r2-media-api/README_AR.md + r2-media-api-smoke.json. **النتيجة:** #633 مدموج.
+- **الفرع:** feat/qf10-readonly-mcp من 5aac5044.
+- **الخادم:** scripts/mcp/almeaa-questionbank-readonly.mjs (stdio): search_questions/get_question/get_taxonomy؛ scopes + جلسة شخصية/انتهاء + حد معدل + سجل تدقيق JSONL + مخرجات مختصرة؛ بلا DB/كتابة/اعتماد.
+- **التحقق:** smoke 22/22 PASS على API حقيقي (3 صفوف تدقيق)؛ evidence qf10-mcp-readonly-20261222/. **حدود:** جلسة شخصية، لا OAuth/PAT من الخادم، ولا عميل MCP خارجي. **النتيجة:** قيد PR.
 
-## 22 ديسمبر 2026 — QF-8C R2 حقيقي + إكمال المحرر السباعي (مدمج #631)
+## 22 ديسمبر 2026 — QF-8C/8D R2 كامل + المحرر السباعي/الرسومات (مدمج #631/#633)
 
-- **الفرع:** feat/qf8c-editor-r2 من 236ab23c؛ الرأس f27c6a00 → squash 043f4e9d؛ CI: backend 1m6s/frontend 1m39s/contracts 47s/overlap 14s/e2e 10m0s/15m0s/8m35s.
-- **R2:** run 50895933767 (workflow qf8c-r2-live-smoke، أسرار MEDIA_MIGRATION_R2_*): PresignPut→PUT 200→Head→PresignGet→Public 200 ثم حذف الكائن (66B PNG)؛ الدليل evidence/qf8c-r2-live/r2-live-smoke.json. يبقى غير مغطى: دورة API+DB الكاملة (presign→complete→asset).
-- **المحرر:** فُصلت كل الأقسام إلى مكونات مستقلة (nav/content/display/options/explanation/source-AI/metadata/figure library)؛ QuestionAuthoringPanel 354 سطرًا؛ تحرير قيم 7 قوالب (أطوال/زوايا/جهد/إحداثيات) بمعاينة واستعادة.
-- **التحقق:** axe 21/0؛ live 2/2 (57.3s)؛ E2E 9/9؛ وحدة 235/235؛ tsc+architecture PASS. **#631 مدموج**.
+- **QF-8C:** feat/qf8c-editor-r2→043f4e9d (236ab23c)؛ R2 direct smoke 50895933767 (PresignPut/PUT/Head/PresignGet/public 200 ثم حذف)؛ فصل 7 أقسام (QuestionAuthoringPanel 354 سطرًا) + تحرير قيم 7 قوالب؛ axe 21/0، live 2/2، E2E 9/9، 235. التفاصيل evidence/qf8c-r2-live/ وqf8-acceptance-20261221/README_AR.md.
+- **QF-8D:** feat/qf8d-r2-media-api→220deef8 (e0f79e17)؛ run 50962486710 (1m37s): Postgres18+Redis7+API→login/CSRF→presign→PUT→complete→asset→public→DB active؛ object deleted. evidence/qf8d-r2-media-api/.
 
 ## 21 ديسمبر 2026 — QF-8B إغلاق الوصول والمحرر السباعي (مدمج #629)
 

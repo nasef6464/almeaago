@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "220deef8609845aefe5ae5f7b21f320f085e0714",
+    "targetBaselineSha": "5aac50446652de80335cc28b46cfe973218b4d0d",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf10-readonly-mcp",
+        "owner": "deepseek",
+        "scope": "QF-10A MCP read-only connector."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -553,6 +559,17 @@
         "next": "Merged #633; remaining: manual WCAG, real AI provider, deferred QF-9/10.",
         "pr": 633,
         "mergeCommit": "220deef8609845aefe5ae5f7b21f320f085e0714"
+      },
+      {
+        "id": "QF-10A-MCP-READONLY-20261222",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "branch": "feat/qf10-readonly-mcp",
+        "baseSha": "5aac50446652de80335cc28b46cfe973218b4d0d",
+        "scope": "QF-10A local read-only stdio MCP: scoped tools (search_questions/get_question/get_taxonomy), personal session, expiry/rate-limit/audit/redaction; no writes/DB.",
+        "next": "Push PR, exact-head CI, merge; remaining: server-issued scoped tokens, external client binding, write/approval flows."
       }
     ]
   },
@@ -632,7 +649,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "220deef8609845aefe5ae5f7b21f320f085e0714",
+  "targetBaselineSha": "5aac50446652de80335cc28b46cfe973218b4d0d",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

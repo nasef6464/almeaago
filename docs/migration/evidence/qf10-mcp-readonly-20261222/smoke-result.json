@@ -1,0 +1,122 @@
+{
+  "checkedAt": "2026-12-22T04:04:31.965Z",
+  "baseUrl": "http://127.0.0.1:8080",
+  "checks": [
+    {
+      "name": "admin login",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "session cookie present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "initialize",
+      "ok": true,
+      "detail": "{\"name\":\"almeaa-questionbank-readonly\",\"version\":\"0.1.0\"}"
+    },
+    {
+      "name": "tools capability advertised",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "capability list",
+      "ok": true,
+      "detail": "get_question,get_taxonomy,search_questions"
+    },
+    {
+      "name": "search_questions succeeds",
+      "ok": true,
+      "detail": "{\"count\":5,\"page\":1,\"limit\":5,\"hasMore\":true,\"items\":[{\"id\":\"01a29a6b-8978-7d52-aa8c-4b54c3cc66d1\",\"questionCode\":\"QUDRAT-QNT-QF7LIVERJEPV-P001-Q01\",\"currentVersion\":1,\"workflowStatus\":\"approved\",\"typ"
+    },
+    {
+      "name": "search returns items",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "search result is redacted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "search item has id/code",
+      "ok": true,
+      "detail": "{\"id\":\"01a29a6b-8978-7d52-aa8c-4b54c3cc66d1\",\"code\":\"QUDRAT-QNT-QF7LIVERJEPV-P001-Q01\"}"
+    },
+    {
+      "name": "get_question succeeds",
+      "ok": true,
+      "detail": "{\"question\":{\"id\":\"01a29a6b-8978-7d52-aa8c-4b54c3cc66d1\",\"questionCode\":\"QUDRAT-QNT-QF7LIVERJEPV-P001-Q01\",\"currentVersion\":1,\"workflowStatus\":\"approved\",\"pathId\":\"018f0000-0000-7000-a000-000000000001"
+    },
+    {
+      "name": "detail has allowed content",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "detail redacts internal metadata",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "get_taxonomy succeeds",
+      "ok": true,
+      "detail": "{\"snapshot\":\"tax-v1-b1b9acd3da03fbe06f5f8f556941a23206e0d93d8bde74f70396fbf98a8960c2\",\"paths\":[{\"id\":\"018f0000-0000-7000-a000-000000000001\",\"code\":\"qudrat\",\"name\":\"مسار القدرات العامة\",\"status\":\"activ"
+    },
+    {
+      "name": "taxonomy snapshot present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "taxonomy lists present",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "taxonomy result is redacted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "audit records tools",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "scope filters tool discovery",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "scope denies questions tool",
+      "ok": true,
+      "detail": "{\"code\":-32602,\"message\":\"Tool is not granted by MCP scopes: search_questions\"}"
+    },
+    {
+      "name": "missing auth fails closed",
+      "ok": true,
+      "detail": "AUTH_REQUIRED: Provide a personal session cookie or MCP email/password."
+    },
+    {
+      "name": "session expiry fails closed",
+      "ok": true,
+      "detail": "SESSION_EXPIRED: MCP session exceeded its configured maximum age; restart the connector."
+    },
+    {
+      "name": "rate limit fails closed",
+      "ok": true,
+      "detail": "RATE_LIMITED: MCP tool rate limit exceeded; retry after a minute."
+    }
+  ],
+  "auditRows": 3,
+  "toolNames": [
+    "get_question",
+    "get_taxonomy",
+    "search_questions"
+  ]
+}
