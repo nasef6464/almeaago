@@ -169,7 +169,7 @@ INSERT INTO course_lessons(module_id,lesson_id,sort_order,is_preview) VALUES
 	if os.Getenv("PREPARED_IMAGE_QUIZ") == "1" {
 		_, err = db.Exec(ctx, `
 INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes) VALUES ('00000000-0000-0000-0000-000000000027','test/question.svg','data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="80" height="80"%3E%3Crect width="80" height="80" fill="white"/%3E%3C/svg%3E','image/svg+xml',80);
-UPDATE question_versions SET image_asset_id='00000000-0000-0000-0000-000000000027',image_alt='صورة السؤال الكاملة',text_content='نص خاص بسياق الذكاء',source_meta='{"passage":"قطعة خاصة بسياق الذكاء","learnerPresentation":{"optionLabelStyle":"latin","showOptionText":true,"showOptionLabels":false}}'::jsonb WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1;
+UPDATE question_versions SET image_asset_id='00000000-0000-0000-0000-000000000027',image_alt='صورة السؤال الكاملة',options_embedded_in_image=true,text_content='نص خاص بسياق الذكاء',source_meta='{"passage":"قطعة خاصة بسياق الذكاء","learnerPresentation":{"optionLabelStyle":"latin","showOptionText":true,"showOptionLabels":false}}'::jsonb WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1;
 INSERT INTO question_options(question_id,version,option_index,option_text) VALUES ('00000000-0000-0000-0000-000000000005',1,2,'إجابة ثالثة'),('00000000-0000-0000-0000-000000000005',1,3,'إجابة رابعة');`)
 		if err != nil {
 			t.Fatalf("image question fixture: %v", err)

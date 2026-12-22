@@ -127,3 +127,17 @@ func TestQuestionRichTextSanitizationIsIdempotent(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestionRichTextPrimeNotationSurvivesResave(t *testing.T) {
+	const plain = `الشرح \(f'(x)\) و \(a<b\).`
+	stored := sanitizeQuestionRichText(plain)
+	if !strings.Contains(stored, `&#39;`) || html.UnescapeString(stored) != plain {
+		t.Fatalf("unexpected initial save: %q", stored)
+	}
+	for _, entity := range []string{"&#39;", "&#x27;", "&#X027;", "&#00039;", "&apos;"} {
+		encoded := strings.Replace(stored, "&#39;", entity, 1)
+		if again := sanitizeQuestionRichText(encoded); again != stored {
+			t.Errorf("resave of %q: got %q, want %q", entity, again, stored)
+		}
+	}
+}

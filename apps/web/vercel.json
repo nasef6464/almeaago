@@ -7,7 +7,8 @@
       "codex/clean-main-imported": false,
       "codex/almeaa-queue-release": false,
       "codex/p7-public-indexing": false,
-      "dot/question-banks-q1-q3-20261203": false
+      "dot/question-banks-q1-q3-20261203": false,
+      "learner-gates": false
     }
   },
   "headers": [

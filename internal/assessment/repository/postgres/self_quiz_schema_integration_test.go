@@ -155,7 +155,7 @@ COMMIT;`)
 	if _, err = db.Exec(ctx, `UPDATE questions SET path_id='00000000-0000-0000-0000-000000000102',subject_id='00000000-0000-0000-0000-000000000103' WHERE id='00000000-0000-0000-0000-000000000105'`); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections"} {
+	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections", "000092_question_collection_lifecycle", "000094_question_publication_continuity"} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".up.sql")
 		if e != nil {
 			t.Fatal(e)
@@ -969,7 +969,10 @@ INSERT INTO assessment_answers(attempt_id,assessment_id,assessment_version,quest
 	if _, err = db.Exec(ctx, string(timingDown)); err != nil {
 		t.Fatalf("timing downgrade after restore: %v", err)
 	}
-	for _, file := range []string{"000078_smart_question_collections", "000077_attempt_question_banks", "000075_question_collections"} {
+	for _, file := range []string{
+		"000094_question_publication_continuity", "000092_question_collection_lifecycle",
+		"000078_smart_question_collections", "000077_attempt_question_banks", "000075_question_collections",
+	} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".down.sql")
 		if e != nil {
 			t.Fatal(e)

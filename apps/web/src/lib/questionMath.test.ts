@@ -67,3 +67,12 @@ test('LaTeX pre-protection leaves stored entities intact instead of double-escap
   assert.equal(protectLatexForHtmlSanitizer(matrix), matrix);
   assert.equal(protectLatexForHtmlSanitizer('$a & b$'), '$a &amp; b$');
 });
+
+test('Go-escaped prime entities in math are not double-escaped', () => {
+  for (const entity of ['&#39;', '&#x27;', '&#X027;', '&#00039;', '&apos;']) {
+    const stored = `الشرح \\(f${entity}(x)\\) و \\(a&lt;b\\).`;
+    assert.equal(protectLatexForHtmlSanitizer(stored), stored);
+  }
+  assert.equal(protectLatexForHtmlSanitizer('$a &# b$'), '$a &amp;# b$');
+  assert.equal(protectLatexForHtmlSanitizer('$f&amp;#39;$'), '$f&amp;#39;$');
+});

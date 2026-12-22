@@ -20,11 +20,10 @@ func (r *Repository) ClassroomList(
 		searchClause = ` AND (q.question_code ILIKE $4 ESCAPE '\\' OR qv.text_content ILIKE $4 ESCAPE '\\')`
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT q.id::text,q.current_version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,'')
-		FROM questions q
-		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
-		WHERE q.workflow_status='approved'
-		  AND q.subject_id=$1::uuid
+		SELECT q.id::text,q.version,qv.question_type,qv.text_content,COALESCE(qv.difficulty,'')
+		FROM published_question_revisions q
+		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.version
+		WHERE q.subject_id=$1::uuid
 		  AND qv.question_type IN ('mcq','true_false')
 	`+searchClause+`
 		ORDER BY q.updated_at DESC,q.id DESC
@@ -68,7 +67,7 @@ func (r *Repository) ClassroomBatch(
 		)
 		SELECT
 			q.id::text,
-			q.current_version,
+			q.version,
 			qv.question_type,
 			qv.text_content,
 			COALESCE(qv.source_meta->>'passage',''),
@@ -81,16 +80,15 @@ func (r *Repository) ClassroomBatch(
 			COALESCE(qv.difficulty,''),
 			ARRAY(
 				SELECT qsl.skill_id::text
-				FROM question_skill_links qsl
-				WHERE qsl.question_id=q.id
+				FROM published_question_skills qsl
+				WHERE qsl.question_id=q.id AND qsl.version=q.version
 				ORDER BY CASE qsl.relation_type WHEN 'main' THEN 0 WHEN 'sub' THEN 1 ELSE 2 END,qsl.skill_id
 			)::text[]
 		FROM requested
-		JOIN questions q ON q.id::text=requested.id
+		JOIN published_question_revisions q ON q.id::text=requested.id
 		JOIN question_versions qv
-		  ON qv.question_id=q.id AND qv.version=q.current_version
-		WHERE q.workflow_status='approved'
-		  AND q.subject_id=$2::uuid
+		  ON qv.question_id=q.id AND qv.version=q.version
+		WHERE q.subject_id=$2::uuid
 		  AND qv.question_type IN ('mcq','true_false')
 		ORDER BY requested.ordinality
 	`, questionIDs, subjectID)

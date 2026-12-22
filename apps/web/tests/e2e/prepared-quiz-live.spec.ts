@@ -636,6 +636,7 @@ test('السؤال المصور يعرض الصورة والحروف فقط من
   const started = page.waitForResponse(response => response.url().endsWith(`/assessments/${process.env.PREPARED_ASSESSMENT_ID}/attempts`) && response.request().method() === 'POST');
   await page.goto(`/assessments/${process.env.PREPARED_ASSESSMENT_ID}/start`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   const initial = await (await started).json();
+  expect(initial.attempt.questions[0].optionsEmbeddedInImage).toBe(true);
   expect(initial.attempt.questions[0].options.map((option: {index:number}) => option.index)).toEqual([0, 1, 2, 3]);
   await expect(page.getByRole('img', { name: 'صورة السؤال الكاملة' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('نص خاص بسياق الذكاء')).toHaveCount(0);
@@ -652,6 +653,7 @@ test('السؤال المصور يعرض الصورة والحروف فقط من
   const review = await page.request.get(`/api/v1/assessment-attempts/${initial.attempt.id}/review`);
   expect(review.status()).toBe(200);
   expect((await review.json()).detail.questions[0].options.map((option: {index:number}) => option.index)).toEqual([0, 1, 2, 3]);
+  await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
   await expect(page.getByRole('img', { name: 'صورة السؤال الكاملة' })).toBeVisible();
   await expect(page.getByText('نص خاص بسياق الذكاء')).toHaveCount(0);
   await expect(page.getByText('قطعة خاصة بسياق الذكاء')).toHaveCount(0);
