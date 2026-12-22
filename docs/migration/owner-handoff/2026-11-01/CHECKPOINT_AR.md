@@ -7,11 +7,11 @@
 - TestConcurrentDiscountCheckout على PostgreSQL محلي معزول. عند التنافس على آخر خصم أعاد الطلبان نفس المعرّف في 0/20 قبل الإصلاح و20/20 بعده. يُعاد فحص المستخدم والمفتاح والبيانات بعد الانتظار. اختبار العزل والتراجع عند فشل التدقيق واعتمادين بإيراد ومنحة واحدة نجح 10/10. نجحت اختبارات التجارة 71/71 وgo vet ورحلتا المتصفح الفعليتان 2/2 مع Redis وPostgreSQL.
 - راجع CI والدمج قبل الاعتماد. التالي قياس الأداء والتعافي. تبقى 17 عملية OpenAPI من حصر #598 للتنسيق مع DeepSeek.
 
-## 22 ديسمبر 2026 — QF-8D دورة R2 كاملة عبر API+PostgreSQL (CI)
+## 22 ديسمبر 2026 — QF-8D دورة R2 كاملة عبر API+PostgreSQL (مدمج #633)
 
-- **الفرع:** feat/qf8d-r2-media-api من e0f79e17.
+- **الفرع:** feat/qf8d-r2-media-api من e0f79e17؛ الرأس 3bb55e03 → squash 220deef8؛ CI: contracts 47s/overlap 14s (workflow/docs only).
 - **ما أُثبت:** GitHub run 50962486710 (1m37s، workflow qf8d-r2-media-api.yml): migrations+seed+API حقيقي مع أسرار R2 الموجودة → login/CSRF → presign pending → PUT 200 → complete active → GET asset active → public 200 bytes → DB assets.active|image/png|66|sha|verified؛ حُذف الكائن وأُوقف API.
-- **الدليل:** docs/migration/evidence/qf8d-r2-media-api/README_AR.md + r2-media-api-smoke.json. **النتيجة:** قيد PR محلي.
+- **الدليل:** docs/migration/evidence/qf8d-r2-media-api/README_AR.md + r2-media-api-smoke.json. **النتيجة:** #633 مدموج.
 
 ## 22 ديسمبر 2026 — QF-8C R2 حقيقي + إكمال المحرر السباعي (مدمج #631)
 
