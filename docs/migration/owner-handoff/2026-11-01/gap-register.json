@@ -2,11 +2,17 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "122c39f59dc7bc8c52de16bb6ed8391accfe0bf4",
+    "targetBaselineSha": "96fd98c159edbb86cc5e39ddee9905f624baa8e7",
     "programStatus": "PARTIAL",
     "governanceAxisStatus": "VERIFIED_STATIC_GATES_PASS",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence; read canonicalSnapshot20261220 for current tracked status.",
-    "inFlightOpenPrs": [],
+    "inFlightOpenPrs": [
+      {
+        "branch": "feat/qf9a-book-factory-analysis",
+        "owner": "deepseek",
+        "scope": "QF-9A PDF book analysis entry."
+      }
+    ],
     "items": [
       {
         "id": "GOV-DOCS-20261220",
@@ -566,6 +572,17 @@
         "next": "Merged #635; next: server-issued scoped tokens/OAuth, external client binding, preview/write approval; still remaining manual WCAG + real AI provider.",
         "pr": 635,
         "mergeCommit": "122c39f59dc7bc8c52de16bb6ed8391accfe0bf4"
+      },
+      {
+        "id": "QF-9A-BOOK-PDF-ANALYSIS-20261222",
+        "priority": "P1",
+        "owner": "deepseek",
+        "status": "LOCAL_VERIFIED",
+        "evidenceType": "REAL_LOCAL",
+        "branch": "feat/qf9a-book-factory-analysis",
+        "baseSha": "96fd98c159edbb86cc5e39ddee9905f624baa8e7",
+        "scope": "QF-9A book intake first slice: admin book factory operation, client-side PDF candidate analysis (page counts, candidate previews), no auto-upload; opens existing import for manual crop/review.",
+        "next": "Push PR, CI, merge; then QF-9B book draft persistence / auto-crop pipeline."
       }
     ]
   },
@@ -645,7 +662,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "122c39f59dc7bc8c52de16bb6ed8391accfe0bf4",
+  "targetBaselineSha": "96fd98c159edbb86cc5e39ddee9905f624baa8e7",
   "coverage": "Initial code-proven gaps only; not an exhaustive inventory or completion percentage",
   "items": [
     {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -32,6 +32,8 @@ import { useQuestionBankList } from '../hooks/useQuestionBankList';
 import { useQuestionBankMutations } from '../hooks/useQuestionBankMutations';
 
 export { resolveQuestionMedia } from '../utils/questionMedia';
+
+const QuestionBookFactoryPanel = lazy(() => import('../components/QuestionBookFactoryPanel').then((module) => ({ default: module.QuestionBookFactoryPanel })));
 
 export function QuestionBankAdminPage() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
@@ -270,6 +272,12 @@ export function QuestionBankAdminPage() {
           isAdmin={isAdmin}
           onChange={selectFactoryOperation}
         />
+      ) : null}
+
+      {workspaceTab === 'factory' && factoryOperation === 'book' ? (
+        <Suspense fallback={<div role="status" className="rounded-2xl border border-emerald-200 bg-white p-4 text-sm font-bold text-emerald-800">جارٍ تحميل مصنع الكتب…</div>}>
+          <QuestionBookFactoryPanel onOpenImport={() => selectFactoryOperation('import')} />
+        </Suspense>
       ) : null}
 
       {workspaceTab === 'factory' && factoryOperation === 'create' && !mutations.showCreate ? (

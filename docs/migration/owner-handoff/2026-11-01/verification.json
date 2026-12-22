@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "122c39f59dc7bc8c52de16bb6ed8391accfe0bf4",
+    "targetBaselineSha": "96fd98c159edbb86cc5e39ddee9905f624baa8e7",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -588,6 +588,13 @@
         "evidenceType": "CI",
         "command": "gh pr checks 635 -R nasef6464/almeaago",
         "detail": "engineering-contracts 35s; overlap 12s (scripts/docs only). Squash merged 122c39f5."
+      },
+      {
+        "scope": "QF-9A live book PDF analysis",
+        "result": "PASS",
+        "evidenceType": "REAL_LOCAL",
+        "command": "QF7_LIVE=1 npx playwright test tests/e2e/question-book-factory-live.spec.ts --timeout=180000",
+        "detail": "Admin opens book factory, uploads synthetic 2-page PDF, sees 2 pages / 4 candidates, zero media uploads during analysis, opens existing import panel. PASS 49.4s; nav/authoring 9/9; unit 235; tsc/arch. Screenshot + result in evidence/qf9a-book-factory-20261222/."
       }
     ]
   },
@@ -668,7 +675,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "122c39f59dc7bc8c52de16bb6ed8391accfe0bf4",
+  "targetBaselineSha": "96fd98c159edbb86cc5e39ddee9905f624baa8e7",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
