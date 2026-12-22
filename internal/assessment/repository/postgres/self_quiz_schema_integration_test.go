@@ -321,6 +321,23 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES
 		if e = validateAssessmentCollectionSource(ctx, tx, draft); e != nil {
 			t.Fatalf("expected feasible overlap: %v", e)
 		}
+		if _, e = tx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,2,'mcq','pending mix replacement')`, ids[0]); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)`, ids[0], path, subject); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `UPDATE questions SET current_version=2,published_version=1,workflow_status='pending_review' WHERE id=$1`, ids[0]); e != nil {
+			t.Fatal(e)
+		}
+		if e = validateAssessmentCollectionSource(ctx, tx, draft); e != nil {
+			t.Fatalf("bank mix must accept a pinned released question during revision review: %v", e)
+		}
+		draft.Questions[0].QuestionVersion = 2
+		if e = validateAssessmentCollectionSource(ctx, tx, draft); !errors.Is(e, assessment.ErrInvalidCollectionSource) {
+			t.Fatalf("bank mix accepted a pending replacement: %v", e)
+		}
+		draft.Questions[0].QuestionVersion = 1
 		draft.Version.Presentation = plan(50, 50)
 		if e = validateAssessmentCollectionSource(ctx, tx, draft); !errors.Is(e, assessment.ErrInvalidCollectionSource) {
 			t.Fatalf("infeasible quotas accepted: %v", e)

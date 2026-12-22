@@ -1,7 +1,13 @@
 BEGIN;
 
--- An old binary can run with the expanded schema. Do not discard the
--- only record of a released revision while its replacement is in review.
+-- An old binary can run with the expanded schema. Serialize the refusal
+-- check with revision writes, before any other DDL locks are taken. The
+-- read-committed check sees writers that commit while this lock waits.
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+LOCK TABLE questions IN ACCESS EXCLUSIVE MODE;
+
+-- Do not discard the only record of a released revision while its
+-- replacement is in review.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM questions WHERE workflow_status IN ('draft','pending_review','rejected')

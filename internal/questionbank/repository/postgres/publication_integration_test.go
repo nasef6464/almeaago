@@ -25,6 +25,87 @@ func (failingPublicationAudit) WriteTx(context.Context, pgx.Tx, operations.Audit
 	return errPublicationAuditProbe
 }
 
+type pausedPublicationAudit struct {
+	entered chan uint32
+	release <-chan struct{}
+}
+
+func (a pausedPublicationAudit) WriteTx(ctx context.Context, tx pgx.Tx, _ operations.AuditEvent) error {
+	a.entered <- tx.Conn().PgConn().PID()
+	select {
+	case <-a.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func assertRollbackSerializesWithPublication(t *testing.T, parent context.Context, db *pgxpool.Pool, down, admin, id string, version question.VersionCommand) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	entered, release := make(chan uint32, 1), make(chan struct{})
+	writer := New(db, pausedPublicationAudit{entered: entered, release: release})
+	written := make(chan error, 1)
+	go func() {
+		_, err := writer.AppendVersion(ctx, admin, id, 1, true, version)
+		written <- err
+	}()
+	var writerPID uint32
+	select {
+	case writerPID = <-entered:
+	case err := <-written:
+		t.Fatalf("append ended before its audit pause: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollbackPID := conn.Conn().PgConn().PID()
+	rolledBack := make(chan error, 1)
+	go func() {
+		defer conn.Release()
+		_, err := conn.Exec(ctx, down)
+		if err != nil {
+			cleanup, stop := context.WithTimeout(context.Background(), time.Second)
+			defer stop()
+			_, _ = conn.Exec(cleanup, "ROLLBACK")
+		}
+		rolledBack <- err
+	}()
+
+	// Wait for a real conflicting lock, not a sleep-based guess. Before the
+	// fix this wait happened in the taxonomy DDL, past the refusal check.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked bool
+		if err := db.QueryRow(ctx, `SELECT $1::int = ANY(pg_blocking_pids($2::int))`, int32(writerPID), int32(rollbackPID)).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case err := <-rolledBack:
+			t.Fatalf("rollback ended before waiting on the in-flight append: %v", err)
+		case <-ctx.Done():
+			t.Fatalf("rollback never waited on the in-flight append: %v", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+	close(release)
+	if err := <-rolledBack; err == nil || !strings.Contains(err.Error(), "publication pointers") {
+		t.Fatalf("rollback must refuse the pointer committed by the in-flight append: %v", err)
+	}
+	if err := <-written; err != nil {
+		t.Fatalf("revision append must commit: %v", err)
+	}
+}
+
 func openPublicationTestSchema(t *testing.T, ctx context.Context) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL")
@@ -143,14 +224,17 @@ func TestPublishedQuestionScopeWorkflowAndRollbackPostgres(t *testing.T) {
 	if head, e := repo.Get(ctx, id); e != nil || head.CurrentVersion != 1 || head.WorkflowStatus != question.WorkflowApproved {
 		t.Fatalf("head changed across failed append: %+v, %v", head, e)
 	}
-	if _, err = repo.AppendVersion(ctx, admin, id, 1, true, v2); err != nil {
-		t.Fatal(err)
-	}
-	assertPublished(1, v1)
 	const migration = "../../../../migrations/000094_question_publication_continuity"
 	down, err := os.ReadFile(migration + ".down.sql")
 	if err != nil {
 		t.Fatal(err)
+	}
+	assertRollbackSerializesWithPublication(t, ctx, db, string(down), admin, id, v2)
+	assertPublished(1, v1)
+	var editorial, publishedVersion int
+	var workflow question.WorkflowStatus
+	if err := db.QueryRow(ctx, `SELECT current_version, published_version, workflow_status FROM questions WHERE id=$1`, id).Scan(&editorial, &publishedVersion, &workflow); err != nil || editorial != 2 || publishedVersion != 1 || workflow != question.WorkflowPendingReview {
+		t.Fatalf("rollback changed the pending head or released pointer: head=%d published=%d status=%s err=%v", editorial, publishedVersion, workflow, err)
 	}
 	tx, err := db.Begin(ctx)
 	if err != nil {

@@ -47,15 +47,15 @@ type directorAssessmentQueryer interface {
 
 func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQueryer, actorUserID, schoolID, pathID, subjectID, search string, page, limit int) (org.DirectorAssessmentQuestionPage, error) {
 	rows, err := q.Query(ctx, `
-		SELECT q.id::text,q.question_code,qv.text_content,qv.question_type,
-		       COALESCE(a.public_url,''),qv.image_alt,q.current_version
-		FROM questions q
-		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
+		SELECT p.id::text,p.question_code,qv.text_content,qv.question_type,
+		       COALESCE(a.public_url,''),qv.image_alt,p.version
+		FROM published_question_revisions p
+		JOIN question_versions qv ON qv.question_id=p.id AND qv.version=p.version
 		LEFT JOIN assets a ON a.id=qv.image_asset_id AND a.status='active'
-		WHERE q.workflow_status='approved' AND q.path_id=$3::uuid AND q.subject_id=$4::uuid
-		  AND (q.owner_type='platform' OR (q.owner_type='school' AND q.owner_id=$1::uuid))
+		WHERE p.path_id=$3::uuid AND p.subject_id=$4::uuid
+		  AND (p.owner_type='platform' OR (p.owner_type='school' AND p.owner_id=$1::uuid))
 		  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
-		  AND ($5='' OR q.question_code ILIKE '%'||$5||'%' OR qv.text_content ILIKE '%'||$5||'%')
+		  AND ($5='' OR p.question_code ILIKE '%'||$5||'%' OR qv.text_content ILIKE '%'||$5||'%')
 		  AND EXISTS (
 		    SELECT 1 FROM schools s
 		    JOIN school_memberships sm ON sm.school_id=s.id
@@ -70,7 +70,7 @@ func listDirectorAssessmentQuestions(ctx context.Context, q directorAssessmentQu
 		      AND (sc.valid_until IS NULL OR sc.valid_until>=now())
 		      AND scm.module_code='SCHOOL_ASSESSMENTS' AND scm.enabled=true
 		  )
-		ORDER BY q.question_code,q.id
+		ORDER BY p.question_code,p.id
 		LIMIT $6 OFFSET $7
 	`, schoolID, actorUserID, pathID, subjectID, search, limit+1, (page-1)*limit)
 	if err != nil {

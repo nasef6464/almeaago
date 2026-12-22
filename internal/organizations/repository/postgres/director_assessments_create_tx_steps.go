@@ -186,7 +186,7 @@ func (s *directorAssessmentCreateStep) lockQuestionVersions() ([]int, [][]int, e
 	sectionVersions := make([][]int, len(s.input.Sections))
 	if s.input.AssessmentKind != "mock" {
 		for _, questionID := range s.input.QuestionIDs {
-			version, err := s.lockApprovedQuestionVersion(questionID, s.input.SubjectID)
+			version, err := s.lockPublishedQuestionVersion(questionID, s.input.SubjectID)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -209,7 +209,7 @@ func (s *directorAssessmentCreateStep) lockQuestionVersions() ([]int, [][]int, e
 		}
 		qVersions := make([]int, 0, len(sec.QuestionIDs))
 		for _, questionID := range sec.QuestionIDs {
-			version, err := s.lockApprovedQuestionVersion(questionID, sec.SubjectID)
+			version, err := s.lockPublishedQuestionVersion(questionID, sec.SubjectID)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -220,25 +220,37 @@ func (s *directorAssessmentCreateStep) lockQuestionVersions() ([]int, [][]int, e
 	return versions, sectionVersions, nil
 }
 
-func (s *directorAssessmentCreateStep) lockApprovedQuestionVersion(questionID, subjectID string) (int, error) {
-	var currentVersion int
+func (s *directorAssessmentCreateStep) lockPublishedQuestionVersion(questionID, subjectID string) (int, error) {
+	// Lock the question row before selecting its published revision. A
+	// separate statement sees a review decision that committed while we waited.
+	var lockedID string
 	err := s.tx.QueryRow(s.ctx, `
-		SELECT q.current_version
-		FROM questions q
-		JOIN question_versions qv ON qv.question_id=q.id AND qv.version=q.current_version
-		WHERE q.id=$1::uuid AND q.path_id=$2::uuid AND q.subject_id=$3::uuid
-		  AND q.workflow_status='approved'
-		  AND (q.owner_type='platform' OR (q.owner_type='school' AND q.owner_id=$4::uuid))
-		  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
-		FOR SHARE OF q,qv
-	`, questionID, s.input.PathID, subjectID, s.schoolID).Scan(&currentVersion)
+		SELECT id::text FROM questions WHERE id=$1::uuid
+		  AND (owner_type='platform' OR (owner_type='school' AND owner_id=$2::uuid))
+		FOR SHARE
+	`, questionID, s.schoolID).Scan(&lockedID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, org.ErrNotFound
 	}
 	if err != nil {
 		return 0, err
 	}
-	return currentVersion, nil
+	var publishedVersion int
+	err = s.tx.QueryRow(s.ctx, `
+		SELECT p.version
+		FROM published_question_revisions p
+		JOIN question_versions qv ON qv.question_id=p.id AND qv.version=p.version
+		WHERE p.id=$1::uuid AND p.path_id=$2::uuid AND p.subject_id=$3::uuid
+		  AND qv.question_type IN ('mcq','true_false') AND qv.correct_option_index IS NOT NULL
+		FOR SHARE OF qv
+	`, lockedID, s.input.PathID, subjectID).Scan(&publishedVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, org.ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	return publishedVersion, nil
 }
 
 func (s *directorAssessmentCreateStep) insertAssessment() (string, error) {

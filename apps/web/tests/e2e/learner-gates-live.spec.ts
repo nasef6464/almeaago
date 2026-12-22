@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 const qa = '/api/v1/questions';
 const restart = '/api/v1/assessment-attempts/self';
 const longFormula = String.raw`\(1s^2\,2s^2\,2p^6\,3s^2\,3p^6\,4s^2\,3d^{10}\,4p^6\,5s^2\,4d^{10}\,5p^6\)`;
+const shortWideFormula = String.raw`\(WWWWWWWWWWWWWWWWWWWWWWWWWWWW\)`;
 const primeExplanation = String.raw`الاشتقاق \(f'(x)\) والتأكيد \(a<b\).`;
 
 interface LiveQuestion { id: string; version: number; text: string; options: { index: number; text: string }[] }
@@ -18,7 +19,7 @@ const expectedRows = [
 ] as const;
 const optionSets = [
   ['خيار أول', longFormula, 'خيار ثالث', 'خيار رابع'],
-  ['خيار أول', 'خيار متوسط: كمية الماء المتبقية بعد انتهاء التجربة', 'خيار ثالث', 'خيار رابع'],
+  ['خيار أول', 'خيار متوسط: كمية الماء المتبقية بعد انتهاء التجربة', shortWideFormula, 'خيار رابع'],
   ['خيار أول', 'خيار ثاني', 'خيار ثالث', 'خيار رابع'],
   ['خيار أول', 'خيار ثاني'],
 ];
@@ -42,7 +43,7 @@ async function checkDuringAttempt(page: Page, attempt: Attempt) {
 
 async function login(page: Page, email: string) {
   await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  await page.getByRole('banner').getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'تسجيل الدخول', exact: true }).click({ timeout: 25_000 });
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.locator('#smart-login-input').fill(email);
   await page.locator('#smart-login-password').fill(process.env.QF7_PASSWORD!);
@@ -85,6 +86,7 @@ async function checkLayout(page: Page, info: TestInfo, q: LiveQuestion, position
   const choices = card.locator('button[aria-pressed]');
   for (const [size, [width, height]] of viewports.entries()) {
     await page.setViewportSize({ width, height });
+    await page.evaluate(async () => { await document.fonts.ready; });
     await expect.soft(card.getByText(`السؤال ${position} من 4`, { exact: true })).toHaveCount(1, { timeout: 1500 });
     if (fixture === 0) await expect.soft(card.getByText('رقم السؤال في المصدر: 85', { exact: true })).toBeVisible({ timeout: 1500 });
     await expect(choices).toHaveCount(optionSets[fixture].length);
@@ -121,6 +123,33 @@ async function checkLayout(page: Page, info: TestInfo, q: LiveQuestion, position
         await expect(option).toHaveAttribute('aria-pressed', 'true');
       }
     }
+    if (fixture === 1) {
+      const wideChoice = card.getByRole('button').filter({ has: page.getByText('C', { exact: true }) });
+      const wide = await wideChoice.evaluate(button => {
+        const frame = button.querySelector<HTMLElement>('.katex-inline-wrapper')!;
+        const frameBox = frame.getBoundingClientRect();
+        const buttonBox = button.getBoundingClientRect();
+        const radio = button.querySelector('.attempt-choice-indicator')!.getBoundingClientRect();
+        const math = button.querySelector('.katex-html')!.getBoundingClientRect();
+        const fitsFrame = math.left >= frameBox.left - 1 && math.right <= frameBox.right + 1;
+        const overflow = getComputedStyle(frame).overflowX;
+        const contentWidth = frame.scrollWidth - frame.clientWidth;
+        frame.scrollLeft = contentWidth;
+        const end = frame.scrollLeft;
+        frame.scrollLeft = 0;
+        return {
+          inside: frameBox.left >= buttonBox.left && frameBox.right <= buttonBox.right,
+          clearOfRadio: frameBox.left >= radio.right - 1 || frameBox.bottom <= radio.top || frameBox.top >= radio.bottom,
+          fullyReachable: fitsFrame || (overflow === 'auto' && contentWidth > 1 && end >= contentWidth - 1),
+          needsScroll: contentWidth > 1,
+        };
+      });
+      expect.soft(wide, `short-source wide rendered formula at ${width}px`).toMatchObject({ inside: true, clearOfRadio: true, fullyReachable: true, ...(width === 390 ? { needsScroll: true } : {}) });
+      if (width === 390) {
+        await wideChoice.evaluate(button => button.scrollIntoView({ block: 'center', inline: 'nearest' }));
+        await wideChoice.screenshot({ path: info.outputPath('attempt-short-wide-390.png') });
+      }
+    }
     if (fixture < 3) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: info.outputPath(`attempt-${fixture + 1}-${width}.png`), fullPage: true });
@@ -134,7 +163,7 @@ async function checkLayout(page: Page, info: TestInfo, q: LiveQuestion, position
 
 test('learners keep the approved revision and all four gates pass on the real stack', async ({ page: admin, browser, baseURL }, info) => {
   test.skip(process.env.LEARNER_GATES_LIVE !== '1', 'requires disposable Go API, PostgreSQL and Redis');
-  test.setTimeout(85_000);
+  test.setTimeout(115_000);
   admin.setDefaultTimeout(8_000);
   if (!baseURL || new URL(baseURL).hostname !== '127.0.0.1') throw new Error('Local loopback web origin is required');
   const context = await browser.newContext({ baseURL });
