@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "canonicalSnapshot20261220": {
     "dateRiyadh": "2026-12-21",
-    "targetBaselineSha": "e0f79e1741c190c3badaebdaaac5b14f782a93bb",
+    "targetBaselineSha": "220deef8609845aefe5ae5f7b21f320f085e0714",
     "programStatus": "PARTIAL",
     "historicalBlocksNote": "current20261123 and root 2026-11-01 blocks below are preserved verbatim as historical evidence.",
     "measuredInventory": {
@@ -567,6 +567,13 @@
         "evidenceType": "CI",
         "command": "gh workflow run qf8d-r2-media-api.yml (run 50962486710)",
         "detail": "Isolated Postgres18+Redis7+API built from branch, migrated/seeded, real R2 secrets. Admin login→CSRF→presign pending_upload→PUT200→complete active→GET asset active→publicURL200 bytes match→DB row active|image/png|66|sha|true. Object deleted; API stopped. Evidence docs/migration/evidence/qf8d-r2-media-api/r2-media-api-smoke.json."
+      },
+      {
+        "scope": "PR #633 exact-head required CI",
+        "result": "PASS",
+        "evidenceType": "CI",
+        "command": "gh pr checks 633 -R nasef6464/almeaago",
+        "detail": "engineering-contracts 47s; overlap 14s (workflow/docs-only change, no frontend/backend run needed). Squash merged 220deef8."
       }
     ]
   },
@@ -647,7 +654,7 @@
   },
   "dateRiyadh": "2026-11-01",
   "sourceSha": "bf7281fc9fe34165a070e3d2d58f65f91b4a3ef7",
-  "targetBaselineSha": "e0f79e1741c190c3badaebdaaac5b14f782a93bb",
+  "targetBaselineSha": "220deef8609845aefe5ae5f7b21f320f085e0714",
   "productCodeCommit": "dad62c8bfada2d1cc10773e193932d0647b00bc3",
   "batchId": "QB-ANSWER-001",
   "programStatus": "PARTIAL",
