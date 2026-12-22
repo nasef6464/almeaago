@@ -74,6 +74,8 @@ type Service struct {
 	questions                QuestionReader
 	results                  ResultReviewReader
 	providers                ProviderClient
+	credentialStore          ProviderCredentialStore
+	credentialCipher         CredentialCipher
 	operations               OperationsReader
 	cfg                      Config
 	now                      func() time.Time
@@ -188,7 +190,7 @@ func (s *Service) callProviderChain(
 	now := s.now().UTC()
 	var errorsSeen []string
 	for _, setting := range settings {
-		if !setting.Enabled || !s.providers.SecretConfigured(setting.Provider) {
+		if !setting.Enabled || !s.providerReady(ctx, setting.Provider, now) {
 			continue
 		}
 		if setting.Health.OpenUntil != nil && setting.Health.OpenUntil.After(now) {
@@ -202,7 +204,7 @@ func (s *Service) callProviderChain(
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":chain_deadline_exceeded")
 			break
 		}
-		result, callErr := s.providers.Call(ctx, setting, prompt)
+		result, callErr := s.callProviderWithCredentials(ctx, setting, prompt, nil, false, false)
 		if callErr != nil {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":"+errorCategory(callErr))
 			_ = s.recordProviderFailure(ctx, setting, callErr, now)
