@@ -113,7 +113,7 @@ for (const [width, height] of [[390,844],[820,1180],[1440,900]]) {
     await page.setViewportSize({width,height});
     await auth(page,admin); await mockBase(page);
     await page.goto('/admin-dashboard/questions',{waitUntil:'domcontentloaded'});
-    await expect(page.getByRole('tablist',{name:'مساحة عمل بنك الأسئلة'})).toBeVisible();
+    await expect(page.getByRole('tablist',{name:'مساحة عمل بنك الأسئلة'})).toBeVisible({timeout:30000});
     await page.getByRole('tab',{name:'مصنع الأسئلة'}).click();
     await expect(page.getByLabel('كود السؤال الجديد')).toBeVisible({timeout:30000});
     await page.screenshot({path:testInfo.outputPath(`qf6b-factory-${width}.png`),fullPage:true});

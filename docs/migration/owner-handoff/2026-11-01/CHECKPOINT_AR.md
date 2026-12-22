@@ -7,11 +7,16 @@
 - TestConcurrentDiscountCheckout على PostgreSQL محلي معزول. عند التنافس على آخر خصم أعاد الطلبان نفس المعرّف في 0/20 قبل الإصلاح و20/20 بعده. يُعاد فحص المستخدم والمفتاح والبيانات بعد الانتظار. اختبار العزل والتراجع عند فشل التدقيق واعتمادين بإيراد ومنحة واحدة نجح 10/10. نجحت اختبارات التجارة 71/71 وgo vet ورحلتا المتصفح الفعليتان 2/2 مع Redis وPostgreSQL.
 - راجع CI والدمج قبل الاعتماد. التالي قياس الأداء والتعافي. تبقى 17 عملية OpenAPI من حصر #598 للتنسيق مع DeepSeek.
 
+## 22 ديسمبر 2026 — QF-9A تحليل كتب PDF (محلي)
+
+- **الفرع:** feat/qf9a-book-factory-analysis من 96fd98c1.
+- **ما تم:** عملية «مصنع الكتب» (lazy) + QuestionBookFactoryPanel: تحليل PDF محليًا عبر PDF.js واكتشاف المرشحين لكل صفحة (اختبار: 2 صفحة/4 مرشحين)، بلا رفع أو كتابة؛ CTA لفتح الاستيراد الجماعي. حي 49.4s + 9/9 + 235 + tsc/arch.
+- **الحدود:** تحليل/triage فقط؛ لا حفظ كتاب ولا استخراج تلقائي/OCR ولا قص مؤتمت. **قيد PR.**
+
 ## 22 ديسمبر 2026 — QF-10A MCP قراءة فقط لبنك الأسئلة (مدمج #635)
 
-- **الفرع:** feat/qf10-readonly-mcp من 5aac5044؛ الرأس 5e2b1f55 → squash 122c39f5؛ CI: contracts 35s/overlap 12s.
-- **الخادم:** scripts/mcp/almeaa-questionbank-readonly.mjs (stdio): search_questions/get_question/get_taxonomy؛ scopes + جلسة شخصية/انتهاء + حد معدل + سجل تدقيق JSONL + مخرجات مختصرة؛ بلا DB/كتابة/اعتماد.
-- **التحقق:** smoke 22/22 PASS على API حقيقي (3 صفوف تدقيق)؛ evidence qf10-mcp-readonly-20261222/. **حدود:** جلسة شخصية، لا OAuth/PAT من الخادم، ولا عميل MCP خارجي. **النتيجة:** #635 مدموج.
+- feat/qf10-readonly-mcp→122c39f5 (5aac5044)؛ CI contracts35s/overlap12s؛ scripts/mcp: 3 أدوات scoped + جلسة/انتهاء/حد معدل/audit/redaction؛ بلا DB/كتابة.
+- smoke 22/22؛ evidence qf10-mcp-readonly-20261222/؛ حدود: جلسة شخصية بلا OAuth/PAT من الخادم أو عميل MCP خارجي.
 
 ## 22 ديسمبر 2026 — QF-8C/8D R2 كامل + المحرر السباعي/الرسومات (مدمج #631/#633)
 
