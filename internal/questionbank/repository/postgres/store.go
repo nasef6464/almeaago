@@ -222,6 +222,12 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	if err != nil {
 		return question.Question{}, mapError(err)
 	}
+	if status == question.WorkflowApproved {
+		if err := releaseDraftFigures(ctx, tx, questionID, current); err != nil {
+			return question.Question{}, mapError(err)
+		}
+	}
+
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID: actorUserID, Action: "questionbank.question.workflow", ResourceType: "question", ResourceID: questionID,
 		Metadata: map[string]any{"previousWorkflowStatus": string(currentStatus), "status": status, "version": current},
@@ -293,7 +299,9 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 			COALESCE(q.approved_by::text,''), q.approved_at, q.reviewer_notes,
 			COALESCE(q.revenue_share_percentage::float8,-1), q.created_at, q.updated_at,
 			qv.version, qv.question_type, qv.text_content, COALESCE(qv.image_asset_id::text,''),
-			COALESCE(a.public_url,''), qv.image_alt, qv.options_embedded_in_image, qv.correct_option_index,
+			CASE WHEN a.object_key LIKE 'question-drafts/figures/v1/%' AND a.status='active'
+              THEN '/api/v1/media/question-figures/' || a.id::text ELSE COALESCE(a.public_url,'') END,
+			qv.image_alt, qv.options_embedded_in_image, qv.correct_option_index,
 			qv.explanation, qv.hint, qv.solving_strategy, COALESCE(qv.video_url,''),
 			qv.source_meta, qv.ai_context, qv.voice_explanation, COALESCE(qv.difficulty,''),
 			COALESCE(qv.exam_type,''), COALESCE(qv.source,''), qv.source_year,

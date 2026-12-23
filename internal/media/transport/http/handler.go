@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
 	media "github.com/nasef6464/almeaago/internal/media/domain"
@@ -31,6 +32,7 @@ func New(service *mediaapp.Service, auth Authenticator) http.Handler {
 	r.Post("/uploads/presign", h.presign)
 	r.Post("/uploads/{id}/complete", h.complete)
 	r.Get("/assets/{id}", h.getAsset)
+	r.Get("/question-figures/{id}", h.draftFigure)
 	return r
 }
 
@@ -90,6 +92,23 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"asset": presentAsset(asset)})
 }
 
+func (h *Handler) draftFigure(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	var actor identity.User
+	if token := identitysession.Token(r); token != "" && h.auth != nil {
+		if auth, err := h.auth.Authenticate(r.Context(), token); err == nil {
+			actor = auth.User
+		}
+	}
+	target, err := h.service.DraftFigureURL(r.Context(), actor, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
 func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool) (identityapp.Authenticated, bool) {
 	if h.auth == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "Authentication service unavailable"})
@@ -111,6 +130,9 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 
 func presentAsset(asset media.Asset) map[string]any {
 	publicURL := asset.PublicURL
+	if media.IsDraftFigureKey(asset.ObjectKey) && asset.Status == media.StatusActive {
+		publicURL = media.DraftFigurePath(asset.ID)
+	}
 	if strings.HasPrefix(asset.ObjectKey, "library/documents/") || strings.HasPrefix(asset.ObjectKey, "question-sources/") {
 		publicURL = ""
 	}

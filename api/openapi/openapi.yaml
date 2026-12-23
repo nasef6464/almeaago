@@ -1776,7 +1776,11 @@ paths:
         metadata only, never image/audio bytes. Supported question images (including
         question_shared_figure reusable assets, which do not require questionCode and map to
         questions/shared/v1/{sha256}.{ext}) accept JPEG/PNG/WebP only and reject raw SVG.
-        Verified SHA-256 hashes are deduplicated across questions.
+        Verified SHA-256 hashes are deduplicated across questions. The admin-only
+        `question_draft_figure` kind requires an exact WebP and uses the private R2
+        bucket. Verified upload completion allows attachment and admin preview;
+        it does not release the figure. The explicit question approval transaction
+        releases the associated figure URL at the same time as the revision.
       responses:
         "200": { description: Existing verified asset or short-lived signed PUT target }
         "400": { description: "Invalid purpose, MIME, size, question code, or SHA-256" }
@@ -1784,6 +1788,21 @@ paths:
         "403": { description: Staff role or CSRF denied }
         "409": { description: Existing hash metadata conflicts }
         "503": { description: R2 provider not configured or unavailable }
+
+  /api/v1/media/question-figures/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: mediaGetDraftFigure
+      description: >
+        Stable same-origin image URL. Before release only a signed-in platform admin
+        can use it. After explicit question approval the URL can also serve learners
+        and pinned attempts. The object remains in private R2; the response is a
+        short-lived signed redirect with private, no-store caching.
+      responses:
+        "302": { description: Authorized short-lived private R2 redirect }
+        "404": { description: Figure missing or not released to this caller }
+        "503": { description: Private figure storage unavailable }
 
   /api/v1/media/uploads/{id}/complete:
     parameters:

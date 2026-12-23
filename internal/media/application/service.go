@@ -63,6 +63,9 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
 		return PresignResult{}, ErrForbidden
 	}
+	if input.Kind == media.UploadQuestionDraftFigure && !actor.HasRole(identity.RoleAdmin) {
+		return PresignResult{}, ErrForbidden
+	}
 	if s.provider == nil || !s.provider.Available() {
 		return PresignResult{}, media.ErrUnavailable
 	}
@@ -72,6 +75,13 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	}
 
 	expectedKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
+	if media.IsDraftFigureKey(expectedKey) {
+		// Do not reserve or upload unless the provider routes this key privately
+		// and supports the later authorized preview and release URLs.
+		if _, ok := s.provider.(getPresigner); !ok || s.provider.PublicURL(expectedKey) != "" {
+			return PresignResult{}, media.ErrUnavailable
+		}
+	}
 	existing, err := s.repo.FindLiveBySHA(ctx, normalized.SHA256)
 	if err == nil {
 		return s.presignExisting(ctx, actor, existing, normalized, expectedKey)
@@ -112,7 +122,8 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 
 func (s *Service) presignExisting(ctx context.Context, actor identity.User, asset media.Asset, input PresignInput, expectedObjectKey string) (PresignResult, error) {
 	if asset.SizeBytes != input.SizeBytes || !sameMime(asset.MimeType, input.MimeType) ||
-		media.IsPrivateObjectKey(asset.ObjectKey) != media.IsPrivateObjectKey(expectedObjectKey) {
+		media.IsPrivateObjectKey(asset.ObjectKey) != media.IsPrivateObjectKey(expectedObjectKey) ||
+		media.IsDraftFigureKey(asset.ObjectKey) != media.IsDraftFigureKey(expectedObjectKey) {
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.Status == media.StatusActive {
@@ -151,6 +162,10 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	if err != nil {
 		return media.Asset{}, err
 	}
+	if media.IsDraftFigureKey(asset.ObjectKey) && !actor.HasRole(identity.RoleAdmin) {
+		return media.Asset{}, ErrForbidden
+	}
+
 	if asset.Status == media.StatusActive {
 		return asset, nil
 	}
@@ -201,6 +216,11 @@ func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) 
 	if err != nil {
 		return media.Asset{}, err
 	}
+	if media.IsDraftFigureKey(asset.ObjectKey) && !actor.HasRole(identity.RoleAdmin) &&
+		!(asset.Status == media.StatusActive && media.IsReleasedDraftFigure(asset)) {
+		return media.Asset{}, media.ErrNotFound
+	}
+
 	if asset.Status == media.StatusActive {
 		return asset, nil
 	}
@@ -219,7 +239,7 @@ func (s *Service) PresignGet(ctx context.Context, assetID string, expires time.D
 	if err != nil {
 		return "", err
 	}
-	if asset.Status != media.StatusActive {
+	if asset.Status != media.StatusActive || media.IsDraftFigureKey(asset.ObjectKey) {
 		return "", media.ErrNotFound
 	}
 	presigner, ok := s.provider.(getPresigner)
@@ -248,6 +268,11 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 	var ext string
 	switch input.Kind {
+	case media.UploadQuestionDraftFigure:
+		if input.MimeType != "image/webp" {
+			return PresignInput{}, "", ErrInvalidInput
+		}
+		ext = "webp"
 	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadQuestionSharedFigure, media.UploadCourseThumbnail:
 		switch input.MimeType {
 		case "image/jpeg":
@@ -308,6 +333,9 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 }
 
 func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
+	if kind == media.UploadQuestionDraftFigure {
+		return media.DraftFigurePrefix + sha256 + "." + ext
+	}
 	if kind == media.UploadQuestionSharedFigure {
 		return "questions/shared/v1/" + sha256 + "." + ext
 	}
