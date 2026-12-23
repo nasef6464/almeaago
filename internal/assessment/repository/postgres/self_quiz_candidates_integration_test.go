@@ -76,7 +76,11 @@ INSERT INTO question_skill_links VALUES (md5('infer')::uuid,md5('skill')::uuid),
 		CREATE TABLE taxonomy_skill_sections(id uuid PRIMARY KEY,subject_id uuid,status text);
 		INSERT INTO taxonomy_skill_sections VALUES (md5('section')::uuid,md5('s')::uuid,'active'),(md5('archived')::uuid,md5('s')::uuid,'archived');
 		UPDATE skills SET section_id=md5('section')::uuid WHERE id=md5('skill')::uuid;
-		UPDATE questions SET section_id=md5('section')::uuid WHERE id=md5('q1')::uuid`)
+		UPDATE questions SET section_id=md5('section')::uuid WHERE id=md5('q1')::uuid;
+		CREATE VIEW published_question_revisions AS SELECT id,current_version AS version,path_id,subject_id,section_id,owner_type
+		  FROM questions WHERE workflow_status='approved';
+		CREATE VIEW published_question_skills AS SELECT l.question_id,l.skill_id,p.version FROM question_skill_links l
+		  JOIN published_question_revisions p ON p.id=l.question_id`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -85,6 +85,9 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 		 ($1,'ASSESS-Q1',1,'approved','platform',NULL,$7,$8),($2,'ASSESS-Q2',1,'draft','platform',NULL,$7,$8),($3,'ASSESS-Q3',1,'approved','platform',NULL,$9,$10),($4,'ASSESS-Q4-OWN',1,'approved','school',$11,$7,$8),($5,'ASSESS-Q5-OTHER-SCH',1,'approved','school',$12,$7,$8),($6,'ASSESS-Q6-TCH',1,'approved','teacher',$13,$7,$8)`, []any{goodQuestion, draftQuestion, wrongQuestion, ownSchoolQuestion, foreignSchoolQuestion, foreignTeacherQuestion, path, subject, otherPath, otherSubject, school, otherSchool, foreignTeacher}},
 		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
 		 ($1,1,'mcq','سؤال معتمد',0),($2,1,'mcq','سؤال غير معتمد',0),($3,1,'mcq','سؤال من مسار آخر',0),($4,1,'mcq','سؤال مدرستنا',0),($5,1,'mcq','سؤال مدرسة أجنبية',0),($6,1,'mcq','سؤال معلم خاص',0)`, []any{goodQuestion, draftQuestion, wrongQuestion, ownSchoolQuestion, foreignSchoolQuestion, foreignTeacherQuestion}},
+		{`INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES ($1,2,'mcq','unpublished replacement marker',1)`, []any{goodQuestion}},
+		{`INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)`, []any{goodQuestion, path, subject}},
+		{`UPDATE questions SET current_version=2,published_version=1,workflow_status='pending_review',path_id=$2,subject_id=$3 WHERE id=$1`, []any{goodQuestion, otherPath, otherSubject}},
 	}
 	for _, fixture := range fixtures {
 		if _, err := tx.Exec(ctx, fixture.sql, fixture.args...); err != nil {
@@ -104,10 +107,21 @@ func TestDirectorCreateAssessmentPostgres(t *testing.T) {
 	if err != nil || len(page.Items) != 2 || page.HasMore {
 		t.Fatalf("incorrect approved picker scope (expected platform + own school): %+v err=%v", page, err)
 	}
+	foundReleased := false
 	for _, item := range page.Items {
-		if item.ID == foreignSchoolQuestion || item.ID == foreignTeacherQuestion || item.ID == draftQuestion {
+		if item.ID == foreignSchoolQuestion || item.ID == foreignTeacherQuestion || item.ID == draftQuestion || item.ID == wrongQuestion {
 			t.Fatalf("picker leaked unauthorized question %s", item.ID)
 		}
+		if item.ID == goodQuestion {
+			foundReleased = item.CurrentVersion == 1 && item.Text == "سؤال معتمد"
+		}
+	}
+	if !foundReleased {
+		t.Fatal("picker must return the released version and text within its original subject")
+	}
+	pendingSearch, err := listDirectorAssessmentQuestions(ctx, tx, director, school, path, subject, "unpublished replacement marker", 1, 10)
+	if err != nil || len(pendingSearch.Items) != 0 {
+		t.Fatalf("picker searched unpublished replacement text: %+v err=%v", pendingSearch, err)
 	}
 	deniedPage, err := listDirectorAssessmentQuestions(ctx, tx, director, otherSchool, path, subject, "", 1, 10)
 	if err != nil || len(deniedPage.Items) != 0 {

@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { normalizeQuestionHtml } from '../../lib/questionHtml';
+import { splitMathSegments } from '../../lib/questionMath';
 
 export { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText, resolveMathDirection } from '../../shared/questionPresentation';
 
@@ -37,15 +38,23 @@ export const getQuizQuestionMapButtonClass = (
     : 'border-slate-300 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50';
 };
 
-export const getQuizOptionGridClass = (
-  options: Array<{ text: string }> = [],
-  optionLayout = 'auto',
-): string => {
-  const longestLength = options.reduce((max, opt) => Math.max(max, DOMPurify.sanitize(opt?.text || '', { ALLOWED_TAGS: [] }).length), 0);
-  if (optionLayout === 'horizontal') {
-    return longestLength > 72 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-4';
+export const isLongMathChoice = (text: string): boolean =>
+  splitMathSegments(text).some(segment => segment.kind === 'math' && (segment.value.length > 48 || segment.display));
+
+export const getQuizOptionSize = (
+  options: Array<{ text: string; assetId?: string }>,
+  showsText: boolean,
+): 'compact' | 'medium' | 'long' => {
+  if (options.some(option => option.assetId)) return 'long';
+  if (!showsText) return 'compact';
+  let longest = 0;
+  for (const { text } of options) {
+    if (isLongMathChoice(text)) return 'long';
+    const content = DOMPurify.sanitize(text, { RETURN_DOM_FRAGMENT: true });
+    longest = Math.max(longest, (content?.textContent ?? '').trim().length);
   }
-  return longestLength > 72 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-4';
+  if (longest > 72) return 'long';
+  return longest > 24 ? 'medium' : 'compact';
 };
 
 export const formatTimerCountdown = (totalSeconds: number): string => {

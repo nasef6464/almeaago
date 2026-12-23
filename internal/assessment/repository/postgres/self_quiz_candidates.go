@@ -72,28 +72,28 @@ func (r *Repository) ListSelfQuizCandidates(ctx context.Context, input assessmen
 		return nil, err
 	}
 	query := selfQuizVisibleScope + `
- SELECT q.id::text,q.current_version,vs.path_id::text,vs.id::text,v.question_type,COALESCE(v.difficulty,''),links.active_skills,COALESCE(q.section_id::text,'')
- FROM questions q
- JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version
+ SELECT q.id::text,q.version,vs.path_id::text,vs.id::text,v.question_type,COALESCE(v.difficulty,''),links.active_skills,COALESCE(q.section_id::text,'')
+ FROM published_question_revisions q
+ JOIN question_versions v ON v.question_id=q.id AND v.version=q.version
  CROSS JOIN LATERAL (
    SELECT count(DISTINCT s.subject_id)::int AS subjects,
      (array_agg(DISTINCT s.subject_id) FILTER (WHERE s.subject_id IS NOT NULL))[1] AS linked_subject,
      COALESCE(array_agg(s.id::text ORDER BY s.id) FILTER (WHERE s.status='active'),ARRAY[]::text[]) AS active_skills
-   FROM question_skill_links l JOIN skills s ON s.id=l.skill_id WHERE l.question_id=q.id
+   FROM published_question_skills l JOIN skills s ON s.id=l.skill_id WHERE l.question_id=q.id
  ) links
  JOIN visible_subjects vs ON vs.id=COALESCE(q.subject_id,CASE WHEN links.subjects=1 THEN links.linked_subject END)
- WHERE q.workflow_status='approved' AND q.owner_type='platform'
+ WHERE q.owner_type='platform'
  AND (q.path_id IS NULL OR q.path_id=vs.path_id)
  AND (links.subjects=0 OR (links.subjects=1 AND links.linked_subject=vs.id))
  AND v.question_type IN ('mcq','true_false')
- AND EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=q.id AND o.version=q.current_version AND o.option_index=v.correct_option_index)
+ AND EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=q.id AND o.version=q.version AND o.option_index=v.correct_option_index)
  AND ($1='' OR vs.path_id=NULLIF($1,'')::uuid) AND ($2='' OR vs.id=NULLIF($2,'')::uuid)
  AND ($3='all' OR v.question_type=$3)
  AND ($4='' OR q.section_id=NULLIF($4,'')::uuid)
 `
 	args := []any{in.PathID, in.SubjectID, in.QuestionType, in.SectionID}
 	if in.CollectionID != "" {
-		query += ` AND EXISTS (SELECT 1 FROM effective_question_collection_members m JOIN question_collections c ON c.id=m.collection_id
+		query += ` AND EXISTS (SELECT 1 FROM published_question_collection_members m JOIN question_collections c ON c.id=m.collection_id
      WHERE m.question_id=q.id AND c.id=$5::uuid AND c.path_id=vs.path_id AND c.subject_id=vs.id AND NOT c.is_archived
        AND CASE $6 WHEN 'skills' THEN c.show_skills ELSE c.show_practice END)`
 		args = append(args, in.CollectionID, in.CollectionSurface)

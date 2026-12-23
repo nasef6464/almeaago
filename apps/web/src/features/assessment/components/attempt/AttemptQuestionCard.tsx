@@ -1,10 +1,12 @@
 import { BookOpen } from 'lucide-react';
+import './attemptChoice.css';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { Attempt } from '../../api/attempt-client';
 import {
-  getQuizOptionGridClass,
+  getQuizOptionSize,
+  isLongMathChoice,
   optionLabel,
   resolveOptionLabelIndex,
   showOptionLabels,
@@ -44,18 +46,21 @@ export function AttemptQuestionCard({
   onChoose,
   onZoomImage,
 }: AttemptQuestionCardProps) {
+  const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
+  const optionSize = imageEmbeddedOptions ? undefined : getQuizOptionSize(question.options, showsText);
   return (
     <section
-      className={`rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
+      className={`attempt-choice-container rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
         isNightMode ? 'border-slate-800 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
       }`}
     >
-      <div className="mb-4 flex items-center justify-between text-xs font-bold text-slate-500">
-        <span>
-          {question.learnerPresentation?.showQuestionNumber !== false
-            ? `السؤال ${question.learnerPresentation?.questionNumber || index + 1} من ${attempt.questions.length}`
-            : ''}
-        </span>
+      <div className="mb-4 flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
+        <div>
+          <span>{`السؤال ${index + 1} من ${attempt.questions.length}`}</span>
+          {question.learnerPresentation?.showQuestionNumber !== false && question.learnerPresentation?.questionNumber ? (
+            <span className="mt-1 block text-[11px]">رقم السؤال في المصدر: {question.learnerPresentation.questionNumber}</span>
+          ) : null}
+        </div>
         <span
           className={`rounded-full px-2.5 py-0.5 font-bold ${
             saved?.selectedOptionIndex != null
@@ -142,11 +147,10 @@ export function AttemptQuestionCard({
       ) : null}
 
       <div
-        className={`mt-6 grid gap-3 ${
-          imageEmbeddedOptions
-            ? 'grid-cols-4'
-            : getQuizOptionGridClass(question.options, attempt.optionLayout)
-        }`}
+        className={`mt-6 grid gap-3 ${imageEmbeddedOptions ? 'grid-cols-4' : 'attempt-choice-grid'}`}
+        data-size={optionSize}
+        data-layout={attempt.optionLayout}
+        data-count={question.options.length}
       >
         {question.options.map((option, displayIndex) => {
           const label = optionLabel(
@@ -155,6 +159,7 @@ export function AttemptQuestionCard({
             imageEmbeddedOptions ? option.text : undefined,
             isTahsili,
           );
+          const hasLongLtrMath = showsText && question.learnerPresentation?.mathDirection !== 'rtl' && isLongMathChoice(option.text);
           const isSelected =
             (draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id
               ? draftChoice.option
@@ -166,7 +171,7 @@ export function AttemptQuestionCard({
             !savingAnswer;
 
           return (
-            <div key={option.index}>
+            <div key={option.index} className="min-w-0">
               <button
                 type="button"
                 aria-pressed={isSelected}
@@ -177,7 +182,7 @@ export function AttemptQuestionCard({
                 }
                 disabled={savingAnswer || busy}
                 onClick={() => onChoose(option.index)}
-                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[76px]'} w-full rounded-2xl border-2 px-4 py-3 text-right transition-all flex flex-col justify-center ${
+                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[76px]'} ${hasLongLtrMath ? 'attempt-long-math-choice' : ''} w-full rounded-2xl border-2 px-4 py-3 text-right transition-all flex flex-col justify-center ${
                   isSelected
                     ? isUnsaved
                       ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
@@ -189,8 +194,8 @@ export function AttemptQuestionCard({
                     : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex h-full items-center justify-between gap-2.5">
-                  <span className="min-w-0 flex-1 text-sm font-black leading-6">
+                <div className="attempt-choice-row flex h-full items-center justify-between gap-2.5">
+                  <span className="attempt-choice-body min-w-0 flex-1 text-sm font-black leading-6">
                     {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
                       <span
                         className={`ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black ${
@@ -204,13 +209,13 @@ export function AttemptQuestionCard({
                         {label}
                       </span>
                     ) : null}
-                    {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
-                      <QuestionRichContent value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                    {showsText ? (
+                      <QuestionRichContent className="attempt-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
                     ) : null}
                   </span>
 
                   <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                    className={`attempt-choice-indicator flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
                       isSelected
                         ? 'border-indigo-600 bg-indigo-600 text-white'
                         : isNightMode

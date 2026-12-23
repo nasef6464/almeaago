@@ -56,6 +56,7 @@ func (r *Repository) DeleteQuestion(ctx context.Context, actorUserID, id string)
 		JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = cols.child_col
 		JOIN pg_attribute parent ON parent.attrelid = f.confrelid AND parent.attnum = cols.parent_col
 		WHERE f.contype = 'f'
+		  AND NOT (c.oid=to_regclass('questions') AND f.conname='questions_published_version_fk')
 		  AND f.confrelid = ANY(ARRAY[to_regclass('questions'), to_regclass('question_versions')])
 		  AND parent.attname IN ('id', 'question_id')
 		  AND NOT (n.nspname = 'public' AND c.relname IN ('question_versions', 'question_options', 'question_skill_links'))

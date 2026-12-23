@@ -47,6 +47,13 @@ func (r *repoStub) Get(context.Context, string) (question.Question, error) {
 	return r.current, nil
 }
 
+func (r *repoStub) GetPublished(context.Context, string) (question.Question, error) {
+	if r.current.WorkflowStatus != question.WorkflowApproved {
+		return question.Question{}, question.ErrNotFound
+	}
+	return r.current, nil
+}
+
 func (r *repoStub) List(_ context.Context, query question.ListQuery) (question.QuestionPage, error) {
 	r.lastListQuery = query
 	return question.QuestionPage{Page: query.Page, Limit: query.Limit}, nil

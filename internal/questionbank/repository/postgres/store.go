@@ -130,13 +130,13 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	// changes, in the same transaction as the new version.
 	if _, err := tx.Exec(ctx, `
 		WITH archived AS (
-		  INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id)
-		  SELECT id,current_version,path_id,subject_id FROM questions
+		  INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id,section_id)
+		  SELECT id,current_version,path_id,subject_id,section_id FROM questions
 		  WHERE id=$1::uuid AND path_id IS NOT NULL AND subject_id IS NOT NULL
 		  RETURNING question_id,question_version
 		)
-		INSERT INTO question_version_taxonomy_skills(question_id,question_version,skill_id)
-		SELECT a.question_id,a.question_version,l.skill_id
+		INSERT INTO question_version_taxonomy_skills(question_id,question_version,skill_id,relation_type)
+		SELECT a.question_id,a.question_version,l.skill_id,l.relation_type
 		FROM archived a JOIN question_skill_links l ON l.question_id=a.question_id
 	`, questionID); err != nil {
 		return question.Question{}, mapError(err)
@@ -144,12 +144,12 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	if err := replaceSkillLinksTx(ctx, tx, questionID, command.SkillLinks); err != nil {
 		return question.Question{}, err
 	}
-	// A manager revision of an approved question must be reviewed again.
-	// Clear approval in this same transaction so the new version is never
-	// silently published under the previous approval.
+	// The head needs a new approval; keep the previously released version
+	// available, but do not transfer its approval to the editorial head.
 	if _, err := tx.Exec(ctx, `
 		UPDATE questions
 		SET current_version=$2, path_id=$3::uuid, subject_id=$4::uuid,
+			published_version=CASE WHEN workflow_status='approved' THEN current_version ELSE published_version END,
 			workflow_status=CASE WHEN workflow_status='approved' THEN 'pending_review' ELSE workflow_status END,
 			approved_by=CASE WHEN workflow_status='approved' THEN NULL ELSE approved_by END,
 			approved_at=CASE WHEN workflow_status='approved' THEN NULL ELSE approved_at END,
@@ -200,6 +200,11 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	_, err = tx.Exec(ctx, `
 		UPDATE questions
 		SET workflow_status=$2,
+			published_version=CASE
+				WHEN $2='approved' THEN current_version
+				WHEN $2='archived' OR (workflow_status='approved' AND $2='rejected') THEN NULL
+				ELSE published_version
+			END,
 			reviewer_notes=$3,
 			approved_by=CASE
 				WHEN $2='approved' THEN $4::uuid

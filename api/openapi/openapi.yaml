@@ -460,7 +460,8 @@ paths:
     get:
       operationId: questionBankLearnerGet
       description: >
-        Approved learner-safe question projection. Does not expose correctOptionIndex,
+        Last published learner-safe question revision, including while a replacement is
+        in review. A question with no published revision is unavailable. Does not expose correctOptionIndex,
         explanation, hint, solvingStrategy, sourceMeta, full aiContext, voiceExplanation,
         reviewer notes, or approval internals.
       responses:
@@ -484,7 +485,8 @@ paths:
       description: >
         Append an immutable material revision using optimistic expectedCurrentVersion.
         A platform admin may revise an approved question; the new version
-        atomically returns to pending_review and clears the previous approval.
+        atomically returns to pending_review without hiding or replacing the last
+        published learner revision. Explicit approval publishes the new revision.
         Other roles cannot revise approved questions, and archived questions
         cannot be revised.
       responses:
