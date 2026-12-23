@@ -1,5 +1,9 @@
 BEGIN;
 
+-- Drain current writers before reading the guard and prevent new writes
+-- until the transaction ends. Application writes lock assets before aliases.
+LOCK TABLE assets, draft_figure_storage_aliases IN SHARE ROW EXCLUSIVE MODE;
+
 -- Existing private release paths and aliases must remain resolvable.
 -- Roll back via a runtime compatibility release rather than removing this
 -- schema while any scoped figure still exists.

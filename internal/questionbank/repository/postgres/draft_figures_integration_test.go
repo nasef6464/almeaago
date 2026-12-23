@@ -269,8 +269,65 @@ func TestDraftFigureMigrationDownOnEmptyDraftNamespacePostgres(t *testing.T) {
 	db := openPublicationTestSchema(t, ctx)
 	applyPublicationTestMigration(t, ctx, db, "../../../../migrations/000095_private_draft_figure_scope.down.sql")
 	var hasLegacyIndex, hasAliases bool
-	if err := db.QueryRow(ctx, `SELECT to_regclass('assets_sha256_live_unique_idx') IS NOT NULL,to_regclass('draft_figure_storage_aliases') IS NOT NULL`).Scan(&hasLegacyIndex, &hasAliases); err != nil || !hasLegacyIndex || hasAliases {
+	if err := db.QueryRow(ctx, `SELECT to_regclass(format('%I.%I', current_schema(), 'assets_sha256_live_unique_idx')) IS NOT NULL, to_regclass(format('%I.%I', current_schema(), 'draft_figure_storage_aliases')) IS NOT NULL`).Scan(&hasLegacyIndex, &hasAliases); err != nil || !hasLegacyIndex || hasAliases {
 		t.Fatalf("unsafe empty down migration: %v", err)
 	}
 	applyPublicationTestMigration(t, ctx, db, "../../../../migrations/000095_private_draft_figure_scope.up.sql")
+}
+
+// Prove the guard runs after the old writer has drained, not before its row
+// becomes visible. The fixture uses the disposable test schema only.
+func TestDraftFigureMigrationDownWaitsForWriterBeforeGuardPostgres(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	db := openPublicationTestSchema(t, ctx)
+	sql, err := os.ReadFile("../../../../migrations/000095_private_draft_figure_scope.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(context.Background()) }()
+	key := media.DraftFigureScope("00000000-0000-0000-0000-000000000111", 2) + strings.Repeat("a", 64) + ".webp"
+	if _, err = writer.Exec(ctx, `INSERT INTO assets(object_key,mime_type,size_bytes,sha256,verified_at) VALUES($1,'image/webp',12,$2,now())`, key, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	down, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer down.Release()
+	pid := down.Conn().PgConn().PID()
+	finished := make(chan error, 1)
+	go func() { _, e := down.Exec(ctx, string(sql)); finished <- e }()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	waiting := false
+	for !waiting {
+		select {
+		case e := <-finished:
+			t.Fatalf("down returned before the active writer drained: %v", e)
+		case <-ctx.Done():
+			t.Fatal("down never waited for active writer")
+		case <-ticker.C:
+			if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation=to_regclass(format('%I.%I',current_schema(),'assets')) AND pid=$1 AND NOT granted)`, pid).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e := <-finished; e == nil || !strings.Contains(e.Error(), "draft figures exist") {
+		t.Fatalf("down did not see the committed scoped asset: %v", e)
+	}
+	if _, err := down.Exec(ctx, "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	var preserved bool
+	if err := db.QueryRow(ctx, `SELECT to_regclass(format('%I.%I',current_schema(),'draft_figure_storage_aliases')) IS NOT NULL AND EXISTS(SELECT 1 FROM assets WHERE object_key=$1)`, key).Scan(&preserved); err != nil || !preserved {
+		t.Fatalf("guard failure did not preserve schema and scoped asset: %v", err)
+	}
 }
