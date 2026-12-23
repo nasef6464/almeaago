@@ -215,11 +215,13 @@ func (r *Repository) getPublicAttempt(ctx context.Context, id string, hash []byt
 	rows.Close()
 
 	optionRows, err := r.db.Query(ctx, `
-		SELECT qo.question_id::text,qo.option_index,qo.option_text,COALESCE(qo.asset_id::text,'')
+		SELECT qo.question_id::text,qo.option_index,qo.option_text,COALESCE(qo.asset_id::text,''),
+               CASE WHEN a.public_url LIKE '/api/v1/media/question-figures/%' THEN a.public_url ELSE '' END
 		  FROM question_options qo
 		  JOIN assessment_version_questions aq
 		    ON aq.question_id=qo.question_id AND aq.question_version=qo.version
 		  JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version
+          LEFT JOIN assets a ON a.id=qo.asset_id
 		 WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2
 		 ORDER BY qo.question_id,
 		   CASE WHEN $3 AND NOT (qv.options_embedded_in_image AND qv.image_asset_id IS NOT NULL) THEN md5($4||qo.question_id::text||qo.option_index::text) ELSE lpad(qo.option_index::text,12,'0') END
@@ -231,7 +233,7 @@ func (r *Repository) getPublicAttempt(ctx context.Context, id string, hash []byt
 	for optionRows.Next() {
 		var qid string
 		var option assessment.LearnerOption
-		if err = optionRows.Scan(&qid, &option.Index, &option.Text, &option.AssetID); err != nil {
+		if err = optionRows.Scan(&qid, &option.Index, &option.Text, &option.AssetID, &option.ImageURL); err != nil {
 			return out, err
 		}
 		if idx, ok := byID[qid]; ok {

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strconv"
 	"strings"
 	"time"
 )
@@ -43,6 +44,11 @@ const DraftFigurePrefix = "question-drafts/figures/v1/"
 
 func IsDraftFigureKey(key string) bool {
 	return strings.HasPrefix(strings.TrimLeft(strings.TrimSpace(key), "/"), DraftFigurePrefix)
+}
+
+// DraftFigureScope encodes a single question revision, not a question code or role.
+func DraftFigureScope(questionID string, revision int) string {
+	return DraftFigurePrefix + questionID + "/" + strconv.Itoa(revision) + "/"
 }
 
 func DraftFigurePath(id string) string { return "/api/v1/media/question-figures/" + id }

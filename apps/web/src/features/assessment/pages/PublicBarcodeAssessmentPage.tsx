@@ -37,7 +37,7 @@ function PublicQuestion({question,number,layout,selected,onSelect}:{question:Att
     {question.options.map((option,index)=><button key={option.index} type="button" aria-pressed={selected===option.index} onClick={()=>onSelect(option.index)} className={`rounded-xl border p-3 text-right font-bold ${selected===option.index?'border-indigo-500 bg-indigo-50':''}`}>
     {showOptionLabels(question.learnerPresentation,imageEmbeddedOptions) ? <span>{optionLabel(resolveOptionLabelIndex(question.learnerPresentation,option.index,index,imageEmbeddedOptions),question.learnerPresentation,imageEmbeddedOptions?option.text:undefined,legacyLatin)}</span> : null}
     {!imageEmbeddedOptions&&showOptionText(question.learnerPresentation,false)&&option.text ? <QuestionRichContent className="mr-1" value={option.text} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
-    {!imageEmbeddedOptions&&option.assetId ? <QuestionAssetImage assetId={option.assetId} alt="صورة الخيار"/> : null}
+    {!imageEmbeddedOptions&&(option.imageUrl||option.assetId) ? <QuestionAssetImage assetId={option.imageUrl||option.assetId} alt="صورة الخيار"/> : null}
    </button>)}
   </div>
   <QuestionImageZoomModal imageUrl={zoomImage} onClose={()=>setZoomImage(null)}/>

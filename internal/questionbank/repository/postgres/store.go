@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	media "github.com/nasef6464/almeaago/internal/media/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
@@ -106,7 +107,8 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 
 	var current int
 	var previousStatus question.WorkflowStatus
-	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &previousStatus); err != nil {
+	var ownerType question.OwnerType
+	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status, owner_type FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &previousStatus, &ownerType); err != nil {
 		return question.Question{}, mapError(err)
 	}
 	if current != expectedCurrentVersion {
@@ -118,11 +120,17 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	if err := r.validateTaxonomyTx(ctx, tx, command.PathID, command.SubjectID, command.SkillLinks); err != nil {
 		return question.Question{}, err
 	}
-	if err := r.validateAssetsTx(ctx, tx, command); err != nil {
+	next := current + 1
+	scope := ""
+	// The private uploader targets an approved platform head and the immediate
+	// next written revision only. Create and import never pass a scope.
+	if previousStatus == question.WorkflowApproved && allowApprovedRevision && ownerType == question.OwnerPlatform {
+		scope = media.DraftFigureScope(questionID, next)
+	}
+	if err := r.validateScopedAssetsTx(ctx, tx, command, scope); err != nil {
 		return question.Question{}, err
 	}
 
-	next := current + 1
 	if err := insertVersionTx(ctx, tx, questionID, next, actorUserID, command); err != nil {
 		return question.Question{}, err
 	}
@@ -463,6 +471,10 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 }
 
 func (r *Repository) validateAssetsTx(ctx context.Context, tx pgx.Tx, command question.VersionCommand) error {
+	return r.validateScopedAssetsTx(ctx, tx, command, "")
+}
+
+func (r *Repository) validateScopedAssetsTx(ctx context.Context, tx pgx.Tx, command question.VersionCommand, scope string) error {
 	ids := make([]string, 0, len(command.Options)+1)
 	if command.ImageAssetID != "" {
 		ids = append(ids, command.ImageAssetID)
@@ -474,7 +486,11 @@ func (r *Repository) validateAssetsTx(ctx context.Context, tx pgx.Tx, command qu
 	}
 	for _, id := range ids {
 		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assets WHERE id=$1::uuid AND status='active')`, id).Scan(&ok); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(
+            SELECT 1 FROM assets WHERE id=$1::uuid AND status='active' AND
+             (object_key NOT LIKE $2 || '%' OR
+              ($3 <> '' AND object_key=$3 || sha256 || '.webp' AND mime_type='image/webp' AND size_bytes>0 AND verified_at IS NOT NULL AND public_url IS NULL))
+        )`, id, media.DraftFigurePrefix, scope).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {

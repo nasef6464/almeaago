@@ -1776,11 +1776,8 @@ paths:
         metadata only, never image/audio bytes. Supported question images (including
         question_shared_figure reusable assets, which do not require questionCode and map to
         questions/shared/v1/{sha256}.{ext}) accept JPEG/PNG/WebP only and reject raw SVG.
-        Verified SHA-256 hashes are deduplicated across questions. The admin-only
-        `question_draft_figure` kind requires an exact WebP and uses the private R2
-        bucket. Verified upload completion allows attachment and admin preview;
-        it does not release the figure. The explicit question approval transaction
-        releases the associated figure URL at the same time as the revision.
+        Verified SHA-256 hashes are deduplicated across legacy uploads. Private draft figures
+        use the authenticated byte upload route and never receive a presigned PUT URL.
       responses:
         "200": { description: Existing verified asset or short-lived signed PUT target }
         "400": { description: "Invalid purpose, MIME, size, question code, or SHA-256" }
@@ -1795,14 +1792,45 @@ paths:
     get:
       operationId: mediaGetDraftFigure
       description: >
-        Stable same-origin image URL. Before release only a signed-in platform admin
-        can use it. After explicit question approval the URL can also serve learners
-        and pinned attempts. The object remains in private R2; the response is a
-        short-lived signed redirect with private, no-store caching.
+        Stable same-origin image URL. Before release only a platform admin with a
+        valid session cookie receives image bytes, never a storage URL. After approval
+        of the bound question revision, learners can use the same path, including in
+        pinned attempts. The private bucket never receives public CDN routing.
       responses:
-        "302": { description: Authorized short-lived private R2 redirect }
+        "200":
+          description: Private preview for admins or already released figure bytes; never cached
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
         "404": { description: Figure missing or not released to this caller }
         "503": { description: Private figure storage unavailable }
+
+  /api/v1/media/question-figures/{questionID}/{revision}:
+    parameters:
+      - { name: questionID, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 2 } }
+      - { name: X-Content-SHA256, in: header, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
+    put:
+      operationId: mediaUploadDraftFigure
+      description: >
+        Admin-only, CSRF-protected WebP upload for the next written revision of an
+        approved platform question. Both the request and stored object bytes must
+        match the exact digest. Successful uploads do not publish or attach a figure.
+        Duplicate bytes within the same revision reuse the same verified asset;
+        identical bytes in another revision use an independent asset.
+      requestBody:
+        required: true
+        content:
+          image/webp:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { description: Private verified media asset; no storage capability }
+        "400": { description: Invalid scope, WebP, byte count, or checksum }
+        "401": { description: Authentication required }
+        "403": { description: Admin role or CSRF check failed }
+        "404": { description: Not an eligible platform question }
+        "409": { description: Stale revision or storage bytes conflict }
+        "503": { description: Private storage unavailable }
 
   /api/v1/media/uploads/{id}/complete:
     parameters:

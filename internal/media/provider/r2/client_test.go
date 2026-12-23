@@ -174,16 +174,14 @@ func TestDraftFigureUsesPrivateR2Bucket(t *testing.T) {
 	hash := strings.Repeat("c", 64)
 	client := New(Config{AccountID: "account123", Bucket: "fixture-public", PrivateBucket: "fixture-private", PublicBaseURL: "https://cd.example", AccessKeyID: "fixture", SecretAccessKey: "fixture", Clock: fixedClock})
 	key := media.DraftFigurePrefix + hash + ".webp"
-	put, err := client.PresignPut(key, "image/webp", hash, time.Minute)
-	if err != nil || !strings.Contains(put.URL, "/fixture-private/") || put.Headers["Cache-Control"] != "private, no-store" {
-		t.Fatalf("draft bucket or cache mode: %v", err)
+	if target, err := client.PresignPut(key, "image/webp", hash, time.Minute); err != media.ErrUnavailable || target.URL != "" {
+		t.Fatalf("draft figures cannot get a client PUT capability: %v", err)
 	}
 	if client.PublicURL(key) != "" {
 		t.Fatal("private draft key exposed a public CDN URL")
 	}
-	read, err := client.PresignGet(key, time.Minute)
-	if err != nil || !strings.Contains(read, "/fixture-private/") {
-		t.Fatalf("draft read failed to use private bucket: %v", err)
+	if target, err := client.PresignGet(key, time.Minute); err != media.ErrUnavailable || target != "" {
+		t.Fatalf("draft figures cannot get a portable GET capability: %v", err)
 	}
 }
 

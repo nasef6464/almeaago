@@ -63,8 +63,8 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
 		return PresignResult{}, ErrForbidden
 	}
-	if input.Kind == media.UploadQuestionDraftFigure && !actor.HasRole(identity.RoleAdmin) {
-		return PresignResult{}, ErrForbidden
+	if input.Kind == media.UploadQuestionDraftFigure {
+		return PresignResult{}, ErrInvalidInput // private figures never get a client storage capability
 	}
 	if s.provider == nil || !s.provider.Available() {
 		return PresignResult{}, media.ErrUnavailable
@@ -75,13 +75,6 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	}
 
 	expectedKey := objectKey(normalized.Kind, normalized.QuestionCode, normalized.SHA256, ext)
-	if media.IsDraftFigureKey(expectedKey) {
-		// Do not reserve or upload unless the provider routes this key privately
-		// and supports the later authorized preview and release URLs.
-		if _, ok := s.provider.(getPresigner); !ok || s.provider.PublicURL(expectedKey) != "" {
-			return PresignResult{}, media.ErrUnavailable
-		}
-	}
 	existing, err := s.repo.FindLiveBySHA(ctx, normalized.SHA256)
 	if err == nil {
 		return s.presignExisting(ctx, actor, existing, normalized, expectedKey)
@@ -162,8 +155,8 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	if err != nil {
 		return media.Asset{}, err
 	}
-	if media.IsDraftFigureKey(asset.ObjectKey) && !actor.HasRole(identity.RoleAdmin) {
-		return media.Asset{}, ErrForbidden
+	if media.IsDraftFigureKey(asset.ObjectKey) {
+		return media.Asset{}, ErrForbidden // verification uses the byte-upload route
 	}
 
 	if asset.Status == media.StatusActive {
@@ -268,11 +261,6 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 
 	var ext string
 	switch input.Kind {
-	case media.UploadQuestionDraftFigure:
-		if input.MimeType != "image/webp" {
-			return PresignInput{}, "", ErrInvalidInput
-		}
-		ext = "webp"
 	case media.UploadQuestionImage, media.UploadQuestionImportImage, media.UploadQuestionSharedFigure, media.UploadCourseThumbnail:
 		switch input.MimeType {
 		case "image/jpeg":
@@ -333,9 +321,6 @@ func (s *Service) normalizePresign(input PresignInput) (PresignInput, string, er
 }
 
 func objectKey(kind media.UploadKind, questionCode, sha256, ext string) string {
-	if kind == media.UploadQuestionDraftFigure {
-		return media.DraftFigurePrefix + sha256 + "." + ext
-	}
 	if kind == media.UploadQuestionSharedFigure {
 		return "questions/shared/v1/" + sha256 + "." + ext
 	}

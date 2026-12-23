@@ -1,0 +1,75 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	media "github.com/nasef6464/almeaago/internal/media/domain"
+	operations "github.com/nasef6464/almeaago/internal/operations/domain"
+)
+
+const draftFigureTargetQuery = `
+    SELECT current_version FROM questions
+    WHERE id=$1::uuid AND owner_type='platform' AND workflow_status='approved'
+`
+
+func (r *Repository) CheckDraftFigureTarget(ctx context.Context, questionID string, version int) error {
+	return checkDraftFigureTarget(r.db.QueryRow(ctx, draftFigureTargetQuery, questionID), version)
+}
+
+func checkDraftFigureTarget(row pgx.Row, version int) error {
+	var current int
+	if err := row.Scan(&current); errors.Is(err, pgx.ErrNoRows) {
+		return media.ErrNotFound
+	} else if err != nil {
+		return mapError(err)
+	}
+	if version < 2 || current != version-1 {
+		return media.ErrConflict
+	}
+	return nil
+}
+
+func (r *Repository) RegisterDraftFigure(ctx context.Context, actorID, questionID string, version int, figure media.ReserveRequest) (media.Asset, error) {
+	if figure.ObjectKey != media.DraftFigureScope(questionID, version)+figure.SHA256+".webp" || figure.PublicURL != "" || figure.MimeType != "image/webp" {
+		return media.Asset{}, media.ErrConflict
+	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return media.Asset{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := checkDraftFigureTarget(tx.QueryRow(ctx, draftFigureTargetQuery+" FOR UPDATE", questionID), version); err != nil {
+		return media.Asset{}, err
+	}
+	const columns = `id::text, object_key, COALESCE(public_url,''), mime_type, size_bytes,
+                     COALESCE(sha256,''), version, status, COALESCE(created_by::text,''), upload_expires_at, verified_at, created_at`
+	asset, err := scanAsset(tx.QueryRow(ctx, `
+        INSERT INTO assets(object_key,mime_type,size_bytes,sha256,status,created_by,verified_at)
+        VALUES ($1,$2,$3,$4,'active',$5::uuid,now())
+        ON CONFLICT (object_key) DO NOTHING RETURNING `+columns,
+		figure.ObjectKey, figure.MimeType, figure.SizeBytes, figure.SHA256, actorID))
+	if errors.Is(err, media.ErrNotFound) {
+		asset, err = scanAsset(tx.QueryRow(ctx, `SELECT `+columns+` FROM assets WHERE object_key=$1`, figure.ObjectKey))
+		if err != nil {
+			return media.Asset{}, err
+		}
+		if asset.Status != media.StatusActive || asset.VerifiedAt == nil || asset.PublicURL != "" || asset.SizeBytes != figure.SizeBytes || asset.SHA256 != figure.SHA256 || asset.MimeType != figure.MimeType {
+			return media.Asset{}, media.ErrConflict
+		}
+	} else if err != nil {
+		return media.Asset{}, mapError(err)
+	} else if err := r.writeAudit(ctx, tx, operations.AuditEvent{
+		ActorUserID: actorID, Action: "media.draft_figure.verified", ResourceType: "asset", ResourceID: asset.ID,
+		Metadata: map[string]any{"questionId": questionID, "revision": version, "sha256": figure.SHA256},
+	}); err != nil {
+		return media.Asset{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return media.Asset{}, fmt.Errorf("register draft figure: %w", err)
+	}
+	return asset, nil
+}

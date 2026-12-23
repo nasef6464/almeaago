@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	media "github.com/nasef6464/almeaago/internal/media/domain"
+	mediarepo "github.com/nasef6464/almeaago/internal/media/repository/postgres"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
@@ -21,7 +23,6 @@ func TestDraftFigureReleaseIsAtomicAndDoesNotBreakPinnedImagesPostgres(t *testin
 		subj  = "00000000-0000-0000-0000-000000000003"
 		skill = "00000000-0000-0000-0000-000000000004"
 		old   = "00000000-0000-0000-0000-000000000005"
-		draft = "00000000-0000-0000-0000-000000000006"
 	)
 	if _, err := db.Exec(ctx, `
   INSERT INTO users(id,email,name,password_hash) VALUES ('00000000-0000-0000-0000-000000000001','fixture@example.invalid','Fixture Admin','test');
@@ -32,7 +33,7 @@ func TestDraftFigureReleaseIsAtomicAndDoesNotBreakPinnedImagesPostgres(t *testin
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes,status)
- VALUES ($1::uuid,'questions/v2/fixture.webp','https://existing.example/fixture.webp','image/webp',10,'active'),($2::uuid,$3,NULL,'image/webp',10,'active')`, old, draft, media.DraftFigurePrefix+"fixture.webp"); err != nil {
+         VALUES ($1::uuid,'questions/v2/fixture.webp','https://existing.example/fixture.webp','image/webp',10,'active')`, old); err != nil {
 		t.Fatal(err)
 	}
 	repo := New(db, sectionAudit{})
@@ -42,6 +43,61 @@ func TestDraftFigureReleaseIsAtomicAndDoesNotBreakPinnedImagesPostgres(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	approveBaseline := func(questionID string) {
+		t.Helper()
+		if _, err := repo.SetWorkflow(ctx, admin, questionID, 1, question.WorkflowDraft, question.WorkflowPendingReview, "fixture"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.SetWorkflow(ctx, admin, questionID, 1, question.WorkflowPendingReview, question.WorkflowApproved, "fixture"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	approveBaseline(q.ID)
+	other, e := repo.Create(ctx, admin, question.CreateCommand{QuestionCode: "OTHER-FIXTURE", OwnerType: question.OwnerPlatform, PathID: path, SubjectID: subj, SkillLinks: v.SkillLinks, Version: v})
+	if e != nil {
+		t.Fatal(e)
+	}
+	approveBaseline(other.ID)
+	digest := strings.Repeat("a", 64)
+	// The approved legacy image can have the same bytes as either new asset.
+	if _, err := db.Exec(ctx, `UPDATE assets SET sha256=$2 WHERE id=$1::uuid`, old, digest); err != nil {
+		t.Fatal(err)
+	}
+	mr := mediarepo.New(db, sectionAudit{})
+	register := func(qid string) media.Asset {
+		t.Helper()
+		a, err := mr.RegisterDraftFigure(ctx, admin, qid, 2, media.ReserveRequest{ObjectKey: media.DraftFigureScope(qid, 2) + digest + ".webp", MimeType: "image/webp", SHA256: digest, SizeBytes: 10})
+		if err != nil || a.VerifiedAt == nil || a.PublicURL != "" || a.SHA256 != digest {
+			t.Fatalf("scoped registration: %+v %v", a, err)
+		}
+		return a
+	}
+	a := register(q.ID)
+	draft := a.ID
+	if again := register(q.ID); again.ID != draft {
+		t.Fatal("same binding and bytes should reuse the asset")
+	}
+	otherAsset := register(other.ID)
+	if otherAsset.ID == draft {
+		t.Fatal("distinct revisions reused a release identity")
+	}
+	if legacy, err := mr.FindLiveBySHA(ctx, digest); err != nil || legacy.ID != old {
+		t.Fatalf("new scope changed legacy dedup: %+v %v", legacy, err)
+	}
+	unrelated := v
+	unrelated.ImageAssetID = draft
+	if _, e := repo.Create(ctx, admin, question.CreateCommand{QuestionCode: "THIRD-FIXTURE", OwnerType: question.OwnerPlatform, PathID: path, SubjectID: subj, SkillLinks: v.SkillLinks, Version: unrelated}); !errors.Is(e, question.ErrConflict) {
+		t.Fatalf("create must not consume a revision-scoped figure: %v", e)
+	}
+	if _, e := repo.AppendVersion(ctx, admin, other.ID, 1, true, unrelated); !errors.Is(e, question.ErrConflict) {
+		t.Fatalf("append must not consume an unrelated figure: %v", e)
+	}
+	otherVersion := v
+	otherVersion.ImageAssetID = otherAsset.ID
+	if _, e := repo.AppendVersion(ctx, admin, other.ID, 1, true, otherVersion); e != nil {
+		t.Fatal(e)
+	}
+
 	step := func(n int, from, next question.WorkflowStatus) {
 		t.Helper()
 		if _, e := repo.SetWorkflow(ctx, admin, q.ID, n, from, next, "synthetic"); e != nil {
@@ -62,9 +118,8 @@ func TestDraftFigureReleaseIsAtomicAndDoesNotBreakPinnedImagesPostgres(t *testin
 			t.Fatalf("asset release flag %q expected %q err %v", actual, expect, e)
 		}
 	}
-	step(1, question.WorkflowDraft, question.WorkflowPendingReview)
-	step(1, question.WorkflowPendingReview, question.WorkflowApproved)
 	v.ImageAssetID = draft
+	v.Options[1].AssetID = draft
 	v.TextContent = "new draft fixture"
 	next, err := repo.AppendVersion(ctx, admin, q.ID, 1, true, v)
 	if err != nil || next.CurrentVersion != 2 || next.WorkflowStatus != question.WorkflowPendingReview || next.Version.ImageURL != media.DraftFigurePath(draft) {
@@ -80,8 +135,14 @@ func TestDraftFigureReleaseIsAtomicAndDoesNotBreakPinnedImagesPostgres(t *testin
 	published(1, "https://existing.example/fixture.webp")
 	step(2, question.WorkflowPendingReview, question.WorkflowApproved)
 	stored(media.DraftFigurePath(draft))
+	var otherURL string
+	if e := db.QueryRow(ctx, `SELECT COALESCE(public_url,'') FROM assets WHERE id=$1::uuid`, otherAsset.ID).Scan(&otherURL); e != nil || otherURL != "" {
+		t.Fatalf("approval released a sibling draft with an identical digest: %q, %v", otherURL, e)
+	}
+
 	published(2, media.DraftFigurePath(draft))
 	v.ImageAssetID = old
+	v.Options[1].AssetID = ""
 	v.TextContent = "next pending"
 	if _, err = repo.AppendVersion(ctx, admin, q.ID, 2, true, v); err != nil {
 		t.Fatal(err)
