@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { questionBankClient, type QuestionDetail } from '../api/questionbank-client';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
+import { optionLabel } from '../../../shared/questionPresentation';
 
 const objectValue = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -144,7 +145,7 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
             <div className="grid gap-2 sm:grid-cols-2">
               {options.map((opt, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <span className="text-xs font-black text-slate-600">{['أ', 'ب', 'ج', 'د'][idx] || idx + 1}</span>
+                  <span className="text-xs font-black text-slate-600">{optionLabel(idx, question.learnerPresentation)}</span>
                   <input
                     aria-label={`تعديل الخيار ${idx + 1}`}
                     dir="auto"

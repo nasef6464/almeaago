@@ -5,6 +5,7 @@ import {
     Copy, Eye, X
 } from 'lucide-react';
 import type { ClassroomQuestionSummary } from '../../classroom/api/classroom-types';
+import { optionLabel } from '../../../shared/questionPresentation';
 
 const questionTypeLabels: Record<ClassroomQuestionSummary['questionType'], string> = {
   mcq: 'اختيار من متعدد',
@@ -362,9 +363,9 @@ export const TeacherPreparedQuestionsManager: React.FC<TeacherPreparedQuestionsM
               <div className="text-xs font-black text-slate-700">خيارات الإجابة:</div>
               {previewQuestion.options && previewQuestion.options.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold">
-                  {previewQuestion.options.map((opt, idx) => {
+                  {previewQuestion.options.map((opt) => {
                     const isCorrect = previewQuestion.version?.correctOptionIndex === opt.index;
-                    const label = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'][idx] || String(idx + 1);
+                    const label = optionLabel(opt.index, previewQuestion.learnerPresentation);
                     return (
                       <div
                         key={opt.index}

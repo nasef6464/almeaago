@@ -17,10 +17,12 @@ import {
 import {
   SpeedDrillQuestion,
   DailyDrillRecord,
+  speedDrillPresentation,
   saveDailyDrillRecord,
   getTodayDateKey,
 } from './dailySpeedDrillData';
 import { ShareScorecard } from './ShareScorecard';
+import { optionLabel } from '../../../shared/questionPresentation';
 
 interface DailySpeedDrillModalProps {
   isOpen: boolean;
@@ -233,7 +235,7 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                     {opt}
                   </span>
                   <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 text-xs font-black flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">
-                    {['أ', 'ب', 'ج', 'د'][idx]}
+                    {optionLabel(idx, speedDrillPresentation(currentQ))}
                   </span>
                 </button>
               ))}
