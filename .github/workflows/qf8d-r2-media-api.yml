@@ -89,7 +89,7 @@ jobs:
         run: node scripts/engineering/qf8d-r2-media-api-smoke.mjs
       - name: Upload sanitized media cycle evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qf8d-r2-media-api
           path: r2-media-api-smoke.json
