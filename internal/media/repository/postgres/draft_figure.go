@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -13,7 +14,7 @@ import (
 
 const draftFigureTargetQuery = `
     SELECT current_version FROM questions
-    WHERE id=$1::uuid AND owner_type='platform' AND workflow_status='approved'
+    WHERE id=$1::uuid AND owner_type='platform' AND workflow_status IN ('approved','pending_review','rejected')
 `
 
 func (r *Repository) CheckDraftFigureTarget(ctx context.Context, questionID string, version int) error {
@@ -72,4 +73,30 @@ func (r *Repository) RegisterDraftFigure(ctx context.Context, actorID, questionI
 		return media.Asset{}, fmt.Errorf("register draft figure: %w", err)
 	}
 	return asset, nil
+}
+
+// ResolveDraftFigureStorageKey is called only after authorization against the
+// requested release identity. A carry-forward alias never inherits the old URL.
+func (r *Repository) ResolveDraftFigureStorageKey(ctx context.Context, asset media.Asset) (string, error) {
+	var key string
+	err := r.db.QueryRow(ctx, `
+        SELECT COALESCE(src.object_key,a.object_key) FROM assets a
+        LEFT JOIN draft_figure_storage_aliases m ON m.asset_id=a.id
+        LEFT JOIN assets src ON src.id=m.source_asset_id
+        WHERE a.id=$1::uuid AND a.status='active' AND a.verified_at IS NOT NULL AND a.object_key=$2
+          AND (m.asset_id IS NULL OR (src.id IS NOT NULL AND src.sha256=a.sha256 AND src.size_bytes=a.size_bytes
+               AND src.mime_type=a.mime_type AND src.verified_at IS NOT NULL AND NOT EXISTS
+               (SELECT 1 FROM draft_figure_storage_aliases chain WHERE chain.asset_id=src.id)))
+    `, asset.ID, asset.ObjectKey).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", media.ErrNotFound
+	}
+	if err != nil {
+		return "", mapError(err)
+	}
+	parts := strings.Split(strings.TrimPrefix(asset.ObjectKey, media.DraftFigurePrefix), "/")
+	if len(parts) != 3 || !strings.HasPrefix(key, media.DraftFigurePrefix+parts[0]+"/") || !strings.HasSuffix(key, "/"+asset.SHA256+".webp") {
+		return "", media.ErrConflict
+	}
+	return key, nil
 }

@@ -122,9 +122,13 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	}
 	next := current + 1
 	scope := ""
-	// The private uploader targets an approved platform head and the immediate
-	// next written revision only. Create and import never pass a scope.
-	if previousStatus == question.WorkflowApproved && allowApprovedRevision && ownerType == question.OwnerPlatform {
+	// This flag is set only for platform admins by the application. The private
+	// lane never attaches to a new question, a different owner, or an old head.
+	if allowApprovedRevision && ownerType == question.OwnerPlatform &&
+		(previousStatus == question.WorkflowApproved || previousStatus == question.WorkflowPendingReview || previousStatus == question.WorkflowRejected) {
+		if err := rebindDraftFiguresTx(ctx, tx, actorUserID, questionID, current, &command); err != nil {
+			return question.Question{}, err
+		}
 		scope = media.DraftFigureScope(questionID, next)
 	}
 	if err := r.validateScopedAssetsTx(ctx, tx, command, scope); err != nil {

@@ -19,20 +19,30 @@ import (
 
 type draftByteProvider struct {
 	providerStub
-	reads int
+	reads   int
+	lastKey string
 }
 
 func (*draftByteProvider) PutDraftFigureOnce(context.Context, string, []byte) error { return nil }
 
-func (p *draftByteProvider) ReadDraftFigure(_ context.Context, _ string, _ int64) ([]byte, error) {
+func (p *draftByteProvider) ReadDraftFigure(_ context.Context, key string, _ int64) ([]byte, error) {
 	p.reads++
+	p.lastKey = key
 	return []byte("synthetic-webp-bytes"), nil
+}
+
+type resolvableDraftRepo struct{ repoStub }
+
+const draftBackingKey = "question-drafts/figures/v1/synthetic-original.webp"
+
+func (*resolvableDraftRepo) ResolveDraftFigureStorageKey(_ context.Context, _ media.Asset) (string, error) {
+	return draftBackingKey, nil
 }
 
 func TestDraftFigureHTTPDoesNotDiscloseAStorageURL(t *testing.T) {
 	const id = "11111111-2222-7333-8444-555555555555"
 	verified := time.Now()
-	r := &repoStub{asset: media.Asset{ID: id, ObjectKey: media.DraftFigurePrefix + "figure.webp", Status: media.StatusActive, VerifiedAt: &verified, SizeBytes: int64(len("synthetic-webp-bytes")), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("synthetic-webp-bytes")))}}
+	r := &resolvableDraftRepo{repoStub{asset: media.Asset{ID: id, ObjectKey: media.DraftFigurePrefix + "figure.webp", Status: media.StatusActive, VerifiedAt: &verified, SizeBytes: int64(len("synthetic-webp-bytes")), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("synthetic-webp-bytes")))}}}
 	pro := &draftByteProvider{}
 	s := mediaapp.NewService(r, pro, 1024, time.Minute)
 	probe := func(auth Authenticator, token bool, status int) {
@@ -76,7 +86,7 @@ func TestDraftFigureHTTPDoesNotDiscloseAStorageURL(t *testing.T) {
 	r.asset.PublicURL = media.DraftFigurePath(id)
 	probe(nil, false, http.StatusOK)
 	probe(learner, true, http.StatusOK)
-	if pro.reads != 3 {
+	if pro.reads != 3 || pro.lastKey != draftBackingKey {
 		t.Fatalf("unexpected signature count %d", pro.reads)
 	}
 }

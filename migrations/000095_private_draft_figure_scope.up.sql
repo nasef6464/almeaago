@@ -11,4 +11,13 @@ CREATE UNIQUE INDEX assets_sha256_legacy_live_unique_idx
       AND object_key NOT LIKE 'question-drafts/figures/v1/%';
 DROP INDEX assets_sha256_live_unique_idx;
 
+-- A correction may give verified bytes a new logical release identity. It
+-- references the original backing asset so pinned readers never lose the bytes.
+CREATE TABLE draft_figure_storage_aliases (
+    asset_id uuid PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+    source_asset_id uuid NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+    CHECK (asset_id <> source_asset_id)
+);
+CREATE INDEX draft_figure_storage_aliases_source_idx ON draft_figure_storage_aliases(source_asset_id);
+
 COMMIT;

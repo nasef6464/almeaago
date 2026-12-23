@@ -1813,11 +1813,13 @@ paths:
     put:
       operationId: mediaUploadDraftFigure
       description: >
-        Admin-only, CSRF-protected WebP upload for the next written revision of an
-        approved platform question. Both the request and stored object bytes must
+        Admin-only, CSRF-protected WebP upload for the next written revision of a
+        platform question with an approved, pending-review, or rejected head. Both the request and stored object bytes must
         match the exact digest. Successful uploads do not publish or attach a figure.
         Duplicate bytes within the same revision reuse the same verified asset;
-        identical bytes in another revision use an independent asset.
+        identical bytes in another revision use an independent release identity.
+        Appending with the current revision's verified figure may return a new
+        asset ID that references the same immutable bytes.
       requestBody:
         required: true
         content:

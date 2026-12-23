@@ -28,6 +28,10 @@ type draftFigureStorage interface {
 	ReadDraftFigure(context.Context, string, int64) ([]byte, error)
 }
 
+type draftFigureStorageResolver interface {
+	ResolveDraftFigureStorageKey(context.Context, media.Asset) (string, error)
+}
+
 type draftFigureRepository interface {
 	CheckDraftFigureTarget(context.Context, string, int) error
 	RegisterDraftFigure(context.Context, string, string, int, media.ReserveRequest) (media.Asset, error)
@@ -111,7 +115,15 @@ func (s *Service) DraftFigure(ctx context.Context, actor identity.User, id strin
 	if !ok || asset.SizeBytes < 1 || asset.SizeBytes > maxDraftFigureBytes {
 		return nil, media.ErrUnavailable
 	}
-	data, err := provider.ReadDraftFigure(ctx, asset.ObjectKey, asset.SizeBytes)
+	resolver, ok := s.repo.(draftFigureStorageResolver)
+	if !ok {
+		return nil, media.ErrUnavailable
+	}
+	key, err := resolver.ResolveDraftFigureStorageKey(ctx, asset)
+	if err != nil {
+		return nil, media.ErrUnavailable
+	}
+	data, err := provider.ReadDraftFigure(ctx, key, asset.SizeBytes)
 	if err != nil || int64(len(data)) != asset.SizeBytes || draftSHA(data) != asset.SHA256 {
 		return nil, media.ErrUnavailable
 	}
