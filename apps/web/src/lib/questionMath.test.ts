@@ -125,3 +125,18 @@ test('explicit math delimiters retain priority over the plain notation rules', (
   ]);
   assert.deepEqual(splitQuestionText('√س ٥/٣', 'ltr'), [{ kind: 'text', value: '√س ٥/٣' }]);
 });
+
+test('ambiguous slash notation following a bare radical stays entirely literal', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    for (const input of ['√١/٢', '√1/2', '√ ١/٢', '√ 1/2', '√١ / ٢', '√1 / 2', '√س/٢']) {
+      assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }], input);
+    }
+  }
+});
+
+test('a slash fraction must use one digit family across both operands', () => {
+  const input = 'النص ٥/3 أو 5/٣ أو ۵/٣';
+  for (const direction of ['ltr', 'rtl'] as const) {
+    assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }]);
+  }
+});

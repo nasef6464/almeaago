@@ -95,7 +95,7 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
   test(`author preview and learner attempt share the plain notation output at ${width}px`, async ({ browser, page, baseURL }) => {
     await page.setViewportSize({ width, height });
     await openDraft(page);
-    const text = 'أوجد ٥/٣ ثم √س، واترك ٥2/3 كما هو.';
+    const text = 'أوجد ٥/٣ ثم √س، واترك ٥2/3 و٥/3 و√١/٢ كما هي.';
     const option = 'A → C → E → G';
     await page.getByLabel('نص السؤال الجديد').fill(text);
     await page.getByLabel('نص الخيار 1').fill(option);
@@ -105,7 +105,8 @@ for (const [width, height] of [[390, 844], [1280, 900]]) {
     const authorOption = preview.locator('li .question-rich-content').first();
     await expect(authorStem.locator('.almeaa-rtl-frac-num')).toHaveText('٥');
     await expect(authorStem.locator('.almeaa-rtl-sqrt-body')).toHaveText('س');
-    await expect(authorStem).toContainText('٥2/3');
+    await expect(authorStem).toContainText('٥2/3 و٥/3 و√١/٢');
+    await expect(authorStem.locator('.almeaa-rtl-sqrt')).toHaveCount(1);
     await expect(authorStem.locator('.almeaa-rtl-frac')).toHaveCount(1);
     await expect(authorOption.locator('bdi[dir="ltr"]')).toHaveText(option);
     await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(0);
