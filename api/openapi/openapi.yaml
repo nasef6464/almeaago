@@ -1827,7 +1827,7 @@ paths:
             schema: { type: string, format: binary }
       responses:
         "200": { description: Private verified media asset; no storage capability }
-        "400": { description: Invalid scope, WebP, byte count, or checksum }
+        "400": { description: "Invalid scope, WebP, byte count, or checksum" }
         "401": { description: Authentication required }
         "403": { description: Admin role or CSRF check failed }
         "404": { description: Not an eligible platform question }
