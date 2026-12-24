@@ -76,3 +76,67 @@ test('Go-escaped prime entities in math are not double-escaped', () => {
   assert.equal(protectLatexForHtmlSanitizer('$a &# b$'), '$a &amp;# b$');
   assert.equal(protectLatexForHtmlSanitizer('$f&amp;#39;$'), '$f&amp;#39;$');
 });
+
+test('RTL slash fractions preserve Arabic-Indic and Eastern Arabic digits', () => {
+  const input = 'القيمة ٥/٣ أو ۵/۳؟';
+  const segments = splitQuestionText(input, 'rtl');
+  assert.deepEqual(segments.filter((item) => item.kind === 'math').map((item) => item.value), [
+    '\\frac{٥}{٣}', '\\frac{۵}{۳}',
+  ]);
+});
+
+test('mixed digit runs stay literal rather than guessing a fraction or converting its ASCII suffix', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    for (const input of ['٥2/3', '5/٢3', '٢5/٣', '۵2/3']) {
+      assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }]);
+    }
+  }
+});
+
+test('a bare RTL radical wraps one simple radicand without swallowing neighboring prose', () => {
+  assert.deepEqual(splitQuestionText('إذا كان √س ثم √١٢.', 'rtl'), [
+    { kind: 'text', value: 'إذا كان ' },
+    { kind: 'math', value: '\\sqrt{س}', display: false, raw: '√س' },
+    { kind: 'text', value: ' ثم ' },
+    { kind: 'math', value: '\\sqrt{١٢}', display: false, raw: '√١٢' },
+    { kind: 'text', value: '.' },
+  ]);
+});
+
+test('standalone Latin arrow sequences tokenize as one verbatim isolate in either math direction', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    assert.deepEqual(splitQuestionText('رتّب A → C→E →G ثم أجب', direction), [
+      { kind: 'text', value: 'رتّب ' },
+      { kind: 'ltr-sequence', value: 'A → C→E →G' },
+      { kind: 'text', value: ' ثم أجب' },
+    ]);
+  }
+});
+
+test('plain math recognition does not reinterpret dates, decimals, word fragments or ambiguous radicals', () => {
+  const input = '١٢/٥/٢٠٢٦ ١٫٢/٣ ١/٢٫٣ 1.2/3 1/2.3 ١/٢٬٣ ١٢٣٤/٥ س2/3 2/3س √(س+١) √س^2 √سلام ABC→D no→yes';
+  assert.deepEqual(splitQuestionText(input, 'rtl'), [{ kind: 'text', value: input }]);
+});
+
+test('explicit math delimiters retain priority over the plain notation rules', () => {
+  const raw = '$\\sqrt{س+١}+٥/٣+A→C$';
+  assert.deepEqual(splitQuestionText(raw, 'rtl'), [
+    { kind: 'math', value: raw.slice(1, -1), display: false, raw },
+  ]);
+  assert.deepEqual(splitQuestionText('√س ٥/٣', 'ltr'), [{ kind: 'text', value: '√س ٥/٣' }]);
+});
+
+test('ambiguous slash notation following a bare radical stays entirely literal', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    for (const input of ['√١/٢', '√1/2', '√ ١/٢', '√ 1/2', '√١ / ٢', '√1 / 2', '√س/٢']) {
+      assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }], input);
+    }
+  }
+});
+
+test('a slash fraction must use one digit family across both operands', () => {
+  const input = 'النص ٥/3 أو 5/٣ أو ۵/٣';
+  for (const direction of ['ltr', 'rtl'] as const) {
+    assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }]);
+  }
+});

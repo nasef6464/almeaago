@@ -37,9 +37,27 @@ const CASES: FixtureCase[] = [
 const params = new URLSearchParams(window.location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
 const only = params.get('only');
+const plainNotationCases = [
+  { id: 'arabic-fraction', direction: 'rtl', value: 'أوجد قيمة ٥/٣ في المثال.' },
+  { id: 'arabic-radical', direction: 'rtl', value: 'أوجد قيمة √س في المثال.' },
+  { id: 'mixed-digit-fraction', direction: 'rtl', value: 'أوجد قيمة ٥2/3 في المثال.' },
+  { id: 'latin-sequence', direction: 'ltr', value: 'رتّب النقاط: A→C→E→G ثم اكتب الناتج.' },
+  { id: 'latin-sequence-rtl-math', direction: 'rtl', value: 'رتّب النقاط: A → C → E → G ثم اكتب الناتج.' },
+] satisfies Array<Omit<FixtureCase, 'presentation'>>;
 const rendered = only ? CASES.filter((item) => item.direction === only) : CASES;
 
 function App() {
+  if (only === 'plain') {
+    return (
+      <main style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'Tajawal, sans-serif' }}>
+        {plainNotationCases.map(({ id, direction, value }) => (
+          <section key={id} data-testid={id} className="mb-3 rounded-xl border p-4 text-2xl leading-loose">
+            <QuestionRichContent value={value} mathDirection={direction} />
+          </section>
+        ))}
+      </main>
+    );
+  }
   return (
     <main style={{ maxWidth: 920, margin: '0 auto', padding: 24, fontFamily: 'Tajawal, sans-serif' }}>
       {rendered.map((item) => (

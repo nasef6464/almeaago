@@ -90,3 +90,52 @@ test('draft preview sits beside the editor on desktop and below it at 390/820 wi
     await page.screenshot({path:testInfo.outputPath(`qf6c-draft-preview-${width}.png`),fullPage:true});
   }
 });
+
+for (const [width, height] of [[390, 844], [1280, 900]]) {
+  test(`author preview and learner attempt share the plain notation output at ${width}px`, async ({ browser, page, baseURL }) => {
+    await page.setViewportSize({ width, height });
+    await openDraft(page);
+    const text = 'أوجد ٥/٣ ثم √س، واترك ٥2/3 و٥/3 و√١/٢ كما هي.';
+    const option = 'A → C → E → G';
+    await page.getByLabel('نص السؤال الجديد').fill(text);
+    await page.getByLabel('نص الخيار 1').fill(option);
+    await page.getByLabel('اتجاه الرياضيات الافتراضي').selectOption('rtl');
+    const preview = page.getByTestId('question-draft-preview');
+    const authorStem = preview.locator('article > .question-rich-content');
+    const authorOption = preview.locator('li .question-rich-content').first();
+    await expect(authorStem.locator('.almeaa-rtl-frac-num')).toHaveText('٥');
+    await expect(authorStem.locator('.almeaa-rtl-sqrt-body')).toHaveText('س');
+    await expect(authorStem).toContainText('٥2/3 و٥/3 و√١/٢');
+    await expect(authorStem.locator('.almeaa-rtl-sqrt')).toHaveCount(1);
+    await expect(authorStem.locator('.almeaa-rtl-frac')).toHaveCount(1);
+    await expect(authorOption.locator('bdi[dir="ltr"]')).toHaveText(option);
+    await expect(preview.locator('[data-correct-option="true"]')).toHaveCount(0);
+
+    const learner = await browser.newPage({ baseURL, viewport: { width, height } });
+    try {
+      await learner.route('**/api/v1/auth/me', (route) => json(route, { user: {
+        ...admin, id: 'student-math', email: 'student@example.invalid', name: 'طالب', role: 'student', roles: ['student'],
+      } }));
+      await learner.route('**/api/v1/auth/csrf', (route) => json(route, { csrfToken: 'csrf-math' }));
+      await learner.route('**/api/v1/assessments/plain-math/attempts', (route) => json(route, { attempt: {
+        id: 'attempt-math', assessmentId: 'plain-math', assessmentVersion: 1, attemptNumber: 1,
+        status: 'in_progress', title: 'عرض الصيغ', startedAt: new Date().toISOString(), expiresAt: null,
+        showProgressBar: true, allowQuestionReview: true, answers: [], questions: [{
+          id: 'q-plain', version: 1, sectionId: '', sortOrder: 0, points: 1, type: 'mcq', text,
+          imageAssetId: '', imageAlt: '', optionsEmbeddedInImage: false,
+          learnerPresentation: { mathDirection: 'rtl', optionLabelStyle: 'latin' },
+          options: [{ index: 0, text: option, assetId: '' }, { index: 1, text: 'خيار آخر', assetId: '' }],
+        }],
+      } }));
+      await learner.goto('/assessments/plain-math/start', { waitUntil: 'domcontentloaded' });
+      const learnerStem = learner.locator('main h2 .question-rich-content');
+      const learnerOption = learner.locator('main .attempt-choice-text').first();
+      await expect(learnerStem.locator('.almeaa-rtl-frac-num')).toHaveText('٥');
+      await expect(learnerOption.locator('bdi[dir="ltr"]')).toHaveText(option);
+      expect(await learnerStem.innerHTML()).toBe(await authorStem.innerHTML());
+      expect(await learnerOption.innerHTML()).toBe(await authorOption.innerHTML());
+    } finally {
+      await learner.close();
+    }
+  });
+}
