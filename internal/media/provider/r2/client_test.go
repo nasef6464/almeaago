@@ -170,6 +170,21 @@ func TestPrivateDocumentUsesPrivateBucketAndNoStoreCacheControl(t *testing.T) {
 	}
 }
 
+func TestDraftFigureUsesPrivateR2Bucket(t *testing.T) {
+	hash := strings.Repeat("c", 64)
+	client := New(Config{AccountID: "account123", Bucket: "fixture-public", PrivateBucket: "fixture-private", PublicBaseURL: "https://cd.example", AccessKeyID: "fixture", SecretAccessKey: "fixture", Clock: fixedClock})
+	key := media.DraftFigurePrefix + hash + ".webp"
+	if target, err := client.PresignPut(key, "image/webp", hash, time.Minute); err != media.ErrUnavailable || target.URL != "" {
+		t.Fatalf("draft figures cannot get a client PUT capability: %v", err)
+	}
+	if client.PublicURL(key) != "" {
+		t.Fatal("private draft key exposed a public CDN URL")
+	}
+	if target, err := client.PresignGet(key, time.Minute); err != media.ErrUnavailable || target != "" {
+		t.Fatalf("draft figures cannot get a portable GET capability: %v", err)
+	}
+}
+
 func TestPrivateObjectsFailClosedWhenPrivateBucketMissingOrEqual(t *testing.T) {
 	hash := strings.Repeat("d", 64)
 	for _, tc := range []struct {
@@ -197,6 +212,7 @@ func TestPrivateObjectsFailClosedWhenPrivateBucketMissingOrEqual(t *testing.T) {
 			for _, privKey := range []string{
 				"library/documents/DOC-1/" + hash + ".pdf",
 				"question-sources/v2/SRC-1/" + hash + ".png",
+				media.DraftFigurePrefix + hash + ".webp",
 				"courses/documents/v1/CRS-1/" + hash + ".pdf",
 				"courses/videos/v1/LES-1/" + hash + ".mp4",
 			} {

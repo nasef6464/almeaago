@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	media "github.com/nasef6464/almeaago/internal/media/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
@@ -106,7 +107,8 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 
 	var current int
 	var previousStatus question.WorkflowStatus
-	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &previousStatus); err != nil {
+	var ownerType question.OwnerType
+	if err := tx.QueryRow(ctx, `SELECT current_version, workflow_status, owner_type FROM questions WHERE id=$1::uuid FOR UPDATE`, questionID).Scan(&current, &previousStatus, &ownerType); err != nil {
 		return question.Question{}, mapError(err)
 	}
 	if current != expectedCurrentVersion {
@@ -118,11 +120,21 @@ func (r *Repository) AppendVersion(ctx context.Context, actorUserID, questionID 
 	if err := r.validateTaxonomyTx(ctx, tx, command.PathID, command.SubjectID, command.SkillLinks); err != nil {
 		return question.Question{}, err
 	}
-	if err := r.validateAssetsTx(ctx, tx, command); err != nil {
+	next := current + 1
+	scope := ""
+	// This flag is set only for platform admins by the application. The private
+	// lane never attaches to a new question, a different owner, or an old head.
+	if allowApprovedRevision && ownerType == question.OwnerPlatform &&
+		(previousStatus == question.WorkflowApproved || previousStatus == question.WorkflowPendingReview || previousStatus == question.WorkflowRejected) {
+		if err := rebindDraftFiguresTx(ctx, tx, actorUserID, questionID, current, &command); err != nil {
+			return question.Question{}, err
+		}
+		scope = media.DraftFigureScope(questionID, next)
+	}
+	if err := r.validateScopedAssetsTx(ctx, tx, command, scope); err != nil {
 		return question.Question{}, err
 	}
 
-	next := current + 1
 	if err := insertVersionTx(ctx, tx, questionID, next, actorUserID, command); err != nil {
 		return question.Question{}, err
 	}
@@ -222,6 +234,12 @@ func (r *Repository) SetWorkflow(ctx context.Context, actorUserID, questionID st
 	if err != nil {
 		return question.Question{}, mapError(err)
 	}
+	if status == question.WorkflowApproved {
+		if err := releaseDraftFigures(ctx, tx, questionID, current); err != nil {
+			return question.Question{}, mapError(err)
+		}
+	}
+
 	if err := r.writeAudit(ctx, tx, operations.AuditEvent{
 		ActorUserID: actorUserID, Action: "questionbank.question.workflow", ResourceType: "question", ResourceID: questionID,
 		Metadata: map[string]any{"previousWorkflowStatus": string(currentStatus), "status": status, "version": current},
@@ -293,7 +311,9 @@ func (r *Repository) Get(ctx context.Context, questionID string) (question.Quest
 			COALESCE(q.approved_by::text,''), q.approved_at, q.reviewer_notes,
 			COALESCE(q.revenue_share_percentage::float8,-1), q.created_at, q.updated_at,
 			qv.version, qv.question_type, qv.text_content, COALESCE(qv.image_asset_id::text,''),
-			COALESCE(a.public_url,''), qv.image_alt, qv.options_embedded_in_image, qv.correct_option_index,
+			CASE WHEN a.object_key LIKE 'question-drafts/figures/v1/%' AND a.status='active'
+              THEN '/api/v1/media/question-figures/' || a.id::text ELSE COALESCE(a.public_url,'') END,
+			qv.image_alt, qv.options_embedded_in_image, qv.correct_option_index,
 			qv.explanation, qv.hint, qv.solving_strategy, COALESCE(qv.video_url,''),
 			qv.source_meta, qv.ai_context, qv.voice_explanation, COALESCE(qv.difficulty,''),
 			COALESCE(qv.exam_type,''), COALESCE(qv.source,''), qv.source_year,
@@ -455,6 +475,10 @@ func (r *Repository) validateTaxonomyTx(ctx context.Context, tx taxonomyQueryRow
 }
 
 func (r *Repository) validateAssetsTx(ctx context.Context, tx pgx.Tx, command question.VersionCommand) error {
+	return r.validateScopedAssetsTx(ctx, tx, command, "")
+}
+
+func (r *Repository) validateScopedAssetsTx(ctx context.Context, tx pgx.Tx, command question.VersionCommand, scope string) error {
 	ids := make([]string, 0, len(command.Options)+1)
 	if command.ImageAssetID != "" {
 		ids = append(ids, command.ImageAssetID)
@@ -466,7 +490,11 @@ func (r *Repository) validateAssetsTx(ctx context.Context, tx pgx.Tx, command qu
 	}
 	for _, id := range ids {
 		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assets WHERE id=$1::uuid AND status='active')`, id).Scan(&ok); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(
+            SELECT 1 FROM assets WHERE id=$1::uuid AND status='active' AND
+             (object_key NOT LIKE $2 || '%' OR
+              ($3 <> '' AND object_key=$3 || sha256 || '.webp' AND mime_type='image/webp' AND size_bytes>0 AND verified_at IS NOT NULL AND public_url IS NULL))
+        )`, id, media.DraftFigurePrefix, scope).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {

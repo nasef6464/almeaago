@@ -76,7 +76,7 @@ func (c *Client) Available() bool {
 }
 
 func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.Duration) (media.UploadTarget, error) {
-	if !c.Available() {
+	if !c.Available() || media.IsDraftFigureKey(objectKey) {
 		return media.UploadTarget{}, media.ErrUnavailable
 	}
 	if expires < time.Minute || expires > time.Hour {
@@ -136,7 +136,7 @@ func (c *Client) PresignPut(objectKey, mimeType, sha256sum string, expires time.
 
 // PresignGet issues a short-lived AWS SigV4 presigned GET URL for private object delivery.
 func (c *Client) PresignGet(objectKey string, expires time.Duration) (string, error) {
-	if !c.Available() {
+	if !c.Available() || media.IsDraftFigureKey(objectKey) {
 		return "", media.ErrUnavailable
 	}
 	if expires < time.Minute || expires > time.Hour {

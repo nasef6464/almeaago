@@ -265,7 +265,9 @@ jobs:
           check "select to_regclass('public.library_items') is not null"
           check "select to_regclass('public.topic_skill_links') is not null"
           check "select exists(select 1 from information_schema.columns where table_name='foundation_topics' and column_name='path_id')"
-          check "select exists(select 1 from pg_indexes where tablename='assets' and indexname='assets_sha256_live_unique_idx')"
+          check "select to_regclass('public.assets_sha256_live_unique_idx') is null"
+          check "select exists(select 1 from pg_index where indexrelid=to_regclass('public.assets_sha256_legacy_live_unique_idx') and indrelid='public.assets'::regclass and indisunique and indisvalid and indnkeyatts=1 and indnatts=1 and pg_get_indexdef(indexrelid,1,true)='sha256' and pg_get_expr(indpred,indrelid)='((sha256 IS NOT NULL) AND (status = ANY (ARRAY[''pending_upload''::text, ''active''::text])) AND (object_key !~~ ''question-drafts/figures/v1/%''::text))')"
+          check "select to_regclass('public.draft_figure_storage_aliases') is not null"
           check "select exists(select 1 from pg_indexes where tablename='assets' and indexname='assets_pending_expiry_idx')"
           check "select exists(select 1 from pg_constraint where conname='assets_status_check')"
           check "select exists(select 1 from pg_indexes where tablename='questions' and indexname='questions_taxonomy_workflow_idx')"
@@ -442,7 +444,7 @@ jobs:
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: |
-          go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres)$' -count=1 -v
+          go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres)$' -count=1 -v
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
 
       - name: Verify AI copilot tools and HTTP observability against PostgreSQL

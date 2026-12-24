@@ -11,7 +11,12 @@ type ImageState = {
   error: boolean;
 };
 
+const DRAFT_FIGURE_PATH = /^\/api\/v1\/media\/question-figures\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 function safeImageURL(value: string): string {
+  // Always use the application origin so the preview request carries its
+  // session cookie. Do not accept arbitrary relative media URLs.
+  if (DRAFT_FIGURE_PATH.test(value)) return value;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
@@ -44,7 +49,7 @@ export function QuestionAssetImage({
       setState(null);
       return;
     }
-    if (assetId.startsWith('data:') || assetId.startsWith('http://') || assetId.startsWith('https://')) {
+    if (DRAFT_FIGURE_PATH.test(assetId) || assetId.startsWith('data:') || assetId.startsWith('http://') || assetId.startsWith('https://')) {
       setState({ assetId, url: assetId, loading: false, error: false });
       return;
     }

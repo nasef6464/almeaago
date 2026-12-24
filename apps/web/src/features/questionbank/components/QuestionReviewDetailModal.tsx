@@ -187,6 +187,7 @@ export function QuestionReviewDetailModal({
                         {optionLabel(i, detail.learnerPresentation)}
                       </span>
                       <QuestionRichContent value={opt.text || `خيار ${i + 1}`} mathDirection={mathDirection} />
+                      {opt.assetId ? <QuestionAssetImage assetId={opt.assetId} alt={`صورة الخيار ${i + 1}`} className="max-h-32 max-w-full rounded-lg object-contain" /> : null}
                     </div>
                     {isCorrect ? (
                       <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
