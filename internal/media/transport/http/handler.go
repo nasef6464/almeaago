@@ -115,9 +115,12 @@ func (h *Handler) draftFigure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	_, _ = w.Write(data)
+	// The upload lane decodes WebP and reads back its SHA-256 on serve. Keep
+	// the exact bytes: the fixed MIME type, nosniff and sandbox prevent document execution.
+	_, _ = w.Write(data) // #nosec G705 -- verified WebP bytes, never HTML or caller-controlled MIME.
 }
 
 func (h *Handler) uploadDraftFigure(w http.ResponseWriter, r *http.Request) {

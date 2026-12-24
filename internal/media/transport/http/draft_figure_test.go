@@ -58,6 +58,11 @@ func TestDraftFigureHTTPDoesNotDiscloseAStorageURL(t *testing.T) {
 		if status == http.StatusOK && (rec.Body.String() != "synthetic-webp-bytes" || rec.Header().Get("Content-Type") != "image/webp") {
 			t.Fatal("preview must stream image bytes")
 		}
+		if status == http.StatusOK && (rec.Header().Get("X-Content-Type-Options") != "nosniff" ||
+			rec.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" ||
+			rec.Header().Get("Cross-Origin-Resource-Policy") != "same-origin") {
+			t.Fatal("raw verified bytes must be isolated as a same-origin, sandboxed image response")
+		}
 		if rec.Header().Get("Location") != "" {
 			t.Fatal("private target disclosed")
 		}
