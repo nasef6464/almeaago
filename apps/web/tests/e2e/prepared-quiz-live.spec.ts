@@ -107,9 +107,11 @@ test('تصنيف السؤال المنشور يتحدث للمحاولة الج�
   expect(goals.status()).toBe(200);
   expect((await goals.json()).items).toEqual([]);
   // A frontend deployed ahead of the API still has to read the old empty-list shape.
-  await page.route('**/api/v1/mastery/goals?*', route =>
-    route.fulfill({ json: { items: null, page: 1, limit: 20, hasMore: false } }),
-  );
+  let servedLegacyGoals = false;
+  await page.route('**/api/v1/mastery/goals?*', async route => {
+    await route.fulfill({ json: { items: null, page: 1, limit: 20, hasMore: false } });
+    servedLegacyGoals = true;
+  });
 
   let releaseSession = () => {};
   const sessionCheck = new Promise<void>(resolve => { releaseSession = resolve; });
@@ -117,14 +119,13 @@ test('تصنيف السؤال المنشور يتحدث للمحاولة الج�
     await sessionCheck;
     await route.continue();
   });
-  const legacyGoals = page.waitForResponse(response => response.url().includes('/api/v1/mastery/goals?'));
   try {
     await page.goto('/reports?' + new URLSearchParams({ pathId, subjectId }), { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('جاري التحقق من الحساب...', { exact: true })).toBeVisible();
   } finally {
     releaseSession();
   }
-  expect((await (await legacyGoals).json()).items).toBeNull();
+  await expect.poll(() => servedLegacyGoals).toBe(true);
   const attemptLink = page.locator(`article a[href="/assessment-results/${attempt.id}"]`);
   await expect(attemptLink).toHaveCount(1);
   await attemptLink.click();

@@ -30,12 +30,6 @@ type singleShotAssessmentMeta struct {
 	timeLimitSeconds *int
 }
 
-type singleShotQuestionMeta struct {
-	id      string
-	version int
-	correct *int
-}
-
 type singleShotScore struct {
 	total      int
 	correct    int
@@ -164,77 +158,53 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 	if err != nil {
 		return "", false, mapError(err)
 	}
+	if err = snapshotPreparedAttemptQuestions(s.ctx, s.tx, attemptID, meta.assessmentID, meta.version); err != nil {
+		return "", false, err
+	}
 	return attemptID, false, nil
 }
 
-func (s *singleShotSubmitStep) loadQuestions(meta singleShotAssessmentMeta) ([]singleShotQuestionMeta, error) {
-	qRows, err := s.tx.Query(s.ctx, `
-		SELECT aq.question_id::text, aq.question_version, qv.correct_option_index
-		FROM assessment_version_questions aq
-		JOIN question_versions qv ON qv.question_id = aq.question_id AND qv.version = aq.question_version
-		WHERE aq.assessment_id = $1::uuid AND aq.assessment_version = $2
-	`, meta.assessmentID, meta.version)
-	if err != nil {
-		return nil, err
+func (s *singleShotSubmitStep) persistAnswers(attemptID string, meta singleShotAssessmentMeta) error {
+	if len(s.req.Answers) == 0 {
+		return nil
 	}
-	defer qRows.Close()
-	var questions []singleShotQuestionMeta
-	for qRows.Next() {
-		var q singleShotQuestionMeta
-		if err := qRows.Scan(&q.id, &q.version, &q.correct); err != nil {
-			return nil, err
-		}
-		questions = append(questions, q)
-	}
-	qRows.Close()
-	return questions, nil
-}
-
-func (s *singleShotSubmitStep) persistAnswers(attemptID string, meta singleShotAssessmentMeta, questions []singleShotQuestionMeta) error {
-	for _, q := range questions {
-		selected, ok := s.req.Answers[q.id]
-		if ok && selected >= 0 {
-			isCorrect := q.correct != nil && selected == *q.correct
-			_, err := s.tx.Exec(s.ctx, `
-				INSERT INTO assessment_answers (
-					attempt_id,
-					assessment_id,
-					assessment_version,
-					question_id,
-					question_version,
-					selected_option_index,
-					is_correct,
-					scored_at,
-					last_saved_at
-				)
-				VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, now(), now())
-				ON CONFLICT (attempt_id, question_id) DO UPDATE SET
-					selected_option_index = EXCLUDED.selected_option_index,
-					is_correct = EXCLUDED.is_correct,
-					scored_at = now(),
-					last_saved_at = now()
-			`, attemptID, meta.assessmentID, meta.version, q.id, q.version, selected, isCorrect)
-			if err != nil {
-				return err
-			}
+	questionIDs := make([]string, 0, len(s.req.Answers))
+	options := make([]int64, 0, len(s.req.Answers))
+	for id, option := range s.req.Answers {
+		if option >= 0 {
+			questionIDs = append(questionIDs, id)
+			options = append(options, int64(option))
 		}
 	}
-	return nil
+	_, err := s.tx.Exec(s.ctx, `
+		INSERT INTO assessment_answers (attempt_id,assessment_id,assessment_version,question_id,question_version,selected_option_index)
+		SELECT $1::uuid,aq.assessment_id,aq.assessment_version,aq.question_id,aq.question_version,input.option_index
+		FROM assessment_attempt_questions($1::uuid,$2::uuid,$3) aq
+		JOIN unnest($4::text[],$5::bigint[]) AS input(question_id,option_index) ON aq.question_id::text=input.question_id
+		ON CONFLICT (attempt_id, question_id) DO UPDATE SET
+			selected_option_index = EXCLUDED.selected_option_index,
+			text_answer = EXCLUDED.text_answer,
+			last_saved_at = GREATEST(assessment_answers.last_saved_at, clock_timestamp())
+	`, attemptID, meta.assessmentID, meta.version, questionIDs, options)
+	return mapError(err)
 }
 
 func (s *singleShotSubmitStep) scoreAttempt(attemptID string, meta singleShotAssessmentMeta) (singleShotScore, error) {
 	var sc singleShotScore
 	err := s.tx.QueryRow(s.ctx, `
 		WITH q AS (
-			SELECT aq.question_id, aq.points, qv.correct_option_index
-			FROM assessment_version_questions aq
-			JOIN question_versions qv ON qv.question_id = aq.question_id AND qv.version = aq.question_version
-			WHERE aq.assessment_id = $1::uuid AND aq.assessment_version = $2
-		),
-		s AS (
+			SELECT aq.question_id, aq.question_version, aq.points, qv.correct_option_index
+			FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
+			JOIN question_versions qv ON (qv.question_id,qv.version)=(aq.question_id,aq.question_version)
+		), graded AS (
+			UPDATE assessment_answers aa
+			SET is_correct=COALESCE(aa.selected_option_index=q.correct_option_index,false), scored_at=now()
+			FROM q
+			WHERE aa.attempt_id=$3::uuid AND (aa.question_id,aa.question_version)=(q.question_id,q.question_version)
+		), s AS (
 			SELECT q.*, aa.selected_option_index
 			FROM q
-			LEFT JOIN assessment_answers aa ON aa.attempt_id = $3::uuid AND aa.question_id = q.question_id
+			LEFT JOIN assessment_answers aa ON aa.attempt_id=$3::uuid AND (aa.question_id,aa.question_version)=(q.question_id,q.question_version)
 		)
 		SELECT
 			count(*)::int,

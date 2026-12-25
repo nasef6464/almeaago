@@ -75,18 +75,12 @@ func (r *Repository) SingleShotSubmit(
 		return assessment.ResultDetail{}, assessment.ErrAttemptExpired
 	}
 
-	// 4. Query All Assessment Version Questions
-	questions, err := step.loadQuestions(meta)
-	if err != nil {
+	// 4. Persist only supplied answers, preserving the earlier saves.
+	if err := step.persistAnswers(attemptID, meta); err != nil {
 		return assessment.ResultDetail{}, err
 	}
 
-	// 5. Bulk Persist Answers
-	if err := step.persistAnswers(attemptID, meta, questions); err != nil {
-		return assessment.ResultDetail{}, err
-	}
-
-	// 6. Score & Grade
+	// 5. Grade all saved answers against the attempt's question revisions.
 	score, err := step.scoreAttempt(attemptID, meta)
 	if err != nil {
 		return assessment.ResultDetail{}, err

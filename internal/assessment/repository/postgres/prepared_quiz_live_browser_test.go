@@ -59,6 +59,9 @@ func TestPreparedQuizLiveBrowser(t *testing.T) {
 	if !t.Run("published question revisions and placement snapshots", testPublishedPreparedAssessmentQuestionSnapshot) {
 		return
 	}
+	if !t.Run("single-shot HTTP snapshot completion", testSingleShotQuestionSnapshotHTTP) {
+		return
+	}
 	dsn := os.Getenv("ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Fatal("disposable local PostgreSQL required")
