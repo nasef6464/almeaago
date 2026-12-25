@@ -11,7 +11,8 @@
       "dot/question-banks-q1-q3-20261203": false,
       "fix/chem26-draft-figure-privacy": false,
       "release/chem26-figure-arabic-math": false,
-      "learner-gates": false
+      "learner-gates": false,
+      "instinct/mobile-attempt-tutor": false
     }
   },
   "headers": [

@@ -230,7 +230,7 @@ export const ChatWidget: React.FC<{ publicHomepage?: boolean; canPrepareBankDraf
   );
 
   return (
-    <div dir="rtl" className={`fixed z-50 select-none ${publicHomepage ? 'bottom-20 left-4 md:bottom-8 md:left-8' : 'bottom-6 left-6'}`}>
+    <div dir="rtl" data-tutor-shell className={`fixed z-50 select-none ${publicHomepage ? 'bottom-20 left-4 md:bottom-8 md:left-8' : 'bottom-6 left-6'}`}>
       {(publicHomepage || !isOpen) && (
         <button
           type="button"
