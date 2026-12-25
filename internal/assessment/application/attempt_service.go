@@ -28,6 +28,12 @@ type AttemptRepository interface {
 	SingleShotSubmit(context.Context, string, string, assessment.SingleShotSubmissionRequest) (assessment.ResultDetail, error)
 }
 
+// This optional start path is separate from placement, preview and single-shot
+// access. The repository checks the individual grant in the attempt transaction.
+type individuallyGrantedPreparedQuizStarter interface {
+	StartIndividuallyGrantedPreparedQuiz(context.Context, string, string, string) (assessment.Attempt, error)
+}
+
 type StrictSectionAdvancer interface {
 	AdvanceStrictSection(context.Context, string, string, string) (assessment.Attempt, error)
 }
@@ -150,6 +156,11 @@ func (s *AttemptService) Start(ctx context.Context, a identity.User, assessmentI
 		return assessment.Attempt{}, err
 	}
 	if !allowed {
+		if scope.AssessmentKind == assessment.KindNormal && scope.BaseAccess == assessment.AccessPrivate {
+			if starter, ok := s.repo.(individuallyGrantedPreparedQuizStarter); ok {
+				return starter.StartIndividuallyGrantedPreparedQuiz(ctx, a.ID, assessmentID, startKey)
+			}
+		}
 		return assessment.Attempt{}, ErrForbidden
 	}
 	return s.repo.Start(ctx, a.ID, assessmentID, startKey)
@@ -181,8 +192,8 @@ func (s *AttemptService) canAccessDirectAssessment(ctx context.Context, studentI
 	return false, reason, accessErr
 }
 
-// PreviewDirectAccess reports the same access policy as a new direct start,
-// without creating an attempt. An empty student ID represents a guest.
+// PreviewDirectAccess reports ordinary direct access. The individually granted
+// prepared-quiz path is checked only at Start. An empty student ID is a guest.
 func (s *AttemptService) PreviewDirectAccess(ctx context.Context, studentID, assessmentID string) (bool, string, error) {
 	assessmentID = strings.TrimSpace(assessmentID)
 	if assessmentID == "" {
