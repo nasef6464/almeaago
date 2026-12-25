@@ -50,6 +50,28 @@ test('parent follow-up identifies the active section and has accessible results 
   }
 });
 
+test('weak-skill evidence and score are fully opaque during panel entry', async ({ page }) => {
+  await openParentFollowup(page);
+  await page.getByRole('button', { name: 'المهارات الضعيفة', exact: true }).click();
+  const evidence = page.getByText('تحتاج متابعة · 5 أدلة قياس', { exact: true });
+  await expect(evidence).toBeVisible();
+  const opacity = await evidence.evaluate(async label => {
+    const panel = label.closest('section')!;
+    // Hold the entry animation at a reproducible frame instead of racing axe
+    // against the animation's wall-clock duration.
+    for (const animation of panel.getAnimations()) {
+      animation.pause();
+      await animation.ready;
+      animation.currentTime = 45;
+    }
+    return getComputedStyle(panel).opacity;
+  });
+  expect(opacity).toBe('1');
+  await expect(page.getByText('42%', { exact: true })).toBeVisible();
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(scan.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+});
+
 test('parent dashboard shows only canonical linked-child summary and deterministic next action',async({page})=>{
  await openParentFollowup(page);
  await expect(page.getByRole('heading',{name:'متابعة الأبناء ببساطة'})).toBeVisible();

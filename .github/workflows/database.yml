@@ -184,7 +184,10 @@ jobs:
           PREPARED_QUIZ_LIVE_BROWSER: "1"
           PREPARED_SKILL_VERSION_TEST: "1"
           PREPARED_QUIZ_TEST_FILTER: "تصنيف السؤال المنشور"
-        run: go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizLiveBrowser|LearningEvidencePathMockNullableSubjectPostgres)$' -count=1 -v
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizLiveBrowser|LearningEvidencePathMockNullableSubjectPostgres|IndividuallyGrantedPrivatePreparedQuizHTTPStart)$' -count=1 -v | tee /tmp/prepared-quiz-postgres.log
+          grep -q '^--- PASS: TestIndividuallyGrantedPrivatePreparedQuizHTTPStart ' /tmp/prepared-quiz-postgres.log
       - name: Verify homepage editor through real Go sessions and PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable

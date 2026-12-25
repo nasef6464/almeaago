@@ -96,7 +96,11 @@ export function AssessmentAttemptPage() {
   }
   if (attempt?.sectionProgress?.finished && !question) {
     return (
-      <main dir="rtl" className="p-10 text-center">
+      <main
+        dir="rtl"
+        data-active-assessment-attempt={attempt.status === 'in_progress' ? '' : undefined}
+        className="p-10 text-center"
+      >
         <p className="font-black">انتهت أقسام الاختبار.</p>
         <button type="button" disabled={busy} onClick={() => void submit()} className="mt-4 rounded-xl bg-indigo-600 px-5 py-3 font-bold text-white">
           تسليم الاختبار
@@ -114,6 +118,7 @@ export function AssessmentAttemptPage() {
   return (
     <main
       dir="rtl"
+      data-active-assessment-attempt={attempt.status === 'in_progress' ? '' : undefined}
       className={`min-h-screen transition-colors ${
         isNightMode ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'
       } p-3 sm:p-5`}
