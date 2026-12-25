@@ -4,6 +4,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "git": {
     "deploymentEnabled": {
+      "instinct/parent-skills-contrast": false,
       "codex/clean-main-imported": false,
       "codex/almeaa-queue-release": false,
       "codex/p7-public-indexing": false,
