@@ -226,7 +226,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			qv.explanation,
 			qv.hint,
 			qv.solving_strategy
-		FROM assessment_version_questions aq
+		FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
 		JOIN assessment_versions v
 		  ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version
 		LEFT JOIN assessment_sections sec
@@ -240,8 +240,6 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 		  ON aa.attempt_id=$3::uuid
 		 AND aa.question_id=aq.question_id
 		 AND aa.question_version=aq.question_version
-		WHERE aq.assessment_id=$1::uuid
-		  AND aq.assessment_version=$2
 		ORDER BY
 			CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,
 			CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,
@@ -328,13 +326,11 @@ func (r *Repository) loadResultReviewOptions(ctx context.Context, attemptID stri
 			qo.option_index,
 			qo.option_text,
 			COALESCE(qo.asset_id::text,'')
-		FROM assessment_version_questions aq
+		FROM assessment_attempt_questions($4::uuid,$1::uuid,$2) aq
 		JOIN question_options qo
 		  ON qo.question_id=aq.question_id
 		 AND qo.version=aq.question_version
 		JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version
-		WHERE aq.assessment_id=$1::uuid
-		  AND aq.assessment_version=$2
 		ORDER BY
 			CASE WHEN $3 AND NOT qv.options_embedded_in_image
 				THEN md5($4||qo.option_index::text)

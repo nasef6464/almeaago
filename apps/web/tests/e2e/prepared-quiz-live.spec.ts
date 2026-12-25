@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { reviewVideoFixture } from './fixtures/review-video';
 
-test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعديل بنك الأسئلة وإعادة التسليم', async ({ page }) => {
+test('تصنيف السؤال المنشور يتحدث للمحاولة الجديدة ويبقى ثابتًا للمحاولة الجارية', async ({ page, browser, baseURL }) => {
   test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_VERSION_TEST !== '1', 'requires a dedicated isolated database run');
   test.setTimeout(180_000);
   const questionId = '00000000-0000-0000-0000-000000000005';
@@ -25,15 +25,6 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
   // The Go fixture publishes the test with question version 1 before the
   // author changes the current question's skill and correct answer in v2.
   await login(process.env.PREPARED_ADMIN_EMAIL!);
-  const reopenedQuestion = await page.request.patch(`/api/v1/questions/${questionId}/workflow`, {
-    headers: await csrfHeaders(),
-    data: {
-      expectedCurrentVersion: 1,
-      status: 'rejected',
-      reviewerNotes: 'إعادة فتح السؤال لتحديث المهارة والإجابة في اختبار منشور.',
-    },
-  });
-  expect(reopenedQuestion.status(), await reopenedQuestion.text()).toBe(200);
   const updatedQuestion = await page.request.post(`/api/v1/questions/${questionId}/versions`, {
     headers: await csrfHeaders(),
     data: {
@@ -52,6 +43,7 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
   expect(updatedQuestion.status(), await updatedQuestion.text()).toBe(200);
   expect((await updatedQuestion.json()).question).toMatchObject({
     currentVersion: 2,
+    workflowStatus: 'pending_review',
     skillLinks: [{ skillId: updatedSkillId, relationType: 'main' }],
   });
 
@@ -61,6 +53,25 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
   await page.goto(`/assessments/${assessmentId}/start`);
   const { attempt } = await (await started).json();
   const attemptPath = `/api/v1/assessment-attempts/${attempt.id}`;
+  await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+  const adminContext = await browser.newContext({ baseURL });
+  try {
+    const admin = adminContext.request;
+    const signIn = await admin.post('/api/v1/auth/login', {
+      data: { email: process.env.PREPARED_ADMIN_EMAIL, password: process.env.PREPARED_PASSWORD },
+    });
+    expect(signIn.status(), await signIn.text()).toBe(200);
+    const csrf = await admin.get('/api/v1/auth/csrf');
+    expect(csrf.status()).toBe(200);
+    const approved = await admin.patch(`/api/v1/questions/${questionId}/workflow`, {
+      headers: { 'X-CSRF-Token': (await csrf.json()).csrfToken },
+      data: { expectedCurrentVersion: 2, status: 'approved', reviewerNotes: 'اعتماد النسخة الجديدة بعد بدء الطالب' },
+    });
+    expect(approved.status(), await approved.text()).toBe(200);
+  } finally {
+    await adminContext.close();
+  }
+  await page.reload();
   await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /نعم$/ }).click();
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
@@ -132,9 +143,31 @@ test('تصنيف السؤال المنشور يبقى ثابتًا بعد تعد
   await expect(analysis).toBeHidden();
   await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
   await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+  await page.screenshot({ path: 'test-results/assessment-old-attempt-question-version.png', fullPage: true });
 
-  await login(process.env.PREPARED_OTHER_EMAIL!);
-  expect([403, 404]).toContain((await page.request.get(`${attemptPath}/review`)).status());
+  const newLearner = await browser.newContext({ baseURL, viewport: { width: 390, height: 915 }, isMobile: true, hasTouch: true });
+  try {
+    const secondPage = await newLearner.newPage();
+    const signIn = await secondPage.request.post('/api/v1/auth/login', {
+      data: { email: process.env.PREPARED_OTHER_EMAIL, password: process.env.PREPARED_PASSWORD },
+    });
+    expect(signIn.status(), await signIn.text()).toBe(200);
+    const startedNew = secondPage.waitForResponse(response =>
+      response.url().endsWith(`/assessments/${assessmentId}/attempts`) && response.request().method() === 'POST');
+    await secondPage.goto(`/assessments/${assessmentId}/start`);
+    const newResponse = await startedNew;
+    expect(newResponse.status(), await newResponse.text()).toBe(201);
+    const { attempt: newAttempt } = await newResponse.json();
+    expect(newAttempt.id).not.toBe(attempt.id);
+    expect(newAttempt.assessmentVersion).toBe(attempt.assessmentVersion);
+    expect(newAttempt.questions).toMatchObject([{ id: questionId, version: 2 }]);
+    await expect(secondPage.getByText('السؤال المحدّث في بنك الأسئلة', { exact: true })).toBeVisible();
+    await expect(secondPage.getByText('سؤال تجريبي', { exact: true })).toHaveCount(0);
+    await secondPage.screenshot({ path: 'test-results/assessment-new-attempt-question-version.png', fullPage: true });
+    expect([403, 404]).toContain((await secondPage.request.get(`${attemptPath}/review`)).status());
+  } finally {
+    await newLearner.close();
+  }
 });
 
 test('رحلة الاختبار الجاهز بين الإدارة والطالب بقاعدة محلية', async ({ page }) => {

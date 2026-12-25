@@ -381,7 +381,7 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
-		FOR SHARE OF p
+		FOR SHARE OF d,p
 	`, placementID).Scan(&assessmentID, &version, &maxAttempts, &timeLimit)
 	if err != nil {
 		return assessment.Attempt{}, mapError(err)
@@ -399,30 +399,6 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		return assessment.Attempt{}, assessment.ErrConflict
 	}
 
-	var invalid bool
-	if err = tx.QueryRow(ctx, `
-		SELECT
-			EXISTS(
-				SELECT 1
-				FROM assessment_version_questions aq
-				JOIN question_versions qv
-				  ON qv.question_id=aq.question_id AND qv.version=aq.question_version
-				WHERE aq.assessment_id=$1::uuid
-				  AND aq.assessment_version=$2
-				  AND qv.correct_option_index IS NULL
-			)
-			OR NOT EXISTS(
-				SELECT 1
-				FROM assessment_version_questions
-				WHERE assessment_id=$1::uuid AND assessment_version=$2
-			)
-	`, assessmentID, version).Scan(&invalid); err != nil {
-		return assessment.Attempt{}, err
-	}
-	if invalid {
-		return assessment.Attempt{}, assessment.ErrConflict
-	}
-
 	var id string
 	var expires *time.Time
 	err = tx.QueryRow(ctx, `
@@ -437,6 +413,9 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 	`, assessmentID, version, student, placementID, used+1, startKey, timeLimit).Scan(&id, &expires)
 	if err != nil {
 		return assessment.Attempt{}, mapError(err)
+	}
+	if err = snapshotPreparedAttemptQuestions(ctx, tx, id, assessmentID, version); err != nil {
+		return assessment.Attempt{}, err
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{
 		ActorUserID:  actorOrStudent(student),
