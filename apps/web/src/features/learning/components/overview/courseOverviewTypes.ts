@@ -5,6 +5,7 @@ export interface CourseOverviewFile {
   title: string;
   size?: string;
   url?: string;
+  assetId?: string;
   access?: 'free_preview' | 'enrolled_paid';
 }
 

@@ -424,6 +424,10 @@ export function useCourseLearning() {
     if (locked) return;
     setLoadedScope('');
     setLessonId(lesson.id);
+    const owningModule = course?.modules.find((module) => module.lessons.some((item) => item.id === lesson.id));
+    if (owningModule) {
+      setExpandedModules((current) => current.includes(owningModule.id) ? current : [...current, owningModule.id]);
+    }
     if (window.innerWidth < 1280) setIsSidebarOpen(false);
   }
 

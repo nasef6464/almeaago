@@ -12,7 +12,8 @@
       "fix/chem26-draft-figure-privacy": false,
       "release/chem26-figure-arabic-math": false,
       "learner-gates": false,
-      "instinct/mobile-attempt-tutor": false
+      "instinct/mobile-attempt-tutor": false,
+      "fix/course-journey-audit-20261225": false
     }
   },
   "headers": [

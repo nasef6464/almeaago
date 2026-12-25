@@ -340,7 +340,7 @@ test.describe('public course access — real video controls', () => {
       const settings = player.locator('.plyr__controls button[data-plyr="settings"]:not([role="menuitem"])');
       await settings.click();
       await expect(settings).toHaveAttribute('aria-expanded', 'true');
-      await player.getByRole('menuitem', { name: /Speed/ }).click();
+      await player.getByRole('menuitem', { name: /سرعة التشغيل/ }).click();
       await player.getByRole('menuitemradio', { name: /^1\.5/ }).click();
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
       // Reset speed to keep timing assertions deterministic.

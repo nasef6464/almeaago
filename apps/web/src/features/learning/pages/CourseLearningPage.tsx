@@ -125,7 +125,7 @@ function CourseLearningWorkspace() {
     <main
       dir="rtl"
       data-testid="legacy-course-player"
-      className={`min-h-screen flex flex-col overflow-x-hidden w-full max-w-full transition-colors duration-300 ${
+      className={`h-dvh flex flex-col overflow-hidden w-full max-w-full transition-colors duration-300 ${
         isDarkMode ? 'bg-[#0f172a] text-slate-100' : 'bg-[#f6f8fc] text-slate-900'
       }`}
     >
@@ -140,7 +140,7 @@ function CourseLearningWorkspace() {
         onToggleSidebar={() => setIsSidebarOpen((value) => !value)}
       />
 
-      <div className="flex-1 flex overflow-hidden relative w-full max-w-full">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative w-full max-w-full">
         {isSidebarOpen ? (
           <button
             type="button"
@@ -171,7 +171,7 @@ function CourseLearningWorkspace() {
           onSelectLesson={selectLesson}
         />
 
-        <section className="flex-1 min-w-0 overflow-y-auto p-2 sm:p-4 lg:p-5 w-full max-w-full overflow-x-hidden">
+        <section data-testid="course-player-scroll" className="flex-1 min-h-0 min-w-0 overflow-y-auto p-2 sm:p-4 lg:p-5 w-full max-w-full overflow-x-hidden">
           <div className="max-w-7xl mx-auto w-full min-w-0 space-y-4 sm:space-y-5">
             <div className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${isDarkMode ? 'border-slate-800 bg-[#1e293b]' : 'border-slate-200 bg-white'}`}>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

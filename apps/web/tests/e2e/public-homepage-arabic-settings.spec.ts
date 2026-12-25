@@ -102,3 +102,18 @@ for (const width of [390, 820, 1440]) {
     await expect(page.locator('main[data-testid="public-landing"]')).toHaveAttribute('dir', 'rtl');
   });
 }
+
+test('public homepage does not promise purchase before a course offer is known', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.route('**/api/v1/auth/me', route => route.fulfill({ json: { user: null } }));
+  await page.route('**/api/v1/taxonomy/bootstrap?*', route => route.fulfill({ json: { paths: [], subjects: [] } }));
+  await page.route('**/api/v1/content/homepage-settings', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/courses/public?*', route => route.fulfill({ json: {
+    items: [{ id: 'course-without-offer-data', title: 'دورة دون عرض بيع معروف', instructorName: 'مدرب تجريبي', thumbnailUrl: '' }],
+  } }));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const catalog = page.getByRole('region', { name: 'الدورات المنشورة' });
+  await expect(catalog.getByRole('heading', { name: 'دورة دون عرض بيع معروف' })).toBeVisible({ timeout: 60_000 });
+  await expect(catalog.getByRole('link', { name: 'شراء', exact: true })).toHaveCount(0);
+  await expect(catalog.getByRole('link', { name: 'عرض تفاصيل الدورة', exact: true })).toHaveAttribute('href', '/course/course-without-offer-data');
+});

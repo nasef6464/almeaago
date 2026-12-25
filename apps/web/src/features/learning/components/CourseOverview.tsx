@@ -159,12 +159,7 @@ export function CourseOverview({
   const demoRating = Math.max(0, Math.min(Number(course.fakeRating) || 0, 5));
 
   const filesList = useMemo(() => course.files || course.presentation?.files || [], [course.files, course.presentation?.files]);
-  const testsList = useMemo(() => {
-    if (course.assessments && course.assessments.length > 0) return course.assessments;
-    if (course.tests && course.tests.length > 0) return course.tests;
-    if (course.presentation?.assessments && course.presentation.assessments.length > 0) return course.presentation.assessments;
-    return [];
-  }, [course.assessments, course.tests, course.presentation?.assessments]);
+
 
   const objectivesList = course.objectives && course.objectives.length > 0 ? course.objectives : DEFAULT_OBJECTIVES;
   const featuresList = course.features && course.features.length > 0 ? course.features : DEFAULT_FEATURES;
@@ -281,16 +276,7 @@ export function CourseOverview({
                 )}
 
                 {activeTab === 'tests' && (
-                  <CourseOverviewTestsTab
-                    course={course}
-                    testsList={testsList}
-                    hasAccess={hasAccess}
-                    onStartTest={(testId) =>
-                      navigate(
-                        `/assessments/${encodeURIComponent(testId)}/start?courseId=${encodeURIComponent(course.id)}&returnTo=${encodeURIComponent(`/course/${encodeURIComponent(course.id)}?tab=tests`)}`,
-                      )
-                    }
-                  />
+                  <CourseOverviewTestsTab course={course} />
                 )}
 
                 {activeTab === 'qa' && (
@@ -315,7 +301,7 @@ export function CourseOverview({
                 )}
 
                 {activeTab === 'files' && (
-                  <CourseOverviewFilesTab filesList={filesList} hasAccess={hasAccess} />
+                  <CourseOverviewFilesTab courseId={course.id} filesList={filesList} hasAccess={hasAccess} hasUser={Boolean(user)} />
                 )}
               </div>
             </div>

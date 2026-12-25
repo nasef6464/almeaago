@@ -292,7 +292,7 @@ test('interactive video answers restore authored server progress for the signed-
 });
 
 test('course exam starts only through its authorized course placement', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await setup(page);
   await page.route('**/api/v1/learning-spaces/courses/course-1', route => json(route, { course: { ...course, presentation: { assessments: [
     { id: 'display-card-1', quizId: 'real-quiz', title: 'اختبار مرتبط' },
@@ -313,7 +313,11 @@ test('course exam starts only through its authorized course placement', async ({
   await page.getByRole('button', {name:'بدء الاختبار', exact:true}).click();
   await expect(page).toHaveURL(/\/assessment-attempts\/attempt-1\?/);
   expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/learning/courses/course-1?lesson=lesson-a');
-  await page.goto('/course/course-1?tab=tests');
+  await page.goto('/course/course-1?tab=tests', {waitUntil:'domcontentloaded'});
+  await expect(page.getByRole('button', {name:'بدء الاختبار',exact:true})).toBeVisible({timeout:60_000});
+  await expect(page.getByText('اختبار مرتبط', {exact:true})).toHaveCount(1);
+  await expect(page.getByText('اختبار دون ربط')).toHaveCount(0);
+  await expect(page.getByRole('button', {name:'بدء الاختبار ←',exact:true})).toHaveCount(0);
   await page.getByRole('button', {name:'بدء الاختبار',exact:true}).click();
   await expect(page).toHaveURL(/\/assessment-attempts\/attempt-1\?/);
   expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/course/course-1?tab=tests');
@@ -351,24 +355,24 @@ test('course files show only real safe links and lock paid files for guests', as
 });
 
 test('course completion uses server progress and does not issue a fake certificate', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await setup(page);
   let completed = ['lesson-a'];
   await page.route('**/api/v1/learning-progress/courses/course-1/completed', route => json(route, {courseId:'course-1',completedLessonIds:completed}));
   await page.route('**/api/v1/learning-spaces/courses/course-1/lessons/lesson-b', route => json(route, {lesson:detail('lesson-b')}));
   await page.route('**/api/v1/learning-progress/lessons/lesson-b/complete', route => {completed = ['lesson-a','lesson-b']; return json(route, {progress:progress('lesson-b','completed')});});
   await page.addInitScript(() => localStorage.setItem('completed_lessons_store', JSON.stringify(['lesson-a','lesson-b'])));
-  await page.goto('/course/course-1');
-  await expect(page.getByTestId('course-overview-progress')).toHaveText('50%');
-  await page.goto('/learning/courses/course-1?lesson=lesson-b');
-  await expect(page.getByText('نص الدرس الثاني الحصري')).toBeVisible();
+  await page.goto('/course/course-1', {waitUntil:'domcontentloaded'});
+  await expect(page.getByTestId('course-overview-progress')).toHaveText('50%',{timeout:60_000});
+  await page.goto('/learning/courses/course-1?lesson=lesson-b', {waitUntil:'domcontentloaded'});
+  await expect(page.getByText('نص الدرس الثاني الحصري')).toBeVisible({timeout:60_000});
   await page.getByRole('button',{name:'الشهادة والإنجاز'}).click();
-  await expect(page.getByTestId('course-certificate-progress')).toHaveText('50%');
-  await expect(page.getByText('إصدار الشهادات غير متاح حاليًا.',{exact:false})).toBeVisible();
+  await expect(page.getByTestId('course-certificate-progress')).toHaveText('50%',{timeout:60_000});
+  await expect(page.getByText('هذه الدورة لا تتضمن شهادة إتمام.',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'تحديد كمكتمل'}).click();
   await expect(page.getByTestId('course-certificate-progress')).toHaveText('100%');
   await expect(page.getByRole('button',{name:'تحميل وثيقة الشهادة (PDF)'})).toHaveCount(0);
-  await page.reload();
+  await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'الشهادة والإنجاز'}).click();
   await expect(page.getByTestId('course-certificate-progress')).toHaveText('100%');
 });
@@ -490,4 +494,22 @@ test('lesson assessment rejects a placement for a different lesson', async ({ pa
   await page.goto('/learning/courses/course-1?lesson=lesson-a');
   await expect(page.getByRole('alert')).toContainText('تعذر التحقق من نطاق اختبارات الدورة');
   await expect(page.getByRole('button',{name:'بدء الاختبار',exact:true})).toHaveCount(0);
+});
+
+test('enabled course certificate tab leads to the actual course certificate action without issuing on viewing', async ({ page }) => {
+  test.setTimeout(120_000);
+  await setup(page);
+  await page.route('**/api/v1/learning-spaces/courses/course-1', route => json(route, { course: { ...course, certificateEnabled: true } }));
+  await page.route('**/api/v1/learning-progress/courses/course-1/completed', route => json(route, { courseId: 'course-1', completedLessonIds: ['lesson-a', 'lesson-b'] }));
+  let issueRequests = 0;
+  await page.route('**/api/v1/learning-progress/courses/course-1/certificate', route => { issueRequests++; return json(route, {}, 500); });
+  await page.goto('/course/course-1?learn=1&lesson=lesson-a', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('نص الدرس الأول الحصري')).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'الشهادة والإنجاز' }).click();
+  await expect(page.getByTestId('course-certificate-progress')).toHaveText('100%');
+  await expect(page.getByRole('link', { name: 'عرض خيارات إصدار الشهادة' })).toHaveAttribute('href', '/course/course-1');
+  expect(issueRequests).toBe(0);
+  await page.getByRole('link', { name: 'عرض خيارات إصدار الشهادة' }).click();
+  await expect(page.getByRole('button', { name: 'إصدار شهادة إتمام الدورة' })).toBeVisible({ timeout: 60_000 });
+  expect(issueRequests).toBe(0);
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 
 
 const studentUser = {
@@ -442,7 +443,7 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
 
     // 6. Test Tests Tab
     await page.getByRole('button', { name: /الاختبارات/ }).click();
-    await expect(page.getByText('تشمل الدورة حزمة اختبارات محاكية')).toBeVisible();
+    await expect(page.getByText('اختبارات الدورة التدريبية')).toBeVisible();
     await expect(page.getByRole('button', { name: /بدء الاختبار/ }).first()).toBeVisible();
 
     // 7. Test QA Tab
@@ -672,3 +673,83 @@ for (const legacyPrice of [undefined, 175]) {
     await expect(page.getByRole('button', { name: 'مشاهدة المعاينة المجانية', exact: true })).toBeVisible();
   });
 }
+
+async function setupLocalCourseVideo(page: Page) {
+  // Original silent, synthetic 18-second video for deterministic browser tests.
+  await page.route('**/qa-course-player.webm', route => route.fulfill({
+    path: fileURLToPath(new URL('./fixtures/course-player-qa.webm', import.meta.url)),
+    contentType: 'video/webm',
+  }));
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, {}));
+  await page.route('**/api/v1/content/platform-font-settings', route => json(route, {}));
+}
+
+test('video stage stays fully visible below the actual title and access notice on desktop and tablets', async ({ page }) => {
+  test.setTimeout(120_000);
+  await setupCourseMocks(page, false);
+  await setupLocalCourseVideo(page);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  const course = { ...mockCourseData.course, access: { allowed: false, configured: true, reason: 'paid_required', productId: 'product-1' } };
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, { course }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-1', route =>
+    json(route, { lesson: { ...mockLessonDetail, type: 'video', videoUrl: '/qa-course-player.webm' } }));
+  await page.setViewportSize({ width: 1363, height: 936 });
+  await page.goto('/course/course-101?learn=1&lesson=les-1', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('legacy-course-player')).toBeVisible({timeout: 60_000});
+  const stage = page.locator('article > div.aspect-video');
+  await expect(stage).toBeVisible({timeout: 60_000});
+  if (await page.getByRole('button', { name: 'إغلاق قائمة الدروس' }).isVisible()) {
+    await page.getByRole('button', { name: 'إغلاق قائمة الدروس' }).click();
+  }
+  for (const viewport of [{ width: 1363, height: 936 }, { width: 1180, height: 820 }, { width: 1024, height: 768 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => {
+      const box = await stage.boundingBox();
+      return !!box && box.y >= 0 && box.y + box.height <= viewport.height + 1;
+    }, { message: `video must fit the initial ${viewport.width}x${viewport.height} viewport` }).toBe(true);
+  }
+});
+
+test('next lesson expands its owning module when crossing a module boundary', async ({ page }) => {
+  test.setTimeout(120_000);
+  await setupCourseMocks(page, false);
+  await setupLocalCourseVideo(page);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, mockCourseData));
+  await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-2', route =>
+    json(route, { lesson: { ...mockLessonDetail, id: 'les-2', title: mockCourseData.course.modules[0].lessons[1].title, type: 'text' } }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-3', route =>
+    json(route, { lesson: { ...mockLessonDetail, id: 'les-3', title: mockCourseData.course.modules[1].lessons[0].title, type: 'text' } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/course/course-101?learn=1&lesson=les-2', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('legacy-course-player')).toBeVisible({timeout: 60_000});
+  const module = page.getByRole('button', { name: /القسم الثاني: التناظر اللفظي/ });
+  await expect(module).toHaveAttribute('aria-expanded', 'false', {timeout: 20_000});
+  await page.getByRole('button', { name: 'الدرس التالي' }).click();
+  await expect(module).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /أنماط التناظر اللفظي وكشف الفخاخ/ })).toBeVisible({timeout: 60_000});
+});
+
+test('course video controls are Arabic and their icons do not depend on an external CDN', async ({ page }) => {
+  test.setTimeout(120_000);
+  await setupCourseMocks(page, false);
+  await setupLocalCourseVideo(page);
+  await page.route('**/api/v1/auth/me', route => json(route, { user: null }));
+  await page.route('**/api/v1/learning-spaces/courses/course-101', route => json(route, mockCourseData));
+  await page.route('**/api/v1/learning-spaces/courses/course-101/lessons/les-1', route =>
+    json(route, { lesson: { ...mockLessonDetail, type: 'video', videoUrl: '/qa-course-player.webm' } }));
+  await page.route('https://cdn.plyr.io/**', route => route.abort());
+  await page.goto('/course/course-101?learn=1&lesson=les-1', { waitUntil: 'domcontentloaded' });
+  const player = page.locator('.almeaa-video-player');
+  await expect(player).toBeVisible({ timeout: 60_000 });
+  const control = player.locator('.plyr__controls button[data-plyr="play"]');
+  await expect(control).toBeVisible({ timeout: 30_000 });
+  await expect(control).toHaveAccessibleName('تشغيل');
+  const icon = control.locator('svg use').first();
+  await expect.poll(() => icon.evaluate(el => {
+    const ref = el.getAttribute('href') || el.getAttribute('xlink:href') || '';
+    const url = new URL(ref, window.location.href);
+    return url.origin === window.location.origin && url.pathname.endsWith('.svg') && url.hash.startsWith('#plyr-');
+  })).toBe(true);
+  await expect(player.locator('.plyr__controls button[data-plyr="fullscreen"]')).toHaveAccessibleName('ملء الشاشة');
+});

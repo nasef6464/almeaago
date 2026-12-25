@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { courseOfferReadinessIssue } from '../courseOfferReadiness';
+import { courseOfferReadinessIssue, summarizeCourseAccess } from '../courseOfferReadiness';
 import { useCourseCurriculum } from '../hooks/useCourseCurriculum';
 import { useCourseEditorData } from '../hooks/useCourseEditorData';
 import { COURSE_EDITOR_TAB_DEFS, type CourseEditorTabId } from '../utils/courseEditorHelpers';
@@ -240,9 +240,9 @@ export function CourseEditorPanel({
           if (!course.subjectId) issues.push('المادة');
           if (course.isVisible && !course.isPublished) issues.push('غير منشور');
           if (course.isVisible && course.workflowStatus !== 'approved') issues.push('ظاهر قبل الاعتماد');
-          if (modules.length === 0) issues.push('لا توجد أقسام');
-          const totalLessons = modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
-          if (totalLessons === 0) issues.push('لا توجد دروس مضافة');
+          const accessSummary = summarizeCourseAccess(modules, course.commerceOffer);
+          if (accessSummary.activeModules === 0) issues.push('لا توجد أقسام نشطة');
+          if (accessSummary.total === 0) issues.push('لا توجد دروس في الأقسام النشطة');
           const offerIssue = courseOfferReadinessIssue(course.commerceOffer);
           if (offerIssue) issues.push(offerIssue);
 
@@ -251,11 +251,21 @@ export function CourseEditorPanel({
             <div className={`mx-4 mt-4 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
               isReady ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'
             }`}>
-              <div className="flex items-center gap-2">
-                {isReady ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" /> : <AlertTriangle size={18} className="text-amber-600 shrink-0" />}
-                <span className="text-xs font-black">
-                  {isReady ? 'الدورة جاهزة للعرض على الطالب بالكامل' : `جاهزية العرض تحتاج ضبط: ${issues.join('، ')}`}
-                </span>
+              <div className="min-w-0 space-y-2">
+                <div className="flex items-center gap-2">
+                  {isReady ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" /> : <AlertTriangle size={18} className="text-amber-600 shrink-0" />}
+                  <span className="text-xs font-black">
+                    {isReady ? 'الدورة جاهزة للعرض على الطالب بالكامل' : `جاهزية العرض تحتاج ضبط: ${issues.join('، ')}`}
+                  </span>
+                </div>
+                <p data-testid="course-preview-access-summary" className="text-xs font-bold">
+                  الأقسام النشطة: {accessSummary.total} درس • {accessSummary.previews} معاينة مجانية • {accessSummary.nonPreviews} دون معاينة
+                </p>
+                {accessSummary.allPreviewWarning ? (
+                  <p data-testid="course-all-preview-warning" className="rounded-lg bg-amber-100 p-2 text-xs font-bold text-amber-900">
+                    جميع الدروس موسومة كمعاينة مجانية. يمكن للزائر مشاهدة المعاينات دون اشتراك. إذا كانت الدورة مدفوعة، راجع علامات المعاينة في المنهج.
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
