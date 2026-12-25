@@ -12,7 +12,7 @@ interface ParentSkillsTabProps {
 
 export function ParentSkillsTab({ children, selectedId, selected, onSelect }: ParentSkillsTabProps) {
   return (
-    <section className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs animate-fade-in">
+    <section className="rounded-3xl border border-slate-100 bg-white p-5 sm:p-6 shadow-xs">
       <div>
         <h2 className="text-xl font-black text-slate-900">المهارات التي تحتاج متابعة</h2>
         <p className="mt-1 text-xs text-slate-500 font-bold">مبنية على أداء الطالب في محرك التعلّم وتوضح الخطوة العلاجية الموصى بها.</p>
