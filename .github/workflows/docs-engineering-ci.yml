@@ -61,7 +61,7 @@ jobs:
           node scripts/engineering/agent-toolchain.mjs docs-check
           node scripts/engineering/agent-toolchain.mjs ledgers
           node scripts/engineering/agent-toolchain.mjs budget
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
