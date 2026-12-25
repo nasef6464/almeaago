@@ -44,6 +44,11 @@ body {
     justify-content: flex-end;
     padding: 0.75rem 1.5rem;
   }
+
+  /* Above floating contact (z-30), below attempt confirmation overlays (z-50). */
+  #root:has([data-active-assessment-attempt]) [data-tutor-shell]:has([role="dialog"]) {
+    z-index: 40;
+  }
 }
 
 /* ========================================================
