@@ -70,6 +70,14 @@ func lockStudentStart(ctx context.Context, tx pgx.Tx, scope, target, student str
 }
 
 func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
+	return r.startDirect(ctx, student, assessmentID, startKey, false)
+}
+
+func (r *Repository) StartIndividuallyGrantedPreparedQuiz(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
+	return r.startDirect(ctx, student, assessmentID, startKey, true)
+}
+
+func (r *Repository) startDirect(ctx context.Context, student, assessmentID, startKey string, requiresIndividualGrant bool) (assessment.Attempt, error) {
 	tx, e := r.db.Begin(ctx)
 	if e != nil {
 		return assessment.Attempt{}, e
@@ -97,6 +105,26 @@ func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey 
 	e = tx.QueryRow(ctx, `SELECT a.published_version,v.max_attempts,v.time_limit_seconds FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version WHERE a.id=$1::uuid AND a.workflow_status='approved' AND a.is_published AND a.is_visible FOR SHARE OF a`, assessmentID).Scan(&version, &maxAttempts, &limit)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
+	}
+	if requiresIndividualGrant {
+		// Check after locking the published assessment, which serializes with
+		// publication, placement creation, staging and distribution activation.
+		var granted bool
+		e = tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM assessments a
+ JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version
+ JOIN prepared_quiz_distributions d ON d.assessment_id=a.id AND d.enabled AND d.audience_type='targeted'
+ JOIN prepared_quiz_target_users tu ON tu.assessment_id=a.id AND tu.user_id=$3::uuid
+ WHERE a.id=$1::uuid AND v.version=$2 AND a.owner_type='platform' AND v.access_type='private'
+   AND NOT EXISTS (SELECT 1 FROM assessment_learning_placements p WHERE p.assessment_id=a.id)
+   AND prepared_quiz_is_eligible(a.id,tu.user_id,v.version)
+)`, assessmentID, version, student).Scan(&granted)
+		if e != nil {
+			return assessment.Attempt{}, e
+		}
+		if !granted {
+			return assessment.Attempt{}, assessment.ErrPreparedQuizAccessDenied
+		}
 	}
 	var invalid bool
 	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_version_questions aq JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND qv.correct_option_index IS NULL) OR NOT EXISTS(SELECT 1 FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2)`, assessmentID, version).Scan(&invalid); e != nil {
