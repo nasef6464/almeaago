@@ -54,6 +54,9 @@ func testSingleShotQuestionSnapshotHTTP(t *testing.T) {
 	freshLearner := student("single-shot-fresh")
 	matchedLearner := student("single-shot-matched")
 	ambiguousLearner := student("single-shot-ambiguous")
+	oneLiveLearner := student("single-shot-only-one-live")
+	allExpiredLearner := student("single-shot-all-expired")
+	explicitExpiredLearner := student("single-shot-explicit-expired")
 	exec := func(statement string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, statement, args...); err != nil {
@@ -146,6 +149,9 @@ func testSingleShotQuestionSnapshotHTTP(t *testing.T) {
 		if gotVersion != version || gotOption != selected || !scored {
 			t.Fatalf("stored v%d option=%d scored=%v, want v%d option=%d scored=true", gotVersion, gotOption, scored, version, selected)
 		}
+		if key == "" {
+			return // Only keyed submissions promise idempotent replay.
+		}
 		var replay assessment.SingleShotQuizResultDTO
 		call(t, session, http.MethodPost, route, req, http.StatusCreated, &replay)
 		if replay.AttemptID != result.AttemptID || replay.Score != result.Score {
@@ -158,9 +164,19 @@ func testSingleShotQuestionSnapshotHTTP(t *testing.T) {
 	v1 := start(oldLearner, "before-first-bank-edit", 1)
 	matchedV1 := start(matchedLearner, "explicit-older-start-key", 1)
 	ambiguousV1 := start(ambiguousLearner, "ambiguous-older-start-key", 1)
+	oneLiveV1 := start(oneLiveLearner, "stale-before-bank-edit", 1)
+	allExpiredV1 := start(allExpiredLearner, "all-expired-before-bank-edit", 1)
+	explicitExpiredV1 := start(explicitExpiredLearner, "explicit-expired-key", 1)
 	publishBankVersion(2, 1)
 	matchedV2 := start(matchedLearner, "explicit-newer-start-key", 2)
 	ambiguousV2 := start(ambiguousLearner, "ambiguous-newer-start-key", 2)
+	oneLiveV2 := start(oneLiveLearner, "live-after-bank-edit", 2)
+	allExpiredV2 := start(allExpiredLearner, "all-expired-after-bank-edit", 2)
+	explicitExpiredV2 := start(explicitExpiredLearner, "explicit-expired-live-key", 2)
+	makeStale := func(attemptID string) {
+		exec(`UPDATE assessment_attempts SET started_at=now() - interval '1 hour', expires_at=now() - interval '1 minute'
+		 WHERE id=$1::uuid AND status='in_progress'`, attemptID)
+	}
 	untouched := func(t *testing.T, attemptID string) {
 		t.Helper()
 		var open, hasAnswers, hasResult bool
@@ -192,6 +208,49 @@ func testSingleShotQuestionSnapshotHTTP(t *testing.T) {
 				t.Fatalf("ambiguous request changed the number of attempts: count=%d err=%v", count, err)
 			}
 		}
+	})
+	assertExpired := func(t *testing.T, attemptID string) {
+		t.Helper()
+		var expired, hasAnswers, hasResult bool
+		if err := db.QueryRow(ctx, `SELECT status='expired' AND submitted_at IS NULL AND submission_key IS NULL,
+		 EXISTS(SELECT 1 FROM assessment_answers WHERE attempt_id=a.id),
+		 EXISTS(SELECT 1 FROM assessment_results WHERE attempt_id=a.id)
+		 FROM assessment_attempts a WHERE a.id=$1::uuid`, attemptID).Scan(&expired, &hasAnswers, &hasResult); err != nil || !expired || hasAnswers || hasResult {
+			t.Fatalf("attempt %s: expired=%v answers=%v result=%v err=%v", attemptID, expired, hasAnswers, hasResult, err)
+		}
+	}
+	t.Run("implicit submission ignores a timed-out sibling", func(t *testing.T) {
+		makeStale(oneLiveV1)
+		verifySubmission(t, oneLiveLearner, quizRoute, "", oneLiveV2, map[string]int{questionID: 1}, 2, 1)
+		untouched(t, oneLiveV1)
+	})
+	t.Run("all timed-out attempts are expired without finalizing or creating", func(t *testing.T) {
+		makeStale(allExpiredV1)
+		makeStale(allExpiredV2)
+		var result map[string]string
+		call(t, allExpiredLearner, http.MethodPost, quizRoute, assessment.SingleShotSubmissionRequest{Answers: map[string]int{questionID: 1}}, http.StatusConflict, &result)
+		if result["message"] != "Attempt expired" {
+			t.Fatalf("expected expiry conflict: %+v", result)
+		}
+		assertExpired(t, allExpiredV1)
+		assertExpired(t, allExpiredV2)
+		var count int
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM assessment_attempts WHERE student_id=$1::uuid`, allExpiredLearner.User.ID).Scan(&count); err != nil || count != 2 {
+			t.Fatalf("timed-out submission changed the number of attempts: count=%d err=%v", count, err)
+		}
+		verifySubmission(t, allExpiredLearner, quizRoute, "new-after-expiry-is-reported", "", map[string]int{questionID: 1}, 2, 1)
+	})
+	t.Run("exact timed-out key never selects a live sibling", func(t *testing.T) {
+		makeStale(explicitExpiredV1)
+		var result map[string]string
+		call(t, explicitExpiredLearner, http.MethodPost, quizRoute, assessment.SingleShotSubmissionRequest{
+			SubmissionKey: "explicit-expired-key", Answers: map[string]int{questionID: 1},
+		}, http.StatusConflict, &result)
+		if result["message"] != "Attempt expired" {
+			t.Fatalf("expected expiry conflict: %+v", result)
+		}
+		assertExpired(t, explicitExpiredV1)
+		untouched(t, explicitExpiredV2)
 	})
 	t.Run("an ineligible exact match never falls back", func(t *testing.T) {
 		exec(`UPDATE assessment_attempts SET status='abandoned' WHERE id=$1::uuid`, ambiguousV1)

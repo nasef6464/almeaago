@@ -74,17 +74,18 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 }
 
 type singleShotAttemptCandidate struct {
-	ID        string
-	ExpiresAt *time.Time
+	ID      string
+	Expired bool
 }
 
-// locateOrCreateAttempt returns expired=true after expiring an old attempt;
-// the caller must commit that transition and return ErrAttemptExpired.
+// locateOrCreateAttempt returns expired=true after closing a timed-out
+// match (or all stale rows if no implicit candidate is live). The caller
+// must commit the expiry transitions and return ErrAttemptExpired.
 func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMeta, matchedID string) (attemptID string, expired bool, err error) {
 	// An explicit key can never fall back to another attempt. Without a key
 	// match, anything beyond one possible attempt requires explicit selection.
 	rows, err := s.tx.Query(s.ctx, `
-		SELECT id::text, expires_at
+		SELECT id::text, COALESCE(expires_at <= statement_timestamp(), false)
 		FROM assessment_attempts
 		WHERE assessment_id = $1::uuid
 		  AND assessment_version = $2
@@ -93,7 +94,8 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 		  AND assignment_id IS NULL
 		  AND session_id IS NULL
 		  AND placement_id IS NULL
-		  AND (NULLIF($4, '') IS NULL OR id = NULLIF($4, '')::uuid)
+		  AND ((NULLIF($4, '') IS NOT NULL AND id = NULLIF($4, '')::uuid)
+		       OR (NULLIF($4, '') IS NULL AND (expires_at IS NULL OR expires_at > statement_timestamp())))
 		ORDER BY id
 		LIMIT 2
 		FOR UPDATE
@@ -110,7 +112,7 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 		return "", false, assessment.ErrAttemptSelectionRequired
 	case 1:
 		attempt := attempts[0]
-		if attempt.ExpiresAt != nil && time.Now().After(*attempt.ExpiresAt) {
+		if attempt.Expired {
 			_, err := s.tx.Exec(s.ctx, `UPDATE assessment_attempts SET status = 'expired', updated_at = now() WHERE id = $1::uuid`, attempt.ID)
 			return attempt.ID, err == nil, err
 		}
@@ -118,6 +120,27 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 	}
 	if matchedID != "" {
 		return "", false, assessment.ErrConflict
+	}
+	// Rows can remain in_progress after their deadline without another write.
+	// If every open row has timed out, report expiry for this submission rather
+	// than silently grading these answers in a fresh attempt. A later request
+	// without a matched key can start anew if the regular attempt limit allows.
+	tag, err := s.tx.Exec(s.ctx, `
+		UPDATE assessment_attempts SET status = 'expired', updated_at = now()
+		WHERE assessment_id = $1::uuid
+		  AND assessment_version = $2
+		  AND student_id = $3::uuid
+		  AND status = 'in_progress'
+		  AND assignment_id IS NULL
+		  AND session_id IS NULL
+		  AND placement_id IS NULL
+		  AND expires_at <= statement_timestamp()
+	`, meta.assessmentID, meta.version, s.studentID)
+	if err != nil {
+		return "", false, err
+	}
+	if tag.RowsAffected() > 0 {
+		return "", true, nil
 	}
 	var used int
 	err = s.tx.QueryRow(s.ctx, `
