@@ -24,7 +24,7 @@ jobs:
       R2_SMOKE_KEY: questions/v2/QF8C-R2-SMOKE-${{ github.run_id }}-${{ github.run_attempt }}.png
       R2_SMOKE_EVIDENCE: ${{ github.workspace }}/r2-live-smoke.json
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
