@@ -63,7 +63,7 @@ func (r *Repository) RecordQuestionTime(ctx context.Context, student, id, qid st
 			return 0, assessment.ErrConflict
 		}
 		var section string
-		err = tx.QueryRow(ctx, `SELECT question_version,COALESCE(section_id::text,'') FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2 AND question_id=$3::uuid`, *assessmentID, *version, qid).Scan(&questionVersion, &section)
+		err = tx.QueryRow(ctx, `SELECT question_version,COALESCE(section_id::text,'') FROM assessment_attempt_questions($4::uuid,$1::uuid,$2) WHERE question_id=$3::uuid`, *assessmentID, *version, qid, id).Scan(&questionVersion, &section)
 		if err != nil {
 			return 0, mapError(err)
 		}

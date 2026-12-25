@@ -7,16 +7,17 @@ import (
 )
 
 var (
-	ErrNotFound           = errors.New("assessment not found")
-	ErrInvalidInput       = errors.New("invalid assessment input")
-	ErrConflict           = errors.New("assessment conflict")
-	ErrUnscorableQuestion = errors.New("يحتوي الاختبار على سؤال غير قابل للتصحيح الآلي؛ أزل السؤال أو أضف إجابة صحيحة قبل النشر")
-	ErrVersionConflict    = errors.New("assessment revision conflict")
-	ErrAttemptExpired     = errors.New("assessment attempt expired")
-	ErrAttemptSubmitted   = errors.New("assessment attempt submitted")
-	ErrResultUnavailable  = errors.New("assessment result unavailable")
-	ErrInvalidAnswer      = errors.New("invalid assessment answer")
-	ErrHasDependencies    = errors.New("assessment is referenced by active attempts, assignments, or placements")
+	ErrNotFound                 = errors.New("assessment not found")
+	ErrInvalidInput             = errors.New("invalid assessment input")
+	ErrConflict                 = errors.New("assessment conflict")
+	ErrUnscorableQuestion       = errors.New("يحتوي الاختبار على سؤال غير قابل للتصحيح الآلي؛ أزل السؤال أو أضف إجابة صحيحة قبل النشر")
+	ErrVersionConflict          = errors.New("assessment revision conflict")
+	ErrAttemptExpired           = errors.New("assessment attempt expired")
+	ErrAttemptSelectionRequired = errors.New("multiple in-progress attempts require explicit selection")
+	ErrAttemptSubmitted         = errors.New("assessment attempt submitted")
+	ErrResultUnavailable        = errors.New("assessment result unavailable")
+	ErrInvalidAnswer            = errors.New("invalid assessment answer")
+	ErrHasDependencies          = errors.New("assessment is referenced by active attempts, assignments, or placements")
 )
 
 type WorkflowStatus string
