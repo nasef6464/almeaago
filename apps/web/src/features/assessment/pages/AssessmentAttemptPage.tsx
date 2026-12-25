@@ -114,6 +114,7 @@ export function AssessmentAttemptPage() {
   return (
     <main
       dir="rtl"
+      data-active-assessment-attempt={attempt.status === 'in_progress' ? '' : undefined}
       className={`min-h-screen transition-colors ${
         isNightMode ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'
       } p-3 sm:p-5`}
