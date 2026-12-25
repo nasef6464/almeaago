@@ -4,6 +4,7 @@ import 'plyr/dist/plyr.css';
 
 import { VideoQuestionOverlay, type InteractiveQuestionItem } from './VideoQuestionOverlay';
 import { resolveVideoSource } from './videoSource';
+import { PLYR_ARABIC_LABELS, PLYR_ICON_URL } from './videoPlayerLocale';
 
 export { resolveVideoSource };
 export type { InteractiveQuestionItem };
@@ -177,33 +178,8 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       let player: Plyr;
       try {
         player = new Plyr(element, {
-          // Bundle the control sprite instead of depending on an external CDN.
-          iconUrl: '/vendor/plyr/3.8.4/plyr.svg',
-          ...(locale === 'ar' ? {
-            i18n: {
-              restart: 'البدء من جديد',
-              rewind: 'رجوع {seektime} ثوانٍ',
-              play: 'تشغيل',
-              pause: 'إيقاف مؤقت',
-              fastForward: 'تقديم {seektime} ثوانٍ',
-              seek: 'التنقل في الفيديو',
-              seekLabel: '{currentTime} من {duration}',
-              played: 'تم تشغيله',
-              buffered: 'تم تحميله',
-              currentTime: 'الوقت الحالي',
-              duration: 'المدة',
-              volume: 'مستوى الصوت',
-              mute: 'كتم الصوت',
-              unmute: 'تشغيل الصوت',
-              enterFullscreen: 'ملء الشاشة',
-              exitFullscreen: 'الخروج من ملء الشاشة',
-              frameTitle: 'مشغل {title}',
-              settings: 'الإعدادات',
-              menuBack: 'العودة إلى القائمة السابقة',
-              speed: 'سرعة التشغيل',
-              normal: 'عادية',
-            },
-          } : {}),
+          iconUrl: PLYR_ICON_URL,
+          ...(locale === 'ar' ? { i18n: PLYR_ARABIC_LABELS } : {}),
           controls: [
             'play-large',
             'restart',

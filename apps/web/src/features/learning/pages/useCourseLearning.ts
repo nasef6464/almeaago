@@ -11,6 +11,9 @@ import { lessonProgressClient, type LessonProgress } from '../api/learning-clien
 import type { SharedVideoPlayerHandle } from '../components/SharedVideoPlayer';
 import { useCourseCompletion } from '../useCourseCompletion';
 import { useInteractiveAnswers } from '../useInteractiveAnswers';
+import { flattenLessons } from './courseLearningPresentation';
+
+export { flattenLessons, progressLabel } from './courseLearningPresentation';
 
 export interface InteractiveVideoQuestion {
   id: string;
@@ -24,18 +27,6 @@ export interface InteractiveVideoQuestion {
     correctOptionIndex: number;
     passage?: string; imageUrl?: string; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
   };
-}
-
-export function flattenLessons(course: LearnerCourse | null) {
-  if (!course) return [] as LearnerLessonSummary[];
-  return course.modules.flatMap((module) => module.lessons);
-}
-
-export function progressLabel(progress: LessonProgress | null) {
-  if (!progress) return 'لم يبدأ بعد';
-  if (progress.status === 'completed') return 'مكتمل';
-  if (progress.status === 'in_progress') return `قيد التقدم · آخر موضع ${progress.positionSeconds} ثانية`;
-  return 'لم يبدأ بعد';
 }
 
 export function useCourseLearning() {
