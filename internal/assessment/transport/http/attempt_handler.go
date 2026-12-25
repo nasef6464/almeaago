@@ -250,6 +250,8 @@ func writeAttemptError(w http.ResponseWriter, e error) {
 		writeJSON(w, 409, map[string]string{"message": "Attempt already submitted"})
 	case errors.Is(e, assessment.ErrResultUnavailable):
 		writeJSON(w, 409, map[string]string{"message": "Result unavailable"})
+	case errors.Is(e, assessment.ErrAttemptSelectionRequired):
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_selection_required", "message": "Multiple attempts are in progress. Submit from the attempt you want to finish."})
 	case errors.Is(e, assessment.ErrConflict):
 		writeJSON(w, 409, map[string]string{"message": "Attempt conflicts with assessment state"})
 	default:

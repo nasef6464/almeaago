@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,19 +42,6 @@ func (s *singleShotSubmitStep) lockSubmissionKey() error {
 	return err
 }
 
-func (s *singleShotSubmitStep) findExistingSubmission() (attemptID, owner, status string, sameAssessment bool, err error) {
-	err = s.tx.QueryRow(s.ctx, `
-		SELECT t.id::text,t.student_id::text,t.status,(a.id::text=$2 OR a.assessment_code=$2)
-		FROM assessment_attempts t JOIN assessments a ON a.id=t.assessment_id
-		WHERE (t.submission_key = $1 OR t.start_key = $1)
-		LIMIT 1
-	`, s.req.SubmissionKey, s.assessmentID).Scan(&attemptID, &owner, &status, &sameAssessment)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", "", false, nil
-	}
-	return attemptID, owner, status, sameAssessment, err
-}
-
 func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmentMeta, error) {
 	var meta singleShotAssessmentMeta
 	err := s.tx.QueryRow(s.ctx, `
@@ -87,11 +73,17 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 	return meta, nil
 }
 
+type singleShotAttemptCandidate struct {
+	ID        string
+	ExpiresAt *time.Time
+}
+
 // locateOrCreateAttempt returns expired=true after expiring an old attempt;
 // the caller must commit that transition and return ErrAttemptExpired.
-func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMeta) (attemptID string, expired bool, err error) {
-	var expiresAt *time.Time
-	err = s.tx.QueryRow(s.ctx, `
+func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMeta, matchedID string) (attemptID string, expired bool, err error) {
+	// An explicit key can never fall back to another attempt. Without a key
+	// match, anything beyond one possible attempt requires explicit selection.
+	rows, err := s.tx.Query(s.ctx, `
 		SELECT id::text, expires_at
 		FROM assessment_attempts
 		WHERE assessment_id = $1::uuid
@@ -101,19 +93,31 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 		  AND assignment_id IS NULL
 		  AND session_id IS NULL
 		  AND placement_id IS NULL
-		ORDER BY created_at DESC
-		LIMIT 1
+		  AND (NULLIF($4, '') IS NULL OR id = NULLIF($4, '')::uuid)
+		ORDER BY id
+		LIMIT 2
 		FOR UPDATE
-	`, meta.assessmentID, meta.version, s.studentID).Scan(&attemptID, &expiresAt)
-	if err == nil {
-		if expiresAt != nil && time.Now().After(*expiresAt) {
-			_, _ = s.tx.Exec(s.ctx, `UPDATE assessment_attempts SET status = 'expired', updated_at = now() WHERE id = $1::uuid`, attemptID)
-			return attemptID, true, nil
-		}
-		return attemptID, false, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	`, meta.assessmentID, meta.version, s.studentID, matchedID)
+	if err != nil {
 		return "", false, err
+	}
+	attempts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[singleShotAttemptCandidate])
+	if err != nil {
+		return "", false, err
+	}
+	switch len(attempts) {
+	case 2:
+		return "", false, assessment.ErrAttemptSelectionRequired
+	case 1:
+		attempt := attempts[0]
+		if attempt.ExpiresAt != nil && time.Now().After(*attempt.ExpiresAt) {
+			_, err := s.tx.Exec(s.ctx, `UPDATE assessment_attempts SET status = 'expired', updated_at = now() WHERE id = $1::uuid`, attempt.ID)
+			return attempt.ID, err == nil, err
+		}
+		return attempt.ID, false, nil
+	}
+	if matchedID != "" {
+		return "", false, assessment.ErrConflict
 	}
 	var used int
 	err = s.tx.QueryRow(s.ctx, `

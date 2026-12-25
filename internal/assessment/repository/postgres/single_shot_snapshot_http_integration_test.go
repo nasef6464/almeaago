@@ -52,6 +52,8 @@ func testSingleShotQuestionSnapshotHTTP(t *testing.T) {
 	overrideLearner := student("single-shot-override")
 	savedLearner := student("single-shot-saved")
 	freshLearner := student("single-shot-fresh")
+	matchedLearner := student("single-shot-matched")
+	ambiguousLearner := student("single-shot-ambiguous")
 	exec := func(statement string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, statement, args...); err != nil {
@@ -154,7 +156,50 @@ func testSingleShotQuestionSnapshotHTTP(t *testing.T) {
 	assessmentRoute := "/api/v1/assessments/" + assessmentID + "/submit"
 	quizRoute := "/api/v1/quizzes/SS-ASSESS/submit"
 	v1 := start(oldLearner, "before-first-bank-edit", 1)
+	matchedV1 := start(matchedLearner, "explicit-older-start-key", 1)
+	ambiguousV1 := start(ambiguousLearner, "ambiguous-older-start-key", 1)
 	publishBankVersion(2, 1)
+	matchedV2 := start(matchedLearner, "explicit-newer-start-key", 2)
+	ambiguousV2 := start(ambiguousLearner, "ambiguous-newer-start-key", 2)
+	untouched := func(t *testing.T, attemptID string) {
+		t.Helper()
+		var open, hasAnswers, hasResult bool
+		if err := db.QueryRow(ctx, `SELECT status='in_progress' AND submitted_at IS NULL AND submission_key IS NULL,
+		 EXISTS(SELECT 1 FROM assessment_answers WHERE attempt_id=a.id),
+		 EXISTS(SELECT 1 FROM assessment_results WHERE attempt_id=a.id)
+		 FROM assessment_attempts a WHERE a.id=$1::uuid`, attemptID).Scan(&open, &hasAnswers, &hasResult); err != nil {
+			t.Fatal(err)
+		}
+		if !open || hasAnswers || hasResult {
+			t.Fatalf("unexpected mutation to attempt %s: open=%v answers=%v result=%v", attemptID, open, hasAnswers, hasResult)
+		}
+	}
+	t.Run("exact start key completes the named older attempt", func(t *testing.T) {
+		verifySubmission(t, matchedLearner, assessmentRoute, "explicit-older-start-key", matchedV1, map[string]int{questionID: 0}, 1, 0)
+		untouched(t, matchedV2)
+	})
+	t.Run("ambiguous open attempts are not mutated", func(t *testing.T) {
+		for _, key := range []string{"", "unmatched-submission-key"} {
+			var result map[string]string
+			call(t, ambiguousLearner, http.MethodPost, quizRoute, assessment.SingleShotSubmissionRequest{SubmissionKey: key, Answers: map[string]int{questionID: 0}}, http.StatusConflict, &result)
+			if result["code"] != "assessment_attempt_selection_required" {
+				t.Fatalf("expected an explicit attempt selection error: %+v", result)
+			}
+			untouched(t, ambiguousV1)
+			untouched(t, ambiguousV2)
+			var count int
+			if err := db.QueryRow(ctx, `SELECT count(*) FROM assessment_attempts WHERE student_id=$1::uuid`, ambiguousLearner.User.ID).Scan(&count); err != nil || count != 2 {
+				t.Fatalf("ambiguous request changed the number of attempts: count=%d err=%v", count, err)
+			}
+		}
+	})
+	t.Run("an ineligible exact match never falls back", func(t *testing.T) {
+		exec(`UPDATE assessment_attempts SET status='abandoned' WHERE id=$1::uuid`, ambiguousV1)
+		call(t, ambiguousLearner, http.MethodPost, quizRoute, assessment.SingleShotSubmissionRequest{
+			SubmissionKey: "ambiguous-older-start-key", Answers: map[string]int{questionID: 1},
+		}, http.StatusConflict, nil)
+		untouched(t, ambiguousV2)
+	})
 	verifySubmission(t, oldLearner, assessmentRoute, "complete-v1", v1, map[string]int{questionID: 0}, 1, 0)
 	v2 := start(overrideLearner, "before-second-bank-edit", 2)
 	savedV2 := start(savedLearner, "before-second-bank-edit-save", 2)

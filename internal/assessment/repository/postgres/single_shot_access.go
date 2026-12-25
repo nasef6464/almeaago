@@ -20,19 +20,29 @@ func (r *Repository) GetSingleShotAccessContext(ctx context.Context, identifier 
 	return scope, strict, err
 }
 
+// A key can match two rows across the two unique columns. Prefer the
+// submission key (a replay) over a start key in both read paths.
+const singleShotAttemptByKey = `
+	SELECT t.id::text,t.student_id::text,t.status,(a.id::text=$2 OR a.assessment_code=$2),
+	       num_nonnulls(t.assignment_id,t.session_id,t.placement_id)=0
+	FROM assessment_attempts t JOIN assessments a ON a.id=t.assessment_id
+	WHERE t.submission_key=$1 OR t.start_key=$1
+	ORDER BY (t.submission_key=$1) DESC NULLS LAST
+	LIMIT 1`
+
 // Retry returns only a completed result belonging to this student AND the
 // requested assessment. A key collision never reveals the other attempt.
 func (r *Repository) FindSingleShotResult(ctx context.Context, student, identifier, key string) (assessment.ResultDetail, bool, error) {
 	var id, owner, status string
-	var sameAssessment bool
-	err := r.db.QueryRow(ctx, `SELECT t.id::text,t.student_id::text,t.status,(a.id::text=$2 OR a.assessment_code=$2) FROM assessment_attempts t JOIN assessments a ON a.id=t.assessment_id WHERE (t.submission_key=$1 OR t.start_key=$1) ORDER BY (t.submission_key=$1) DESC NULLS LAST LIMIT 1`, key, identifier).Scan(&id, &owner, &status, &sameAssessment)
+	var sameAssessment, direct bool
+	err := r.db.QueryRow(ctx, singleShotAttemptByKey, key, identifier).Scan(&id, &owner, &status, &sameAssessment, &direct)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return assessment.ResultDetail{}, false, nil
 	}
 	if err != nil {
 		return assessment.ResultDetail{}, false, err
 	}
-	if owner != student || !sameAssessment {
+	if owner != student || !sameAssessment || !direct {
 		return assessment.ResultDetail{}, false, assessment.ErrConflict
 	}
 	if status != "submitted" {
