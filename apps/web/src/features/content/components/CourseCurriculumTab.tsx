@@ -299,7 +299,7 @@ export function CourseCurriculumTab({
                       <div className="grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-center bg-amber-50/50 p-2.5 rounded-xl border border-dashed border-amber-200">
                         <select
                           disabled={!canMutate || mutating}
-                          value={selectedQuizByModule[module.id] || ''}
+                          value={approvedAssessments.some(quiz => quiz.isPublished && quiz.id === selectedQuizByModule[module.id]) ? selectedQuizByModule[module.id] : ''}
                           onChange={(event) =>
                             setSelectedQuizByModule((current) => ({ ...current, [module.id]: event.target.value }))
                           }
@@ -327,7 +327,7 @@ export function CourseCurriculumTab({
                         </label>
                         <button
                           type="button"
-                          disabled={!canMutate || mutating || !selectedQuizByModule[module.id]}
+                          disabled={!canMutate || mutating || !approvedAssessments.some(quiz => quiz.isPublished && quiz.id === selectedQuizByModule[module.id])}
                           onClick={() => void onAttachQuizToModule(module)}
                           className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer"
                         >

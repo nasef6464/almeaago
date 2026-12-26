@@ -1,3 +1,4 @@
+import { CourseAssessmentSearch } from './CourseAssessmentSearch';
 import { CourseAssessmentPlacementEditor } from './CourseAssessmentPlacementEditor';
 import { CourseCurriculumTab } from './CourseCurriculumTab';
 import { CourseDiscussionEditor } from './CourseDiscussionEditor';
@@ -124,8 +125,7 @@ export function CourseEditorPanel({
     category,
     setCategory,
     approvedAssessments,
-    assessmentLoadError,
-    moreAssessments,
+    assessmentPicker,
     courseFiles,
     setCourseFiles,
     thumbnailAssetId,
@@ -441,9 +441,7 @@ export function CourseEditorPanel({
           />
         ) : activeTab === 'assessments' ? (
           <div className="space-y-5 bg-gray-50 p-4 sm:p-6">
-            {assessmentLoadError && <p role="alert" className="text-sm font-bold text-red-700">تعذر تحميل قائمة الاختبارات: {assessmentLoadError}. أعد تحميل الصفحة.</p>}
-            {moreAssessments && <p className="text-sm text-amber-700">تُعرض أول 100 نتيجة؛ استخدم مركز الاختبارات للوصول لبقية الاختبارات.</p>}
-            {course && <CourseAssessmentPlacementEditor courseId={course.id} pathId={course.pathId} subjectId={course.subjectId} courseReady={course.workflowStatus === 'approved' && course.isPublished && course.isVisible} assessments={approvedAssessments} lessons={Array.from(new Map(modules.filter(module => module.status === 'active').flatMap(module => module.lessons.map(lesson => [lesson.lessonId, { id: lesson.lessonId, title: lessonName(lesson.lessonId) }] as const))).values())} getCsrfToken={getCsrfToken} />}
+            {course && <CourseAssessmentPlacementEditor picker={assessmentPicker} courseId={course.id} pathId={course.pathId} subjectId={course.subjectId} courseReady={course.workflowStatus === 'approved' && course.isPublished && course.isVisible} assessments={approvedAssessments} lessons={Array.from(new Map(modules.filter(module => module.status === 'active').flatMap(module => module.lessons.map(lesson => [lesson.lessonId, { id: lesson.lessonId, title: lessonName(lesson.lessonId) }] as const))).values())} getCsrfToken={getCsrfToken} />}
             {courseAssessments.length > 0 && <section className="space-y-2 rounded-3xl border bg-white p-5">
               <h3 className="font-black">بطاقات قديمة محفوظة</h3>
               <p className="text-sm text-gray-600">هذه بيانات وصفية سابقة؛ استخدم التفعيل أعلاه للتحكم في ظهور الاختبار وصلاحيته.</p>
@@ -451,6 +449,8 @@ export function CourseEditorPanel({
             </section>}
           </div>
         ) : (
+          <>
+          <div className="px-4 pt-4"><CourseAssessmentSearch picker={assessmentPicker} disabled={mutating} /></div>
           <CourseCurriculumTab
             canMutate={canMutate}
             isAdmin={isAdmin}
@@ -478,6 +478,7 @@ export function CourseEditorPanel({
             onToggleLessonPreview={toggleLessonPreview}
             onAttachQuizToModule={attachQuizToModule}
           />
+          </>
         )}
       </div>
     </main>

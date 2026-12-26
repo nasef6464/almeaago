@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
+import type { CourseAssessmentOptions } from '../hooks/useCourseAssessmentOptions';
+import { CourseAssessmentSearch } from './CourseAssessmentSearch';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
 import type { AssessmentPlacement, AssessmentPlacementAccessType, AssessmentSummary } from '../../assessment/api/assessment-types';
 
-type Props = { courseId: string; pathId: string; subjectId: string; courseReady: boolean; assessments: AssessmentSummary[]; lessons: { id:string; title:string }[]; getCsrfToken(): Promise<string> };
+type Props = { picker?: CourseAssessmentOptions; courseId: string; pathId: string; subjectId: string; courseReady: boolean; assessments: AssessmentSummary[]; lessons: { id:string; title:string }[]; getCsrfToken(): Promise<string> };
 const equalId = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // Placement writes belong to Assessment; course presentation is not an access grant.
-export function CourseAssessmentPlacementEditor({ courseId, pathId, subjectId, courseReady, assessments, lessons, getCsrfToken }: Props) {
+export function CourseAssessmentPlacementEditor({ picker, courseId, pathId, subjectId, courseReady, assessments, lessons, getCsrfToken }: Props) {
   const [assessmentId, setAssessmentId] = useState('');
   const [lessonId, setLessonId] = useState('');
   const [rows, setRows] = useState<AssessmentPlacement[]>([]);
@@ -17,9 +19,10 @@ export function CourseAssessmentPlacementEditor({ courseId, pathId, subjectId, c
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const selected = assessments.some(item => item.id === assessmentId && item.isPublished);
   useEffect(() => {
     setRows([]); setLoaded(false); setError('');
-    if (!assessmentId) { setBusy(false); return; }
+    if (!selected) { setAssessmentId(''); setBusy(false); return; }
     const controller = new AbortController();
     setBusy(true);
     (async () => {
@@ -38,9 +41,9 @@ export function CourseAssessmentPlacementEditor({ courseId, pathId, subjectId, c
     }).catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'تعذر تحميل مواضع الاختبار.'); })
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [assessmentId, courseId, pathId, subjectId, lessonId, revision]);
+  }, [assessmentId, courseId, pathId, subjectId, lessonId, revision, selected]);
   async function create() {
-    if (!courseReady || !assessmentId || !loaded || rows.length || saving) return;
+    if (!courseReady || !selected || !loaded || rows.length || saving) return;
     setSaving(true); setError(''); setNotice('');
     try {
       await assessmentPlacementClient.create(assessmentId, { slot: 'course', pathId, subjectId, courseId, lessonId, topicId: '', accessType: access, isVisible: true, sortOrder: 0 }, await getCsrfToken());
@@ -49,7 +52,7 @@ export function CourseAssessmentPlacementEditor({ courseId, pathId, subjectId, c
     finally { setSaving(false); }
   }
   async function update(row: AssessmentPlacement, nextAccess: AssessmentPlacementAccessType, visible: boolean) {
-    if (saving) return;
+    if (saving || !selected) return;
     setSaving(true); setError(''); setNotice('');
     try {
       const result = await assessmentPlacementClient.patch(row, nextAccess, visible, row.sortOrder, await getCsrfToken());
@@ -61,8 +64,9 @@ export function CourseAssessmentPlacementEditor({ courseId, pathId, subjectId, c
   return <section className="space-y-4 rounded-3xl border border-indigo-100 bg-white p-5 shadow-sm">
     <div><h2 className="text-lg font-black">تفعيل اختبارات الدورة</h2><p className="mt-1 text-sm text-gray-600">اختر اختبارًا منشورًا للتحكم في ظهوره وصلاحية الدخول إليه في هذه الدورة.</p></div>
     {!courseReady && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">اعتمد الدورة وانشرها وأظهرها أولًا، ثم فعّل اختبارات الدورة هنا.</p>}
+    {picker && <CourseAssessmentSearch picker={picker} disabled={saving} />}
     <label className="block text-sm font-bold">الاختبار
-      <select aria-label="اختبار الدورة" disabled={saving} value={assessmentId} onChange={event => { setRows([]); setLoaded(false); setAssessmentId(event.target.value); setNotice(''); }} className="mt-1 w-full rounded-xl border p-3">
+      <select aria-label="اختبار الدورة" disabled={saving || picker?.loading} value={selected ? assessmentId : ''} onChange={event => { setRows([]); setLoaded(false); setAssessmentId(event.target.value); setNotice(''); }} className="mt-1 w-full rounded-xl border p-3">
         <option value="">اختر اختبارًا منشورًا</option>{assessments.filter(item => item.isPublished).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>
     </label>
@@ -75,7 +79,7 @@ export function CourseAssessmentPlacementEditor({ courseId, pathId, subjectId, c
     {busy && <p role="status">جاري تحميل مواضع الاختبار...</p>}
     {error && <p role="alert" className="text-sm font-bold text-red-700">{error} <button type="button" className="underline" onClick={() => setRevision(value => value + 1)}>إعادة المحاولة</button></p>}
     {notice && <p role="status" className="text-sm font-bold text-emerald-700">{notice}</p>}
-    {assessmentId && loaded && rows.length === 0 && <div className="flex flex-wrap items-end gap-3"><label className="text-sm font-bold">صلاحية الاختبار <select aria-label="صلاحية الاختبار الجديد" value={access} onChange={event => setAccess(event.target.value as AssessmentPlacementAccessType)} className="block rounded-xl border p-2"><option value="inherit">حسب إعداد الاختبار</option><option value="free">مجاني</option><option value="paid">مدفوع</option><option value="package">ضمن باقة</option></select></label><button type="button" disabled={!courseReady || saving} onClick={() => void create()} className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white disabled:opacity-50">تفعيل الاختبار في الدورة</button></div>}
-    {rows.map(row => <div key={row.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><span className="font-bold">{row.isVisible ? 'ظاهر للطلاب' : 'مخفي عن الطلاب'}</span><label className="text-sm">الصلاحية <select aria-label="صلاحية الاختبار المرتبط" disabled={saving} value={row.accessType} onChange={event => void update(row, event.target.value as AssessmentPlacementAccessType, row.isVisible)} className="rounded-xl border p-2"><option value="inherit">حسب إعداد الاختبار</option><option value="free">مجاني</option><option value="paid">مدفوع</option><option value="package">ضمن باقة</option></select></label><button type="button" disabled={saving} onClick={() => void update(row, row.accessType, !row.isVisible)} className="rounded-xl border px-4 py-2 font-bold">{row.isVisible ? 'إخفاء الاختبار' : 'إظهار الاختبار'}</button></div>)}
+    {selected && loaded && rows.length === 0 && <div className="flex flex-wrap items-end gap-3"><label className="text-sm font-bold">صلاحية الاختبار <select aria-label="صلاحية الاختبار الجديد" value={access} onChange={event => setAccess(event.target.value as AssessmentPlacementAccessType)} className="block rounded-xl border p-2"><option value="inherit">حسب إعداد الاختبار</option><option value="free">مجاني</option><option value="paid">مدفوع</option><option value="package">ضمن باقة</option></select></label><button type="button" disabled={!courseReady || saving} onClick={() => void create()} className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white disabled:opacity-50">تفعيل الاختبار في الدورة</button></div>}
+    {selected && rows.map(row => <div key={row.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><span className="font-bold">{row.isVisible ? 'ظاهر للطلاب' : 'مخفي عن الطلاب'}</span><label className="text-sm">الصلاحية <select aria-label="صلاحية الاختبار المرتبط" disabled={saving} value={row.accessType} onChange={event => void update(row, event.target.value as AssessmentPlacementAccessType, row.isVisible)} className="rounded-xl border p-2"><option value="inherit">حسب إعداد الاختبار</option><option value="free">مجاني</option><option value="paid">مدفوع</option><option value="package">ضمن باقة</option></select></label><button type="button" disabled={saving} onClick={() => void update(row, row.accessType, !row.isVisible)} className="rounded-xl border px-4 py-2 font-bold">{row.isVisible ? 'إخفاء الاختبار' : 'إظهار الاختبار'}</button></div>)}
   </section>;
 }

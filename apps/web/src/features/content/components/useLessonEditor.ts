@@ -10,6 +10,7 @@ import type {
   UpdateLessonInput,
 } from '../api/content-types';
 import { toLocalDateTime, type InteractiveVideoQuestion } from './lessonEditorConstants';
+import { interactiveVideoError, interactiveVideoQuestionsChanged } from './interactiveVideoValidation';
 
 export interface UseLessonEditorOptions {
   lessonId?: string;
@@ -105,6 +106,7 @@ export function useLessonEditor({
     setDescription(row.description || '');
     setType(row.type as LessonType);
     setContentText(row.contentText || '');
+    setInteractiveQuestions([]);
     if (row.type === 'video' && row.contentText) {
       try {
         const parsed = JSON.parse(row.contentText);
@@ -272,6 +274,15 @@ export function useLessonEditor({
     ) {
       reportError('أدخل رابط الفيديو أو ارفع ملف فيديو إلى Media/R2.');
       return;
+    }
+    if (type === 'video' && (submitForReview || !existing || existing.type !== 'video' ||
+      existing.videoUrl !== base.videoUrl || existing.videoSource !== base.videoSource ||
+      existing.durationSeconds !== base.durationSeconds || interactiveVideoQuestionsChanged(existing.contentText, interactiveQuestions))) {
+      const checkpointError = interactiveVideoError(interactiveQuestions, base.videoUrl, base.durationSeconds);
+      if (checkpointError) {
+        reportError(checkpointError);
+        return;
+      }
     }
     if (liveType && (!base.meetingUrl || !base.meetingAt)) {
       reportError('الدرس المباشر يحتاج رابط الاجتماع وموعده.');

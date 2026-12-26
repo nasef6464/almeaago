@@ -308,3 +308,51 @@ test('lesson builder surfaces missing-skill and missing-content validation in th
   await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
   await expect(editor.getByRole('alert').filter({ hasText: 'هذا النوع يحتاج محتوى نصيًا قبل الحفظ.' })).toBeInViewport();
 });
+
+for (const width of [390, 820, 1440]) {
+  test(`interactive checkpoint authoring rejects unsupported sources and invalid timing at ${width}px`, async ({ page }) => {
+    await mockContentAPI(page);
+    const writes: Record<string, unknown>[] = [];
+    await page.route('**/api/v1/lessons', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const data = route.request().postDataJSON() as Record<string, unknown>;
+      writes.push(data);
+      return json(route, { lesson: { ...lessonSummary, ...data, id: 'checkpoint-lesson', revision: 1 } }, 201);
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/admin-dashboard/content');
+    await page.getByRole('button', { name: 'الدروس' }).click();
+    await page.getByRole('button', { name: 'إضافة درس جديد' }).click();
+    const editor = page.getByRole('heading', { name: 'إضافة درس جديد' }).locator('xpath=ancestor::form');
+    await editor.getByLabel('المسار *').selectOption('path-1');
+    await editor.getByLabel('المادة *').selectOption('subject-1');
+    await editor.getByLabel('عنوان الدرس *').fill('درس تفاعلي');
+    await editor.getByRole('checkbox', { name: 'الأعداد' }).check();
+    await editor.getByLabel('المدة بالثواني').fill('40');
+    // Deliberately mislabeled as YouTube: validity follows the actual URL.
+    await editor.getByLabel('رابط الفيديو').fill('https://vimeo.com/12345');
+    await editor.getByRole('button', { name: 'إضافة سؤال يدوي' }).click();
+    await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
+    await expect(editor.getByRole('alert').filter({ hasText: 'مصدر الفيديو الحالي لا يدعم الأسئلة التفاعلية' })).toBeInViewport();
+    expect(writes).toHaveLength(0);
+    await editor.getByLabel('رابط الفيديو').fill('https://youtu.be/abcDE1234_-');
+    await editor.getByLabel('المدة بالثواني').fill('20');
+    await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
+    await expect(editor.getByRole('alert').filter({ hasText: 'حدد توقيتًا صحيحًا قبل نهاية الفيديو' })).toBeInViewport();
+    expect(writes).toHaveLength(0);
+    await editor.getByLabel('المدة بالثواني').fill('40');
+    await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
+    await expect(editor.getByRole('alert').filter({ hasText: 'أكمل السؤال والخيارات وحدد الإجابة الصحيحة' })).toBeInViewport();
+    expect(writes).toHaveLength(0);
+    await editor.getByPlaceholder('اكتب نص السؤال الذي سيظهر للطالب في هذا التوقيت...').fill('ما ناتج 2 + 2؟');
+    for (let i = 1; i <= 4; i += 1) await editor.getByPlaceholder(`الخيار ${i}`).fill(String(i + 3));
+    await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].videoUrl).toBe('https://youtu.be/abcDE1234_-');
+    const content = JSON.parse(String(writes[0].contentText));
+    expect(content.interactiveQuestions).toHaveLength(1);
+    expect(content.interactiveQuestions[0]).toMatchObject({
+      timestamp: 30, mustPass: true, inlineQuestion: { correctOptionIndex: 0, options: ['4', '5', '6', '7'] },
+    });
+  });
+}

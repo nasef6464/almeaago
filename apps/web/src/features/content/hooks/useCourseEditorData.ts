@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { assessmentClient } from '../../assessment/api/assessment-client';
-import type { AssessmentSummary } from '../../assessment/api/assessment-types';
+import { useCourseAssessmentOptions } from './useCourseAssessmentOptions';
 import { commerceClient } from '../../commerce/api/commerce-client';
 import { contentClient } from '../api/content-client';
 import type {
@@ -72,9 +71,7 @@ export function useCourseEditorData({
   const [trailerVideoUrl, setTrailerVideoUrl] = useState('');
   const [category, setCategory] = useState('القدرات العامة');
 
-  const [approvedAssessments, setApprovedAssessments] = useState<AssessmentSummary[]>([]);
-  const [assessmentLoadError, setAssessmentLoadError] = useState('');
-  const [moreAssessments, setMoreAssessments] = useState(false);
+  const assessmentPicker = useCourseAssessmentOptions(course?.pathId || '', course?.subjectId || '');
 
   const [courseFiles, setCourseFiles] = useState<CourseFileEntry[]>([]);
   const [thumbnailAssetId, setThumbnailAssetId] = useState('');
@@ -136,26 +133,6 @@ export function useCourseEditorData({
         applyCourse(courseResult.course);
         setModules(sortModules(moduleResult.modules));
         setTaxonomy(taxonomyResult);
-        assessmentClient
-          .list(
-            {
-              pathId: courseResult.course.pathId,
-              subjectId: courseResult.course.subjectId,
-              workflowStatus: 'approved',
-              limit: 100,
-            },
-            controller.signal,
-          )
-          .then((res) => {
-            setApprovedAssessments(res.items || []);
-            setMoreAssessments(res.hasMore);
-            setAssessmentLoadError('');
-          })
-          .catch((cause: unknown) => {
-            if (!controller.signal.aborted) {
-              setAssessmentLoadError(cause instanceof Error ? cause.message : 'تعذر تحميل الاختبارات.');
-            }
-          });
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -395,9 +372,8 @@ export function useCourseEditorData({
     setTrailerVideoUrl,
     category,
     setCategory,
-    approvedAssessments,
-    assessmentLoadError,
-    moreAssessments,
+    approvedAssessments: assessmentPicker.items,
+    assessmentPicker,
     courseFiles,
     setCourseFiles,
     thumbnailAssetId,

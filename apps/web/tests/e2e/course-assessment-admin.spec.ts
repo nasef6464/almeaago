@@ -8,7 +8,7 @@ test('course admin creates and manages a real placement and it survives reload',
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full', r => r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[{id:'skill-1',subjectId:'sub-1',name:'مهارة'}]}}));
   await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[]}}));
   await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[],hasMore:false}}));
-  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',isPublished:true,kind:'normal',code:'Q1'}],hasMore:false}}));
+  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,kind:'normal',code:'Q1'}],hasMore:false}}));
   await page.route('**/api/v1/courses/course-1', r => r.fulfill({json:{course}}));
   await page.route('**/api/v1/assessments/quiz-1/placements*', async r => {
     if (r.request().method() === 'GET') return r.fulfill({json:{items:placement ? [placement] : [],hasMore:false,page:1,limit:100}});
@@ -53,7 +53,7 @@ test('admin attaches a placement to an approved lesson in the course', async ({ 
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full', r => r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[{id:'skill-1',subjectId:'sub-1',name:'مهارة'}]}}));
   await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[{id:'module-1',courseId:'course-1',title:'قسم',status:'active',sortOrder:1,lessons:[{lessonId:'lesson-a',sortOrder:1,isPreview:false}]}]}}));
   await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[{id:'lesson-a',title:'الدرس الأول',workflowStatus:'approved',isVisible:true}],hasMore:false}}));
-  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',isPublished:true,kind:'normal',code:'Q1'}],hasMore:false}}));
+  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,kind:'normal',code:'Q1'}],hasMore:false}}));
   await page.route('**/api/v1/courses/course-1', r => r.fulfill({json:{course}}));
   let placement:any = null;
   await page.route('**/api/v1/assessments/quiz-1/placements*', r => {
