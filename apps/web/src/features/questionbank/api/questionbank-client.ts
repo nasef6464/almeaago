@@ -93,7 +93,7 @@ export interface QuestionDetail extends QuestionSummary{
   options:QuestionOption[];
   skillLinks:QuestionSkillLink[];
 }
-export interface QuestionVersionWrite{
+export interface QuestionVersionWrite<Metadata = Record<string, unknown>>{
   pathId:string;
   subjectId:string;
   type:QuestionType;
@@ -106,9 +106,9 @@ export interface QuestionVersionWrite{
   hint:string;
   solvingStrategy:string;
   videoUrl:string;
-  sourceMeta:Record<string,unknown>;
-  aiContext:Record<string,unknown>;
-  voiceExplanation:Record<string,unknown>;
+  sourceMeta:Metadata;
+  aiContext:Metadata;
+  voiceExplanation:Metadata;
   difficulty:string;
   examType:string;
   source:string;
@@ -249,12 +249,12 @@ export class QuestionBankRequestError extends Error {
 
 // Presign/complete are metadata calls, but storage verification can outlast the 15s default.
 const UPLOAD_REQUEST_TIMEOUT_MS=60_000;
-async function request<T>(path:string,init:RequestInit={},timeoutMs?:number):Promise<T>{
+async function request<T>(path:string,init:RequestInit={},timeoutMs?:number,baseUrl?:string):Promise<T>{
   const response=await apiFetch(path,{
     ...init,
     credentials:'include',
     headers:{Accept:'application/json',...init.headers},
-  },timeoutMs===undefined?undefined:{timeoutMs});
+  },{timeoutMs,baseUrl});
   if(!response.ok){
     const body=await response.json().catch(()=>null);
     throw new QuestionBankRequestError(body?.message||body?.error?.message||'تعذر تنفيذ طلب بنك الأسئلة',response.status,body);
@@ -364,7 +364,25 @@ export const questionBankClient={
   create(input:QuestionCreateWrite,csrf:string){
     return request<{question:QuestionDetail}>('/api/v1/questions',{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify(input)});
   },
-  appendVersion(id:string,expectedCurrentVersion:number,version:QuestionVersionWrite,csrf:string){
+  async uploadDraftStemFigure(id: string, expectedCurrentVersion: number, figure: Blob, csrf: string) {
+    const digest = await crypto.subtle.digest('SHA-256', await figure.arrayBuffer());
+    const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const { asset } = await request<{ asset: MediaAsset }>(
+      `/api/v1/media/question-figures/${encodeURIComponent(id)}/${expectedCurrentVersion + 1}`,
+      {
+        method: 'PUT', body: figure,
+        headers: { ...csrfHeaders(csrf), 'Content-Type': 'image/webp', 'X-Content-SHA256': sha256 },
+      },
+      UPLOAD_REQUEST_TIMEOUT_MS,
+      '', // Private figures use the application's authenticated same-origin path.
+    );
+    if (!asset?.id || asset.status !== 'active' || !asset.verifiedAt || asset.sha256 !== sha256 ||
+        asset.mimeType !== 'image/webp' || asset.sizeBytes !== figure.size) {
+      throw new Error('تعذر التحقق من ملف الصورة المرفوع. لم يُحفظ إصدار جديد.');
+    }
+    return asset.id;
+  },
+  appendVersion(id:string,expectedCurrentVersion:number,version:QuestionVersionWrite<unknown>,csrf:string){
     return request<{question:QuestionDetail}>(`/api/v1/questions/${encodeURIComponent(id)}/versions`,{method:'POST',headers:csrfHeaders(csrf),body:JSON.stringify({expectedCurrentVersion,version})});
   },
   workflow(id:string,expectedCurrentVersion:number,status:QuestionWorkflowStatus,reviewerNotes:string,csrf:string){
