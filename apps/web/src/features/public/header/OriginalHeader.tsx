@@ -8,7 +8,6 @@ import { isStagingEnv } from './headerApi';
 import { useStore } from './headerStore';
 import { ThemeToggle } from './dependencies/ThemeToggle';
 import { SearchModal } from './dependencies/SearchModal';
-import { StudentMembershipBadge } from '../../commerce/components/StudentMembershipBadge';
 import { DesktopNavMenu } from './dependencies/DesktopNavMenu';
 import { MobileMenu } from './dependencies/MobileMenu';
 import { UserMenu } from './dependencies/UserMenu';
@@ -119,7 +118,7 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
 
   const navigationMenu = useMemo(() => buildHeaderNavigation({homepageSettings,paths,levels,subjects,user,scope}), [homepageSettings?.navigation,levels,paths,subjects,user?.role,scope]);
   const showNavigationLoading = Boolean(user) && paths.length === 0 && navigationMenu.length <= 2 && !navigationLoadingExpired;
-  const inlineItems = navigationMenu.slice(0, 4);
+  const inlineItems = navigationMenu;
   const hasDesktopOverflow = navigationMenu.length > visibleDesktopItems;
   // Measure the same inline items even when they are hidden, so labels and
   // account controls can change without reintroducing an overlap.
@@ -167,9 +166,17 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
     }
   }, []);
   useEffect(() => {
-    if (isMobileMenuOpen && navigationOpenerRef.current === desktopMoreRef.current) {
-      desktopDrawerCloseRef.current?.focus();
-    }
+    if (!isMobileMenuOpen) return;
+    if (navigationOpenerRef.current === desktopMoreRef.current) desktopDrawerCloseRef.current?.focus();
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || navigationOpenerRef.current?.contains(target)) return;
+      if (!desktopDrawerCloseRef.current?.closest('[role="navigation"]')?.contains(target)) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
   }, [isMobileMenuOpen]);
 
   useEffect(() => {
@@ -295,12 +302,6 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
                 {cartItems.length}
               </span>
             </Link>
-
-            {user?.role === 'student' ? (
-              <div className="hidden lg:inline-flex items-center">
-                <StudentMembershipBadge />
-              </div>
-            ) : null}
 
             <UserMenu
               user={user}

@@ -55,7 +55,7 @@ export function UserMenu({
             <button
               ref={userMenuButtonRef}
               onClick={() => setIsUserMenuOpen((value) => !value)}
-              className="flex items-center gap-2 hover:opacity-85 transition-opacity"
+              className="flex cursor-pointer items-center gap-2 hover:opacity-85 transition-opacity"
               aria-label="قائمة المستخدم"
               aria-expanded={isUserMenuOpen}
               aria-haspopup="menu"
@@ -79,7 +79,7 @@ export function UserMenu({
               <div className="px-4 py-3 border-b border-gray-100 dark:border-slate-800 mb-2">
                 <p className="font-bold text-gray-800 dark:text-gray-100">{user.displayName || text.guest}</p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">{user.email}</p>
-                {user.role === 'student' ? <div className="mt-2 lg:hidden"><StudentMembershipBadge /></div> : null}
+                {user.role === 'student' ? <div className="mt-2"><StudentMembershipBadge className="w-full [&>div]:max-h-[60dvh] [&>div]:overflow-y-auto [&>div]:max-w-[calc(100vw-2.5rem)]" /></div> : null}
               </div>
 
               {user.role === 'teacher' ? (
