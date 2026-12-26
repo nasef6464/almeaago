@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
+import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
@@ -37,6 +38,7 @@ export function ReviewPracticePage() {
   const subjectId = params.get('subjectId') || '';
   const tab = (params.get('tab') as ReviewTab) || 'all';
 
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
   const [items, setItems] = useState<ReviewPracticeItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [index, setIndex] = useState(0);
@@ -156,13 +158,14 @@ export function ReviewPracticePage() {
   const presentation = question.learnerPresentation;
   const embedded = question.optionsEmbeddedInImage;
   const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
+  const dualArtwork = hasImages && Boolean(question.imageAssetId);
   const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
   const showLabels = showOptionLabels(presentation, embedded);
   const showText = !embedded && showOptionText(presentation, false);
 
   return (
     <main dir="rtl" className="mx-auto max-w-3xl space-y-3 p-3 sm:p-5">
-      <section className="rounded-2xl border border-gray-100 bg-white p-3 sm:p-5">
+      <section data-learner-figure-fit={hasImages || undefined} className="rounded-2xl border border-gray-100 bg-white p-3 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-gray-500">
           <span>السؤال {index + 1} من {items.length}</span>
           {current.card.reviewType === 'mastery_review' ? (
@@ -185,12 +188,12 @@ export function ReviewPracticePage() {
           </div>
         ) : null}
         {current.question.imageAssetId ? (
-          <div className="mt-3">
-            <QuestionAssetImage assetId={current.question.imageAssetId} alt={current.question.imageAlt || 'صورة السؤال'} />
+          <div className={`mt-3 ${dualArtwork ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
+            <QuestionAssetImage assetId={current.question.imageAssetId} alt={current.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
           </div>
         ) : null}
 
-        <AutomaticChoiceGrid className="mt-3 gap-2" count={question.options.length} hasImages={hasImages}
+        <AutomaticChoiceGrid className="mt-3 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
           changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
           {question.options.map((option) => {
             const chosen = selected === option.index;
@@ -212,11 +215,12 @@ export function ReviewPracticePage() {
                   {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
                   {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
                 </button>
-                {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} /> : null}
+                {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} /> : null}
               </div>
             );
           })}
         </AutomaticChoiceGrid>
+        <QuestionImageZoomModal imageUrl={zoomImage} onClose={() => setZoomImage(null)} />
       </section>
 
       <QuestionAssistantPanel key={current.card.cardId} reviewCardId={current.card.cardId} />

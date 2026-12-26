@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { ArrowRight, Bookmark, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
+import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
@@ -39,6 +41,7 @@ function formatGoalDate(value: string) {
 }
 
 export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
   const {
     user, authLoading, searchParams, taxonomy,
     pathId, setPathId, subjectId, setSubjectId,
@@ -354,11 +357,12 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
               const presentation = question.learnerPresentation;
               const embedded = question.optionsEmbeddedInImage;
               const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
+              const dualArtwork = hasImages && Boolean(question.imageAssetId);
               const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
               const showLabels = showOptionLabels(presentation, embedded);
               const showText = !embedded && showOptionText(presentation, false);
               return (
-              <article key={item.card.cardId} className="rounded-2xl border bg-white p-4 shadow-sm">
+              <article key={item.card.cardId} data-learner-figure-fit={hasImages || undefined} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-wrap gap-2">
                     {item.card.hasMistake ? (
@@ -396,11 +400,11 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                   </div>
                 ) : null}
                 {item.question.imageAssetId ? (
-                  <div className="mt-3">
-                    <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} />
+                  <div className={`mt-3 ${dualArtwork ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
+                    <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
                   </div>
                 ) : null}
-                <AutomaticChoiceGrid className="mt-4 gap-2" count={question.options.length} hasImages={hasImages}
+                <AutomaticChoiceGrid className="mt-4 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
                   changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
                   {question.options.map((option) => {
                     const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
@@ -414,7 +418,7 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                           {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
                           {revealCorrect ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
                         </div>
-                        {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} /> : null}
+                        {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} /> : null}
                       </div>
                     );
                   })}
@@ -492,6 +496,7 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
           </button>
         </div>
       </div>
+      <QuestionImageZoomModal imageUrl={zoomImage} onClose={() => setZoomImage(null)} />
     </ContainerTag>
   );
 }
