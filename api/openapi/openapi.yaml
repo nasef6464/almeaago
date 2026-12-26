@@ -2504,6 +2504,58 @@ paths:
         "403": { description: Platform admin and valid CSRF required }
         "503": { description: Provider is not configured or test failed }
 
+  /api/v1/ai/admin/providers/{provider}/credentials:
+    get:
+      operationId: aiAdminListProviderCredentials
+      description: Platform-admin read of server-managed provider credential metadata (never returns plaintext keys or ciphertext).
+      parameters:
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+      responses:
+        "200": { description: Provider credential metadata list }
+        "400": { description: Invalid provider or credential store unavailable }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+    post:
+      operationId: aiAdminCreateProviderCredential
+      description: Platform-admin + CSRF encrypted addition of a provider API key. Returns masked hint metadata only.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+      responses:
+        "201": { description: Created provider credential metadata }
+        "400": { description: Invalid label, key, priority, or request payload }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+        "503": { description: Credential encryption or store unavailable }
+
+  /api/v1/ai/admin/providers/{provider}/credentials/{credentialId}:
+    patch:
+      operationId: aiAdminUpdateProviderCredential
+      description: Platform-admin + CSRF update of credential label, priority, enabled state, or failure/cooldown reset.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+        - { in: path, name: credentialId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated provider credential metadata }
+        "400": { description: Invalid credential identifier or payload }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+        "404": { description: Credential not found }
+    delete:
+      operationId: aiAdminDeleteProviderCredential
+      description: Platform-admin + CSRF deletion of a server-managed provider credential.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+        - { in: path, name: credentialId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Credential deleted }
+        "400": { description: Invalid credential identifier }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+        "404": { description: Credential not found }
+
   /api/v1/ai/admin/circuit-breakers/reset:
     post:
       operationId: aiAdminResetCircuitBreakers
