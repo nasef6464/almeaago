@@ -93,6 +93,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     if (code && seenCodes.has(code)) errors.push(`${label}: كود السؤال مكرر (${code}).`);
     seenCodes.add(code);
 
+    const seenFigureStems = new Set<string>();
     const parseFigure = (raw: unknown): WrittenQuestionFigure | null => {
       if (raw === null || raw === undefined) return null;
       const rawFigure = objectValue(raw);
@@ -103,6 +104,8 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
         errors.push(`${label}: بيانات الرسم ناقصة.`);
         return null;
       }
+      if (seenFigureStems.has(figureStem(file))) errors.push(`${label}: مرجع الرسم ${file} مكرر داخل السؤال نفسه.`);
+      seenFigureStems.add(figureStem(file));
       const matches = figureStems.get(figureStem(file)) ?? 0;
       if (matches === 0) errors.push(`${label}: ملف الرسم ${file} غير مرفق بصيغة PNG أو JPEG أو WebP.`);
       if (matches > 1) errors.push(`${label}: يوجد أكثر من ملف رسم بالاسم الأساسي نفسه (${figureStem(file)}).`);
@@ -305,14 +308,15 @@ export interface WrittenQuestionClassification {
   skillLinks: QuestionDetail['skillLinks'];
 }
 
-function defaultWrittenLearnerPresentation(questionNumber: number): Record<string, unknown> {
+function defaultWrittenLearnerPresentation(questionNumber: number, mathDirection?: 'ltr' | 'rtl'): Record<string, unknown> {
+  const rtl = mathDirection === 'rtl';
   return {
     questionNumber: String(questionNumber),
     showQuestionNumber: true,
     showOptionLabels: true,
     showOptionText: true,
-    optionLabelStyle: 'latin',
-    optionLabels: ['A', 'B', 'C', 'D'],
+    optionLabelStyle: rtl ? 'arabic' : 'latin',
+    optionLabels: rtl ? ['أ', 'ب', 'ج', 'د'] : ['A', 'B', 'C', 'D'],
   };
 }
 
@@ -400,7 +404,7 @@ export function buildWrittenQuestionCreateVersion(
     ...created,
     sourceMeta: {
       ...created.sourceMeta,
-      learnerPresentation: { ...defaultWrittenLearnerPresentation(item.number), ...(item.mathDirection ? { mathDirection: item.mathDirection } : {}) },
+      learnerPresentation: { ...defaultWrittenLearnerPresentation(item.number, item.mathDirection), ...(item.mathDirection ? { mathDirection: item.mathDirection } : {}) },
     },
   };
 }
