@@ -93,16 +93,19 @@ func (s *httpCredStoreStub) DeleteProviderCredential(_ context.Context, _ string
 	return aiapp.ErrNotFound
 }
 
-func (s *httpCredStoreStub) RecordProviderCredentialSuccess(context.Context, string, time.Time) error {
+func (s *httpCredStoreStub) ClaimProviderCredential(context.Context, string, ai.Provider, time.Time, time.Time) (ai.ProviderCredential, error) {
+	return ai.ProviderCredential{}, ai.ErrNotFound
+}
+func (s *httpCredStoreStub) RecordProviderCredentialSuccess(context.Context, string, time.Time, time.Time) error {
 	return nil
 }
 
-func (s *httpCredStoreStub) RecordProviderCredentialFailure(context.Context, string, string, *time.Time, time.Time) error {
+func (s *httpCredStoreStub) RecordProviderCredentialFailure(context.Context, string, string, *time.Time, time.Time, time.Time) error {
 	return nil
 }
 
 func TestAdminProviderCredentialEndpointsRBACAndRedaction(t *testing.T) {
-	box, err := credential.NewBox("http-test-master-secret")
+	box, err := credential.NewBox("ZWNkY2I2N2U5ODM2ODc1NWJiNGQwNzllYTQxN2RjMDY=")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +139,7 @@ func TestAdminProviderCredentialEndpointsRBACAndRedaction(t *testing.T) {
 	}
 
 	// Valid create returns 201 without plaintext key or ciphertext.
-	createBody, _ := json.Marshal(map[string]any{"label": "primary", "apiKey": "AIzaSy-secret-key-9999", "priority": 10})
+	createBody, _ := json.Marshal(map[string]any{"requestId": "11111111-1111-1111-1111-111111111111", "label": "primary", "apiKey": "AIzaSy-secret-key-9999", "priority": 10})
 	req = httptest.NewRequest(http.MethodPost, "/admin/providers/gemini/credentials", bytes.NewReader(createBody))
 	req.Header.Set("Authorization", "Bearer admin")
 	req.Header.Set("X-CSRF-Token", "csrf-ok")
@@ -186,7 +189,8 @@ func TestAdminProviderCredentialEndpointsRBACAndRedaction(t *testing.T) {
 	}
 
 	// Patch updates priority/enabled.
-	patchBody := `{"label":"primary-renamed","priority":20,"enabled":false,"resetFailures":true}`
+	patchBytes, _ := json.Marshal(map[string]any{"label": "primary-renamed", "priority": 20, "enabled": false, "resetFailures": true, "expectedUpdatedAt": store.rows[0].UpdatedAt})
+	patchBody := string(patchBytes)
 	req = httptest.NewRequest(http.MethodPatch, "/admin/providers/gemini/credentials/11111111-1111-1111-1111-111111111111", strings.NewReader(patchBody))
 	req.Header.Set("Authorization", "Bearer admin")
 	req.Header.Set("X-CSRF-Token", "csrf-ok")

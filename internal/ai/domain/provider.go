@@ -36,7 +36,7 @@ type ProviderSetting struct {
 	CredentialCount       int
 	ActiveCredentialCount int
 	CredentialID          string
-	CredentialSecret      string
+	CredentialSecret      string `json:"-"`
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 	Health                ProviderHealth
@@ -97,7 +97,7 @@ type ProviderCredential struct {
 	Provider         Provider
 	Label            string
 	KeyHint          string
-	SecretCiphertext string
+	SecretCiphertext string `json:"-"`
 	Priority         int
 	Enabled          bool
 	FailureCount     int
@@ -111,11 +111,13 @@ type ProviderCredential struct {
 }
 
 type ProviderCredentialWrite struct {
-	Label      string
-	Ciphertext string
-	Hint       string
-	Priority   int
-	Enabled    bool
+	RequestID   string
+	Fingerprint string `json:"-"`
+	Label       string
+	Ciphertext  string `json:"-"`
+	Hint        string
+	Priority    int
+	Enabled     bool
 }
 
 type ProviderCredentialUpdate struct {
@@ -130,5 +132,5 @@ type ProviderCredentialUpdate struct {
 type ProviderAttemptCredential struct {
 	ID     string
 	Label  string
-	Secret string
+	Secret string `json:"-"`
 }

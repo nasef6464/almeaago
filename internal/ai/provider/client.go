@@ -31,8 +31,9 @@ type Config struct {
 }
 
 type Client struct {
-	cfg    Config
-	client *http.Client
+	cfg                            Config
+	client                         *http.Client
+	allowCredentialLoopbackForTest bool
 }
 
 func New(cfg Config) *Client {
@@ -41,7 +42,7 @@ func New(cfg Config) *Client {
 	}
 	return &Client{
 		cfg:    cfg,
-		client: &http.Client{Timeout: cfg.Timeout},
+		client: &http.Client{Timeout: cfg.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }
 
@@ -71,6 +72,9 @@ func (c *Client) Call(
 	setting ai.ProviderSetting,
 	prompt string,
 ) (ai.ProviderCallResult, error) {
+	if err := c.validateCredentialBase(setting); err != nil {
+		return ai.ProviderCallResult{}, err
+	}
 	if strings.TrimSpace(prompt) == "" {
 		return ai.ProviderCallResult{}, errors.New("provider_empty_prompt")
 	}
@@ -98,6 +102,9 @@ func (c *Client) CallMultimodal(
 	media *ai.ChatImageData,
 	jsonResponse bool,
 ) (ai.ProviderCallResult, error) {
+	if err := c.validateCredentialBase(setting); err != nil {
+		return ai.ProviderCallResult{}, err
+	}
 	if strings.TrimSpace(prompt) == "" && (media == nil || strings.TrimSpace(media.Data) == "") {
 		return ai.ProviderCallResult{}, errors.New("provider_empty_prompt")
 	}
@@ -114,6 +121,20 @@ func (c *Client) CallMultimodal(
 	}
 }
 
+func (c *Client) validateCredentialBase(setting ai.ProviderSetting) error {
+	if setting.CredentialSecret == "" || c.allowCredentialLoopbackForTest {
+		return nil
+	}
+	base, err := canonicalExternalBase(setting.Provider, setting.BaseURL)
+	if err != nil {
+		return err
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1" || (parsed.Port() != "" && parsed.Port() != "443") {
+		return errors.New("provider_credential_base_not_allowed")
+	}
+	return nil
+}
 func canonicalExternalBase(provider ai.Provider, raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	defaults := map[ai.Provider]string{

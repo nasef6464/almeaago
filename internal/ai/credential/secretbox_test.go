@@ -6,7 +6,7 @@ import (
 )
 
 func TestBoxRoundtripAndProviderAAD(t *testing.T) {
-	box, err := NewBox("test-master-secret-key-for-unit-tests")
+	box, err := NewBox("ZWNkY2I2N2U5ODM2ODc1NWJiNGQwNzllYTQxN2RjMDY=")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestBoxValidation(t *testing.T) {
 	if _, err := NewBox("   "); err == nil {
 		t.Fatal("empty master secret must fail")
 	}
-	box, err := NewBox("valid-secret")
+	box, err := NewBox("ZWNkY2I2N2U5ODM2ODc1NWJiNGQwNzllYTQxN2RjMDY=")
 	if err != nil {
 		t.Fatal(err)
 	}

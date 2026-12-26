@@ -11,6 +11,13 @@ CREATE TABLE IF NOT EXISTS ai_provider_credentials (
   failure_count integer NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
   last_error text NOT NULL DEFAULT '',
   cooldown_until timestamptz,
+  -- Claim identity is distinct from admin metadata OCC; only one live lease.
+  lease_started_at timestamptz,
+  lease_until timestamptz,
+  health_generation bigint NOT NULL DEFAULT 0,
+  lease_health_generation bigint,
+  CHECK ((lease_started_at IS NULL AND lease_until IS NULL AND lease_health_generation IS NULL)
+      OR (lease_started_at IS NOT NULL AND lease_until IS NOT NULL AND lease_health_generation IS NOT NULL)),
   last_used_at timestamptz,
   last_success_at timestamptz,
   last_failure_at timestamptz,
@@ -27,8 +34,12 @@ CREATE INDEX IF NOT EXISTS ai_provider_credentials_created_by_idx
   ON ai_provider_credentials(created_by)
   WHERE created_by IS NOT NULL;
 
-UPDATE ai_provider_settings
-SET model='gemini-3.1-flash-lite'
-WHERE provider='gemini' AND model='gemini-2.5-flash';
+CREATE TABLE ai_provider_credential_requests (
+  id uuid PRIMARY KEY,
+  provider text NOT NULL,
+  actor_id uuid NOT NULL,
+  payload_fingerprint text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 
 COMMIT;
