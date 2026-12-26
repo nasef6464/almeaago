@@ -149,6 +149,11 @@ test('a definitive create validation error keeps the form editable without an un
   await expect(page.getByRole('button',{name:'حفظ كمسودة'})).toBeEnabled();
   await page.getByRole('button',{name:'حفظ كمسودة'}).click();
   await expect.poll(()=>creates).toBe(2);
+  // The request count only proves dispatch, not that the client received
+  // the definitive rejection and cleared its uncertain-create journal.
+  // Reloading before that point must remain conservative.
+  await expect(page.getByRole('alert')).toContainText('تحقق من بيانات الدرس');
+  await expect(page.getByRole('button',{name:'حفظ كمسودة'})).toBeEnabled();
   await page.reload();
   await expect(page.getByRole('button',{name:'إنشاء درس جديد في القسم الأول'})).toBeEnabled();
   await expect(page.getByText(/نتيجة إنشاء الدرس غير مؤكدة/)).toHaveCount(0);
