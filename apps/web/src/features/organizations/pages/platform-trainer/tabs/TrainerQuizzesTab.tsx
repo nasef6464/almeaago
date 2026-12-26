@@ -1,7 +1,9 @@
 import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
-import { AssessmentEditorPanel } from '../../../../assessment/components/AssessmentEditorPanel';
+import { lazy, Suspense } from 'react';
 import { useAuth } from '../../../../auth/state/AuthProvider';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
+
+const AssessmentEditorPanel = lazy(() => import('../../../../assessment/components/AssessmentEditorPanel').then(module => ({ default: module.AssessmentEditorPanel })));
 
 export function TrainerQuizzesTab() {
   const { showToast, showError, quizzes, quizzesLoading, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz, editingQuiz, setEditingQuiz, taxonomy, trainerScope, canCreateQuiz, loadQuizzes } = useTrainerDashboard();
@@ -12,7 +14,7 @@ export function TrainerQuizzesTab() {
     const subjects = new Set(trainerScope.subjectIds);
     const allowedSubjects = taxonomy.subjects.filter(s => paths.has(s.pathId) || subjects.has(s.id));
     const allowedPaths = taxonomy.paths.filter(p => paths.has(p.id) || allowedSubjects.some(s => s.pathId === p.id));
-    return <AssessmentEditorPanel
+    return <Suspense fallback={<div className="p-4"><p role="status">جاري تحميل محرر الاختبار...</p><button type="button" onClick={() => setEditingQuiz(null)}>إلغاء</button></div>}><AssessmentEditorPanel
       key={editingQuiz.id}
       assessmentId={editingQuiz.id}
       taxonomy={{ ...taxonomy, paths: allowedPaths, subjects: allowedSubjects }}
@@ -23,7 +25,7 @@ export function TrainerQuizzesTab() {
       getCsrfToken={getCsrfToken}
       onCancel={() => setEditingQuiz(null)}
       onSaved={() => { setEditingQuiz(null); loadQuizzes(); }}
-    />;
+    /></Suspense>;
   }
 
   return (

@@ -876,7 +876,7 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Edit or question-authoring scope denied }
         "404": { description: Not found }
-        "409": { description: Revision, workflow or reference conflict }
+        "409": { description: "Revision, workflow or reference conflict" }
 
   /api/v1/assessment-assignments/{id}/resume:
     post:

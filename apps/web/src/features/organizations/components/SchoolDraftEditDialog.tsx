@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { AssessmentEditorPanel } from '../../assessment/components/AssessmentEditorPanel';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import { contentClient } from '../../content/api/content-client';
 import type { TaxonomyCore } from '../../content/api/content-types';
 import { useAuth } from '../../auth/state/AuthProvider';
+
+const AssessmentEditorPanel = lazy(() => import('../../assessment/components/AssessmentEditorPanel').then(module => ({ default: module.AssessmentEditorPanel })));
 
 export function SchoolDraftEditDialog({ draft, schoolId, onClose, onSaved }: {
   draft: AssessmentSummary;
@@ -35,8 +36,8 @@ export function SchoolDraftEditDialog({ draft, schoolId, onClose, onSaved }: {
       className="m-auto max-h-[95dvh] w-[min(96vw,1150px)] overflow-y-auto rounded-2xl bg-white p-3 shadow-xl backdrop:bg-slate-900/60">
     {error ? <div className="p-4"><p role="alert">{error}</p><button className="min-h-10 rounded-lg border px-3" onClick={onClose}>إغلاق</button></div>
     : !taxonomy ? <div className="flex items-center justify-between gap-2 p-3"><p role="status">جاري تحميل المسودة...</p><button type="button" className="min-h-10 rounded-lg border px-3" onClick={onClose}>إغلاق</button></div>
-    : <AssessmentEditorPanel assessmentId={draft.id} schoolDraftSchoolId={schoolId} taxonomy={taxonomy}
+    : <Suspense fallback={<div className="flex items-center justify-between gap-2 p-3"><p role="status">جاري تحميل محرر الاختبار...</p><button type="button" className="min-h-10 rounded-lg border px-3" onClick={onClose}>إغلاق</button></div>}><AssessmentEditorPanel assessmentId={draft.id} schoolDraftSchoolId={schoolId} taxonomy={taxonomy}
         initialPathId={draft.pathId} initialSubjectId={draft.subjectId} initialAccessType="private"
-        lockScope isAdmin={false} embedded getCsrfToken={getCsrfToken} onCancel={onClose} onSaved={onSaved} />}
+        lockScope isAdmin={false} embedded getCsrfToken={getCsrfToken} onCancel={onClose} onSaved={onSaved} /></Suspense>}
   </dialog>;
 }
