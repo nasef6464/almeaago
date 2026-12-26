@@ -7,6 +7,7 @@ import type { LearnerLessonDetail, LearnerTopic, LearnerTopicSummary } from '../
 import { LazySharedVideoPlayer } from './LazySharedVideoPlayer';
 import { lessonProgressClient } from '../api/learning-client';
 import { useAuth } from '../../auth/state/AuthProvider';
+import { useServerCheckpointAnswers } from '../useServerCheckpointAnswers';
 import { assessmentPlacementClient } from '../../assessment/api/assessment-placement-client';
 import { subjectPackagesURL, type SubjectPackageContent } from '../../commerce/navigation/subjectPackages';
 import type { LearnerAssessmentPlacement } from '../../assessment/api/assessment-types';
@@ -31,16 +32,18 @@ const contentTabs: Array<[TopicContentTab, string, typeof Video]> = [
 ];
 
 function FoundationLessonVideo({ topicId, lesson }: { topicId: string; lesson: LearnerLessonDetail }) {
-  const { getCsrfToken } = useAuth();
+  const { user, getCsrfToken } = useAuth();
   const [position, setPosition] = useState<number | null>(null);
   const interactiveQuestions = useMemo(() => {
     if (!lesson.contentText) return [];
     try {
       const parsed = JSON.parse(lesson.contentText);
-      if (Array.isArray(parsed.interactiveQuestions)) return parsed.interactiveQuestions;
+      if (Array.isArray(parsed.interactiveQuestions)) return parsed.interactiveQuestions.map((q: { id: string; timestamp: number; mustPass?: boolean; actionOnFail?: 'continue'|'rewatch'; rewatchTimestamp?: number; inlineQuestion: { text: string; options: string[]; passage?: string; imageUrl?: string; imageAssetId?: string; imageAlt?: string; optionsEmbeddedInImage?: boolean; optionAssetIds?: string[] } }) => ({ ...q.inlineQuestion, id: q.id, timestamp: q.timestamp, mustPass: q.mustPass, actionOnFail: q.actionOnFail, rewatchTimestamp: q.rewatchTimestamp }));
     } catch {}
     return [];
   }, [lesson.contentText]);
+  const questionIds = useMemo(() => interactiveQuestions.map((q: { id: string }) => q.id), [interactiveQuestions]);
+  const answers = useServerCheckpointAnswers({ accountId: user?.id || '', canSync: Boolean(user?.roles.includes('student')), kind: 'foundation', contextId: topicId, lessonId: lesson.id, revision: lesson.checkpointRevision, questionIds, getCsrfToken });
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const alive = useRef(false);
@@ -71,8 +74,8 @@ function FoundationLessonVideo({ topicId, lesson }: { topicId: string; lesson: L
     } catch (reason) { if (alive.current) setError(reason instanceof Error ? reason.message : 'تعذر حفظ تقدم الدرس.'); }
     finally { saving.current = false; }
   }
-  if (position === null) return error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></div> : <p role="status">جاري تحميل تقدم الدرس...</p>;
-  return <><LazySharedVideoPlayer url={lesson.videoUrl} title={lesson.title} initialPositionSeconds={position} interactiveQuestions={interactiveQuestions} onTimeUpdate={onProgress} onPause={onProgress} />{error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}</>;
+  if (position === null || answers.loadingAnswers) return error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></div> : <p role="status">جاري تحميل تقدم الدرس...</p>;
+  return <><LazySharedVideoPlayer url={lesson.videoUrl} title={lesson.title} initialPositionSeconds={position} interactiveQuestions={interactiveQuestions} initialAnsweredQuestionIds={answers.answeredIds} gradeQuestion={answers.gradeQuestion} requireControllable={interactiveQuestions.some((q: { mustPass?: boolean }) => q.mustPass)} onTimeUpdate={onProgress} onPause={onProgress} />{error ? <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p> : null}</>;
 }
 
 function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: string; subjectId: string; topicId: string }) {
@@ -176,7 +179,13 @@ function FoundationTopicTraining({ pathId, subjectId, topicId }: { pathId: strin
 export function FoundationTopicDialog({ pathId, subjectId, topic, topics, contentTab, onSelectTopic, onSelectContent, onClose }: Props) {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const login = () => navigate(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`);
+  const location = useLocation();
+  const login = (lessonId?: string) => {
+    const params = new URLSearchParams(location.search);
+    if (lessonId) params.set('foundationLesson', lessonId);
+    const query = params.toString();
+    navigate(`/login?returnTo=${encodeURIComponent(location.pathname + (query ? '?' + query : '') + location.hash)}`);
+  };
   const openPackages = (contentType: SubjectPackageContent) => navigate(subjectPackagesURL(pathId, subjectId, contentType, window.location.pathname + window.location.search + window.location.hash));
   const [detail, setDetail] = useState<LearnerTopic | null>(null);
   const [detailKey, setDetailKey] = useState('');
@@ -195,6 +204,20 @@ export function FoundationTopicDialog({ pathId, subjectId, topic, topics, conten
   const detailForTopic = !authLoading && detailKey === topicScope && detail?.id === topic.id ? detail : null;
 
   useEffect(() => { setSelectedLesson(''); }, [user?.id, pathId, subjectId, topic.id, contentTab]);
+  // Consume the exact lesson from the sign-in handoff only after the
+  // authenticated topic membership has loaded. Never request arbitrary IDs.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const requestedLesson = params.get('foundationLesson');
+    if (!requestedLesson || !user || authLoading || contentTab !== 'lessons' || !detailForTopic) return;
+    if (detailForTopic.lessons.some(item => item.id === requestedLesson)) {
+      setSelectedLesson(requestedLesson);
+      setLessonRetry(0);
+    }
+    params.delete('foundationLesson');
+    const query = params.toString();
+    navigate(location.pathname + (query ? '?' + query : '') + location.hash, { replace: true });
+  }, [location.pathname, location.search, location.hash, user, authLoading, contentTab, detailForTopic, navigate]);
   useEffect(() => {
     if (contentTab !== 'lessons' || !selectedLesson || (topic.isLocked && !user) || !detailForTopic?.lessons.some(item => item.id === selectedLesson)) return;
     const controller = new AbortController();
@@ -315,7 +338,7 @@ export function FoundationTopicDialog({ pathId, subjectId, topic, topics, conten
                           <h3 className="font-bold text-gray-900">{lesson.title}</h3>
                           {lesson.description ? <p className="mt-1 text-sm text-gray-500">{lesson.description}</p> : null}
                         </div>
-                        <button type="button" aria-label={`فتح الدرس: ${lesson.title}`} onClick={() => { if (!user) { login(); return; } setSelectedLesson(lesson.id); setLessonRetry(0); }} className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-700">
+                        <button type="button" aria-label={`فتح الدرس: ${lesson.title}`} onClick={() => { if (!user) { login(lesson.id); return; } setSelectedLesson(lesson.id); setLessonRetry(0); }} className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-700">
                           {lesson.isLocked || lesson.commerceLocked ? <Lock size={16} /> : <Video size={16} />} فتح الدرس
                         </button>
                       </article>
@@ -344,7 +367,7 @@ export function FoundationTopicDialog({ pathId, subjectId, topic, topics, conten
                             <span>ضمن الباقة</span>
                           </button>
                         ) : !user ? (
-                          <button type="button" onClick={login} className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">سجل الدخول لفتح الملف</button>
+                          <button type="button" onClick={() => login()} className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700">سجل الدخول لفتح الملف</button>
                         ) : item.externalUrl ? (
                           <a
                             href={item.externalUrl}

@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrCoursePlacementSchoolScope = errors.New("school assessment course placement is not supported")
 
 type PlacementSlot string
 
@@ -32,16 +37,27 @@ type Placement struct {
 	UpdatedAt         time.Time           `json:"updatedAt"`
 }
 
+// CoursePlacementGuard is created only after application-level authorization;
+// it is never accepted from JSON. Repository writes recheck both revisions under
+// lock so an approved target cannot be changed between authorization and commit.
+type CoursePlacementGuard struct {
+	CourseID           string
+	AssessmentID       string
+	CourseRevision     int
+	AssessmentRevision int
+}
+
 type PlacementWrite struct {
-	Slot       PlacementSlot       `json:"slot"`
-	AccessType PlacementAccessType `json:"accessType"`
-	PathID     string              `json:"pathId"`
-	SubjectID  string              `json:"subjectId"`
-	CourseID   string              `json:"courseId"`
-	LessonID   string              `json:"lessonId"`
-	TopicID    string              `json:"topicId"`
-	IsVisible  bool                `json:"isVisible"`
-	SortOrder  int                 `json:"sortOrder"`
+	CourseGuard *CoursePlacementGuard `json:"-"`
+	Slot        PlacementSlot         `json:"slot"`
+	AccessType  PlacementAccessType   `json:"accessType"`
+	PathID      string                `json:"pathId"`
+	SubjectID   string                `json:"subjectId"`
+	CourseID    string                `json:"courseId"`
+	LessonID    string                `json:"lessonId"`
+	TopicID     string                `json:"topicId"`
+	IsVisible   bool                  `json:"isVisible"`
+	SortOrder   int                   `json:"sortOrder"`
 }
 
 type PlacementPatch struct {
@@ -62,10 +78,11 @@ type SubjectPlacementAccess struct {
 }
 
 type PlacementPage struct {
-	Items   []Placement `json:"items"`
-	Page    int         `json:"page"`
-	Limit   int         `json:"limit"`
-	HasMore bool        `json:"hasMore"`
+	PublishedVersion *int        `json:"publishedVersion"`
+	Items            []Placement `json:"items"`
+	Page             int         `json:"page"`
+	Limit            int         `json:"limit"`
+	HasMore          bool        `json:"hasMore"`
 }
 
 type StaffPlacement struct {
@@ -122,6 +139,7 @@ type LearnerPlacement struct {
 	AssessmentID      string              `json:"assessmentId"`
 	AssessmentVersion int                 `json:"assessmentVersion"`
 	AssessmentKind    Kind                `json:"assessmentKind"`
+	NormalMode        NormalMode          `json:"normalMode,omitempty"`
 	Title             string              `json:"title"`
 	Slot              PlacementSlot       `json:"slot"`
 	PathID            string              `json:"pathId"`

@@ -8,10 +8,10 @@ test('course admin creates and manages a real placement and it survives reload',
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full', r => r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[{id:'skill-1',subjectId:'sub-1',name:'مهارة'}]}}));
   await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[]}}));
   await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[],hasMore:false}}));
-  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',isPublished:true,kind:'normal',code:'Q1'}],hasMore:false}}));
+  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,kind:'normal',code:'Q1'}],hasMore:false}}));
   await page.route('**/api/v1/courses/course-1', r => r.fulfill({json:{course}}));
   await page.route('**/api/v1/assessments/quiz-1/placements*', async r => {
-    if (r.request().method() === 'GET') return r.fulfill({json:{items:placement ? [placement] : [],hasMore:false,page:1,limit:100}});
+    if (r.request().method() === 'GET') return r.fulfill({json:{publishedVersion:1,items:placement ? [placement] : [],hasMore:false,page:1,limit:100}});
     creates++;
     const body = r.request().postDataJSON();
     expect(body).toMatchObject({slot:'course',courseId:'course-1',pathId:'path-1',subjectId:'sub-1',accessType:'free',isVisible:true});
@@ -51,15 +51,15 @@ test('admin attaches a placement to an approved lesson in the course', async ({ 
   test.setTimeout(120_000);
   const course = {id:'course-1',pathId:'path-1',subjectId:'sub-1',title:'دورة',workflowStatus:'approved',isPublished:true,isVisible:true,revision:1,level:'beginner',presentation:{},skillIds:['skill-1']};
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full', r => r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[{id:'skill-1',subjectId:'sub-1',name:'مهارة'}]}}));
-  await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[{id:'module-1',courseId:'course-1',title:'قسم',status:'active',sortOrder:1,lessons:[{lessonId:'lesson-a',sortOrder:1,isPreview:false}]}]}}));
-  await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[{id:'lesson-a',title:'الدرس الأول',workflowStatus:'approved',isVisible:true}],hasMore:false}}));
-  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',isPublished:true,kind:'normal',code:'Q1'}],hasMore:false}}));
+  await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[{id:'module-1',courseId:'course-1',title:'قسم',status:'active',sortOrder:1,lessons:[{lessonId:'lesson-a',lessonTitle:'الدرس الأول',sortOrder:1,isPreview:false}]}]}}));
+  await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[{id:'lesson-a',title:'الدرس الأول',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isVisible:true}],hasMore:false}}));
+  await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,kind:'normal',code:'Q1'}],hasMore:false}}));
   await page.route('**/api/v1/courses/course-1', r => r.fulfill({json:{course}}));
   let placement:any = null;
   await page.route('**/api/v1/assessments/quiz-1/placements*', r => {
-    if (r.request().method() === 'GET') return r.fulfill({json:{items:placement?[placement]:[],hasMore:false}});
+    if (r.request().method() === 'GET') return r.fulfill({json:{publishedVersion:1,items:placement?[placement]:[],hasMore:false}});
     const body=r.request().postDataJSON(); expect(body).toMatchObject({slot:'course',courseId:'course-1',lessonId:'lesson-a',accessType:'package'});
-    placement={...body,id:'lesson-placement',assessmentId:'quiz-1',updatedAt:'2026-01-01T00:00:00Z'};
+    placement={...body,id:'lesson-placement',assessmentId:'quiz-1',assessmentVersion:1,updatedAt:'2026-01-01T00:00:00Z'};
     return r.fulfill({json:{placement}});
   });
   await page.goto('/tests/e2e/fixtures/course-editor-files.html');
@@ -106,4 +106,34 @@ test('course editor opens published lesson discussion and replies with real scop
   await page.getByRole('button',{name:'إرسال',exact:true}).click();
   await expect(page.getByText('ابدأ بتحديد المعطيات',{exact:true})).toBeVisible();
   await expect(page.getByText('رد على: كيف أحل المسألة؟')).toBeVisible();
+});
+
+test('historical placement does not prevent activating the current published version', async ({ page }) => {
+ const course = {id:'course-1',pathId:'path-1',subjectId:'sub-1',title:'دورة',workflowStatus:'approved',isPublished:true,isVisible:true,revision:1,level:'beginner',presentation:{},skillIds:[]};
+ const old = {id:'old',assessmentId:'quiz-1',assessmentVersion:1,slot:'course',courseId:'course-1',pathId:'path-1',subjectId:'sub-1',lessonId:'',accessType:'free',isVisible:true,sortOrder:0,updatedAt:'2026-01-01T00:00:00Z'};
+ const rows = [old];
+ let creates=0;
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full', r=>r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[]}}));
+ await page.route('**/api/v1/courses/course-1/modules', r=>r.fulfill({json:{modules:[]}}));
+ await page.route('**/api/v1/courses/course-1', r=>r.fulfill({json:{course}}));
+ await page.route('**/api/v1/lessons?*', r=>r.fulfill({json:{items:[],hasMore:false}}));
+ await page.route('**/api/v1/assessments?*', r=>r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,currentVersion:3,kind:'normal',normalMode:'exam'}],hasMore:false}}));
+ await page.route('**/api/v1/assessments/quiz-1/placements*', r=>{
+  if(r.request().method()==='GET')return r.fulfill({json:{publishedVersion:2,items:rows,hasMore:false}});
+  creates++;
+  rows.push({...old,...r.request().postDataJSON(),id:'new',assessmentVersion:2});
+  return r.fulfill({status:201,json:{placement:rows[1]}});
+ });
+ await page.goto('/tests/e2e/fixtures/course-editor-files.html');
+ await page.getByRole('button',{name:/الاختبارات المرتبطة/}).click();
+ await page.getByLabel('اختبار الدورة').selectOption('quiz-1');
+ await expect(page.getByText('الإصدار المنشور: 2')).toBeVisible();
+ await expect(page.getByText(/الإصدار السابق 1/)).toBeVisible();
+ await expect(page.getByText('ظاهر للطلاب',{exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('صلاحية الاختبار المرتبط')).toHaveCount(0);
+ await page.getByRole('button',{name:'تفعيل الاختبار في الدورة'}).click();
+ await expect(page.getByText('ظاهر للطلاب',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'تفعيل الاختبار في الدورة'})).toHaveCount(0);
+ expect(creates).toBe(1);
+ expect(rows[0]).toEqual(old);
 });

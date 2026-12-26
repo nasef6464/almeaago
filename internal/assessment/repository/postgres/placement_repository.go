@@ -19,10 +19,14 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 		return assessment.Placement{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockCoursePlacementTargetTx(ctx, tx, assessmentID, w); err != nil {
+		return assessment.Placement{}, err
+	}
 
-	var version int
+	var version, definitionRevision int
+	var school bool
 	err = tx.QueryRow(ctx, `
-		SELECT d.published_version
+		SELECT d.published_version,d.revision,d.owner_type='school' OR d.school_draft_school_id IS NOT NULL
 		FROM assessments d
 		JOIN assessment_versions v
 		  ON v.assessment_id=d.id
@@ -34,11 +38,19 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 		  AND v.path_id=$2::uuid
 		  AND v.subject_id=$3::uuid
 		FOR UPDATE OF d
-	`, assessmentID, w.PathID, w.SubjectID).Scan(&version)
+	`, assessmentID, w.PathID, w.SubjectID).Scan(&version, &definitionRevision, &school)
 	if err != nil {
 		return assessment.Placement{}, mapError(err)
 	}
 
+	if w.Slot == assessment.PlacementCourse {
+		if definitionRevision != w.CourseGuard.AssessmentRevision {
+			return assessment.Placement{}, assessment.ErrVersionConflict
+		}
+		if school {
+			return assessment.Placement{}, assessment.ErrCoursePlacementSchoolScope
+		}
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO assessment_learning_placements(
@@ -192,12 +204,15 @@ func (r *Repository) ListStaffTopicPlacements(ctx context.Context, q assessment.
 	return out, nil
 }
 
-func (r *Repository) PatchPlacement(ctx context.Context, actor, id string, expected time.Time, accessType assessment.PlacementAccessType, visible bool, sortOrder int) (assessment.Placement, error) {
+func (r *Repository) PatchPlacement(ctx context.Context, actor, id string, expected time.Time, accessType assessment.PlacementAccessType, visible bool, sortOrder int, guard *assessment.CoursePlacementGuard) (assessment.Placement, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return assessment.Placement{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockExistingCoursePlacementTx(ctx, tx, id, guard, visible); err != nil {
+		return assessment.Placement{}, err
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE assessment_learning_placements
 		SET access_type=$3,is_visible=$4,sort_order=$5,updated_at=now()
@@ -227,7 +242,7 @@ func (r *Repository) PatchPlacement(ctx context.Context, actor, id string, expec
 func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, q assessment.LearnerPlacementQuery) (assessment.LearnerPlacementPage, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT
-			p.id::text,p.assessment_id::text,p.assessment_version,v.assessment_kind,v.title,p.slot,p.path_id::text,
+			p.id::text,p.assessment_id::text,p.assessment_version,v.assessment_kind,COALESCE(v.normal_mode,''),v.title,p.slot,p.path_id::text,
 			COALESCE(p.subject_id::text,''),COALESCE(p.course_id::text,''),COALESCE(p.lesson_id::text,''),
 			COALESCE(p.topic_id::text,''),p.sort_order,
 			(SELECT count(*)::int FROM assessment_attempts x WHERE x.placement_id=p.id AND x.student_id=NULLIF($1,'')::uuid),
@@ -239,6 +254,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
+          AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
 		  AND p.path_id=$2::uuid
 		  AND p.subject_id=$3::uuid
 		  AND p.slot=$4
@@ -257,7 +273,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 	for rows.Next() {
 		var p assessment.LearnerPlacement
 		if err = rows.Scan(
-			&p.PlacementID, &p.AssessmentID, &p.AssessmentVersion, &p.AssessmentKind, &p.Title, &p.Slot, &p.PathID,
+			&p.PlacementID, &p.AssessmentID, &p.AssessmentVersion, &p.AssessmentKind, &p.NormalMode, &p.Title, &p.Slot, &p.PathID,
 			&p.SubjectID, &p.CourseID, &p.LessonID, &p.TopicID, &p.SortOrder, &p.AttemptCount, &p.MaxAttempts,
 			&p.AccessType, &p.BaseAccessType, &p.Banks,
 		); err != nil {
@@ -306,6 +322,7 @@ WHERE p.id=$1::uuid
   AND a.workflow_status='approved'
   AND a.is_published=true
   AND a.is_visible=true AND p.assessment_version=a.published_version
+  AND (p.slot<>'course' OR (a.owner_type<>'school' AND a.school_draft_school_id IS NULL))
 `, placementID).Scan(
 		&out.AssessmentID, &out.AssessmentKind, &out.BaseAccess, &out.PlacementID, &out.PlacementSlot,
 		&out.PlacementAccess, &out.PathID, &out.SubjectID, &out.CourseID,
@@ -381,6 +398,7 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
+          AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
 		FOR SHARE OF d,p
 	`, placementID).Scan(&assessmentID, &version, &maxAttempts, &timeLimit)
 	if err != nil {
@@ -515,6 +533,7 @@ func (r *Repository) ListStudyPlanResources(
 		  AND d.workflow_status='approved'
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
+          AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
 		  AND p.path_id=$2::uuid
 		  AND (COALESCE(cardinality($3::uuid[]),0)=0 OR p.subject_id=ANY($3::uuid[]))
 		  AND p.slot IN ('training','tests','foundation','course')

@@ -65,7 +65,7 @@ func TestLearnerPlacementScopePostgres(t *testing.T) {
 			id uuid PRIMARY KEY, path_id uuid, subject_id uuid,
 			title text, description text, lesson_type text, duration_seconds int,
 			is_locked bool, workflow_status text, is_visible bool,
-			content_text text, video_url text, video_source text)`,
+			content_text text, video_url text, video_source text, revision int NOT NULL DEFAULT 1)`,
 		`CREATE TABLE course_lessons (
 			module_id uuid, lesson_id uuid, is_preview bool, sort_order int)`,
 		`CREATE TABLE foundation_topics (
@@ -105,8 +105,8 @@ func TestLearnerPlacementScopePostgres(t *testing.T) {
 		{`INSERT INTO subjects(id,path_id,status) VALUES($1,$3,'active'),($2,$3,'active')`, []any{subjectID, otherSubjectID, pathID}},
 		{`INSERT INTO courses VALUES($1,$2,$3,'course','','teacher',30,'beginner',NULL,false,false,'approved',true,true,'{}')`, []any{courseID, pathID, subjectID}},
 		{`INSERT INTO course_modules VALUES($1,$2,'active',0,'module','')`, []any{moduleID, courseID}},
-		{`INSERT INTO lessons VALUES($1,$2,$3,$4,'','video',60,false,'approved',true,'body','','')`, []any{allowedLessonID, pathID, subjectID, "allowed"}},
-		{`INSERT INTO lessons VALUES($1,$2,$3,$4,'','video',60,false,'approved',true,'body','','')`, []any{foreignLessonID, pathID, otherSubjectID, "foreign"}},
+		{`INSERT INTO lessons VALUES($1,$2,$3,$4,'','video',60,false,'approved',true,'body','','',7)`, []any{allowedLessonID, pathID, subjectID, "allowed"}},
+		{`INSERT INTO lessons VALUES($1,$2,$3,$4,'','video',60,false,'approved',true,'body','','',9)`, []any{foreignLessonID, pathID, otherSubjectID, "foreign"}},
 		{`INSERT INTO course_lessons VALUES($1,$2,true,0),($1,$3,true,1)`, []any{moduleID, allowedLessonID, foreignLessonID}},
 		{`INSERT INTO foundation_topics VALUES($1,$2,$3,NULL,'topic','',0,false,'active',true)`, []any{topicID, pathID, subjectID}},
 		{`INSERT INTO topic_lessons VALUES($1,$2,0),($1,$3,1)`, []any{topicID, allowedLessonID, foreignLessonID}},
@@ -132,8 +132,8 @@ func TestLearnerPlacementScopePostgres(t *testing.T) {
 		course.Modules[0].Lessons[0].ID != allowedLessonID {
 		t.Fatalf("course leaked foreign-subject lesson: %+v", course.Modules)
 	}
-	if _, err := repo.GetLearnerCourseLesson(ctx, courseID, allowedLessonID); err != nil {
-		t.Fatalf("same-subject lesson not accessible: %v", err)
+	if row, err := repo.GetLearnerCourseLesson(ctx, courseID, allowedLessonID); err != nil || row.ID != allowedLessonID || row.CheckpointRevision != 7 {
+		t.Fatalf("same-subject lesson or checkpoint revision mismatch: %+v %v", row, err)
 	}
 	if _, err := repo.GetLearnerCourseLesson(ctx, courseID, foreignLessonID); !errors.Is(err, content.ErrNotFound) {
 		t.Fatalf("foreign-subject course lesson should not be readable: %v", err)
@@ -156,7 +156,7 @@ func TestLearnerPlacementScopePostgres(t *testing.T) {
 	if ok, _, _, err := repo.ResolveLessonProgressTarget(ctx, "foundation", topicID, foreignLessonID); err != nil || ok {
 		t.Fatalf("foreign-subject foundation progress target accepted: ok=%v err=%v", ok, err)
 	}
-	if row, err := repo.GetLearnerFoundationLesson(ctx, topicID, allowedLessonID); err != nil || row.Lesson.ID != allowedLessonID || row.PathID != pathID || row.SubjectID != subjectID {
+	if row, err := repo.GetLearnerFoundationLesson(ctx, topicID, allowedLessonID); err != nil || row.Lesson.ID != allowedLessonID || row.Lesson.CheckpointRevision != 7 || row.PathID != pathID || row.SubjectID != subjectID {
 		t.Fatalf("valid foundation placement: %+v %v", row, err)
 	}
 	if _, err := repo.GetLearnerFoundationLesson(ctx, topicID, foreignLessonID); !errors.Is(err, content.ErrNotFound) {

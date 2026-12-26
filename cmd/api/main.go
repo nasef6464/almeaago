@@ -226,6 +226,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
+	contentService.WithCheckpointBank(questionService)
 
 	// Public discovery is a read-only composition over Content, Question Bank and
 	// the published Assessment catalog. It must never grant access to protected
@@ -282,7 +283,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
-	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
+	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService).WithCoursePlacementAuthority(contentService)
 	assessmentSessionService := assessmentapp.NewSessionService(assessmentRepository, assessmentService)
 	assessmentStudyPlanCatalog := assessmentapp.NewStudyPlanCatalog(assessmentRepository, commerceService)
 	studyPlanService := learningapp.NewStudyPlanService(learningRepository, taxonomyRepository, contentRepository, assessmentStudyPlanCatalog)

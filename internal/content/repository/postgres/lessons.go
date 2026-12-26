@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
@@ -39,6 +40,11 @@ func (r *Repository) CreateLesson(ctx context.Context, actorUserID string, write
 	if err != nil {
 		return content.Lesson{}, mapError(err)
 	}
+	if hasLessonCheckpointPinData(write) {
+		if err := replaceLessonCheckpointPinsTx(ctx, tx, id, write); err != nil {
+			return content.Lesson{}, err
+		}
+	}
 	if err := replaceLessonLinksTx(ctx, tx, id, write.SkillIDs, write.AssetIDs, write.LessonType); err != nil {
 		return content.Lesson{}, err
 	}
@@ -57,6 +63,11 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 		return content.Lesson{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	previousBody, err := lockLessonScopeUpdateTx(ctx, tx, lessonID, expectedRevision, write.PathID, write.SubjectID)
+	if err != nil {
+		return content.Lesson{}, err
+	}
+
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, write.AssetIDs); err != nil {
 		return content.Lesson{}, err
 	}
@@ -81,6 +92,11 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 		write.RevenueSharePercentage, write.IsVisible, write.IsLocked).Scan(&id)
 	if err != nil {
 		return content.Lesson{}, mapUpdateError(ctx, tx, "lessons", lessonID, expectedRevision, err)
+	}
+	if hasLessonCheckpointPinData(write) || strings.Contains(previousBody, "sourceQuestionId") {
+		if err := replaceLessonCheckpointPinsTx(ctx, tx, id, write); err != nil {
+			return content.Lesson{}, err
+		}
 	}
 	if err := replaceLessonLinksTx(ctx, tx, id, write.SkillIDs, write.AssetIDs, write.LessonType); err != nil {
 		return content.Lesson{}, err
@@ -129,6 +145,12 @@ func (r *Repository) GetLesson(ctx context.Context, lessonID string) (content.Le
 	row.AssetIDs, err = r.loadIDs(ctx, `SELECT asset_id::text FROM lesson_assets WHERE lesson_id=$1::uuid ORDER BY sort_order,asset_id`, lessonID)
 	if err != nil {
 		return content.Lesson{}, err
+	}
+	if row.LessonType == content.LessonVideo && strings.Contains(row.ContentText, "sourceQuestionId") {
+		row.CheckpointPins, err = r.loadLessonCheckpointPins(ctx, lessonID)
+		if err != nil {
+			return content.Lesson{}, err
+		}
 	}
 	return row, nil
 }

@@ -146,6 +146,7 @@ export interface QuestionCreateWrite{
   version:QuestionVersionWrite;
 }
 export interface QuestionFilters{
+  picker?:boolean;
   collectionId?:string;
   page?:number;
   limit?:number;
@@ -273,6 +274,7 @@ function qs(filters:QuestionFilters){
   p.set('page',String(filters.page||1));
   p.set('limit',String(filters.limit||50));
   if(filters.search)p.set('search',filters.search);
+  if(filters.picker)p.set('picker','true');
   if(filters.pathId)p.set('pathId',filters.pathId);
   if(filters.subjectId)p.set('subjectId',filters.subjectId);
   if(filters.schoolId)p.set('schoolId',filters.schoolId);

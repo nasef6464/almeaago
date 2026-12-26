@@ -3,6 +3,7 @@ package postgres
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -120,7 +121,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	audit := operationspg.NewAuditWriter()
 	identityRepo := identitypg.New(db)
 	auth := identityapp.NewService(identityRepo)
-	password := "Commerce-Live-42!"
+	password := rand.Text() + "Aa9!"
 	hash, err := security.HashPassword(password)
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +247,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var freeVideoID string
+	var freeVideoID, checkpointTopicID string
 	var videoMedia *mediaapp.Service
 	var videoReads atomic.Int64
 	if os.Getenv("COMMERCE_PUBLIC_COURSE_ONLY") == "1" {
@@ -282,8 +283,8 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 			PrivateBucket:   "private-test",
 			PublicBaseURL:   endpoint + "/public-test",
 			Endpoint:        endpoint,
-			AccessKeyID:     "fixture-key",
-			SecretAccessKey: "fixture-secret",
+			AccessKeyID:     rand.Text(),
+			SecretAccessKey: rand.Text() + rand.Text(),
 			Clock:           func() time.Time { return clock },
 		})
 		signed, err := provider.PresignGet(objectKey, 15*time.Minute)
@@ -326,6 +327,13 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		if _, err = db.Exec(ctx, `INSERT INTO course_lessons(module_id,lesson_id,is_preview,sort_order) VALUES($1::uuid,$2::uuid,false,2)`, freeModuleID, freeVideoID); err != nil {
 			t.Fatal(err)
 		}
+		if err = db.QueryRow(ctx, `INSERT INTO foundation_topics(path_id,subject_id,code,title,sort_order,status,is_visible,is_locked,created_by) VALUES($1,$2,'CHECKPOINT-QA','موضوع اختبار السؤال',0,'active',true,false,$3) RETURNING id::text`, p.ID, subj.ID, adminUser.ID).Scan(&checkpointTopicID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO topic_lessons(topic_id,lesson_id,sort_order) VALUES($1,$2,0)`, checkpointTopicID, freeVideoID); err != nil {
+			t.Fatal(err)
+		}
+
 	}
 
 	validityDays := 365
@@ -362,7 +370,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	orgService := orgapp.NewService(orgRepo)
 
 	assessmentRepo := assessmentpg.New(db, audit)
-	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService)
+	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
 
 	router := httpserver.New("", httpserver.Dependencies{
 		Logger:                slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -413,6 +421,9 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 		"COMMERCE_FREE_COURSE_ID="+freeCourseID,
 		"COMMERCE_FREE_LESSON_ID="+freeLessonID,
 		"COMMERCE_FREE_VIDEO_ID="+freeVideoID,
+		"CHECKPOINT_TOPIC_ID="+checkpointTopicID,
+		"CHECKPOINT_PATH_ID="+p.ID,
+		"CHECKPOINT_SUBJECT_ID="+subj.ID,
 	)
 	output, err := cmd.CombinedOutput()
 	t.Log(string(output))

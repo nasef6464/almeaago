@@ -9,7 +9,7 @@ import {
   ReceiptText,
   ShieldCheck,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { returnPathLabel } from '../../assessment/navigation/returnPath';
 import { clearCheckoutRecovery } from '../api/checkout-recovery';
@@ -19,6 +19,7 @@ const money = (minor: number, currency: string) =>
   new Intl.NumberFormat('ar-SA', { style: 'currency', currency }).format(minor / 100);
 
 export function CheckoutPage() {
+  const location = useLocation();
   const {
     user,
     authLoading,
@@ -81,7 +82,7 @@ export function CheckoutPage() {
             يرجى تسجيل الدخول أو إنشاء حساب جديد لربط اشتراكك وحفظ تقدمك الدراسي.
           </p>
           <Link
-            to="/login"
+            to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
             className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-sm font-black text-white hover:bg-indigo-700 transition w-full"
           >
             تسجيل الدخول / إنشاء حساب

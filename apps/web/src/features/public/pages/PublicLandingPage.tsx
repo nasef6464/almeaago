@@ -336,9 +336,10 @@ export function PublicLandingPage({onAuth}:{onAuth(mode:'login'|'signup'):void})
                 <div className="p-6 text-right">
                   <h3 className="mb-2 line-clamp-1 font-bold text-gray-900 transition-colors group-hover:text-indigo-600">{course.title}</h3>
                   <p className="mb-4 flex items-center gap-1 text-xs text-gray-500"><Users size={12}/>{course.instructorName}</p>
-                  <div className="grid grid-cols-2 gap-2 border-t border-gray-50 pt-4">
-                    <Link to={`/course/${encodeURIComponent(course.id)}`} className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-black text-gray-700 transition-all hover:bg-gray-50"><Eye size={15}/> معاينة</Link>
-                    <Link to={`/course/${encodeURIComponent(course.id)}?buy=1`} className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-black text-white transition-all hover:bg-indigo-700"><ShoppingCart size={15}/> شراء</Link>
+                  <div className="border-t border-gray-50 pt-4">
+                    {/* This summary has no canonical Commerce offer. The detail
+                        page resolves eligibility, price and the appropriate action. */}
+                    <Link to={`/course/${encodeURIComponent(course.id)}`} className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-black text-white transition-all hover:bg-indigo-700"><Eye size={15}/> عرض تفاصيل الدورة</Link>
                   </div>
                 </div>
               </div>

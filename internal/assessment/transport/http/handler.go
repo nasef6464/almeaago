@@ -367,7 +367,7 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "تعذّر تثبيت توزيع بنوك الأسئلة. راجع العدد والنسب وتوافر الأسئلة ثم أعد الاختيار."})
 	case errors.Is(e, app.ErrInvalidInput), errors.Is(e, assessment.ErrInvalidInput):
 		writeJSON(w, 400, map[string]string{"message": "Invalid assessment request"})
-	case errors.Is(e, app.ErrForbidden), errors.Is(e, assessment.ErrPreparedQuizAccessDenied):
+	case errors.Is(e, app.ErrForbidden), errors.Is(e, assessment.ErrPreparedQuizAccessDenied), errors.Is(e, assessment.ErrCoursePlacementSchoolScope):
 		writeJSON(w, 403, map[string]string{"message": "Forbidden"})
 	case errors.Is(e, assessment.ErrNotFound):
 		writeJSON(w, 404, map[string]string{"message": "Assessment not found"})

@@ -186,6 +186,9 @@ func (r *Repository) CreateProduct(ctx context.Context, actor string, w commerce
 		return commerce.Product{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockEligibleCourseTargetsTx(ctx, tx, w); err != nil {
+		return commerce.Product{}, err
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 INSERT INTO commerce_products(code,product_type,name,description,status,access_mode,price_minor,currency,course_id,is_visible,created_by)
@@ -213,6 +216,9 @@ func (r *Repository) UpdateProduct(ctx context.Context, actor, id string, expect
 		return commerce.Product{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err := lockEligibleCourseTargetsTx(ctx, tx, w); err != nil {
+		return commerce.Product{}, err
+	}
 	tag, err := tx.Exec(ctx, `
 UPDATE commerce_products SET code=$3,name=$4,description=$5,status=$6,access_mode=$7,price_minor=$8,currency=$9,is_visible=$10,revision=revision+1,updated_at=now()
 WHERE id=$1::uuid AND revision=$2 AND product_type=$11 AND COALESCE(course_id::text,'')=$12

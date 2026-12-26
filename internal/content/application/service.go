@@ -45,6 +45,7 @@ type Service struct {
 	courseAccess   CourseAccessResolver
 	mediaPresigner MediaPresigner
 	notifier       AuthorNotifier
+	checkpointBank CheckpointBankReader
 }
 
 func NewService(repo Repository) *Service {

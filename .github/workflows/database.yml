@@ -70,6 +70,11 @@ jobs:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
         run: go test ./internal/content/repository/postgres -run '^(TestLessonInteractiveAnswersPostgres|TestQALiveSessionsScopeAndIdempotencyPostgres)$' -count=1 -v
 
+      - name: Verify immutable interactive bank checkpoint scope against PostgreSQL
+        env:
+          CHECKPOINT_PIN_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: go test ./internal/content/repository/postgres -run '^TestLessonBankCheckpointPinsPostgres$' -count=1 -v
+
       - name: Verify trainer scope subject boundary and parent evidence filtering against PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -88,7 +93,7 @@ jobs:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
           ASSESSMENT_ATTEMPT_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
           ALMEAA_ISOLATED_POSTGRES: "1"
-        run: go test ./internal/assessment/repository/postgres ./internal/content/repository/postgres -run '^(TestListSummaryCardFields|TestSubjectPlacementProgressPostgres|TestSchoolAssessmentRBACAndAssignmentPostgres|TestCourseReadyForApprovalAndOfferProjectionPostgres)$' -count=1 -v
+        run: go test ./internal/assessment/repository/postgres ./internal/content/repository/postgres -run '^(TestListSummaryCardFields|TestSubjectPlacementProgressPostgres|TestSchoolAssessmentRBACAndAssignmentPostgres|TestCourseReadyForApprovalAndOfferProjectionPostgres|TestCourseModuleLessonTitlesPostgres|TestCourseScopeIntegrityTransactionsPostgres|TestCoursePlacementPinnedPracticeAndExamPostgres|TestCoursePlacementAuthorityPostgres)$' -count=1 -v
 
 
       - name: Verify enrollment pricing authority and preserved grants against PostgreSQL
@@ -406,30 +411,46 @@ jobs:
           check "select exists(select 1 from pg_indexes where tablename='ai_usage_daily' and indexname='ai_usage_daily_scope_recent_idx')"
           check "select exists(select 1 from pg_constraint where conname='ai_usage_daily_scope_type_check')"
 
-      - name: Roll back every migration
+      - name: Roll back every migration in a pristine database
         shell: bash
         env:
-          DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
           MIGRATE_ALLOW_DOWN: "1"
         run: |
           set -euo pipefail
+          # Earlier integration tests intentionally persist learner results and
+          # immutable question pins. Preserve those rows and exercise rollback
+          # in a separately created, never-populated database instead.
+          psql -h 127.0.0.1 -U almeaa -d almeaa -Atc "select (select count(*) from lesson_checkpoint_results), (select count(*) from lesson_checkpoint_question_pins)" > /tmp/almeaa_checkpoint_counts_before
+          createdb -h 127.0.0.1 -U almeaa almeaa_rollback_verify
+          make migrate-up
+          psql -h 127.0.0.1 -U almeaa -d almeaa_rollback_verify -Atc "select table_name, column_name, data_type, is_nullable from information_schema.columns where table_schema='public' order by table_name, ordinal_position" > /tmp/almeaa_rollback_schema_before
+          test -s /tmp/almeaa_rollback_schema_before
+          test "$(psql -h 127.0.0.1 -U almeaa -d almeaa_rollback_verify -Atc "select not exists(select 1 from lesson_checkpoint_results) and not exists(select 1 from lesson_checkpoint_question_pins)")" = "t"
           make migrate-down
-          test "$(psql -h 127.0.0.1 -U almeaa -d almeaa -Atc "select to_regclass('public.users') is null")" = "t"
+          test "$(psql -h 127.0.0.1 -U almeaa -d almeaa_rollback_verify -Atc "select not exists(select 1 from information_schema.tables where table_schema='public' and table_name <> 'almeaa_local_migrations')")" = "t"
+          psql -h 127.0.0.1 -U almeaa -d almeaa -Atc "select (select count(*) from lesson_checkpoint_results), (select count(*) from lesson_checkpoint_question_pins)" > /tmp/almeaa_checkpoint_counts_after
+          cmp /tmp/almeaa_checkpoint_counts_before /tmp/almeaa_checkpoint_counts_after
 
-      - name: Re-apply every migration
+      - name: Re-apply every migration in the rollback database
+        shell: bash
         env:
-          DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa?sslmode=disable
-        run: make migrate-up
+          DATABASE_URL: postgres://almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
+        run: |
+          set -euo pipefail
+          make migrate-up
+          psql -h 127.0.0.1 -U almeaa -d almeaa_rollback_verify -Atc "select table_name, column_name, data_type, is_nullable from information_schema.columns where table_schema='public' order by table_name, ordinal_position" > /tmp/almeaa_rollback_schema_after
+          cmp /tmp/almeaa_rollback_schema_before /tmp/almeaa_rollback_schema_after
 
       - name: P6 backup and restore verification drill
         shell: bash
         run: |
           set -euo pipefail
-          pg_dump -h 127.0.0.1 -U almeaa -d almeaa --no-owner --no-acl -f /tmp/almeaa_p6_backup.sql
+          pg_dump -h 127.0.0.1 -U almeaa -d almeaa_rollback_verify --no-owner --no-acl -f /tmp/almeaa_p6_backup.sql
           psql -h 127.0.0.1 -U almeaa -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS almeaa_restore_verify;"
           psql -h 127.0.0.1 -U almeaa -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE almeaa_restore_verify;"
           psql -h 127.0.0.1 -U almeaa -d almeaa_restore_verify -v ON_ERROR_STOP=1 -f /tmp/almeaa_p6_backup.sql
-          src_tables="$(psql -h 127.0.0.1 -U almeaa -d almeaa -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
+          src_tables="$(psql -h 127.0.0.1 -U almeaa -d almeaa_rollback_verify -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
           dst_tables="$(psql -h 127.0.0.1 -U almeaa -d almeaa_restore_verify -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
           echo "source tables=$src_tables restored tables=$dst_tables"
           test "$src_tables" -gt 0
@@ -445,26 +466,26 @@ jobs:
 
       - name: Verify question publication continuity and questionbank media against PostgreSQL
         env:
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres)$' -count=1 -v
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
 
       - name: Verify AI copilot tools and HTTP observability against PostgreSQL
         env:
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           go test ./internal/ai/repository/postgres -run '^TestAdminCopilotToolsPostgresIntegration$' -count=1 -v
           go test ./internal/operations/transport/http -run '^TestObservabilityHTTPPostgresIntegration$' -count=1 -v
 
       - name: Verify Spec 35 shared collections, PDF media upload, ordering, and library entitlement against PostgreSQL
         env:
-          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: go test ./internal/content/transport/http -run '^TestSharedLibraryCollectionsPostgresIntegration$' -count=1 -v
 
       - name: Verify rewards ledger, persistent kill switch, idempotency binding, school isolation, concurrency, and achievements against PostgreSQL
         env:
-          REWARDS_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          REWARDS_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           go test ./internal/rewards/repository/postgres -run '^Test(RewardsLedgerIdempotencyConcurrencyBudgetAndReversal|EducationalEventsAndAchievementsUnlock|RewardsKillSwitchRestartIdempotencyBindingSchoolIsolation|RW1ReversalRedemptionIdempotencyAndCrossOpCollisions|RW2OutboxTransientFailureRecoveryAndStatusDistinction|RW1LegacyIdempotencyAndAdjustmentBinding)$' -count=1 -v
           go test ./cmd/api -run '^TestRW2ProductionProducersEndToEndPostgres$' -count=1 -v

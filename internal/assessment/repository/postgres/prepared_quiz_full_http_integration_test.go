@@ -21,6 +21,7 @@ import (
 	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
 	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
 	commercepg "github.com/nasef6464/almeaago/internal/commerce/repository/postgres"
+	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	contentpg "github.com/nasef6464/almeaago/internal/content/repository/postgres"
 	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
@@ -167,7 +168,8 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		if _, err = db.Exec(ctx, `DELETE FROM assessment_learning_placements WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 			t.Fatal(err)
 		}
-		service := assessmentapp.NewPlacementServiceWithCommerce(repo, assessmentapp.NewService(repo), contentpg.New(db, operationspg.NewAuditWriter()), commerceapp.NewService(commercepg.New(db, operationspg.NewAuditWriter()), nil, nil, nil))
+		contentRepo := contentpg.New(db, operationspg.NewAuditWriter())
+		service := assessmentapp.NewPlacementServiceWithCommerce(repo, assessmentapp.NewService(repo), contentRepo, commerceapp.NewService(commercepg.New(db, operationspg.NewAuditWriter()), nil, nil, nil)).WithCoursePlacementAuthority(contentapp.NewService(contentRepo))
 		staff := identity.User{ID: "00000000-0000-0000-0000-000000000001", Roles: []identity.Role{identity.RoleAdmin}}
 		student := identity.User{ID: "00000000-0000-0000-0000-000000000002", Roles: []identity.Role{identity.RoleStudent}}
 		created, err := service.Create(ctx, staff, "00000000-0000-0000-0000-000000000007", assessment.PlacementWrite{Slot: assessment.PlacementCourse, PathID: query.PathID, SubjectID: query.SubjectID, CourseID: query.CourseID, AccessType: assessment.PlacementAccessFree, IsVisible: true})

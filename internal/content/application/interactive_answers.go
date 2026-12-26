@@ -27,7 +27,8 @@ func (s *Service) interactiveAnswerQuestions(ctx context.Context, actor identity
 	}
 	var data struct {
 		Questions []struct {
-			ID string `json:"id"`
+			ID       string `json:"id"`
+			MustPass bool   `json:"mustPass"`
 		} `json:"interactiveQuestions"`
 	}
 	allowed := make(map[string]struct{})
@@ -35,7 +36,7 @@ func (s *Service) interactiveAnswerQuestions(ctx context.Context, actor identity
 	// that there are no interactive answers for this lesson.
 	if json.Unmarshal([]byte(lesson.ContentText), &data) == nil {
 		for _, question := range data.Questions {
-			if strings.TrimSpace(question.ID) != "" {
+			if strings.TrimSpace(question.ID) != "" && !question.MustPass {
 				allowed[question.ID] = struct{}{}
 			}
 		}
@@ -50,6 +51,12 @@ func (s *Service) ListInteractiveAnswers(ctx context.Context, actor identity.Use
 		return nil, err
 	}
 	out := []string{}
+	if _, ok := s.repo.(checkpointRepository); ok {
+		out, err = s.CurrentCheckpointResults(ctx, actor, courseID, "", lessonID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if len(allowed) == 0 {
 		return out, nil
 	}
@@ -63,7 +70,16 @@ func (s *Service) ListInteractiveAnswers(ctx context.Context, actor identity.Use
 	}
 	for _, id := range ids {
 		if _, ok := allowed[id]; ok {
-			out = append(out, id)
+			found := false
+			for _, existing := range out {
+				if existing == id {
+					found = true
+					break
+				}
+			}
+			if !found {
+				out = append(out, id)
+			}
 		}
 	}
 	return out, nil

@@ -78,7 +78,7 @@ async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=aw
 function qs(f:AssessmentFilters){const p=new URLSearchParams();p.set('page',String(f.page||1));p.set('limit',String(f.limit||50));if(f.pathId)p.set('pathId',f.pathId);if(f.subjectId)p.set('subjectId',f.subjectId);if(f.schoolId)p.set('schoolId',f.schoolId);if(f.ownedByMe)p.set('ownedByMe','true');if(f.workflowStatus)p.set('workflowStatus',f.workflowStatus);if(f.kind)p.set('kind',f.kind);if(f.normalMode)p.set('normalMode',f.normalMode);if(f.search)p.set('search',f.search);return p.toString()}
 export const assessmentClient={
  list:async(f:AssessmentFilters,s?:AbortSignal):Promise<AssessmentPage>=>{
-   const raw=asRecord(await request<unknown>(`/api/v1/assessments?${qs(f)}`,{signal:s}));
+   const raw=asRecord(await request<unknown>(`/api/v1/assessments?${qs(f)}`,{signal:s,cache:'no-store'}));
    // An older server may ignore the filter. Never show that broader list as personal.
    if(f.ownedByMe && raw.ownedByMe !== true) throw new Error('تعذر تأكيد نطاق الاختبارات الشخصية.');
    return {
@@ -89,7 +89,7 @@ export const assessmentClient={
    };
  },
  get:async(id:string,s?:AbortSignal):Promise<{assessment:AssessmentDetail}>=>{
-   const raw=await request<unknown>(`/api/v1/assessments/${encodeURIComponent(id)}`,{signal:s});
+   const raw=await request<unknown>(`/api/v1/assessments/${encodeURIComponent(id)}`,{signal:s,cache:'no-store'});
    return {assessment:normalizeDetail(raw)};
  },
  create:(input:AssessmentWriteInput,csrf:string)=>request<{assessment:AssessmentDetail}>('/api/v1/assessments',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(input)}),

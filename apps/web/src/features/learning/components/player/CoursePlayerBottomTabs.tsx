@@ -1,4 +1,5 @@
 import { Award, BookOpen, Download, FileText, HelpCircle, MessageSquare } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { LearnerCourse, LearnerLessonDetail } from '../../../content/api/content-types';
 import { courseFileURL } from '../../courseFileURL';
 import { CourseAssessmentList } from '../CourseAssessmentList';
@@ -191,8 +192,15 @@ export function CoursePlayerBottomTabs({
               <div>
                 <h4 className={`text-base font-black ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>شهادة إتمام الدورة التدريبية</h4>
                 <p className={`text-xs mt-1 max-w-md mx-auto ${isDarkMode ? 'text-slate-400' : 'text-gray-500'}`}>
-                  إصدار الشهادات غير متاح حاليًا. يُعرض تقدم الدروس المسجل أدناه ولا يُعد شهادة إتمام.
+                  {course.certificateEnabled
+                    ? 'تُصدر شهادة الإتمام من صفحة تفاصيل الدورة بعد استيفاء شروط الإنجاز. النسبة المعروضة أدناه ليست شهادة.'
+                    : 'هذه الدورة لا تتضمن شهادة إتمام. يُعرض تقدم الدروس المسجل أدناه.'}
                 </p>
+                {course.certificateEnabled ? (
+                  <Link to={`/course/${encodeURIComponent(courseId)}`} className="mt-3 inline-flex rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white">
+                    عرض خيارات إصدار الشهادة
+                  </Link>
+                ) : null}
               </div>
 
               <div className="max-w-md mx-auto space-y-2">

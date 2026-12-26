@@ -3,6 +3,7 @@ package postgres
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +63,7 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 	var path, subject string
 	identityRepo := identitypg.New(db)
 	auth := identityapp.NewService(identityRepo)
-	password := "Local-test-41!pass"
+	password := rand.Text() + "Aa9!"
 	hash, err := security.HashPassword(password)
 	if err != nil {
 		t.Fatal(err)
@@ -1135,7 +1136,7 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 			t.Fatal(err)
 		}
 		assessmentRepo := assessmentpg.New(db, operationspg.NewAuditWriter())
-		placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, courseCommerce)
+		placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, courseCommerce).WithCoursePlacementAuthority(contentService)
 		placed, err := placements.Create(ctx, adminUser, quizID, assessmentdomain.PlacementWrite{Slot: assessmentdomain.PlacementCourse, PathID: path, SubjectID: subject, CourseID: courseID, LessonID: paidLessonID, AccessType: assessmentdomain.PlacementAccessPackage, IsVisible: true})
 		if err != nil {
 			t.Fatalf("create lesson placement: %v", err)

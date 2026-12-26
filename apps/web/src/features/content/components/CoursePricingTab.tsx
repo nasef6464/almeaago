@@ -180,7 +180,7 @@ export function CoursePricingTab({
               <span className="text-[10px] text-gray-400">للظهور التسويقي فقط، ولا يغير سعر الشراء</span>
             </label>
             <label className="space-y-1.5">
-              <span className="text-xs font-black text-gray-700">الطلاب المسجلون المعروضون (Fake Students)</span>
+              <span className="text-xs font-black text-gray-700">عدد طلاب تجريبي للمعاينة</span>
               <input
                 disabled={!canMutate}
                 type="number"
@@ -190,23 +190,23 @@ export function CoursePricingTab({
                 placeholder="مثال: 1250"
                 className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
               />
-              <span className="text-[10px] text-gray-400">يضاف إلى العدد الفعلي للظهور للزوار والطلاب</span>
+              <span className="text-[10px] text-gray-400">للمعاينة الخاصة بالمالك فقط، ولا يضاف إلى عدد الطلاب الحقيقي</span>
             </label>
 
             <label className="space-y-1.5">
-              <span className="text-xs font-black text-gray-700">التقييم المعروض (Fake Rating)</span>
+              <span className="text-xs font-black text-gray-700">تقييم تجريبي للمعاينة</span>
               <input
                 disabled={!canMutate}
                 type="number"
-                min={1}
+                min={0}
                 max={5}
                 step={0.1}
                 value={fakeRating}
-                onChange={(e) => setFakeRating(Number(e.target.value) || 5.0)}
+                onChange={(e) => setFakeRating(Number(e.target.value) || 0)}
                 placeholder="5.0"
                 className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
               />
-              <span className="text-[10px] text-gray-400">التقييم بالنجوم المعروض على بطاقة الدورة (1 - 5)</span>
+              <span className="text-[10px] text-gray-400">للمعاينة الخاصة بالمالك فقط، الصفر يعني عدم عرض تقييم تجريبي</span>
             </label>
 
             <label className="space-y-1.5">

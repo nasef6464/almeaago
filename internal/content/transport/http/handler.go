@@ -126,6 +126,8 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, content.ErrScopeLocked):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "لا يمكن تغيير المسار أو المادة بعد ربط المحتوى أو استخدامه. يمكنك تعديل الإعدادات الأخرى دون تغيير النطاق."})
 	case errors.Is(err, contentapp.ErrReviewNotesRequired):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "اكتب ملاحظات المراجعة قبل الرفض حتى يعرف المؤلف ما يجب إصلاحه."})
 	case errors.Is(err, contentapp.ErrInvalidInput):

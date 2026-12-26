@@ -461,3 +461,47 @@ test.describe('Complete Admin Departments and Learning Space Parity Suite', () =
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'admin-foundation-center-desktop-1440.png'), fullPage: true });
   });
 });
+
+test('subject course list uses exact scope and supports retry and pagination', async ({page}) => {
+  await setupMocks(page);
+  const pathId = '018f0000-0000-7000-8000-000000000030';
+  const subjectId = '018f0000-0000-7000-8000-000000000031';
+  const siblingId = '018f0000-0000-7000-8000-000000000032';
+  const course = (id: string, title: string, subject: string) => ({
+    id, title, pathId, subjectId: subject, instructorName: 'مدرب', durationMinutes: 30,
+    level: 'beginner', ownerType: 'platform', ownerUserId: '', ownerSchoolId: '', assignedTeacherId: '',
+    workflowStatus: 'draft', isVisible: false, isPublished: false, revision: 1, updatedAt: '2026-12-25T00:00:00Z',
+  });
+  let fail = true;
+  const requests: number[] = [];
+  await page.route('**/api/v1/courses?*', route => {
+    const q = new URL(route.request().url()).searchParams;
+    const number = Number(q.get('page') || 1);
+    if (q.get('pathId') !== pathId || q.get('subjectId') !== subjectId) {
+      return json(route, {items:[course('sibling','دورة مادة أخرى',siblingId)],page:number,limit:100,hasMore:false});
+    }
+    requests.push(number);
+    if (fail) return json(route,{message:'unavailable'},503);
+    return json(route,{items:number === 1 ? [
+      course('first','الدورة الأولى للمادة',subjectId),course('sibling','دورة مادة أخرى',siblingId),
+    ] : [course('second','الدورة الثانية للمادة',subjectId)],page:number,limit:50,hasMore:number===1});
+  });
+  await page.goto('/admin-dashboard/taxonomy?tab=subjects&subject='+subjectId+'&subjectTab=courses');
+  await expect(page.getByText('تعذر تحميل دورات هذه المادة.')).toBeVisible();
+  fail = false;
+  await page.getByRole('button',{name:'إعادة المحاولة'}).click();
+  await expect(page.getByText('الدورة الأولى للمادة',{exact:true})).toBeVisible();
+  await expect(page.getByText('دورة مادة أخرى',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'الصفحة التالية'}).click();
+  await expect(page.getByText('الدورة الثانية للمادة',{exact:true})).toBeVisible();
+  await expect(page.getByText('الدورة الأولى للمادة',{exact:true})).toHaveCount(0);
+  expect(requests).toContain(2);
+  const managementRequest = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v1/courses' && url.searchParams.get('pathId') === pathId && url.searchParams.get('subjectId') === subjectId;
+  });
+  await page.getByRole('link',{name:'إدارة المحتوى والدورات'}).click();
+  await managementRequest;
+  await expect(page).toHaveURL(url => url.pathname === '/admin-dashboard/content' && url.searchParams.get('pathId') === pathId && url.searchParams.get('subjectId') === subjectId);
+  await expect(page.locator('select').filter({has:page.locator('option[value="'+subjectId+'"]')})).toHaveValue(subjectId);
+});

@@ -33,7 +33,13 @@ function load(relative, initialStates = [], cache = new Map()) {
     }
     return null;
   };
-  const javascript = ts.transpileModule(readFileSync(source, 'utf8'), {
+  // The isolated CommonJS SSR harness has no Vite environment. Resolve the
+  // same-origin default for the actual API helper used by question media.
+  const sourceText = readFileSync(source, 'utf8');
+  const runtimeSource = relative === 'shared/api/http.ts'
+    ? sourceText.replace('import.meta.env?.VITE_API_BASE_URL', "''")
+    : sourceText;
+  const javascript = ts.transpileModule(runtimeSource, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   let state = 0;
@@ -45,6 +51,9 @@ function load(relative, initialStates = [], cache = new Map()) {
     if (id === 'react') return seededReact;
     if (id.endsWith('/AuthProvider')) return { useAuth: () => ({ user: { roles: ['admin'], name: 'مدير المنصة' }, loading: false, getCsrfToken: async () => 'test' }) };
     if (id.endsWith('/useTaxonomyAdminState')) return load('features/taxonomy/pages/useTaxonomyAdminState.ts', initialStates, cache);
+    // Subject courses owns an independent paginated query; do not seed its page
+    // state with the parent taxonomy fixture. SSR shows the initial loading state.
+    if (id.endsWith('/SubjectCoursesTab')) return load('features/taxonomy/pages/taxonomy-admin/subject-tabs/SubjectCoursesTab.tsx', [], cache);
     if (id.endsWith('/taxonomy-admin-client')) return { taxonomyAdminClient: {} };
     if (id.endsWith('/questionbank-client')) return { questionBankClient: {} };
     if (id.endsWith('/content-client')) return { contentClient: {} };
@@ -276,6 +285,8 @@ test('subject workspace mounts its own tab shell after SOLID 14A.2', () => {
   const { TaxonomyAdminPage } = load('features/taxonomy/pages/TaxonomyAdminPage.tsx', [fixture, false, '', '', '', 0, 'p', 's', 'subjects', 'courses']);
   const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(TaxonomyAdminPage)));
   assert.match(html, /الدورات التدريبية في الكمي/);
+  assert.match(html, /جاري تحميل دورات المادة/);
+  assert.match(html, /href="\/admin-dashboard\/content\?tab=courses&amp;pathId=p&amp;subjectId=s"/);
   assert.match(html, /إدارة التأسيس والمواضيع/);
   assert.match(html, /شجرة المهارات/);
   assert.doesNotMatch(html, /شجرة المسارات/);

@@ -23,7 +23,7 @@ export function CoursePlayerHeader({
 }: CoursePlayerHeaderProps) {
   return (
     <header
-      className={`relative z-50 flex h-16 items-center justify-between border-b px-3 shadow-sm sm:px-4 md:px-6 ${
+      className={`relative z-50 flex h-16 shrink-0 items-center justify-between border-b px-3 shadow-sm sm:px-4 md:px-6 ${
         isDarkMode ? 'border-slate-800 bg-[#1e293b]' : 'border-slate-200 bg-white'
       }`}
     >

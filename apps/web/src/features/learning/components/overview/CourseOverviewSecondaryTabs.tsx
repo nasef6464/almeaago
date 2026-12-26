@@ -3,7 +3,6 @@ import { CheckCircle, CheckCircle2, Download, FileText, Lock } from 'lucide-reac
 import { courseFileURL } from '../../courseFileURL';
 import { CourseAssessmentList } from '../CourseAssessmentList';
 import type {
-  CourseOverviewAssessment,
   CourseOverviewData,
   CourseOverviewFile,
 } from './courseOverviewTypes';
@@ -22,7 +21,7 @@ export function CourseOverviewDescriptionTab({
       <div>
         <h3 className="text-lg font-black text-gray-900 mb-3">عن هذه الدورة</h3>
         <p className="text-sm sm:text-base text-gray-700 leading-8">
-          {description || 'دورة شاملة ومصممة بأعلى معايير الجودة التعليمية لتمكين الطلاب من استيعاب كافة مهارات المنهج والتفوق في الاختبارات الوزارية والقياسية.'}
+          {description || 'لم يضف المدرب وصفًا لهذه الدورة بعد.'}
         </p>
       </div>
 
@@ -32,6 +31,7 @@ export function CourseOverviewDescriptionTab({
           ماذا ستتعلم في هذه الدورة؟
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {objectives.length === 0 && <p className="text-sm text-slate-600">لم يحدد المدرب أهداف الدورة بعد.</p>}
           {objectives.map((obj, i) => (
             <div key={i} className="flex items-start gap-2.5 text-sm text-indigo-900 font-medium">
               <span className="text-emerald-500 font-bold shrink-0 mt-0.5">✓</span>
@@ -44,6 +44,7 @@ export function CourseOverviewDescriptionTab({
       <div>
         <h4 className="text-base font-black text-gray-900 mb-4">مميزات الدورة</h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {features.length === 0 && <p className="text-sm text-slate-600">لم يضف المدرب مميزات لهذه الدورة بعد.</p>}
           {features.map((feat, i) => (
             <div key={i} className="rounded-xl border border-gray-100 bg-gray-50/70 p-4 flex items-start gap-3">
               <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
@@ -58,57 +59,19 @@ export function CourseOverviewDescriptionTab({
   );
 }
 
-export function CourseOverviewTestsTab({
-  course,
-  testsList,
-  hasAccess,
-  onStartTest,
-}: {
-  course: CourseOverviewData;
-  testsList: CourseOverviewAssessment[];
-  hasAccess: boolean;
-  onStartTest: (testId: string) => void;
-}) {
+export function CourseOverviewTestsTab({ course }: { course: CourseOverviewData }) {
+  // Legacy presentation cards are descriptive only. Only an authoritative
+  // course placement can expose a start action and its access policy.
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4">
-        <h3 className="text-sm font-black text-indigo-950">تشمل الدورة حزمة اختبارات محاكية</h3>
-        <p className="mt-1 text-xs font-bold text-indigo-800/80">اختبارات شاملة وتدريبات قياس متوافقة مع معايير الاختبارات الفعلية.</p>
+        <h3 className="text-sm font-black text-indigo-950">اختبارات الدورة التدريبية</h3>
+        <p className="mt-1 text-xs font-bold text-indigo-800/80">تظهر هنا الاختبارات المرتبطة بالدورة حسب صلاحية الوصول.</p>
       </div>
-      {testsList.length > 0 && (
-        <div className="space-y-3">
-          {testsList.map((test) => {
-            const isLocked = test.access === 'enrolled_paid' && !hasAccess;
-            return (
-              <div
-                key={test.id}
-                className="rounded-2xl border border-gray-200 bg-white p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 transition-all hover:border-indigo-300 hover:shadow-xs"
-              >
-                <div>
-                  <h4 className="font-black text-gray-900 text-sm md:text-base">{test.title}</h4>
-                  <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 font-medium">
-                    <span>{test.questionsCount || 20} سؤال</span>
-                    <span>•</span>
-                    <span>{test.durationMinutes || 30} دقيقة</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onStartTest(test.id)}
-                  className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-black text-white hover:bg-indigo-700 transition shadow-xs"
-                >
-                  {isLocked ? 'فتح الاختبار' : 'بدء الاختبار ←'}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
       <CourseAssessmentList
         courseId={course.id}
         pathId={course.pathId || ''}
         subjectId={course.subjectId || ''}
-        hideIfEmpty={testsList.length > 0}
         returnTo={`/course/${encodeURIComponent(course.id)}?tab=tests`}
       />
     </div>
@@ -116,11 +79,15 @@ export function CourseOverviewTestsTab({
 }
 
 export function CourseOverviewFilesTab({
+  courseId,
   filesList,
   hasAccess,
+  hasUser,
 }: {
+  courseId: string;
   filesList: CourseOverviewFile[];
   hasAccess: boolean;
+  hasUser: boolean;
 }) {
   return (
     <div className="space-y-6">
@@ -152,13 +119,17 @@ export function CourseOverviewFilesTab({
                 <div className="min-w-0">
                   <p className="text-sm font-black text-gray-900 truncate">{file.title}</p>
                   <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-                    {file.size || 'الحجم غير محدد'} • {isLocked ? 'ضمن شراء الدورة' : 'مفتوح للجميع'}
+                    {file.size || 'الحجم غير محدد'} • {isLocked ? 'ضمن شراء الدورة' : file.access === 'free_preview' ? 'معاينة مجانية' : 'متاح بصلاحية الدورة'}
                   </p>
                 </div>
               </div>
 
               {isLocked ? (
                 <span className="rounded-xl bg-amber-100 p-2 text-xs font-bold text-amber-800">ضمن شراء الدورة</span>
+              ) : file.assetId && !hasUser ? (
+                <span className="text-xs font-bold text-gray-500">سجّل الدخول لتحميل الملف</span>
+              ) : file.assetId ? (
+                <a href={`/api/v1/learning-spaces/courses/${encodeURIComponent(courseId)}/files/${encodeURIComponent(file.assetId)}/download`} target="_blank" rel="noopener noreferrer" download aria-label={`تحميل ${file.title}`} className="rounded-xl border border-gray-200 p-2.5 text-indigo-700"><Download size={18} /></a>
               ) : courseFileURL(file.url) ? (
                 <a href={courseFileURL(file.url)} target="_blank" rel="noopener noreferrer" download aria-label={`تحميل ${file.title}`} className="rounded-xl border border-gray-200 p-2.5 text-indigo-700"><Download size={18} /></a>
               ) : (

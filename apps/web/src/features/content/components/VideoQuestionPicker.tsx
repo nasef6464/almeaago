@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Eye, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import {
   questionBankClient,
-  type QuestionDetail,
+  type ApprovedQuestionPreview,
   type QuestionSummary,
 } from '../../questionbank/api/questionbank-client';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
@@ -20,7 +20,9 @@ export interface SelectedPickerQuestion {
   text: string;
   passage?: string;
   options: string[];
-  correctOptionIndex: number;
+  imageAssetId?: string;
+  optionsEmbeddedInImage?: boolean;
+  optionAssetIds?: string[];
   imageUrl?: string;
   learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
 }
@@ -47,7 +49,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
   const [page, setPage] = useState(1);
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
   const [selected, setSelected] = useState<Map<string, QuestionSummary>>(() => new Map());
-  const [previewingQuestion, setPreviewingQuestion] = useState<QuestionDetail | null>(null);
+  const [previewingQuestion, setPreviewingQuestion] = useState<ApprovedQuestionPreview | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -78,9 +80,10 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
           search: search.trim() || undefined,
           difficulty: difficulty || undefined,
           workflowStatus: 'approved',
+          picker: true,
         });
         if (!active) return;
-        setQuestions(result.items || []);
+        setQuestions((result.items || []).filter(q => q.ownerType === 'platform' && !q.ownerId && q.workflowStatus === 'approved' && q.pathId === context.pathId && q.subjectId === context.subjectId && (q.type === 'mcq' || q.type === 'true_false')));
         setHasMore(result.hasMore);
       } catch (requestError) {
         if (!active) return;
@@ -113,7 +116,7 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
   const loadPreview = async (questionId: string) => {
     setLoadingPreview(true);
     try {
-      const res = await questionBankClient.get(questionId);
+      const res = await questionBankClient.getApprovedQuestionPreview(questionId);
       setPreviewingQuestion(res.question);
     } catch {
       // preview error handled gracefully
@@ -130,20 +133,19 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
     try {
       const resolvedQuestions: SelectedPickerQuestion[] = [];
       for (const item of items) {
-        const res = await questionBankClient.get(item.id);
+        const res = await questionBankClient.getApprovedQuestionPreview(item.id);
         const detail = res.question;
-        const sourceMeta = detail.version?.sourceMeta as { passage?: unknown } | undefined;
-        const options = Array.isArray(detail.options)
-          ? detail.options.map((o) => o.text)
-          : ['أ', 'ب', 'ج', 'د'];
+        if (detail.id !== item.id) throw new Error('تعذر تحميل السؤال المعتمد.');
+        const options = detail.options?.map(o => o.text) ?? detail.embeddedOptionTexts ?? [];
         resolvedQuestions.push({
-          id: detail.id,
-          questionCode: detail.questionCode,
-          text: detail.version?.text || 'سؤال',
-          passage: typeof sourceMeta?.passage === 'string' ? sourceMeta.passage : undefined,
+          id: item.id,
+          questionCode: item.questionCode,
+          text: detail.text || '',
           options,
-          correctOptionIndex: detail.version?.correctOptionIndex ?? 0,
-          imageUrl: detail.version?.imageAssetId ? `/api/v1/media/assets/${detail.version.imageAssetId}` : undefined,
+          imageAssetId: item.imageAssetId,
+          imageUrl: detail.imageUrl,
+          optionsEmbeddedInImage: item.optionsEmbeddedInImage,
+          optionAssetIds: detail.options?.map(o => o.assetId),
           learnerPresentation: detail.learnerPresentation,
         });
       }
@@ -338,10 +340,10 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
               </button>
             </div>
             <div className="mt-4">
-              {previewingQuestion.version?.imageAssetId ? (
+              {previewingQuestion.imageUrl ? (
                 <div className="mb-3 overflow-hidden rounded-xl border border-gray-100 bg-gray-50 p-2 text-center">
                   <img loading="lazy" decoding="async"
-                    src={`/api/v1/media/assets/${previewingQuestion.version.imageAssetId}`}
+                    src={previewingQuestion.imageUrl}
                     alt="صورة السؤال"
                     className="max-h-52 w-full object-contain mx-auto"
                   />
@@ -350,19 +352,15 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
               <QuestionRichContent
                 as="div"
                 className="text-base font-bold leading-relaxed text-gray-900"
-                value={previewingQuestion.version?.text}
+                value={previewingQuestion.text}
                 mathDirection={previewingQuestion.learnerPresentation?.mathDirection}
               />
               <div className="mt-4 space-y-2">
                 {previewingQuestion.options?.map((opt, i) => {
-                  const isCorrect = i === previewingQuestion.version?.correctOptionIndex;
                   return (
                     <div
                       key={i}
-                      className={`flex items-center justify-between rounded-xl border p-3 text-sm font-medium ${isCorrect
-                          ? 'border-emerald-500 bg-emerald-50 font-bold text-emerald-900'
-                          : 'border-gray-200 bg-gray-50 text-gray-700'
-                        }`}
+                      className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm font-medium text-gray-700"
                     >
                       <div className="flex items-center gap-2">
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-black text-slate-700">
@@ -373,11 +371,6 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
                           mathDirection={previewingQuestion.learnerPresentation?.mathDirection}
                         />
                       </div>
-                      {isCorrect ? (
-                        <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white">
-                          الإجابة الصحيحة
-                        </span>
-                      ) : null}
                     </div>
                   );
                 })}
