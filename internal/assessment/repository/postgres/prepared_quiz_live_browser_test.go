@@ -511,7 +511,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		var reviewAnswers, lessonAnswers int
 		err = db.QueryRow(ctx, `SELECT
  (SELECT count(*) FROM review_answer_submissions WHERE question_id='00000000-0000-0000-0000-000000000005' AND selected_option_index=0 AND is_correct),
- (SELECT count(*) FROM lesson_interactive_answers WHERE lesson_id='00000000-0000-0000-0000-000000000093' AND question_id='speed-choice-grid')`).Scan(&reviewAnswers, &lessonAnswers)
+ (SELECT count(*) FROM lesson_checkpoint_results WHERE course_id='00000000-0000-0000-0000-000000000091' AND lesson_id='00000000-0000-0000-0000-000000000093' AND question_id='speed-choice-grid' AND passed)`).Scan(&reviewAnswers, &lessonAnswers)
 		// A filtered run only exercises the journey it selected.
 		filter := os.Getenv("PREPARED_QUIZ_TEST_FILTER")
 		expectReview := filter == "" || strings.Contains(filter, "saved library")
