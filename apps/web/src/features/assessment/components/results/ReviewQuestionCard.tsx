@@ -17,8 +17,8 @@ import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
 import { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
-import { AutomaticChoiceGrid } from '../AutomaticChoiceGrid';
-import { ChoiceArtwork } from '../ChoiceArtwork';
+import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
 

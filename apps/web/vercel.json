@@ -15,7 +15,9 @@
       "instinct/mobile-attempt-tutor": false,
       "instinct/fix-attempt-question-image-transition": false,
       "fix/course-journey-audit-20261225": false,
-      "fix/student-question-review": false
+      "fix/student-question-review": false,
+      "fix/learner-choice-grid-surfaces": false,
+      "integration/learner-course-20261226": false
     }
   },
   "headers": [

@@ -1,7 +1,7 @@
 import { BookOpen } from 'lucide-react';
 import './attemptChoice.css';
-import { AutomaticChoiceGrid } from '../AutomaticChoiceGrid';
-import { ChoiceArtwork } from '../ChoiceArtwork';
+import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';

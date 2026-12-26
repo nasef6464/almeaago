@@ -1,6 +1,8 @@
 import { CheckCircle2, HelpCircle, RotateCcw, X } from 'lucide-react';
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { optionLabel, showOptionText } from '../../../shared/questionPresentation';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { ChoiceArtwork } from './ChoiceArtwork';
 import { GuestCheckpointSignIn } from './GuestCheckpointSignIn';
 import { checkpointMediaAssetId, checkpointNeedsSignIn } from './checkpointAssets';
 import { QuestionAssetImage } from './QuestionAssetImage';
@@ -40,6 +42,8 @@ export function VideoQuestionOverlay({
 }: OverlayProps) {
   if (protectedCheckpointLoginUrl && checkpointNeedsSignIn(activeQuestion)) return <GuestCheckpointSignIn loginUrl={protectedCheckpointLoginUrl} />;
   const imageAssetId = activeQuestion.imageAssetId || checkpointMediaAssetId(activeQuestion.imageUrl);
+  const hasImages = !activeQuestion.optionsEmbeddedInImage && Boolean(activeQuestion.optionAssetIds?.some(Boolean));
+  const legacyLatin = Boolean(activeQuestion.optionsEmbeddedInImage && activeQuestion.options.some(option => /^[a-d]$/i.test(option.trim())));
   return (
     <div
       role="dialog"
@@ -102,7 +106,8 @@ export function VideoQuestionOverlay({
         />}
 
         {/* Options Grid */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <AutomaticChoiceGrid className="gap-2.5" count={activeQuestion.options.length} hasImages={hasImages}
+          changeKey={JSON.stringify([activeQuestion.id, activeQuestion.options, activeQuestion.optionAssetIds, activeQuestion.learnerPresentation])}>
           {activeQuestion.options.map((option, idx) => {
             const isSelected = selectedOptionIndex === idx;
             const isCorrect = isSelected ? feedback?.isCorrect === true : idx === activeQuestion.correctOptionIndex;
@@ -124,24 +129,24 @@ export function VideoQuestionOverlay({
               }
             }
 
-            return (
+            const label = optionLabel(idx, activeQuestion.learnerPresentation, activeQuestion.optionsEmbeddedInImage ? option : undefined, legacyLatin);
+            const button = (
               <button
-                key={`${activeQuestion.id}-${idx}`}
                 type="button"
+                aria-pressed={isSelected}
                 disabled={pending || Boolean(feedback?.isCorrect)}
                 onClick={() => handleSelectOption(idx)}
-                className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-right text-sm font-bold transition-all cursor-pointer ${optionStyle}`}
+                className={`flex min-h-12 min-w-0 items-center justify-between gap-3 px-4 py-3 text-right text-sm font-bold transition-all cursor-pointer ${hasImages ? "choice-stretched-select rounded-2xl" : `rounded-2xl border ${optionStyle}`}`}
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200/60 text-xs font-black text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                    {optionLabel(idx, activeQuestion.learnerPresentation, activeQuestion.optionsEmbeddedInImage ? option : undefined, Boolean(activeQuestion.optionsEmbeddedInImage && activeQuestion.options.some(o => /^[a-d]$/i.test(o.trim()))))}
+                    {label}
                   </span>
                   {!activeQuestion.optionsEmbeddedInImage && showOptionText(activeQuestion.learnerPresentation, false) && <QuestionRichContent
-                    className="question-html"
+                    className="choice-fit-text question-html"
                     value={option}
                     mathDirection={activeQuestion.learnerPresentation?.mathDirection}
                   />}
-                  {!activeQuestion.optionsEmbeddedInImage && activeQuestion.optionAssetIds?.[idx] && <QuestionAssetImage assetId={activeQuestion.optionAssetIds[idx]} alt="صورة الخيار" />}
                 </div>
                 {isSelected && isCorrect ? (
                   <CheckCircle2 size={19} className="shrink-0 text-emerald-600" />
@@ -151,8 +156,15 @@ export function VideoQuestionOverlay({
                 ) : null}
               </button>
             );
+            const key = `${activeQuestion.id}-${idx}`;
+            return hasImages ? (
+              <div key={key} className={`choice-artwork-tile relative rounded-2xl border pr-1 pl-2 ${optionStyle}`}>
+                {button}
+                <ChoiceArtwork asset={activeQuestion.optionAssetIds?.[idx]} alt={`صورة الخيار ${label}`} />
+              </div>
+            ) : <div key={key} className="grid">{button}</div>;
           })}
-        </div>
+        </AutomaticChoiceGrid>
 
         {error && <p role="alert" className="mt-2 text-rose-700">{error}</p>}
         {/* Feedback Alert */}

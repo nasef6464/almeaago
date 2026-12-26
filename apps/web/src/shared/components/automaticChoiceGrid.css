@@ -85,7 +85,7 @@
   padding-block-start: var(--learner-figure-default-block);
 }
 
-.automatic-choice-artwork :is(img, button) { pointer-events: auto; }
+.automatic-choice-artwork :is(img[tabindex], button) { pointer-events: auto; }
 
 /* The label button selects the whole option tile. The image and retry button
    stay separately interactive, above that hit area, without nested buttons. */

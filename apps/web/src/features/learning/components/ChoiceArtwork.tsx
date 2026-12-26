@@ -1,4 +1,4 @@
-import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
+import { QuestionAssetImage } from './QuestionAssetImage';
 
 /** Reserve the same artwork space for every choice when a question mixes text and diagrams. */
 export function ChoiceArtwork({ asset, alt, onZoom }: { asset?: string; alt: string; onZoom?: (url: string) => void }) {
