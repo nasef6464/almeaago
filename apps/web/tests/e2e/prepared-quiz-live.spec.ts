@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { reviewVideoFixture } from './fixtures/review-video';
 
 test('تصنيف السؤال المنشور يتحدث للمحاولة الجديدة ويبقى ثابتًا للمحاولة الجارية', async ({ page, browser, baseURL }) => {
@@ -945,4 +945,94 @@ test('Question notes and learner review layout on real Go and PostgreSQL', async
     await otherContext.close();
     await adminContext.close();
   }
+});
+
+async function learnerGridLogin(page: Page) {
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const login = page.waitForResponse(r => r.url().endsWith('/auth/login') && r.request().method() === 'POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await login).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+}
+
+async function assertLearnerGrid(page: Page, scope: Locator, testInfo: TestInfo, name: string) {
+  const grid = scope.getByRole('group', { name: 'الاختيارات' });
+  const tiles = grid.locator(':scope > *');
+  await expect(tiles).toHaveCount(4);
+  for (const label of ['A', 'B', 'C', 'D']) {
+    await expect(grid.getByText(label, { exact: true })).toBeVisible();
+  }
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(width === 1440 ? 4 : 2);
+    await expect.poll(() => tiles.evaluateAll(els => {
+      const boxes = els.map(el => el.getBoundingClientRect());
+      return boxes.every(box => Math.abs(box.width - boxes[0]!.width) < 1 && Math.abs(box.height - boxes[0]!.height) < 1);
+    })).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await scope.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`), animations: 'disabled' });
+  }
+}
+
+test('Learner choice grid: saved library and practice use the real pinned question', async ({ page }, testInfo) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_LEARNER_CHOICE_GRID !== '1', 'requires isolated Go and PostgreSQL fixture');
+  test.setTimeout(42_000);
+  const pathId = '00000000-0000-4000-8000-000000000003';
+  const subjectId = '00000000-0000-4000-8000-000000000004';
+  await learnerGridLogin(page);
+  await page.goto(`/dashboard?pathId=${pathId}&subjectId=${subjectId}&tab=review&mode=saved`);
+  const library = page.locator('article').filter({ has: page.getByRole('heading', { name: 'أي قيمة تمثل سرعة الجسم؟' }) });
+  await expect(library.getByText('الإجابة الصحيحة', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'إظهار الحل' }).click();
+  await expect(library.getByText('الإجابة الصحيحة', { exact: true })).toBeVisible();
+  await assertLearnerGrid(page, library, testInfo, 'saved-library');
+  await page.getByRole('link', { name: 'تدرّب على هذه الأسئلة' }).click();
+  const practice = page.locator('section').filter({ has: page.getByRole('heading', { name: 'أي قيمة تمثل سرعة الجسم؟' }) });
+  await assertLearnerGrid(page, practice, testInfo, 'saved-practice');
+  const submit = page.getByRole('button', { name: 'تحقق وسجّل المراجعة' });
+  await expect(submit).toBeDisabled();
+  const correct = practice.getByRole('group', { name: 'الاختيارات' }).getByRole('button', { name: /(?:A|B|C|D) ٥ م\/ث$/ });
+  await correct.click();
+  await expect(correct).toHaveAttribute('aria-pressed', 'true');
+  const answer = page.waitForResponse(r => /\/review\/cards\/[^/]+\/answer$/.test(r.url()) && r.request().method() === 'POST');
+  await submit.click();
+  const result = await answer;
+  expect(result.status()).toBe(200);
+  expect((await result.json()).result).toEqual(expect.objectContaining({ questionVersion: 1, selectedOptionIndex: 0, correct: true }));
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await expect(page.getByRole('heading', { name: 'اكتملت دفعة المراجعة' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'الاختيارات' })).toHaveCount(0);
+});
+
+test('Learner choice grid: in-video answer pauses playback and persists', async ({ page }, testInfo) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_LEARNER_CHOICE_GRID !== '1', 'requires isolated Go and PostgreSQL fixture');
+  test.setTimeout(42_000);
+  const courseId = '00000000-0000-0000-0000-000000000091';
+  const lessonId = '00000000-0000-0000-0000-000000000093';
+  const answersPath = `/api/v1/learning-spaces/courses/${courseId}/lessons/${lessonId}/interactive-answers`;
+  await learnerGridLogin(page);
+  const clip = await reviewVideoFixture(page);
+  await page.route('**/review-fixture.webm', r => r.fulfill({ body: clip, contentType: 'video/webm' }));
+  await page.goto(`/learning/courses/${courseId}?lesson=${lessonId}`);
+  const video = page.locator('video').first();
+  const overlay = page.getByRole('dialog', { name: 'سؤال تفاعلي أثناء الدرس' });
+  await expect.poll(() => video.evaluate(el => (el as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2);
+  const player = page.getByRole('button', { name: 'Play', exact: true }).first();
+  await player.click();
+  await expect(overlay).toBeVisible();
+  expect(await video.evaluate(el => (el as HTMLVideoElement).paused)).toBe(true);
+  await assertLearnerGrid(page, overlay.locator(':scope > div'), testInfo, 'video-question');
+  const choices = overlay.getByRole('group', { name: 'الاختيارات' }).getByRole('button');
+  await choices.nth(1).click();
+  await expect(overlay.getByText(/إجابة غير صحيحة/)).toBeVisible();
+  const synced = page.waitForResponse(r => r.url().endsWith(answersPath) && r.request().method() === 'POST');
+  await choices.first().click();
+  expect((await synced).status()).toBe(200);
+  const persisted = await page.request.get(answersPath);
+  expect((await persisted.json()).answeredQuestionIds).toEqual(['speed-choice-grid']);
+  await page.reload();
+  await expect(page.getByText(/تم إجابة 1 من 1/)).toBeVisible();
 });

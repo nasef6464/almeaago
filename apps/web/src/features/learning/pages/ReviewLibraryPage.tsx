@@ -1,6 +1,8 @@
 import { ArrowRight, Bookmark, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
@@ -347,7 +349,15 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
           </div>
         ) : (
           <section className="order-5 space-y-3">
-            {items.slice(currentIndex, currentIndex + 1).map((item) => (
+            {items.slice(currentIndex, currentIndex + 1).map((item) => {
+              const { question } = item;
+              const presentation = question.learnerPresentation;
+              const embedded = question.optionsEmbeddedInImage;
+              const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
+              const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
+              const showLabels = showOptionLabels(presentation, embedded);
+              const showText = !embedded && showOptionText(presentation, false);
+              return (
               <article key={item.card.cardId} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-wrap gap-2">
@@ -390,33 +400,25 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                     <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} />
                   </div>
                 ) : null}
-                <div className={`mt-4 grid gap-2 ${item.question.optionsEmbeddedInImage ? 'grid-cols-4' : 'grid-cols-2'}`}>
-                  {item.question.options.map((option) => {
-                    const presentation = item.question.learnerPresentation;
-                    const label = optionLabel(option.index, presentation, item.question.optionsEmbeddedInImage ? option.text : undefined, item.question.optionsEmbeddedInImage && item.question.options.some((candidate) => /^[a-d]$/i.test(candidate.text.trim()))), showLabels = showOptionLabels(presentation, item.question.optionsEmbeddedInImage), showText = !item.question.optionsEmbeddedInImage && showOptionText(presentation, false), correct = item.question.correctOptionIndex === option.index;
+                <AutomaticChoiceGrid className="mt-4 gap-2" count={question.options.length} hasImages={hasImages}
+                  changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
+                  {question.options.map((option) => {
+                    const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
+                    const revealCorrect = showAnswer && question.correctOptionIndex === option.index;
                     return (
-                      <div
-                        key={option.index}
-                        className={`rounded-xl border p-3 text-sm font-bold ${
-                          correct && showAnswer
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                            : 'border-gray-100 bg-gray-50 text-gray-700'
-                        }`}
-                      >
-                        {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                        {showText ? <QuestionRichContent value={option.text} mathDirection={presentation?.mathDirection} /> : null}
-                        {!item.question.optionsEmbeddedInImage && option.assetId ? (
-                          <QuestionAssetImage
-                            assetId={option.assetId}
-                            alt={`صورة الخيار ${label}`}
-                            className="mx-auto mt-2 max-h-36 max-w-full rounded-lg object-contain"
-                          />
-                        ) : null}
-                        {correct && showAnswer ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
+                      <div key={option.index} className={`rounded-xl border text-sm font-bold ${hasImages ? 'choice-artwork-tile p-2' : 'p-3'} ${
+                        revealCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-100 bg-gray-50 text-gray-700'
+                      }`}>
+                        <div className="min-w-0">
+                          {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                          {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
+                          {revealCorrect ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
+                        </div>
+                        {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} /> : null}
                       </div>
                     );
                   })}
-                </div>
+                </AutomaticChoiceGrid>
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
                     {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
@@ -463,7 +465,8 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                   <QuestionAssistantPanel reviewCardId={item.card.cardId} />
                 </div>
               </article>
-            ))}
+              );
+            })}
           </section>
         )}
 
