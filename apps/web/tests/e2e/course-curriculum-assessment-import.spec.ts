@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+
+test('curriculum imports practice and exam placements into a real lesson without creating a fake quiz lesson', async ({ page }) => {
+  test.setTimeout(120_000);
+  const course = { id: 'course-1', pathId: 'path-1', subjectId: 'sub-1', title: 'الدورة', workflowStatus: 'approved', isPublished: true, isVisible: true, revision: 1, level: 'beginner', presentation: {}, skillIds: ['skill-1'] };
+  const rows: Array<Record<string, unknown>> = [];
+  let lessonCreates = 0;
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full', route => route.fulfill({ json: { paths: [{ id: 'path-1', name: 'مسار' }], subjects: [{ id: 'sub-1', pathId: 'path-1', name: 'مادة' }], skills: [{ id: 'skill-1', subjectId: 'sub-1', name: 'مهارة' }] } }));
+  await page.route('**/api/v1/courses/course-1', route => route.fulfill({ json: { course } }));
+  await page.route('**/api/v1/courses/course-1/modules', route => route.fulfill({ json: { modules: [{ id: 'm1', courseId: 'course-1', title: 'القسم الأول', status: 'active', sortOrder: 1, lessons: [{ lessonId: 'lesson-1', lessonTitle: 'درس الشرح', sortOrder: 1, isPreview: false }] }] } }));
+  await page.route('**/api/v1/lessons?*', route => route.fulfill({ json: { items: [], hasMore: false } }));
+  await page.route('**/api/v1/lessons', route => { if (route.request().method() === 'POST') lessonCreates++; return route.fulfill({ status: 400, json: { message: 'unexpected fake lesson' } }); });
+  await page.route('**/api/v1/assessments?*', route => route.fulfill({ json: { items: ['practice', 'exam'].map(mode => ({ id: mode, title: mode === 'practice' ? 'مسائل تدريبية' : 'اختبار نهائي', kind: 'normal', normalMode: mode, pathId: 'path-1', subjectId: 'sub-1', workflowStatus: 'approved', isPublished: true, isVisible: true })), hasMore: false } }));
+  await page.route('**/api/v1/assessments/*/placements*', route => {
+    const id = new URL(route.request().url()).pathname.split('/')[4];
+    if (route.request().method() === 'GET') return route.fulfill({ json: { publishedVersion: 1, items: rows.filter(row => row.assessmentId === id), hasMore: false } });
+    const body = route.request().postDataJSON();
+    expect(body).toMatchObject({ slot: 'course', courseId: 'course-1', lessonId: 'lesson-1', pathId: 'path-1', subjectId: 'sub-1', accessType: 'inherit' });
+    expect(rows.some(row => row.assessmentId === id && row.lessonId === body.lessonId)).toBe(false);
+    const placement = { ...body, id: 'placement-' + id, assessmentId: id, assessmentVersion: 1, updatedAt: '2026-12-25T00:00:00Z' };
+    rows.push(placement);
+    return route.fulfill({ status: 201, json: { placement } });
+  });
+  await page.goto('/tests/e2e/fixtures/course-editor-files.html');
+  await page.getByRole('button', { name: 'اختبارات وتدريبات: درس الشرح' }).click();
+  await expect(page.getByLabel('مكان الاختبار في الدورة')).toHaveValue('lesson-1');
+  await page.getByLabel('اختبار الدورة').selectOption('practice');
+  await expect(page.getByRole('option', { name: 'مسائل تدريبية — تدريب' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'تفعيل التدريب في الدورة' }).click();
+  await expect(page.getByText('ظاهر للطلاب')).toBeVisible();
+  await page.getByLabel('اختبار الدورة').selectOption('exam');
+  await expect(page.getByRole('option', { name: 'اختبار نهائي — اختبار' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'تفعيل الاختبار في الدورة' }).click();
+  await expect(page.getByText('ظاهر للطلاب')).toBeVisible();
+  await page.getByLabel('اختبار الدورة').selectOption('practice');
+  await expect(page.getByText('ظاهر للطلاب')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تفعيل التدريب في الدورة' })).toHaveCount(0);
+  expect(rows).toHaveLength(2);
+  expect(lessonCreates).toBe(0);
+});

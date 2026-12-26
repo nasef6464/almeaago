@@ -1,4 +1,3 @@
-import DOMPurify from 'dompurify';
 import { normalizeQuestionHtml } from '../../lib/questionHtml';
 import { splitMathSegments } from '../../lib/questionMath';
 
@@ -40,22 +39,6 @@ export const getQuizQuestionMapButtonClass = (
 
 export const isLongMathChoice = (text: string): boolean =>
   splitMathSegments(text).some(segment => segment.kind === 'math' && (segment.value.length > 48 || segment.display));
-
-export const getQuizOptionSize = (
-  options: Array<{ text: string; assetId?: string }>,
-  showsText: boolean,
-): 'compact' | 'medium' | 'long' => {
-  if (options.some(option => option.assetId)) return 'long';
-  if (!showsText) return 'compact';
-  let longest = 0;
-  for (const { text } of options) {
-    if (isLongMathChoice(text)) return 'long';
-    const content = DOMPurify.sanitize(text, { RETURN_DOM_FRAGMENT: true });
-    longest = Math.max(longest, (content?.textContent ?? '').trim().length);
-  }
-  if (longest > 72) return 'long';
-  return longest > 24 ? 'medium' : 'compact';
-};
 
 export const formatTimerCountdown = (totalSeconds: number): string => {
   const m = Math.floor(Math.max(0, totalSeconds) / 60);

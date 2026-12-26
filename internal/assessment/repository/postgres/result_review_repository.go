@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
 func (r *Repository) ListResults(ctx context.Context, student string, page, limit int) (assessment.ResultPage, error) {
@@ -210,6 +211,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			aq.points,
 			qv.question_type,
 			qv.text_content,
+ q.question_code,
 			COALESCE(qv.image_asset_id::text,''),
 			COALESCE(a.public_url,''),
 			qv.image_alt,
@@ -227,6 +229,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			qv.hint,
 			qv.solving_strategy
 		FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
+ JOIN questions q ON q.id=aq.question_id
 		JOIN assessment_versions v
 		  ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version
 		LEFT JOIN assessment_sections sec
@@ -276,6 +279,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 	var q assessment.ReviewQuestion
 	var canonicalCorrect *int
 	var presentation []byte
+	var code string
 	var explanation, hint, solvingStrategy string
 	if err := rows.Scan(
 		&q.QuestionID,
@@ -285,6 +289,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 		&q.Points,
 		&q.Type,
 		&q.Text,
+		&code,
 		&q.ImageAssetID,
 		&q.ImageURL,
 		&q.ImageAlt,
@@ -304,6 +309,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 	); err != nil {
 		return assessment.ReviewQuestion{}, err
 	}
+	q.Text = question.LearnerStem(q.Text, code)
 	q.LearnerPresentation = learnerPresentation(presentation)
 	q.Answered = q.SelectedOptionIndex != nil
 	applyReviewPolicy(

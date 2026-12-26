@@ -466,3 +466,49 @@ test('late library page is discarded after changing student', async ({ page }) =
   release();
   await expect(page.getByText('ملف الطالب السابق')).toHaveCount(0);
 });
+
+test('foundation image checkpoint redirects guest and reopens the exact authenticated lesson at mobile width', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let signedIn = false;
+  await page.route('**/api/v1/auth/me', route => json(route, { user: signedIn ? student : null }));
+  await page.route('**/api/v1/learning-spaces/foundation/t1', route => json(route, topicDetail()));
+  const assetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  let lessonReads = 0, assetReads = 0;
+  await page.route('**/api/v1/learning-spaces/foundation/t1/lessons/lesson-1', route => {
+    lessonReads++;
+    return json(route, { lesson: { ...topicDetail().topic.lessons[0], videoUrl: '/media/foundation-checkpoint.mp4', videoSource: 'upload', checkpointRevision: 4,
+      contentText: JSON.stringify({ interactiveQuestions: [{ id:'image-one', timestamp:1, mustPass:true, actionOnFail:'continue', rewatchTimestamp:0, inlineQuestion:{ text:'',options:['',''], imageAssetId:assetId, imageAlt:'صورة النسب', optionsEmbeddedInImage:true } }] }) } });
+  });
+  await page.route('**/api/v1/learning-progress/lessons/lesson-1?**', route => json(route, { progress: { lessonId:'lesson-1', contextType:'foundation', topicId:'t1', courseId:'', positionSeconds:0, status:'not_started' } }));
+  await page.route('**/api/v1/learning-progress/lessons/lesson-1/video', route => json(route, { progress: { lessonId:'lesson-1', contextType:'foundation', topicId:'t1', courseId:'', positionSeconds:2, status:'in_progress' } }));
+  await page.route('**/api/v1/auth/csrf', route => json(route, { csrfToken:'csrf' }));
+  await page.route('**/api/v1/learning-spaces/foundation/t1/lessons/lesson-1/interactive-answers', route => json(route, { accountId:'student-1', answeredQuestionIds:[] }));
+  await page.route('**/api/v1/media/assets/'+assetId, route => {
+    assetReads++;
+    if (!signedIn) return json(route,{},403);
+    return json(route,{asset:{id:assetId,status:'active',mimeType:'image/svg+xml',publicUrl:'https://media.example.test/approved.svg'}});
+  });
+  await page.route('https://media.example.test/approved.svg', route => route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><rect width="30" height="30" fill="blue"/></svg>'}));
+  await page.route('**/media/foundation-checkpoint.mp4', route => route.fulfill({status:200,contentType:'video/mp4',body:''}));
+  await page.goto('/category/p1?subject=s1&tab=skills&topic=t1&content=lessons#lesson-area');
+  await page.getByTestId('foundation-topic-dialog').getByRole('button', { name:'فتح الدرس: شرح النسب' }).click();
+  await expect(page).toHaveURL(/\/login\?returnTo=/);
+  expect(lessonReads).toBe(0); expect(assetReads).toBe(0);
+  const returnTo = new URL(page.url()).searchParams.get('returnTo') || '';
+  expect(returnTo).toContain('topic=t1'); expect(returnTo).toContain('foundationLesson=lesson-1'); expect(returnTo).toContain('#lesson-area');
+  // Simulate completing sign-in and following its actual return target.
+  signedIn = true;
+  await page.goto(returnTo);
+  const lesson = page.getByRole('dialog', { name:'الدرس المحدد' });
+  await expect(lesson).toBeVisible();
+  const video = lesson.getByTestId('lesson-video');
+  await expect(video).toBeVisible();
+  await video.evaluate(node => { Object.defineProperty(node,'currentTime',{configurable:true,writable:true,value:2}); node.dispatchEvent(new Event('timeupdate')); });
+  const checkpoint = page.getByRole('dialog',{name:'سؤال تفاعلي أثناء الدرس'});
+  await expect(checkpoint).toBeVisible();
+  const image = checkpoint.getByRole('img', { name:'صورة النسب' });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+  expect(lessonReads).toBeGreaterThan(0); expect(assetReads).toBeGreaterThan(0);
+});

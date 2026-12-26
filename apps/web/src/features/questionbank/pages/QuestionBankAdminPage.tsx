@@ -25,6 +25,7 @@ import {
 import { QuestionDraftPreview } from '../components/QuestionDraftPreview';
 import { QuestionFactoryExportPanel } from '../components/QuestionFactoryExportPanel';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
+import { StudentQuestionNotesPanel } from '../components/StudentQuestionNotesPanel';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
 import type { QuestionFilters } from '../api/questionbank-client';
@@ -126,7 +127,7 @@ export function QuestionBankAdminPage() {
   }
 
   function selectWorkspaceTab(next: QuestionFactoryWorkspaceTab) {
-    if (next === 'collections' && !isAdmin) return;
+    if ((next === 'collections' || next === 'student-notes') && !isAdmin) return;
     if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
     if (next === 'factory' && factoryOperation === 'create' && !mutations.showCreate) openFactoryCreate();
     if (next === 'review' && workspaceTab !== 'review') {
@@ -222,6 +223,7 @@ export function QuestionBankAdminPage() {
         aria-labelledby={`question-factory-tab-${workspaceTab}`}
         className="space-y-5"
       >
+      {workspaceTab === 'student-notes' && isAdmin ? <StudentQuestionNotesPanel onOpenQuestion={(id) => void mutations.openQuestion(id)} /> : null}
       {workspaceTab === 'review' ? (
         <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
           تم تطبيق فلتر «بانتظار المراجعة». راجع العناصر ثم افتح السؤال لاعتماده أو إعادته.

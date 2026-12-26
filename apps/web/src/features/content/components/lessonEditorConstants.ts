@@ -3,6 +3,8 @@ import type { LearnerQuestionPresentation } from '../../../shared/questionPresen
 
 export interface InteractiveVideoQuestion {
   id: string;
+  sourceQuestionId?: string;
+  sourceQuestionVersion?: number;
   timestamp: number;
   rewatchTimestamp: number;
   actionOnFail: 'continue' | 'rewatch';
@@ -10,7 +12,10 @@ export interface InteractiveVideoQuestion {
   inlineQuestion: {
     text: string;
     options: string[];
-    correctOptionIndex: number;
+    correctOptionIndex?: number;
+    imageAssetId?: string;
+    optionsEmbeddedInImage?: boolean;
+    optionAssetIds?: string[];
     passage?: string;
     imageUrl?: string;
     learnerPresentation?: LearnerQuestionPresentation;

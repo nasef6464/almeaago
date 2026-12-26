@@ -1,5 +1,5 @@
 import type { BankDraftCommand } from '../../bankDraftCommand';
-import type { AssessmentDetail } from '../../api/assessment-types';
+import type { AssessmentDetail, AssessmentVersion } from '../../api/assessment-types';
 import type { TaxonomyCore } from '../../../content/api/content-types';
 
 export interface AssessmentEditorPanelProps {
@@ -8,10 +8,17 @@ export interface AssessmentEditorPanelProps {
   taxonomy: TaxonomyCore;
   initialPathId: string;
   initialSubjectId: string;
+  initialCode?: string;
+  lockCode?: boolean;
+  initialNormalMode?: 'practice' | 'exam';
+  initialAccessType?: AssessmentVersion['accessType'];
+  embedded?: boolean;
   isAdmin: boolean;
   lockScope: boolean;
   getCsrfToken: () => Promise<string>;
   onCancel: () => void;
-  onSaved: () => void;
+  onSaved: (assessment: AssessmentDetail) => void;
+  onPersisted?: (assessment: AssessmentDetail) => void;
+  onUncertainCreate?: (code: string) => void;
   onManagePlacements?: (assessment: AssessmentDetail) => void;
 }

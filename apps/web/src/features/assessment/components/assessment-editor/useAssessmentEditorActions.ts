@@ -34,6 +34,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
           return;
         }
       }
+      if (p.lockCode && code.trim() !== p.initialCode) { setError('يجب إعادة المحاولة بالكود نفسه.'); return; }
       if (savingRef.current || visibilitySaving || writeUncertain) return;
       savingRef.current = true;
       setSaving(true);
@@ -75,7 +76,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
           } catch (cause) {
             // A transport/server failure can occur after commit. Do not create or
             // update another version until the administrator checks the list.
-            if (!(cause instanceof AssessmentHttpError) || cause.status >= 500) { uncertain = true; setWriteUncertain(true); }
+            if (!(cause instanceof AssessmentHttpError) || cause.status >= 500) { uncertain = true; setWriteUncertain(true); if (!effectiveId) p.onUncertainCreate?.(input.code); }
             throw cause;
           }
           current = response.assessment;
@@ -83,6 +84,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
           savedWrite.current = { assessment: current, fingerprint };
           setDetail(current);
           if (!p.assessmentId) setCreatedId(current.id);
+          p.onPersisted?.(current);
         }
         if (andPublish) {
           const advance = async (status: AssessmentWorkflowStatus) => {
@@ -126,7 +128,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
           setSuccessNotice('حُفظت المسودة السابقة. راجع هذه المسودة واضغط حفظ لحفظها أيضًا.');
           return;
         }
-        p.onSaved();
+        p.onSaved(current);
       } catch (e) {
         const reason = e instanceof Error ? e.message : 'تعذر حفظ الاختبار';
         if (uncertain) setError('تعذر تأكيد نتيجة الحفظ. ارجع إلى قائمة الاختبارات وابحث بالكود قبل إعادة المحاولة حتى لا تُنشئ نسخة أخرى.');
@@ -157,7 +159,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
           setDetail(response.assessment);
           if (savedWrite.current) savedWrite.current.assessment = response.assessment;
           setSuccessNotice('أُعيد الاختبار إلى المسودة وأُلغي نشره؛ يمكنك تعديل المحتوى ثم إعادة نشره.');
-        } else p.onSaved();
+        } else p.onSaved(response.assessment);
       } catch (e) {
         // A 502 here means the rejection saved but its notification failed:
         // adopt the saved state and offer resending the notification alone.
@@ -199,7 +201,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
         const csrf = await p.getCsrfToken();
         const response = await assessmentClient.publication(effectiveId, detail.revision, !detail.isPublished, csrf);
         if (!detail.isPublished && await promptForMissingPlacement(response.assessment)) return;
-        p.onSaved();
+        p.onSaved(response.assessment);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'تعذر تحديث النشر');
       } finally { savingRef.current = false; setSaving(false); }

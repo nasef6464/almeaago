@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { assessmentClient } from '../../assessment/api/assessment-client';
-import type { AssessmentSummary } from '../../assessment/api/assessment-types';
+import { useCourseAssessmentOptions } from './useCourseAssessmentOptions';
+import { useCourseLessonOptions } from './useCourseLessonOptions';
 import { commerceClient } from '../../commerce/api/commerce-client';
 import { contentClient } from '../api/content-client';
 import type {
   CourseDetail,
   CourseLevel,
   CourseModule,
-  LessonSummary,
   TaxonomyCore,
   TaxonomyFull,
   UpdateCourseInput,
@@ -41,10 +40,7 @@ export function useCourseEditorData({
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyFull>({ ...coreTaxonomy, skills: [] });
-  const [lessonOptions, setLessonOptions] = useState<LessonSummary[]>([]);
-  const [lessonHasMore, setLessonHasMore] = useState(false);
-  const [lessonSearch, setLessonSearch] = useState('');
-  const [debouncedLessonSearch, setDebouncedLessonSearch] = useState('');
+  const lessonPicker = useCourseLessonOptions(course?.pathId || '', course?.subjectId || '');
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState('');
@@ -68,13 +64,11 @@ export function useCourseEditorData({
   const [currency, setCurrency] = useState('ر.س');
 
   const [fakeStudentsCount, setFakeStudentsCount] = useState(0);
-  const [fakeRating, setFakeRating] = useState(5.0);
+  const [fakeRating, setFakeRating] = useState(0);
   const [trailerVideoUrl, setTrailerVideoUrl] = useState('');
   const [category, setCategory] = useState('القدرات العامة');
 
-  const [approvedAssessments, setApprovedAssessments] = useState<AssessmentSummary[]>([]);
-  const [assessmentLoadError, setAssessmentLoadError] = useState('');
-  const [moreAssessments, setMoreAssessments] = useState(false);
+  const assessmentPicker = useCourseAssessmentOptions(course?.pathId || '', course?.subjectId || '');
 
   const [courseFiles, setCourseFiles] = useState<CourseFileEntry[]>([]);
   const [thumbnailAssetId, setThumbnailAssetId] = useState('');
@@ -136,26 +130,6 @@ export function useCourseEditorData({
         applyCourse(courseResult.course);
         setModules(sortModules(moduleResult.modules));
         setTaxonomy(taxonomyResult);
-        assessmentClient
-          .list(
-            {
-              pathId: courseResult.course.pathId,
-              subjectId: courseResult.course.subjectId,
-              workflowStatus: 'approved',
-              limit: 100,
-            },
-            controller.signal,
-          )
-          .then((res) => {
-            setApprovedAssessments(res.items || []);
-            setMoreAssessments(res.hasMore);
-            setAssessmentLoadError('');
-          })
-          .catch((cause: unknown) => {
-            if (!controller.signal.aborted) {
-              setAssessmentLoadError(cause instanceof Error ? cause.message : 'تعذر تحميل الاختبارات.');
-            }
-          });
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -166,36 +140,6 @@ export function useCourseEditorData({
       });
     return () => controller.abort();
   }, [courseId, applyCourse]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedLessonSearch(lessonSearch.trim()), 250);
-    return () => window.clearTimeout(timer);
-  }, [lessonSearch]);
-
-  useEffect(() => {
-    if (!course) return;
-    const controller = new AbortController();
-    contentClient
-      .lessons(
-        {
-          page: 1,
-          limit: 50,
-          pathId: course.pathId,
-          subjectId: course.subjectId,
-          search: debouncedLessonSearch,
-        },
-        controller.signal,
-      )
-      .then((result) => {
-        setLessonOptions(result.items);
-        setLessonHasMore(result.hasMore);
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(cause instanceof Error ? cause.message : 'تعذر تحميل دروس المادة.');
-      });
-    return () => controller.abort();
-  }, [course?.pathId, course?.subjectId, debouncedLessonSearch]);
 
   const subjects = useMemo(
     () => (taxonomy?.subjects || []).filter((subject) => !pathId || subject.pathId === pathId),
@@ -236,7 +180,7 @@ export function useCourseEditorData({
       ...existingPres,
       originalPrice: Math.max(0, Number(originalPrice) || 0),
       fakeStudentsCount: Math.max(0, Number(fakeStudentsCount) || 0),
-      fakeRating: Math.min(5, Math.max(1, Number(fakeRating) || 5)),
+      fakeRating: Math.min(5, Math.max(0, Number(fakeRating) || 0)),
       trailerVideoUrl: trailerVideoUrl.trim(),
       category: category.trim(),
       files: courseFiles,
@@ -339,16 +283,15 @@ export function useCourseEditorData({
   return {
     course,
     setCourse,
+    applyCourse,
     modules,
     setModules,
     refreshModules,
     taxonomy,
     subjects,
     skills,
-    lessonOptions,
-    lessonHasMore,
-    lessonSearch,
-    setLessonSearch,
+    lessonOptions: lessonPicker.items,
+    lessonPicker,
     loading,
     mutating,
     setMutating,
@@ -395,9 +338,8 @@ export function useCourseEditorData({
     setTrailerVideoUrl,
     category,
     setCategory,
-    approvedAssessments,
-    assessmentLoadError,
-    moreAssessments,
+    approvedAssessments: assessmentPicker.items,
+    assessmentPicker,
     courseFiles,
     setCourseFiles,
     thumbnailAssetId,

@@ -345,3 +345,57 @@ test('question bank table and review modal honor mathDirection, labels, viewport
     }
   }
 });
+
+test('saved library and practice keep dual artwork labeled and make zoom independent of selection', async ({ page }) => {
+  test.setTimeout(60_000);
+  await mockStudentBase(page);
+  const diagram = (y: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70" viewBox="0 0 120 70"><path d="M8 61h104M12 64V6" fill="none" stroke="#64748b"/><path d="M14 56L106 ${y}" fill="none" stroke="#4f46e5" stroke-width="3"/></svg>`)}`;
+  const question = {
+    ...libraryQuestion('ltr'), text: 'مثال تجريبي: أي رسم يطابق الحركة المعطاة؟', passage: '',
+    imageAssetId: diagram(48), imageAlt: 'الرسم المعطى في السؤال',
+    options: ['أسرع', 'أبطأ', 'ثابت', 'يتراجع'].map((text, index) => ({ index, text, assetId: diagram(9 + 13 * index) })),
+  };
+  const response = { items: [{ card: reviewCard(), question }], page: 1, limit: 20, hasMore: false };
+  await page.route('**/api/v1/review/library?**', route => json(route, response));
+  await page.route('**/api/v1/review/practice?**', route => json(route, response));
+
+  for (const [name, url] of [
+    ['library', '/dashboard?pathId=path-1&subjectId=subject-1&tab=review&mode=saved'],
+    ['practice', '/review/practice?pathId=path-1&subjectId=subject-1&tab=saved'],
+  ]) {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    const grid = page.getByRole('group', { name: 'الاختيارات', exact: true });
+    const card = grid.locator('xpath=..');
+    const given = card.getByRole('img', { name: 'الرسم المعطى في السؤال', exact: true });
+    const candidates = grid.getByRole('img');
+    await expect(given).toHaveCount(1);
+    await expect(candidates).toHaveCount(4);
+    await expect(card.locator('.learner-choices-heading')).toHaveText('الاختيارات');
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : width === 820 ? 1180 : 900 });
+      await grid.scrollIntoViewIfNeeded();
+      await expect.poll(() => candidates.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth === 120))).toBe(true);
+      const givenBox = (await given.boundingBox())!;
+      const options = await candidates.evaluateAll(images => images.map(node => {
+        const { width, height, y } = node.getBoundingClientRect();
+        return { width, height, y, label: (node as HTMLImageElement).alt };
+      }));
+      expect(options.map(option => option.label)).toEqual(['A', 'B', 'C', 'D'].map(label => `صورة الخيار ${label}`));
+      for (const option of options) {
+        expect(Math.abs(option.width - givenBox.width)).toBeLessThan(1);
+        expect(Math.abs(option.height - givenBox.height)).toBeLessThan(1);
+        expect(option.y).toBeGreaterThan(givenBox.y + givenBox.height);
+      }
+      await candidates.first().focus();
+      await page.keyboard.press('Enter');
+      const zoom = page.getByRole('dialog', { name: 'تكبير صورة السؤال' });
+      await expect(zoom).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(zoom).toHaveCount(0);
+      if (name === 'practice') await expect(grid.getByRole('button', { pressed: true })).toHaveCount(0);
+      if (process.env.PREPARED_CHOICE_GRID_PROOF) {
+        await card.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/saved-${name}-dual-art-${width}.png`, animations: 'disabled' });
+      }
+    }
+  }
+});

@@ -126,13 +126,16 @@ func (r *Repository) DeleteAssessment(ctx context.Context, actorUserID, id strin
 }
 
 // DeletePlacement removes an assessment learning placement record inside a transaction.
-func (r *Repository) DeletePlacement(ctx context.Context, actorUserID, id string) error {
+func (r *Repository) DeletePlacement(ctx context.Context, actorUserID, id string, guard *assessment.CoursePlacementGuard) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := lockExistingCoursePlacementTx(ctx, tx, id, guard, false); err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `DELETE FROM assessment_learning_placements WHERE id=$1::uuid`, id)
 	if err != nil {
 		return mapError(err)

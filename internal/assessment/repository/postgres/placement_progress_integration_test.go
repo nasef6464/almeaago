@@ -30,7 +30,7 @@ func TestSubjectPlacementProgressPostgres(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(ctx, `
-CREATE TEMP TABLE assessments(id uuid, workflow_status text, is_published boolean, is_visible boolean, published_version integer DEFAULT 1);
+CREATE TEMP TABLE assessments(id uuid, workflow_status text, is_published boolean, is_visible boolean, published_version integer DEFAULT 1, owner_type text DEFAULT 'platform', school_draft_school_id uuid);
 CREATE TEMP TABLE assessment_versions(assessment_id uuid, version integer);
 CREATE TEMP TABLE assessment_learning_placements(id uuid, assessment_id uuid, assessment_version integer, path_id uuid, subject_id uuid, slot text, is_visible boolean);
 CREATE TEMP TABLE assessment_attempts(placement_id uuid, student_id uuid, status text);

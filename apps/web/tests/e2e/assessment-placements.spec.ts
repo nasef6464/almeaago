@@ -82,3 +82,29 @@ test('direct assessment link keeps path and subject after dashboard redirect',as
  await expect(page.getByLabel('المادة')).toHaveValue('subject-1');
  await expect.poll(()=>matching).toBeGreaterThan(0);
 });
+
+test('staff course placement binds to visible published version and never automatically retries conflict',async({page})=>{
+ await auth(page,admin);
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=core',r=>json(r,taxonomy));
+ await page.route('**/api/v1/assessments?**',r=>json(r,{items:[summary],page:1,limit:50,hasMore:false}));
+ await page.route('**/api/v1/courses?**',r=>json(r,{items:[{id:'course-1',title:'دورة',isPublished:true,isVisible:true}],hasMore:false}));
+ await page.route('**/api/v1/learning-spaces/courses/course-1',r=>json(r,{course:{modules:[]}}));
+ let version=1, posts=0;const rows:any[]=[];
+ await page.route('**/api/v1/assessments/assessment-1/placements?**',r=>json(r,{publishedVersion:version,items:rows,page:1,limit:100,hasMore:false}));
+ await page.route('**/api/v1/assessments/assessment-1/placements',r=>{
+   const body=r.request().postDataJSON(); posts++;
+   if(posts===1){expect(body.expectedPublishedVersion).toBe(1);return json(r,{message:'Version conflict'},409);}
+   expect(body.expectedPublishedVersion).toBe(2);rows.push({...body,id:'p2',assessmentId:'assessment-1',assessmentVersion:2});
+   return json(r,{placement:rows[0]},201);
+ });
+ await page.goto('/admin-dashboard/assessments');
+ await page.getByRole('button',{name:'أماكن الظهور'}).click();
+ await expect(page.getByText(/الإصدار المنشور: 1/)).toBeVisible();
+ await page.getByLabel('مكان الظهور',{exact:true}).selectOption('course');
+ await page.getByLabel('الدورة',{exact:true}).selectOption('course-1');
+ version=2;await page.getByRole('button',{name:'إضافة مكان الظهور'}).click();
+ await expect(page.getByText(/الإصدار المنشور: 2/)).toBeVisible();
+ await expect(page.getByRole('alert')).toContainText('تغير الإصدار المنشور');expect(posts).toBe(1);expect(rows).toHaveLength(0);
+ await page.getByRole('button',{name:'إضافة مكان الظهور'}).click();
+ await expect(page.getByText('v2',{exact:true})).toBeVisible();expect(posts).toBe(2);
+});

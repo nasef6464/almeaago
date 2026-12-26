@@ -1,9 +1,11 @@
-import { ArrowRight, Bookmark, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Bookmark, BookOpen, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
+import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
+import { ReviewLibraryChoices } from '../components/ReviewLibraryChoices';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { type MasteryReadiness, type ReviewTab, type SkillProgress } from '../api/learning-client';
 
@@ -37,6 +39,7 @@ function formatGoalDate(value: string) {
 }
 
 export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
   const {
     user, authLoading, searchParams, taxonomy,
     pathId, setPathId, subjectId, setSubjectId,
@@ -347,8 +350,13 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
           </div>
         ) : (
           <section className="order-5 space-y-3">
-            {items.slice(currentIndex, currentIndex + 1).map((item) => (
-              <article key={item.card.cardId} className="rounded-2xl border bg-white p-4 shadow-sm">
+            {items.slice(currentIndex, currentIndex + 1).map((item) => {
+              const { question } = item;
+              const embedded = question.optionsEmbeddedInImage;
+              const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
+              const dualArtwork = hasImages && Boolean(question.imageAssetId);
+              return (
+              <article key={item.card.cardId} data-learner-figure-fit={hasImages || undefined} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-wrap gap-2">
                     {item.card.hasMistake ? (
@@ -386,37 +394,11 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                   </div>
                 ) : null}
                 {item.question.imageAssetId ? (
-                  <div className="mt-3">
-                    <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} />
+                  <div className={`mt-3 ${dualArtwork ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
+                    <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
                   </div>
                 ) : null}
-                <div className={`mt-4 grid gap-2 ${item.question.optionsEmbeddedInImage ? 'grid-cols-4' : 'grid-cols-2'}`}>
-                  {item.question.options.map((option) => {
-                    const presentation = item.question.learnerPresentation;
-                    const label = optionLabel(option.index, presentation, item.question.optionsEmbeddedInImage ? option.text : undefined, item.question.optionsEmbeddedInImage && item.question.options.some((candidate) => /^[a-d]$/i.test(candidate.text.trim()))), showLabels = showOptionLabels(presentation, item.question.optionsEmbeddedInImage), showText = !item.question.optionsEmbeddedInImage && showOptionText(presentation, false), correct = item.question.correctOptionIndex === option.index;
-                    return (
-                      <div
-                        key={option.index}
-                        className={`rounded-xl border p-3 text-sm font-bold ${
-                          correct && showAnswer
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                            : 'border-gray-100 bg-gray-50 text-gray-700'
-                        }`}
-                      >
-                        {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                        {showText ? <QuestionRichContent value={option.text} mathDirection={presentation?.mathDirection} /> : null}
-                        {!item.question.optionsEmbeddedInImage && option.assetId ? (
-                          <QuestionAssetImage
-                            assetId={option.assetId}
-                            alt={`صورة الخيار ${label}`}
-                            className="mx-auto mt-2 max-h-36 max-w-full rounded-lg object-contain"
-                          />
-                        ) : null}
-                        {correct && showAnswer ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
-                      </div>
-                    );
-                  })}
-                </div>
+                <ReviewLibraryChoices question={question} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
                     {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
@@ -463,7 +445,8 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                   <QuestionAssistantPanel reviewCardId={item.card.cardId} />
                 </div>
               </article>
-            ))}
+              );
+            })}
           </section>
         )}
 
@@ -489,6 +472,7 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
           </button>
         </div>
       </div>
+      <QuestionImageZoomModal imageUrl={zoomImage} onClose={() => setZoomImage(null)} />
     </ContainerTag>
   );
 }
