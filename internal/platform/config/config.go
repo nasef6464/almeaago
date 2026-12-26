@@ -66,15 +66,16 @@ type Config struct {
 	AIGlobalDailyLimit                 int
 	AIUserDailyLimit                   int
 
-	GeminiAPIKey     string
-	OpenRouterAPIKey string
-	QwenAPIKey       string
-	DeepSeekAPIKey   string
-	OpenAIAPIKey     string
-	OllamaBaseURL    string
-	OllamaModel      string
-	LMStudioBaseURL  string
-	LMStudioModel    string
+	AIKeyEncryptionKey string
+	GeminiAPIKey       string
+	OpenRouterAPIKey   string
+	QwenAPIKey         string
+	DeepSeekAPIKey     string
+	OpenAIAPIKey       string
+	OllamaBaseURL      string
+	OllamaModel        string
+	LMStudioBaseURL    string
+	LMStudioModel      string
 }
 
 func Load() (Config, error) {
@@ -119,15 +120,16 @@ func Load() (Config, error) {
 
 		ClassroomPINSecret: os.Getenv("CLASSROOM_PIN_SECRET"),
 
-		GeminiAPIKey:     os.Getenv("GEMINI_API_KEY"),
-		OpenRouterAPIKey: os.Getenv("OPENROUTER_API_KEY"),
-		QwenAPIKey:       os.Getenv("QWEN_API_KEY"),
-		DeepSeekAPIKey:   os.Getenv("DEEPSEEK_API_KEY"),
-		OpenAIAPIKey:     os.Getenv("OPENAI_API_KEY"),
-		OllamaBaseURL:    strings.TrimSpace(os.Getenv("OLLAMA_BASE_URL")),
-		OllamaModel:      value("OLLAMA_MODEL", "gemma3:4b"),
-		LMStudioBaseURL:  strings.TrimSpace(os.Getenv("LMSTUDIO_BASE_URL")),
-		LMStudioModel:    value("LMSTUDIO_MODEL", "local-model"),
+		AIKeyEncryptionKey: strings.TrimSpace(os.Getenv("AI_KEY_ENCRYPTION_KEY")),
+		GeminiAPIKey:       os.Getenv("GEMINI_API_KEY"),
+		OpenRouterAPIKey:   os.Getenv("OPENROUTER_API_KEY"),
+		QwenAPIKey:         os.Getenv("QWEN_API_KEY"),
+		DeepSeekAPIKey:     os.Getenv("DEEPSEEK_API_KEY"),
+		OpenAIAPIKey:       os.Getenv("OPENAI_API_KEY"),
+		OllamaBaseURL:      strings.TrimSpace(os.Getenv("OLLAMA_BASE_URL")),
+		OllamaModel:        value("OLLAMA_MODEL", "gemma3:4b"),
+		LMStudioBaseURL:    strings.TrimSpace(os.Getenv("LMSTUDIO_BASE_URL")),
+		LMStudioModel:      value("LMSTUDIO_MODEL", "local-model"),
 	}
 
 	if cfg.DatabaseURL == "" {

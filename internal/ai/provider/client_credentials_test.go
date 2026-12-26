@@ -1,0 +1,65 @@
+package provider
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	ai "github.com/nasef6464/almeaago/internal/ai/domain"
+)
+
+func TestClientPrefersCredentialSecretOverEnv(t *testing.T) {
+	t.Run("gemini uses override secret without env key", func(t *testing.T) {
+		var gotKey string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotKey = r.URL.Query().Get("key")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}`))
+		}))
+		defer srv.Close()
+
+		client := New(Config{})
+		res, err := client.Call(context.Background(), ai.ProviderSetting{
+			Provider:         ai.ProviderGemini,
+			Model:            "gemini-3.1-flash-lite",
+			BaseURL:          srv.URL,
+			MaxOutputTokens:  64,
+			CredentialSecret: "ring-gemini-secret-7777",
+		}, "ping")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Text != "OK" || gotKey != "ring-gemini-secret-7777" {
+			t.Fatalf("unexpected text=%q key=%q", res.Text, gotKey)
+		}
+	})
+
+	t.Run("openai-compatible uses override secret without env key and redacts errors", func(t *testing.T) {
+		var gotAuth string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotAuth = r.Header.Get("Authorization")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		defer srv.Close()
+
+		client := New(Config{})
+		_, err := client.Call(context.Background(), ai.ProviderSetting{
+			Provider:         ai.ProviderOpenAI,
+			Model:            "gpt-4o-mini",
+			BaseURL:          srv.URL,
+			MaxOutputTokens:  64,
+			CredentialSecret: "ring-openai-secret-8888",
+		}, "ping")
+		if err == nil || err.Error() != "provider_http_429" {
+			t.Fatalf("expected provider_http_429, got %v", err)
+		}
+		if gotAuth != "Bearer ring-openai-secret-8888" {
+			t.Fatalf("unexpected authorization header: %q", gotAuth)
+		}
+		if strings.Contains(err.Error(), "ring-openai-secret-8888") {
+			t.Fatalf("error leaked secret: %v", err)
+		}
+	})
+}

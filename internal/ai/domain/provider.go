@@ -25,17 +25,21 @@ func ValidProvider(provider Provider) bool {
 }
 
 type ProviderSetting struct {
-	Provider         Provider
-	Enabled          bool
-	Model            string
-	BaseURL          string
-	Priority         int
-	MaxOutputTokens  int
-	Revision         int
-	SecretConfigured bool
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	Health           ProviderHealth
+	Provider              Provider
+	Enabled               bool
+	Model                 string
+	BaseURL               string
+	Priority              int
+	MaxOutputTokens       int
+	Revision              int
+	SecretConfigured      bool
+	CredentialCount       int
+	ActiveCredentialCount int
+	CredentialID          string
+	CredentialSecret      string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	Health                ProviderHealth
 }
 
 type ProviderHealth struct {
@@ -83,4 +87,47 @@ type ProviderCallResult struct {
 	Text  string
 	Usage ProviderUsage
 	Model string
+}
+
+// ProviderCredential is a server-managed API key for a remote provider.
+// SecretCiphertext is never exposed by HTTP presenters; it is decrypted only
+// inside the application service when trying a provider call.
+type ProviderCredential struct {
+	ID               string
+	Provider         Provider
+	Label            string
+	KeyHint          string
+	SecretCiphertext string
+	Priority         int
+	Enabled          bool
+	FailureCount     int
+	LastError        string
+	CooldownUntil    *time.Time
+	LastUsedAt       *time.Time
+	LastSuccessAt    *time.Time
+	LastFailureAt    *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type ProviderCredentialWrite struct {
+	Label      string
+	Ciphertext string
+	Hint       string
+	Priority   int
+	Enabled    bool
+}
+
+type ProviderCredentialUpdate struct {
+	Label         string
+	Priority      int
+	Enabled       bool
+	ResetFailures bool
+}
+
+// Transient fields used for one provider attempt; never serialized by handlers.
+type ProviderAttemptCredential struct {
+	ID     string
+	Label  string
+	Secret string
 }
