@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { aiClient } from '../api/ai-client';
 import type { AiAdminCopilotResult, AiAdminCopilotToolSpec, AiAdminReadiness, AiInteraction, AiProvider, AiProviderSetting, AiUsageSummary, SchoolAiQuotaRow } from '../api/ai-types';
+import { AiProviderCredentialsPanel } from '../components/AiProviderCredentialsPanel';
 
 const labels: Record<AiProvider, string> = {
     gemini: 'Gemini', openrouter: 'OpenRouter', qwen: 'Qwen', deepseek: 'DeepSeek', openai: 'OpenAI', ollama: 'Ollama', lmstudio: 'LM Studio',
 };
+const cloudProviders = new Set<AiProvider>(['gemini', 'openrouter', 'qwen', 'deepseek', 'openai']);
 
 export function AiAdminPage() {
     const { user, loading: authLoading, getCsrfToken } = useAuth();
@@ -26,6 +28,16 @@ export function AiAdminPage() {
     const [schoolQuotas, setSchoolQuotas] = useState<SchoolAiQuotaRow[]>([]);
     const [geminiLatency, setGeminiLatency] = useState<number | null>(null);
     const [isPinging, setIsPinging] = useState(false);
+
+    async function refreshProvidersQuietly() {
+        try {
+            const [p, r] = await Promise.all([aiClient.providers(), aiClient.readiness()]);
+            setProviders(p.items || []);
+            setReadiness(r.readiness);
+        } catch {
+            // Keep existing panel state; the next manual refresh surfaces errors.
+        }
+    }
 
     async function resetSchoolUsage(schoolId: string) {
         setSaving('quota:' + schoolId);
@@ -458,6 +470,9 @@ export function AiAdminPage() {
                     </div>
                     <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs font-bold text-gray-600"><div>Base URL: <span className="font-mono">{row.baseUrl || 'server-local runtime'}</span></div><div className="mt-1">Failures: {row.health.consecutiveFailures}{row.health.lastError ? ` · آخر خطأ: ${row.health.lastError}` : ''}</div></div>
                     <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => void save(row)} disabled={Boolean(saving)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white disabled:opacity-40">{saving === 'save:' + row.provider ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}حفظ</button><button type="button" onClick={() => void test(row)} disabled={Boolean(saving) || !row.secretConfigured} className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-black disabled:opacity-40">{saving === 'test:' + row.provider ? <Loader2 size={15} className="animate-spin" /> : <FlaskConical size={15} />}اختبار المزود</button></div>
+                    {cloudProviders.has(row.provider) ? (
+                        <AiProviderCredentialsPanel provider={row.provider} providerLabel={labels[row.provider]} getCsrfToken={getCsrfToken} onChanged={() => void refreshProvidersQuietly()} />
+                    ) : null}
                 </article>
             })}
         </section>

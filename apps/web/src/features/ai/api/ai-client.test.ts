@@ -90,3 +90,23 @@ test('ordinary AI requests stay on the default request timeout', { skip }, async
 
   assert.deepEqual(seen, [15_000]);
 });
+
+test('provider credential CRUD requests hit exact paths with CSRF headers', { skip }, async (t) => {
+  const calls = stubJsonFetch(t);
+
+  await aiClient!.providerCredentials('gemini');
+  await aiClient!.createProviderCredential('gemini', { label: 'k1', apiKey: 'AIzaSy-test-1234', priority: 10 }, 'csrf-1');
+  await aiClient!.updateProviderCredential('gemini', 'id-1', { label: 'k1-b', priority: 20, enabled: false, resetFailures: true }, 'csrf-2');
+  await aiClient!.deleteProviderCredential('gemini', 'id-1', 'csrf-3');
+
+  assert.equal(calls.length, 4);
+  assert.equal(calls[0].url, '/api/v1/ai/admin/providers/gemini/credentials');
+  assert.equal(calls[1].init?.method, 'POST');
+  assert.equal(new Headers(calls[1].init?.headers).get('X-CSRF-Token'), 'csrf-1');
+  assert.equal(calls[2].url, '/api/v1/ai/admin/providers/gemini/credentials/id-1');
+  assert.equal(calls[2].init?.method, 'PATCH');
+  assert.equal(new Headers(calls[2].init?.headers).get('X-CSRF-Token'), 'csrf-2');
+  assert.equal(calls[3].url, '/api/v1/ai/admin/providers/gemini/credentials/id-1');
+  assert.equal(calls[3].init?.method, 'DELETE');
+  assert.equal(new Headers(calls[3].init?.headers).get('X-CSRF-Token'), 'csrf-3');
+});

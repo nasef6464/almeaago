@@ -5,6 +5,9 @@ import type {
   AiAdminReadiness,
   AiInteractionPage,
   AiProvider,
+  AiProviderCredential,
+  AiProviderCredentialCreate,
+  AiProviderCredentialUpdate,
   AiProviderSetting,
   AiProviderTestResult,
   AiProviderWrite,
@@ -79,6 +82,25 @@ export const aiClient = {
   testProvider: (provider: AiProvider, csrf: string) =>
     request<{ result: AiProviderTestResult }>('/api/v1/ai/admin/providers/' + encodeURIComponent(provider) + '/test', {
       method: 'POST',
+      headers: { 'X-CSRF-Token': csrf },
+    }),
+  providerCredentials: (provider: AiProvider, signal?: AbortSignal) =>
+    request<{ items: AiProviderCredential[] }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials`, {}, signal),
+  createProviderCredential: (provider: AiProvider, input: AiProviderCredentialCreate, csrf: string) =>
+    request<{ credential: AiProviderCredential }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify(input),
+    }),
+  updateProviderCredential: (provider: AiProvider, credentialId: string, patch: AiProviderCredentialUpdate, csrf: string) =>
+    request<{ credential: AiProviderCredential }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials/${encodeURIComponent(credentialId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify(patch),
+    }),
+  deleteProviderCredential: (provider: AiProvider, credentialId: string, csrf: string) =>
+    request<{ deleted: boolean }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials/${encodeURIComponent(credentialId)}`, {
+      method: 'DELETE',
       headers: { 'X-CSRF-Token': csrf },
     }),
   resetCircuitBreakers: (csrf: string) =>
