@@ -31,7 +31,7 @@ func TestSubjectPlacementProgressPostgres(t *testing.T) {
 	defer db.Close()
 	_, err = db.Exec(ctx, `
 CREATE TEMP TABLE assessments(id uuid, workflow_status text, is_published boolean, is_visible boolean, published_version integer DEFAULT 1, owner_type text DEFAULT 'platform', school_draft_school_id uuid);
-CREATE TEMP TABLE assessment_versions(assessment_id uuid, version integer);
+CREATE TEMP TABLE assessment_versions(assessment_id uuid, version integer, assessment_kind text, normal_mode text);
 CREATE TEMP TABLE assessment_learning_placements(id uuid, assessment_id uuid, assessment_version integer, path_id uuid, subject_id uuid, slot text, is_visible boolean);
 CREATE TEMP TABLE assessment_attempts(placement_id uuid, student_id uuid, status text);
 INSERT INTO assessments VALUES
@@ -39,7 +39,7 @@ INSERT INTO assessments VALUES
  ('00000000-0000-0000-0000-000000000002','approved',false,true),
  ('00000000-0000-0000-0000-000000000003','draft',true,true),
  ('00000000-0000-0000-0000-000000000004','approved',true,false);
-INSERT INTO assessment_versions SELECT id,1 FROM assessments;
+INSERT INTO assessment_versions SELECT id,1,'normal','practice' FROM assessments;
 INSERT INTO assessments(id,workflow_status,is_published,is_visible,published_version) VALUES ('00000000-0000-0000-0000-000000000005','approved',true,true,2);
 INSERT INTO assessment_learning_placements
  SELECT md5('placement-' || n::text)::uuid,'00000000-0000-0000-0000-000000000001',1,

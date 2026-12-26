@@ -6,7 +6,7 @@ import { attemptClient, AttemptHttpError, type Attempt, type Result } from '../a
 import { returnPathLabel, safeReturnPath } from '../navigation/returnPath';
 import { readSavedAttempts, removeAttemptBookmark, saveAttemptBookmark } from '../navigation/savedAttempts';
 import { useQuestionActiveTime } from '../useQuestionActiveTime';
-import { attemptStorageKey, isTahsiliAttemptQuestion, resolveQuestionImageUrl } from './attemptHelpers';
+import { attemptStorageKey, recoverLockedPracticeAttempt, resolveQuestionImageUrl } from './attemptHelpers';
 
 export function useAssessmentAttempt() {
   const { assessmentId = '', attemptId = '' } = useParams();
@@ -137,7 +137,6 @@ export function useAssessmentAttempt() {
     [question?.imageUrl, question?.text],
   );
   const hasImage = Boolean(resolvedImageUrl || question?.imageAssetId);
-  const isTahsili = isTahsiliAttemptQuestion(attempt?.title, question?.id);
   const imageEmbeddedOptions = question?.optionsEmbeddedInImage === true; // only legacy clipped questions hide written content
 
   const answeredCount = Array.from(answers.values()).filter(
@@ -153,7 +152,8 @@ export function useAssessmentAttempt() {
   const isSaving = savingAnswer || busy || draftChoice?.attemptId === attempt?.id;
 
   async function choose(option: number) {
-    if (!attempt || !question || busy || actionRef.current) return;
+    if (!attempt || !question || busy || actionRef.current || saved?.answerLocked) return;
+    if (attempt.practiceFeedbackMode === 'after_answer' && draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id && draftChoice.option !== option) return;
     const actionScope = scopeKey;
     const selectedQuestionId = question.id;
     actionRef.current = actionScope;
@@ -176,10 +176,17 @@ export function useAssessmentAttempt() {
       setDraftChoice(null);
     } catch (cause) {
       if (scopeRef.current === actionScope) {
-        // A late answer cannot be saved; unblock automatic finalization of the
-        // answers the server accepted before the deadline.
+        // On expiration, unblock finalization of the answers accepted before the deadline.
         if (cause instanceof Error && cause.message === 'Attempt expired') setDraftChoice(null);
-        setError(cause instanceof Error ? cause.message : 'تعذر حفظ الإجابة');
+        const recovered = await recoverLockedPracticeAttempt(attempt, selectedQuestionId, cause);
+        if (scopeRef.current !== actionScope) return;
+        if (recovered) {
+          setAttempt(recovered);
+          setDraftChoice(null);
+          setError('تم استعادة إجابتك المحفوظة بالفعل.');
+        } else {
+          setError(cause instanceof Error ? cause.message : 'تعذر حفظ الإجابة');
+        }
       }
     } finally {
       if (actionRef.current === actionScope) actionRef.current = '';
@@ -476,7 +483,6 @@ export function useAssessmentAttempt() {
     currentAnswered,
     resolvedImageUrl,
     hasImage,
-    isTahsili,
     imageEmbeddedOptions,
     answeredCount,
     unansweredCount,

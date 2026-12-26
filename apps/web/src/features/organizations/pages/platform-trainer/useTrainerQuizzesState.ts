@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { assessmentClient } from '../../../assessment/api/assessment-client';
 import type { AssessmentDetail, AssessmentSummary, AssessmentWorkflowStatus } from '../../../assessment/api/assessment-types';
 import type { TrainerUiState } from './useTrainerUi';
 import type { TrainerScopeState } from './useTrainerScopeState';
+import { resolveTrainerAssessmentScope } from './trainerAssessmentScope';
 import { useAuth } from '../../../auth/state/AuthProvider';
 
 export type TrainerQuizzesState = ReturnType<typeof useTrainerQuizzesState>;
@@ -10,13 +11,14 @@ export type TrainerQuizzesState = ReturnType<typeof useTrainerQuizzesState>;
 export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiState) {
   const { getCsrfToken, user } = useAuth();
   const { setSubmitting, setPreviewLoading, showToast, showError } = ui;
-  const { selectedPathId, selectedSubjectId } = scope;
+  const { selectedPathId, selectedSubjectId, trainerScope, taxonomy } = scope;
 
   const [quizzes, setQuizzes] = useState<AssessmentSummary[]>([]);
 
   const [quizzesLoading, setQuizzesLoading] = useState(false);
 
   const [previewQuiz, setPreviewQuiz] = useState<AssessmentDetail | null>(null);
+  const [editingQuiz, setEditingQuiz] = useState<AssessmentSummary | null>(null);
 
   const [quizFormError, setQuizFormError] = useState('');
 
@@ -34,6 +36,29 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
   const [newQuizPassingScore, setNewQuizPassingScore] = useState(60);
 
   const [newQuizTimeMinutes, setNewQuizTimeMinutes] = useState(30);
+
+  const [quizPathChoice, setQuizPathChoice] = useState('');
+  const [quizSubjectChoice, setQuizSubjectChoice] = useState('');
+  const normalScope = useMemo(() => resolveTrainerAssessmentScope(taxonomy, trainerScope), [taxonomy, trainerScope]);
+  const mockScope = useMemo(() => resolveTrainerAssessmentScope(taxonomy, trainerScope, true), [taxonomy, trainerScope]);
+  const canCreateMock = mockScope.paths.length > 0;
+  const quizScope = newQuizKind === 'mock' ? mockScope : normalScope;
+  const quizPathId = quizScope.paths.some(p => p.id === quizPathChoice) ? quizPathChoice
+    : quizScope.paths.some(p => p.id === selectedPathId) ? selectedPathId : quizScope.paths[0]?.id || '';
+  const quizSubjects = quizScope.subjects.filter(subject => subject.pathId === quizPathId);
+  const quizSubjectId = quizSubjects.some(s => s.id === quizSubjectChoice) ? quizSubjectChoice
+    : quizSubjects.some(s => s.id === selectedSubjectId) ? selectedSubjectId : quizSubjects[0]?.id || '';
+  const canCreateQuiz = !!quizPathId && !!quizSubjectId && (newQuizKind !== 'mock' || canCreateMock);
+  function setQuizPathId(id: string) {
+    setQuizPathChoice(id);
+    setQuizSubjectChoice('');
+    setQuizFormError('');
+  }
+  useEffect(() => {
+    if (!showCreateQuizModal) { setQuizPathChoice(''); setQuizSubjectChoice(''); }
+    if (newQuizKind === 'mock' && !canCreateMock) setNewQuizKind('exam');
+  }, [showCreateQuizModal, canCreateMock, newQuizKind]);
+
 
   const loadQuizzes = (signal?: AbortSignal) => {
       setQuizzesLoading(true);
@@ -53,8 +78,8 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
   const handleCreateQuiz = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!newQuizTitle.trim() || !user?.id) return;
-      if (!selectedPathId || !selectedSubjectId) {
-        setQuizFormError('المسار والمادة غير محددين بعد؛ حدّدهما من تبويب دوراتي ومساراتي قبل إنشاء الاختبار.');
+      if (!canCreateQuiz) {
+        setQuizFormError('اختر مسارًا ومادة مسندين إليك. المحاكي يحتاج صلاحية المسار بالكامل.');
         return;
       }
       setQuizFormError('');
@@ -62,6 +87,9 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
       try {
         const csrf = await getCsrfToken();
         const isMock = newQuizKind === 'mock';
+        const path = quizScope.paths.find(p => p.id === quizPathId);
+        const category = path?.code.toUpperCase().includes('TAHSILI') || path?.name.includes('تحصيلي') ? 'tahsili'
+          : path?.code.toUpperCase().includes('QUDRAT') || path?.name.includes('قدرات') ? 'qudrat' : 'specialized';
         const code = `TRN-${Date.now().toString(36).toUpperCase()}`;
         const createUuid = () => {
           if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -74,7 +102,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
           return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
         };
         const sectionId = isMock ? createUuid() : '';
-        await assessmentClient.create(
+        const { assessment } = await assessmentClient.create(
           {
             code,
             ownerType: 'teacher',
@@ -87,8 +115,8 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
               accessType: 'private',
               title: newQuizTitle.trim(),
               description: '',
-              pathId: selectedPathId,
-              subjectId: isMock ? '' : selectedSubjectId,
+              pathId: quizPathId,
+              subjectId: isMock ? '' : quizSubjectId,
               kind: isMock ? 'mock' : 'normal',
               normalMode: isMock ? '' : newQuizKind,
               showExplanations: true,
@@ -104,8 +132,8 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
               requireAnswerBeforeNext: false,
               allowQuestionReview: true,
               optionLayout: 'auto',
-              mockCategory: isMock ? 'qudrat' : '',
-              mockTargetScore: isMock ? 80 : null,
+              mockCategory: isMock ? category : '',
+              mockTargetScore: isMock ? newQuizPassingScore : null,
               mockStrictSectionLock: isMock ? false : null,
               mockPresentationMode: isMock ? 'flexible' : '',
               presentation: {},
@@ -116,7 +144,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
                   {
                     id: sectionId,
                     title: newQuizTitle.trim(),
-                    subjectId: selectedSubjectId,
+                    subjectId: quizSubjectId,
                     sortOrder: 0,
                     timeLimitSeconds: newQuizTimeMinutes > 0 ? newQuizTimeMinutes * 60 : null,
                     domain: 'general',
@@ -130,6 +158,7 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
         );
         setNewQuizTitle('');
         setShowCreateQuizModal(false);
+        setEditingQuiz(assessment);
         loadQuizzes();
         showToast(`✅ تم إنشاء الاختبار "${newQuizTitle.trim()}" كمسودة في الخادم.`);
       } catch (err) {
@@ -196,6 +225,8 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
     setQuizzesLoading,
     previewQuiz,
     setPreviewQuiz,
+    editingQuiz,
+    setEditingQuiz,
     quizFormError,
     setQuizFormError,
     showCreateQuizModal,
@@ -204,6 +235,14 @@ export function useTrainerQuizzesState(scope: TrainerScopeState, ui: TrainerUiSt
     setNewQuizTitle,
     newQuizKind,
     setNewQuizKind,
+    canCreateMock,
+    canCreateQuiz,
+    quizScope,
+    quizPathId,
+    setQuizPathId,
+    quizSubjects,
+    quizSubjectId,
+    setQuizSubjectChoice,
     newQuizPassingScore,
     setNewQuizPassingScore,
     newQuizTimeMinutes,

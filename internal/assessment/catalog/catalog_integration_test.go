@@ -88,8 +88,35 @@ func TestPublicMockCatalogPostgresVisibilityAndPublishedSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].ID != wanted || rows[0].Title != "published-snapshot" || rows[0].QuestionCount != 2 || rows[0].SectionCount != 2 || rows[0].TimeLimitSeconds != 1800 {
+	if len(rows) != 1 || rows[0].ID != wanted || rows[0].Title != "published-snapshot" || rows[0].QuestionCount != 2 || rows[0].SectionCount != 2 || rows[0].TimeLimitSeconds != 1800 || rows[0].TimingMode != "sections" {
 		t.Fatalf("unsafe/wrong published catalog: %+v", rows)
+	}
+	for _, tc := range []struct {
+		name, global, section, mode string
+		seconds                     int
+	}{
+		{"global cap", "900", "1200", "sections", 900},
+		{"partial with global", "3600", "NULL", "global", 3600},
+		{"partial without global", "NULL", "NULL", "partial_sections", 0},
+		{"untimed", "NULL", "NULL", "untimed", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := db.Exec(ctx, fmt.Sprintf("UPDATE assessment_versions SET time_limit_seconds=%s WHERE assessment_id=$1 AND version=1", tc.global), wanted); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(ctx, fmt.Sprintf("UPDATE assessment_sections SET time_limit_seconds=%s WHERE assessment_id=$1 AND title='B'", tc.section), wanted); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "untimed" {
+				if _, err := db.Exec(ctx, "UPDATE assessment_sections SET time_limit_seconds=NULL WHERE assessment_id=$1", wanted); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rows, err := NewPostgres(db).ListPublicMocks(ctx)
+			if err != nil || len(rows) != 1 || rows[0].TimingMode != tc.mode || rows[0].TimeLimitSeconds != tc.seconds {
+				t.Fatalf("duration: %+v %v", rows, err)
+			}
+		})
 	}
 	var level, subject string
 	if err = db.QueryRow(ctx, `INSERT INTO levels(path_id,code,name) VALUES($1,'L','Level') RETURNING id::text`, path).Scan(&level); err != nil {

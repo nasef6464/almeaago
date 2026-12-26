@@ -278,10 +278,14 @@ export function AdminDashboardShell({ children }: AdminDashboardShellProps) {
               ) : null}
             </Link>
             <NotificationBell />
-            <div className="hidden items-center gap-2 rounded-xl border border-gray-100 px-2 py-1.5 sm:flex">
+            <Link
+              to="/profile"
+              aria-label={`الملف الشخصي — ${user?.name || 'مدير المنصة'}`}
+              className="hidden cursor-pointer items-center gap-2 rounded-xl border border-gray-100 px-2 py-1.5 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-indigo-600 sm:flex"
+            >
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-100 to-blue-200" />
               <div className="max-w-28 truncate text-xs font-black text-gray-700">{user?.name || 'مدير المنصة'}</div>
-            </div>
+            </Link>
           </div>
         </div>
       </header>

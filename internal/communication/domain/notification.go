@@ -162,3 +162,11 @@ type DeliveryAttemptResult struct {
 	ProviderMessageID string
 	FailureReason     string
 }
+
+// DeliveryLease identifies a single claimed delivery lease by row ID and its
+// assigned next_attempt_at deadline so stale workers cannot release or clobber
+// a newer worker's active claim.
+type DeliveryLease struct {
+	ID            string
+	NextAttemptAt *time.Time
+}

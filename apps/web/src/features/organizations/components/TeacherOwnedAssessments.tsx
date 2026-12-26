@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SchoolDraftEditDialog } from './SchoolDraftEditDialog';
 import { assessmentClient } from '../../assessment/api/assessment-client';
 import type { AssessmentPage, AssessmentSummary, AssessmentWorkflowStatus } from '../../assessment/api/assessment-types';
 
@@ -17,6 +18,8 @@ export function TeacherOwnedAssessments({ schoolId, onPublish }: Props) {
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<AssessmentPage>();
   const [error, setError] = useState(false);
+  const [editing, setEditing] = useState<AssessmentSummary>();
+  useEffect(() => setEditing(undefined), [schoolId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -30,6 +33,7 @@ export function TeacherOwnedAssessments({ schoolId, onPublish }: Props) {
 
   return (
     <section aria-labelledby="teacher-owned-assessments-title" className="rounded-2xl border border-indigo-100 bg-white p-4 text-sm">
+      {editing && schoolId && editing.schoolDraftSchoolId === schoolId && <SchoolDraftEditDialog key={editing.id} draft={editing} schoolId={schoolId} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); setRetry(value=>value+1); }} />}
       <h3 id="teacher-owned-assessments-title" className="text-lg font-black text-gray-900">اختباراتي الشخصية</h3>
       <p className="mb-3 text-gray-600">اختباراتك المملوكة لحسابك، منفصلة عن اختبارات المدرسة المختارة.</p>
       {error ? (
@@ -48,7 +52,10 @@ export function TeacherOwnedAssessments({ schoolId, onPublish }: Props) {
                   <span className="font-bold text-gray-900">{item.title}</span>
                   <span className="text-gray-700">{item.schoolDraftSchoolId && item.isPublished ? 'منشور للفصول' : workflowLabels[item.workflowStatus] ?? 'الحالة غير متاحة'} · <bdi>{item.code}</bdi></span>
                   {schoolId && item.schoolDraftSchoolId === schoolId && item.workflowStatus === 'draft' && (
-                    <button type="button" onClick={() => onPublish(item)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 font-bold text-indigo-800">نشر للفصول</button>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => setEditing(item)} className="min-h-10 rounded-xl border px-3 font-bold text-indigo-800">تعديل المسودة</button>
+                      <button type="button" onClick={() => onPublish(item)} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 font-bold text-indigo-800">نشر للفصول</button>
+                    </div>
                   )}
                 </li>
               ))}

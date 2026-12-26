@@ -78,6 +78,9 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 		if section.SubjectID == "" {
 			continue
 		}
+		if w.Version.Kind == assessment.KindNormal && section.SubjectID != w.Version.SubjectID {
+			return assessment.ErrConflict
+		}
 		subjectIDs = append(subjectIDs, section.SubjectID)
 	}
 	if len(subjectIDs) > 0 {
@@ -114,7 +117,9 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 				  JOIN question_versions v ON v.question_id=q.id AND v.version=requested.version
 				  WHERE q.id=requested.question_id
 				    AND q.workflow_status<>'archived'
-				  AND (q.subject_id IS NULL OR NULLIF(requested.section_subject,'')::uuid IS NULL OR q.subject_id=NULLIF(requested.section_subject,'')::uuid)
+				  AND (q.path_id=$7::uuid OR (q.path_id IS NULL AND EXISTS (SELECT 1 FROM subjects qs WHERE qs.id=q.subject_id AND qs.path_id=$7::uuid AND qs.status='active')) OR ($9='mock' AND q.path_id IS NULL AND q.subject_id IS NULL))
+				  AND CASE WHEN $9='normal' THEN q.subject_id=NULLIF($8,'')::uuid
+				      ELSE (q.subject_id IS NULL OR COALESCE(NULLIF(requested.section_subject,''),NULLIF($8,'')) IS NULL OR q.subject_id=COALESCE(NULLIF(requested.section_subject,''),NULLIF($8,''))::uuid) END
 				  AND (
 					CASE $4
 					  WHEN 'school' THEN (
@@ -147,7 +152,7 @@ func (r *Repository) validateRefs(ctx context.Context, tx pgx.Tx, w assessment.W
 				  )
 				)
 			)
-		`, questionIDs, questionVersions, sectionSubjectsByQuestion, string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID).Scan(&ok); err != nil {
+		`, questionIDs, questionVersions, sectionSubjectsByQuestion, string(w.OwnerType), w.OwnerSchoolID, w.OwnerUserID, w.Version.PathID, w.Version.SubjectID, string(w.Version.Kind)).Scan(&ok); err != nil {
 			return mapError(err)
 		}
 		if !ok {
@@ -212,7 +217,7 @@ func insertVersion(ctx context.Context, tx pgx.Tx, id string, version int, actor
 		return err
 	}
 	v := w.Version
-	_, err := tx.Exec(ctx, `INSERT INTO assessment_versions(assessment_id,version,title,description,path_id,subject_id,assessment_kind,access_type,normal_mode,show_explanations,show_answers,show_results_report,return_to_source_on_finish,max_attempts,passing_score,time_limit_seconds,randomize_questions,randomize_options,show_progress_bar,require_answer_before_next,allow_question_review,option_layout,mock_category,mock_target_score,mock_strict_section_lock,mock_presentation_mode,presentation,created_by,revision_note) VALUES($1::uuid,$2,$3,$4,$5::uuid,NULLIF($6,'')::uuid,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NULLIF($23,''),$24,$25,NULLIF($26,''),$27::jsonb,$28::uuid,$29)`, id, version, v.Title, v.Description, v.PathID, v.SubjectID, string(v.Kind), string(v.AccessType), string(v.NormalMode), v.ShowExplanations, v.ShowAnswers, v.ShowResultsReport, v.ReturnToSourceOnFinish, v.MaxAttempts, v.PassingScore, v.TimeLimitSeconds, v.RandomizeQuestions, v.RandomizeOptions, v.ShowProgressBar, v.RequireAnswerBeforeNext, v.AllowQuestionReview, v.OptionLayout, v.MockCategory, v.MockTargetScore, v.MockStrictSectionLock, v.MockPresentationMode, string(v.Presentation), actor, v.RevisionNote)
+	_, err := tx.Exec(ctx, `INSERT INTO assessment_versions(assessment_id,version,title,description,path_id,subject_id,assessment_kind,access_type,normal_mode,show_explanations,show_answers,show_results_report,return_to_source_on_finish,max_attempts,passing_score,time_limit_seconds,randomize_questions,randomize_options,show_progress_bar,require_answer_before_next,allow_question_review,option_layout,mock_category,mock_target_score,mock_strict_section_lock,mock_presentation_mode,presentation,created_by,revision_note,practice_feedback_mode) VALUES($1::uuid,$2,$3,$4,$5::uuid,NULLIF($6,'')::uuid,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NULLIF($23,''),$24,$25,NULLIF($26,''),$27::jsonb,$28::uuid,$29,COALESCE(NULLIF($30,''),'after_submission'))`, id, version, v.Title, v.Description, v.PathID, v.SubjectID, string(v.Kind), string(v.AccessType), string(v.NormalMode), v.ShowExplanations, v.ShowAnswers, v.ShowResultsReport, v.ReturnToSourceOnFinish, v.MaxAttempts, v.PassingScore, v.TimeLimitSeconds, v.RandomizeQuestions, v.RandomizeOptions, v.ShowProgressBar, v.RequireAnswerBeforeNext, v.AllowQuestionReview, v.OptionLayout, v.MockCategory, v.MockTargetScore, v.MockStrictSectionLock, v.MockPresentationMode, string(v.Presentation), actor, v.RevisionNote, v.PracticeFeedbackMode)
 	if err != nil {
 		return mapError(err)
 	}
@@ -255,13 +260,58 @@ func (r *Repository) Update(ctx context.Context, actor, id string, rev int, w as
 	if err = r.validateRefs(ctx, tx, w); err != nil {
 		return assessment.Assessment{}, err
 	}
+	if w.ReferenceTeacherID != "" {
+		if w.ReferenceTeacherID != actor {
+			return assessment.Assessment{}, assessment.ErrConflict
+		}
+		teacherRefs := w
+		teacherRefs.OwnerType, teacherRefs.OwnerUserID, teacherRefs.OwnerSchoolID = assessment.OwnerTeacher, w.ReferenceTeacherID, ""
+		if err = r.validateRefs(ctx, tx, teacherRefs); err != nil {
+			return assessment.Assessment{}, err
+		}
+	}
 	var next int
-	err = tx.QueryRow(ctx, `UPDATE assessments SET owner_type=$3,owner_user_id=NULLIF($4,'')::uuid,owner_school_id=NULLIF($5,'')::uuid,assigned_teacher_id=NULLIF($6,'')::uuid,is_visible=$7,current_version=current_version+1,revision=revision+1,updated_at=now() WHERE id=$1::uuid AND revision=$2 AND workflow_status NOT IN ('approved','archived') RETURNING current_version`, id, rev, string(w.OwnerType), w.OwnerUserID, w.OwnerSchoolID, w.AssignedTeacherID, w.IsVisible).Scan(&next)
+	var schoolDraftSchoolID string
+	err = tx.QueryRow(ctx, `
+	  UPDATE assessments a SET owner_type=$3,owner_user_id=NULLIF($4,'')::uuid,
+	    owner_school_id=NULLIF($5,'')::uuid,assigned_teacher_id=NULLIF($6,'')::uuid,
+	    is_visible=$7,current_version=current_version+1,revision=revision+1,updated_at=now()
+	  WHERE a.id=$1::uuid AND a.revision=$2 AND a.workflow_status NOT IN ('approved','archived')
+	    AND (a.school_draft_school_id IS NULL OR (
+	      a.workflow_status='draft' AND NOT a.is_published AND a.owner_type='teacher'
+	      AND $3='teacher' AND a.owner_user_id=NULLIF($4,'')::uuid
+	      AND a.owner_school_id IS NOT DISTINCT FROM NULLIF($5,'')::uuid
+	      AND a.assigned_teacher_id IS NOT DISTINCT FROM NULLIF($6,'')::uuid
+	      AND NOT $7::boolean AND $8='private' AND $9='normal'
+	      AND EXISTS (SELECT 1 FROM assessment_versions v WHERE v.assessment_id=a.id
+	        AND v.version=a.current_version AND v.path_id=$10::uuid AND v.subject_id=NULLIF($11,'')::uuid)
+	    ))
+	  RETURNING a.current_version,COALESCE(a.school_draft_school_id::text,'')
+	`, id, rev, string(w.OwnerType), w.OwnerUserID, w.OwnerSchoolID, w.AssignedTeacherID, w.IsVisible,
+		string(w.Version.AccessType), string(w.Version.Kind), w.Version.PathID, w.Version.SubjectID).Scan(&next, &schoolDraftSchoolID)
 	if err != nil {
 		return assessment.Assessment{}, r.mapUpdate(ctx, tx, id, rev, err)
 	}
+	if schoolDraftSchoolID != "" {
+		ok, checkErr := teacherHasSchoolSubject(ctx, tx, w.OwnerUserID, schoolDraftSchoolID, w.Version.SubjectID, w.Version.PathID)
+		if checkErr != nil {
+			return assessment.Assessment{}, checkErr
+		}
+		if !ok {
+			return assessment.Assessment{}, assessment.ErrConflict
+		}
+	}
 	if err = insertVersion(ctx, tx, id, next, actor, w); err != nil {
 		return assessment.Assessment{}, err
+	}
+	if schoolDraftSchoolID != "" {
+		ok, checkErr := schoolDraftQuestionsInScope(ctx, tx, id, next, schoolDraftSchoolID)
+		if checkErr != nil {
+			return assessment.Assessment{}, checkErr
+		}
+		if !ok {
+			return assessment.Assessment{}, assessment.ErrConflict
+		}
 	}
 	if err = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: actor, Action: "assessment.update", ResourceType: "assessment", ResourceID: id, Metadata: map[string]any{"version": next}}); err != nil {
 		return assessment.Assessment{}, err
@@ -358,7 +408,7 @@ func (r *Repository) Get(ctx context.Context, id string) (assessment.Assessment,
 	var a assessment.Assessment
 	var ownerUser, ownerSchool, assigned string
 	var published *int
-	err := r.db.QueryRow(ctx, `SELECT a.id::text,a.assessment_code,a.owner_type,COALESCE(a.owner_user_id::text,''),COALESCE(a.owner_school_id::text,''),COALESCE(a.assigned_teacher_id::text,''),COALESCE(a.created_by::text,''),a.workflow_status,a.reviewer_notes,a.current_version,a.published_version,a.is_published,a.is_visible,a.revision,a.created_at,a.updated_at,v.title,v.description,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,v.access_type,COALESCE(v.normal_mode,''),v.max_attempts,v.passing_score,v.show_explanations,v.show_answers,v.show_results_report,v.return_to_source_on_finish,v.time_limit_seconds,v.randomize_questions,v.randomize_options,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.option_layout,COALESCE(v.mock_category,''),v.mock_target_score,v.mock_strict_section_lock,COALESCE(v.mock_presentation_mode,''),v.presentation,v.revision_note FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE a.id=$1::uuid`, id).Scan(&a.ID, &a.Code, &a.OwnerType, &ownerUser, &ownerSchool, &assigned, &a.CreatedBy, &a.WorkflowStatus, &a.ReviewerNotes, &a.CurrentVersion, &published, &a.IsPublished, &a.IsVisible, &a.Revision, &a.CreatedAt, &a.UpdatedAt, &a.Version.Title, &a.Version.Description, &a.Version.PathID, &a.Version.SubjectID, &a.Version.Kind, &a.Version.AccessType, &a.Version.NormalMode, &a.Version.MaxAttempts, &a.Version.PassingScore, &a.Version.ShowExplanations, &a.Version.ShowAnswers, &a.Version.ShowResultsReport, &a.Version.ReturnToSourceOnFinish, &a.Version.TimeLimitSeconds, &a.Version.RandomizeQuestions, &a.Version.RandomizeOptions, &a.Version.ShowProgressBar, &a.Version.RequireAnswerBeforeNext, &a.Version.AllowQuestionReview, &a.Version.OptionLayout, &a.Version.MockCategory, &a.Version.MockTargetScore, &a.Version.MockStrictSectionLock, &a.Version.MockPresentationMode, &a.Version.Presentation, &a.Version.RevisionNote)
+	err := r.db.QueryRow(ctx, `SELECT a.id::text,a.assessment_code,a.owner_type,COALESCE(a.owner_user_id::text,''),COALESCE(a.owner_school_id::text,''),COALESCE(a.assigned_teacher_id::text,''),COALESCE(a.created_by::text,''),COALESCE(a.school_draft_school_id::text,''),a.workflow_status,a.reviewer_notes,a.current_version,a.published_version,a.is_published,a.is_visible,a.revision,a.created_at,a.updated_at,v.title,v.description,v.path_id::text,COALESCE(v.subject_id::text,''),v.assessment_kind,v.access_type,COALESCE(v.normal_mode,''),v.max_attempts,v.passing_score,v.show_explanations,v.show_answers,v.show_results_report,v.return_to_source_on_finish,v.time_limit_seconds,v.randomize_questions,v.randomize_options,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.option_layout,COALESCE(v.mock_category,''),v.mock_target_score,v.mock_strict_section_lock,COALESCE(v.mock_presentation_mode,''),v.presentation,v.revision_note,v.practice_feedback_mode FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.current_version WHERE a.id=$1::uuid`, id).Scan(&a.ID, &a.Code, &a.OwnerType, &ownerUser, &ownerSchool, &assigned, &a.CreatedBy, &a.SchoolDraftSchoolID, &a.WorkflowStatus, &a.ReviewerNotes, &a.CurrentVersion, &published, &a.IsPublished, &a.IsVisible, &a.Revision, &a.CreatedAt, &a.UpdatedAt, &a.Version.Title, &a.Version.Description, &a.Version.PathID, &a.Version.SubjectID, &a.Version.Kind, &a.Version.AccessType, &a.Version.NormalMode, &a.Version.MaxAttempts, &a.Version.PassingScore, &a.Version.ShowExplanations, &a.Version.ShowAnswers, &a.Version.ShowResultsReport, &a.Version.ReturnToSourceOnFinish, &a.Version.TimeLimitSeconds, &a.Version.RandomizeQuestions, &a.Version.RandomizeOptions, &a.Version.ShowProgressBar, &a.Version.RequireAnswerBeforeNext, &a.Version.AllowQuestionReview, &a.Version.OptionLayout, &a.Version.MockCategory, &a.Version.MockTargetScore, &a.Version.MockStrictSectionLock, &a.Version.MockPresentationMode, &a.Version.Presentation, &a.Version.RevisionNote, &a.Version.PracticeFeedbackMode)
 	if err != nil {
 		return assessment.Assessment{}, mapError(err)
 	}

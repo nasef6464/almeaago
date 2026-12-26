@@ -375,6 +375,8 @@ func writeError(w http.ResponseWriter, e error) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"message": "الرفض اتحفظ، والإشعار ما اتبعتش. أعد إرسال إشعار الرفض دون إعادة الرفض."})
 	case errors.Is(e, app.ErrReviewNotesRequired):
 		writeJSON(w, 400, map[string]string{"message": "اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه."})
+	case errors.Is(e, app.ErrFullQudratStructure):
+		writeJSON(w, http.StatusConflict, map[string]string{"message": "المحاكاة الزمنية الكاملة تحتاج 120 سؤالًا موزعة على خمسة أقسام، 24 سؤالًا و25 دقيقة لكل قسم مع القفل الصارم. أكمل الهيكل أو حوّله إلى محاكاة مخصصة."})
 	case errors.Is(e, app.ErrQuestionsRequired):
 		writeJSON(w, http.StatusConflict, map[string]string{"message": "أضف سؤالًا واحدًا على الأقل قبل إرسال الاختبار للمراجعة أو اعتماده."})
 	case errors.Is(e, assessment.ErrUnscorableQuestion):

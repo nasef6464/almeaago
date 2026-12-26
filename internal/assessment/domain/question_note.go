@@ -13,3 +13,23 @@ type QuestionNote struct {
 	Note            string    `json:"note"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 }
+
+// QuestionNoteGroup describes one immutable reported version, not a student.
+type QuestionNoteGroup struct {
+	QuestionID      string    `json:"questionId"`
+	QuestionCode    string    `json:"questionCode"`
+	QuestionVersion int       `json:"questionVersion"`
+	CurrentVersion  int       `json:"currentVersion"`
+	Stem            string    `json:"stem"`
+	NoteCount       int       `json:"noteCount"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	Status          string    `json:"status"`
+	Revision        int       `json:"revision"`
+}
+
+type QuestionNoteDetail struct {
+	ID              string    `json:"id"`
+	Note            string    `json:"note"`
+	AssessmentTitle string    `json:"assessmentTitle"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+}

@@ -105,6 +105,7 @@ func (r *Repository) GetTrainingAndTestsCompletion(
 			   AND p.assessment_version = a.published_version
 			   AND p.is_visible = true
 			   AND p.slot IN ('training', 'tests')
+			   AND `+learnerPlacementModePredicate+`
 			WHERE a.owner_type = 'platform'
 			  AND a.workflow_status = 'approved'
 			  AND a.is_published = true
@@ -114,7 +115,7 @@ func (r *Repository) GetTrainingAndTestsCompletion(
 			  AND (
 				(p.id IS NOT NULL AND p.path_id = $1::uuid AND (NULLIF($2, '')::uuid IS NULL OR p.subject_id = NULLIF($2, '')::uuid))
 				OR
-				(p.id IS NULL AND v.path_id = $1::uuid AND (NULLIF($2, '')::uuid IS NULL OR v.subject_id = NULLIF($2, '')::uuid))
+				(p.id IS NULL AND NOT EXISTS(SELECT 1 FROM assessment_learning_placements any_placement WHERE any_placement.assessment_id=a.id) AND v.path_id = $1::uuid AND (NULLIF($2, '')::uuid IS NULL OR v.subject_id = NULLIF($2, '')::uuid))
 			  )
 		)
 		SELECT 
@@ -265,8 +266,9 @@ func (r *Repository) GetFoundationCompletion(
 			  ON p.topic_id = t.id 
 			 AND p.slot = 'foundation' 
 			 AND p.is_visible = true
-			JOIN assessments a ON a.id = p.assessment_id
-			WHERE a.is_published = true 
+			JOIN assessments a ON a.id = p.assessment_id AND a.published_version = p.assessment_version
+			JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
+			WHERE `+learnerPlacementModePredicate+` AND a.is_published = true
 			  AND a.is_visible = true 
 			  AND a.workflow_status = 'approved'
 		)

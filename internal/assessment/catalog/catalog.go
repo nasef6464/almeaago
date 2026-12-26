@@ -19,6 +19,7 @@ type MockSummary struct {
 	QuestionCount    int                          `json:"questionCount"`
 	SectionCount     int                          `json:"sectionCount"`
 	TimeLimitSeconds int                          `json:"timeLimitSeconds"`
+	TimingMode       string                       `json:"timingMode"`
 }
 type Repository interface {
 	ListPublicMocks(context.Context) ([]MockSummary, error)
@@ -66,7 +67,7 @@ func (r *Postgres) ListPublicMocks(ctx context.Context) ([]MockSummary, error) {
 	result := []MockSummary{}
 	for rows.Next() {
 		var row MockSummary
-		if err := rows.Scan(&row.ID, &row.PathID, &row.SubjectID, &row.Title, &row.QuestionCount, &row.SectionCount, &row.TimeLimitSeconds, &row.Banks); err != nil {
+		if err := rows.Scan(&row.ID, &row.PathID, &row.SubjectID, &row.Title, &row.QuestionCount, &row.SectionCount, &row.TimeLimitSeconds, &row.TimingMode, &row.Banks); err != nil {
 			return nil, err
 		}
 		result = append(result, row)
@@ -84,9 +85,20 @@ const publicMocksSQL = `
  SELECT a.id::text,v.path_id::text,COALESCE(v.subject_id::text,''),v.title,
  (SELECT count(*) FROM assessment_version_questions q WHERE q.assessment_id=a.id AND q.assessment_version=a.published_version),
  (SELECT count(*) FROM assessment_sections s WHERE s.assessment_id=a.id AND s.assessment_version=a.published_version),
- COALESCE(NULLIF((SELECT sum(s.time_limit_seconds) FROM assessment_sections s WHERE s.assessment_id=a.id AND s.assessment_version=a.published_version),0),v.time_limit_seconds,3600)::integer,assessment_bank_labels(v.presentation,v.path_id,'mocks')
+ CASE WHEN timing.strict AND timing.total > 0 AND timing.timed=timing.total
+ THEN LEAST(COALESCE(v.time_limit_seconds,timing.seconds),timing.seconds)
+ ELSE COALESCE(v.time_limit_seconds,0) END::integer,
+ CASE WHEN timing.strict AND timing.total > 0 AND timing.timed=timing.total THEN 'sections'
+ WHEN v.time_limit_seconds IS NOT NULL THEN 'global'
+ WHEN timing.strict AND timing.timed>0 THEN 'partial_sections' ELSE 'untimed' END,
+ assessment_bank_labels(v.presentation,v.path_id,'mocks')
  FROM assessments a JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version
  JOIN active_paths p ON p.id=v.path_id
+ CROSS JOIN LATERAL (
+ SELECT count(*) AS total,count(s.time_limit_seconds) AS timed,sum(s.time_limit_seconds) AS seconds,
+ COALESCE(v.mock_strict_section_lock,false) AND COALESCE(v.mock_presentation_mode,'') <> 'flexible' AS strict
+ FROM assessment_sections s WHERE s.assessment_id=a.id AND s.assessment_version=a.published_version
+ ) timing
  LEFT JOIN subjects sub ON sub.id=v.subject_id
  LEFT JOIN levels l ON l.id=sub.level_id
  WHERE a.owner_type='platform' AND a.workflow_status='approved' AND a.is_published AND a.is_visible

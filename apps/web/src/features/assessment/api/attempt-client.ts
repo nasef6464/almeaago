@@ -1,4 +1,5 @@
 import { apiErrorText, apiFetch } from '../../../shared/api/http';
+import type { PracticeFeedbackMode } from './assessment-types';
 import type { CollectionLabel } from '../../questionbank/api/questionbank-client';
 
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
@@ -16,6 +17,7 @@ export interface AttemptQuestion {
   imageUrl?: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
+  pathCode?: string;
   learnerPresentation?: LearnerQuestionPresentation;
   videoUrl: string;
   passage?: string;
@@ -26,6 +28,8 @@ export interface AttemptQuestion {
 
 export interface SavedAnswer {
   questionId: string;
+  answerLocked?: boolean;
+  feedback?: { isCorrect?: boolean; correctOptionIndex?: number; explanation?: string; videoUrl?: string };
   selectedOptionIndex: number | null;
   textAnswer: string;
   timeSpentSeconds: number;
@@ -35,6 +39,8 @@ export interface SavedAnswer {
 
 export interface Attempt {
   id: string;
+  practiceFeedbackMode?: PracticeFeedbackMode;
+  normalMode?: 'practice' | 'exam';
   assessmentId: string;
   assessmentVersion: number;
   attemptNumber: number;
@@ -75,6 +81,7 @@ export interface Result {
 export interface ResultListItem extends Result {
   assessmentId: string;
   assessmentVersion: number;
+  assessmentKind?: 'normal' | 'mock' | 'self';
   title: string;
   attemptNumber: number;
   showResultsReport: boolean;
@@ -99,6 +106,7 @@ export interface ReviewQuestion {
   imageUrl?: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
+  pathCode?: string;
   learnerPresentation?: LearnerQuestionPresentation;
   videoUrl: string;
   passage?: string;
@@ -139,6 +147,7 @@ export interface ResultDetail {
   result: Result;
   assessmentId: string;
   assessmentVersion: number;
+  assessmentKind?: 'normal' | 'mock' | 'self';
   title: string;
   attemptNumber: number;
   allowQuestionReview: boolean;
@@ -161,8 +170,10 @@ export interface ResultDetail {
       parentSkillId?: string;
       questionCount: number;
       correctCount: number;
+      answeredCount?: number;
+      answeredAccuracy?: number;
       mastery: number;
-      status: 'weak' | 'average' | 'strong';
+      status: 'weak' | 'average' | 'strong' | 'insufficient';
       foundationTopics?: Array<{
         id: string;
         title: string;

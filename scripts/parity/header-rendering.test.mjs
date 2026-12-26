@@ -159,6 +159,10 @@ const normalizeIntentionalShell = (html) =>
     .replaceAll('class="flex items-center gap-1.5 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm whitespace-nowrap"', 'class="flex items-center gap-2 text-gray-700 font-bold hover:text-amber-500 transition-colors text-sm"')
     .replaceAll('text-sm whitespace-nowrap"', 'text-sm"')
     .replace(
+      'class="flex cursor-pointer items-center gap-2 hover:opacity-85 transition-opacity"',
+      'class="flex items-center gap-2 hover:opacity-85 transition-opacity"',
+    )
+    .replace(
       'aria-label="قائمة المستخدم" aria-expanded="false" aria-haspopup="menu"',
       'aria-label="قائمة المستخدم"',
     );
@@ -197,8 +201,8 @@ for (const role of ['guest', 'student', 'admin', 'teacher', 'supervisor', 'schoo
   });
 }
 
-test('intentional platform additions (StudentMembershipBadge + /for-schools) render when enabled', () => {
-  const user = {
+test('intentional platform additions (B2B StudentMembershipBadge + /for-schools) render when enabled', () => {
+  const b2cUser = {
     id: 'u',
     role: 'student',
     roles: ['student'],
@@ -208,15 +212,19 @@ test('intentional platform additions (StudentMembershipBadge + /for-schools) ren
     photoURL: '/avatar.png',
     avatarUrl: '/avatar.png',
   };
-  const mod = load(target(), user, { includeSchools: true, includeBadge: true });
+  const b2bUser = { ...b2cUser, schoolId: 'sch-1', schoolName: 'مدرسة تجريبية' };
+  const b2cMod = load(target(), b2cUser, { includeSchools: true, includeBadge: true });
+  const b2cHtml = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(b2cMod.Header, {})));
+  assert.doesNotMatch(b2cHtml, /data-probe="membership-badge"/);
+  const mod = load(target(), b2bUser, { includeSchools: true, includeBadge: true });
   const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(mod.Header, {})));
   assert.match(html, /data-probe="membership-badge"/);
-  const nav = mod.Header ? load(readFileSync(new URL('header/navigation.ts', base), 'utf8'), user).buildHeaderNavigation({
+  const nav = mod.Header ? load(readFileSync(new URL('header/navigation.ts', base), 'utf8'), b2bUser).buildHeaderNavigation({
     homepageSettings: makeHomepageSettings(true),
     paths,
     levels,
     subjects,
-    user,
+    user: b2bUser,
     scope: { navigationPathVisible: () => true },
   }) : [];
   assert.ok(JSON.stringify(nav).includes('/for-schools'));

@@ -167,9 +167,17 @@ export const Header: React.FC<{requestedAuthMode?:'login'|'signup'|null;onAuthIn
     }
   }, []);
   useEffect(() => {
-    if (isMobileMenuOpen && navigationOpenerRef.current === desktopMoreRef.current) {
-      desktopDrawerCloseRef.current?.focus();
-    }
+    if (!isMobileMenuOpen) return;
+    if (navigationOpenerRef.current === desktopMoreRef.current) desktopDrawerCloseRef.current?.focus();
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || navigationOpenerRef.current?.contains(target)) return;
+      if (!desktopDrawerCloseRef.current?.closest('[role="navigation"]')?.contains(target)) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
   }, [isMobileMenuOpen]);
 
   useEffect(() => {
@@ -296,7 +304,7 @@ const brandLogoUrl = String(homepageSettings?.brand?.logoUrl || '').trim();
               </span>
             </Link>
 
-            {user?.role === 'student' ? (
+            {user?.role === 'student' && (user.schoolName || (user as { schoolId?: string }).schoolId) ? (
               <div className="hidden lg:inline-flex items-center">
                 <StudentMembershipBadge />
               </div>

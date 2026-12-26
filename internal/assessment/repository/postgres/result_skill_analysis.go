@@ -40,13 +40,14 @@ func (r *Repository) resultSkillAnalysis(ctx context.Context, student, attemptID
 		 FROM linked
 		), grouped AS (
 		 SELECT path_id,subject_id,subject_name,skill_id,skill_name,count(*)::int AS question_count,
+		        count(*) FILTER (WHERE answered)::int AS answered_count,
 		        count(*) FILTER (WHERE answered AND is_correct)::int AS correct_count
 		 FROM linked WHERE id IS NOT NULL AND skill_id IS NOT NULL
 		 GROUP BY path_id,subject_id,subject_name,skill_id,skill_name
 		)
 		SELECT c.expected_count,c.distinct_expected,c.found_count,c.evidence_count,c.invalid_skill,
 		       COALESCE(g.path_id::text,''),COALESCE(g.subject_id::text,''),COALESCE(g.subject_name,''),COALESCE(g.skill_id::text,''),
-		       COALESCE(g.skill_name,''),COALESCE(skill.kind,''),COALESCE(parent.id::text,''),COALESCE(section.name,''),COALESCE(g.question_count,0),COALESCE(g.correct_count,0)
+		       COALESCE(g.skill_name,''),COALESCE(skill.kind,''),COALESCE(parent.id::text,''),COALESCE(section.name,''),COALESCE(g.question_count,0),COALESCE(g.answered_count,0),COALESCE(g.correct_count,0)
 		FROM coverage c LEFT JOIN grouped g ON true
 		LEFT JOIN skills skill ON skill.id=g.skill_id AND skill.subject_id=g.subject_id
 		LEFT JOIN skills parent ON skill.kind='sub' AND parent.id=skill.parent_skill_id
@@ -62,16 +63,16 @@ func (r *Repository) resultSkillAnalysis(ctx context.Context, student, attemptID
 		var expected, distinctExpected, found, evidenceCount int
 		var invalid bool
 		var item assessment.ResultSkillAnalysisItem
-		if err = rows.Scan(&expected, &distinctExpected, &found, &evidenceCount, &invalid, &item.PathID, &item.SubjectID, &item.SubjectName, &item.SkillID, &item.SkillName, &item.Level, &item.ParentSkillID, &item.SectionName, &item.QuestionCount, &item.CorrectCount); err != nil {
+		if err = rows.Scan(&expected, &distinctExpected, &found, &evidenceCount, &invalid, &item.PathID, &item.SubjectID, &item.SubjectName, &item.SkillID, &item.SkillName, &item.Level, &item.ParentSkillID, &item.SectionName, &item.QuestionCount, &item.AnsweredCount, &item.CorrectCount); err != nil {
 			return nil, err
 		}
 		analysis.Complete = expected > 0 && expected == resultTotal && distinctExpected == expected && found == expected && evidenceCount == expected && !invalid
 		if item.SkillID != "" {
-			if item.QuestionCount < 1 || item.CorrectCount < 0 || item.CorrectCount > item.QuestionCount {
+			if item.QuestionCount < 1 || item.AnsweredCount < 0 || item.AnsweredCount > item.QuestionCount || item.CorrectCount < 0 || item.CorrectCount > item.AnsweredCount {
 				analysis.Complete = false
 				continue
 			}
-			item.Mastery, item.Status = resultSkillBand(item.CorrectCount, item.QuestionCount)
+			item.Mastery, item.AnsweredAccuracy, item.Status = resultSkillEvidence(item.CorrectCount, item.AnsweredCount, item.QuestionCount)
 			analysis.Items = append(analysis.Items, item)
 		}
 	}
@@ -110,7 +111,15 @@ func (r *Repository) attachResultFoundationTopics(ctx context.Context, items []a
 		         JOIN lessons lesson ON lesson.id=placement.lesson_id
 		         WHERE placement.topic_id=t.id AND lesson.path_id=t.path_id AND lesson.subject_id=t.subject_id
 		           AND lesson.workflow_status='approved' AND lesson.is_visible=true
-		           AND lesson.lesson_type='video' AND NULLIF(btrim(lesson.video_url),'') IS NOT NULL
+		           AND lesson.lesson_type='video' AND (
+		              (lesson.video_source IS DISTINCT FROM 'upload' AND NULLIF(btrim(lesson.video_url),'') IS NOT NULL)
+		              OR (lesson.video_source='upload' AND NULLIF(btrim(lesson.video_url),'') IS NULL
+		                  AND (SELECT count(*) FROM lesson_assets la WHERE la.lesson_id=lesson.id)=1
+		                  AND EXISTS(SELECT 1 FROM lesson_assets la JOIN assets a ON a.id=la.asset_id
+		                             WHERE la.lesson_id=lesson.id AND la.purpose='video' AND a.status='active'
+		                               AND COALESCE(a.public_url,'')='' AND a.object_key LIKE 'courses/videos/%'
+		                               AND a.mime_type IN ('video/mp4','video/webm')))
+		           )
 		         ORDER BY placement.sort_order,lesson.id LIMIT 1
 		       ),''),
 	       EXISTS (
@@ -121,7 +130,7 @@ func (r *Repository) attachResultFoundationTopics(ctx context.Context, items []a
 	       ),
 	       EXISTS (
 	         SELECT 1 FROM assessment_learning_placements placement
-	         JOIN assessments a ON a.id=placement.assessment_id
+	         JOIN assessments a ON a.id=placement.assessment_id AND a.published_version=placement.assessment_version
 	         JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=placement.assessment_version
 	         WHERE placement.topic_id=t.id AND placement.path_id=t.path_id AND placement.subject_id=t.subject_id
 	           AND placement.slot='foundation' AND placement.is_visible=true
@@ -176,4 +185,19 @@ func resultSkillBand(correct, total int) (int, string) {
 	default:
 		return mastery, "weak"
 	}
+}
+
+// Distinguish raw correct/offered performance from diagnosis based on observed
+// responses. Three answered items is a conservative presentation heuristic,
+// not evidence of long-term mastery or an official test threshold.
+func resultSkillEvidence(correct, answered, total int) (int, *int, string) {
+	raw, _ := resultSkillBand(correct, total)
+	if answered == 0 {
+		return raw, nil, "insufficient"
+	}
+	accuracy, status := resultSkillBand(correct, answered)
+	if answered < 3 {
+		status = "insufficient"
+	}
+	return raw, &accuracy, status
 }

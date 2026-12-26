@@ -15,6 +15,7 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 			x.id::text,
 			COALESCE(x.assessment_id::text,''),
 			COALESCE(x.assessment_version,0),
+ COALESCE(v.assessment_kind,'self'),
 			COALESCE(v.title,'اختبار ذاتي'),
 			x.attempt_number,
 			z.score,
@@ -47,6 +48,7 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 			&x.AttemptID,
 			&x.AssessmentID,
 			&x.AssessmentVersion,
+			&x.AssessmentKind,
 			&x.Title,
 			&x.AttemptNumber,
 			&x.Score,
@@ -171,6 +173,7 @@ func (r *Repository) loadResultDetailHeader(ctx context.Context, student, attemp
 	if err != nil {
 		return header, mapError(err)
 	}
+	header.Detail.AssessmentKind = string(header.Kind)
 	return header, nil
 }
 
@@ -227,7 +230,8 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			qv.correct_option_index,
 			qv.explanation,
 			qv.hint,
-			qv.solving_strategy
+			qv.solving_strategy,
+			COALESCE(path.code,'')
 		FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
  JOIN questions q ON q.id=aq.question_id
 		JOIN assessment_versions v
@@ -239,6 +243,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 		 AND qv.version=aq.question_version
 		LEFT JOIN assets a
 		  ON a.id=qv.image_asset_id
+		LEFT JOIN paths path ON path.id=v.path_id
 		LEFT JOIN assessment_answers aa
 		  ON aa.attempt_id=$3::uuid
 		 AND aa.question_id=aq.question_id
@@ -306,6 +311,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 		&explanation,
 		&hint,
 		&solvingStrategy,
+		&q.PathCode,
 	); err != nil {
 		return assessment.ReviewQuestion{}, err
 	}

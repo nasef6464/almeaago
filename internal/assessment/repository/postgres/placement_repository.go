@@ -13,6 +13,21 @@ import (
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
 )
 
+// Keep all learner-facing consumers on the same pinned-version placement policy.
+// Course content intentionally accepts both modes; path mocks have their own catalog.
+const learnerPlacementModePredicate = `(p.slot='course' OR (v.assessment_kind='normal' AND ((p.slot IN ('training','foundation') AND v.normal_mode='practice') OR (p.slot='tests' AND v.normal_mode='exam'))))`
+
+func placementModeCompatible(slot assessment.PlacementSlot, kind assessment.Kind, mode assessment.NormalMode) bool {
+	if slot == assessment.PlacementCourse {
+		return true
+	}
+	if kind != assessment.KindNormal {
+		return false
+	}
+	return (slot == assessment.PlacementTests && mode == assessment.ModeExam) ||
+		((slot == assessment.PlacementTraining || slot == assessment.PlacementFoundation) && mode == assessment.ModePractice)
+}
+
 func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID string, w assessment.PlacementWrite) (assessment.Placement, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -25,8 +40,10 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 
 	var version, definitionRevision int
 	var school bool
+	var kind assessment.Kind
+	var mode assessment.NormalMode
 	err = tx.QueryRow(ctx, `
-		SELECT d.published_version,d.revision,d.owner_type='school' OR d.school_draft_school_id IS NOT NULL
+		SELECT d.published_version,d.revision,d.owner_type='school' OR d.school_draft_school_id IS NOT NULL,v.assessment_kind,COALESCE(v.normal_mode,'')
 		FROM assessments d
 		JOIN assessment_versions v
 		  ON v.assessment_id=d.id
@@ -38,7 +55,7 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 		  AND v.path_id=$2::uuid
 		  AND v.subject_id=$3::uuid
 		FOR UPDATE OF d
-	`, assessmentID, w.PathID, w.SubjectID).Scan(&version, &definitionRevision, &school)
+	`, assessmentID, w.PathID, w.SubjectID).Scan(&version, &definitionRevision, &school, &kind, &mode)
 	if err != nil {
 		return assessment.Placement{}, mapError(err)
 	}
@@ -51,6 +68,10 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 			return assessment.Placement{}, assessment.ErrCoursePlacementSchoolScope
 		}
 	}
+	if !placementModeCompatible(w.Slot, kind, mode) {
+		return assessment.Placement{}, assessment.ErrConflict
+	}
+
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO assessment_learning_placements(
@@ -214,9 +235,14 @@ func (r *Repository) PatchPlacement(ctx context.Context, actor, id string, expec
 		return assessment.Placement{}, err
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE assessment_learning_placements
+		UPDATE assessment_learning_placements p
 		SET access_type=$3,is_visible=$4,sort_order=$5,updated_at=now()
 		WHERE id=$1::uuid AND updated_at=$2
+		  AND (NOT $4::boolean OR EXISTS (
+		    SELECT 1 FROM assessment_versions v
+		    WHERE v.assessment_id=p.assessment_id AND v.version=p.assessment_version
+		      AND `+learnerPlacementModePredicate+`
+		  ))
 	`, id, expected, string(accessType), visible, sortOrder)
 	if err != nil {
 		return assessment.Placement{}, mapError(err)
@@ -255,6 +281,7 @@ func (r *Repository) ListLearnerPlacements(ctx context.Context, student string, 
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
           AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
+		  AND `+learnerPlacementModePredicate+`
 		  AND p.path_id=$2::uuid
 		  AND p.subject_id=$3::uuid
 		  AND p.slot=$4
@@ -304,6 +331,8 @@ func (r *Repository) CountLearnerPlacementProgress(ctx context.Context, student 
 		JOIN assessments d ON d.id=p.assessment_id
 		JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
 		WHERE p.is_visible=true AND d.workflow_status='approved' AND d.is_published=true AND d.is_visible=true AND p.assessment_version=d.published_version
+		  AND `+learnerPlacementModePredicate+`
+		  AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
 		  AND p.path_id=$2::uuid AND p.subject_id=$3::uuid AND p.slot=$4
 	`, student, q.PathID, q.SubjectID, string(q.Slot)).Scan(&out.Total, &out.Completed)
 	return out, mapError(err)
@@ -323,6 +352,7 @@ WHERE p.id=$1::uuid
   AND a.is_published=true
   AND a.is_visible=true AND p.assessment_version=a.published_version
   AND (p.slot<>'course' OR (a.owner_type<>'school' AND a.school_draft_school_id IS NULL))
+  AND `+learnerPlacementModePredicate+`
 `, placementID).Scan(
 		&out.AssessmentID, &out.AssessmentKind, &out.BaseAccess, &out.PlacementID, &out.PlacementSlot,
 		&out.PlacementAccess, &out.PathID, &out.SubjectID, &out.CourseID,
@@ -399,6 +429,7 @@ func (r *Repository) StartPlacement(ctx context.Context, student, placementID, s
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
           AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
+		  AND `+learnerPlacementModePredicate+`
 		FOR SHARE OF d,p
 	`, placementID).Scan(&assessmentID, &version, &maxAttempts, &timeLimit)
 	if err != nil {
@@ -534,6 +565,7 @@ func (r *Repository) ListStudyPlanResources(
 		  AND d.is_published=true
 		  AND d.is_visible=true AND p.assessment_version=d.published_version
           AND (p.slot<>'course' OR (d.owner_type<>'school' AND d.school_draft_school_id IS NULL))
+		  AND `+learnerPlacementModePredicate+`
 		  AND p.path_id=$2::uuid
 		  AND (COALESCE(cardinality($3::uuid[]),0)=0 OR p.subject_id=ANY($3::uuid[]))
 		  AND p.slot IN ('training','tests','foundation','course')

@@ -1,4 +1,5 @@
 import { BookOpen } from 'lucide-react';
+import { PracticeAnswerFeedback } from './PracticeAnswerFeedback';
 import './attemptChoice.css';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
@@ -8,8 +9,7 @@ import { QuestionRichContent } from '../../../../shared/components/QuestionRichC
 import type { Attempt } from '../../api/attempt-client';
 import {
   isLongMathChoice,
-  optionLabel,
-  resolveOptionLabelIndex,
+  assessmentOptionLabel,
   showOptionLabels,
   showOptionText,
 } from '../../questionPresentation';
@@ -22,7 +22,6 @@ interface AttemptQuestionCardProps {
   hasImage: boolean;
   resolvedImageUrl: string | null;
   imageEmbeddedOptions: boolean;
-  isTahsili: boolean;
   draftChoice: { attemptId: string; questionId: string; option: number } | null;
   savingAnswer: boolean;
   busy: boolean;
@@ -38,13 +37,15 @@ export function AttemptQuestionCard({
   hasImage,
   resolvedImageUrl,
   imageEmbeddedOptions,
-  isTahsili,
   draftChoice,
   savingAnswer,
   busy,
   onChoose,
   onZoomImage,
 }: AttemptQuestionCardProps) {
+  const feedbackEnabled = attempt.practiceFeedbackMode === 'after_answer';
+  const answerLocked = feedbackEnabled && saved?.answerLocked === true;
+  const pendingFirstChoice = feedbackEnabled && draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id ? draftChoice.option : null;
   const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = hasImage && hasChoiceImages;
@@ -154,12 +155,7 @@ export function AttemptQuestionCard({
         hasLongMath={hasLongMath}
       >
         {question.options.map((option, displayIndex) => {
-          const label = optionLabel(
-            resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions || isTahsili),
-            question.learnerPresentation,
-            imageEmbeddedOptions ? option.text : undefined,
-            isTahsili,
-          );
+          const label = assessmentOptionLabel(attempt.title, question, option, displayIndex);
           const isSelected =
             (draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id
               ? draftChoice.option
@@ -193,7 +189,7 @@ export function AttemptQuestionCard({
                     ? `${label} ${option.text || ''} صورة الاختيار ${label}`
                     : undefined
                 }
-                disabled={savingAnswer || busy}
+                disabled={savingAnswer || busy || answerLocked || (pendingFirstChoice != null && pendingFirstChoice !== option.index)}
                 onClick={() => onChoose(option.index)}
                 className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : dualArtwork ? 'min-h-12' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
               >
@@ -236,6 +232,16 @@ export function AttemptQuestionCard({
           );
         })}
       </AutomaticChoiceGrid>
+      {feedbackEnabled ? (
+        <PracticeAnswerFeedback
+          key={question.id}
+          question={question}
+          saved={saved}
+          assessmentTitle={attempt.title}
+          imageEmbeddedOptions={imageEmbeddedOptions}
+          isNightMode={isNightMode}
+        />
+      ) : null}
     </section>
   );
 }

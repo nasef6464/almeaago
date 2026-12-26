@@ -43,7 +43,6 @@ export function AssessmentAttemptPage() {
     currentAnswered,
     resolvedImageUrl,
     hasImage,
-    isTahsili,
     imageEmbeddedOptions,
     answeredCount,
     unansweredCount,
@@ -178,7 +177,6 @@ export function AssessmentAttemptPage() {
             hasImage={hasImage}
             resolvedImageUrl={resolvedImageUrl}
             imageEmbeddedOptions={imageEmbeddedOptions}
-            isTahsili={isTahsili}
             draftChoice={draftChoice}
             savingAnswer={savingAnswer}
             busy={busy}

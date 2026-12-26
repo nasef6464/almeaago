@@ -99,11 +99,11 @@ export function AssessmentEditorInfoTab() {
                     }`}
                   >
                     <div className="font-black text-sm">وضع تدريب مرن</div>
-                    <div className="text-gray-500 mt-1">بدون مؤقت تنازلي صارم، تظهر تلميحات الشرح المباشرة.</div>
+                    <div className="text-gray-500 mt-1">تدريب مرن؛ يمكن اختيار موعد عرض التغذية الراجعة من الإعدادات.</div>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setVersion((v) => ({ ...v, normalMode: 'exam' }))}
+                    onClick={() => setVersion((v) => ({ ...v, normalMode: 'exam', practiceFeedbackMode: 'after_submission' }))}
                     className={`rounded-xl border p-3 text-right text-xs transition ${
                       version.normalMode === 'exam'
                         ? 'border-amber-500 bg-amber-50 font-bold text-amber-900 ring-2 ring-amber-400'

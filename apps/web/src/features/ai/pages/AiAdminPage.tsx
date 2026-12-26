@@ -1,14 +1,23 @@
 import { Activity, Building2, BrainCircuit, CheckCircle2, FileSpreadsheet, FlaskConical, Gauge, Loader2, MessageCircleQuestion, RefreshCcw, Save, ShieldAlert, ShieldCheck, Sparkles, Timer, Volume2, Zap } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
-import { aiClient } from '../api/ai-client';
+import { AiRequestError, aiClient } from '../api/ai-client';
 import type { AiAdminCopilotResult, AiAdminCopilotToolSpec, AiAdminReadiness, AiInteraction, AiProvider, AiProviderSetting, AiUsageSummary, SchoolAiQuotaRow } from '../api/ai-types';
+import { ProviderDrafts } from './providerDrafts';
+import { AiProviderCredentialsPanel } from '../components/AiProviderCredentialsPanel';
 
 const labels: Record<AiProvider, string> = {
     gemini: 'Gemini', openrouter: 'OpenRouter', qwen: 'Qwen', deepseek: 'DeepSeek', openai: 'OpenAI', ollama: 'Ollama', lmstudio: 'LM Studio',
 };
+const cloudProviders = new Set<AiProvider>(['gemini', 'openrouter', 'qwen', 'deepseek', 'openai']);
 
 export function AiAdminPage() {
+    const auth = useAuth();
+    if (auth.loading) return <main dir="rtl" className="p-10 text-center font-black">جاري تحميل إدارة الذكاء الاصطناعي...</main>;
+    if (!auth.user || !auth.user.roles.includes('admin')) return <main dir="rtl" className="p-10 text-center font-black text-rose-700">هذه الشاشة لمدير المنصة فقط.</main>;
+    return <AiAdminWorkspace key={auth.user.id} />;
+}
+function AiAdminWorkspace() {
     const { user, loading: authLoading, getCsrfToken } = useAuth();
     const [providers, setProviders] = useState<AiProviderSetting[]>([]);
     const [interactions, setInteractions] = useState<AiInteraction[]>([]);
@@ -26,6 +35,18 @@ export function AiAdminPage() {
     const [schoolQuotas, setSchoolQuotas] = useState<SchoolAiQuotaRow[]>([]);
     const [geminiLatency, setGeminiLatency] = useState<number | null>(null);
     const [isPinging, setIsPinging] = useState(false);
+    const refreshSeqRef = useRef(0), providerDrafts = useRef(new ProviderDrafts()), initialized = useRef(false);
+    async function refreshProvidersQuietly() {
+        const seq = ++refreshSeqRef.current;
+        try {
+            const [p, r] = await Promise.all([aiClient.providers(), aiClient.readiness()]);
+            if (seq !== refreshSeqRef.current) return;
+            setProviders(providerDrafts.current.merge(p.items || []));
+            setReadiness(r.readiness);
+        } catch {
+            // Keep existing panel state; the next manual refresh surfaces errors.
+        }
+    }
 
     async function resetSchoolUsage(schoolId: string) {
         setSaving('quota:' + schoolId);
@@ -70,7 +91,7 @@ export function AiAdminPage() {
         try {
             const csrf = await getCsrfToken();
             const res = await aiClient.resetCircuitBreakers(csrf);
-            setProviders(res.items || []);
+            setProviders(providerDrafts.current.merge(res.items || []));
             setNotice('تمت إعادة ضبط دوائر حماية الأعطال (Circuit Breakers) في الخادم بنجاح.');
             setReload(x => x + 1);
         } catch (e) {
@@ -82,7 +103,8 @@ export function AiAdminPage() {
 
     useEffect(() => {
         if (authLoading || !user || !user.roles.includes('admin')) return;
-        const c = new AbortController(); setBusy(true); setError(''); setCopilotToolsError('');
+        const seq = ++refreshSeqRef.current;
+        const c = new AbortController(); if (!initialized.current) setBusy(true); setError(''); setCopilotToolsError('');
         Promise.all([
             aiClient.providers(c.signal),
             aiClient.interactions(1, 50, c.signal),
@@ -95,7 +117,9 @@ export function AiAdminPage() {
             ),
         ])
             .then(([p, i, u, r, q, t]) => {
-                setProviders(p.items || []);
+                if (c.signal.aborted) return;
+                initialized.current = true;
+                if (seq === refreshSeqRef.current) setProviders(providerDrafts.current.merge(p.items || []));
                 setInteractions(i.items || []);
                 setUsage(u.usage);
                 setReadiness(r.readiness);
@@ -107,7 +131,6 @@ export function AiAdminPage() {
             .finally(() => { if (!c.signal.aborted) setBusy(false) });
         return () => c.abort();
     }, [authLoading, reload, user]);
-
     const summary = useMemo(() => ({
         enabled: (providers || []).filter(x => x.enabled).length,
         configured: (providers || []).filter(x => x.secretConfigured).length,
@@ -116,7 +139,6 @@ export function AiAdminPage() {
         fallback: usage?.fallback24h || 0,
         errors: usage?.error24h || 0,
     }), [providers, usage]);
-
     const telemetry = useMemo(() => {
         const openCount = readiness?.openCircuits?.length || 0;
         const total24h = usage?.last24h || 0;
@@ -131,11 +153,11 @@ export function AiAdminPage() {
             .join(' → ') || 'غير مفعّل';
         return { openCount, availability, total24h, errors24h, chain };
     }, [providers, readiness, usage]);
-
     function patch(provider: AiProvider, field: keyof AiProviderSetting, value: unknown) {
+        const row = providers.find(item => item.provider === provider);
+        if (row) providerDrafts.current.patch(row, field, value);
         setProviders(rows => rows.map(row => row.provider === provider ? { ...row, [field]: value } : row));
     }
-
     async function save(row: AiProviderSetting) {
         setSaving('save:' + row.provider); setError(''); setNotice('');
         try {
@@ -144,9 +166,17 @@ export function AiAdminPage() {
                 enabled: row.enabled, model: row.model.trim(), baseUrl: row.baseUrl.trim(), priority: Number(row.priority),
                 maxOutputTokens: Number(row.maxOutputTokens), expectedRevision: row.revision,
             }, csrf);
-            setProviders(rows => rows.map(x => x.provider === row.provider ? res.provider : x));
+            const merged = providerDrafts.current.saved(row, res.provider);
+            setProviders(rows => rows.map(x => x.provider === row.provider ? merged : x));
+            refreshSeqRef.current += 1;
             setNotice(`تم حفظ إعدادات ${labels[row.provider]}.`);
-        } catch (e) { setError(e instanceof Error ? e.message : 'تعذر حفظ المزود') }
+        } catch (e) {
+            if (e instanceof AiRequestError && e.status === 409) {
+                providerDrafts.current.refreshConflict(row.provider);
+                await refreshProvidersQuietly();
+                setError('تغيّرت إعدادات المزود. مسودتك محفوظة؛ راجعها قبل إعادة الحفظ.');
+            } else setError('تعذر حفظ المزود');
+        }
         finally { setSaving('') }
     }
 
@@ -458,6 +488,9 @@ export function AiAdminPage() {
                     </div>
                     <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs font-bold text-gray-600"><div>Base URL: <span className="font-mono">{row.baseUrl || 'server-local runtime'}</span></div><div className="mt-1">Failures: {row.health.consecutiveFailures}{row.health.lastError ? ` · آخر خطأ: ${row.health.lastError}` : ''}</div></div>
                     <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => void save(row)} disabled={Boolean(saving)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-black text-white disabled:opacity-40">{saving === 'save:' + row.provider ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}حفظ</button><button type="button" onClick={() => void test(row)} disabled={Boolean(saving) || !row.secretConfigured} className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-black disabled:opacity-40">{saving === 'test:' + row.provider ? <Loader2 size={15} className="animate-spin" /> : <FlaskConical size={15} />}اختبار المزود</button></div>
+                    {cloudProviders.has(row.provider) ? (
+                        <AiProviderCredentialsPanel key={user.id + row.provider} actorId={user.id} provider={row.provider} providerLabel={labels[row.provider]} getCsrfToken={getCsrfToken} onChanged={() => void refreshProvidersQuietly()} />
+                    ) : null}
                 </article>
             })}
         </section>

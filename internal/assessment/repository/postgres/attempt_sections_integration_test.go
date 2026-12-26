@@ -41,8 +41,10 @@ func TestMockAttemptSectionsAndOrderingPostgres(t *testing.T) {
 	defer db.Close()
 	_, err = db.Exec(ctx, `
 CREATE TABLE assessment_attempts(id uuid,assessment_id uuid,assessment_version int,student_id uuid,attempt_number int,status text,started_at timestamptz,expires_at timestamptz,submitted_at timestamptz,section_state jsonb NOT NULL DEFAULT '{}'::jsonb,updated_at timestamptz DEFAULT now(),assignment_id uuid,session_id uuid,placement_id uuid);
-CREATE TABLE assessment_versions(assessment_id uuid,version int,title text,show_progress_bar boolean,require_answer_before_next boolean,allow_question_review boolean,randomize_options boolean,show_results_report boolean,randomize_questions boolean,assessment_kind text,mock_presentation_mode text,mock_strict_section_lock boolean,option_layout text NOT NULL DEFAULT 'auto',path_id uuid,subject_id uuid,normal_mode text);
+CREATE TABLE assessment_versions(assessment_id uuid,version int,title text,show_progress_bar boolean,require_answer_before_next boolean,allow_question_review boolean,randomize_options boolean,show_results_report boolean,randomize_questions boolean,assessment_kind text,mock_presentation_mode text,mock_strict_section_lock boolean,option_layout text NOT NULL DEFAULT 'auto',path_id uuid,subject_id uuid,normal_mode text,practice_feedback_mode text NOT NULL DEFAULT 'after_submission');
 CREATE TABLE assessments(id uuid PRIMARY KEY,owner_type text NOT NULL);
+CREATE TABLE paths(id uuid PRIMARY KEY,code text);
+CREATE TABLE questions(id uuid PRIMARY KEY,question_code text NOT NULL);
 CREATE TABLE assessment_learning_placements(id uuid,assessment_id uuid,assessment_version int,path_id uuid,subject_id uuid,slot text,is_visible boolean);
 -- No question banks are seeded in this section-ordering fixture.
 CREATE FUNCTION attempt_question_bank_labels(uuid,uuid,uuid,text) RETURNS jsonb LANGUAGE sql AS $$ SELECT '[]'::jsonb $$;
@@ -63,6 +65,7 @@ INSERT INTO assessment_version_questions VALUES
  ('00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000102',1,'00000000-0000-0000-0000-000000000010',2,1),
  ('00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000103',1,'00000000-0000-0000-0000-000000000020',1,1),
  ('00000000-0000-0000-0000-000000000001',1,'00000000-0000-0000-0000-000000000104',1,'00000000-0000-0000-0000-000000000020',2,1);
+INSERT INTO questions SELECT question_id,question_id::text FROM assessment_version_questions;
 INSERT INTO question_versions SELECT question_id,question_version,'text','question',NULL,'',false,'','{}'::jsonb,'easy' FROM assessment_version_questions;
 UPDATE question_versions SET video_url='https://example.invalid/solution';
 `)

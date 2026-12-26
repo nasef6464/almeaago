@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Sigma } from 'lucide-react';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { optionLabel, showOptionLabels, showOptionText, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
+import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { MathFormulaModal } from '../../classroom/components/whiteboard/MathFormulaModal';
 
 type SymbolCategory = 'qudrat' | 'tahsili_math' | 'physics' | 'chemistry';
@@ -102,6 +103,12 @@ export interface MathPhysicsToolbarProps {
   previewOptions?: string[];
   previewExplanation?: string;
   previewPresentation?: LearnerQuestionPresentation;
+  previewStem?: React.ReactNode;
+  previewChoiceAssetIds?: string[];
+  previewOptionsEmbedded?: boolean;
+  previewPersistedOptionCount?: number;
+  previewRequired?: boolean;
+  previewFooter?: React.ReactNode;
 }
 
 export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
@@ -110,10 +117,24 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
   previewOptions = [],
   previewExplanation = '',
   previewPresentation,
+  previewStem,
+  previewChoiceAssetIds = [],
+  previewOptionsEmbedded,
+  previewPersistedOptionCount = 0,
+  previewRequired = false,
+  previewFooter,
 }) => {
   const [category, setCategory] = useState<SymbolCategory>('qudrat');
   const [showFormulaModal, setShowFormulaModal] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
+  const [previewToggled, setPreviewToggled] = useState(false);
+  const showPreview = previewToggled || previewRequired;
+  const showLabels = previewOptionsEmbedded === undefined || showOptionLabels(previewPresentation, previewOptionsEmbedded);
+  const showText = previewOptionsEmbedded === undefined || showOptionText(previewPresentation, previewOptionsEmbedded);
+  const showsChoice = (text: string, index: number) => Boolean(
+    (showText && text.trim()) ||
+    (!previewOptionsEmbedded && previewChoiceAssetIds[index]) ||
+    (showLabels && (previewOptionsEmbedded || index < previewPersistedOptionCount)),
+  );
 
   return (
     <div className="rounded-2xl border border-indigo-200 bg-white p-3 shadow-xs space-y-2.5" dir="rtl">
@@ -146,7 +167,8 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setShowPreview((prev) => !prev)}
+            onClick={() => setPreviewToggled((prev) => !prev)}
+            disabled={previewRequired}
             className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-black cursor-pointer transition ${
               showPreview
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
@@ -183,7 +205,8 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
           data-testid="question-authoring-math-preview"
         >
           <div className="text-[11px] font-black text-emerald-800">معاينة عرض السؤال والمعادلات للطالب:</div>
-          {previewText.trim() ? (
+          {previewStem}
+          {previewOptionsEmbedded ? null : previewText.trim() ? (
             <QuestionRichContent
               as="div"
               className="rounded-lg bg-white p-2.5 font-medium leading-relaxed text-slate-900 border border-emerald-100 whitespace-pre-wrap"
@@ -193,16 +216,19 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
           ) : (
             <p className="text-xs text-slate-400">اكتب نص السؤال لمعاينة المعادلات...</p>
           )}
-          {previewOptions.some((opt) => opt.trim()) ? (
-            <div className="grid gap-1.5 sm:grid-cols-2">
+          {previewOptions.some(showsChoice) ? (
+            <div role="group" aria-label="الاختيارات" className="grid gap-1.5 sm:grid-cols-2">
               {previewOptions.map((opt, idx) =>
-                opt.trim() ? (
+                showsChoice(opt, idx) ? (
                   <div
                     key={idx}
                     className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200"
                   >
-                    <span className="font-black text-slate-500">{optionLabel(idx, previewPresentation)}</span>
-                    <QuestionRichContent value={opt} mathDirection={previewPresentation?.mathDirection} />
+                    {showLabels ? <span className="font-black text-slate-500">{optionLabel(idx, previewPresentation, previewOptionsEmbedded ? opt : undefined)}</span> : null}
+                    {showText && opt.trim() ? <QuestionRichContent value={opt} mathDirection={previewPresentation?.mathDirection} /> : null}
+                    {!previewOptionsEmbedded && previewChoiceAssetIds[idx] ? (
+                      <QuestionAssetImage assetId={previewChoiceAssetIds[idx]} alt={`صورة الخيار ${idx + 1}`} className="max-h-24 max-w-full rounded-lg object-contain" />
+                    ) : null}
                   </div>
                 ) : null,
               )}
@@ -214,6 +240,7 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
               <QuestionRichContent value={previewExplanation} mathDirection={previewPresentation?.mathDirection} />
             </div>
           ) : null}
+          {previewFooter}
         </div>
       )}
 

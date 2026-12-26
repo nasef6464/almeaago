@@ -14,7 +14,7 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { assessmentOptionLabel, showOptionLabels, showOptionText } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
@@ -153,7 +153,7 @@ export function ReviewQuestionCard({
         separatesStemArtwork={dualArtwork}
       >
         {question.options.map((option, displayIndex) => {
-          const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions);
+          const label = assessmentOptionLabel(detail.title, question, option, displayIndex);
           const selected = question.selectedOptionIndex === option.index;
           const correct = detail.showAnswers && question.correctOptionIndex === option.index;
           const feedback = <>
@@ -177,13 +177,7 @@ export function ReviewQuestionCard({
                 <div className="min-w-0">
                   {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
                     <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
-                      {optionLabel(
-                        labelIndex,
-                        question.learnerPresentation,
-                        imageEmbeddedOptions ? option.text : undefined,
-                        imageEmbeddedOptions &&
-                          question.options.some((item) => /^[a-d]$/i.test(item.text.trim())),
-                      )}
+                      {label}
                     </span>
                   ) : null}
                   {!imageEmbeddedOptions && choicesShowText ? (
@@ -191,7 +185,7 @@ export function ReviewQuestionCard({
                   ) : null}
                   {dualArtwork ? feedback : null}
                 </div>
-                {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`} onZoom={onZoomImage} /> : null}
+                {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${label}`} onZoom={onZoomImage} /> : null}
               </div>
               {!dualArtwork ? feedback : null}
             </div>

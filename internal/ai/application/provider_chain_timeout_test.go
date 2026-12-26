@@ -47,3 +47,43 @@ func TestProviderChainRespectsTotalTimeout(t *testing.T) {
 		t.Fatalf("circuit-breaker failure must be recorded with a non-canceled context: %v", repo.failureContextErrors)
 	}
 }
+
+type cancelOnSuccessProviderStub struct {
+	cancel context.CancelFunc
+}
+
+func (p *cancelOnSuccessProviderStub) SecretConfigured(ai.Provider) bool { return true }
+
+func (p *cancelOnSuccessProviderStub) Call(context.Context, ai.ProviderSetting, string) (ai.ProviderCallResult, error) {
+	if p.cancel != nil {
+		p.cancel()
+	}
+	return ai.ProviderCallResult{Text: "ok", Model: "test-model"}, nil
+}
+
+func (p *cancelOnSuccessProviderStub) CallMultimodal(context.Context, ai.ProviderSetting, string, *ai.ChatImageData, bool) (ai.ProviderCallResult, error) {
+	return ai.ProviderCallResult{Text: "ok", Model: "test-model"}, nil
+}
+
+func TestProviderChainRecordsSuccessWithNonCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	repo := &repoStub{settings: []ai.ProviderSetting{
+		{Provider: ai.ProviderGemini, Enabled: true, Health: ai.ProviderHealth{ConsecutiveFailures: 2}},
+	}}
+	service := &Service{
+		repo:      repo,
+		providers: &cancelOnSuccessProviderStub{cancel: cancel},
+		cfg:       Config{ProviderChainTimeout: 5 * time.Second},
+		now:       time.Now,
+	}
+	resp, err := service.callProviderChain(ctx, "prompt")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if resp.Text != "ok" {
+		t.Fatalf("unexpected response: %#v", resp)
+	}
+	if len(repo.successContextErrors) != 1 || repo.successContextErrors[0] != nil {
+		t.Fatalf("circuit-breaker recovery must be recorded with a non-canceled context: %v", repo.successContextErrors)
+	}
+}

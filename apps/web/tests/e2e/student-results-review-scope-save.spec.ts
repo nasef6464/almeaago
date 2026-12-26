@@ -72,15 +72,20 @@ test('saved question remains globally saved across two attempts for the same lea
   await page.getByRole('button', { name: 'العودة للملخص', exact: true }).click();
   await page.getByRole('button', { name: 'المحاولات السابقة' }).click();
   await expect(page.getByRole('heading', { name: 'محاولاتك السابقة' })).toBeVisible();
-  const secondGroup = page.getByRole('button', { name: /attempt-2/ });
-  await expect(secondGroup).toHaveAttribute('aria-expanded', 'false');
-  await secondGroup.click();
+  // Titles can change between attempts of the same assessment. The history
+  // groups by assessment ID, so expand the shared group and choose the exact attempt.
+  await expect(page.getByText('2 محاولة في 1 اختبار')).toBeVisible();
+  const group = page.getByRole('button', { name: /attempt-1/ });
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await group.click();
+  await expect(page.getByRole('link', { name: 'تحليل', exact: true })).toHaveCount(2);
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 915 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: `test-results/assessment-previous-attempts-${width}.png`, fullPage: true });
   }
-  await page.getByRole('link', { name: 'تحليل', exact: true }).click();
+  await page.getByRole('link', { name: 'تحليل', exact: true })
+    .and(page.locator('a[href="/assessment-results/attempt-2"]')).click();
   await expect(page.getByRole('heading', { name: 'attempt-2' })).toBeVisible();
   await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
   await expect(page.getByText(question.text)).toBeVisible();
@@ -119,8 +124,10 @@ test('late failed save from a previous result cannot replace the next result', a
   await requested;
   await page.getByRole('button', { name: 'العودة للملخص', exact: true }).click();
   await page.getByRole('button', { name: 'المحاولات السابقة' }).click();
-  await page.getByRole('button', { name: /attempt-2/ }).click();
-  await page.getByRole('link', { name: 'تحليل', exact: true }).click();
+  await expect(page.getByText('2 محاولة في 1 اختبار')).toBeVisible();
+  await page.getByRole('button', { name: /attempt-1/ }).click();
+  await page.getByRole('link', { name: 'تحليل', exact: true })
+    .and(page.locator('a[href="/assessment-results/attempt-2"]')).click();
   await expect(page.getByRole('heading', { name: 'attempt-2' })).toBeVisible();
   await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
   release();

@@ -61,7 +61,7 @@ func validateRefsBatchWrite() assessment.Write {
 		Version: assessment.Version{
 			PathID:    "40000000-0000-4000-8000-000000000001",
 			SubjectID: "40000000-0000-4000-8000-000000000002",
-			Kind:      assessment.KindNormal,
+			Kind:      assessment.KindMock,
 		},
 		Sections:  sections,
 		Questions: questions,

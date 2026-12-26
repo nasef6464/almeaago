@@ -1,7 +1,7 @@
 import { apiFetch } from '../../../../shared/api/http';
 import { useEffect, useState, useMemo } from 'react';
 import { assessmentClient } from '../../../assessment/api/assessment-client';
-import type { QuestionSummary as AssessmentBankQuestion } from '../../../assessment/api/assessment-types';
+import type { PracticeFeedbackMode, QuestionSummary as AssessmentBankQuestion } from '../../../assessment/api/assessment-types';
 import { contentClient } from '../../../content/api/content-client';
 import type { TaxonomyPath, TaxonomySkill, TaxonomySubject } from '../../../content/api/content-types';
 import { resolveTeacherComposeScope } from '../supervisorTestsManagerLogic';
@@ -38,6 +38,11 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
     );
 
   const [composeKind, setComposeKind] = useState<'normal' | 'mock' | 'drill'>('normal');
+  const [composeFeedbackMode, setComposeFeedbackMode] = useState<PracticeFeedbackMode>('after_submission');
+
+  useEffect(() => {
+    if (!composeModalOpen) setComposeFeedbackMode('after_submission');
+  }, [composeModalOpen]);
 
   const [composeTargetClass, setComposeTargetClass] = useState<string>('all');
 
@@ -253,6 +258,7 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
               subjectId: isMock ? '' : composeSubjectId,
               kind: isMock ? 'mock' : 'normal',
               normalMode: isMock ? '' : composeKind === 'drill' ? 'practice' : 'exam',
+              practiceFeedbackMode: !isMock && composeKind === 'drill' ? composeFeedbackMode : 'after_submission',
               showExplanations: true,
               showAnswers: true,
               showResultsReport: true,
@@ -379,6 +385,8 @@ export function useSupervisorComposeState(scope: SupervisorTestsScope, ui: Super
     setComposeTitle,
     composeKind,
     setComposeKind,
+    composeFeedbackMode,
+    setComposeFeedbackMode,
     composeTargetClass,
     setComposeTargetClass,
     availableComposeQuestions,

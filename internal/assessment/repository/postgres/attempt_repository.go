@@ -165,7 +165,7 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
 	var expires, submitted *time.Time
 	var sectionState []byte
 	var serverTime time.Time
-	e := r.db.QueryRow(ctx, `SELECT x.id::text,x.assessment_id::text,x.assessment_version,x.student_id::text,x.attempt_number,x.status,v.title,x.started_at,x.expires_at,x.submitted_at,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.randomize_options,v.show_results_report,v.assessment_kind,COALESCE(v.mock_presentation_mode,''),v.mock_strict_section_lock,x.section_state,clock_timestamp(),v.option_layout FROM assessment_attempts x JOIN assessment_versions v ON v.assessment_id=x.assessment_id AND v.version=x.assessment_version WHERE x.id=$1::uuid`, id).Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.StudentID, &a.AttemptNumber, &a.Status, &a.Title, &a.StartedAt, &expires, &submitted, &a.ShowProgressBar, &a.RequireAnswerBeforeNext, &a.AllowQuestionReview, &a.RandomizeOptions, &a.ShowResultsReport, &a.Kind, &a.MockPresentationMode, &a.MockStrictSectionLock, &sectionState, &serverTime, &a.OptionLayout)
+	e := r.db.QueryRow(ctx, `SELECT x.id::text,x.assessment_id::text,x.assessment_version,x.student_id::text,x.attempt_number,x.status,v.title,x.started_at,x.expires_at,x.submitted_at,v.show_progress_bar,v.require_answer_before_next,v.allow_question_review,v.randomize_options,v.show_results_report,v.assessment_kind,COALESCE(v.mock_presentation_mode,''),v.mock_strict_section_lock,x.section_state,clock_timestamp(),v.option_layout,v.practice_feedback_mode,COALESCE(v.normal_mode,'') FROM assessment_attempts x JOIN assessment_versions v ON v.assessment_id=x.assessment_id AND v.version=x.assessment_version WHERE x.id=$1::uuid`, id).Scan(&a.ID, &a.AssessmentID, &a.AssessmentVersion, &a.StudentID, &a.AttemptNumber, &a.Status, &a.Title, &a.StartedAt, &expires, &submitted, &a.ShowProgressBar, &a.RequireAnswerBeforeNext, &a.AllowQuestionReview, &a.RandomizeOptions, &a.ShowResultsReport, &a.Kind, &a.MockPresentationMode, &a.MockStrictSectionLock, &sectionState, &serverTime, &a.OptionLayout, &a.PracticeFeedbackMode, &a.NormalMode)
 	if e != nil {
 		return a, mapError(e)
 	}
@@ -202,12 +202,12 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
       attempt_question_bank_labels(aq.question_id,COALESCE(p.path_id,v.path_id),COALESCE(p.subject_id,v.subject_id),
         CASE WHEN p.id IS NOT NULL THEN p.slot WHEN v.assessment_kind='mock' THEN 'mocks'
           WHEN v.normal_mode='practice' THEN 'training' ELSE 'tests' END)
-      ELSE '[]'::jsonb END
+      ELSE '[]'::jsonb END,COALESCE(path.code,'')
     FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
     JOIN assessment_attempts x ON x.id=$3::uuid
     JOIN assessments definition ON definition.id=x.assessment_id
  JOIN questions q ON q.id=aq.question_id
-    LEFT JOIN assessment_learning_placements p ON (p.id,p.assessment_id,p.assessment_version)=(x.placement_id,x.assessment_id,x.assessment_version) JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version JOIN assessment_versions v ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version LEFT JOIN assessment_sections sec ON sec.id=aq.section_id AND sec.assessment_id=aq.assessment_id AND sec.assessment_version=aq.assessment_version LEFT JOIN assets a ON a.id=qv.image_asset_id WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND (NOT $4::boolean OR COALESCE(aq.section_id::text,'')=$5) ORDER BY CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,CASE WHEN v.randomize_questions THEN md5($3||aq.question_id::text) ELSE lpad(aq.sort_order::text,12,'0') END,aq.question_id`, a.AssessmentID, a.AssessmentVersion, a.ID, strict, activeSection)
+    LEFT JOIN assessment_learning_placements p ON (p.id,p.assessment_id,p.assessment_version)=(x.placement_id,x.assessment_id,x.assessment_version) JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version JOIN assessment_versions v ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version LEFT JOIN assessment_sections sec ON sec.id=aq.section_id AND sec.assessment_id=aq.assessment_id AND sec.assessment_version=aq.assessment_version LEFT JOIN assets a ON a.id=qv.image_asset_id LEFT JOIN paths path ON path.id=v.path_id WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND (NOT $4::boolean OR COALESCE(aq.section_id::text,'')=$5) ORDER BY CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,CASE WHEN v.randomize_questions THEN md5($3||aq.question_id::text) ELSE lpad(aq.sort_order::text,12,'0') END,aq.question_id`, a.AssessmentID, a.AssessmentVersion, a.ID, strict, activeSection)
 	if e != nil {
 		return a, e
 	}
@@ -216,6 +216,9 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
 		return a, e
 	}
 	a.Answers, e = r.readSavedAnswers(ctx, id)
+	if e == nil && a.PracticeFeedbackMode == assessment.PracticeFeedbackAfterAnswer && a.Status == assessment.AttemptInProgress {
+		e = r.attachPracticeFeedback(ctx, &a)
+	}
 	return a, e
 }
 
@@ -241,8 +244,9 @@ func (r *Repository) SaveAnswer(ctx context.Context, student, id, qid string, w 
 	var mode string
 	var lock *bool
 	var requireAnswer bool
+	var feedbackMode assessment.PracticeFeedbackMode
 	var rawState []byte
-	e = tx.QueryRow(ctx, `SELECT a.assessment_id::text,a.assessment_version,a.status,a.expires_at,a.started_at,a.section_state,clock_timestamp(),v.assessment_kind,COALESCE(v.mock_presentation_mode,''),v.mock_strict_section_lock,v.require_answer_before_next FROM assessment_attempts a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version WHERE a.id=$1::uuid AND a.student_id=$2::uuid FOR UPDATE OF a`, id, student).Scan(&aid, &ver, &status, &expires, &started, &rawState, &serverTime, &kind, &mode, &lock, &requireAnswer)
+	e = tx.QueryRow(ctx, `SELECT a.assessment_id::text,a.assessment_version,a.status,a.expires_at,a.started_at,a.section_state,clock_timestamp(),v.assessment_kind,COALESCE(v.mock_presentation_mode,''),v.mock_strict_section_lock,v.require_answer_before_next,v.practice_feedback_mode FROM assessment_attempts a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version WHERE a.id=$1::uuid AND a.student_id=$2::uuid FOR UPDATE OF a`, id, student).Scan(&aid, &ver, &status, &expires, &started, &rawState, &serverTime, &kind, &mode, &lock, &requireAnswer, &feedbackMode)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
 	}
@@ -302,6 +306,18 @@ func (r *Repository) SaveAnswer(ctx context.Context, student, id, qid string, w 
 		}
 		if !valid {
 			return assessment.Attempt{}, assessment.ErrInvalidAnswer
+		}
+	}
+	if feedbackMode == assessment.PracticeFeedbackAfterAnswer {
+		if w.TextAnswer != "" {
+			return assessment.Attempt{}, assessment.ErrInvalidAnswer
+		}
+		var locked bool
+		if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_answers WHERE attempt_id=$1::uuid AND question_id=$2::uuid AND selected_option_index IS NOT NULL AND selected_option_index IS DISTINCT FROM $3::int)`, id, qid, w.SelectedOptionIndex).Scan(&locked); e != nil {
+			return assessment.Attempt{}, e
+		}
+		if locked {
+			return assessment.Attempt{}, assessment.ErrConflict
 		}
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO assessment_answers(attempt_id,assessment_id,assessment_version,question_id,question_version,selected_option_index,text_answer,time_spent_seconds,marked_for_review) VALUES($1::uuid,$2::uuid,$3,$4::uuid,$5,$6,NULLIF($7,''),$8,$9) ON CONFLICT(attempt_id,question_id) DO UPDATE SET selected_option_index=excluded.selected_option_index,text_answer=excluded.text_answer,time_spent_seconds=GREATEST(assessment_answers.time_spent_seconds,excluded.time_spent_seconds),marked_for_review=excluded.marked_for_review,last_saved_at=GREATEST(assessment_answers.last_saved_at,clock_timestamp()) WHERE assessment_answers.question_version=excluded.question_version`, id, aid, ver, qid, qver, w.SelectedOptionIndex, w.TextAnswer, w.TimeSpentSeconds, w.MarkedForReview)

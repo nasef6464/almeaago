@@ -64,8 +64,11 @@ export function useAssessmentEditorQuestionBankState(p: AssessmentEditorPanelPro
       });
     }
 
-  const sourcePicker = (pathId:string,subjectId:string,search:string,difficulty:string,page:number,bank:string,signal:AbortSignal) =>
-      assessmentClient.questions(pathId,subjectId,search,difficulty,100,signal,page,bank);
+  const sourcePicker = async (pathId:string,subjectId:string,search:string,difficulty:string,page:number,bank:string,signal:AbortSignal) => {
+      const result = await assessmentClient.questions(pathId,subjectId,search,difficulty,100,signal,page,bank);
+      if (!p.schoolDraftSchoolId) return result;
+      return {...result, items: result.items.filter(q=>q.ownerType !== 'school' || q.ownerId===p.schoolDraftSchoolId)};
+  };
 
   const qPage = qPagination.scope === qScope ? qPagination.page : 1;
 
@@ -95,7 +98,7 @@ export function useAssessmentEditorQuestionBankState(p: AssessmentEditorPanelPro
         window.clearTimeout(t);
         c.abort();
       };
-    }, [qSearch, qDifficulty, qReload, qPage, selectedSource, questionSubjectId, version.kind, version.pathId, version.subjectId]);
+    }, [qSearch, qDifficulty, qReload, qPage, selectedSource, questionSubjectId, version.kind, version.pathId, version.subjectId, p.schoolDraftSchoolId]);
 
   return {
     qRows,

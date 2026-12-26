@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	aiapp "github.com/nasef6464/almeaago/internal/ai/application"
+	aicredential "github.com/nasef6464/almeaago/internal/ai/credential"
 	aiprovider "github.com/nasef6464/almeaago/internal/ai/provider"
 	airepo "github.com/nasef6464/almeaago/internal/ai/repository/postgres"
 	aihttp "github.com/nasef6464/almeaago/internal/ai/transport/http"
@@ -279,6 +280,14 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	assessmentRepository := assessmentrepo.New(db, auditWriter)
 	aiService.SetResultReviewReader(assessmentRepository)
 	aiService.WithAssessmentGeneratorScope(contentRepository)
+	if cfg.AIKeyEncryptionKey != "" {
+		box, err := aicredential.NewBox(cfg.AIKeyEncryptionKey)
+		if err != nil {
+			logger.Error("ai_credential_cipher_invalid", "error", err)
+			os.Exit(1)
+		}
+		aiService.WithProviderCredentials(aiRepository, box)
+	}
 	assessmentService := assessmentapp.NewService(assessmentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)

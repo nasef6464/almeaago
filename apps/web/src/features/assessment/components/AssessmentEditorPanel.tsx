@@ -19,6 +19,8 @@ export function AssessmentEditorPanel(p: AssessmentEditorPanelProps) {
   const actions = useAssessmentEditorActions(p, form, bank, auto);
 
   if (form.loading) return <div className="p-10 text-center font-black">جاري تحميل منشئ الاختبار...</div>;
+  if (p.schoolDraftSchoolId && !form.detail) return <div className="space-y-3 p-4"><p role="alert" className="text-rose-700">{form.error || 'تعذّر التأكد من المسودة.'}</p><button type="button" onClick={p.onCancel} className="min-h-10 rounded-lg border px-3">العودة للمسودات</button></div>;
+
 
   const model = { ...form, ...bank, ...auto, ...actions, p };
 

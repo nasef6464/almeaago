@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { ResultDetail } from '../../api/attempt-client';
+import { skillDiagnosticAccuracy, skillDiagnosticStatus, skillEvidenceText } from '../../resultSkillEvidence';
 import { resultFoundationPath } from '../../navigation/resultFoundationPath';
 import { AssessmentFollowUpSkills } from '../AssessmentFollowUpSkills';
 import { AssessmentShareScorecard } from '../AssessmentShareScorecard';
@@ -45,7 +46,7 @@ export function AssessmentSkillPlanSection({
             <h2 id="attempt-skills-heading" className="mt-3 text-lg font-black text-gray-900">
               أين كنت قويًا؟ وأين تحتاج دعم؟
             </h2>
-            <p className="mt-1 text-xs font-bold text-gray-500">مستخرج من إجابات هذه المحاولة.</p>
+            <p className="mt-1 text-xs font-bold text-gray-500">مستخرج من إجابات هذه المحاولة، ولا يثبت الإتقان المستمر. نحتاج ثلاث إجابات على الأقل قبل تصنيف أداء المهارة.</p>
           </div>
           {!detail.skillAnalysis.complete ? (
             <p className="rounded-xl bg-amber-50 p-4 text-sm font-bold text-amber-900">
@@ -59,17 +60,18 @@ export function AssessmentSkillPlanSection({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {(
                 [
-                  ['strong', 'نقاط القوة (أتقنتها)', 'border-emerald-100 bg-emerald-50/40', 'text-emerald-800', 'bg-emerald-500'],
+                  ['strong', 'نقاط قوة في هذه المحاولة', 'border-emerald-100 bg-emerald-50/40', 'text-emerald-800', 'bg-emerald-500'],
                   ['weak', 'نقاط تحتاج دعم (أولوية تركيز)', 'border-rose-100 bg-rose-50/40', 'text-rose-800', 'bg-rose-500'],
-                  ['average', 'مهارات في تقدم', 'border-amber-100 bg-amber-50/40', 'text-amber-800', 'bg-amber-500'],
+                  ['average', 'أداء متوسط في هذه المحاولة', 'border-amber-100 bg-amber-50/40', 'text-amber-800', 'bg-amber-500'],
+                  ['insufficient', 'مهارات بأدلة غير كافية', 'border-slate-200 bg-slate-50', 'text-slate-700', 'bg-slate-300'],
                 ] as const
               ).map(([status, title, panel, tone, bar]) => {
-                const skills = detail.skillAnalysis!.items.filter((item) => item.status === status);
-                if (status === 'average' && skills.length === 0) return null;
+                const skills = detail.skillAnalysis!.items.filter((item) => skillDiagnosticStatus(item) === status);
+                if ((status === 'average' || status === 'insufficient') && skills.length === 0) return null;
                 return (
                   <div
                     key={status}
-                    className={`rounded-2xl border p-4 sm:p-5 ${status === 'average' ? 'md:col-span-2' : ''} ${panel}`}
+                    className={`rounded-2xl border p-4 sm:p-5 ${status === 'average' || status === 'insufficient' ? 'md:col-span-2' : ''} ${panel}`}
                   >
                     <div className={`mb-3 flex items-center justify-between gap-2 text-sm font-black ${tone}`}>
                       <h3>{title}</h3>
@@ -88,16 +90,16 @@ export function AssessmentSkillPlanSection({
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-sm font-black text-gray-800">{skill.skillName}</span>
-                              <span className={`text-sm font-black ${tone}`}>{skill.mastery}%</span>
+                              <span className={`text-sm font-black ${tone}`}>{skillDiagnosticAccuracy(skill) == null ? 'أدلة محدودة' : `${skillDiagnosticAccuracy(skill)}%`}</span>
                             </div>
                             <p className="mt-1 text-xs font-bold text-gray-500">{skill.subjectName}</p>
                             <p className="mt-1 text-xs font-bold text-gray-500">
-                              {skill.correctCount} صحيحة من {skill.questionCount}
+                              {skillEvidenceText(skill)}
                             </p>
-                            <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100">
-                              <div className={`h-full rounded-full ${bar}`} style={{ width: `${skill.mastery}%` }} />
-                            </div>
-                            {status !== 'strong' && skill.foundationTopics?.length ? (
+                            {status !== 'insufficient' && <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100">
+                              <div className={`h-full rounded-full ${bar}`} style={{ width: `${skillDiagnosticAccuracy(skill) == null ? 'أدلة محدودة' : `${skillDiagnosticAccuracy(skill)}%`}` }} />
+                            </div>}
+                            {(status === 'weak' || status === 'average') && skill.foundationTopics?.length ? (
                               <div className="mt-3 space-y-3">
                                 {skill.foundationTopics.map((topic) => (
                                   <div key={topic.id} className="rounded-lg border border-slate-100 p-2">
@@ -267,14 +269,10 @@ export function AssessmentSkillPlanSection({
             الخطوة التالية الموصى بها
           </span>
           <h2 className="mt-2 text-lg font-black text-gray-900">
-            {detail.skillAnalysis?.complete && detail.skillAnalysis.items.length > 0
-              ? 'جاهز لتحدٍ جديد'
-              : 'خطة ما بعد الاختبار'}
+            خطة ما بعد الاختبار
           </h2>
           <p className="mt-1 text-xs font-bold leading-relaxed text-gray-500">
-            {detail.skillAnalysis?.complete && detail.skillAnalysis.items.length > 0
-              ? 'أتقنت المهارات المقاسة في هذه المحاولة. واصل التعلم بتحدٍ جديد.'
-              : 'راجع الحلول أولًا؛ لا توجد أدلة مهارية كافية لتحديد خطة تحسين.'}
+            راجع الحلول وواصل التدريب؛ نتيجة محاولة واحدة لا تكفي للحكم على الإتقان.
           </p>
           <div className="mt-5 rounded-3xl border border-slate-100 bg-slate-50/80 p-4 sm:p-5">
             <h3 className="mb-3 text-sm font-black text-gray-900">مسار ما بعد الاختبار</h3>
@@ -307,6 +305,7 @@ export function AssessmentSkillPlanSection({
           result={detail.result}
           title={detail.title}
           studentName={studentName}
+          isMock={detail.assessmentKind === "mock"}
         />
       )}
       {detail.showResultsReport && fullResult && (

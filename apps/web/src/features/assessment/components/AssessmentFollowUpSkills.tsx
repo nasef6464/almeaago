@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { ResultDetail } from '../api/attempt-client';
+import { skillDiagnosticAccuracy, skillDiagnosticStatus, skillEvidenceText, skillNeedsFollowUp } from '../resultSkillEvidence';
 import { resultFoundationPath } from '../navigation/resultFoundationPath';
 import { AssessmentFoundationVideoAction } from './AssessmentFoundationVideoAction';
 
@@ -11,7 +12,8 @@ const actionClass = 'inline-flex rounded-xl border px-3 py-1.5 text-xs font-blac
 export function AssessmentFollowUpSkills({ detail, openAnalysis }: { detail: ResultDetail; openAnalysis: () => void }) {
   const heading = useId();
   const measured = detail.skillAnalysis?.complete ? detail.skillAnalysis.items : [];
-  const focus = measured.filter(skill => skill.status !== 'strong').sort((a, b) => a.mastery - b.mastery);
+  const focus = measured.filter(skillNeedsFollowUp).sort((a, b) => (skillDiagnosticAccuracy(a) ?? 101) - (skillDiagnosticAccuracy(b) ?? 101));
+  const insufficient = measured.some(skill => skillDiagnosticStatus(skill) === 'insufficient');
   const reviewCount = detail.allowQuestionReview ? detail.questions?.length ?? 0 : 0;
 
   return (
@@ -35,15 +37,16 @@ export function AssessmentFollowUpSkills({ detail, openAnalysis }: { detail: Res
               : topic?.hasSupport
                 ? 'راجع الملف الداعم ثم ارجع للتدريب المرتبط بنفس المهارة.'
                 : 'أعد المحاولة عبر اختبار ساهر مخصص لهذه المهارة.';
-          const priority = skill.mastery >= 60
+          const accuracy = skillDiagnosticAccuracy(skill) ?? 0;
+          const priority = skillDiagnosticStatus(skill) === 'average'
             ? { label: 'راجعها اليوم', level: 'يحتاج بعض المراجعة', badge: 'bg-amber-50 text-amber-700', bar: 'bg-amber-500' }
             : { label: 'ابدأ هنا', level: 'يحتاج تركيزًا أكبر', badge: 'bg-rose-50 text-rose-700', bar: 'bg-rose-500' };
           return (
             <article key={`${skill.pathId}:${skill.subjectId}:${skill.skillId}`} className="rounded-2xl border border-gray-100 bg-white p-3 sm:p-4">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-3 py-1 text-xs font-bold ${priority.badge}`}>{priority.label}</span>
-                <span className={`rounded-full px-3 py-1 text-xs font-bold ${priority.badge}`}>{priority.level} - {skill.mastery}%</span>
-                {skill.questionCount > 1 && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{skill.questionCount} أسئلة</span>}
+                <span className={`rounded-full px-3 py-1 text-xs font-bold ${priority.badge}`}>{priority.level} - {accuracy}%</span>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{skillEvidenceText(skill)}</span>
               </div>
               <h3 className="text-base font-black text-gray-900">{skill.skillName}</h3>
               <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-black">
@@ -63,7 +66,7 @@ export function AssessmentFollowUpSkills({ detail, openAnalysis }: { detail: Res
                 </div>
               )}
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
-                <div className={`h-full rounded-full ${priority.bar}`} style={{ width: `${skill.mastery}%` }} />
+                <div className={`h-full rounded-full ${priority.bar}`} style={{ width: `${accuracy}%` }} />
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {topic && (
@@ -103,7 +106,7 @@ export function AssessmentFollowUpSkills({ detail, openAnalysis }: { detail: Res
           );
         }) : (
           <p className="rounded-2xl border border-dashed border-gray-200 p-6 text-center text-sm text-gray-500">
-            {measured.length ? 'المهارات المقاسة متقنة؛ لا توجد أولوية تحسين في هذه المحاولة.' : 'لا توجد تفاصيل مهارية محفوظة لهذه المحاولة بعد.'}
+            {insufficient ? 'لا توجد أدلة كافية لتحديد أولوية مهارية من هذه المحاولة؛ أجب عن مزيد من الأسئلة أولًا.' : measured.length ? 'لا توجد أولوية تحسين مثبتة في هذه المحاولة.' : 'لا توجد تفاصيل مهارية محفوظة لهذه المحاولة بعد.'}
           </p>
         )}
       </div>

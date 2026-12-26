@@ -5,6 +5,9 @@ import type {
   AiAdminReadiness,
   AiInteractionPage,
   AiProvider,
+  AiProviderCredential,
+  AiProviderCredentialCreate,
+  AiProviderCredentialUpdate,
   AiProviderSetting,
   AiProviderTestResult,
   AiProviderWrite,
@@ -54,6 +57,11 @@ export interface AiGenerateAssessmentResult {
 // AI generation may run for the server's 60s budget plus upload/response time.
 const ASSESSMENT_GENERATION_TIMEOUT_MS = 120_000;
 
+export class AiRequestError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) { super(message); this.status = status; }
+}
+
 async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
   const response = await apiFetch(path, {
     ...init,
@@ -62,8 +70,9 @@ async function request<T>(path: string, init: RequestInit = {}, signal?: AbortSi
     headers: { Accept: 'application/json', ...init.headers },
   }, timeoutMs === undefined ? undefined : { timeoutMs });
   if (!response.ok) {
+    if (/\/credentials(?:\/|$)/.test(path)) throw new AiRequestError('تعذر تنفيذ طلب إدارة المفتاح', response.status);
     const body = await response.json().catch(() => ({ message: 'تعذر تنفيذ طلب الذكاء الاصطناعي' }));
-    throw new Error(body.message || 'تعذر تنفيذ طلب الذكاء الاصطناعي');
+    throw new AiRequestError(body.message || 'تعذر تنفيذ طلب الذكاء الاصطناعي', response.status);
   }
   return response.json() as Promise<T>;
 }
@@ -79,6 +88,25 @@ export const aiClient = {
   testProvider: (provider: AiProvider, csrf: string) =>
     request<{ result: AiProviderTestResult }>('/api/v1/ai/admin/providers/' + encodeURIComponent(provider) + '/test', {
       method: 'POST',
+      headers: { 'X-CSRF-Token': csrf },
+    }),
+  providerCredentials: (provider: AiProvider, signal?: AbortSignal) =>
+    request<{ items: AiProviderCredential[] }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials`, { cache: 'no-store' }, signal),
+  createProviderCredential: (provider: AiProvider, input: AiProviderCredentialCreate, csrf: string) =>
+    request<{ credential: AiProviderCredential }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify(input),
+    }),
+  updateProviderCredential: (provider: AiProvider, credentialId: string, patch: AiProviderCredentialUpdate, csrf: string) =>
+    request<{ credential: AiProviderCredential }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials/${encodeURIComponent(credentialId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify(patch),
+    }),
+  deleteProviderCredential: (provider: AiProvider, credentialId: string, csrf: string) =>
+    request<{ deleted: boolean }>(`/api/v1/ai/admin/providers/${encodeURIComponent(provider)}/credentials/${encodeURIComponent(credentialId)}`, {
+      method: 'DELETE',
       headers: { 'X-CSRF-Token': csrf },
     }),
   resetCircuitBreakers: (csrf: string) =>

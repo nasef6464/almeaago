@@ -532,6 +532,8 @@ paths:
       description: >
         Student-only bounded submitted-result history. Defaults to 20 rows and caps at 100.
         Uses hasMore and does not hydrate question review or require an exact-count query.
+        assessmentKind (normal, mock, self) identifies the pinned result family. Mock
+        scores are platform simulation points, not an official Qiyas scaled score or percentile.
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
@@ -545,14 +547,23 @@ paths:
     get:
       operationId: assessmentLearnerAttempt
       description: >
-        Reads the authenticated learner's existing attempt. An eligible question
+        Reads the authenticated learner's existing attempt. Each question may include
+        pathCode, sourced from its pinned assessment version or self-quiz question
+        snapshot; this is presentation metadata, not authorization. An eligible question
         may include banks (id, name, color, subjectId) for the attempt's visible
         surface. Absent banks means there is no visible badge. Badges do not
         change access, question versions, strict sections, answers, or scoring.
+        The pinned practiceFeedbackMode defaults to after_submission. In after_answer mode,
+        only an owned, committed first answer can carry answerLocked and optional feedback;
+        no other question's solution or active exam/mock answer key is disclosed.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Learner attempt and its authorized questions }
+        "200":
+          description: Learner attempt and its authorized questions
+          content:
+            application/json:
+              schema: { type: object, properties: { attempt: { $ref: '#/components/schemas/PracticeAwareAttemptDTO' } }, required: [attempt] }
         "400": { description: Invalid attempt ID }
         "401": { description: Authentication required }
         "403": { description: Attempt access denied }
@@ -635,11 +646,100 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Platform admin role required }
 
+  /api/v1/assessment-attempts/question-note-groups:
+    get:
+      operationId: assessmentAdminListQuestionNoteGroups
+      description: Platform admin only. Groups notes before pagination by immutable question and version. Counts reports, not distinct students. Empty groups are excluded.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: Question version review queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [questionId, questionCode, questionVersion, currentVersion, stem, noteCount, updatedAt, status, revision]
+                      properties:
+                        questionId: { type: string, format: uuid }
+                        questionCode: { type: string }
+                        questionVersion: { type: integer }
+                        currentVersion: { type: integer }
+                        stem: { type: string }
+                        noteCount: { type: integer, minimum: 1 }
+                        updatedAt: { type: string, format: date-time }
+                        status: { type: string, enum: [new, in_review, resolved] }
+                        revision: { type: integer, minimum: 1 }
+        "400": { description: Invalid page }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin role required }
+  /api/v1/assessment-attempts/question-note-groups/{questionId}/{version}:
+    parameters:
+      - { in: path, name: questionId, required: true, schema: { type: string, format: uuid } }
+      - { in: path, name: version, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: assessmentAdminListQuestionNoteDetails
+      description: Platform admin only. Lists notes with the title of the assessed version, without student or attempt identities.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: A page of reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, note, assessmentTitle, updatedAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        note: { type: string }
+                        assessmentTitle: { type: string }
+                        updatedAt: { type: string, format: date-time }
+        "400": { description: Invalid query }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin role required }
+    patch:
+      operationId: assessmentAdminSetQuestionNoteGroupStatus
+      description: Platform admin with valid CSRF token. A new or changed note reopens the group and advances its revision; stale review decisions fail without mutation. No historical scores change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, expectedRevision]
+              properties:
+                status: { type: string, enum: [new, in_review, resolved] }
+                expectedRevision: { type: integer, minimum: 1 }
+      responses:
+        "204": { description: Status changed }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF token required }
+        "404": { description: No active reports for this question version }
+        "409": { description: Stale revision }
+
   /api/v1/assessment-attempts/{id}/review:
     get:
       operationId: assessmentLearnerResultReview
       description: >
         Student-owned submitted-result detail from the exact Assessment version.
+        Each question may include pathCode from the same pinned scope as its attempt.
         If allowQuestionReview=false no question rows are returned. correctOptionIndex is
         omitted when showAnswers=false; explanation/hint/solvingStrategy are omitted when
         showExplanations=false.
@@ -650,6 +750,13 @@ paths:
         result.totalQuestions to detect partial coverage.
         Skill analysis items may include level (main or sub) and parentSkillId from the
         current subject taxonomy. A parent id denotes a main skill in the same subject.
+        Skill counts come from immutable submitted evidence. answeredCount is the number of
+        observed responses, answeredAccuracy is rounded correct/answered percent (omitted when none);
+        the historical mastery field remains raw correct/offered percent, not cumulative mastery.
+        status=insufficient when fewer than three answers are observed. With at least three responses,
+        weak/average/strong classify answered accuracy as less than 50, 50–79, or at least 80,
+        an educational display heuristic rather than an official score or persistent mastery.
+        Missing answered evidence must not be used for diagnostic recommendations.
         Group only when that parent is also present in the attempt's skill analysis.
         Skill analysis may include sectionName from the subject taxonomy, independent of
         mock sections. Visible normal practice assessments return analysisMode bank.
@@ -716,16 +823,68 @@ paths:
         is rejected with 409. An optional schoolDraftSchoolId on creation
         tags a private teacher-owned school draft after validating the active
         assignment for its school, path and subject. It is not an owner field,
-        cannot be added on update, and does not publish the draft.
+        cannot be added on update, and does not publish the draft. version.practiceFeedbackMode
+        is after_submission by default; after_answer is allowed only for normal practice.
+        Normal test and practice items must match their exact path/subject; mock sections
+        must stay inside the assessment path and the author's authorized subjects.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssessmentPracticeSettingsWriteDTO' }
       responses:
         "201": { description: Assessment draft saved }
+        "400": { description: Invalid draft or practice feedback mode }
         "403": { description: Staff scope or CSRF denied }
         "409": { description: Invalid or infeasible bank mix or other assessment conflict }
+
+  /api/v1/assessments/{id}:
+    get:
+      operationId: assessmentStaffGetDefinition
+      description: Staff-authorized assessment definition and current draft version, including practiceFeedbackMode and schoolDraftSchoolId for a school-bound personal draft.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Assessment definition }
+        "400": { description: Invalid assessment ID }
+        "401": { description: Authentication required }
+        "403": { description: Staff scope denied }
+        "404": { description: Not found }
+    patch:
+      operationId: assessmentStaffUpdateDefinition
+      description: >
+        CSRF-protected optimistic edit using expectedRevision. Non-admin editors retain the
+        existing assessment owner and assignment and must meet both content and editor
+        reference permissions. School-bound personal drafts must retain their original school,
+        owner, assigned teacher, path, subject, private normal mode and unpublished/invisible
+        status. The active exact-school assignment and school question ownership are rechecked
+        within the write; a conflict rolls back the entire new version. Class publication remains
+        a separate action. The new draft version accepts practiceFeedbackMode:
+        after_answer only for normal practice, default after_submission. For optional full-length timed
+        Qudrat simulation, version.presentation.mockStructureProfile=qudrat_full_120 is valid only
+        for a path-level Qudrat mock. Incomplete drafts can be saved, but review, approval and publication
+        require 120 questions, five distinct blocks of 24, total 7500 seconds and each block 1500 seconds
+        with strict lock. This is a structural training simulation, not official scoring or content weights.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssessmentPracticeSettingsWriteDTO' }
+      responses:
+        "200": { description: New draft version saved }
+        "400": { description: Invalid draft or practice feedback mode }
+        "401": { description: Authentication required }
+        "403": { description: Edit or question-authoring scope denied }
+        "404": { description: Not found }
+        "409": { description: "Revision, workflow or reference conflict" }
 
   /api/v1/assessment-assignments/{id}/resume:
     post:
       operationId: assessmentResumeSchoolAssignment
-      description: Returns the learner's existing unexpired attempt for an available school assignment; never starts an attempt or resets its deadline.
+      description: Returns the learner's existing unexpired attempt for an available school assignment; never starts an attempt or resets its deadline. Formerly enabled prepared distributions that are disabled or no longer eligible reject fresh resume with 403.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
         - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
@@ -810,7 +969,8 @@ paths:
         revision; the response reports authorNotified. If the notification
         cannot be delivered the rejection stays saved and the response is
         502. Submitting or approving an assessment with no questions is
-        rejected with 409.
+        rejected with 409. Explicit full-length timed Qudrat simulations with incomplete
+        structural constraints are also rejected with 409 before review or approval.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -862,7 +1022,9 @@ paths:
         CSRF-protected placement create. The placement pins the currently published Assessment
         version. For slot=course, expectedPublishedVersion must be the positive published version
         shown to the editor; missing or stale values return 409 without inserting a placement.
-        Other slots retain their existing contract. accessType is inherit|free|paid|package;
+        Training and foundation slots require a pinned published normal practice version; tests require normal exam.
+        Historical incompatible placements are hidden from learners and staff may hide or remove them.
+        Path mocks use their separate catalog. accessType is inherit|free|paid|package;
         inherit resolves the pinned Version policy. Content validates Course/Lesson/Foundation
         targets through a domain boundary; Assessment stores IDs only. Course placement scope
         and expected published version are revalidated under the course and assessment row locks.
@@ -1082,9 +1244,25 @@ paths:
       operationId: publicMockExams
       description: >
         Published platform mock assessment summaries. Counts never join
-        question bodies or answer keys.
+        question bodies or answer keys. timingMode is untimed, global, sections or partial_sections;
+        timeLimitSeconds is the effective known limit (zero for untimed or unknown partial timing).
       responses:
-        "200": { description: Published mock assessment summaries }
+        "200":
+          description: Published mock assessment summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mocks]
+                properties:
+                  mocks:
+                    type: array
+                    items:
+                      type: object
+                      required: [timingMode, timeLimitSeconds]
+                      properties:
+                        timingMode: { type: string, enum: [untimed, global, sections, partial_sections] }
+                        timeLimitSeconds: { type: integer, minimum: 0 }
         "503": { description: Mock catalog unavailable }
 
   /api/v1/public-assessments/{code}/start:
@@ -1095,6 +1273,7 @@ paths:
       description: >
         Anonymous public/barcode start. Uses opaque participant/start keys, creates a
         normalized public attempt, enforces server expiry and never exposes answer keys.
+        Each question may include pathCode from the pinned assessment version.
       responses:
         "201": { description: Public attempt and learner-safe questions }
         "400": { description: Invalid opaque keys }
@@ -2503,6 +2682,85 @@ paths:
         "200": { description: Provider test response and token usage }
         "403": { description: Platform admin and valid CSRF required }
         "503": { description: Provider is not configured or test failed }
+
+  /api/v1/ai/admin/providers/{provider}/credentials:
+    get:
+      operationId: aiAdminListProviderCredentials
+      description: Platform-admin read of server-managed provider credential metadata (never returns plaintext keys or ciphertext).
+      parameters:
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+      responses:
+        "200": { description: Provider credential metadata list }
+        "400": { description: Invalid provider or credential store unavailable }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin required }
+    post:
+      operationId: aiAdminCreateProviderCredential
+      description: Platform-admin + CSRF encrypted addition of a provider API key. RequestId UUID identifies the idempotent creation; same payload replays the credential, conflicting or deleted receipt returns 409. Returns masked metadata only.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, label, apiKey]
+              properties:
+                requestId: { type: string, format: uuid }
+                label: { type: string }
+                apiKey: { type: string, writeOnly: true }
+                priority: { type: integer }
+      responses:
+        "201": { description: Created provider credential metadata }
+        "400": { description: Invalid label or key or priority or request payload }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+        "409": { description: Conflicting or deleted creation receipt }
+        "503": { description: Credential encryption or store unavailable }
+
+  /api/v1/ai/admin/providers/{provider}/credentials/{credentialId}:
+    patch:
+      operationId: aiAdminUpdateProviderCredential
+      description: Platform-admin + CSRF update of credential label, priority, enabled state, or failure/cooldown reset.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+        - { in: path, name: credentialId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, priority, enabled, expectedUpdatedAt]
+              properties:
+                label: { type: string }
+                priority: { type: integer }
+                enabled: { type: boolean }
+                resetFailures: { type: boolean }
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        "200": { description: Updated provider credential metadata }
+        "400": { description: Invalid credential identifier or payload }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+        "404": { description: Credential not found }
+        "409": { description: Credential was modified concurrently }
+    delete:
+      operationId: aiAdminDeleteProviderCredential
+      description: Platform-admin + CSRF deletion of a server-managed provider credential.
+      parameters:
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+        - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+        - { in: path, name: credentialId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Credential deleted }
+        "400": { description: Invalid credential identifier }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin and valid CSRF required }
+        "404": { description: Credential not found }
 
   /api/v1/ai/admin/circuit-breakers/reset:
     post:
@@ -8309,6 +8567,7 @@ paths:
     post:
       operationId: singleShotQuiz
       summary: "Submit a quiz in one request and return its graded result"
+      description: Practices configured for after_answer use the normal attempt/answer flow; this endpoint cannot bypass first-answer lock.
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
@@ -8421,6 +8680,7 @@ paths:
     post:
       operationId: singleShotAssessment
       summary: "Submit a quiz in one request and return its graded result"
+      description: Practices configured for after_answer use the normal attempt/answer flow; this single-shot endpoint cannot replace locked answers or reveal feedback without a committed answer.
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
@@ -8487,6 +8747,13 @@ paths:
     put:
       operationId: saveAttemptAnswer
       summary: "Save a selected option or text answer for the current student"
+      description: >
+        In an after_answer practice, the server locks the first saved nonempty answer;
+        identical retries and review metadata remain allowed, while changing or clearing
+        the locked answer returns 409. The returned attempt may contain answers[].answerLocked
+        and answers[].feedback (isCorrect/correctOptionIndex according to showAnswers;
+        explanation/videoUrl according to showExplanations). Feedback is available only for
+        that student's already committed question, never for unanswered or other active questions.
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "format": "uuid"}}
@@ -8509,7 +8776,7 @@ paths:
           description: "Success"
           content:
             application/json:
-              schema: {"type": "object", "properties": {"attempt": {"type": "object"}}, "required": ["attempt"]}
+              schema: { type: object, properties: { attempt: { $ref: '#/components/schemas/PracticeAwareAttemptDTO' } }, required: [attempt] }
         "400": { description: "Invalid request" }
         "401": { description: "Authentication required or credentials rejected" }
         "403": { description: "Insufficient scope or invalid CSRF token" }
@@ -9159,6 +9426,54 @@ components:
     RewardsSessionCookie: { type: apiKey, in: cookie, name: almeaa_access_token }
     RewardsBearer: { type: http, scheme: bearer }
   schemas:
+    PracticeFeedbackMode:
+      type: string
+      enum: [after_submission, after_answer]
+      default: after_submission
+    AssessmentPracticeSettingsWriteDTO:
+      description: Existing assessment definition write shape extended with the optional per-version training feedback policy.
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: object
+          properties:
+            kind: { type: string, enum: [normal, mock] }
+            normalMode: { type: string, enum: [practice, exam] }
+            practiceFeedbackMode: { $ref: '#/components/schemas/PracticeFeedbackMode' }
+            presentation:
+              type: object
+              properties:
+                mockStructureProfile: { type: string, const: qudrat_full_120 }
+              additionalProperties: true
+          if:
+            required: [practiceFeedbackMode]
+            properties:
+              practiceFeedbackMode: { const: after_answer }
+          then:
+            required: [kind, normalMode]
+            properties:
+              kind: { const: normal }
+              normalMode: { const: practice }
+    PracticeAwareAttemptDTO:
+      description: Existing learner attempt shape extended with the pinned normal mode, policy and owned committed-answer feedback fields. The other attempt fields are unchanged.
+      type: object
+      properties:
+        normalMode: { type: string, enum: [practice, exam], description: Pinned normal assessment mode; omitted for mock or self assessments. }
+        practiceFeedbackMode: { $ref: '#/components/schemas/PracticeFeedbackMode' }
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              answerLocked: { type: boolean }
+              feedback:
+                type: object
+                properties:
+                  isCorrect: { type: boolean }
+                  correctOptionIndex: { type: integer, minimum: 0 }
+                  explanation: { type: string }
+                  videoUrl: { type: string }
     QAQuestion:
       type: object
       required: ["id", "subjectName", "authorId", "authorName", "question", "repliesCount", "hasAnswer", "isResolved", "createdAt", "updatedAt"]

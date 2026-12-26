@@ -1,9 +1,16 @@
 import { ArrowRight, Plus, Trash2, Sparkles, Clock } from 'lucide-react';
+import { FULL_QUDRAT_STRUCTURE_PROFILE, presentationObject, withoutMockStructureProfile } from './assessmentEditorUtils';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorSectionsTab() {
-  const { activeTab, setActiveTab, version, sections, setSections, questions, setError, subjects, autoGenSectionId, setAutoGenSectionId, cancelAutoGeneration, generateTahsiliSections, generateQudratSections } = useAssessmentEditorModel();
+  const { p, isQudrat, activeTab, setActiveTab, version, setVersion, sections, setSections, questions, setError, subjects, autoGenSectionId, setAutoGenSectionId, cancelAutoGeneration, generateTahsiliSections, generateQudratSections, generateFullQudratStructure } = useAssessmentEditorModel();
 
+  const canCreateFull = isQudrat && !(p.lockScope && p.initialSubjectId);
+  const fullProfile = presentationObject(version.presentation).mockStructureProfile === FULL_QUDRAT_STRUCTURE_PROFILE;
+  const shapeReady = fullProfile && canCreateFull && version.kind === 'mock' && version.mockCategory === 'qudrat' && !version.subjectId &&
+    version.mockPresentationMode === 'qiyas_strict' && version.mockStrictSectionLock === true && version.timeLimitSeconds === 7500 &&
+    sections.length === 5 && questions.length === 120 && sections.every(section =>
+      section.strictLock && section.timeLimitSeconds === 1500 && questions.filter(question => question.sectionId === section.id).length === 24);
   return (
     <>
       {activeTab === 'sections' ? (
@@ -18,6 +25,11 @@ export function AssessmentEditorSectionsTab() {
 
             {/* One-Click Qiyas Templates */}
             <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={generateFullQudratStructure} disabled={!canCreateFull}
+                title={!canCreateFull ? "اختر مسار القدرات بكامل نطاقه" : undefined}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-black text-emerald-800 disabled:opacity-50">
+                <Sparkles size={16} /> محاكاة زمنية كاملة للقدرات (120 سؤالًا)
+              </button>
               <button
                 type="button"
                 onClick={generateTahsiliSections}
@@ -30,7 +42,7 @@ export function AssessmentEditorSectionsTab() {
                 onClick={generateQudratSections}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2 text-xs font-black text-violet-700 hover:bg-violet-100 shadow-2xs"
               >
-                <Sparkles size={16} /> توليد أقسام محاكي القدرات (5 أقسام)
+                <Sparkles size={16} /> قالب أقسام قدرات مخصص (5 أقسام)
               </button>
               <button
                 type="button"
@@ -54,6 +66,17 @@ export function AssessmentEditorSectionsTab() {
               </button>
             </div>
           </div>
+
+          {fullProfile && (
+            <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-950">
+              <p className="font-black">محاكاة البنية الزمنية الكاملة: 120 سؤالًا · 5 أقسام × 24 · 125 دقيقة (25 دقيقة لكل قسم).</p>
+              <p className="mt-1">هذه محاكاة تدريبية وليست نموذجًا رسميًا أو نتيجة قياس. اختر توزيع الأسئلة وفق المسار؛ لا يفترض القالب نسبة رسمية للكمي واللفظي.</p>
+              <p className="mt-2">{shapeReady ? 'اكتمل الهيكل الزمني والأسئلة' : 'قبل الاعتماد والنشر: أكمل 24 سؤالًا لكل قسم، واضبط مدة 25 دقيقة والقفل الصارم.'} ({questions.length}/120)</p>
+              <ul className="mt-2 flex flex-wrap gap-2">{sections.map(section => <li key={section.id} className="rounded-lg bg-white px-2 py-1">{section.title}: {questions.filter(q => q.sectionId === section.id).length}/24</li>)}</ul>
+              <button type="button" onClick={() => setVersion(v => ({ ...v, presentation: withoutMockStructureProfile(v.presentation) }))}
+                className="mt-3 rounded-xl border border-emerald-300 bg-white px-3 py-2">تحويل إلى محاكاة مخصصة</button>
+            </div>
+          )}
 
           {/* Sections List */}
           {sections.length === 0 ? (

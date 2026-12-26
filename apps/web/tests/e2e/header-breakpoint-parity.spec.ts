@@ -88,7 +88,14 @@ test('desktop nav fits the space between branding and tools and More stays dismi
     }
     const drawer = page.getByRole('navigation', { name: 'قائمة التنقل الكاملة', exact: true });
     const close = drawer.getByRole('button', { name: 'إغلاق القائمة', exact: true });
+    const header = page.locator('header').first();
+    const before = await header.boundingBox();
     await more.click();
+    await expect(drawer).toBeVisible();
+    expect(await header.boundingBox()).toEqual(before);
+    const panel = await drawer.boundingBox();
+    expect(panel?.y).toBeGreaterThanOrEqual(before!.height - 1);
+    expect(panel?.width).toBeLessThan(600);
     await expect(close).toBeFocused();
     await expect(drawer.getByRole('link', { name: paths[2].name, exact: true })).toHaveAttribute('href', `/category/${paths[2].id}`);
     await drawer.evaluate(element => { element.scrollTop = element.scrollHeight; });
@@ -110,17 +117,45 @@ test('desktop nav fits the space between branding and tools and More stays dismi
   }
 });
 
-test('student membership remains reachable from account menu at tablet width', async ({ page }) => {
+test('student membership actions stay in the account menu at all widths', async ({ page }) => {
   await prepareHeader(page, true);
-  await page.setViewportSize({ width: 820, height: 900 });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'قائمة المستخدم' }).click();
-  await expect(page.getByRole('button', { name: 'حساب تجريبي مجاني', exact: true })).toBeVisible();
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const account = page.getByRole('button', { name: 'قائمة المستخدم' });
+    const badge = page.getByRole('button', { name: 'حساب تجريبي مجاني', exact: true });
+    await expect(account).toBeVisible();
+    await expect(badge).toBeHidden();
+    await account.click();
+    await badge.click();
+    const school = page.getByRole('link', { name: 'كود مدرسة', exact: true });
+    await expect(school).toHaveAttribute('href', '/redeem');
+    await expect.poll(() => topmost(school)).toBe(true);
+    await expect(page.locator('header').first().getByRole('link', { name: 'تصفح الدورات', exact: true })).toHaveAttribute('href', '/courses');
+    await page.keyboard.press('Escape');
+    await expect(account).toBeFocused();
+  }
 });
 
-test('below xl the compact menu is the only navigation and the header never overflows', async ({ page }) => {
-  await prepareHeader(page, true);
-  for (const width of [390, 768, 820, 1024, 1279]) {
+test('admin account pill opens profile with pointer and keyboard', async ({ page }) => {
+  await prepareHeader(page);
+  await page.route('**/api/v1/auth/me', route => json(route, {
+    user: { id: 'admin-header', email: 'admin@example.invalid', name: 'مدير المنصة العام', role: 'admin', roles: ['admin'], status: 'active', emailVerified: true },
+  }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const method of ['keyboard', 'pointer']) {
+    await page.goto('/admin-dashboard/taxonomy');
+    const profile = page.getByRole('link', { name: 'الملف الشخصي — مدير المنصة العام' });
+    await expect(profile).toHaveCSS('cursor', 'pointer');
+    if (method === 'keyboard') await profile.press('Enter');
+    else await profile.click();
+    await expect(page).toHaveURL(/\/profile$/);
+  }
+});
+
+for (const width of [390, 768, 820, 1024, 1279]) {
+  test(`compact menu is the only navigation and the header never overflows at ${width}px`, async ({ page }) => {
+    await prepareHeader(page, true);
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await expect(page.getByRole('navigation', { name: 'التنقل الرئيسي', exact: true })).toBeHidden();
@@ -128,5 +163,39 @@ test('below xl the compact menu is the only navigation and the header never over
     const header = page.locator('header').first();
     await expect.poll(() => header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  }
+  });
+}
+
+test('More opens the Tahsili path, its subjects and its distinct mock exam destination', async ({ page }) => {
+  const tahsili = 'd242dd63-2c42-54e1-81da-37322e5234a7';
+  const qudrat = '018f0000-0000-7000-8000-000000000030';
+  await prepareHeader(page);
+  const catalog = [
+    { id: qudrat, code: 'qudrat', name: 'القدرات', sortOrder: 0 },
+    ...paths.map((path, index) => ({ ...path, name: 'مسار إضافي للمراجعة والتدريب ' + index })),
+    { id: tahsili, code: 'tahsili', name: 'التحصيلي', sortOrder: 9 },
+  ];
+  await page.route('**/api/v1/taxonomy/bootstrap**', route => json(route, {
+    paths: catalog, levels: [], subjects: [{ id: 'physics', pathId: tahsili, name: 'الفيزياء', code: 'physics', sortOrder: 1 }],
+  }));
+  await page.route('**/api/v1/content/homepage-settings', route => json(route, {
+    navigation: { items: [{ id: 'mock-exams', order: 1 }] },
+  }));
+  await page.route('**/api/v1/public/mock-exams', route => json(route, { mocks: [] }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/category/' + qudrat);
+  const more = page.getByRole('button', { name: 'المزيد', exact: true });
+  const drawer = page.getByRole('navigation', { name: 'قائمة التنقل الكاملة' });
+  await more.click();
+  const path = drawer.getByRole('link', { name: 'التحصيلي', exact: true });
+  await expect(drawer.getByRole('link', { name: /التحصيلي/ }).first()).toHaveAttribute('href', '/category/' + tahsili);
+  await path.click();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(url => url.pathname === '/category/' + tahsili && !url.search);
+  await expect(page.getByRole('heading', { name: 'التحصيلي', exact: true })).toBeVisible();
+  await expect(page.getByText('الفيزياء', { exact: true }).last()).toBeVisible();
+  await more.click();
+  await drawer.getByRole('link', { name: /اختبارات محاكية التحصيلي/ }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/category/' + tahsili && url.search === '?tab=mock-exams');
+  await expect(page.getByRole('heading', { name: 'الاختبارات المحاكية - التحصيلي' })).toBeVisible();
 });

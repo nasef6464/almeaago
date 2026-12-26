@@ -4,12 +4,12 @@ import { allocateBankMix, bankMixQuotas, shuffleBankItems, type BankMix } from '
 import type { AssessmentEditorPanelProps } from './assessmentEditorTypes';
 import type { AssessmentEditorFormState } from './useAssessmentEditorFormState';
 import type { AssessmentEditorQuestionBankState } from './useAssessmentEditorQuestionBankState';
-import { baseVersion, presentationObject } from './assessmentEditorUtils';
+import { baseVersion, presentationObject, FULL_QUDRAT_STRUCTURE_PROFILE, withoutMockStructureProfile } from './assessmentEditorUtils';
 
 export type AssessmentEditorAutoGenerationState = ReturnType<typeof useAssessmentEditorAutoGenerationState>;
 
 export function useAssessmentEditorAutoGenerationState(p: AssessmentEditorPanelProps, form: AssessmentEditorFormState, bank: AssessmentEditorQuestionBankState) {
-  const { command, setActiveTab, code, setCode, version, setVersion, sections, setSections, questions, setQuestions, effectiveId, setError, setSuccessNotice, subjects } = form;
+  const { command, setActiveTab, code, setCode, version, setVersion, sections, setSections, questions, setQuestions, effectiveId, setError, setSuccessNotice, subjects, isQudrat } = form;
   const { setQKnown, setQSearch, questionSubjectId, sourceSubject, sourceBanks, chosenCommandBank, preparedDrafts, setPreparedDrafts, selectedSource, rememberSource, sourcePicker } = bank;
 
   const [showAutoGenerate, setShowAutoGenerate] = useState(false);
@@ -294,13 +294,15 @@ export function useAssessmentEditorAutoGenerationState(p: AssessmentEditorPanelP
         ...v,
         kind: 'mock',
         normalMode: '',
+        practiceFeedbackMode: 'after_submission',
+        presentation: withoutMockStructureProfile(v.presentation),
         mockCategory: 'tahsili',
         mockTargetScore: v.mockTargetScore ?? v.passingScore,
         mockStrictSectionLock: v.mockPresentationMode !== 'flexible',
         mockPresentationMode: v.mockPresentationMode || 'qiyas_strict',
         timeLimitSeconds: 6000, // 100 min total
       }));
-      setSuccessNotice('تم توليد أقسام محاكي التحصيلي القياسي (4 أقسام × 25 دقيقة) بنجاح.');
+      setSuccessNotice('تم توليد أقسام تدريب محاكي التحصيلي (4 أقسام × 25 دقيقة) بنجاح.');
     }
 
   function generateQudratSections() {
@@ -361,13 +363,32 @@ export function useAssessmentEditorAutoGenerationState(p: AssessmentEditorPanelP
         ...v,
         kind: 'mock',
         normalMode: '',
+        practiceFeedbackMode: 'after_submission',
+        presentation: withoutMockStructureProfile(v.presentation),
         mockCategory: 'qudrat',
         mockTargetScore: v.mockTargetScore ?? v.passingScore,
         mockStrictSectionLock: v.mockPresentationMode !== 'flexible',
         mockPresentationMode: v.mockPresentationMode || 'qiyas_strict',
         timeLimitSeconds: 7500, // 125 min total
       }));
-      setSuccessNotice('تم توليد أقسام محاكي القدرات القياسي (5 أقسام × 25 دقيقة) بنجاح.');
+      setSuccessNotice('تم توليد أقسام تدريب محاكي القدرات (5 أقسام × 25 دقيقة) بنجاح.');
+    }
+
+  function generateFullQudratStructure() {
+      if (!isQudrat || (p.lockScope && p.initialSubjectId)) { setError('اختر مسار القدرات بكامل نطاقه قبل إنشاء المحاكاة الزمنية الكاملة.'); return; }
+      if (!canReplaceSections()) return;
+      setSections(Array.from({ length: 5 }, (_, index) => ({
+        id: crypto.randomUUID(), title: `القسم ${index + 1}`, subjectId: '',
+        sortOrder: index + 1, timeLimitSeconds: 1500, domain: 'general', strictLock: true,
+      })));
+      setVersion(v => ({
+        ...v, kind: 'mock', normalMode: '', practiceFeedbackMode: 'after_submission', subjectId: '',
+        mockCategory: 'qudrat', mockTargetScore: v.mockTargetScore ?? v.passingScore,
+        mockStrictSectionLock: true, mockPresentationMode: 'qiyas_strict', timeLimitSeconds: 7500,
+        presentation: { ...presentationObject(v.presentation), mockStructureProfile: FULL_QUDRAT_STRUCTURE_PROFILE },
+      }));
+      setAutoGenCount(24);
+      setSuccessNotice('أُنشئ هيكل محاكاة زمنية كاملة: اختر 24 سؤالًا لكل قسم. توزيع المواد من اختيارك، والنتيجة تقديرية.');
     }
 
   return {
@@ -399,5 +420,6 @@ export function useAssessmentEditorAutoGenerationState(p: AssessmentEditorPanelP
     prepareCommandDrafts,
     generateTahsiliSections,
     generateQudratSections,
+    generateFullQudratStructure,
   };
 }

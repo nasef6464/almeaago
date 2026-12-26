@@ -148,3 +148,35 @@ export interface SchoolAiQuotaWrite{
  voiceMinutesLimit:number;
  whiteboardEnabled:boolean;
 }
+
+export interface AiProviderCredential{
+ id:string;
+ provider:AiProvider;
+ label:string;
+ keyHint:string;
+ priority:number;
+ enabled:boolean;
+ failureCount:number;
+ lastError:string;
+ cooldownUntil:string|null;
+ lastUsedAt:string|null;
+ lastSuccessAt:string|null;
+ lastFailureAt:string|null;
+ createdAt:string;
+ updatedAt:string;
+}
+
+export interface AiProviderCredentialCreate{
+ requestId:string;
+ label:string;
+ apiKey:string;
+ priority:number;
+}
+
+export interface AiProviderCredentialUpdate{
+ label:string;
+ priority:number;
+ enabled:boolean;
+ resetFailures?:boolean;
+ expectedUpdatedAt:string;
+}
