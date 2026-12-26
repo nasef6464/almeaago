@@ -58,10 +58,26 @@ export function ReviewQuestionCard({
   );
   const imageEmbeddedOptions = question.optionsEmbeddedInImage;
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
+  const dualArtwork = Boolean(resolvedImageUrl || question.imageAssetId) && hasChoiceImages;
   const choicesShowText = showOptionText(question.learnerPresentation, false);
 
+  const reviewActions = (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={saved || saving}
+        onClick={() => onSave(question.questionId)}
+        className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-60"
+      >
+        <Bookmark size={14} />
+        {saved ? 'تم الحفظ' : saving ? 'جاري الحفظ...' : 'حفظ للمراجعة'}
+      </button>
+      <QuestionNoteForm attemptId={detail.result.attemptId} questionId={question.questionId} />
+    </div>
+  );
+
   return (
-    <article className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+    <article data-learner-figure-fit={hasChoiceImages || undefined} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-black text-gray-500">
           {question.points} درجة
@@ -89,18 +105,7 @@ export function ReviewQuestionCard({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        disabled={saved || saving}
-        onClick={() => onSave(question.questionId)}
-        className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-60"
-      >
-        <Bookmark size={14} />
-        {saved ? 'تم الحفظ' : saving ? 'جاري الحفظ...' : 'حفظ للمراجعة'}
-      </button>
-      <QuestionNoteForm attemptId={detail.result.attemptId} questionId={question.questionId} />
-      </div>
+      {!dualArtwork ? reviewActions : null}
 
       {!imageEmbeddedOptions && question.passage ? (
         <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
@@ -118,7 +123,7 @@ export function ReviewQuestionCard({
       ) : null}
 
       {resolvedImageUrl || question.imageAssetId ? (
-        <div className="my-4 overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center">
+        <div className={`my-4 overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center ${hasChoiceImages ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
           {resolvedImageUrl ? (
             <ReviewFigure key={resolvedImageUrl} url={resolvedImageUrl} alt={question.imageAlt || 'صورة السؤال'} onZoom={onZoomImage} />
           ) : question.imageAssetId ? (
@@ -141,19 +146,24 @@ export function ReviewQuestionCard({
       ) : null}
 
       <AutomaticChoiceGrid
-        className="mt-4 gap-3"
+        className={dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-4 gap-3'}
         changeKey={JSON.stringify([question.questionId, question.questionVersion, choicesShowText, question.options])}
         count={question.options.length}
         hasImages={hasChoiceImages}
+        separatesStemArtwork={dualArtwork}
       >
         {question.options.map((option, displayIndex) => {
           const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions);
           const selected = question.selectedOptionIndex === option.index;
           const correct = detail.showAnswers && question.correctOptionIndex === option.index;
+          const feedback = <>
+              {selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}
+              {correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}
+            </>;
           return (
             <div
               key={option.index}
-              className={`min-w-0 rounded-xl border p-2.5 text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${
+              className={`min-w-0 rounded-xl border ${dualArtwork ? 'p-1.5 sm:p-2.5' : 'p-2.5'} text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${
                 correct
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
                   : selected && !question.correct
@@ -179,15 +189,16 @@ export function ReviewQuestionCard({
                   {!imageEmbeddedOptions && choicesShowText ? (
                     <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
                   ) : null}
+                  {dualArtwork ? feedback : null}
                 </div>
                 {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`} onZoom={onZoomImage} /> : null}
               </div>
-              {selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}
-              {correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}
+              {!dualArtwork ? feedback : null}
             </div>
           );
         })}
       </AutomaticChoiceGrid>
+      {dualArtwork ? reviewActions : null}
 
       {showNotes && (
         <section

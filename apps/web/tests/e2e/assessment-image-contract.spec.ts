@@ -252,17 +252,30 @@ test('shuffled [2,0,1] public barcode maps custom labels to the original option 
   await expect(options.nth(2)).toContainText('تسمية-واحد');
 });
 
-for (const mode of ['text', 'mixed', 'diagrams'] as const) {
+for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
   test(`one automatic choice grid for ${mode} in attempt, review and barcode`, async ({ page }) => {
+    test.setTimeout(75_000);
     await auth(page);
     const art = (angle: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70" viewBox="0 0 120 70"><path d="M8 61h104M12 64V6" fill="none" stroke="#64748b"/><path d="M14 56L106 ${angle}" fill="none" stroke="#4f46e5" stroke-width="3"/><circle cx="106" cy="${angle}" r="3" fill="#4338ca"/></svg>`)}`;
+    const dual = mode === 'dual-art';
+    const raster = dual ? await page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+      return canvas.toDataURL('image/png');
+    }, art(48)) : '';
     const question = {
-      ...imageQuestion, text: 'اختر التمثيل المناسب للحركة', passage: '', imageUrl: '', imageAlt: '', optionsEmbeddedInImage: false,
-      learnerPresentation: undefined,
+      ...imageQuestion, text: dual ? 'مثال تجريبي: أي رسم يطابق الحركة المعطاة؟' : 'اختر التمثيل المناسب للحركة', passage: '',
+      imageUrl: raster, imageAlt: dual ? 'الرسم المعطى في السؤال' : '', optionsEmbeddedInImage: false,
+      learnerPresentation: dual ? { optionLabelStyle: 'latin' } : undefined,
       options: ['صفر', 'خمسة', 'عشرة', 'يتغير اتجاه الجسم عند بداية القياس'].map((text, index) => ({
         index,
-        text: mode === 'diagrams' ? '' : index === 3 && mode === 'mixed' ? 'اتجاه القياس ثابت' : text,
-        assetId: mode === 'diagrams' || (mode === 'mixed' && index % 2 === 0) ? art(9 + 13 * index) : '',
+        text: dual ? ['أسرع', 'أبطأ', 'ثابت', 'يتراجع'][index] : mode === 'diagrams' ? '' : index === 3 && mode === 'mixed' ? 'اتجاه القياس ثابت' : text,
+        assetId: dual || mode === 'diagrams' || (mode === 'mixed' && index % 2 === 0) ? art(9 + 13 * index) : '',
       })),
     };
     await page.route('**/api/v1/assessments/a1/attempts', r => r.fulfill({ json: { attempt: {
@@ -277,13 +290,13 @@ for (const mode of ['text', 'mixed', 'diagrams'] as const) {
     } }, status: 201 }));
 
     for (const [surface, url] of [['attempt', '/assessments/a1/start'], ['review', '/assessment-results/attempt-1'], ['barcode', '/barcode-test/gridproof']]) {
-      await page.goto(url);
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
       if (surface === 'review') await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
       const grid = page.getByRole('group', { name: 'الاختيارات' });
       await expect(grid).toBeVisible();
       await grid.scrollIntoViewIfNeeded();
       if (mode !== 'text') {
-        await expect(grid.getByRole('img')).toHaveCount(mode === 'diagrams' ? 4 : 2);
+        await expect(grid.getByRole('img')).toHaveCount(dual || mode === 'diagrams' ? 4 : 2);
         await expect.poll(() => grid.getByRole('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth === 120))).toBe(true);
       }
       if (mode !== 'text') {
@@ -303,8 +316,8 @@ for (const mode of ['text', 'mixed', 'diagrams'] as const) {
         await expect(grid.getByRole('button', { pressed: true })).toHaveCount(1);
       }
       const counts: number[] = [];
-      for (const width of [390, 650, 820, 1023, 1140, 1440, 1780]) {
-        await page.setViewportSize({ width, height: 1050 });
+      for (const width of dual ? [390, 820, 1440] : [390, 650, 820, 1023, 1140, 1440, 1780]) {
+        await page.setViewportSize({ width, height: dual ? (width === 390 ? 844 : width === 820 ? 1180 : 900) : 1050 });
         await page.evaluate(async () => {
           await document.fonts.ready;
           await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -318,6 +331,34 @@ for (const mode of ['text', 'mixed', 'diagrams'] as const) {
           });
           return { direction: style.direction, columns: style.gridTemplateColumns.split(' ').length, width: box.width, tiles };
         });
+        if (dual) {
+          const stem = page.getByRole('img', { name: 'الرسم المعطى في السؤال', exact: true });
+          await expect(stem).toHaveCount(1);
+          const card = grid.locator('xpath=..');
+          await expect(card.locator('.learner-choices-heading')).toHaveText('الاختيارات');
+          await expect.poll(() => stem.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(120);
+          const given = (await stem.boundingBox())!;
+          const firstView = await grid.evaluate(node => {
+            window.scrollTo(0, 0);
+            return { bottom: Math.round(node.getBoundingClientRect().bottom), height: window.innerHeight };
+          });
+          if (surface !== 'barcode') {
+            expect(firstView.bottom, `${surface} choices are visible at ${width}px without scrolling`).toBeLessThanOrEqual(firstView.height);
+            if (process.env.PREPARED_CHOICE_GRID_PROOF) {
+              await page.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-first-view-${width}.png`, animations: 'disabled' });
+            }
+          }
+          const options = await grid.locator('img').evaluateAll(images => images.map(node => {
+            const box = node.getBoundingClientRect();
+            return { width: box.width, height: box.height, y: box.y, alt: (node as HTMLImageElement).alt };
+          }));
+          expect(options.map(figure => figure.alt.match(/[ABCD]$/)?.[0])).toEqual(['A', 'B', 'C', 'D']);
+          for (const option of options) {
+            expect(Math.abs(option.width - given.width)).toBeLessThan(1);
+            expect(Math.abs(option.height - given.height)).toBeLessThan(1);
+            expect(option.y).toBeGreaterThan(given.y + given.height);
+          }
+        }
         if (mode !== 'text') {
           const illustrations = grid.locator('.automatic-choice-artwork img');
           expect(await illustrations.evaluateAll(images => images.every(image => {
@@ -346,8 +387,17 @@ for (const mode of ['text', 'mixed', 'diagrams'] as const) {
         if (mode === 'diagrams' && width === 1780 && surface !== 'barcode') expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(4);
         counts.push(geometry.columns);
         if (process.env.PREPARED_CHOICE_GRID_PROOF && [390, 820, 1440].includes(width)) {
-          await grid.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-${mode}-${width}.png`, animations: 'disabled' });
+          await (dual ? grid.locator('xpath=..') : grid).screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-${mode}-${width}.png`, animations: 'disabled' });
         }
+      }
+      if (dual) {
+        await page.setViewportSize({ width: 390, height: 440 });
+        await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+        const last = grid.locator('img').last();
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
       }
     }
   });
