@@ -106,6 +106,7 @@ export interface MathPhysicsToolbarProps {
   previewStem?: React.ReactNode;
   previewChoiceAssetIds?: string[];
   previewOptionsEmbedded?: boolean;
+  previewPersistedOptionCount?: number;
   previewRequired?: boolean;
   previewFooter?: React.ReactNode;
 }
@@ -119,6 +120,7 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
   previewStem,
   previewChoiceAssetIds = [],
   previewOptionsEmbedded,
+  previewPersistedOptionCount = 0,
   previewRequired = false,
   previewFooter,
 }) => {
@@ -128,8 +130,10 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
   const showPreview = previewToggled || previewRequired;
   const showLabels = previewOptionsEmbedded === undefined || showOptionLabels(previewPresentation, previewOptionsEmbedded);
   const showText = previewOptionsEmbedded === undefined || showOptionText(previewPresentation, previewOptionsEmbedded);
-  const hasOptions = previewOptions.some((text, index) =>
-    (showText && text.trim()) || (!previewOptionsEmbedded && previewChoiceAssetIds[index]) || (showLabels && previewOptionsEmbedded),
+  const showsChoice = (text: string, index: number) => Boolean(
+    (showText && text.trim()) ||
+    (!previewOptionsEmbedded && previewChoiceAssetIds[index]) ||
+    (showLabels && (previewOptionsEmbedded || index < previewPersistedOptionCount)),
   );
 
   return (
@@ -212,10 +216,10 @@ export const MathPhysicsToolbar: React.FC<MathPhysicsToolbarProps> = ({
           ) : (
             <p className="text-xs text-slate-400">اكتب نص السؤال لمعاينة المعادلات...</p>
           )}
-          {hasOptions ? (
-            <div className="grid gap-1.5 sm:grid-cols-2">
+          {previewOptions.some(showsChoice) ? (
+            <div role="group" aria-label="الاختيارات" className="grid gap-1.5 sm:grid-cols-2">
               {previewOptions.map((opt, idx) =>
-                (showText && opt.trim()) || (!previewOptionsEmbedded && previewChoiceAssetIds[idx]) || (showLabels && previewOptionsEmbedded) ? (
+                showsChoice(opt, idx) ? (
                   <div
                     key={idx}
                     className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 border border-slate-200"

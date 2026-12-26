@@ -212,6 +212,7 @@ export function QuestionContentEditor({ question, isAdmin, getCsrf, onUpdated }:
             previewPresentation={question.learnerPresentation}
             previewChoiceAssetIds={originalOptions.map((option) => option.assetId)}
             previewOptionsEmbedded={v.optionsEmbeddedInImage}
+            previewPersistedOptionCount={originalOptions.length}
             previewRequired={Boolean(candidate)}
             previewStem={candidate && previewUrl ? (
               <figure className="overflow-hidden rounded-lg border border-emerald-100 bg-white p-2">
