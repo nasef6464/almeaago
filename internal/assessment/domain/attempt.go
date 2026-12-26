@@ -15,9 +15,10 @@ const (
 )
 
 type LearnerOption struct {
-	Index   int    `json:"index"`
-	Text    string `json:"text"`
-	AssetID string `json:"assetId"`
+	Index    int    `json:"index"`
+	Text     string `json:"text"`
+	AssetID  string `json:"assetId"`
+	ImageURL string `json:"imageUrl,omitempty"`
 }
 type LearnerQuestion struct {
 	ID                     string                        `json:"id"`

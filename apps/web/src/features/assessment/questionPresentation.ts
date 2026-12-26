@@ -1,5 +1,5 @@
-import DOMPurify from 'dompurify';
 import { normalizeQuestionHtml } from '../../lib/questionHtml';
+import { splitMathSegments } from '../../lib/questionMath';
 
 export { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText, resolveMathDirection } from '../../shared/questionPresentation';
 
@@ -37,16 +37,8 @@ export const getQuizQuestionMapButtonClass = (
     : 'border-slate-300 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50';
 };
 
-export const getQuizOptionGridClass = (
-  options: Array<{ text: string }> = [],
-  optionLayout = 'auto',
-): string => {
-  const longestLength = options.reduce((max, opt) => Math.max(max, DOMPurify.sanitize(opt?.text || '', { ALLOWED_TAGS: [] }).length), 0);
-  if (optionLayout === 'horizontal') {
-    return longestLength > 72 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 sm:grid-cols-4';
-  }
-  return longestLength > 72 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-4';
-};
+export const isLongMathChoice = (text: string): boolean =>
+  splitMathSegments(text).some(segment => segment.kind === 'math' && (segment.value.length > 48 || segment.display));
 
 export const formatTimerCountdown = (totalSeconds: number): string => {
   const m = Math.floor(Math.max(0, totalSeconds) / 60);

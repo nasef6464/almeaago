@@ -460,7 +460,8 @@ paths:
     get:
       operationId: questionBankLearnerGet
       description: >
-        Approved learner-safe question projection. Does not expose correctOptionIndex,
+        Last published learner-safe question revision, including while a replacement is
+        in review. A question with no published revision is unavailable. Does not expose correctOptionIndex,
         explanation, hint, solvingStrategy, sourceMeta, full aiContext, voiceExplanation,
         reviewer notes, or approval internals.
       responses:
@@ -484,7 +485,8 @@ paths:
       description: >
         Append an immutable material revision using optimistic expectedCurrentVersion.
         A platform admin may revise an approved question; the new version
-        atomically returns to pending_review and clears the previous approval.
+        atomically returns to pending_review without hiding or replacing the last
+        published learner revision. Explicit approval publishes the new revision.
         Other roles cannot revise approved questions, and archived questions
         cannot be revised.
       responses:
@@ -555,6 +557,83 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Attempt access denied }
         "404": { description: Attempt not found }
+
+  /api/v1/assessment-attempts/{id}/questions/{questionId}/note:
+    get:
+      operationId: assessmentLearnerGetQuestionNote
+      description: Returns this student's previously saved note, or null if no owned note matches.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: questionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Current note or null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [note]
+                properties:
+                  note: { type: string, nullable: true }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Student role required }
+    put:
+      operationId: assessmentLearnerSaveQuestionNote
+      description: Saves one editable note per question in an owned submitted attempt with review enabled. The server resolves the exact pinned version. Requires CSRF.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: questionId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              additionalProperties: false
+              properties:
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "204": { description: Note saved }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Valid CSRF token and student role required }
+        "404": { description: Reviewable question not found in this learner's submitted attempt }
+
+  /api/v1/assessment-attempts/question-notes:
+    get:
+      operationId: assessmentAdminListQuestionNotes
+      description: Platform admin only. Lists 30 notes per page, most recently updated first. Omits the student and attempt identities.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: Admin question note page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, questionId, questionCode, questionVersion, stem, note, updatedAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        questionId: { type: string, format: uuid }
+                        questionCode: { type: string }
+                        questionVersion: { type: integer }
+                        stem: { type: string }
+                        note: { type: string }
+                        updatedAt: { type: string, format: date-time }
+        "400": { description: Invalid page }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin role required }
 
   /api/v1/assessment-attempts/{id}/review:
     get:
@@ -767,6 +846,8 @@ paths:
       description: >
         Staff-authorized bounded placement list for one Assessment. The Assessment definition
         authorization contract is reused; normal reads use hasMore rather than exact counts.
+        Includes publishedVersion (integer or null, never the mutable draft currentVersion);
+        historical placements retain their original assessmentVersion.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
@@ -779,9 +860,38 @@ paths:
       operationId: assessmentStaffLearningPlacementCreate
       description: >
         CSRF-protected placement create. The placement pins the currently published Assessment
-        version. accessType is inherit|free|paid|package; inherit resolves the pinned Version
-        policy. Content validates Course/Lesson/Foundation targets through a domain boundary;
-        Assessment stores IDs only.
+        version. For slot=course, expectedPublishedVersion must be the positive published version
+        shown to the editor; missing or stale values return 409 without inserting a placement.
+        Other slots retain their existing contract. accessType is inherit|free|paid|package;
+        inherit resolves the pinned Version policy. Content validates Course/Lesson/Foundation
+        targets through a domain boundary; Assessment stores IDs only. Course placement scope
+        and expected published version are revalidated under the course and assessment row locks.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot, pathId, subjectId]
+              properties:
+                slot: { type: string, enum: [training, tests, foundation, course] }
+                pathId: { type: string }
+                subjectId: { type: string }
+                courseId: { type: string }
+                lessonId: { type: string }
+                topicId: { type: string }
+                accessType: { type: string, enum: [inherit, free, paid, package], default: inherit }
+                isVisible: { type: boolean }
+                sortOrder: { type: integer, minimum: 0 }
+                expectedPublishedVersion: { type: integer }
+              if:
+                properties:
+                  slot: { const: course }
+                required: [slot]
+              then:
+                required: [courseId, expectedPublishedVersion]
+                properties:
+                  expectedPublishedVersion: { type: integer, minimum: 1 }
       responses:
         "201": { description: Learning placement created }
         "400": { description: Invalid placement target shape }
@@ -813,7 +923,9 @@ paths:
       operationId: assessmentStaffLearningPlacementPatch
       description: >
         CSRF-protected optimistic accessType/visibility/order update using expectedUpdatedAt.
-        Target IDs and pinned Assessment version remain immutable.
+        Target IDs and pinned Assessment version remain immutable. An active course placement
+        cannot be updated to remain visible after its pinned Assessment version is superseded;
+        it returns 409. Authorized hiding and deletion of historical placements remain available.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -830,6 +942,7 @@ paths:
         and Foundation slots also require exact learner-safe Content context. Effective access
         is resolved from Version policy + placement override + current Commerce Entitlements;
         each item returns accessAllowed/accessReason and canStart is false when Commerce denies.
+        The optional normalMode (practice or exam) is read from the pinned published Assessment version.
         No broad Assessment or Content inventory is loaded.
       parameters:
         - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination; only visible bank labels qualify. }
@@ -1237,7 +1350,7 @@ paths:
     post:
       operationId: learningLessonComplete
       description: >
-        CSRF-protected explicit Lesson completion. Completion is separate from video seek/resume state.
+        CSRF-protected explicit Lesson completion. Completion is separate from video seek/resume state. New video completions require server-verified current mandatory checkpoint results for the exact course or foundation placement. Historic completions remain idempotent.
       parameters:
         - { in: path, name: lessonId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1245,6 +1358,7 @@ paths:
         "400": { description: Invalid exact learning context }
         "403": { description: Student role or CSRF denied }
         "404": { description: Learner-safe Content target unavailable }
+        "409": { description: Required checkpoint results missing or invalid }
 
 
   /api/v1/study-plans/:
@@ -1426,7 +1540,8 @@ paths:
       description: >
         Platform-admin CSRF-protected product creation. Course products target one canonical
         approved/published/visible Course. Package/membership scope IDs are validated through
-        Content/Taxonomy boundaries. Client price is catalog configuration here, never payment proof.
+        Content/Taxonomy boundaries. Direct course targets are revalidated under course row locks before writing products.
+        Client price is catalog configuration here, never payment proof.
       responses:
         "201": { description: Product created }
         "400": { description: Invalid product or unbounded package items }
@@ -1448,7 +1563,7 @@ paths:
       operationId: commerceProductUpdate
       description: >
         Platform-admin CSRF-protected optimistic update. Product type and direct Course target
-        are immutable; package items may be replaced after canonical scope validation.
+        are immutable; package items may be replaced after canonical scope validation. Direct course targets are revalidated under course row locks before the update.
       responses:
         "200": { description: Product updated }
         "403": { description: Platform admin or CSRF required }
@@ -1774,7 +1889,8 @@ paths:
         metadata only, never image/audio bytes. Supported question images (including
         question_shared_figure reusable assets, which do not require questionCode and map to
         questions/shared/v1/{sha256}.{ext}) accept JPEG/PNG/WebP only and reject raw SVG.
-        Verified SHA-256 hashes are deduplicated across questions.
+        Verified SHA-256 hashes are deduplicated across legacy uploads. Private draft figures
+        use the authenticated byte upload route and never receive a presigned PUT URL.
       responses:
         "200": { description: Existing verified asset or short-lived signed PUT target }
         "400": { description: "Invalid purpose, MIME, size, question code, or SHA-256" }
@@ -1782,6 +1898,54 @@ paths:
         "403": { description: Staff role or CSRF denied }
         "409": { description: Existing hash metadata conflicts }
         "503": { description: R2 provider not configured or unavailable }
+
+  /api/v1/media/question-figures/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: mediaGetDraftFigure
+      description: >
+        Stable same-origin image URL. Before release only a platform admin with a
+        valid session cookie receives image bytes, never a storage URL. After approval
+        of the bound question revision, learners can use the same path, including in
+        pinned attempts. The private bucket never receives public CDN routing.
+      responses:
+        "200":
+          description: Private preview for admins or already released figure bytes; never cached
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { description: Figure missing or not released to this caller }
+        "503": { description: Private figure storage unavailable }
+
+  /api/v1/media/question-figures/{questionID}/{revision}:
+    parameters:
+      - { name: questionID, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 2 } }
+      - { name: X-Content-SHA256, in: header, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
+    put:
+      operationId: mediaUploadDraftFigure
+      description: >
+        Admin-only, CSRF-protected WebP upload for the next written revision of a
+        platform question with an approved, pending-review, or rejected head. Both the request and stored object bytes must
+        match the exact digest. Successful uploads do not publish or attach a figure.
+        Duplicate bytes within the same revision reuse the same verified asset;
+        identical bytes in another revision use an independent release identity.
+        Appending with the current revision's verified figure may return a new
+        asset ID that references the same immutable bytes.
+      requestBody:
+        required: true
+        content:
+          image/webp:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { description: Private verified media asset; no storage capability }
+        "400": { description: "Invalid scope, WebP, byte count, or checksum" }
+        "401": { description: Authentication required }
+        "403": { description: Admin role or CSRF check failed }
+        "404": { description: Not an eligible platform question }
+        "409": { description: Stale revision or storage bytes conflict }
+        "503": { description: Private storage unavailable }
 
   /api/v1/media/uploads/{id}/complete:
     parameters:
@@ -4205,7 +4369,9 @@ paths:
         "404": { description: Course not found }
     put:
       operationId: contentUpdateCourse
-      description: CSRF-protected optimistic update using expectedRevision. Approved and archived rows are not edited in place.
+      description: >
+        CSRF-protected optimistic update using expectedRevision. Approved and archived rows are not edited in place.
+        Path/subject changes require an unpublished empty draft with no composition, placement, offer, direct package target, or learner history.
       responses:
         "200": { description: Course updated }
         "400": { description: Invalid payload }
@@ -4243,7 +4409,8 @@ paths:
         "403": { description: Staff scope required }
     post:
       operationId: contentCreateLesson
-      description: Platform admins and teachers with canonical platform-trainer scope or an active exact school teaching assignment may create lessons. Teacher ownership/assignment is server-forced; binary assets remain in Media/R2 and are referenced by ID.
+      description: >
+        Platform admins and teachers with canonical platform-trainer scope or an active exact school teaching assignment may create lessons. Teacher ownership/assignment is server-forced; binary assets remain in Media/R2 and are referenced by ID. A new bank-sourced interactive question in contentText must carry sourceQuestionId and the positive sourceQuestionVersion displayed by the approved question picker. The server resolves canonical content and rejects a different current approved version with 409; missing/invalid versions are 400.
       responses:
         "201": { description: Draft lesson created }
         "400": { description: Invalid lesson payload }
@@ -4281,7 +4448,8 @@ paths:
         "404": { description: Lesson not found }
     put:
       operationId: contentUpdateLesson
-      description: CSRF-protected optimistic update using expectedRevision.
+      description: >
+        CSRF-protected optimistic update using expectedRevision. A course-linked lesson cannot change path or subject. Existing verified bank question pins retain their immutable version; a newly selected bank checkpoint must carry the positive sourceQuestionVersion presented by the picker, and a stale selection returns 409 without replacing the saved checkpoint.
       responses:
         "200": { description: Lesson updated }
         "403": { description: Edit scope or CSRF denied }
@@ -4503,7 +4671,8 @@ paths:
       operationId: contentListCourseModules
       description: >
         Staff-authorized bounded course composition. At most 200 modules and 5,000 lesson
-        placements are returned; placements are loaded without per-module N+1 queries.
+        placements are returned; placements include lessonTitle for the current course scope,
+        empty for an inconsistent or unavailable reference, without per-module N+1 queries.
       responses:
         "200": { description: Ordered modules and lesson placements }
         "403": { description: Course edit scope denied }
@@ -4729,7 +4898,7 @@ paths:
         - { in: path, name: courseId, required: true, schema: { type: string } }
         - { in: path, name: lessonId, required: true, schema: { type: string } }
       responses:
-        "200": { description: Authorized lesson content and media URL }
+        "200": { description: Authorized lesson content and media URL; video returns checkpointRevision and learner-safe interactive questions without answer keys }
         "400": { description: Invalid course or lesson ID }
         "403": { description: Course access denied }
         "404": { description: Course or lesson unavailable in this exact placement }
@@ -4741,7 +4910,7 @@ paths:
         Authenticated student progress for the authored interactive questions of one
         video lesson. Uses the same exact course/module placement and entitlement checks
         as the lesson read; IDs no longer present in the lesson's current
-        interactiveQuestions are filtered out. Responses are private, no-store.
+        interactiveQuestions are filtered out. Legacy ID-only rows count only as optional dismissals; mandatory answers require server-verified current-definition passes. Responses are private, no-store.
       parameters:
         - { in: path, name: courseId, required: true, schema: { type: string } }
         - { in: path, name: lessonId, required: true, schema: { type: string } }
@@ -4753,10 +4922,10 @@ paths:
     post:
       operationId: contentLearnerInteractiveAnswersAdd
       description: >
-        CSRF-protected idempotent progress for 1..100 interactive question ids authored in
+        Legacy optional-only dismissal for 1..100 interactive question ids authored in
         this exact video lesson. The accountId must match the signed-in student; the
         authenticated account is always the sole storage owner. Nothing is stored unless
-        every submitted id is currently authored and the lesson entitlement passes.
+        every submitted id is currently authored, optional and the lesson entitlement passes. Mandatory questions require the submit route.
       parameters:
         - { in: path, name: courseId, required: true, schema: { type: string } }
         - { in: path, name: lessonId, required: true, schema: { type: string } }
@@ -4782,6 +4951,100 @@ paths:
         "401": { description: Authentication required }
         "403": { description: "Student role, account mismatch, course entitlement or CSRF denied" }
         "404": { description: Video lesson unavailable in this exact placement }
+
+  /api/v1/learning-spaces/courses/{courseId}/lessons/{lessonId}/interactive-answers/submit:
+    post:
+      operationId: contentCourseCheckpointSubmit
+      description: Server grades the selected option against the current authored definition. The revision is opaque; answer keys and internal fingerprints are never returned. A wrong mandatory answer does not resolve the checkpoint. Authenticated students persist their exact context result. Guests can grade only text checkpoints in publicly accessible lessons, without persistence; authenticated media checkpoints require sign-in even for public previews. Authenticated requests require CSRF.
+      parameters:
+        - { in: path, name: courseId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accountId, questionId, checkpointRevision]
+              properties:
+                accountId: { type: string }
+                questionId: { type: string, minLength: 1 }
+                checkpointRevision: { type: integer, minimum: 1 }
+                selectedOptionIndex: { type: integer, minimum: 0 }
+                dismiss: { type: boolean }
+      responses:
+        "200":
+          description: Server grading result; correct and completed are independent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, correct, completed]
+                properties:
+                  accountId: { type: string }
+                  correct: { type: boolean }
+                  completed: { type: boolean }
+        "400": { description: Invalid question or choice; mandatory dismissal denied }
+        "401": { description: Authentication required when a session is used }
+        "403": { description: Access denied or mismatched account or CSRF }
+        "404": { description: Video lesson unavailable in exact placement }
+        "409": { description: Stale revision or invalid authored definition }
+
+  /api/v1/learning-spaces/foundation/{topicId}/lessons/{lessonId}/interactive-answers:
+    get:
+      operationId: contentFoundationCheckpointRead
+      description: Authenticated student results in the exact Foundation placement and current definition.
+      parameters:
+        - { in: path, name: topicId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Account id and current answered question ids }
+        "401": { description: Authentication required }
+        "403": { description: Student role or entitlement denied }
+        "404": { description: Video lesson unavailable in exact placement }
+        "409": { description: Invalid authored definition }
+
+  /api/v1/learning-spaces/foundation/{topicId}/lessons/{lessonId}/interactive-answers/submit:
+    post:
+      operationId: contentFoundationCheckpointSubmit
+      description: Server grades the selected option against the current authored definition. The revision is opaque; answer keys and internal fingerprints are never returned. A wrong mandatory answer does not resolve the checkpoint. Authenticated students persist their exact context result. Authentication and CSRF required, staff preview never persists learner results.
+      parameters:
+        - { in: path, name: topicId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accountId, questionId, checkpointRevision]
+              properties:
+                accountId: { type: string }
+                questionId: { type: string, minLength: 1 }
+                checkpointRevision: { type: integer, minimum: 1 }
+                selectedOptionIndex: { type: integer, minimum: 0 }
+                dismiss: { type: boolean }
+      responses:
+        "200":
+          description: Server grading result; correct and completed are independent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, correct, completed]
+                properties:
+                  accountId: { type: string }
+                  correct: { type: boolean }
+                  completed: { type: boolean }
+        "400": { description: Invalid question or choice; mandatory dismissal denied }
+        "401": { description: Authentication required when a session is used }
+        "403": { description: Access denied or mismatched account or CSRF }
+        "404": { description: Video lesson unavailable in exact placement }
+        "409": { description: Stale revision or invalid authored definition }
 
   /api/v1/learning-spaces/foundation/{id}:
     get:
@@ -7695,6 +7958,7 @@ paths:
     get:
       operationId: getFoundationLesson
       summary: "Read a foundation lesson within the selected topic"
+      description: Video lessons expose checkpointRevision and learner-safe question content without answer keys.
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "topicId", "required": true, "schema": {"type": "string", "format": "uuid"}}

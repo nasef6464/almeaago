@@ -11,6 +11,7 @@ require (
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/redis/go-redis/v9 v9.22.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

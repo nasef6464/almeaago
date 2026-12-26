@@ -1,10 +1,13 @@
 import { BookOpen } from 'lucide-react';
+import './attemptChoice.css';
+import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { Attempt } from '../../api/attempt-client';
 import {
-  getQuizOptionGridClass,
+  isLongMathChoice,
   optionLabel,
   resolveOptionLabelIndex,
   showOptionLabels,
@@ -15,7 +18,6 @@ interface AttemptQuestionCardProps {
   attempt: Attempt;
   question: Attempt['questions'][number];
   saved: Attempt['answers'][number] | undefined;
-  index: number;
   isNightMode: boolean;
   hasImage: boolean;
   resolvedImageUrl: string | null;
@@ -32,7 +34,6 @@ export function AttemptQuestionCard({
   attempt,
   question,
   saved,
-  index,
   isNightMode,
   hasImage,
   resolvedImageUrl,
@@ -44,18 +45,19 @@ export function AttemptQuestionCard({
   onChoose,
   onZoomImage,
 }: AttemptQuestionCardProps) {
+  const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
+  const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
+  const dualArtwork = hasImage && hasChoiceImages;
+  const hasLongMath = showsText && question.learnerPresentation?.mathDirection !== 'rtl' &&
+    question.options.some(option => isLongMathChoice(option.text));
   return (
     <section
+      data-learner-figure-fit={hasChoiceImages || undefined}
       className={`rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
         isNightMode ? 'border-slate-800 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
       }`}
     >
-      <div className="mb-4 flex items-center justify-between text-xs font-bold text-slate-500">
-        <span>
-          {question.learnerPresentation?.showQuestionNumber !== false
-            ? `السؤال ${question.learnerPresentation?.questionNumber || index + 1} من ${attempt.questions.length}`
-            : ''}
-        </span>
+      <div className={`${dualArtwork ? 'mb-2' : 'mb-4'} flex items-center justify-between gap-2 text-xs font-bold text-slate-500`}>
         <span
           className={`rounded-full px-2.5 py-0.5 font-bold ${
             saved?.selectedOptionIndex != null
@@ -108,10 +110,12 @@ export function AttemptQuestionCard({
       ) : null}
 
       {hasImage ? (
+        // Replacing src on the same img can leave the previous bitmap on screen until the new request finishes.
         <div
+          key={JSON.stringify([question.id, question.version, resolvedImageUrl, question.imageAssetId])}
           className={`my-2.5 overflow-hidden rounded-2xl border p-2 text-center ${
             isNightMode ? 'border-slate-800 bg-black' : 'border-slate-100 bg-slate-50'
-          }`}
+          } ${hasChoiceImages ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}
         >
           {resolvedImageUrl ? (
             <button
@@ -135,18 +139,19 @@ export function AttemptQuestionCard({
               onZoom={onZoomImage}
             />
           ) : null}
-          <div className="mt-2 flex items-center justify-center">
+          {!hasChoiceImages ? <div className="mt-2 flex items-center justify-center">
             <span className="text-[11px] font-bold text-slate-400">اضغط على الصورة للتكبير الكامل 🔍</span>
-          </div>
+          </div> : null}
         </div>
       ) : null}
 
-      <div
-        className={`mt-6 grid gap-3 ${
-          imageEmbeddedOptions
-            ? 'grid-cols-4'
-            : getQuizOptionGridClass(question.options, attempt.optionLayout)
-        }`}
+      <AutomaticChoiceGrid
+        className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
+        changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
+        count={question.options.length}
+        hasImages={hasChoiceImages}
+        separatesStemArtwork={dualArtwork}
+        hasLongMath={hasLongMath}
       >
         {question.options.map((option, displayIndex) => {
           const label = optionLabel(
@@ -165,32 +170,35 @@ export function AttemptQuestionCard({
             draftChoice.questionId === question.id &&
             !savingAnswer;
 
+          const colors = isSelected
+            ? isUnsaved
+              ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
+              : isNightMode
+                ? 'border-indigo-400 bg-indigo-500/25 text-white ring-2 ring-indigo-400/40'
+                : 'border-amber-500 bg-indigo-50/90 text-indigo-900 ring-2 ring-indigo-200 shadow-xs'
+            : isNightMode
+              ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700/60'
+              : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50';
+
           return (
-            <div key={option.index}>
+            <div
+              key={option.index}
+              className={`attempt-choice-tile relative min-w-0 rounded-2xl border-2 transition-colors ${colors} ${hasChoiceImages ? (dualArtwork ? 'choice-artwork-tile p-1 sm:p-2' : 'choice-artwork-tile p-2') : 'flex'}`}
+            >
               <button
                 type="button"
                 aria-pressed={isSelected}
                 aria-label={
-                  !imageEmbeddedOptions && option.assetId
+                  !imageEmbeddedOptions && (option.assetId || option.imageUrl)
                     ? `${label} ${option.text || ''} صورة الاختيار ${label}`
                     : undefined
                 }
                 disabled={savingAnswer || busy}
                 onClick={() => onChoose(option.index)}
-                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[76px]'} w-full rounded-2xl border-2 px-4 py-3 text-right transition-all flex flex-col justify-center ${
-                  isSelected
-                    ? isUnsaved
-                      ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
-                      : isNightMode
-                      ? 'border-indigo-400 bg-indigo-500/25 text-white ring-2 ring-indigo-400/40'
-                      : 'border-indigo-600 border-amber-500 bg-indigo-50/90 text-indigo-900 ring-2 ring-indigo-200 shadow-xs'
-                    : isNightMode
-                    ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700/60'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50'
-                }`}
+                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : dualArtwork ? 'min-h-12' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
               >
-                <div className="flex h-full items-center justify-between gap-2.5">
-                  <span className="min-w-0 flex-1 text-sm font-black leading-6">
+                <div className="attempt-choice-row flex h-full items-center justify-between gap-2.5">
+                  <span className="attempt-choice-body min-w-0 flex-1 text-sm font-black leading-6">
                     {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
                       <span
                         className={`ml-2 inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-black ${
@@ -204,13 +212,13 @@ export function AttemptQuestionCard({
                         {label}
                       </span>
                     ) : null}
-                    {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
-                      <QuestionRichContent value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                    {showsText ? (
+                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
                     ) : null}
                   </span>
 
                   <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                    className={`attempt-choice-indicator flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
                       isSelected
                         ? 'border-indigo-600 bg-indigo-600 text-white'
                         : isNightMode
@@ -223,19 +231,11 @@ export function AttemptQuestionCard({
                 </div>
               </button>
 
-              {!imageEmbeddedOptions && option.assetId ? (
-                <div className="mt-2 rounded-xl border bg-slate-50 p-3">
-                  <QuestionAssetImage
-                    assetId={option.assetId}
-                    alt={`صورة الاختيار ${label}`}
-                    onZoom={onZoomImage}
-                  />
-                </div>
-              ) : null}
+              {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الاختيار ${label}`} onZoom={onZoomImage} /> : null}
             </div>
           );
         })}
-      </div>
+      </AutomaticChoiceGrid>
     </section>
   );
 }

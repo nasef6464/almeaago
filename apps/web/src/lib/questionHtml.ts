@@ -1,10 +1,10 @@
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import DOMPurify from 'dompurify';
-import { protectLatexForHtmlSanitizer, splitQuestionText } from './questionMath';
+import { protectLatexForHtmlSanitizer, splitQuestionText, type QuestionMathDirection } from './questionMath';
 import { renderRtlLatexExpression } from './rtlMath/arabicRtlMath';
 
-export type QuestionMathDirection = 'ltr' | 'rtl';
+export type { QuestionMathDirection } from './questionMath';
 
 const QUESTION_BLANK_PATTERN = /(?:\.{3,}|…{2,}|_{3,}|ـ{3,})/g;
 const BLANK_CLASS = 'question-blank font-mono px-1 rounded bg-amber-50 border border-amber-200';
@@ -88,10 +88,15 @@ export function normalizeQuestionHtml(value?: string | null, mathDirection: Ques
   for (const node of nodes) {
     if (node.parentElement?.closest(TEXT_SKIP_SELECTOR)) continue;
     const replacement = document.createDocumentFragment();
-    for (const segment of splitQuestionText(node.data)) {
+    for (const segment of splitQuestionText(node.data, mathDirection)) {
       if (segment.kind === 'math') {
         if (mathDirection === 'rtl') appendRtlMath(replacement, segment.value, segment.display, segment.raw);
         else appendMath(replacement, segment.value, segment.display, segment.raw);
+      } else if (segment.kind === 'ltr-sequence') {
+        const isolate = document.createElement('bdi');
+        isolate.dir = 'ltr';
+        isolate.textContent = segment.value;
+        replacement.appendChild(isolate);
       } else appendTextWithBlanks(replacement, segment.value);
     }
     node.replaceWith(replacement);

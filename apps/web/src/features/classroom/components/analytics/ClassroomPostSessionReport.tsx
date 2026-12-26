@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../../../auth/state/AuthProvider';
 import type { RosterMember } from '../../../organizations/api/organizations-client';
 import { classroomClient } from '../../api/classroom-client';
+import { optionLabel } from '../../../../shared/questionPresentation';
 import type { ClassroomRemedialSchedule, ClassroomReport, SkillMasteryStat } from '../../api/classroom-types';
 import { SkillMasteryBreakdown } from './SkillMasteryBreakdown';
 import { RemedialSchedulerModal, type RemedialScheduleSubmission } from './RemedialSchedulerModal';
@@ -313,11 +314,11 @@ export const ClassroomPostSessionReport: React.FC<ClassroomPostSessionReportProp
                       <div className="mt-3 flex items-center gap-2">
                         {Object.entries(q.distribution || {}).map(([optIdx, count]) => {
                           const optPercent = total > 0 ? Math.round((count / total) * 100) : 0;
-                          const letters = ['أ', 'ب', 'ج', 'د'];
                           return (
                             <div key={optIdx} className="flex-1 text-center">
                               <div className="text-[10px] font-bold text-slate-400">
-                                خيار {letters[Number(optIdx)] || optIdx}
+                                {/* Report payload has no learnerPresentation; Arabic default until it carries one. */}
+                                خيار {optionLabel(Number(optIdx))}
                               </div>
                               <div className="mt-1 h-3 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                                 <div

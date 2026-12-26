@@ -170,11 +170,22 @@ func (s *selfQuizSnapshotStep) resolveCollectionBank() (string, error) {
 	return bank, nil
 }
 
-// loadQuestionRows locks the current version of each selected approved
-// platform question and indexes it by normalized id.
+// loadQuestionRows locks editorial rows before reading their publication
+// projection. Re-read after the lock so a concurrent approval/archive cannot
+// mix an old version, new scope and old skills in a single attempt.
 func (s *selfQuizSnapshotStep) loadQuestionRows(qIDs []string) (map[string]selfQuizQuestionRow, error) {
 	questionMap := make(map[string]selfQuizQuestionRow, len(qIDs))
-	qRows, err := s.tx.Query(s.ctx, `SELECT q.id::text,q.current_version,q.path_id::text,q.subject_id::text,v.question_type,COALESCE(v.difficulty,''),v.correct_option_index,EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=v.question_id AND o.version=v.version AND o.option_index=v.correct_option_index),COALESCE(q.section_id::text,'') FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.current_version WHERE q.id=ANY($1::uuid[]) AND q.workflow_status='approved' AND q.owner_type='platform' ORDER BY q.id FOR SHARE OF q,v`, qIDs)
+	if _, err := s.tx.Exec(s.ctx, `SELECT id FROM questions WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE`, qIDs); err != nil {
+		return nil, err
+	}
+	qRows, err := s.tx.Query(s.ctx, `
+		SELECT q.id::text,q.version,q.path_id::text,q.subject_id::text,v.question_type,
+			COALESCE(v.difficulty,''),v.correct_option_index,
+			EXISTS(SELECT 1 FROM question_options o WHERE o.question_id=v.question_id AND o.version=v.version AND o.option_index=v.correct_option_index),
+			COALESCE(q.section_id::text,'')
+		FROM published_question_revisions q
+		JOIN question_versions v ON (v.question_id,v.version)=(q.id,q.version)
+		WHERE q.id=ANY($1::uuid[]) AND q.owner_type='platform' ORDER BY q.id FOR SHARE OF v`, qIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +210,7 @@ func (s *selfQuizSnapshotStep) loadQuestionRows(qIDs []string) (map[string]selfQ
 // members of the effective collection resolved above.
 func (s *selfQuizSnapshotStep) requireCollectionMembers(bank string, qIDs []string) error {
 	var matched int
-	err := s.tx.QueryRow(s.ctx, `SELECT count(*) FROM effective_question_collection_members
+	err := s.tx.QueryRow(s.ctx, `SELECT count(*) FROM published_question_collection_members
       WHERE collection_id=$1::uuid AND question_id=ANY($2::uuid[])`, bank, qIDs).Scan(&matched)
 	if err != nil {
 		return err
@@ -214,7 +225,7 @@ func (s *selfQuizSnapshotStep) requireCollectionMembers(bank string, qIDs []stri
 // in the query's deterministic question and skill order.
 func (s *selfQuizSnapshotStep) loadQuestionSkillLinks(qIDs []string) (map[string][]selfQuizSkillLink, error) {
 	skillsByQuestion := make(map[string][]selfQuizSkillLink, len(qIDs))
-	linkRows, err := s.tx.Query(s.ctx, `SELECT l.question_id::text,s.id::text,s.subject_id::text FROM question_skill_links l JOIN skills s ON s.id=l.skill_id WHERE l.question_id=ANY($1::uuid[]) AND s.status='active' ORDER BY l.question_id, s.id`, qIDs)
+	linkRows, err := s.tx.Query(s.ctx, `SELECT l.question_id::text,s.id::text,s.subject_id::text FROM published_question_skills l JOIN skills s ON s.id=l.skill_id WHERE l.question_id=ANY($1::uuid[]) AND s.status='active' ORDER BY l.question_id, s.id`, qIDs)
 	if err != nil {
 		return nil, err
 	}

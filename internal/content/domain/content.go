@@ -151,6 +151,12 @@ type Course struct {
 	UpdatedAt              time.Time
 }
 
+type LessonCheckpointPin struct {
+	CheckpointID    string
+	QuestionID      string
+	QuestionVersion int
+}
+
 type Lesson struct {
 	ID                     string
 	PathID                 string
@@ -184,6 +190,7 @@ type Lesson struct {
 	AssetIDs               []string
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
+	CheckpointPins         []LessonCheckpointPin
 }
 
 type FoundationTopic struct {
@@ -409,9 +416,10 @@ type CourseModule struct {
 }
 
 type CourseLessonPlacement struct {
-	LessonID  string
-	SortOrder int
-	IsPreview bool
+	LessonID    string
+	LessonTitle string
+	SortOrder   int
+	IsPreview   bool
 }
 
 type FoundationPlacements struct {
@@ -500,10 +508,11 @@ type LearnerLessonSummary struct {
 
 type LearnerLessonDetail struct {
 	LearnerLessonSummary
-	ContentText string
-	VideoURL    string
-	VideoSource string
-	AssetIDs    []string
+	CheckpointRevision int
+	ContentText        string
+	VideoURL           string
+	VideoSource        string
+	AssetIDs           []string
 }
 
 type LearnerCourseModule struct {

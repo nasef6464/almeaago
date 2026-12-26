@@ -31,12 +31,5 @@ func (s *Service) LearnerGet(ctx context.Context, actor identity.User, questionI
 	if !validUUID(questionID) {
 		return question.Question{}, ErrInvalidInput
 	}
-	row, err := s.repo.Get(ctx, questionID)
-	if err != nil {
-		return question.Question{}, err
-	}
-	if row.WorkflowStatus != question.WorkflowApproved {
-		return question.Question{}, question.ErrNotFound
-	}
-	return row, nil
+	return s.repo.GetPublished(ctx, questionID)
 }

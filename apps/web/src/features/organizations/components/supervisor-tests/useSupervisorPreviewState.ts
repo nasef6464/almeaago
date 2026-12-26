@@ -45,6 +45,7 @@ export function useSupervisorPreviewState(scope: SupervisorTestsScope, ui: Super
                 skill: question.difficulty || 'معتمد',
                 text: question.text || question.version?.text || 'سؤال مصور',
                 options: question.options.map((opt) => opt.text || `خيار ${opt.index + 1}`),
+                learnerPresentation: question.learnerPresentation,
                 correctIndex: question.version?.correctOptionIndex ?? -1,
                 successRate: 0,
               };
@@ -60,6 +61,7 @@ export function useSupervisorPreviewState(scope: SupervisorTestsScope, ui: Super
                   skill: question.difficulty || 'معتمد',
                   text: question.text || 'سؤال مصور',
                   options: question.options.map((opt, optIdx) => opt.text || question.embeddedOptionTexts?.[optIdx] || `خيار ${opt.index + 1}`),
+                  learnerPresentation: question.learnerPresentation,
                   correctIndex: -1,
                   successRate: 0,
                 };

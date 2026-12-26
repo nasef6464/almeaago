@@ -94,10 +94,10 @@ func validateAssessmentCollectionMix(ctx context.Context, tx pgx.Tx, mix *assess
 	}
 	rows, err := tx.Query(ctx, `
 	  SELECT m.collection_id::text,m.question_id::text
-	  FROM effective_question_collection_members m
+	  FROM published_question_collection_members m
 	  JOIN unnest($2::uuid[],$3::int[]) AS picked(id,version) ON picked.id=m.question_id
-	  JOIN questions q ON q.id=picked.id AND q.current_version=picked.version
-	  WHERE m.collection_id=ANY($1::uuid[]) AND q.workflow_status='approved' AND q.owner_type='platform'
+	  JOIN published_question_revisions p ON p.id=picked.id AND p.version=picked.version
+	  WHERE m.collection_id=ANY($1::uuid[]) AND p.owner_type='platform'
 	`, banks, questions, versions)
 	if err != nil {
 		return mapError(err)

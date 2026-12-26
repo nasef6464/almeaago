@@ -70,6 +70,14 @@ func lockStudentStart(ctx context.Context, tx pgx.Tx, scope, target, student str
 }
 
 func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
+	return r.startDirect(ctx, student, assessmentID, startKey, false)
+}
+
+func (r *Repository) StartIndividuallyGrantedPreparedQuiz(ctx context.Context, student, assessmentID, startKey string) (assessment.Attempt, error) {
+	return r.startDirect(ctx, student, assessmentID, startKey, true)
+}
+
+func (r *Repository) startDirect(ctx context.Context, student, assessmentID, startKey string, requiresIndividualGrant bool) (assessment.Attempt, error) {
 	tx, e := r.db.Begin(ctx)
 	if e != nil {
 		return assessment.Attempt{}, e
@@ -98,12 +106,25 @@ func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey 
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
 	}
-	var invalid bool
-	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_version_questions aq JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND qv.correct_option_index IS NULL) OR NOT EXISTS(SELECT 1 FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2)`, assessmentID, version).Scan(&invalid); e != nil {
-		return assessment.Attempt{}, e
-	}
-	if invalid {
-		return assessment.Attempt{}, assessment.ErrConflict
+	if requiresIndividualGrant {
+		// Check after locking the published assessment, which serializes with
+		// publication, placement creation, staging and distribution activation.
+		var granted bool
+		e = tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM assessments a
+ JOIN assessment_versions v ON v.assessment_id=a.id AND v.version=a.published_version
+ JOIN prepared_quiz_distributions d ON d.assessment_id=a.id AND d.enabled AND d.audience_type='targeted'
+ JOIN prepared_quiz_target_users tu ON tu.assessment_id=a.id AND tu.user_id=$3::uuid
+ WHERE a.id=$1::uuid AND v.version=$2 AND a.owner_type='platform' AND v.access_type='private'
+   AND NOT EXISTS (SELECT 1 FROM assessment_learning_placements p WHERE p.assessment_id=a.id)
+   AND prepared_quiz_is_eligible(a.id,tu.user_id,v.version)
+)`, assessmentID, version, student).Scan(&granted)
+		if e != nil {
+			return assessment.Attempt{}, e
+		}
+		if !granted {
+			return assessment.Attempt{}, assessment.ErrPreparedQuizAccessDenied
+		}
 	}
 	var used int
 	if e = tx.QueryRow(ctx, `SELECT count(*) FROM assessment_attempts WHERE assessment_id=$1::uuid AND assessment_version=$2 AND student_id=$3::uuid AND assignment_id IS NULL AND session_id IS NULL AND placement_id IS NULL`, assessmentID, version, student).Scan(&used); e != nil {
@@ -117,6 +138,9 @@ func (r *Repository) Start(ctx context.Context, student, assessmentID, startKey 
 	e = tx.QueryRow(ctx, `INSERT INTO assessment_attempts(assessment_id,assessment_version,student_id,attempt_number,start_key,expires_at) VALUES($1::uuid,$2,$3::uuid,$4,$5,CASE WHEN $6::int IS NULL THEN NULL ELSE now()+make_interval(secs=>$6) END) RETURNING id::text,expires_at`, assessmentID, version, student, used+1, startKey, limit).Scan(&id, &expires)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
+	}
+	if e = snapshotPreparedAttemptQuestions(ctx, tx, id, assessmentID, version); e != nil {
+		return assessment.Attempt{}, e
 	}
 	if e = r.auditTx(ctx, tx, operations.AuditEvent{ActorUserID: student, Action: "assessment.attempt.start", ResourceType: "assessment_attempt", ResourceID: id, Metadata: map[string]any{"assessmentId": assessmentID, "version": version}}); e != nil {
 		return assessment.Attempt{}, e
@@ -172,16 +196,17 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
 		a.SectionProgress = publicSectionProgress(progress, serverTime)
 		activeSection = progress.CurrentSectionID
 	}
-	rows, e := r.db.Query(ctx, `SELECT aq.question_id::text,aq.question_version,COALESCE(aq.section_id::text,''),aq.sort_order,aq.points,qv.question_type,qv.text_content,COALESCE(qv.image_asset_id::text,''),COALESCE(a.public_url,''),qv.image_alt,qv.options_embedded_in_image,COALESCE(qv.video_url,''),COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.difficulty,''),jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation'),
+	rows, e := r.db.Query(ctx, `SELECT aq.question_id::text,aq.question_version,COALESCE(aq.section_id::text,''),aq.sort_order,aq.points,qv.question_type,qv.text_content,q.question_code,COALESCE(qv.image_asset_id::text,''),COALESCE(a.public_url,''),qv.image_alt,qv.options_embedded_in_image,COALESCE(qv.video_url,''),COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.difficulty,''),jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation'),
     CASE WHEN definition.owner_type='platform' AND x.assignment_id IS NULL AND x.session_id IS NULL
       AND (x.placement_id IS NULL OR p.is_visible) THEN
       attempt_question_bank_labels(aq.question_id,COALESCE(p.path_id,v.path_id),COALESCE(p.subject_id,v.subject_id),
         CASE WHEN p.id IS NOT NULL THEN p.slot WHEN v.assessment_kind='mock' THEN 'mocks'
           WHEN v.normal_mode='practice' THEN 'training' ELSE 'tests' END)
       ELSE '[]'::jsonb END
-    FROM assessment_version_questions aq
+    FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
     JOIN assessment_attempts x ON x.id=$3::uuid
     JOIN assessments definition ON definition.id=x.assessment_id
+ JOIN questions q ON q.id=aq.question_id
     LEFT JOIN assessment_learning_placements p ON (p.id,p.assessment_id,p.assessment_version)=(x.placement_id,x.assessment_id,x.assessment_version) JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version JOIN assessment_versions v ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version LEFT JOIN assessment_sections sec ON sec.id=aq.section_id AND sec.assessment_id=aq.assessment_id AND sec.assessment_version=aq.assessment_version LEFT JOIN assets a ON a.id=qv.image_asset_id WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND (NOT $4::boolean OR COALESCE(aq.section_id::text,'')=$5) ORDER BY CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,CASE WHEN v.randomize_questions THEN md5($3||aq.question_id::text) ELSE lpad(aq.sort_order::text,12,'0') END,aq.question_id`, a.AssessmentID, a.AssessmentVersion, a.ID, strict, activeSection)
 	if e != nil {
 		return a, e
@@ -239,7 +264,7 @@ func (r *Repository) SaveAnswer(ctx context.Context, student, id, qid string, w 
 	}
 	var qver int
 	var questionSection string
-	e = tx.QueryRow(ctx, `SELECT question_version,COALESCE(section_id::text,'') FROM assessment_version_questions WHERE assessment_id=$1::uuid AND assessment_version=$2 AND question_id=$3::uuid`, aid, ver, qid).Scan(&qver, &questionSection)
+	e = tx.QueryRow(ctx, `SELECT question_version,COALESCE(section_id::text,'') FROM assessment_attempt_questions($4::uuid,$1::uuid,$2) WHERE question_id=$3::uuid`, aid, ver, qid, id).Scan(&qver, &questionSection)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
 	}
@@ -331,7 +356,7 @@ func (r *Repository) Submit(ctx context.Context, student, id, submissionKey stri
 	}
 	var total, correct, wrong, unanswered, timeSpent int
 	var score, pass float64
-	e = tx.QueryRow(ctx, `WITH q AS(SELECT aq.question_id,aq.points,qv.correct_option_index FROM assessment_version_questions aq JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2), s AS(SELECT q.*,aa.selected_option_index,COALESCE(aa.time_spent_seconds,0) spent FROM q LEFT JOIN assessment_answers aa ON aa.attempt_id=$3::uuid AND aa.question_id=q.question_id) SELECT count(*)::int,count(*) FILTER(WHERE selected_option_index=correct_option_index)::int,count(*) FILTER(WHERE selected_option_index IS NOT NULL AND selected_option_index<>correct_option_index)::int,count(*) FILTER(WHERE selected_option_index IS NULL)::int,COALESCE(sum(spent),0)::int,CASE WHEN sum(points)>0 THEN 100.0*COALESCE(sum(points) FILTER(WHERE selected_option_index=correct_option_index),0)/sum(points) ELSE 0 END,(SELECT passing_score FROM assessment_versions WHERE assessment_id=$1::uuid AND version=$2) FROM s`, aid, ver, id).Scan(&total, &correct, &wrong, &unanswered, &timeSpent, &score, &pass)
+	e = tx.QueryRow(ctx, `WITH q AS(SELECT aq.question_id,aq.points,qv.correct_option_index FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version), s AS(SELECT q.*,aa.selected_option_index,COALESCE(aa.time_spent_seconds,0) spent FROM q LEFT JOIN assessment_answers aa ON aa.attempt_id=$3::uuid AND aa.question_id=q.question_id) SELECT count(*)::int,count(*) FILTER(WHERE selected_option_index=correct_option_index)::int,count(*) FILTER(WHERE selected_option_index IS NOT NULL AND selected_option_index<>correct_option_index)::int,count(*) FILTER(WHERE selected_option_index IS NULL)::int,COALESCE(sum(spent),0)::int,CASE WHEN sum(points)>0 THEN 100.0*COALESCE(sum(points) FILTER(WHERE selected_option_index=correct_option_index),0)/sum(points) ELSE 0 END,(SELECT passing_score FROM assessment_versions WHERE assessment_id=$1::uuid AND version=$2) FROM s`, aid, ver, id).Scan(&total, &correct, &wrong, &unanswered, &timeSpent, &score, &pass)
 	if e != nil {
 		return assessment.Result{}, e
 	}

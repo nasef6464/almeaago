@@ -1,0 +1,63 @@
+.attempt-choice-fit { --choice-fit-chrome: 104; }
+.attempt-choice-with-art { --choice-fit-chrome: 84; }
+
+.attempt-choice-text {
+  overflow-wrap: anywhere;
+}
+
+/* A short source can render very wide. Keep every formula inside the
+   text column, including mixed prose, display math, and Arabic math. */
+.attempt-choice-text :is(.katex-inline-wrapper, .katex-display-wrapper, .almeaa-rtl-math, .almeaa-rtl-math-block) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  margin-inline: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  vertical-align: middle;
+}
+
+.attempt-choice-text .katex-inline-wrapper {
+  text-align: start;
+}
+
+/* Center display math when it fits; when it does not, start the scroll
+   area at the first glyph instead of centering it off the left edge. */
+.attempt-choice-text .katex-display {
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.attempt-choice-text .almeaa-rtl-math-block {
+  justify-content: safe center;
+}
+
+/* When one choice needs a full formula line, use that structure for every choice in the question. */
+.automatic-choice-grid[data-long-math] .attempt-choice-tile {
+  container: attempt-choice / inline-size;
+}
+
+@container attempt-choice (max-width: 355px) {
+  .attempt-choice-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.25rem;
+  }
+
+  .attempt-choice-body {
+    display: contents;
+  }
+
+  .attempt-choice-indicator {
+    grid-area: 1 / 2;
+  }
+
+  .attempt-choice-text {
+    grid-area: 2 / 1 / auto / -1;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+
+  .attempt-choice-text .katex {
+    font-size: clamp(0.85em, 4.8cqi, 1.21em);
+  }
+}

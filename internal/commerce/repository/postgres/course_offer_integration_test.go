@@ -45,7 +45,7 @@ func TestUpsertCourseOfferLifecycleAndPreservedEntitlementPostgres(t *testing.T)
 	defer db.Close()
 
 	for _, sql := range []string{
-		`CREATE TEMP TABLE courses(id uuid PRIMARY KEY,title text,description text,revision int NOT NULL DEFAULT 1)`,
+		`CREATE TEMP TABLE courses(id uuid PRIMARY KEY,title text,description text,revision int NOT NULL DEFAULT 1,workflow_status text DEFAULT 'approved',is_published boolean DEFAULT true,is_visible boolean DEFAULT true)`,
 		`CREATE TEMP TABLE commerce_products(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),code text UNIQUE,product_type text,name text,description text,status text,access_mode text,price_minor bigint,currency text,course_id uuid UNIQUE,is_visible boolean,revision int NOT NULL DEFAULT 1,created_by uuid,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())`,
 		`CREATE TEMP TABLE commerce_packages(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),product_id uuid UNIQUE,package_kind text,seat_capacity int,validity_days int,updated_at timestamptz DEFAULT now())`,
 		`CREATE TEMP TABLE commerce_package_items(package_id uuid,scope_type text,course_id uuid,path_id uuid,subject_id uuid,content_type text)`,

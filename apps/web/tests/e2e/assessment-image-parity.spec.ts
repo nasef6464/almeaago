@@ -38,7 +38,7 @@ test('separate choice images remain selectable at mobile, tablet and desktop wid
     page.on('request', countSaves);
     await page.getByRole('img', { name: 'صورة الاختيار ب' }).click();
     await expect(page.getByRole('dialog', { name: 'تكبير صورة السؤال' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /صورة الاختيار ب/ })).not.toHaveClass(/border-indigo-600/);
+    await expect(page.getByRole('button', { name: /صورة الاختيار ب/ })).toHaveAttribute('aria-pressed', 'false');
     expect(savesFromZoom).toBe(0);
     await page.getByRole('dialog', { name: 'تكبير صورة السؤال' }).getByRole('button', { name: /إغلاق/ }).click();
     if (width === 390) {
@@ -50,7 +50,7 @@ test('separate choice images remain selectable at mobile, tablet and desktop wid
     }
     page.off('request', countSaves);
     await page.getByRole('button', { name: /صورة الاختيار ب/ }).click();
-    await expect(page.getByRole('button', { name: /صورة الاختيار ب/ })).toHaveClass(/border-indigo-600/);
+    await expect(page.getByRole('button', { name: /صورة الاختيار ب/ })).toHaveAttribute('aria-pressed', 'true');
   }
 });
 
@@ -98,9 +98,11 @@ test('failed answer save marks unsaved draft and permits a successful retry', as
   await choice.click();
   await expect.poll(() => saves).toBe(1);
   await expect(choice).toBeEnabled();
-  await expect(choice).not.toHaveClass(/border-indigo-600/);
+  // The visible draft stays selected when saving fails, distinct from persistence.
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('الإجابة لم تُحفظ بعد. أعد المحاولة عند توفر الاتصال.')).toBeVisible();
   await page.getByRole('button', { name: 'إعادة حفظ الإجابة' }).click();
   await expect.poll(() => saves).toBe(2);
-  await expect(choice).toHaveClass(/border-indigo-600/);
+  await expect(page.getByText('الإجابة لم تُحفظ بعد. أعد المحاولة عند توفر الاتصال.')).toHaveCount(0);
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
 });

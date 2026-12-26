@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 )
@@ -37,56 +40,54 @@ func (r *Repository) SingleShotSubmit(
 		req:          req,
 	}
 
-	// Concurrency Serialization: If submissionKey is provided, serialize concurrent requests
-	// for the same student + submission key using transaction-level advisory locking.
+	// Serialize same-key requests, then lock the assessment before looking up
+	// attempts. Direct Start takes a shared assessment lock before inserting.
 	if req.SubmissionKey != "" {
 		if err := step.lockSubmissionKey(); err != nil {
 			return assessment.ResultDetail{}, err
 		}
-		// Re-check after acquiring advisory lock (in case a concurrent submission just committed)
-		existingAttemptID, owner, status, sameAssessment, err := step.findExistingSubmission()
-		if err != nil {
-			return assessment.ResultDetail{}, err
-		}
-		if existingAttemptID != "" {
-			if owner != studentID || !sameAssessment {
-				return assessment.ResultDetail{}, assessment.ErrConflict
-			}
-			if status == "submitted" {
-				_ = tx.Rollback(ctx)
-				return r.GetResultDetail(ctx, studentID, existingAttemptID)
-			}
-		}
 	}
-
-	// 2. Resolve Assessment & Published Version
 	meta, err := step.resolvePublishedAssessment()
 	if err != nil {
 		return assessment.ResultDetail{}, err
 	}
 
-	// 3. Locate or Create Attempt
-	attemptID, expired, err := step.locateOrCreateAttempt(meta)
+	var matchedID string
+	if req.SubmissionKey != "" {
+		var owner, status string
+		var sameAssessment, direct bool
+		err := tx.QueryRow(ctx, singleShotAttemptByKey, req.SubmissionKey, assessmentID).Scan(&matchedID, &owner, &status, &sameAssessment, &direct)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return assessment.ResultDetail{}, err
+		}
+		if matchedID != "" {
+			if owner != studentID || !sameAssessment || !direct {
+				return assessment.ResultDetail{}, assessment.ErrConflict
+			}
+			if status == "submitted" {
+				_ = tx.Rollback(ctx)
+				return r.GetResultDetail(ctx, studentID, matchedID)
+			}
+		}
+	}
+
+	attemptID, expired, err := step.locateOrCreateAttempt(meta, matchedID)
 	if err != nil {
 		return assessment.ResultDetail{}, err
 	}
 	if expired {
-		_ = tx.Commit(ctx)
+		if err := tx.Commit(ctx); err != nil {
+			return assessment.ResultDetail{}, err
+		}
 		return assessment.ResultDetail{}, assessment.ErrAttemptExpired
 	}
 
-	// 4. Query All Assessment Version Questions
-	questions, err := step.loadQuestions(meta)
-	if err != nil {
+	// 4. Persist only supplied answers, preserving the earlier saves.
+	if err := step.persistAnswers(attemptID, meta); err != nil {
 		return assessment.ResultDetail{}, err
 	}
 
-	// 5. Bulk Persist Answers
-	if err := step.persistAnswers(attemptID, meta, questions); err != nil {
-		return assessment.ResultDetail{}, err
-	}
-
-	// 6. Score & Grade
+	// 5. Grade all saved answers against the attempt's question revisions.
 	score, err := step.scoreAttempt(attemptID, meta)
 	if err != nil {
 		return assessment.ResultDetail{}, err

@@ -71,6 +71,10 @@ func (r *Repository) UpdateCourse(ctx context.Context, actorUserID, courseID str
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := lockCourseScopeUpdateTx(ctx, tx, courseID, expectedRevision, write.PathID, write.SubjectID); err != nil {
+		return content.Course{}, err
+	}
+
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, []string{write.ThumbnailAssetID}); err != nil {
 		return content.Course{}, err
 	}

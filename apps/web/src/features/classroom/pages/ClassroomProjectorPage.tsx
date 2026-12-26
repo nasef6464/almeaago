@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ClassroomJoinQR } from '../components/ClassroomJoinQR';
 import { LazySmartWhiteboardCanvas } from '../components/whiteboard/LazySmartWhiteboardCanvas';
+import { optionLabel } from '../../../shared/questionPresentation';
 
 
 export function ClassroomProjectorPage() {
@@ -290,7 +291,6 @@ export function ClassroomProjectorPage() {
                     const count = agg?.distribution[String(o.index)] || 0;
                     const total = agg?.responseCount || 0;
                     const percent = total > 0 ? Math.round((count / total) * 100) : 0;
-                    const letters = ['أ', 'ب', 'ج', 'د', 'هـ'];
 
                     return (
                       <div
@@ -317,7 +317,7 @@ export function ClassroomProjectorPage() {
                                   : 'bg-white text-slate-800 shadow-sm'
                               }`}
                             >
-                              {letters[o.index] || o.index + 1}
+                              {optionLabel(o.index, active.learnerPresentation ?? undefined)}
                             </span>
                             <span>{o.text || `خيار ${o.index + 1}`}</span>
                           </div>

@@ -1,7 +1,7 @@
 import { type KeyboardEvent } from 'react';
-import { BookOpen, ClipboardCheck, Factory, FolderKanban } from 'lucide-react';
+import { BookOpen, ClipboardCheck, Factory, FolderKanban, MessageSquareText } from 'lucide-react';
 
-export type QuestionFactoryWorkspaceTab = 'bank' | 'factory' | 'collections' | 'review';
+export type QuestionFactoryWorkspaceTab = 'bank' | 'factory' | 'collections' | 'review' | 'student-notes';
 
 interface QuestionFactoryWorkspaceNavProps {
   activeTab: QuestionFactoryWorkspaceTab;
@@ -15,6 +15,7 @@ const TAB_META = [
   { id: 'factory', label: 'مصنع الأسئلة', icon: Factory },
   { id: 'collections', label: 'المجموعات', icon: FolderKanban, adminOnly: true },
   { id: 'review', label: 'المراجعة', icon: ClipboardCheck },
+  { id: 'student-notes', label: 'ملاحظات الطلاب', icon: MessageSquareText, adminOnly: true },
 ] as const;
 
 export function QuestionFactoryWorkspaceNav({

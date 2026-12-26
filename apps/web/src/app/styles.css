@@ -34,6 +34,23 @@ body {
   overflow-x: clip;
 }
 
+@media (max-width: 767px) {
+  /* The global tutor follows the attempt controls instead of covering answers. */
+  #root:has([data-active-assessment-attempt]) [data-tutor-shell] {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.75rem 1.5rem;
+  }
+
+  /* Above floating contact (z-30), below attempt confirmation overlays (z-50). */
+  #root:has([data-active-assessment-attempt]) [data-tutor-shell]:has([role="dialog"]) {
+    z-index: 40;
+  }
+}
+
 /* ========================================================
    PLATFORM-WIDE UNIFIED DARK MODE SYSTEM (نظام الوضع الليلي الشامل)
    ======================================================== */

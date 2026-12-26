@@ -139,3 +139,31 @@ for (const width of widths) {
     await expect(page.getByRole('heading', { name: 'تم إرسال الاختبار' })).toHaveCount(0);
   });
 }
+
+for (const width of widths) {
+  test(`public barcode: same-origin released stem and option images render at ${width}px RTL`, async ({ page }, testInfo) => {
+    await setup(page, width);
+    const prefix = '/api/v1/media/question-figures/';
+    const stem = prefix + '8d3d1288-1111-4b47-b7d8-111111111111';
+    const option = prefix + '8d3d1288-1111-4b47-b7d8-222222222222';
+    const webp = Buffer.from('UklGRugAAABXRUJQVlA4TNsAAAAvZ8AMAB8gECDGxCmUo0UgQFgQ4n9JhpCAyI554P8U8x9/SQEFuLVtx1Uu84wiF4Gb+JQwPupxKQ61XhOopB+ztDiB5WcxpxH9nwD9Ax+GfmYHvR7Mhl4vZvb1zMwOvtr94uR30+Kgz7y46+OvZuaHPebW2MP9wWzIfrht8kuZHUx+GatJyi49DFJ2qbBSQJNfqjn5pSqpVSFl12r2ArSANx/XZn8HjiKHa4oUgFHB+QNIgcOIAvvFUQhg97uUhcIVSJ8lYBfbA0efViHFCqBmAW2spJZq2lLQvxQA', 'base64');
+    for (const path of [stem, option]) {
+      await page.route(`**${path}`, (route) => route.fulfill({ contentType: 'image/webp', body: webp }));
+    }
+    await page.route('**/api/v1/public-assessments/code-a/start', (route) => {
+      const data = attempt('code-a');
+      const q = { ...question, imageUrl: stem, imageAlt: 'رسم السؤال', options: [
+        { ...question.options[0]!, imageUrl: option }, question.options[1]!,
+      ] };
+      return json(route, { attempt: { ...data.attempt, questions: [q] } }, 201);
+    });
+    await page.goto('/barcode-test/code-a', { waitUntil: 'domcontentloaded' });
+    for (const [alt, path] of [['رسم السؤال', stem], ['صورة الخيار', option]] as const) {
+      const img = page.getByRole('img', { name: alt });
+      await expect(img).toBeVisible();
+      await expect(img).toHaveAttribute('src', path);
+      await expect.poll(() => img.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+    }
+    await page.screenshot({ path: testInfo.outputPath('barcode-figures.png'), fullPage: true });
+  });
+}

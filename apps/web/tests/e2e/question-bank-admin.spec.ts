@@ -328,7 +328,12 @@ test('admin review workflow stays version-pinned and csrf protected',async({page
 
   await page.goto('/admin-dashboard/questions');
   await page.getByRole('button',{name:'فتح',exact:true}).first().click();
-  await expect(page.getByText('Q-001 · v1')).toBeVisible();
+  const detailCard = page.locator('article').filter({ has: page.getByRole('heading', { name: 'مراجعة وتعديل عرض السؤال' }) });
+  await expect(detailCard.getByText('النسخة 1', { exact: true })).toBeVisible();
+  const code = detailCard.getByText('Q-001', { exact: true });
+  await expect(code).toBeHidden();
+  await detailCard.locator('summary[aria-label="عرض كود السؤال"]').click();
+  await expect(code).toBeVisible();
 
   await page.getByRole('button',{name:'إرسال للمراجعة'}).click();
   await expect(page.getByText('تم تحديث حالة السؤال إلى «بانتظار المراجعة».')).toBeVisible();

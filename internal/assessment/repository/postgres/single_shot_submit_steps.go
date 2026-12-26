@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,12 +29,6 @@ type singleShotAssessmentMeta struct {
 	timeLimitSeconds *int
 }
 
-type singleShotQuestionMeta struct {
-	id      string
-	version int
-	correct *int
-}
-
 type singleShotScore struct {
 	total      int
 	correct    int
@@ -47,19 +40,6 @@ type singleShotScore struct {
 func (s *singleShotSubmitStep) lockSubmissionKey() error {
 	_, err := s.tx.Exec(s.ctx, `SELECT pg_advisory_xact_lock(hashtext('single_shot:' || $1))`, s.req.SubmissionKey)
 	return err
-}
-
-func (s *singleShotSubmitStep) findExistingSubmission() (attemptID, owner, status string, sameAssessment bool, err error) {
-	err = s.tx.QueryRow(s.ctx, `
-		SELECT t.id::text,t.student_id::text,t.status,(a.id::text=$2 OR a.assessment_code=$2)
-		FROM assessment_attempts t JOIN assessments a ON a.id=t.assessment_id
-		WHERE (t.submission_key = $1 OR t.start_key = $1)
-		LIMIT 1
-	`, s.req.SubmissionKey, s.assessmentID).Scan(&attemptID, &owner, &status, &sameAssessment)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", "", false, nil
-	}
-	return attemptID, owner, status, sameAssessment, err
 }
 
 func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmentMeta, error) {
@@ -93,12 +73,19 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 	return meta, nil
 }
 
-// locateOrCreateAttempt returns expired=true after expiring an old attempt;
-// the caller must commit that transition and return ErrAttemptExpired.
-func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMeta) (attemptID string, expired bool, err error) {
-	var expiresAt *time.Time
-	err = s.tx.QueryRow(s.ctx, `
-		SELECT id::text, expires_at
+type singleShotAttemptCandidate struct {
+	ID      string
+	Expired bool
+}
+
+// locateOrCreateAttempt returns expired=true after closing a timed-out
+// match (or all stale rows if no implicit candidate is live). The caller
+// must commit the expiry transitions and return ErrAttemptExpired.
+func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMeta, matchedID string) (attemptID string, expired bool, err error) {
+	// An explicit key can never fall back to another attempt. Without a key
+	// match, anything beyond one possible attempt requires explicit selection.
+	rows, err := s.tx.Query(s.ctx, `
+		SELECT id::text, COALESCE(expires_at <= statement_timestamp(), false)
 		FROM assessment_attempts
 		WHERE assessment_id = $1::uuid
 		  AND assessment_version = $2
@@ -107,19 +94,53 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 		  AND assignment_id IS NULL
 		  AND session_id IS NULL
 		  AND placement_id IS NULL
-		ORDER BY created_at DESC
-		LIMIT 1
+		  AND ((NULLIF($4, '') IS NOT NULL AND id = NULLIF($4, '')::uuid)
+		       OR (NULLIF($4, '') IS NULL AND (expires_at IS NULL OR expires_at > statement_timestamp())))
+		ORDER BY id
+		LIMIT 2
 		FOR UPDATE
-	`, meta.assessmentID, meta.version, s.studentID).Scan(&attemptID, &expiresAt)
-	if err == nil {
-		if expiresAt != nil && time.Now().After(*expiresAt) {
-			_, _ = s.tx.Exec(s.ctx, `UPDATE assessment_attempts SET status = 'expired', updated_at = now() WHERE id = $1::uuid`, attemptID)
-			return attemptID, true, nil
-		}
-		return attemptID, false, nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	`, meta.assessmentID, meta.version, s.studentID, matchedID)
+	if err != nil {
 		return "", false, err
+	}
+	attempts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[singleShotAttemptCandidate])
+	if err != nil {
+		return "", false, err
+	}
+	switch len(attempts) {
+	case 2:
+		return "", false, assessment.ErrAttemptSelectionRequired
+	case 1:
+		attempt := attempts[0]
+		if attempt.Expired {
+			_, err := s.tx.Exec(s.ctx, `UPDATE assessment_attempts SET status = 'expired', updated_at = now() WHERE id = $1::uuid`, attempt.ID)
+			return attempt.ID, err == nil, err
+		}
+		return attempt.ID, false, nil
+	}
+	if matchedID != "" {
+		return "", false, assessment.ErrConflict
+	}
+	// Rows can remain in_progress after their deadline without another write.
+	// If every open row has timed out, report expiry for this submission rather
+	// than silently grading these answers in a fresh attempt. A later request
+	// without a matched key can start anew if the regular attempt limit allows.
+	tag, err := s.tx.Exec(s.ctx, `
+		UPDATE assessment_attempts SET status = 'expired', updated_at = now()
+		WHERE assessment_id = $1::uuid
+		  AND assessment_version = $2
+		  AND student_id = $3::uuid
+		  AND status = 'in_progress'
+		  AND assignment_id IS NULL
+		  AND session_id IS NULL
+		  AND placement_id IS NULL
+		  AND expires_at <= statement_timestamp()
+	`, meta.assessmentID, meta.version, s.studentID)
+	if err != nil {
+		return "", false, err
+	}
+	if tag.RowsAffected() > 0 {
+		return "", true, nil
 	}
 	var used int
 	err = s.tx.QueryRow(s.ctx, `
@@ -164,77 +185,53 @@ func (s *singleShotSubmitStep) locateOrCreateAttempt(meta singleShotAssessmentMe
 	if err != nil {
 		return "", false, mapError(err)
 	}
+	if err = snapshotPreparedAttemptQuestions(s.ctx, s.tx, attemptID, meta.assessmentID, meta.version); err != nil {
+		return "", false, err
+	}
 	return attemptID, false, nil
 }
 
-func (s *singleShotSubmitStep) loadQuestions(meta singleShotAssessmentMeta) ([]singleShotQuestionMeta, error) {
-	qRows, err := s.tx.Query(s.ctx, `
-		SELECT aq.question_id::text, aq.question_version, qv.correct_option_index
-		FROM assessment_version_questions aq
-		JOIN question_versions qv ON qv.question_id = aq.question_id AND qv.version = aq.question_version
-		WHERE aq.assessment_id = $1::uuid AND aq.assessment_version = $2
-	`, meta.assessmentID, meta.version)
-	if err != nil {
-		return nil, err
+func (s *singleShotSubmitStep) persistAnswers(attemptID string, meta singleShotAssessmentMeta) error {
+	if len(s.req.Answers) == 0 {
+		return nil
 	}
-	defer qRows.Close()
-	var questions []singleShotQuestionMeta
-	for qRows.Next() {
-		var q singleShotQuestionMeta
-		if err := qRows.Scan(&q.id, &q.version, &q.correct); err != nil {
-			return nil, err
-		}
-		questions = append(questions, q)
-	}
-	qRows.Close()
-	return questions, nil
-}
-
-func (s *singleShotSubmitStep) persistAnswers(attemptID string, meta singleShotAssessmentMeta, questions []singleShotQuestionMeta) error {
-	for _, q := range questions {
-		selected, ok := s.req.Answers[q.id]
-		if ok && selected >= 0 {
-			isCorrect := q.correct != nil && selected == *q.correct
-			_, err := s.tx.Exec(s.ctx, `
-				INSERT INTO assessment_answers (
-					attempt_id,
-					assessment_id,
-					assessment_version,
-					question_id,
-					question_version,
-					selected_option_index,
-					is_correct,
-					scored_at,
-					last_saved_at
-				)
-				VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, now(), now())
-				ON CONFLICT (attempt_id, question_id) DO UPDATE SET
-					selected_option_index = EXCLUDED.selected_option_index,
-					is_correct = EXCLUDED.is_correct,
-					scored_at = now(),
-					last_saved_at = now()
-			`, attemptID, meta.assessmentID, meta.version, q.id, q.version, selected, isCorrect)
-			if err != nil {
-				return err
-			}
+	questionIDs := make([]string, 0, len(s.req.Answers))
+	options := make([]int64, 0, len(s.req.Answers))
+	for id, option := range s.req.Answers {
+		if option >= 0 {
+			questionIDs = append(questionIDs, id)
+			options = append(options, int64(option))
 		}
 	}
-	return nil
+	_, err := s.tx.Exec(s.ctx, `
+		INSERT INTO assessment_answers (attempt_id,assessment_id,assessment_version,question_id,question_version,selected_option_index)
+		SELECT $1::uuid,aq.assessment_id,aq.assessment_version,aq.question_id,aq.question_version,input.option_index
+		FROM assessment_attempt_questions($1::uuid,$2::uuid,$3) aq
+		JOIN unnest($4::text[],$5::bigint[]) AS input(question_id,option_index) ON aq.question_id::text=input.question_id
+		ON CONFLICT (attempt_id, question_id) DO UPDATE SET
+			selected_option_index = EXCLUDED.selected_option_index,
+			text_answer = EXCLUDED.text_answer,
+			last_saved_at = GREATEST(assessment_answers.last_saved_at, clock_timestamp())
+	`, attemptID, meta.assessmentID, meta.version, questionIDs, options)
+	return mapError(err)
 }
 
 func (s *singleShotSubmitStep) scoreAttempt(attemptID string, meta singleShotAssessmentMeta) (singleShotScore, error) {
 	var sc singleShotScore
 	err := s.tx.QueryRow(s.ctx, `
 		WITH q AS (
-			SELECT aq.question_id, aq.points, qv.correct_option_index
-			FROM assessment_version_questions aq
-			JOIN question_versions qv ON qv.question_id = aq.question_id AND qv.version = aq.question_version
-			WHERE aq.assessment_id = $1::uuid AND aq.assessment_version = $2
-		),
-		s AS (
+			SELECT aq.question_id, aq.question_version, aq.points, qv.correct_option_index
+			FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
+			JOIN question_versions qv ON (qv.question_id,qv.version)=(aq.question_id,aq.question_version)
+		), graded AS (
+			UPDATE assessment_answers aa
+			SET is_correct=COALESCE(aa.selected_option_index=q.correct_option_index,false), scored_at=now()
+			FROM q
+			WHERE aa.attempt_id=$3::uuid AND (aa.question_id,aa.question_version)=(q.question_id,q.question_version)
+		), s AS (
 			SELECT q.*, aa.selected_option_index
 			FROM q
-			LEFT JOIN assessment_answers aa ON aa.attempt_id = $3::uuid AND aa.question_id = q.question_id
+			LEFT JOIN assessment_answers aa ON aa.attempt_id=$3::uuid AND (aa.question_id,aa.question_version)=(q.question_id,q.question_version)
 		)
 		SELECT
 			count(*)::int,

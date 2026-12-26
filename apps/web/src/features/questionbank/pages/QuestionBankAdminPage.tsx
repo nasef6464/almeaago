@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
 import { useAuth } from '../../auth/state/AuthProvider';
@@ -25,6 +25,7 @@ import {
 import { QuestionDraftPreview } from '../components/QuestionDraftPreview';
 import { QuestionFactoryExportPanel } from '../components/QuestionFactoryExportPanel';
 import { QuestionRejectionDialog } from '../components/QuestionRejectionDialog';
+import { StudentQuestionNotesPanel } from '../components/StudentQuestionNotesPanel';
 import { QuestionReviewDetailModal } from '../components/QuestionReviewDetailModal';
 import { WrittenQuestionUpdatePanel } from '../components/WrittenQuestionUpdatePanel';
 import type { QuestionFilters } from '../api/questionbank-client';
@@ -32,6 +33,8 @@ import { useQuestionBankList } from '../hooks/useQuestionBankList';
 import { useQuestionBankMutations } from '../hooks/useQuestionBankMutations';
 
 export { resolveQuestionMedia } from '../utils/questionMedia';
+
+const QuestionBookFactoryPanel = lazy(() => import('../components/QuestionBookFactoryPanel').then((module) => ({ default: module.QuestionBookFactoryPanel })));
 
 export function QuestionBankAdminPage() {
   const { user, loading: authLoading, getCsrfToken } = useAuth();
@@ -124,7 +127,7 @@ export function QuestionBankAdminPage() {
   }
 
   function selectWorkspaceTab(next: QuestionFactoryWorkspaceTab) {
-    if (next === 'collections' && !isAdmin) return;
+    if ((next === 'collections' || next === 'student-notes') && !isAdmin) return;
     if (next === 'collections' && !list.showCollectionManager) list.setShowCollectionManager(true);
     if (next === 'factory' && factoryOperation === 'create' && !mutations.showCreate) openFactoryCreate();
     if (next === 'review' && workspaceTab !== 'review') {
@@ -220,6 +223,7 @@ export function QuestionBankAdminPage() {
         aria-labelledby={`question-factory-tab-${workspaceTab}`}
         className="space-y-5"
       >
+      {workspaceTab === 'student-notes' && isAdmin ? <StudentQuestionNotesPanel onOpenQuestion={(id) => void mutations.openQuestion(id)} /> : null}
       {workspaceTab === 'review' ? (
         <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
           تم تطبيق فلتر «بانتظار المراجعة». راجع العناصر ثم افتح السؤال لاعتماده أو إعادته.
@@ -270,6 +274,12 @@ export function QuestionBankAdminPage() {
           isAdmin={isAdmin}
           onChange={selectFactoryOperation}
         />
+      ) : null}
+
+      {workspaceTab === 'factory' && factoryOperation === 'book' ? (
+        <Suspense fallback={<div role="status" className="rounded-2xl border border-emerald-200 bg-white p-4 text-sm font-bold text-emerald-800">جارٍ تحميل مصنع الكتب…</div>}>
+          <QuestionBookFactoryPanel onOpenImport={() => selectFactoryOperation('import')} />
+        </Suspense>
       ) : null}
 
       {workspaceTab === 'factory' && factoryOperation === 'create' && !mutations.showCreate ? (

@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { Trash2 } from 'lucide-react';
 import { classifyVisualSimilarity, hammingDistance, suggestSkillForText } from '../utils/smartQuestionFactory';
+import { optionLabel, type LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 
 export type EditableImportItem = {
   questionCode?: string;
@@ -19,6 +20,7 @@ export type EditableImportItem = {
     };
     skillLinks?: Array<{ skillId?: string; relationType?: string }>;
     sourceMeta?: {
+      learnerPresentation?: LearnerQuestionPresentation;
       sourceItemId?: string;
       printedPageNumber?: number;
       printedQuestionNumber?: number;
@@ -52,6 +54,9 @@ export function itemReviewKey(item: EditableImportItem): string {
 
 export interface QuestionImportItemReviewProps {
   parsedItems: EditableImportItem[];
+  // Batch presentation chosen by the author; an item's own
+  // sourceMeta.learnerPresentation always wins over this fallback.
+  presentationFallback?: LearnerQuestionPresentation;
   defaultPathId: string;
   defaultSubjectId: string;
   pending: string | null;
@@ -78,6 +83,7 @@ export interface QuestionImportItemReviewProps {
 
 export function QuestionImportItemReview({
   parsedItems,
+  presentationFallback,
   defaultPathId,
   defaultSubjectId,
   pending,
@@ -196,6 +202,7 @@ export function QuestionImportItemReview({
               ? suggestSkillForText(v.sourceMeta.detectedText, skills)
               : null;
           const aiCtx = v.aiContext || {};
+          const itemPresentation = v.sourceMeta?.learnerPresentation ?? presentationFallback;
           const optionTexts = Array.isArray(aiCtx.optionTexts) ? aiCtx.optionTexts : ['', '', '', ''];
 
           return (
@@ -352,9 +359,9 @@ export function QuestionImportItemReview({
                       className="block w-full rounded-lg border bg-white p-2 font-normal"
                     />
                   </label>
-                  {(['أ', 'ب', 'ج', 'د'] as const).map((lbl, optIdx) => (
-                    <label key={lbl} className="space-y-1 font-bold">
-                      <span>نص الخيار ({lbl}) في AI Context</span>
+                  {[0, 1, 2, 3].map((optIdx) => (
+                    <label key={optIdx} className="space-y-1 font-bold">
+                      <span>نص الخيار ({optionLabel(optIdx, itemPresentation)}) في AI Context</span>
                       <input
                         value={optionTexts[optIdx] || ''}
                         onChange={(e) =>

@@ -352,6 +352,7 @@ function QuestionImportPanelInner({
       {batch.parsedItems.length > 0 ? (
         <QuestionImportItemReview
           parsedItems={batch.parsedItems}
+          presentationFallback={batchPresentation}
           defaultPathId={defaultPathId}
           defaultSubjectId={defaultSubjectId}
           pending={pending}

@@ -9,8 +9,6 @@ interface CourseOverviewHeroProps {
   displayRating: number;
   audienceCount: number;
   totalLessonsCount: number;
-  demoAudience: number;
-  demoRating: number;
   onOpenTrailer: () => void;
 }
 
@@ -22,8 +20,6 @@ export function CourseOverviewHero({
   displayRating,
   audienceCount,
   totalLessonsCount,
-  demoAudience,
-  demoRating,
   onOpenTrailer,
 }: CourseOverviewHeroProps) {
   return (
@@ -141,11 +137,6 @@ export function CourseOverviewHero({
             </div>
           </div>
         </div>
-        {import.meta.env.DEV && (demoAudience > 0 || demoRating > 0) && (
-          <p className="rounded-lg border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-100" data-testid="course-demo-stats">
-            بيانات تجريبية (للتطوير فقط): {demoAudience.toLocaleString()} طالب · {demoRating.toFixed(1)} / 5
-          </p>
-        )}
       </div>
     </div>
   );

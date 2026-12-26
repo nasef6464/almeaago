@@ -16,7 +16,7 @@ func (r *Repository) resultSkillAnalysis(ctx context.Context, student, attemptID
 		 SELECT aq.question_id,aq.question_version,x.assessment_id,x.assessment_version,v.path_id
 		 FROM assessment_attempts x
 		 JOIN assessment_versions v ON v.assessment_id=x.assessment_id AND v.version=x.assessment_version
-		 JOIN assessment_version_questions aq ON aq.assessment_id=x.assessment_id AND aq.assessment_version=x.assessment_version
+		 CROSS JOIN LATERAL assessment_attempt_questions(x.id,x.assessment_id,x.assessment_version) aq
 		 WHERE x.id=$1::uuid AND x.student_id=$2::uuid AND x.status='submitted'
 		), evidence AS (
 		 SELECT e.question_id,me.id,me.path_id,me.subject_id,subj.name AS subject_name,me.answered,me.is_correct

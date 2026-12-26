@@ -18,8 +18,7 @@ func (r *Repository) resultSectionBreakdown(ctx context.Context, student string,
 		FROM assessment_attempts a
 		JOIN assessment_sections s
 		  ON s.assessment_id=a.assessment_id AND s.assessment_version=a.assessment_version
-		LEFT JOIN assessment_version_questions q
-		  ON q.section_id=s.id AND q.assessment_id=s.assessment_id AND q.assessment_version=s.assessment_version
+		LEFT JOIN LATERAL assessment_attempt_questions(a.id,a.assessment_id,a.assessment_version) q ON q.section_id=s.id
 		LEFT JOIN assessment_answers aa
 		  ON aa.attempt_id=a.id AND aa.question_id=q.question_id AND aa.question_version=q.question_version
 		WHERE a.id=$1::uuid AND a.student_id=$2::uuid AND a.status='submitted'

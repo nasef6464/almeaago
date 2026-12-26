@@ -13,7 +13,7 @@ const publishedResultSubjectEvidence = `
 	SELECT q.question_id, q.sort_order, m.path_id, m.subject_id, m.answered, m.is_correct
 	FROM assessment_attempts a
 	JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version
-	JOIN assessment_version_questions q ON q.assessment_id=v.assessment_id AND q.assessment_version=v.version
+	CROSS JOIN LATERAL assessment_attempt_questions(a.id,a.assessment_id,a.assessment_version) q
 	JOIN mastery_evidence m ON m.source_attempt_id=a.id AND m.student_id=a.student_id
 	  AND m.evidence_type='assessment' AND m.assessment_id=v.assessment_id
 	  AND m.assessment_version=v.version AND m.question_id=q.question_id

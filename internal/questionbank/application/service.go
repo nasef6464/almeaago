@@ -25,6 +25,7 @@ type Repository interface {
 	AppendVersion(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, allowApprovedRevision bool, command question.VersionCommand) (question.Question, error)
 	SetWorkflow(ctx context.Context, actorUserID, questionID string, expectedCurrentVersion int, expectedStatus, status question.WorkflowStatus, reviewerNotes string) (question.Question, error)
 	Get(ctx context.Context, questionID string) (question.Question, error)
+	GetPublished(ctx context.Context, questionID string) (question.Question, error)
 	List(ctx context.Context, query question.ListQuery) (question.QuestionPage, error)
 	Coverage(ctx context.Context, query question.CoverageQuery) (question.Coverage, error)
 }

@@ -16,7 +16,7 @@ export function AssessmentEditorChrome() {
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            aria-label="العودة لمركز الاختبارات"
+            aria-label={p.embedded ? "العودة إلى اختبارات الدورة" : "العودة لمركز الاختبارات"}
             onClick={p.onCancel}
             className="rounded-lg p-2 transition-colors hover:bg-gray-200"
           >

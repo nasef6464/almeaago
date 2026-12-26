@@ -34,10 +34,11 @@ func (r *Repository) FindLiveBySHA(ctx context.Context, sha256 string) (media.As
 			upload_expires_at, verified_at, created_at
 		FROM assets
 		WHERE sha256=$1
+		  AND object_key NOT LIKE $2 || '%'
 		  AND status IN ('pending_upload','active')
 		ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at
 		LIMIT 1
-	`, sha256)
+	`, sha256, media.DraftFigurePrefix)
 	return scanAsset(row)
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
 func (r *Repository) ListResults(ctx context.Context, student string, page, limit int) (assessment.ResultPage, error) {
@@ -210,6 +211,7 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			aq.points,
 			qv.question_type,
 			qv.text_content,
+ q.question_code,
 			COALESCE(qv.image_asset_id::text,''),
 			COALESCE(a.public_url,''),
 			qv.image_alt,
@@ -226,7 +228,8 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 			qv.explanation,
 			qv.hint,
 			qv.solving_strategy
-		FROM assessment_version_questions aq
+		FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
+ JOIN questions q ON q.id=aq.question_id
 		JOIN assessment_versions v
 		  ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version
 		LEFT JOIN assessment_sections sec
@@ -240,8 +243,6 @@ func (r *Repository) loadResultReviewQuestions(ctx context.Context, attemptID st
 		  ON aa.attempt_id=$3::uuid
 		 AND aa.question_id=aq.question_id
 		 AND aa.question_version=aq.question_version
-		WHERE aq.assessment_id=$1::uuid
-		  AND aq.assessment_version=$2
 		ORDER BY
 			CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,
 			CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,
@@ -278,6 +279,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 	var q assessment.ReviewQuestion
 	var canonicalCorrect *int
 	var presentation []byte
+	var code string
 	var explanation, hint, solvingStrategy string
 	if err := rows.Scan(
 		&q.QuestionID,
@@ -287,6 +289,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 		&q.Points,
 		&q.Type,
 		&q.Text,
+		&code,
 		&q.ImageAssetID,
 		&q.ImageURL,
 		&q.ImageAlt,
@@ -306,6 +309,7 @@ func scanReviewQuestion(rows pgx.Rows, showAnswers, showExplanations bool) (asse
 	); err != nil {
 		return assessment.ReviewQuestion{}, err
 	}
+	q.Text = question.LearnerStem(q.Text, code)
 	q.LearnerPresentation = learnerPresentation(presentation)
 	q.Answered = q.SelectedOptionIndex != nil
 	applyReviewPolicy(
@@ -328,13 +332,11 @@ func (r *Repository) loadResultReviewOptions(ctx context.Context, attemptID stri
 			qo.option_index,
 			qo.option_text,
 			COALESCE(qo.asset_id::text,'')
-		FROM assessment_version_questions aq
+		FROM assessment_attempt_questions($4::uuid,$1::uuid,$2) aq
 		JOIN question_options qo
 		  ON qo.question_id=aq.question_id
 		 AND qo.version=aq.question_version
 		JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version
-		WHERE aq.assessment_id=$1::uuid
-		  AND aq.assessment_version=$2
 		ORDER BY
 			CASE WHEN $3 AND NOT qv.options_embedded_in_image
 				THEN md5($4||qo.option_index::text)

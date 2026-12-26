@@ -1,3 +1,5 @@
+import type { LearnerQuestionPresentation } from '../../../../shared/questionPresentation';
+
 export interface AssessmentItem {
   id: string;
   code: string;
@@ -33,6 +35,7 @@ export interface AssessmentItem {
     skill: string;
     text: string;
     options: string[];
+    learnerPresentation?: LearnerQuestionPresentation;
     correctIndex: number;
     successRate: number;
   }>;

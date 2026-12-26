@@ -155,7 +155,7 @@ COMMIT;`)
 	if _, err = db.Exec(ctx, `UPDATE questions SET path_id='00000000-0000-0000-0000-000000000102',subject_id='00000000-0000-0000-0000-000000000103' WHERE id='00000000-0000-0000-0000-000000000105'`); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections"} {
+	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections", "000092_question_collection_lifecycle", "000094_question_publication_continuity"} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".up.sql")
 		if e != nil {
 			t.Fatal(e)
@@ -321,6 +321,23 @@ INSERT INTO question_skill_links(question_id,skill_id,relation_type) VALUES
 		if e = validateAssessmentCollectionSource(ctx, tx, draft); e != nil {
 			t.Fatalf("expected feasible overlap: %v", e)
 		}
+		if _, e = tx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content) VALUES ($1,2,'mcq','pending mix replacement')`, ids[0]); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `INSERT INTO question_version_taxonomy(question_id,question_version,path_id,subject_id) VALUES ($1,1,$2,$3)`, ids[0], path, subject); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = tx.Exec(ctx, `UPDATE questions SET current_version=2,published_version=1,workflow_status='pending_review' WHERE id=$1`, ids[0]); e != nil {
+			t.Fatal(e)
+		}
+		if e = validateAssessmentCollectionSource(ctx, tx, draft); e != nil {
+			t.Fatalf("bank mix must accept a pinned released question during revision review: %v", e)
+		}
+		draft.Questions[0].QuestionVersion = 2
+		if e = validateAssessmentCollectionSource(ctx, tx, draft); !errors.Is(e, assessment.ErrInvalidCollectionSource) {
+			t.Fatalf("bank mix accepted a pending replacement: %v", e)
+		}
+		draft.Questions[0].QuestionVersion = 1
 		draft.Version.Presentation = plan(50, 50)
 		if e = validateAssessmentCollectionSource(ctx, tx, draft); !errors.Is(e, assessment.ErrInvalidCollectionSource) {
 			t.Fatalf("infeasible quotas accepted: %v", e)
@@ -969,7 +986,10 @@ INSERT INTO assessment_answers(attempt_id,assessment_id,assessment_version,quest
 	if _, err = db.Exec(ctx, string(timingDown)); err != nil {
 		t.Fatalf("timing downgrade after restore: %v", err)
 	}
-	for _, file := range []string{"000078_smart_question_collections", "000077_attempt_question_banks", "000075_question_collections"} {
+	for _, file := range []string{
+		"000094_question_publication_continuity", "000092_question_collection_lifecycle",
+		"000078_smart_question_collections", "000077_attempt_question_banks", "000075_question_collections",
+	} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".down.sql")
 		if e != nil {
 			t.Fatal(e)

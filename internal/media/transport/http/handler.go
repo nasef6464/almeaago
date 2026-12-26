@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	identityapp "github.com/nasef6464/almeaago/internal/identity/application"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	identitysession "github.com/nasef6464/almeaago/internal/identity/transport/session"
 	mediaapp "github.com/nasef6464/almeaago/internal/media/application"
 	media "github.com/nasef6464/almeaago/internal/media/domain"
@@ -31,10 +33,13 @@ func New(service *mediaapp.Service, auth Authenticator) http.Handler {
 	r.Post("/uploads/presign", h.presign)
 	r.Post("/uploads/{id}/complete", h.complete)
 	r.Get("/assets/{id}", h.getAsset)
+	r.Get("/question-figures/{id}", h.draftFigure)
+	r.Put("/question-figures/{questionID}/{revision}", h.uploadDraftFigure)
 	return r
 }
 
 func (h *Handler) presign(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	auth, ok := h.authenticate(w, r, true)
 	if !ok {
 		return
@@ -78,11 +83,58 @@ func (h *Handler) complete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	auth, ok := h.authenticate(w, r, false)
 	if !ok {
 		return
 	}
 	asset, err := h.service.Get(r.Context(), auth.User, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"asset": presentAsset(asset)})
+}
+
+func (h *Handler) draftFigure(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Add("Vary", "Cookie")
+	w.Header().Add("Vary", "Sec-Fetch-Site")
+	var actor identity.User
+	site := r.Header.Get("Sec-Fetch-Site")
+	if cookie, e := r.Cookie(identitysession.CookieName); e == nil && h.auth != nil && (site == "" || site == "same-origin" || site == "none") {
+		if auth, err := h.auth.Authenticate(r.Context(), cookie.Value); err == nil {
+			actor = auth.User
+		}
+	}
+	data, err := h.service.DraftFigure(r.Context(), actor, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	// The upload lane decodes WebP and reads back its SHA-256 on serve. Keep
+	// the exact bytes: the fixed MIME type, nosniff and sandbox prevent document execution.
+	_, _ = w.Write(data) // #nosec G705 -- verified WebP bytes, never HTML or caller-controlled MIME.
+}
+
+func (h *Handler) uploadDraftFigure(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	auth, ok := h.authenticate(w, r, true)
+	if !ok {
+		return
+	}
+	revision, err := strconv.Atoi(chi.URLParam(r, "revision"))
+	if err != nil || r.Header.Get("Content-Type") != "image/webp" {
+		writeError(w, mediaapp.ErrInvalidInput)
+		return
+	}
+	asset, err := h.service.UploadDraftFigure(r.Context(), auth.User, chi.URLParam(r, "questionID"), revision, r.Header.Get("X-Content-SHA256"), r.Body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -111,6 +163,9 @@ func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request, csrf bool
 
 func presentAsset(asset media.Asset) map[string]any {
 	publicURL := asset.PublicURL
+	if media.IsDraftFigureKey(asset.ObjectKey) && asset.Status == media.StatusActive {
+		publicURL = media.DraftFigurePath(asset.ID)
+	}
 	if strings.HasPrefix(asset.ObjectKey, "library/documents/") || strings.HasPrefix(asset.ObjectKey, "question-sources/") {
 		publicURL = ""
 	}

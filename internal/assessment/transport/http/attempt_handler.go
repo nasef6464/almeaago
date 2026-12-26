@@ -26,6 +26,7 @@ func NewAttempts(s *app.AttemptService, a Authenticator, self ...*app.SelfQuizSe
 	r.Post("/self", h.startSelfQuiz)
 	r.Get("/self/current", h.resumeSelfQuiz)
 	r.Get("/results", h.results)
+	r.Get("/question-notes", h.listQuestionNotes)
 	r.Get("/{id}", h.get)
 	r.Put("/{id}/answers/{questionId}", h.save)
 	r.Put("/{id}/questions/{questionId}/time", h.recordTime)
@@ -33,6 +34,8 @@ func NewAttempts(s *app.AttemptService, a Authenticator, self ...*app.SelfQuizSe
 	r.Post("/{id}/submit", h.submit)
 	r.Get("/{id}/result", h.result)
 	r.Get("/{id}/review", h.resultDetail)
+	r.Get("/{id}/questions/{questionId}/note", h.getQuestionNote)
+	r.Put("/{id}/questions/{questionId}/note", h.saveQuestionNote)
 	return r
 }
 
@@ -250,6 +253,8 @@ func writeAttemptError(w http.ResponseWriter, e error) {
 		writeJSON(w, 409, map[string]string{"message": "Attempt already submitted"})
 	case errors.Is(e, assessment.ErrResultUnavailable):
 		writeJSON(w, 409, map[string]string{"message": "Result unavailable"})
+	case errors.Is(e, assessment.ErrAttemptSelectionRequired):
+		writeJSON(w, 409, map[string]string{"code": "assessment_attempt_selection_required", "message": "Multiple attempts are in progress. Submit from the attempt you want to finish."})
 	case errors.Is(e, assessment.ErrConflict):
 		writeJSON(w, 409, map[string]string{"message": "Attempt conflicts with assessment state"})
 	default:

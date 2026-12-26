@@ -2,6 +2,7 @@ package application
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -32,13 +33,17 @@ func newQuestionRichTextPolicy() *bluemonday.Policy {
 	return p
 }
 
+// Permit only established math-safe entities, including apostrophes emitted
+// during the first save. The HTML parser decodes them once as text.
+var leadingMathEntity = regexp.MustCompile(`^&(amp;|lt;|gt;|apos;|#0*39;|#[xX]0*27;)`)
+
 func escapeMathForSanitizer(raw string) string {
 	var out strings.Builder
 	out.Grow(len(raw))
 	for i := 0; i < len(raw); i++ {
 		switch raw[i] {
 		case '&':
-			if strings.HasPrefix(raw[i:], "&amp;") || strings.HasPrefix(raw[i:], "&lt;") || strings.HasPrefix(raw[i:], "&gt;") {
+			if leadingMathEntity.MatchString(raw[i:]) {
 				out.WriteByte('&')
 			} else {
 				out.WriteString("&amp;")

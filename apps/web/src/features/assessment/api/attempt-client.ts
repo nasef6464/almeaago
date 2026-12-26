@@ -21,7 +21,7 @@ export interface AttemptQuestion {
   passage?: string;
   difficulty: string;
   banks?: CollectionLabel[];
-  options: Array<{ index: number; text: string; assetId: string }>;
+  options: Array<{ index: number; text: string; assetId: string; imageUrl?: string }>;
 }
 
 export interface SavedAnswer {
@@ -103,7 +103,7 @@ export interface ReviewQuestion {
   videoUrl: string;
   passage?: string;
   difficulty: string;
-  options: Array<{ index: number; text: string; assetId: string }>;
+  options: Array<{ index: number; text: string; assetId: string; imageUrl?: string }>;
   selectedOptionIndex: number | null;
   correctOptionIndex?: number;
   answered: boolean;

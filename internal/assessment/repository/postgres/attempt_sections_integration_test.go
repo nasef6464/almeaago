@@ -69,6 +69,7 @@ UPDATE question_versions SET video_url='https://example.invalid/solution';
 	if err != nil {
 		t.Fatal(err)
 	}
+	installAttemptQuestionReaderFixture(t, ctx, db)
 	attempt, err := New(db, nil).GetAttempt(ctx, "00000000-0000-0000-0000-000000000002")
 	if err != nil {
 		t.Fatal(err)

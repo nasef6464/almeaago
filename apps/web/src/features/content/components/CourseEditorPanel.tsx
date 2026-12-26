@@ -1,4 +1,5 @@
 import { CourseAssessmentPlacementEditor } from './CourseAssessmentPlacementEditor';
+import { CourseNewLessonEditor, PendingCourseLesson, UncertainCourseLesson } from './CourseNewLesson';
 import { CourseCurriculumTab } from './CourseCurriculumTab';
 import { CourseDiscussionEditor } from './CourseDiscussionEditor';
 import { CourseFilesTab } from './CourseFilesTab';
@@ -25,8 +26,9 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { courseOfferReadinessIssue } from '../courseOfferReadiness';
+import { courseOfferReadinessIssue, summarizeCourseAccess } from '../courseOfferReadiness';
 import { useCourseCurriculum } from '../hooks/useCourseCurriculum';
+import { useCourseNewLesson } from '../hooks/useCourseNewLesson';
 import { useCourseEditorData } from '../hooks/useCourseEditorData';
 import { COURSE_EDITOR_TAB_DEFS, type CourseEditorTabId } from '../utils/courseEditorHelpers';
 import type { TaxonomyCore } from '../api/content-types';
@@ -62,11 +64,13 @@ export function CourseEditorPanel({
   onChanged,
 }: CourseEditorPanelProps) {
   const [activeTab, setActiveTab] = useState<CourseEditorTabId>('curriculum');
+  const [assessmentLessonId, setAssessmentLessonId] = useState('');
   const [showStudentPreview, setShowStudentPreview] = useState(false);
 
   const {
     course,
     setCourse,
+    applyCourse,
     modules,
     setModules,
     refreshModules,
@@ -74,9 +78,7 @@ export function CourseEditorPanel({
     subjects,
     skills,
     lessonOptions,
-    lessonHasMore,
-    lessonSearch,
-    setLessonSearch,
+    lessonPicker,
     loading,
     mutating,
     setMutating,
@@ -124,8 +126,7 @@ export function CourseEditorPanel({
     category,
     setCategory,
     approvedAssessments,
-    assessmentLoadError,
-    moreAssessments,
+    assessmentPicker,
     courseFiles,
     setCourseFiles,
     thumbnailAssetId,
@@ -146,14 +147,11 @@ export function CourseEditorPanel({
     setSelectedLessonByModule,
     previewByModule,
     setPreviewByModule,
-    selectedQuizByModule,
-    setSelectedQuizByModule,
     addModule,
     patchModule,
     saveModule,
     attachLesson,
     removeLesson,
-    attachQuizToModule,
     toggleLessonPreview,
     moveModule,
     moveLesson,
@@ -164,7 +162,6 @@ export function CourseEditorPanel({
     modules,
     setModules,
     canMutate,
-    approvedAssessments,
     getCsrfToken,
     refreshModules,
     setMutating,
@@ -173,8 +170,11 @@ export function CourseEditorPanel({
     onChanged,
   });
 
+  const lessonCreation = useCourseNewLesson({ actorId, courseId, course, applyCourse, setModules, getCsrfToken, setMutating, setError, setNotice, onChanged });
+
+  const placedLessonNames = new Map(modules.flatMap(module => module.lessons.map(lesson => [lesson.lessonId, lesson.lessonTitle] as const)));
   const lessonName = (lessonId: string) =>
-    lessonOptions.find((item) => item.id === lessonId)?.title || lessonId;
+    placedLessonNames.get(lessonId) || lessonOptions.find(item => item.id === lessonId)?.title || 'درس مرتبط غير متاح';
 
   const tabBadges: Partial<Record<CourseEditorTabId, number>> = {
     curriculum: modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0),
@@ -194,6 +194,8 @@ export function CourseEditorPanel({
       </main>
     );
   }
+
+  if (lessonCreation.creatingModuleId) return <CourseNewLessonEditor course={course} coreTaxonomy={taxonomy} getCsrfToken={getCsrfToken} creation={lessonCreation} />;
 
   return (
     <main className="bg-gray-50 p-1 sm:p-2">
@@ -240,9 +242,9 @@ export function CourseEditorPanel({
           if (!course.subjectId) issues.push('المادة');
           if (course.isVisible && !course.isPublished) issues.push('غير منشور');
           if (course.isVisible && course.workflowStatus !== 'approved') issues.push('ظاهر قبل الاعتماد');
-          if (modules.length === 0) issues.push('لا توجد أقسام');
-          const totalLessons = modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
-          if (totalLessons === 0) issues.push('لا توجد دروس مضافة');
+          const accessSummary = summarizeCourseAccess(modules, course.commerceOffer);
+          if (accessSummary.activeModules === 0) issues.push('لا توجد أقسام نشطة');
+          if (accessSummary.total === 0) issues.push('لا توجد دروس في الأقسام النشطة');
           const offerIssue = courseOfferReadinessIssue(course.commerceOffer);
           if (offerIssue) issues.push(offerIssue);
 
@@ -251,11 +253,21 @@ export function CourseEditorPanel({
             <div className={`mx-4 mt-4 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
               isReady ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'
             }`}>
-              <div className="flex items-center gap-2">
-                {isReady ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" /> : <AlertTriangle size={18} className="text-amber-600 shrink-0" />}
-                <span className="text-xs font-black">
-                  {isReady ? 'الدورة جاهزة للعرض على الطالب بالكامل' : `جاهزية العرض تحتاج ضبط: ${issues.join('، ')}`}
-                </span>
+              <div className="min-w-0 space-y-2">
+                <div className="flex items-center gap-2">
+                  {isReady ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" /> : <AlertTriangle size={18} className="text-amber-600 shrink-0" />}
+                  <span className="text-xs font-black">
+                    {isReady ? 'الدورة جاهزة للعرض على الطالب بالكامل' : `جاهزية العرض تحتاج ضبط: ${issues.join('، ')}`}
+                  </span>
+                </div>
+                <p data-testid="course-preview-access-summary" className="text-xs font-bold">
+                  الأقسام النشطة: {accessSummary.total} درس • {accessSummary.previews} معاينة مجانية • {accessSummary.nonPreviews} دون معاينة
+                </p>
+                {accessSummary.allPreviewWarning ? (
+                  <p data-testid="course-all-preview-warning" className="rounded-lg bg-amber-100 p-2 text-xs font-bold text-amber-900">
+                    جميع الدروس موسومة كمعاينة مجانية. يمكن للزائر مشاهدة المعاينات دون اشتراك. إذا كانت الدورة مدفوعة، راجع علامات المعاينة في المنهج.
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
@@ -332,6 +344,9 @@ export function CourseEditorPanel({
         {notice ? <div className="mx-4 mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{notice}</div> : null}
         {error ? <div className="mx-4 mb-4 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{error}</div> : null}
 
+        <PendingCourseLesson creation={lessonCreation} modules={modules} mutating={mutating} />
+        <UncertainCourseLesson creation={lessonCreation} modules={modules} />
+
         <section className="flex border-b border-gray-200 bg-white px-4 sm:px-6 overflow-x-auto">
           {COURSE_EDITOR_TAB_DEFS.map((tabDef) => {
             const Icon = TAB_ICONS[tabDef.id];
@@ -340,7 +355,7 @@ export function CourseEditorPanel({
               <button
                 key={tabDef.id}
                 type="button"
-                onClick={() => setActiveTab(tabDef.id)}
+                onClick={() => { setAssessmentLessonId(''); setActiveTab(tabDef.id); }}
                 className={`flex items-center justify-center gap-2 border-b-2 px-4 py-4 text-xs sm:text-sm font-black transition shrink-0 cursor-pointer ${
                   activeTab === tabDef.id
                     ? 'border-indigo-600 text-indigo-600'
@@ -431,9 +446,7 @@ export function CourseEditorPanel({
           />
         ) : activeTab === 'assessments' ? (
           <div className="space-y-5 bg-gray-50 p-4 sm:p-6">
-            {assessmentLoadError && <p role="alert" className="text-sm font-bold text-red-700">تعذر تحميل قائمة الاختبارات: {assessmentLoadError}. أعد تحميل الصفحة.</p>}
-            {moreAssessments && <p className="text-sm text-amber-700">تُعرض أول 100 نتيجة؛ استخدم مركز الاختبارات للوصول لبقية الاختبارات.</p>}
-            {course && <CourseAssessmentPlacementEditor courseId={course.id} pathId={course.pathId} subjectId={course.subjectId} courseReady={course.workflowStatus === 'approved' && course.isPublished && course.isVisible} assessments={approvedAssessments} lessons={Array.from(new Map(modules.filter(module => module.status === 'active').flatMap(module => module.lessons.map(lesson => [lesson.lessonId, { id: lesson.lessonId, title: lessonName(lesson.lessonId) }] as const))).values())} getCsrfToken={getCsrfToken} />}
+            {course && <CourseAssessmentPlacementEditor authoring={{ actorId, isAdmin, taxonomy }} initialLessonId={assessmentLessonId} picker={assessmentPicker} courseId={course.id} pathId={course.pathId} subjectId={course.subjectId} courseReady={course.workflowStatus === 'approved' && course.isPublished && course.isVisible} assessments={approvedAssessments} lessons={Array.from(new Map(modules.filter(module => module.status === 'active').flatMap(module => module.lessons.map(lesson => [lesson.lessonId, { id: lesson.lessonId, title: lessonName(lesson.lessonId) }] as const))).values())} getCsrfToken={getCsrfToken} />}
             {courseAssessments.length > 0 && <section className="space-y-2 rounded-3xl border bg-white p-5">
               <h3 className="font-black">بطاقات قديمة محفوظة</h3>
               <p className="text-sm text-gray-600">هذه بيانات وصفية سابقة؛ استخدم التفعيل أعلاه للتحكم في ظهور الاختبار وصلاحيته.</p>
@@ -447,17 +460,12 @@ export function CourseEditorPanel({
             mutating={mutating}
             modules={modules}
             lessonOptions={lessonOptions}
-            lessonHasMore={lessonHasMore}
-            lessonSearch={lessonSearch}
-            setLessonSearch={setLessonSearch}
+            lessonPicker={lessonPicker}
             lessonName={lessonName}
             selectedLessonByModule={selectedLessonByModule}
             setSelectedLessonByModule={setSelectedLessonByModule}
             previewByModule={previewByModule}
             setPreviewByModule={setPreviewByModule}
-            approvedAssessments={approvedAssessments}
-            selectedQuizByModule={selectedQuizByModule}
-            setSelectedQuizByModule={setSelectedQuizByModule}
             onAddModule={addModule}
             onPatchModule={patchModule}
             onSaveModule={saveModule}
@@ -466,7 +474,9 @@ export function CourseEditorPanel({
             onRemoveLesson={removeLesson}
             onMoveLesson={moveLesson}
             onToggleLessonPreview={toggleLessonPreview}
-            onAttachQuizToModule={attachQuizToModule}
+            onManageAssessment={lessonId => { setAssessmentLessonId(lessonId); setActiveTab('assessments'); }}
+            canCreateLesson={!lessonCreation.pending && !lessonCreation.uncertain}
+            onCreateLesson={lessonCreation.begin}
           />
         )}
       </div>

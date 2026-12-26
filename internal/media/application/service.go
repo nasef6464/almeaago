@@ -63,6 +63,9 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
 		return PresignResult{}, ErrForbidden
 	}
+	if input.Kind == media.UploadQuestionDraftFigure {
+		return PresignResult{}, ErrInvalidInput // private figures never get a client storage capability
+	}
 	if s.provider == nil || !s.provider.Available() {
 		return PresignResult{}, media.ErrUnavailable
 	}
@@ -112,7 +115,8 @@ func (s *Service) Presign(ctx context.Context, actor identity.User, input Presig
 
 func (s *Service) presignExisting(ctx context.Context, actor identity.User, asset media.Asset, input PresignInput, expectedObjectKey string) (PresignResult, error) {
 	if asset.SizeBytes != input.SizeBytes || !sameMime(asset.MimeType, input.MimeType) ||
-		media.IsPrivateObjectKey(asset.ObjectKey) != media.IsPrivateObjectKey(expectedObjectKey) {
+		media.IsPrivateObjectKey(asset.ObjectKey) != media.IsPrivateObjectKey(expectedObjectKey) ||
+		media.IsDraftFigureKey(asset.ObjectKey) != media.IsDraftFigureKey(expectedObjectKey) {
 		return PresignResult{}, media.ErrConflict
 	}
 	if asset.Status == media.StatusActive {
@@ -151,6 +155,10 @@ func (s *Service) Complete(ctx context.Context, actor identity.User, assetID str
 	if err != nil {
 		return media.Asset{}, err
 	}
+	if media.IsDraftFigureKey(asset.ObjectKey) {
+		return media.Asset{}, ErrForbidden // verification uses the byte-upload route
+	}
+
 	if asset.Status == media.StatusActive {
 		return asset, nil
 	}
@@ -201,6 +209,11 @@ func (s *Service) Get(ctx context.Context, actor identity.User, assetID string) 
 	if err != nil {
 		return media.Asset{}, err
 	}
+	if media.IsDraftFigureKey(asset.ObjectKey) && !actor.HasRole(identity.RoleAdmin) &&
+		!(asset.Status == media.StatusActive && media.IsReleasedDraftFigure(asset)) {
+		return media.Asset{}, media.ErrNotFound
+	}
+
 	if asset.Status == media.StatusActive {
 		return asset, nil
 	}
@@ -219,7 +232,7 @@ func (s *Service) PresignGet(ctx context.Context, assetID string, expires time.D
 	if err != nil {
 		return "", err
 	}
-	if asset.Status != media.StatusActive {
+	if asset.Status != media.StatusActive || media.IsDraftFigureKey(asset.ObjectKey) {
 		return "", media.ErrNotFound
 	}
 	presigner, ok := s.provider.(getPresigner)

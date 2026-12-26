@@ -2,6 +2,7 @@ import { SupervisorComposeModal } from './SupervisorComposeModal';
 import { workflowActionFor } from '../supervisorTestsManagerLogic';
 import { Award, ClipboardList, Dumbbell, Loader2, RefreshCw, X } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
+import { optionLabel } from '../../../../shared/questionPresentation';
 
 export function SupervisorTestsModals() {
   const { feedback, createModalOpen, setCreateModalOpen, setComposeModalOpen, setComposeTitle, setComposeKind, previewQuiz, setPreviewQuiz, assignQuiz, setAssignQuiz, selectedClassIds, setSelectedClassIds, dueDate, setDueDate, maxAttempts, setMaxAttempts, message, setMessage, savingAssign, handleOpenAssign, handleSaveAssign, workflowBusyId, workflowConfirm, setWorkflowConfirm, schoolPublishExam, setSchoolPublishExam, schoolPublishClasses, setSchoolPublishClasses, schoolPublishBusy, schoolPublishError, schoolPublishDialogRef, supervisorPublishLoading, schoolPublishOptions, runWorkflowAction, confirmSchoolPublish, classes, roleMode } = useSupervisorTestsModel();
@@ -62,7 +63,7 @@ export function SupervisorTestsModals() {
                               : 'bg-white border-gray-200 text-gray-700'
                           }`}
                         >
-                          <span className="font-bold text-gray-400 ml-1.5">[{['أ', 'ب', 'ج', 'د'][oIdx]}]</span>
+                          <span className="font-bold text-gray-400 ml-1.5">[{optionLabel(oIdx, q.learnerPresentation)}]</span>
                           {opt}
                         </div>
                       ))}

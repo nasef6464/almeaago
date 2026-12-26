@@ -1,6 +1,6 @@
 import { Award, BookOpen, CheckCircle2, Download, ExternalLink, FileText, HelpCircle, Loader2, PauseCircle, PlayCircle, Radio } from 'lucide-react';
-import type { MutableRefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { useLayoutEffect, useRef, type MutableRefObject } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import type { LearnerCourse, LearnerLessonDetail } from '../../../content/api/content-types';
 import type { LessonProgress } from '../../api/learning-client';
 import type { InteractiveVideoQuestion } from '../../pages/useCourseLearning';
@@ -31,9 +31,13 @@ interface CourseLessonViewportProps {
     timestamp: number;
     text: string;
     options: string[];
-    correctOptionIndex: number;
+    correctOptionIndex?: number;
     passage?: string;
     imageUrl?: string;
+    imageAssetId?: string;
+    imageAlt?: string;
+    optionsEmbeddedInImage?: boolean;
+    optionAssetIds?: string[];
     learnerPresentation?: import('../../../../shared/questionPresentation').LearnerQuestionPresentation;
     mustPass: boolean;
     actionOnFail: 'continue' | 'rewatch';
@@ -43,6 +47,7 @@ interface CourseLessonViewportProps {
   lessonTextDescription: string;
   onTimeUpdate: (currentTime: number) => void;
   onPauseVideo: (seconds: number) => void;
+  gradeQuestion: (questionId: string, selectedOptionIndex?: number) => Promise<{ correct: boolean; completed: boolean }>;
   onQuestionAnswered: (questionId: string, isCorrect: boolean, allAnsweredIds: string[]) => void;
   onComplete: () => void;
 }
@@ -71,9 +76,54 @@ export function CourseLessonViewport({
   lessonTextDescription,
   onTimeUpdate,
   onPauseVideo,
+  gradeQuestion,
   onQuestionAnswered,
   onComplete,
 }: CourseLessonViewportProps) {
+  const location = useLocation();
+  const returnParams = new URLSearchParams(location.search);
+  returnParams.set('learn', '1');
+  returnParams.set('lesson', lessonId);
+  const protectedCheckpointLoginUrl = userId ? undefined : `/login?returnTo=${encodeURIComponent(location.pathname + '?' + returnParams.toString() + location.hash)}`;
+  const videoStageRef = useRef<HTMLDivElement>(null);
+  const hasVideo = activeDetail.type === 'video' && Boolean(activeDetail.videoUrl);
+
+  useLayoutEffect(() => {
+    const stage = videoStageRef.current;
+    const scrollArea = stage?.closest<HTMLElement>('[data-testid="course-player-scroll"]');
+    if (!hasVideo || !stage || !scrollArea) return;
+
+    // Fit the video into the actual remaining viewport, not a fixed estimate
+    // of the title, access warning and progress notices. Keep sizing stable
+    // while scrolling to the lesson notes or activities.
+    const resize = () => {
+      const viewport = window.visualViewport;
+      const bottom = Math.min(
+        scrollArea.getBoundingClientRect().bottom,
+        viewport ? viewport.height + viewport.offsetTop : window.innerHeight,
+      );
+      const topAtStart = stage.getBoundingClientRect().top + scrollArea.scrollTop;
+      // On exceptionally short windows keep controls usable; scrolling is
+      // preferable to collapsing the video to zero height.
+      const availableHeight = Math.max(120, Math.floor(bottom - topAtStart - 2));
+      const maxWidth = `${Math.floor(availableHeight * 16 / 9)}px`;
+      if (stage.style.maxWidth !== maxWidth) stage.style.maxWidth = maxWidth;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(scrollArea);
+    const content = stage.parentElement?.parentElement;
+    if (content) observer.observe(content);
+    window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
+      stage.style.removeProperty('max-width');
+    };
+  }, [hasVideo, activeDetail.id]);
+
   return (
     <>
       {localOnly ? (
@@ -83,9 +133,10 @@ export function CourseLessonViewport({
       ) : null}
       <article className={`overflow-hidden rounded-3xl border shadow-sm ${isDarkMode ? 'border-slate-800 bg-[#1e293b]' : 'border-slate-200 bg-white'}`}>
         <div
+          ref={videoStageRef}
           className={`relative w-full ${
-            activeDetail.type === 'video' && activeDetail.videoUrl
-              ? 'w-full xl:max-w-[min(100%,max(320px,calc((100dvh-13rem)*16/9)))] mx-auto aspect-video bg-black'
+            hasVideo
+              ? 'mx-auto aspect-video bg-black'
               : isDarkMode
               ? 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-900'
               : 'min-h-56 sm:min-h-72 flex items-center justify-center bg-slate-100'
@@ -101,6 +152,7 @@ export function CourseLessonViewport({
               ref={videoRef}
               url={activeDetail.videoUrl}
               title={activeDetail.title}
+              locale="ar"
               initialPositionSeconds={activeProgress?.positionSeconds || 0}
               initialAnsweredQuestionIds={answeredIds}
               interactiveQuestions={playerQuestions}
@@ -108,6 +160,8 @@ export function CourseLessonViewport({
               onTimeUpdate={onTimeUpdate}
               onPause={onPauseVideo}
               onQuestionAnswered={onQuestionAnswered}
+              gradeQuestion={gradeQuestion}
+              protectedCheckpointLoginUrl={protectedCheckpointLoginUrl}
             />
           ) : activeDetail.type === 'video' ? (
             <div className="max-w-xl p-8 text-center text-white">

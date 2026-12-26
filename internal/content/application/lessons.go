@@ -22,6 +22,15 @@ func (s *Service) CreateLesson(ctx context.Context, actor identity.User, input L
 	if err := s.validateTeacherWriteScope(ctx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.AssignedTeacherID); err != nil {
 		return content.Lesson{}, err
 	}
+	if write.LessonType == content.LessonVideo {
+		write, err = s.resolveCheckpointBankPins(ctx, actor, content.Lesson{}, write)
+		if err != nil {
+			return content.Lesson{}, err
+		}
+		if err := validateInteractiveVideo(write.ContentText, write.VideoSource, write.VideoURL, write.DurationSeconds); err != nil {
+			return content.Lesson{}, err
+		}
+	}
 	return s.repo.CreateLesson(ctx, actor.ID, write)
 }
 
@@ -57,6 +66,21 @@ func (s *Service) UpdateLesson(ctx context.Context, actor identity.User, lessonI
 	if err := s.validateTeacherWriteScope(ctx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.AssignedTeacherID); err != nil {
 		return content.Lesson{}, err
 	}
+	if write.LessonType == content.LessonVideo {
+		write, err = s.resolveCheckpointBankPins(ctx, actor, current, write)
+		if err != nil {
+			return content.Lesson{}, err
+		}
+	}
+	// Existing published content isn't rewritten, and an unrelated metadata edit
+	// must not strand an older draft with unchanged checkpoint configuration.
+	if write.LessonType == content.LessonVideo && (current.LessonType != content.LessonVideo ||
+		current.VideoSource != write.VideoSource || current.VideoURL != write.VideoURL ||
+		current.DurationSeconds != write.DurationSeconds || interactiveVideoQuestionsChanged(current.ContentText, write.ContentText)) {
+		if err := validateInteractiveVideo(write.ContentText, write.VideoSource, write.VideoURL, write.DurationSeconds); err != nil {
+			return content.Lesson{}, err
+		}
+	}
 	return s.repo.UpdateLesson(ctx, actor.ID, lessonID, input.ExpectedRevision, write)
 }
 
@@ -78,6 +102,11 @@ func (s *Service) SetLessonWorkflowResult(ctx context.Context, actor identity.Us
 	}
 	if err := authorizeWorkflow(actor, current.OwnerType, current.OwnerUserID, current.AssignedTeacherID, current.WorkflowStatus, input.Status); err != nil {
 		return LessonWorkflowResult{}, err
+	}
+	if (input.Status == content.WorkflowApproved || input.Status == content.WorkflowPendingReview) && current.LessonType == content.LessonVideo {
+		if err := validateInteractiveVideo(current.ContentText, current.VideoSource, current.VideoURL, current.DurationSeconds); err != nil {
+			return LessonWorkflowResult{}, err
+		}
 	}
 	if input.Status == content.WorkflowApproved && !lessonPublishable(current) {
 		return LessonWorkflowResult{}, ErrWorkflow

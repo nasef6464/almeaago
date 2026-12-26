@@ -46,7 +46,7 @@ func TestSubmitZeroScorePostgres(t *testing.T) {
 	_, err = db.Exec(ctx, `
 CREATE TABLE assessment_attempts(id uuid,student_id uuid,assessment_id uuid,assessment_version int,status text,expires_at timestamptz,submission_key text,submitted_at timestamptz,updated_at timestamptz);
 CREATE TABLE assessment_versions(assessment_id uuid,version int,passing_score float8);
-CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,points float8);
+CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,points numeric,section_id uuid,sort_order int);
 CREATE TABLE question_versions(question_id uuid,version int,correct_option_index int);
 CREATE TABLE assessment_answers(attempt_id uuid,question_id uuid,question_version int,selected_option_index int,is_correct bool,scored_at timestamptz,time_spent_seconds int);
 CREATE TABLE assessment_results(attempt_id uuid,assessment_id uuid,assessment_version int,student_id uuid,score float8,total_questions int,correct_answers int,wrong_answers int,unanswered int,passed bool,time_spent_seconds int,finalized_at timestamptz DEFAULT now());
@@ -64,6 +64,7 @@ INSERT INTO assessment_answers(attempt_id,question_id,question_version,selected_
 	if err != nil {
 		t.Fatal(err)
 	}
+	installAttemptQuestionReaderFixture(t, ctx, db)
 	for _, tc := range []struct {
 		id                         string
 		score                      float64

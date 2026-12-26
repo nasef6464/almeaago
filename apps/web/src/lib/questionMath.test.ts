@@ -67,3 +67,98 @@ test('LaTeX pre-protection leaves stored entities intact instead of double-escap
   assert.equal(protectLatexForHtmlSanitizer(matrix), matrix);
   assert.equal(protectLatexForHtmlSanitizer('$a & b$'), '$a &amp; b$');
 });
+
+test('Go-escaped prime entities in math are not double-escaped', () => {
+  for (const entity of ['&#39;', '&#x27;', '&#X027;', '&#00039;', '&apos;']) {
+    const stored = `الشرح \\(f${entity}(x)\\) و \\(a&lt;b\\).`;
+    assert.equal(protectLatexForHtmlSanitizer(stored), stored);
+  }
+  assert.equal(protectLatexForHtmlSanitizer('$a &# b$'), '$a &amp;# b$');
+  assert.equal(protectLatexForHtmlSanitizer('$f&amp;#39;$'), '$f&amp;#39;$');
+});
+
+test('RTL slash fractions preserve Arabic-Indic and Eastern Arabic digits', () => {
+  const input = 'القيمة ٥/٣ أو ۵/۳؟';
+  const segments = splitQuestionText(input, 'rtl');
+  assert.deepEqual(segments.filter((item) => item.kind === 'math').map((item) => item.value), [
+    '\\frac{٥}{٣}', '\\frac{۵}{۳}',
+  ]);
+});
+
+test('mixed digit runs stay literal rather than guessing a fraction or converting its ASCII suffix', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    for (const input of ['٥2/3', '5/٢3', '٢5/٣', '۵2/3']) {
+      assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }]);
+    }
+  }
+});
+
+test('a bare RTL radical wraps one simple radicand without swallowing neighboring prose', () => {
+  assert.deepEqual(splitQuestionText('إذا كان √س ثم √١٢.', 'rtl'), [
+    { kind: 'text', value: 'إذا كان ' },
+    { kind: 'math', value: '\\sqrt{س}', display: false, raw: '√س' },
+    { kind: 'text', value: ' ثم ' },
+    { kind: 'math', value: '\\sqrt{١٢}', display: false, raw: '√١٢' },
+    { kind: 'text', value: '.' },
+  ]);
+});
+
+test('standalone Latin arrow sequences tokenize as one verbatim isolate in either math direction', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    assert.deepEqual(splitQuestionText('رتّب A → C→E →G ثم أجب', direction), [
+      { kind: 'text', value: 'رتّب ' },
+      { kind: 'ltr-sequence', value: 'A → C→E →G' },
+      { kind: 'text', value: ' ثم أجب' },
+    ]);
+  }
+});
+
+test('plain math recognition does not reinterpret dates, decimals, word fragments or ambiguous radicals', () => {
+  const input = '١٢/٥/٢٠٢٦ ١٫٢/٣ ١/٢٫٣ 1.2/3 1/2.3 ١/٢٬٣ ١٢٣٤/٥ س2/3 2/3س √(س+١) √س^2 √سلام ABC→D no→yes';
+  assert.deepEqual(splitQuestionText(input, 'rtl'), [{ kind: 'text', value: input }]);
+});
+
+test('explicit math delimiters retain priority over the plain notation rules', () => {
+  const raw = '$\\sqrt{س+١}+٥/٣+A→C$';
+  assert.deepEqual(splitQuestionText(raw, 'rtl'), [
+    { kind: 'math', value: raw.slice(1, -1), display: false, raw },
+  ]);
+  assert.deepEqual(splitQuestionText('√س ٥/٣', 'ltr'), [{ kind: 'text', value: '√س ٥/٣' }]);
+});
+
+test('ambiguous slash notation following a bare radical stays entirely literal', () => {
+  for (const direction of ['ltr', 'rtl'] as const) {
+    for (const input of ['√١/٢', '√1/2', '√ ١/٢', '√ 1/2', '√١ / ٢', '√1 / 2', '√س/٢']) {
+      assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }], input);
+    }
+  }
+});
+
+test('a slash fraction must use one digit family across both operands', () => {
+  const input = 'النص ٥/3 أو 5/٣ أو ۵/٣';
+  for (const direction of ['ltr', 'rtl'] as const) {
+    assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }]);
+  }
+});
+
+test('standalone individually isolated Latin labels render as one LTR arrow sequence', () => {
+  const plain = 'A → C → E → G';
+  const stored = plain.replace(/[A-Z]/g, (label) => `\u2066${label}\u2069`);
+  for (const direction of ['ltr', 'rtl'] as const) {
+    const expected = [{ kind: 'ltr-sequence', value: plain }];
+    assert.deepEqual(splitQuestionText(stored, direction), expected);
+    assert.deepEqual(splitQuestionText(plain, direction), expected);
+    assert.deepEqual(splitQuestionText(` ${stored}\t`, direction), [
+      { kind: 'text', value: ' ' }, ...expected, { kind: 'text', value: '\t' },
+    ]);
+  }
+});
+
+test('unrelated isolates, mixed and incomplete chains stay untouched', () => {
+  const a = '\u2066A\u2069';
+  const b = '\u2066B\u2069';
+  for (const value of [a, `${a} → B`, `${a} → ${b} →`, `→ ${a} → ${b}`,
+    `نص ${a} → ${b}`, `${a} → ${b}\n`, `${a} → \u2067B\u2069`, '\u206630 s\u2069']) {
+    assert.deepEqual(splitQuestionText(value, 'rtl'), [{ kind: 'text', value }], value);
+  }
+});

@@ -242,7 +242,11 @@ COMMIT;
 	matched(138)
 
 	// Down/up must restore the lifecycle columns and archived-aware effective view.
-	for _, name := range []string{"000092_question_collection_lifecycle.down.sql", "000092_question_collection_lifecycle.up.sql"} {
+	for _, name := range []string{
+		"000094_question_publication_continuity.down.sql",
+		"000092_question_collection_lifecycle.down.sql", "000092_question_collection_lifecycle.up.sql",
+		"000094_question_publication_continuity.up.sql",
+	} {
 		delta, readErr := os.ReadFile("../../../../migrations/" + name)
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -279,6 +283,9 @@ COMMIT;
 	}
 	matched(138)
 
+	for _, name := range []string{"000094_question_publication_continuity.down.sql", "000092_question_collection_lifecycle.down.sql"} {
+		applyPublicationTestMigration(t, ctx, db, "../../../../migrations/"+name)
+	}
 	down, e := os.ReadFile("../../../../migrations/000078_smart_question_collections.down.sql")
 	if e != nil {
 		t.Fatal(e)
@@ -286,8 +293,8 @@ COMMIT;
 	if _, e = db.Exec(ctx, string(down)); e == nil {
 		t.Fatal("downgrade discarded a saved rule")
 	}
-	c.Rule = &question.CollectionRule{}
-	if _, err = repo.SaveCollection(ctx, id, c); err != nil {
+	// At 078 the latest application cannot save removed lifecycle fields.
+	if _, err = db.Exec(ctx, `UPDATE question_collections SET rule_source='',rule_year=NULL WHERE id=$1`, c.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, e = db.Exec(ctx, string(down)); e != nil {
