@@ -63,6 +63,11 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 		return content.Lesson{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	previousBody, err := lockLessonScopeUpdateTx(ctx, tx, lessonID, expectedRevision, write.PathID, write.SubjectID)
+	if err != nil {
+		return content.Lesson{}, err
+	}
+
 	if err := r.validateContentRefsTx(ctx, tx, write.PathID, write.SubjectID, write.SkillIDs, write.AssetIDs); err != nil {
 		return content.Lesson{}, err
 	}
@@ -71,10 +76,6 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 	}
 	if err := validateOwnerTx(ctx, tx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.OwnerSchoolID, write.AssignedTeacherID); err != nil {
 		return content.Lesson{}, err
-	}
-	var previousBody string
-	if err := tx.QueryRow(ctx, "SELECT content_text FROM lessons WHERE id=$1::uuid", lessonID).Scan(&previousBody); err != nil {
-		return content.Lesson{}, mapError(err)
 	}
 	var id string
 	err = tx.QueryRow(ctx, `

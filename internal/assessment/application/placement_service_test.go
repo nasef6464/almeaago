@@ -30,7 +30,7 @@ func (r *placementRepoStub) GetPlacement(context.Context, string) (assessment.Pl
 func (r *placementRepoStub) ListPlacements(context.Context, string, int, int) (assessment.PlacementPage, error) {
 	return r.page, nil
 }
-func (r *placementRepoStub) PatchPlacement(context.Context, string, string, time.Time, assessment.PlacementAccessType, bool, int) (assessment.Placement, error) {
+func (r *placementRepoStub) PatchPlacement(context.Context, string, string, time.Time, assessment.PlacementAccessType, bool, int, *assessment.CoursePlacementGuard) (assessment.Placement, error) {
 	return r.placement, nil
 }
 func (r *placementRepoStub) ListLearnerPlacements(_ context.Context, _ string, q assessment.LearnerPlacementQuery) (assessment.LearnerPlacementPage, error) {
@@ -165,7 +165,7 @@ func placementDefinition(owner string) assessment.Assessment {
 	v := 1
 	return assessment.Assessment{
 		ID: "00000000-0000-4000-8000-000000000001", OwnerType: assessment.OwnerTeacher, OwnerUserID: owner, AssignedTeacherID: owner,
-		WorkflowStatus: assessment.WorkflowApproved, PublishedVersion: &v, IsPublished: true, IsVisible: true,
+		WorkflowStatus: assessment.WorkflowApproved, PublishedVersion: &v, IsPublished: true, IsVisible: true, Revision: 1,
 		Version: assessment.Version{Version: 1, PathID: "path-1", SubjectID: "subject-1"},
 	}
 }
@@ -183,10 +183,27 @@ func TestStaffPlacementListReturnsEmptyArray(t *testing.T) {
 	}
 }
 
+func TestStaffPlacementListReturnsPublishedNotDraftVersion(t *testing.T) {
+	def := placementDefinition("teacher-1")
+	def.CurrentVersion = 3
+	def.Version.Version = 3
+	defs := &definitionRepoStub{a: def}
+	service := NewPlacementService(&placementRepoStub{}, NewService(defs), placementContentStub{ok: true})
+	page, err := service.List(context.Background(), placementTeacher("teacher-1"), def.ID, 1, 100)
+	if err != nil || page.PublishedVersion == nil || *page.PublishedVersion != 1 {
+		t.Fatalf("published version must not follow draft: %+v %v", page, err)
+	}
+	defs.a.IsPublished = false
+	page, err = service.List(context.Background(), placementTeacher("teacher-1"), def.ID, 1, 100)
+	if err != nil || page.PublishedVersion != nil {
+		t.Fatalf("unpublished version must not be actionable: %+v %v", page, err)
+	}
+}
+
 func TestPlacementCreateRequiresOwnedPublishedDefinitionAndValidContentTarget(t *testing.T) {
 	repo := &placementRepoStub{placement: assessment.Placement{ID: "p-1"}}
 	defs := NewService(&definitionRepoStub{a: placementDefinition("teacher-1")})
-	s := NewPlacementService(repo, defs, placementContentStub{ok: true})
+	s := NewPlacementService(repo, defs, placementContentStub{ok: true}).WithCoursePlacementAuthority(courseAuthorityStub{allowed: true, revision: 7})
 	out, err := s.Create(context.Background(), placementTeacher("teacher-1"), "00000000-0000-4000-8000-000000000001", assessment.PlacementWrite{
 		Slot: assessment.PlacementCourse, PathID: "path-1", SubjectID: "subject-1", CourseID: "course-1", IsVisible: true,
 	})

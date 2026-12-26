@@ -9,4 +9,5 @@ var (
 	ErrInvalidAsset    = errors.New("invalid content asset")
 	ErrVersionConflict = errors.New("content revision conflict")
 	ErrHasDependencies = errors.New("content record is referenced by active data")
+	ErrScopeLocked     = errors.New("content scope cannot change after composition or learner use")
 )

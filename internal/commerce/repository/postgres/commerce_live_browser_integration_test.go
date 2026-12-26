@@ -370,7 +370,7 @@ func TestCommerceLiveBrowserJourneyPostgres(t *testing.T) {
 	orgService := orgapp.NewService(orgRepo)
 
 	assessmentRepo := assessmentpg.New(db, audit)
-	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService)
+	placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
 
 	router := httpserver.New("", httpserver.Dependencies{
 		Logger:                slog.New(slog.NewTextHandler(io.Discard, nil)),

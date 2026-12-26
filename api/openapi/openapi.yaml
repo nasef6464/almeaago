@@ -769,6 +769,8 @@ paths:
       description: >
         Staff-authorized bounded placement list for one Assessment. The Assessment definition
         authorization contract is reused; normal reads use hasMore rather than exact counts.
+        Includes publishedVersion (integer or null, never the mutable draft currentVersion);
+        historical placements retain their original assessmentVersion.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
@@ -783,7 +785,7 @@ paths:
         CSRF-protected placement create. The placement pins the currently published Assessment
         version. accessType is inherit|free|paid|package; inherit resolves the pinned Version
         policy. Content validates Course/Lesson/Foundation targets through a domain boundary;
-        Assessment stores IDs only.
+        Assessment stores IDs only. Course placement scope is revalidated under the course row lock before the placement write.
       responses:
         "201": { description: Learning placement created }
         "400": { description: Invalid placement target shape }
@@ -832,6 +834,7 @@ paths:
         and Foundation slots also require exact learner-safe Content context. Effective access
         is resolved from Version policy + placement override + current Commerce Entitlements;
         each item returns accessAllowed/accessReason and canStart is false when Commerce denies.
+        The optional normalMode (practice or exam) is read from the pinned published Assessment version.
         No broad Assessment or Content inventory is loaded.
       parameters:
         - { in: query, name: collectionId, schema: { type: string, format: uuid }, description: Filter table before pagination; only visible bank labels qualify. }
@@ -1429,7 +1432,8 @@ paths:
       description: >
         Platform-admin CSRF-protected product creation. Course products target one canonical
         approved/published/visible Course. Package/membership scope IDs are validated through
-        Content/Taxonomy boundaries. Client price is catalog configuration here, never payment proof.
+        Content/Taxonomy boundaries. Direct course targets are revalidated under course row locks before writing products.
+        Client price is catalog configuration here, never payment proof.
       responses:
         "201": { description: Product created }
         "400": { description: Invalid product or unbounded package items }
@@ -1451,7 +1455,7 @@ paths:
       operationId: commerceProductUpdate
       description: >
         Platform-admin CSRF-protected optimistic update. Product type and direct Course target
-        are immutable; package items may be replaced after canonical scope validation.
+        are immutable; package items may be replaced after canonical scope validation. Direct course targets are revalidated under course row locks before the update.
       responses:
         "200": { description: Product updated }
         "403": { description: Platform admin or CSRF required }
@@ -4257,7 +4261,9 @@ paths:
         "404": { description: Course not found }
     put:
       operationId: contentUpdateCourse
-      description: CSRF-protected optimistic update using expectedRevision. Approved and archived rows are not edited in place.
+      description: >
+        CSRF-protected optimistic update using expectedRevision. Approved and archived rows are not edited in place.
+        Path/subject changes require an unpublished empty draft with no composition, placement, offer, direct package target, or learner history.
       responses:
         "200": { description: Course updated }
         "400": { description: Invalid payload }
@@ -4333,7 +4339,8 @@ paths:
         "404": { description: Lesson not found }
     put:
       operationId: contentUpdateLesson
-      description: CSRF-protected optimistic update using expectedRevision.
+      description: >
+        CSRF-protected optimistic update using expectedRevision. A course-linked lesson cannot change path or subject.
       responses:
         "200": { description: Lesson updated }
         "403": { description: Edit scope or CSRF denied }

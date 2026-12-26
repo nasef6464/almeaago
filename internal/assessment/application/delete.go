@@ -20,7 +20,7 @@ type trainerAssessmentDeleteAuthorizer interface {
 }
 
 type placementDeletionStore interface {
-	DeletePlacement(ctx context.Context, actorUserID, id string) error
+	DeletePlacement(ctx context.Context, actorUserID, id string, guard *assessment.CoursePlacementGuard) error
 }
 
 type BulkDeleteBlocked struct {
@@ -132,14 +132,30 @@ func (s *PlacementService) DeletePlacement(ctx context.Context, actor identity.U
 	if id == "" {
 		return ErrInvalidInput
 	}
-	if !actor.HasRole(identity.RoleAdmin) {
-		if !actor.HasRole(identity.RoleTeacher) {
+	if !actor.HasRole(identity.RoleAdmin) && !actor.HasRole(identity.RoleTeacher) {
+		return ErrForbidden
+	}
+	p, err := s.repo.GetPlacement(ctx, id)
+	if err != nil {
+		return err
+	}
+	var guard *assessment.CoursePlacementGuard
+	if p.Slot == assessment.PlacementCourse {
+		if s.definitions == nil {
 			return ErrForbidden
 		}
-		p, err := s.repo.GetPlacement(ctx, id)
+		def, err := s.definitions.Get(ctx, actor, p.AssessmentID)
 		if err != nil {
 			return err
 		}
+		if err = s.definitions.canDeleteAssessment(ctx, actor, def); err != nil {
+			return err
+		}
+		guard, err = s.authorizeCoursePlacement(ctx, actor, def, placementTarget(p), true)
+		if err != nil {
+			return err
+		}
+	} else if !actor.HasRole(identity.RoleAdmin) {
 		if s.definitions == nil {
 			return ErrForbidden
 		}
@@ -147,7 +163,7 @@ func (s *PlacementService) DeletePlacement(ctx context.Context, actor identity.U
 		if err != nil {
 			return err
 		}
-		if err := s.definitions.canDeleteAssessment(ctx, actor, def); err != nil {
+		if err = s.definitions.canDeleteAssessment(ctx, actor, def); err != nil {
 			return err
 		}
 	}
@@ -155,5 +171,5 @@ func (s *PlacementService) DeletePlacement(ctx context.Context, actor identity.U
 	if !ok {
 		return ErrInvalidInput
 	}
-	return store.DeletePlacement(ctx, actor.ID, id)
+	return store.DeletePlacement(ctx, actor.ID, id, guard)
 }

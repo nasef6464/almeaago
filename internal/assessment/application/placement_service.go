@@ -13,7 +13,7 @@ type PlacementRepository interface {
 	CreatePlacement(context.Context, string, string, assessment.PlacementWrite) (assessment.Placement, error)
 	GetPlacement(context.Context, string) (assessment.Placement, error)
 	ListPlacements(context.Context, string, int, int) (assessment.PlacementPage, error)
-	PatchPlacement(context.Context, string, string, time.Time, assessment.PlacementAccessType, bool, int) (assessment.Placement, error)
+	PatchPlacement(context.Context, string, string, time.Time, assessment.PlacementAccessType, bool, int, *assessment.CoursePlacementGuard) (assessment.Placement, error)
 	ListLearnerPlacements(context.Context, string, assessment.LearnerPlacementQuery) (assessment.LearnerPlacementPage, error)
 	GetPlacementAccessContext(context.Context, string) (assessment.AccessContext, error)
 	FindPlacementStart(context.Context, string, string, string) (assessment.Attempt, bool, error)
@@ -34,10 +34,11 @@ type PlacementContentResolver interface {
 }
 
 type PlacementService struct {
-	repo        PlacementRepository
-	definitions *Service
-	content     PlacementContentResolver
-	access      CommerceAccessResolver
+	repo            PlacementRepository
+	definitions     *Service
+	content         PlacementContentResolver
+	courseAuthority CoursePlacementAuthority
+	access          CommerceAccessResolver
 }
 
 func NewPlacementService(repo PlacementRepository, definitions *Service, content PlacementContentResolver) *PlacementService {
@@ -139,6 +140,11 @@ func (s *PlacementService) Create(ctx context.Context, actor identity.User, asse
 	if w.PathID != strings.TrimSpace(def.Version.PathID) || w.SubjectID != strings.TrimSpace(def.Version.SubjectID) {
 		return assessment.Placement{}, assessment.ErrConflict
 	}
+	// Always overwrite any caller-supplied internal guard.
+	w.CourseGuard, err = s.authorizeCoursePlacement(ctx, actor, def, w, false)
+	if err != nil {
+		return assessment.Placement{}, err
+	}
 	if err := s.validateContent(ctx, w); err != nil {
 		return assessment.Placement{}, err
 	}
@@ -153,7 +159,8 @@ func (s *PlacementService) List(ctx context.Context, actor identity.User, assess
 	if assessmentID == "" {
 		return assessment.PlacementPage{}, ErrInvalidInput
 	}
-	if _, err := s.definitions.Get(ctx, actor, assessmentID); err != nil {
+	def, err := s.definitions.Get(ctx, actor, assessmentID)
+	if err != nil {
 		return assessment.PlacementPage{}, err
 	}
 	if page < 1 {
@@ -174,6 +181,9 @@ func (s *PlacementService) List(ctx context.Context, actor identity.User, assess
 	}
 	if result.Items == nil {
 		result.Items = []assessment.Placement{}
+	}
+	if def.IsPublished {
+		result.PublishedVersion = def.PublishedVersion
 	}
 	return result, nil
 }
@@ -239,7 +249,8 @@ func (s *PlacementService) Patch(ctx context.Context, actor identity.User, place
 	if err != nil {
 		return assessment.Placement{}, err
 	}
-	if _, err = s.definitions.Get(ctx, actor, current.AssessmentID); err != nil {
+	def, err := s.definitions.Get(ctx, actor, current.AssessmentID)
+	if err != nil {
 		return assessment.Placement{}, err
 	}
 	if patch.AccessType == "" {
@@ -248,7 +259,11 @@ func (s *PlacementService) Patch(ctx context.Context, actor identity.User, place
 	if !assessment.ValidPlacementAccessType(patch.AccessType) {
 		return assessment.Placement{}, ErrInvalidInput
 	}
-	return s.repo.PatchPlacement(ctx, actor.ID, placementID, patch.ExpectedUpdatedAt, patch.AccessType, patch.IsVisible, patch.SortOrder)
+	guard, err := s.authorizeCoursePlacement(ctx, actor, def, placementTarget(current), !patch.IsVisible)
+	if err != nil {
+		return assessment.Placement{}, err
+	}
+	return s.repo.PatchPlacement(ctx, actor.ID, placementID, patch.ExpectedUpdatedAt, patch.AccessType, patch.IsVisible, patch.SortOrder, guard)
 }
 
 func learnerPlacementWrite(q assessment.LearnerPlacementQuery) assessment.PlacementWrite {

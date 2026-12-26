@@ -1,7 +1,6 @@
 import { ArrowDown, ArrowUp, Award, Eye, Link2, Plus, Save, Trash2 } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 
-import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import type { CourseModule, LessonSummary } from '../api/content-types';
 import type { CourseLessonOptions } from '../hooks/useCourseLessonOptions';
 
@@ -17,9 +16,6 @@ type Props = {
   setSelectedLessonByModule: Dispatch<SetStateAction<Record<string, string>>>;
   previewByModule: Record<string, boolean>;
   setPreviewByModule: Dispatch<SetStateAction<Record<string, boolean>>>;
-  approvedAssessments: AssessmentSummary[];
-  selectedQuizByModule: Record<string, string>;
-  setSelectedQuizByModule: Dispatch<SetStateAction<Record<string, string>>>;
   onAddModule: () => Promise<void>;
   onPatchModule: (moduleId: string, patch: Partial<CourseModule>) => void;
   onSaveModule: (module: CourseModule, status?: 'active' | 'archived') => Promise<void>;
@@ -28,11 +24,13 @@ type Props = {
   onRemoveLesson: (module: CourseModule, lessonId: string) => Promise<void>;
   onMoveLesson: (module: CourseModule, index: number, delta: -1 | 1) => Promise<void>;
   onToggleLessonPreview: (module: CourseModule, lessonId: string, currentIsPreview: boolean) => Promise<void>;
-  onAttachQuizToModule: (module: CourseModule) => Promise<void>;
+  onManageAssessment: (lessonId: string) => void;
+  canCreateLesson: boolean;
+  onCreateLesson: (moduleId: string) => void;
 };
 
 /**
- * Curriculum builder tab for managing course modules, lessons, and module quizzes.
+ * Curriculum builder tab for managing course modules and lessons; assessment placement is managed separately.
  */
 export function CourseCurriculumTab({
   canMutate,
@@ -46,9 +44,6 @@ export function CourseCurriculumTab({
   setSelectedLessonByModule,
   previewByModule,
   setPreviewByModule,
-  approvedAssessments,
-  selectedQuizByModule,
-  setSelectedQuizByModule,
   onAddModule,
   onPatchModule,
   onSaveModule,
@@ -57,7 +52,9 @@ export function CourseCurriculumTab({
   onRemoveLesson,
   onMoveLesson,
   onToggleLessonPreview,
-  onAttachQuizToModule,
+  onManageAssessment,
+  canCreateLesson,
+  onCreateLesson,
 }: Props) {
   return (
     <section className="space-y-4 bg-gray-50 p-4 sm:p-6">
@@ -215,7 +212,8 @@ export function CourseCurriculumTab({
                             </button>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button type="button" disabled={mutating || module.status !== 'active'} onClick={() => onManageAssessment(placement.lessonId)} aria-label={`اختبارات وتدريبات: ${lessonName(placement.lessonId)}`} className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 disabled:opacity-50"><Award size={14} /> اختبارات وتدريبات</button>
                           <button
                             type="button"
                             disabled={!canMutate || mutating || module.status === 'archived' || lessonIndex === 0}
@@ -255,6 +253,7 @@ export function CourseCurriculumTab({
 
                 {module.status === 'active' ? (
                   <div className="space-y-2 border-t border-gray-100 pt-3">
+                    <button type="button" disabled={!canMutate || mutating || !canCreateLesson} onClick={() => onCreateLesson(module.id)} aria-label={`إنشاء درس جديد في ${module.title}`} className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-bold text-indigo-700 disabled:opacity-50"><Plus size={14} className="inline" /> إنشاء درس جديد</button>
                     {/* Attach platform lesson */}
                     <div className="grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-center">
                       <select
@@ -297,48 +296,7 @@ export function CourseCurriculumTab({
                       </button>
                     </div>
 
-                    {/* Attach central assessment quiz */}
-                    {approvedAssessments.some((quiz) => quiz.isPublished) ? (
-                      <div className="grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-center bg-amber-50/50 p-2.5 rounded-xl border border-dashed border-amber-200">
-                        <select
-                          disabled={!canMutate || mutating}
-                          value={approvedAssessments.some(quiz => quiz.isPublished && quiz.id === selectedQuizByModule[module.id]) ? selectedQuizByModule[module.id] : ''}
-                          onChange={(event) =>
-                            setSelectedQuizByModule((current) => ({ ...current, [module.id]: event.target.value }))
-                          }
-                          className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold disabled:bg-gray-50 text-gray-800"
-                        >
-                          <option value="">إرفاق اختبار معتمد من مركز الاختبارات (Quiz / Assessment)...</option>
-                          {approvedAssessments
-                            .filter((quiz) => quiz.isPublished)
-                            .map((quiz) => (
-                              <option key={quiz.id} value={quiz.id}>
-                                📝 {quiz.title} ({quiz.kind === 'mock' ? 'محاكي قياس' : 'تقييمي'} • {quiz.code})
-                              </option>
-                            ))}
-                        </select>
-                        <label className="flex items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-black text-amber-800">
-                          <input
-                            disabled={!canMutate || mutating}
-                            type="checkbox"
-                            checked={Boolean(previewByModule[module.id])}
-                            onChange={(event) =>
-                              setPreviewByModule((current) => ({ ...current, [module.id]: event.target.checked }))
-                            }
-                          />
-                          معاينة مجانية
-                        </label>
-                        <button
-                          type="button"
-                          disabled={!canMutate || mutating || !approvedAssessments.some(quiz => quiz.isPublished && quiz.id === selectedQuizByModule[module.id])}
-                          onClick={() => void onAttachQuizToModule(module)}
-                          className="inline-flex items-center justify-center gap-1 rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer"
-                        >
-                          <Award size={14} />
-                          إرفاق الاختبار بالقسم
-                        </button>
-                      </div>
-                    ) : null}
+
                   </div>
                 ) : null}
               </div>

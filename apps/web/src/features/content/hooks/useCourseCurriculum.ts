@@ -1,5 +1,4 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import { contentClient } from '../api/content-client';
 import type { CourseDetail, CourseModule } from '../api/content-types';
 
@@ -10,7 +9,6 @@ interface UseCourseCurriculumArgs {
   modules: CourseModule[];
   setModules: Dispatch<SetStateAction<CourseModule[]>>;
   canMutate: boolean;
-  approvedAssessments: AssessmentSummary[];
   getCsrfToken: () => Promise<string>;
   refreshModules: () => Promise<void>;
   setMutating: (value: boolean) => void;
@@ -20,7 +18,7 @@ interface UseCourseCurriculumArgs {
 }
 
 /**
- * Encapsulates course module, lesson placement, preview toggle, ordering, and quiz attachment mutations.
+ * Encapsulates course module, lesson placement, preview toggle, and ordering mutations.
  */
 export function useCourseCurriculum({
   courseId,
@@ -29,7 +27,6 @@ export function useCourseCurriculum({
   modules,
   setModules,
   canMutate,
-  approvedAssessments,
   getCsrfToken,
   refreshModules,
   setMutating,
@@ -39,7 +36,6 @@ export function useCourseCurriculum({
 }: UseCourseCurriculumArgs) {
   const [selectedLessonByModule, setSelectedLessonByModule] = useState<Record<string, string>>({});
   const [previewByModule, setPreviewByModule] = useState<Record<string, boolean>>({});
-  const [selectedQuizByModule, setSelectedQuizByModule] = useState<Record<string, string>>({});
 
   async function addModule() {
     if (!course || !canMutate) return;
@@ -169,74 +165,6 @@ export function useCourseCurriculum({
     }
   }
 
-  async function attachQuizToModule(module: CourseModule) {
-    if (!course || !canMutate) return;
-    const quizId = selectedQuizByModule[module.id];
-    if (!quizId) return;
-    const assessment = approvedAssessments.find((a) => a.id === quizId && a.isPublished);
-    if (!assessment) return;
-
-    setMutating(true);
-    setError('');
-    let createdLessonId = '';
-    try {
-      const csrf = await getCsrfToken();
-      const lessonRes = await contentClient.createLesson(
-        {
-          pathId: course.pathId,
-          subjectId: course.subjectId,
-          title: `اختبار: ${assessment.title}`,
-          description: `اختبار تقييمي معتمد مستورد من مركز الاختبارات`,
-          type: 'quiz',
-          contentText: JSON.stringify({ quizId: assessment.id, kind: assessment.kind }),
-          durationSeconds: 0,
-          videoUrl: '',
-          videoSource: '',
-          meetingUrl: '',
-          meetingAt: null,
-          recordingUrl: '',
-          joinInstructions: '',
-          showRecording: false,
-          isVisible: true,
-          isLocked: false,
-          skillIds: [],
-          assetIds: [],
-        },
-        csrf,
-      );
-
-      createdLessonId = lessonRes.lesson.id;
-      const isPreview = Boolean(previewByModule[module.id]);
-      const result = await contentClient.placeCourseLesson(
-        courseId,
-        module.id,
-        lessonRes.lesson.id,
-        {
-          expectedRevision: course.revision,
-          sortOrder: module.lessons.length + 1,
-          isPreview,
-        },
-        csrf,
-      );
-      setCourse({ ...course, revision: result.courseRevision });
-      await refreshModules();
-      setSelectedQuizByModule((prev) => ({ ...prev, [module.id]: '' }));
-      setNotice(
-        `أُنشئ درس للاختبار "${assessment.title}". اعتمد الدرس، ثم انشر الدورة وفعّل موضع الاختبار لهذا الدرس من تبويب الاختبارات.`,
-      );
-      onChanged();
-    } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : 'تعذر ربط الاختبار بالقسم.';
-      setError(
-        createdLessonId
-          ? `أُنشئ درس الاختبار لكن تعذر ربطه بالقسم: ${reason} الدرس محفوظ برقم ${createdLessonId}؛ أضفه من قائمة الدروس الموجودة بدل إنشائه مجددًا.`
-          : reason,
-      );
-    } finally {
-      setMutating(false);
-    }
-  }
-
   async function toggleLessonPreview(module: CourseModule, lessonId: string, currentIsPreview: boolean) {
     if (!course || !canMutate) return;
     setMutating(true);
@@ -347,14 +275,11 @@ export function useCourseCurriculum({
     setSelectedLessonByModule,
     previewByModule,
     setPreviewByModule,
-    selectedQuizByModule,
-    setSelectedQuizByModule,
     addModule,
     patchModule,
     saveModule,
     attachLesson,
     removeLesson,
-    attachQuizToModule,
     toggleLessonPreview,
     moveModule,
     moveLesson,

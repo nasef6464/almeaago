@@ -114,14 +114,14 @@ export const learnerContentClient = {
   lessons(filters: ContentListFilters, signal?: AbortSignal) {
     return request<PageResult<LessonSummary>>(
       `/api/v1/lessons?${listQuery(filters)}${filters.skillId ? `&skillId=${encodeURIComponent(filters.skillId)}` : ''}`,
-      { signal },
+      { signal, cache: 'no-store' },
     );
   },
 
   lesson(lessonId: string, signal?: AbortSignal) {
     return request<{ lesson: LessonDetail }>(
       `/api/v1/lessons/${encodeURIComponent(lessonId)}`,
-      { signal },
+      { signal, cache: 'no-store' },
     );
   },
 

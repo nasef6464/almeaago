@@ -1,5 +1,5 @@
 import { CheckCircle2, Eye, Loader2, Save, X } from 'lucide-react';
-import type { LessonType, TaxonomyCore } from '../api/content-types';
+import type { CreateLessonInput, LessonDetail, LessonType, TaxonomyCore } from '../api/content-types';
 import { lessonTemplates, lessonTypes, type InteractiveVideoQuestion } from './lessonEditorConstants';
 import { LessonInteractiveQuestionsSection } from './LessonInteractiveQuestionsSection';
 import { LessonLiveMeetingSection } from './LessonLiveMeetingSection';
@@ -16,11 +16,15 @@ interface LessonEditorPanelProps {
   initialSubjectId: string;
   initialSkillIds?: string[];
   requiredSkillIds?: string[];
-  scopeContext?: 'teacher' | 'skill';
+  scopeContext?: 'teacher' | 'skill' | 'course';
   lockScope: boolean;
   getCsrfToken(): Promise<string>;
   onCancel(): void;
-  onSaved(): void;
+  onSaved(lesson: LessonDetail): void;
+  onPersisted?(lesson: LessonDetail): void;
+  onCreateDispatched?(input: CreateLessonInput): void;
+  onCreateRejected?(): void;
+  onInspectCreation?(): void;
 }
 
 export function LessonEditorPanel({
@@ -35,6 +39,10 @@ export function LessonEditorPanel({
   getCsrfToken,
   onCancel,
   onSaved,
+  onPersisted,
+  onCreateDispatched,
+  onCreateRejected,
+  onInspectCreation,
 }: LessonEditorPanelProps) {
   const {
     existing,
@@ -43,6 +51,7 @@ export function LessonEditorPanel({
     loading,
     taxonomyLoading,
     saving,
+    creationUncertain,
     error,
     errorRef,
     pathId,
@@ -120,6 +129,9 @@ export function LessonEditorPanel({
     lockScope,
     getCsrfToken,
     onSaved,
+    onPersisted,
+    onCreateDispatched,
+    onCreateRejected,
   });
 
   if (loading) {
@@ -147,14 +159,14 @@ export function LessonEditorPanel({
               <Eye size={15} />
               {showStudentPreview ? 'إغلاق معاينة الطالب' : 'معاينة كما يراه الطالب'}
             </button>
-            <button type="button" onClick={onCancel} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-200 hover:text-gray-700" aria-label="إغلاق منشئ الدرس">
+            <button type="button" disabled={saving} onClick={onCancel} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-200 hover:text-gray-700" aria-label="إغلاق منشئ الدرس">
               <X size={20} />
             </button>
           </div>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-          {lockScope ? <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-800">{scopeContext === 'skill' ? `نطاق الدرس مثبت على المسار والمادة للمهارة ${requiredSkillName || 'المحددة'}.` : 'نطاق المعلم مثبت على المسار والمادة المختارين.'}</div> : null}
+          {lockScope ? <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-800">{scopeContext === 'skill' ? `نطاق الدرس مثبت على المسار والمادة للمهارة ${requiredSkillName || 'المحددة'}.` : scopeContext === 'course' ? 'نطاق الدرس مثبت على مسار ومادة الدورة.' : 'نطاق المعلم مثبت على المسار والمادة المختارين.'}</div> : null}
           {scopeMismatch ? <div role="alert" className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">الدرس لا ينتمي إلى هذه المهارة أو مادتها. لا يمكن حفظه من هنا.</div> : null}
           {lockedByWorkflow ? <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">الدرس معتمد أو مؤرشف؛ التعديل المباشر مقفول في الـBackend.</div> : null}
           {existing?.workflowStatus === 'rejected' && existing?.reviewerNotes ? (
@@ -164,6 +176,12 @@ export function LessonEditorPanel({
             </div>
           ) : null}
           {error ? <div ref={errorRef} role="alert" tabIndex={-1} aria-live="assertive" className="rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800 focus:outline-none">{error}</div> : null}
+
+          {creationUncertain && onInspectCreation && (
+            <button type="button" onClick={onInspectCreation} className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white">
+              فحص الدروس المحفوظة
+            </button>
+          )}
 
           {showStudentPreview ? (
             <LessonStudentPreview

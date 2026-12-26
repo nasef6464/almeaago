@@ -198,6 +198,7 @@ func (r *Repository) PlaceCourseLesson(ctx context.Context, actorUserID, courseI
 	if err := tx.QueryRow(ctx, `
 		SELECT path_id::text,subject_id::text FROM lessons
 		WHERE id=$1::uuid AND workflow_status<>'archived'
+		FOR SHARE
 	`, lessonID).Scan(&lessonPath, &lessonSubject); err != nil {
 		return 0, mapError(err)
 	}

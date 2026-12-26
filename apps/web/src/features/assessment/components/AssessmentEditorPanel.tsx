@@ -22,9 +22,10 @@ export function AssessmentEditorPanel(p: AssessmentEditorPanelProps) {
 
   const model = { ...form, ...bank, ...auto, ...actions, p };
 
+  const Container = p.embedded ? 'section' : 'main';
   return (
     <AssessmentEditorProvider model={model}>
-      <main dir="rtl" className="mx-auto max-w-7xl space-y-4">
+      <Container dir="rtl" className="mx-auto max-w-7xl space-y-4">
         <fieldset disabled={form.saving || form.visibilitySaving} className="contents">
           <AssessmentEditorChrome />
           <AssessmentEditorStatusBanners />
@@ -34,7 +35,7 @@ export function AssessmentEditorPanel(p: AssessmentEditorPanelProps) {
           <AssessmentEditorQuestionsTab />
           <AssessmentEditorSettingsTab />
         </fieldset>
-      </main>
+      </Container>
     </AssessmentEditorProvider>
   );
 }

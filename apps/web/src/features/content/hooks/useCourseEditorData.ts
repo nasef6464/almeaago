@@ -283,6 +283,7 @@ export function useCourseEditorData({
   return {
     course,
     setCourse,
+    applyCourse,
     modules,
     setModules,
     refreshModules,

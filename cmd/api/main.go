@@ -283,7 +283,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	assessmentAttemptService := assessmentapp.NewAttemptServiceWithLearningAndCommerce(assessmentRepository, learningService, commerceService)
 	assessmentAssignmentService := assessmentapp.NewAssignmentService(assessmentRepository)
-	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService)
+	assessmentPlacementService := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepository, assessmentService, contentRepository, commerceService).WithCoursePlacementAuthority(contentService)
 	assessmentSessionService := assessmentapp.NewSessionService(assessmentRepository, assessmentService)
 	assessmentStudyPlanCatalog := assessmentapp.NewStudyPlanCatalog(assessmentRepository, commerceService)
 	studyPlanService := learningapp.NewStudyPlanService(learningRepository, taxonomyRepository, contentRepository, assessmentStudyPlanCatalog)

@@ -1,5 +1,5 @@
-import { CourseAssessmentSearch } from './CourseAssessmentSearch';
 import { CourseAssessmentPlacementEditor } from './CourseAssessmentPlacementEditor';
+import { CourseNewLessonEditor, PendingCourseLesson, UncertainCourseLesson } from './CourseNewLesson';
 import { CourseCurriculumTab } from './CourseCurriculumTab';
 import { CourseDiscussionEditor } from './CourseDiscussionEditor';
 import { CourseFilesTab } from './CourseFilesTab';
@@ -28,6 +28,7 @@ import { useState } from 'react';
 
 import { courseOfferReadinessIssue, summarizeCourseAccess } from '../courseOfferReadiness';
 import { useCourseCurriculum } from '../hooks/useCourseCurriculum';
+import { useCourseNewLesson } from '../hooks/useCourseNewLesson';
 import { useCourseEditorData } from '../hooks/useCourseEditorData';
 import { COURSE_EDITOR_TAB_DEFS, type CourseEditorTabId } from '../utils/courseEditorHelpers';
 import type { TaxonomyCore } from '../api/content-types';
@@ -63,11 +64,13 @@ export function CourseEditorPanel({
   onChanged,
 }: CourseEditorPanelProps) {
   const [activeTab, setActiveTab] = useState<CourseEditorTabId>('curriculum');
+  const [assessmentLessonId, setAssessmentLessonId] = useState('');
   const [showStudentPreview, setShowStudentPreview] = useState(false);
 
   const {
     course,
     setCourse,
+    applyCourse,
     modules,
     setModules,
     refreshModules,
@@ -144,14 +147,11 @@ export function CourseEditorPanel({
     setSelectedLessonByModule,
     previewByModule,
     setPreviewByModule,
-    selectedQuizByModule,
-    setSelectedQuizByModule,
     addModule,
     patchModule,
     saveModule,
     attachLesson,
     removeLesson,
-    attachQuizToModule,
     toggleLessonPreview,
     moveModule,
     moveLesson,
@@ -162,7 +162,6 @@ export function CourseEditorPanel({
     modules,
     setModules,
     canMutate,
-    approvedAssessments,
     getCsrfToken,
     refreshModules,
     setMutating,
@@ -170,6 +169,8 @@ export function CourseEditorPanel({
     setNotice,
     onChanged,
   });
+
+  const lessonCreation = useCourseNewLesson({ actorId, courseId, course, applyCourse, setModules, getCsrfToken, setMutating, setError, setNotice, onChanged });
 
   const placedLessonNames = new Map(modules.flatMap(module => module.lessons.map(lesson => [lesson.lessonId, lesson.lessonTitle] as const)));
   const lessonName = (lessonId: string) =>
@@ -193,6 +194,8 @@ export function CourseEditorPanel({
       </main>
     );
   }
+
+  if (lessonCreation.creatingModuleId) return <CourseNewLessonEditor course={course} coreTaxonomy={taxonomy} getCsrfToken={getCsrfToken} creation={lessonCreation} />;
 
   return (
     <main className="bg-gray-50 p-1 sm:p-2">
@@ -341,6 +344,9 @@ export function CourseEditorPanel({
         {notice ? <div className="mx-4 mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{notice}</div> : null}
         {error ? <div className="mx-4 mb-4 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">{error}</div> : null}
 
+        <PendingCourseLesson creation={lessonCreation} modules={modules} mutating={mutating} />
+        <UncertainCourseLesson creation={lessonCreation} modules={modules} />
+
         <section className="flex border-b border-gray-200 bg-white px-4 sm:px-6 overflow-x-auto">
           {COURSE_EDITOR_TAB_DEFS.map((tabDef) => {
             const Icon = TAB_ICONS[tabDef.id];
@@ -349,7 +355,7 @@ export function CourseEditorPanel({
               <button
                 key={tabDef.id}
                 type="button"
-                onClick={() => setActiveTab(tabDef.id)}
+                onClick={() => { setAssessmentLessonId(''); setActiveTab(tabDef.id); }}
                 className={`flex items-center justify-center gap-2 border-b-2 px-4 py-4 text-xs sm:text-sm font-black transition shrink-0 cursor-pointer ${
                   activeTab === tabDef.id
                     ? 'border-indigo-600 text-indigo-600'
@@ -440,7 +446,7 @@ export function CourseEditorPanel({
           />
         ) : activeTab === 'assessments' ? (
           <div className="space-y-5 bg-gray-50 p-4 sm:p-6">
-            {course && <CourseAssessmentPlacementEditor picker={assessmentPicker} courseId={course.id} pathId={course.pathId} subjectId={course.subjectId} courseReady={course.workflowStatus === 'approved' && course.isPublished && course.isVisible} assessments={approvedAssessments} lessons={Array.from(new Map(modules.filter(module => module.status === 'active').flatMap(module => module.lessons.map(lesson => [lesson.lessonId, { id: lesson.lessonId, title: lessonName(lesson.lessonId) }] as const))).values())} getCsrfToken={getCsrfToken} />}
+            {course && <CourseAssessmentPlacementEditor authoring={{ actorId, isAdmin, taxonomy }} initialLessonId={assessmentLessonId} picker={assessmentPicker} courseId={course.id} pathId={course.pathId} subjectId={course.subjectId} courseReady={course.workflowStatus === 'approved' && course.isPublished && course.isVisible} assessments={approvedAssessments} lessons={Array.from(new Map(modules.filter(module => module.status === 'active').flatMap(module => module.lessons.map(lesson => [lesson.lessonId, { id: lesson.lessonId, title: lessonName(lesson.lessonId) }] as const))).values())} getCsrfToken={getCsrfToken} />}
             {courseAssessments.length > 0 && <section className="space-y-2 rounded-3xl border bg-white p-5">
               <h3 className="font-black">بطاقات قديمة محفوظة</h3>
               <p className="text-sm text-gray-600">هذه بيانات وصفية سابقة؛ استخدم التفعيل أعلاه للتحكم في ظهور الاختبار وصلاحيته.</p>
@@ -448,8 +454,6 @@ export function CourseEditorPanel({
             </section>}
           </div>
         ) : (
-          <>
-          <div className="px-4 pt-4"><CourseAssessmentSearch picker={assessmentPicker} disabled={mutating} /></div>
           <CourseCurriculumTab
             canMutate={canMutate}
             isAdmin={isAdmin}
@@ -462,9 +466,6 @@ export function CourseEditorPanel({
             setSelectedLessonByModule={setSelectedLessonByModule}
             previewByModule={previewByModule}
             setPreviewByModule={setPreviewByModule}
-            approvedAssessments={approvedAssessments}
-            selectedQuizByModule={selectedQuizByModule}
-            setSelectedQuizByModule={setSelectedQuizByModule}
             onAddModule={addModule}
             onPatchModule={patchModule}
             onSaveModule={saveModule}
@@ -473,9 +474,10 @@ export function CourseEditorPanel({
             onRemoveLesson={removeLesson}
             onMoveLesson={moveLesson}
             onToggleLessonPreview={toggleLessonPreview}
-            onAttachQuizToModule={attachQuizToModule}
+            onManageAssessment={lessonId => { setAssessmentLessonId(lessonId); setActiveTab('assessments'); }}
+            canCreateLesson={!lessonCreation.pending && !lessonCreation.uncertain}
+            onCreateLesson={lessonCreation.begin}
           />
-          </>
         )}
       </div>
     </main>

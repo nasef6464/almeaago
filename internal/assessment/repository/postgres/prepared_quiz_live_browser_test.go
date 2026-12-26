@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -111,7 +112,7 @@ func TestPreparedQuizLiveBrowser(t *testing.T) {
 		}
 	}
 	identityRepo := identitypg.New(db)
-	password := "Prepared-local-browser-45!"
+	password := rand.Text() + "Aa9!"
 	hash, err := security.HashPassword(password)
 	if err != nil {
 		t.Fatal(err)
@@ -226,11 +227,12 @@ INSERT INTO school_memberships(school_id,user_id,role,status)
 		}
 	}
 	if os.Getenv("PREPARED_COURSE_PROGRESS") == "1" {
+		const courseID = "00000000-0000-0000-0000-000000000031"
 		access := assessment.PlacementAccessFree
 		if os.Getenv("PREPARED_COURSE_PURCHASE") == "1" {
 			access = assessment.PlacementAccessPackage
 		}
-		_, err = repo.CreatePlacement(ctx, adminUser.ID, created.ID, assessment.PlacementWrite{Slot: assessment.PlacementCourse, PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", CourseID: "00000000-0000-0000-0000-000000000031", LessonID: "00000000-0000-0000-0000-000000000033", AccessType: access, IsVisible: true})
+		_, err = repo.CreatePlacement(ctx, adminUser.ID, created.ID, assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: courseID, AssessmentID: created.ID, CourseRevision: 1, AssessmentRevision: created.Revision}, Slot: assessment.PlacementCourse, PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", CourseID: courseID, LessonID: "00000000-0000-0000-0000-000000000033", AccessType: access, IsVisible: true})
 		if err != nil {
 			t.Fatalf("create browser lesson placement: %v", err)
 		}
@@ -371,7 +373,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	router.Mount("/api/v1/taxonomy", taxonomyhttp.New(taxonomyapp.NewService(taxonomypg.New(db)), auth))
 	contentRepo := contentpg.New(db, operationspg.NewAuditWriter())
 	contentService := contentapp.NewService(contentRepo)
-	placementService := assessmentapp.NewPlacementService(repo, defs, contentRepo)
+	placementService := assessmentapp.NewPlacementService(repo, defs, contentRepo).WithCoursePlacementAuthority(contentService)
 	packageID := ""
 	if os.Getenv("PREPARED_COURSE_PURCHASE") == "1" {
 		commerceRepo := commercepg.New(db, operationspg.NewAuditWriter())
@@ -385,7 +387,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		access := commerceapp.NewAccessService(commerceRepo, commerceRepo, nil)
 		router.Mount("/api/v1/commerce", commercehttp.NewWithAccess(commerceService, checkout, access, auth, nil))
 		contentService = contentapp.NewServiceWithAuthorScope(contentRepo, contentRepo, commerceService)
-		placementService = assessmentapp.NewPlacementServiceWithCommerce(repo, defs, contentRepo, commerceService)
+		placementService = assessmentapp.NewPlacementServiceWithCommerce(repo, defs, contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
 	}
 	router.Mount("/api/v1/learning-spaces", contenthttp.NewLearningSpaces(contentService, auth))
 	router.Mount("/api/v1/learning-progress", learninghttp.NewLessonProgress(learningapp.NewLessonProgressService(learningpg.New(db), contentRepo, contentService), auth))
