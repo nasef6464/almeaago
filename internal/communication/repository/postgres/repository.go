@@ -625,17 +625,23 @@ func (r *Repository) CompleteAttempt(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var retryCount int
+	var status string
 	err = tx.QueryRow(ctx, `
-		SELECT retry_count
+		SELECT retry_count, status
 		FROM notification_deliveries
 		WHERE id=$1::uuid AND channel IN ('email','whatsapp')
 		FOR UPDATE
-	`, deliveryID).Scan(&retryCount)
+	`, deliveryID).Scan(&retryCount, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return communication.ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	// Once delivered, a delayed retry/failure callback must never regress state
+	// back to retrying/failed and cause duplicate delivery.
+	if status == string(communication.DeliverySent) {
+		return tx.Commit(ctx)
 	}
 
 	if success {

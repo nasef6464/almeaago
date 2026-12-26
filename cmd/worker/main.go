@@ -42,10 +42,15 @@ func main() {
 	}
 	defer db.Close()
 
-	redisClient, err := cache.Open(ctx, cfg.RedisURL)
+	// Keep durable DB notification delivery and weekly parent reports running
+	// during a transient Redis outage; realtime inbox fan-out remains optional.
+	redisClient, err := cache.OpenOptional(cfg.RedisURL)
 	if err != nil {
-		logger.Error("redis_startup_failed", "error", err)
+		logger.Error("redis_config_invalid", "error", err)
 		os.Exit(1)
+	}
+	if pingErr := redisClient.Ping(ctx).Err(); pingErr != nil {
+		logger.Warn("redis_unavailable_at_startup_continuing")
 	}
 	defer redisClient.Close()
 

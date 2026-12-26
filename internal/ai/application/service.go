@@ -216,7 +216,7 @@ func (s *Service) callProviderChain(
 			_ = s.recordProviderFailure(ctx, setting, errors.New("provider_empty_response"), now)
 			continue
 		}
-		_ = s.repo.RecordProviderSuccess(ctx, setting.Provider, now)
+		_ = s.recordProviderSuccess(ctx, setting.Provider, now)
 		return ai.ProviderResponse{
 			Text:     result.Text,
 			Provider: setting.Provider,
@@ -228,6 +228,12 @@ func (s *Service) callProviderChain(
 		return ai.ProviderResponse{}, ErrUnavailable
 	}
 	return ai.ProviderResponse{}, fmt.Errorf("provider_chain_failed:%s", strings.Join(errorsSeen, "|"))
+}
+
+func (s *Service) recordProviderSuccess(ctx context.Context, provider ai.Provider, now time.Time) error {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return s.repo.RecordProviderSuccess(recordCtx, provider, now)
 }
 
 func (s *Service) recordProviderFailure(

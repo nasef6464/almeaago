@@ -21,6 +21,9 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := configureConnectTimeout(cfg); err != nil {
+		return nil, err
+	}
 	if err := configureQueryTimeouts(cfg); err != nil {
 		return nil, err
 	}
@@ -45,6 +48,21 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 
 	return pool, nil
+}
+
+// configureConnectTimeout bounds TCP/TLS connection establishment during both
+// startup and background pool reconnects so an unreachable database cannot
+// stall pool slots indefinitely.
+func configureConnectTimeout(cfg *pgxpool.Config) error {
+	if cfg.ConnConfig.ConnectTimeout > 0 {
+		return nil
+	}
+	value, err := queryTimeoutMS("DB_CONNECT_TIMEOUT_MS", 10000, 100, 60000)
+	if err != nil {
+		return err
+	}
+	cfg.ConnConfig.ConnectTimeout = time.Duration(value) * time.Millisecond
+	return nil
 }
 
 // configureQueryTimeouts bounds a single SQL statement, a lock wait, and idle
