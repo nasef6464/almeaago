@@ -1366,22 +1366,27 @@ test('stale questions cannot be selected while changed image filters load or fai
   await expect(selectAll).not.toBeChecked();
 });
 
-for (const stale of [false, true]) {
-  test(`stem figure replacement ${stale ? 'refuses stale versions' : 'previews private bytes and carries all question fields forward'}`, async ({page}, testInfo) => {
+for (const {name, stale, labelOnly} of [
+  {name: 'previews private bytes and carries all question fields forward', stale: false, labelOnly: false},
+  {name: 'refuses stale versions', stale: true, labelOnly: false},
+  {name: 'shows all persisted label-only choices in the required preview', stale: false, labelOnly: true},
+]) {
+  test(`stem figure replacement ${name}`, async ({page}, testInfo) => {
     await auth(page, admin);
     await mockBase(page);
+    const learnerPresentation = {optionLabelStyle: 'latin', mathDirection: 'ltr', showOptionLabels: true, showOptionText: !labelOnly, optionLabels: ['P', 'Q', 'R', 'S', 'T', 'U']};
     const original = {
       ...detail('approved'),
       currentVersion: 4,
-      learnerPresentation: {optionLabelStyle: 'latin', mathDirection: 'ltr', showOptionText: true, optionLabels: ['P', 'Q', 'R', 'S', 'T', 'U']},
+      learnerPresentation,
       version: {
         ...detail('approved').version, version: 4, correctOptionIndex: null,
         imageAlt: 'وصف الرسم الحالي', solvingStrategy: 'طريقة الحل كما هي', videoUrl: 'https://example.invalid/video',
-        sourceMeta: {learnerPresentation: {optionLabelStyle: 'latin', mathDirection: 'ltr', showOptionText: true}, sourcePage: 38},
+        sourceMeta: {learnerPresentation, sourcePage: 38},
         aiContext: {explain: 'سياق محفوظ'}, voiceExplanation: {track: 'التسجيل الأصلي'},
         year: 2026, examType: 'final',
       },
-      options: ['٣', '٤', '٥', '٦', '٧', '٨'].map((text, index) => ({index, text, assetId: index === 4 ? 'option-asset-5' : ''})),
+      options: ['٣', '٤', '٥', '٦', '٧', '٨'].map((text, index) => ({index, text, assetId: !labelOnly && index === 4 ? 'option-asset-5' : ''})),
     };
     let head: typeof original & {version: typeof original.version & {imageUrl?: string}} = original;
     let uploaded: Buffer | undefined;
@@ -1442,8 +1447,15 @@ for (const stale of [false, true]) {
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(120);
     await expect(preview.getByText(original.version.text, {exact: true})).toBeVisible();
-    await expect(preview.getByText('٨', {exact: true})).toBeVisible();
-    await expect(preview.getByRole('img', {name: 'صورة الخيار 5'})).toBeVisible();
+    if (labelOnly) {
+      const choices = preview.getByRole('group', {name: 'الاختيارات'}).locator(':scope > div');
+      await expect(choices).toHaveText(learnerPresentation.optionLabels);
+      for (const {text} of original.options) await expect(preview.getByText(text, {exact: true})).toHaveCount(0);
+      await expect(preview.getByRole('img')).toHaveCount(1);
+    } else {
+      await expect(preview.getByText('٨', {exact: true})).toBeVisible();
+      await expect(preview.getByRole('img', {name: 'صورة الخيار 5'})).toBeVisible();
+    }
     await expect(save).toBeDisabled();
     expect(versionPayload).toBeUndefined();
     expect(uploaded).toBeUndefined();
@@ -1455,7 +1467,7 @@ for (const stale of [false, true]) {
     if (!stale && process.env.STEM_REPLACEMENT_PROOF) {
       for (const width of [390, 1440]) {
         await page.setViewportSize({width, height: 900});
-        await preview.screenshot({path: `${process.env.STEM_REPLACEMENT_PROOF}/stem-replacement-preview-${width}.png`});
+        await preview.screenshot({path: `${process.env.STEM_REPLACEMENT_PROOF}/stem-replacement-${labelOnly ? 'label-only-' : ''}preview-${width}.png`});
       }
     }
     await confirm.check();
