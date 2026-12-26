@@ -44,11 +44,11 @@ function PublicQuestion({question,number,selected,onSelect}:{question:AttemptQue
       const isSelected=selected===option.index;
       const label=optionLabel(resolveOptionLabelIndex(question.learnerPresentation,option.index,index,imageEmbeddedOptions),question.learnerPresentation,imageEmbeddedOptions?option.text:undefined,legacyLatin);
       return <div key={option.index} className={`relative rounded-xl border ${hasChoiceImages?'choice-artwork-tile p-2':'flex'} ${isSelected?'border-indigo-500 bg-indigo-50':''}`}>
-        <button type="button" aria-pressed={isSelected} aria-label={option.imageUrl||option.assetId ? `${label} ${option.text || ''} صورة الاختيار ${label}` : undefined} onClick={()=>onSelect(option.index)} className={`min-w-0 flex-1 rounded-xl text-right font-bold ${hasChoiceImages?'choice-stretched-select p-1.5':'p-3'}`}>
+        <button type="button" aria-pressed={isSelected} aria-label={option.imageUrl||option.assetId ? `${label} ${option.text || ''} صورة الخيار ${label}` : undefined} onClick={()=>onSelect(option.index)} className={`min-w-0 flex-1 rounded-xl text-right font-bold ${hasChoiceImages?'choice-stretched-select p-1.5':'p-3'}`}>
           {showOptionLabels(question.learnerPresentation,imageEmbeddedOptions) ? <span>{label}</span> : null}
           {choicesShowText&&option.text ? <QuestionRichContent className="choice-fit-text mr-1" value={option.text} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
         </button>
-        {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl||option.assetId} alt={`صورة الاختيار ${label}`} onZoom={setZoomImage}/> : null}
+        {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl||option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage}/> : null}
       </div>;
     })}
   </AutomaticChoiceGrid>
