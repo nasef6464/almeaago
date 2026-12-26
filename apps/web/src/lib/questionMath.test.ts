@@ -140,3 +140,25 @@ test('a slash fraction must use one digit family across both operands', () => {
     assert.deepEqual(splitQuestionText(input, direction), [{ kind: 'text', value: input }]);
   }
 });
+
+test('standalone individually isolated Latin labels render as one LTR arrow sequence', () => {
+  const plain = 'A → C → E → G';
+  const stored = plain.replace(/[A-Z]/g, (label) => `\u2066${label}\u2069`);
+  for (const direction of ['ltr', 'rtl'] as const) {
+    const expected = [{ kind: 'ltr-sequence', value: plain }];
+    assert.deepEqual(splitQuestionText(stored, direction), expected);
+    assert.deepEqual(splitQuestionText(plain, direction), expected);
+    assert.deepEqual(splitQuestionText(` ${stored}\t`, direction), [
+      { kind: 'text', value: ' ' }, ...expected, { kind: 'text', value: '\t' },
+    ]);
+  }
+});
+
+test('unrelated isolates, mixed and incomplete chains stay untouched', () => {
+  const a = '\u2066A\u2069';
+  const b = '\u2066B\u2069';
+  for (const value of [a, `${a} → B`, `${a} → ${b} →`, `→ ${a} → ${b}`,
+    `نص ${a} → ${b}`, `${a} → ${b}\n`, `${a} → \u2067B\u2069`, '\u206630 s\u2069']) {
+    assert.deepEqual(splitQuestionText(value, 'rtl'), [{ kind: 'text', value }], value);
+  }
+});
