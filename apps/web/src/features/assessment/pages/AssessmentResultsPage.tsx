@@ -115,7 +115,7 @@ export function AssessmentResultsPage({
   );
 
   return (
-    <main dir="rtl" className="mx-auto max-w-5xl space-y-6 px-3 pb-20 pt-5 sm:px-6">
+    <main dir="rtl" className={`mx-auto max-w-5xl space-y-6 px-3 pb-20 pt-5 sm:px-6 ${shouldShowReview ? 'xl:max-w-7xl 2xl:max-w-[90rem]' : ''}`}>
       {shouldShowReview && <header className="border-b border-slate-200/80 pb-2">{resultNavigation}</header>}
       {!vm.detail.showResultsReport ? (
         <section className="rounded-2xl border border-slate-100 bg-white p-5">
@@ -177,7 +177,6 @@ export function AssessmentResultsPage({
               <ReviewQuestionCard
                 key={`${vm.filter}:${vm.selectedQuestion.questionId}:${vm.selectedQuestion.questionVersion}`}
                 question={vm.selectedQuestion}
-                displayNumber={vm.displayNumbers.get(vm.selectedQuestion.questionId) || 1}
                 detail={vm.detail}
                 saved={vm.savedQuestions.has(vm.selectedQuestion.questionId)}
                 saving={vm.savingQuestion === vm.selectedQuestion.questionId}

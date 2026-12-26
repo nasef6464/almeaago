@@ -4,6 +4,7 @@ import (
 	"context"
 
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	question "github.com/nasef6464/almeaago/internal/questionbank/domain"
 )
 
 func (r *Repository) getSelfQuizResultDetail(ctx context.Context, student, id string) (assessment.ResultDetail, error) {
@@ -22,7 +23,7 @@ func (r *Repository) getSelfQuizResultDetail(ctx context.Context, student, id st
 	if err != nil {
 		return out, err
 	}
-	rows, err := r.db.Query(ctx, `SELECT sq.question_id::text,sq.question_version,sq.sort_order,sq.points,qv.question_type,qv.text_content,COALESCE(qv.image_asset_id::text,''),COALESCE(a.public_url,''),qv.image_alt,qv.options_embedded_in_image,COALESCE(qv.video_url,''),COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.difficulty,''),jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation'),aa.selected_option_index,COALESCE(aa.is_correct,false),COALESCE(aa.marked_for_review,false),COALESCE(aa.time_spent_seconds,0),qv.correct_option_index,qv.explanation,qv.hint,qv.solving_strategy FROM self_quiz_questions sq JOIN question_versions qv ON qv.question_id=sq.question_id AND qv.version=sq.question_version LEFT JOIN assets a ON a.id=qv.image_asset_id LEFT JOIN assessment_answers aa ON aa.self_attempt_id=sq.attempt_id AND aa.question_id=sq.question_id AND aa.question_version=sq.question_version WHERE sq.attempt_id=$1::uuid ORDER BY sq.sort_order,sq.question_id`, id)
+	rows, err := r.db.Query(ctx, `SELECT sq.question_id::text,sq.question_version,sq.sort_order,sq.points,qv.question_type,qv.text_content,q.question_code,COALESCE(qv.image_asset_id::text,''),COALESCE(a.public_url,''),qv.image_alt,qv.options_embedded_in_image,COALESCE(qv.video_url,''),COALESCE(qv.source_meta->>'passage',''),COALESCE(qv.difficulty,''),jsonb_build_object('learnerPresentation',qv.source_meta->'learnerPresentation'),aa.selected_option_index,COALESCE(aa.is_correct,false),COALESCE(aa.marked_for_review,false),COALESCE(aa.time_spent_seconds,0),qv.correct_option_index,qv.explanation,qv.hint,qv.solving_strategy FROM self_quiz_questions sq JOIN questions q ON q.id=sq.question_id JOIN question_versions qv ON qv.question_id=sq.question_id AND qv.version=sq.question_version LEFT JOIN assets a ON a.id=qv.image_asset_id LEFT JOIN assessment_answers aa ON aa.self_attempt_id=sq.attempt_id AND aa.question_id=sq.question_id AND aa.question_version=sq.question_version WHERE sq.attempt_id=$1::uuid ORDER BY sq.sort_order,sq.question_id`, id)
 	if err != nil {
 		return out, err
 	}
@@ -31,11 +32,13 @@ func (r *Repository) getSelfQuizResultDetail(ctx context.Context, student, id st
 		var q assessment.ReviewQuestion
 		var correct *int
 		var presentation []byte
+		var code string
 		var explanation, hint, strategy string
-		if err = rows.Scan(&q.QuestionID, &q.QuestionVersion, &q.SortOrder, &q.Points, &q.Type, &q.Text, &q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &q.VideoURL, &q.Passage, &q.Difficulty, &presentation, &q.SelectedOptionIndex, &q.Correct, &q.MarkedForReview, &q.TimeSpentSeconds, &correct, &explanation, &hint, &strategy); err != nil {
+		if err = rows.Scan(&q.QuestionID, &q.QuestionVersion, &q.SortOrder, &q.Points, &q.Type, &q.Text, &code, &q.ImageAssetID, &q.ImageURL, &q.ImageAlt, &q.OptionsEmbeddedInImage, &q.VideoURL, &q.Passage, &q.Difficulty, &presentation, &q.SelectedOptionIndex, &q.Correct, &q.MarkedForReview, &q.TimeSpentSeconds, &correct, &explanation, &hint, &strategy); err != nil {
 			rows.Close()
 			return out, err
 		}
+		q.Text = question.LearnerStem(q.Text, code)
 		q.LearnerPresentation = learnerPresentation(presentation)
 		q.Answered = q.SelectedOptionIndex != nil
 		applyReviewPolicy(&q, correct, explanation, hint, strategy, true, true)

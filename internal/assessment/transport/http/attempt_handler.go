@@ -26,6 +26,7 @@ func NewAttempts(s *app.AttemptService, a Authenticator, self ...*app.SelfQuizSe
 	r.Post("/self", h.startSelfQuiz)
 	r.Get("/self/current", h.resumeSelfQuiz)
 	r.Get("/results", h.results)
+	r.Get("/question-notes", h.listQuestionNotes)
 	r.Get("/{id}", h.get)
 	r.Put("/{id}/answers/{questionId}", h.save)
 	r.Put("/{id}/questions/{questionId}/time", h.recordTime)
@@ -33,6 +34,8 @@ func NewAttempts(s *app.AttemptService, a Authenticator, self ...*app.SelfQuizSe
 	r.Post("/{id}/submit", h.submit)
 	r.Get("/{id}/result", h.result)
 	r.Get("/{id}/review", h.resultDetail)
+	r.Get("/{id}/questions/{questionId}/note", h.getQuestionNote)
+	r.Put("/{id}/questions/{questionId}/note", h.saveQuestionNote)
 	return r
 }
 
