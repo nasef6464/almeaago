@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { SharedVideoPlayerHandle } from '../../learning/components/SharedVideoPlayer';
-import { contentClient } from '../api/content-client';
+import { contentClient, ContentRequestError } from '../api/content-client';
 import type {
   CreateLessonInput,
   LessonDetail,
@@ -10,6 +10,7 @@ import type {
   UpdateLessonInput,
 } from '../api/content-types';
 import { toLocalDateTime, type InteractiveVideoQuestion } from './lessonEditorConstants';
+import { interactiveVideoError, interactiveVideoQuestionsChanged } from './interactiveVideoValidation';
 
 export interface UseLessonEditorOptions {
   lessonId?: string;
@@ -20,7 +21,10 @@ export interface UseLessonEditorOptions {
   requiredSkillIds?: string[];
   lockScope: boolean;
   getCsrfToken(): Promise<string>;
-  onSaved(): void;
+  onSaved(lesson: LessonDetail): void;
+  onPersisted?(lesson: LessonDetail): void;
+  onCreateDispatched?(input: CreateLessonInput): void;
+  onCreateRejected?(): void;
 }
 
 export function useLessonEditor({
@@ -33,6 +37,9 @@ export function useLessonEditor({
   lockScope,
   getCsrfToken,
   onSaved,
+  onPersisted,
+  onCreateDispatched,
+  onCreateRejected,
 }: UseLessonEditorOptions) {
   const [existing, setExisting] = useState<LessonDetail | null>(null);
   const activeLessonId = existing?.id || lessonId || '';
@@ -41,6 +48,8 @@ export function useLessonEditor({
   const [loading, setLoading] = useState(editing);
   const [taxonomyLoading, setTaxonomyLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [creationUncertain, setCreationUncertain] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement | null>(null);
 
@@ -73,22 +82,6 @@ export function useLessonEditor({
   const [previewVideoTime, setPreviewVideoTime] = useState(0);
   const previewPlayerRef = useRef<SharedVideoPlayerHandle | null>(null);
 
-  function addInteractiveQuestion() {
-    const newQ: InteractiveVideoQuestion = {
-      id: `iq-${Date.now()}`,
-      timestamp: 30,
-      rewatchTimestamp: 0,
-      actionOnFail: 'continue',
-      mustPass: true,
-      inlineQuestion: {
-        text: '',
-        options: ['', '', '', ''],
-        correctOptionIndex: 0,
-      },
-    };
-    setInteractiveQuestions((prev) => [...prev, newQ]);
-  }
-
   function updateInteractiveQuestion(id: string, updater: (prev: InteractiveVideoQuestion) => InteractiveVideoQuestion) {
     setInteractiveQuestions((prev) => prev.map((q) => (q.id === id ? updater(q) : q)));
   }
@@ -105,6 +98,7 @@ export function useLessonEditor({
     setDescription(row.description || '');
     setType(row.type as LessonType);
     setContentText(row.contentText || '');
+    setInteractiveQuestions([]);
     if (row.type === 'video' && row.contentText) {
       try {
         const parsed = JSON.parse(row.contentText);
@@ -195,7 +189,7 @@ export function useLessonEditor({
         existing.subjectId !== initialSubjectId ||
         requiredSkillIds.some((id) => !existing.skillIds.includes(id))),
   );
-  const canMutate = !lockedByWorkflow && !scopeMismatch;
+  const canMutate = !lockedByWorkflow && !scopeMismatch && !creationUncertain;
   const requiredSkillName = taxonomy.skills.find((skill) => skill.id === requiredSkillIds[0])?.name;
   const liveType = ['live_youtube', 'zoom', 'google_meet', 'teams'].includes(type);
 
@@ -208,7 +202,7 @@ export function useLessonEditor({
   }
 
   async function saveLesson(submitForReview = false) {
-    if (saving || uploadingVideo) return;
+    if (savingRef.current || saving || uploadingVideo || creationUncertain) return;
     setError('');
 
     if (scopeMismatch) {
@@ -273,12 +267,23 @@ export function useLessonEditor({
       reportError('أدخل رابط الفيديو أو ارفع ملف فيديو إلى Media/R2.');
       return;
     }
+    if (type === 'video' && (submitForReview || !existing || existing.type !== 'video' ||
+      existing.videoUrl !== base.videoUrl || existing.videoSource !== base.videoSource ||
+      existing.durationSeconds !== base.durationSeconds || interactiveVideoQuestionsChanged(existing.contentText, interactiveQuestions))) {
+      const checkpointError = interactiveVideoError(interactiveQuestions, base.videoUrl, base.durationSeconds);
+      if (checkpointError) {
+        reportError(checkpointError);
+        return;
+      }
+    }
     if (liveType && (!base.meetingUrl || !base.meetingAt)) {
       reportError('الدرس المباشر يحتاج رابط الاجتماع وموعده.');
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
+    let createDispatched = false;
     try {
       const csrf = await getCsrfToken();
       let savedLesson: LessonDetail;
@@ -294,9 +299,19 @@ export function useLessonEditor({
         };
         savedLesson = (await contentClient.updateLesson(activeLessonId, update, csrf)).lesson;
       } else {
+        // Mark the attempt before issuing the non-idempotent POST. A missing
+        // response may still mean the database committed the lesson.
+        onCreateDispatched?.(base);
+        createDispatched = true;
         savedLesson = (await contentClient.createLesson(base, csrf)).lesson;
+        if (!savedLesson?.id || savedLesson.pathId !== base.pathId || savedLesson.subjectId !== base.subjectId ||
+          savedLesson.title !== base.title || savedLesson.type !== base.type || !Number.isInteger(savedLesson.revision) || savedLesson.revision < 1) {
+          throw new Error('تعذر التحقق من استجابة إنشاء الدرس.');
+        }
+        createDispatched = false;
       }
       applyLesson(savedLesson);
+      onPersisted?.(savedLesson);
       if (submitForReview && (savedLesson.workflowStatus === 'draft' || savedLesson.workflowStatus === 'rejected')) {
         try {
           const freshCsrf = await getCsrfToken();
@@ -304,6 +319,7 @@ export function useLessonEditor({
             await contentClient.lessonWorkflow(savedLesson.id, savedLesson.revision, 'pending_review', '', freshCsrf)
           ).lesson;
           applyLesson(submitted);
+          savedLesson = submitted;
         } catch (workflowCause) {
           reportError(
             `تم حفظ المسودة بنجاح، لكن تعذر إرسالها للمراجعة: ${
@@ -313,10 +329,17 @@ export function useLessonEditor({
           return;
         }
       }
-      onSaved();
+      onSaved(savedLesson);
     } catch (cause) {
-      reportError(cause instanceof Error ? cause.message : 'تعذر حفظ الدرس.');
+      if (createDispatched && !(cause instanceof ContentRequestError && [400, 401, 403, 409, 422].includes(cause.status))) {
+        setCreationUncertain(true);
+        reportError('تعذر تأكيد إنشاء الدرس. ربما حُفظ بالفعل؛ لا تعاود الإنشاء قبل التحقق من مركز الدروس.');
+      } else {
+        if (createDispatched) onCreateRejected?.();
+        reportError(cause instanceof Error ? cause.message : 'تعذر حفظ الدرس.');
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -333,6 +356,7 @@ export function useLessonEditor({
     loading,
     taxonomyLoading,
     saving,
+    creationUncertain,
     error,
     errorRef,
     pathId,
@@ -396,7 +420,6 @@ export function useLessonEditor({
     canMutate,
     requiredSkillName,
     liveType,
-    addInteractiveQuestion,
     updateInteractiveQuestion,
     removeInteractiveQuestion,
     saveLesson,

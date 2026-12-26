@@ -405,7 +405,7 @@ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lesso
 	var pathID, subjectID string
 	err := r.db.QueryRow(ctx, `
 		SELECT l.id::text,l.title,l.description,l.lesson_type,l.duration_seconds,l.is_locked,
-		       cl.is_preview,cl.sort_order,l.content_text,COALESCE(l.video_url,''),COALESCE(l.video_source,''),c.path_id::text,c.subject_id::text
+		       cl.is_preview,cl.sort_order,l.content_text,COALESCE(l.video_url,''),COALESCE(l.video_source,''),l.revision,c.path_id::text,c.subject_id::text
 		FROM course_lessons cl
 		JOIN course_modules cm ON cm.id=cl.module_id AND cm.status='active'
 		JOIN courses c ON c.id=cm.course_id
@@ -420,7 +420,7 @@ func (r *Repository) GetLearnerCourseLesson(ctx context.Context, courseID, lesso
 		LIMIT 1
 	`, courseID, lessonID).Scan(
 		&row.ID, &row.Title, &row.Description, &row.LessonType, &row.DurationSeconds, &row.IsLocked,
-		&row.IsPreview, &row.SortOrder, &row.ContentText, &row.VideoURL, &row.VideoSource,
+		&row.IsPreview, &row.SortOrder, &row.ContentText, &row.VideoURL, &row.VideoSource, &row.CheckpointRevision,
 		&pathID, &subjectID,
 	)
 	if err != nil {

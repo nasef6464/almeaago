@@ -18,10 +18,19 @@ for(const width of [390,820,1440]){
   await expect(landing.getByText('دورة تحصيلي منشورة',{exact:true})).toBeVisible();
   await expect(courseSection.getByText('استوديو التعلم والإنطلاق الذكي',{exact:true})).toHaveCount(0);
   await expect(courseSection.getByText('هذه بطاقات عرض للواجهة المرجعية',{exact:false})).toHaveCount(0);
-  await expect(landing.locator('a[href="/course/c-public-1"]')).toBeVisible();
-  await expect(landing.locator('a[href="/course/c-public-2?buy=1"]')).toBeVisible();
+  // The anonymous catalog does not contain the authoritative Commerce offer.
+  // Both real course cards must lead to their own detail, not promise a purchase.
+  const detailLinks=courseSection.getByRole('link',{name:'عرض تفاصيل الدورة',exact:true});
+  await expect(detailLinks).toHaveCount(courses.length);
+  for(const course of courses){
+   await expect(courseSection.locator(`a[href="/course/${course.id}"]`)).toBeVisible();
+  }
+  await expect(courseSection.getByRole('link',{name:'شراء',exact:true})).toHaveCount(0);
+  await expect(courseSection.locator('a[href*="?buy=1"]')).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:`test-results/public-real-courses-${width}.png`,fullPage:true});
+  await courseSection.locator('a[href="/course/c-public-2"]').click();
+  await expect(page).toHaveURL(/\/course\/c-public-2$/);
  });
 }
 test('guest homepage does not invent course cards when public catalog is empty or fails',async({page})=>{

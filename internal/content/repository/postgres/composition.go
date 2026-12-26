@@ -130,9 +130,11 @@ func (r *Repository) ListCourseModules(ctx context.Context, courseID string) ([]
 	rows.Close()
 
 	placementRows, err := r.db.Query(ctx, `
-		SELECT cl.module_id::text,cl.lesson_id::text,cl.sort_order,cl.is_preview
+		SELECT cl.module_id::text,cl.lesson_id::text,COALESCE(l.title,''),cl.sort_order,cl.is_preview
 		FROM course_lessons cl
 		JOIN course_modules cm ON cm.id=cl.module_id
+		JOIN courses c ON c.id=cm.course_id
+		LEFT JOIN lessons l ON l.id=cl.lesson_id AND l.path_id=c.path_id AND l.subject_id=c.subject_id
 		WHERE cm.course_id=$1::uuid
 		ORDER BY cm.sort_order,cm.id,cl.sort_order,cl.lesson_id
 		LIMIT 5001
@@ -148,7 +150,7 @@ func (r *Repository) ListCourseModules(ctx context.Context, courseID string) ([]
 		}
 		var moduleID string
 		var placement content.CourseLessonPlacement
-		if err := placementRows.Scan(&moduleID, &placement.LessonID, &placement.SortOrder, &placement.IsPreview); err != nil {
+		if err := placementRows.Scan(&moduleID, &placement.LessonID, &placement.LessonTitle, &placement.SortOrder, &placement.IsPreview); err != nil {
 			return nil, err
 		}
 		index, ok := indexByID[moduleID]
@@ -196,6 +198,7 @@ func (r *Repository) PlaceCourseLesson(ctx context.Context, actorUserID, courseI
 	if err := tx.QueryRow(ctx, `
 		SELECT path_id::text,subject_id::text FROM lessons
 		WHERE id=$1::uuid AND workflow_status<>'archived'
+		FOR SHARE
 	`, lessonID).Scan(&lessonPath, &lessonSubject); err != nil {
 		return 0, mapError(err)
 	}
@@ -519,10 +522,13 @@ func validateTopicLibraryTx(ctx context.Context, tx pgx.Tx, itemID, pathID, subj
 
 func listModuleLessonsTx(ctx context.Context, tx pgx.Tx, moduleID string) ([]content.CourseLessonPlacement, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT lesson_id::text,sort_order,is_preview
-		FROM course_lessons
-		WHERE module_id=$1::uuid
-		ORDER BY sort_order,lesson_id
+		SELECT cl.lesson_id::text,COALESCE(l.title,''),cl.sort_order,cl.is_preview
+		FROM course_lessons cl
+		JOIN course_modules cm ON cm.id=cl.module_id
+		JOIN courses c ON c.id=cm.course_id
+		LEFT JOIN lessons l ON l.id=cl.lesson_id AND l.path_id=c.path_id AND l.subject_id=c.subject_id
+		WHERE cl.module_id=$1::uuid
+		ORDER BY cl.sort_order,cl.lesson_id
 		LIMIT 501
 	`, moduleID)
 	if err != nil {
@@ -535,7 +541,7 @@ func listModuleLessonsTx(ctx context.Context, tx pgx.Tx, moduleID string) ([]con
 			return nil, content.ErrConflict
 		}
 		var row content.CourseLessonPlacement
-		if err := rows.Scan(&row.LessonID, &row.SortOrder, &row.IsPreview); err != nil {
+		if err := rows.Scan(&row.LessonID, &row.LessonTitle, &row.SortOrder, &row.IsPreview); err != nil {
 			return nil, err
 		}
 		result = append(result, row)

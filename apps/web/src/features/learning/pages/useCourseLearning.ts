@@ -10,7 +10,10 @@ import type {
 import { lessonProgressClient, type LessonProgress } from '../api/learning-client';
 import type { SharedVideoPlayerHandle } from '../components/SharedVideoPlayer';
 import { useCourseCompletion } from '../useCourseCompletion';
-import { useInteractiveAnswers } from '../useInteractiveAnswers';
+import { useServerCheckpointAnswers } from '../useServerCheckpointAnswers';
+import { flattenLessons } from './courseLearningPresentation';
+
+export { flattenLessons, progressLabel } from './courseLearningPresentation';
 
 export interface InteractiveVideoQuestion {
   id: string;
@@ -21,21 +24,9 @@ export interface InteractiveVideoQuestion {
   inlineQuestion: {
     text: string;
     options: string[];
-    correctOptionIndex: number;
-    passage?: string; imageUrl?: string; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
+    correctOptionIndex?: number;
+    passage?: string; imageUrl?: string; imageAssetId?: string; imageAlt?: string; optionsEmbeddedInImage?: boolean; optionAssetIds?: string[]; learnerPresentation?: import('../../../shared/questionPresentation').LearnerQuestionPresentation;
   };
-}
-
-export function flattenLessons(course: LearnerCourse | null) {
-  if (!course) return [] as LearnerLessonSummary[];
-  return course.modules.flatMap((module) => module.lessons);
-}
-
-export function progressLabel(progress: LessonProgress | null) {
-  if (!progress) return 'لم يبدأ بعد';
-  if (progress.status === 'completed') return 'مكتمل';
-  if (progress.status === 'in_progress') return `قيد التقدم · آخر موضع ${progress.positionSeconds} ثانية`;
-  return 'لم يبدأ بعد';
 }
 
 export function useCourseLearning() {
@@ -164,11 +155,13 @@ export function useCourseLearning() {
   }, [activeDetail]);
 
   const interactiveQuestionIds = useMemo(() => interactiveQuestions.map(({ id }) => id), [interactiveQuestions]);
-  const { answeredQuestionIds, answeredIds, recordAnswer, loadingAnswers, localOnly } = useInteractiveAnswers({
+  const { answeredQuestionIds, answeredIds, recordAnswer, gradeQuestion, loadingAnswers, localOnly } = useServerCheckpointAnswers({
     accountId: user?.id || '',
     canSync: canTrack,
-    courseId,
+    kind: 'courses',
+    contextId: courseId,
     lessonId,
+    revision: activeDetail?.checkpointRevision,
     questionIds: interactiveQuestionIds,
     getCsrfToken,
   });
@@ -203,6 +196,8 @@ export function useCourseLearning() {
       correctOptionIndex: q.inlineQuestion.correctOptionIndex,
       passage: q.inlineQuestion.passage,
       imageUrl: q.inlineQuestion.imageUrl,
+      imageAssetId: q.inlineQuestion.imageAssetId, imageAlt: q.inlineQuestion.imageAlt,
+      optionsEmbeddedInImage: q.inlineQuestion.optionsEmbeddedInImage, optionAssetIds: q.inlineQuestion.optionAssetIds,
       learnerPresentation: q.inlineQuestion.learnerPresentation,
       mustPass: q.mustPass,
       actionOnFail: q.actionOnFail,
@@ -424,6 +419,10 @@ export function useCourseLearning() {
     if (locked) return;
     setLoadedScope('');
     setLessonId(lesson.id);
+    const owningModule = course?.modules.find((module) => module.lessons.some((item) => item.id === lesson.id));
+    if (owningModule) {
+      setExpandedModules((current) => current.includes(owningModule.id) ? current : [...current, owningModule.id]);
+    }
     if (window.innerWidth < 1280) setIsSidebarOpen(false);
   }
 
@@ -485,6 +484,7 @@ export function useCourseLearning() {
     answeredQuestionIds,
     answeredIds,
     recordAnswer,
+    gradeQuestion,
     loadingAnswers,
     localOnly,
     requiredVideoQuestionIds,

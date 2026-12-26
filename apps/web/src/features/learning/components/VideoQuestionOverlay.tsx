@@ -1,6 +1,9 @@
 import { CheckCircle2, HelpCircle, RotateCcw, X } from 'lucide-react';
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
-import { optionLabel } from '../../../shared/questionPresentation';
+import { optionLabel, showOptionText } from '../../../shared/questionPresentation';
+import { GuestCheckpointSignIn } from './GuestCheckpointSignIn';
+import { checkpointMediaAssetId, checkpointNeedsSignIn } from './checkpointAssets';
+import { QuestionAssetImage } from './QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 export interface InteractiveQuestionItem {
@@ -8,8 +11,12 @@ export interface InteractiveQuestionItem {
   timestamp: number;
   text: string;
   options: string[];
-  correctOptionIndex: number;
+  correctOptionIndex?: number;
   imageUrl?: string;
+  imageAssetId?: string;
+  imageAlt?: string;
+  optionsEmbeddedInImage?: boolean;
+  optionAssetIds?: string[];
   passage?: string;
   learnerPresentation?: LearnerQuestionPresentation;
   mustPass?: boolean;
@@ -21,13 +28,18 @@ interface OverlayProps {
   activeQuestion: InteractiveQuestionItem;
   selectedOptionIndex: number | null;
   feedback: { isCorrect: boolean; message: string } | null;
+  protectedCheckpointLoginUrl?: string;
+  pending?: boolean;
+  error?: string;
   handleSelectOption(index: number): void;
   handleSkip(): void;
 }
 
 export function VideoQuestionOverlay({
-  activeQuestion, selectedOptionIndex, feedback, handleSelectOption, handleSkip,
+  activeQuestion, selectedOptionIndex, feedback, handleSelectOption, handleSkip, pending, error, protectedCheckpointLoginUrl,
 }: OverlayProps) {
+  if (protectedCheckpointLoginUrl && checkpointNeedsSignIn(activeQuestion)) return <GuestCheckpointSignIn loginUrl={protectedCheckpointLoginUrl} />;
+  const imageAssetId = activeQuestion.imageAssetId || checkpointMediaAssetId(activeQuestion.imageUrl);
   return (
     <div
       role="dialog"
@@ -60,7 +72,9 @@ export function VideoQuestionOverlay({
         </div>
 
         {/* Optional Question Image */}
-        {activeQuestion.imageUrl ? (
+        {imageAssetId ? (
+          <QuestionAssetImage assetId={imageAssetId} alt={activeQuestion.imageAlt || 'صورة السؤال'} className="max-h-[min(220px,32dvh)] w-full object-contain" />
+        ) : activeQuestion.imageUrl && !activeQuestion.imageUrl.trim().startsWith('/api/v1/media/assets/') ? (
           <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-2 text-center dark:border-slate-800 dark:bg-slate-950">
             <img loading="lazy" decoding="async"
               src={activeQuestion.imageUrl}
@@ -70,7 +84,7 @@ export function VideoQuestionOverlay({
           </div>
         ) : null}
 
-        {activeQuestion.passage ? (
+        {!activeQuestion.optionsEmbeddedInImage && activeQuestion.passage ? (
           <QuestionRichContent
             as="div"
             value={activeQuestion.passage}
@@ -80,18 +94,18 @@ export function VideoQuestionOverlay({
         ) : null}
 
         {/* Question Text with shared math rendering */}
-        <QuestionRichContent
+        {!activeQuestion.optionsEmbeddedInImage && <QuestionRichContent
           as="div"
           value={activeQuestion.text}
           mathDirection={activeQuestion.learnerPresentation?.mathDirection}
           className="question-html mb-5 text-base font-bold leading-relaxed text-slate-900 sm:text-lg dark:text-white"
-        />
+        />}
 
         {/* Options Grid */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {activeQuestion.options.map((option, idx) => {
             const isSelected = selectedOptionIndex === idx;
-            const isCorrect = idx === activeQuestion.correctOptionIndex;
+            const isCorrect = isSelected ? feedback?.isCorrect === true : idx === activeQuestion.correctOptionIndex;
 
             let optionStyle =
               'border-slate-200 bg-slate-50 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/70 hover:text-indigo-900 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200';
@@ -114,19 +128,20 @@ export function VideoQuestionOverlay({
               <button
                 key={`${activeQuestion.id}-${idx}`}
                 type="button"
-                disabled={Boolean(feedback?.isCorrect)}
+                disabled={pending || Boolean(feedback?.isCorrect)}
                 onClick={() => handleSelectOption(idx)}
                 className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-right text-sm font-bold transition-all cursor-pointer ${optionStyle}`}
               >
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200/60 text-xs font-black text-slate-700 dark:bg-slate-700 dark:text-slate-200">
-                    {optionLabel(idx, activeQuestion.learnerPresentation)}
+                    {optionLabel(idx, activeQuestion.learnerPresentation, activeQuestion.optionsEmbeddedInImage ? option : undefined, Boolean(activeQuestion.optionsEmbeddedInImage && activeQuestion.options.some(o => /^[a-d]$/i.test(o.trim()))))}
                   </span>
-                  <QuestionRichContent
+                  {!activeQuestion.optionsEmbeddedInImage && showOptionText(activeQuestion.learnerPresentation, false) && <QuestionRichContent
                     className="question-html"
                     value={option}
                     mathDirection={activeQuestion.learnerPresentation?.mathDirection}
-                  />
+                  />}
+                  {!activeQuestion.optionsEmbeddedInImage && activeQuestion.optionAssetIds?.[idx] && <QuestionAssetImage assetId={activeQuestion.optionAssetIds[idx]} alt="صورة الخيار" />}
                 </div>
                 {isSelected && isCorrect ? (
                   <CheckCircle2 size={19} className="shrink-0 text-emerald-600" />
@@ -139,6 +154,7 @@ export function VideoQuestionOverlay({
           })}
         </div>
 
+        {error && <p role="alert" className="mt-2 text-rose-700">{error}</p>}
         {/* Feedback Alert */}
         {feedback ? (
           <div
@@ -162,6 +178,7 @@ export function VideoQuestionOverlay({
           <div className="mt-4 flex justify-end">
             <button
               type="button"
+              disabled={pending}
               onClick={handleSkip}
               className="text-xs font-bold text-slate-500 transition hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
             >

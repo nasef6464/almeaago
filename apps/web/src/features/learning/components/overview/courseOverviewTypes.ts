@@ -5,6 +5,7 @@ export interface CourseOverviewFile {
   title: string;
   size?: string;
   url?: string;
+  assetId?: string;
   access?: 'free_preview' | 'enrolled_paid';
 }
 
@@ -47,8 +48,6 @@ export interface CourseOverviewData {
   };
   rating?: number;
   studentsCount?: number;
-  fakeStudentsCount?: number;
-  fakeRating?: number;
   trailerVideoUrl?: string;
   reviews?: Array<{
     id: string;
@@ -103,15 +102,3 @@ export interface CourseOverviewProps {
   completedLessonIds?: string[] | null;
 }
 
-export const DEFAULT_OBJECTIVES = [
-  'فهم الأسس والمفاهيم الجوهرية بطريقة مبسطة وعملية.',
-  'التدرب على نماذج أسئلة وتطبيقات واقعية تشبه الاختبار الفعلي.',
-  'اكتساب مهارات إدارة الوقت والحل السريع بدقة عالية.',
-  'التحضير الشامل لرفع الدرجة وتحقيق التفوق بإذن الله.',
-];
-
-export const DEFAULT_FEATURES = [
-  'شروحات فيديو تفاعلية بجودة عالية وتدريج منطقي.',
-  'ملخصات ومذكرات قابلة للتحميل والمراجعة السريعة.',
-  'اختبارات محاكية تقيس مستواك وتحدد نقاط القوة والضعف.',
-];

@@ -26,7 +26,7 @@ test('parseCoursePresentation handles JSON string, defaults, and invalid JSON sa
 
   const fallback = parseCoursePresentation('{invalid-json');
   assert.equal(fallback.originalPrice, 0);
-  assert.equal(fallback.fakeRating, 5.0);
+  assert.equal(fallback.fakeRating, 0);
   assert.equal(fallback.category, 'القدرات العامة');
   assert.deepEqual(fallback.files, []);
 });

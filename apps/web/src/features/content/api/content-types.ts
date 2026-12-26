@@ -221,6 +221,7 @@ export interface UpdateCourseInput {
 
 export interface CourseLessonPlacement {
   lessonId: string;
+  lessonTitle?: string;
   sortOrder: number;
   isPreview: boolean;
 }
@@ -379,6 +380,7 @@ export interface LearnerTopic extends LearnerTopicSummary{pathId:string;subjectI
 export interface LearningSpace{pathId:string;subjectId:string;courses:{items:LearnerCourseSummary[];hasMore:boolean};foundation:{items:LearnerTopicSummary[];hasMore:boolean};library:{items:LearnerLibrarySummary[];hasMore:boolean}}
 
 export interface LearnerLessonDetail extends LearnerLessonSummary {
+  checkpointRevision?: number;
   contentText:string;
   videoUrl:string;
   videoSource:''|'upload'|'youtube'|'vimeo';

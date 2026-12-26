@@ -14,7 +14,7 @@ export function AssessmentEditorInfoTab() {
             <div>
               <label className="block text-xs font-bold text-gray-700">كود الاختبار الفريد *</label>
               <input
-                disabled={Boolean(effectiveId)}
+                disabled={Boolean(effectiveId) || p.lockCode}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="مثال: EXAM-TAH-PHYS-01 أو MOCK-QUD-01"

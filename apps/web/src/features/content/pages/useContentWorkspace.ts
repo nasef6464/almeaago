@@ -30,8 +30,8 @@ export function useContentWorkspace() {
       setPage(1);
     }
   }, [searchParams]);
-  const [pathId, setPathId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
+  const [pathId, setPathId] = useState(() => searchParams.get('pathId') || '');
+  const [subjectId, setSubjectId] = useState(() => searchParams.get('subjectId') || '');
   const [workflowStatus, setWorkflowStatus] = useState<ContentWorkflowStatus | ''>('');
   const [libraryCollectionId, setLibraryCollectionId] = useState('');
   const [showLibraryCollections, setShowLibraryCollections] = useState(false);
