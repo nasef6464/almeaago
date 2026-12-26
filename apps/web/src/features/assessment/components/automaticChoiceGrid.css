@@ -1,0 +1,35 @@
+.automatic-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--automatic-choice-columns, 1), minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+}
+
+.automatic-choice-grid > * { min-inline-size: 0; }
+.automatic-choice-grid .choice-fit-text { overflow-wrap: anywhere; }
+.automatic-choice-grid .choice-fit-text :is(.katex-inline-wrapper, .katex-display-wrapper, .almeaa-rtl-math, .almeaa-rtl-math-block) {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.automatic-choice-grid .automatic-choice-probe {
+  position: absolute !important;
+  visibility: hidden;
+  display: inline-block !important;
+  inline-size: max-content !important;
+  min-inline-size: 0 !important;
+  max-inline-size: none !important;
+  white-space: nowrap !important;
+  contain: layout paint;
+  pointer-events: none;
+}
+.automatic-choice-probe :is(.katex-inline-wrapper, .katex-display-wrapper, .almeaa-rtl-math, .almeaa-rtl-math-block) { max-inline-size: none !important; }
+
+.automatic-choice-artwork {
+  display: grid;
+  place-items: center;
+  block-size: clamp(5rem, 13vw, 9rem);
+  padding: 0.25rem;
+  margin-block-start: 0.5rem;
+}

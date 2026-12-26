@@ -251,3 +251,74 @@ test('shuffled [2,0,1] public barcode maps custom labels to the original option 
   await expect(options.nth(1)).toContainText('تسمية-صفر');
   await expect(options.nth(2)).toContainText('تسمية-واحد');
 });
+
+for (const mode of ['text', 'mixed', 'diagrams'] as const) {
+  test(`one automatic choice grid for ${mode} in attempt, review and barcode`, async ({ page }) => {
+    await auth(page);
+    const art = (angle: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70" viewBox="0 0 120 70"><path d="M8 61h104M12 64V6" fill="none" stroke="#64748b"/><path d="M14 56L106 ${angle}" fill="none" stroke="#4f46e5" stroke-width="3"/><circle cx="106" cy="${angle}" r="3" fill="#4338ca"/></svg>`)}`;
+    const question = {
+      ...imageQuestion, text: 'اختر التمثيل المناسب للحركة', passage: '', imageUrl: '', imageAlt: '', optionsEmbeddedInImage: false,
+      learnerPresentation: undefined,
+      options: ['صفر', 'خمسة', 'عشرة', 'يتغير اتجاه الجسم عند بداية القياس'].map((text, index) => ({
+        index,
+        text: mode === 'diagrams' ? '' : index === 3 && mode === 'mixed' ? 'اتجاه القياس ثابت' : text,
+        assetId: mode === 'diagrams' || (mode === 'mixed' && index % 2 === 0) ? art(9 + 13 * index) : '',
+      })),
+    };
+    await page.route('**/api/v1/assessments/a1/attempts', r => r.fulfill({ json: { attempt: {
+      id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title: 'اختبار', startedAt: new Date().toISOString(), optionLayout: 'horizontal', questions: [question], answers: [],
+    } } }));
+    await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
+      result, assessmentId: 'a1', assessmentVersion: 1, title: 'اختبار', attemptNumber: 1, allowQuestionReview: true, showAnswers: true, showExplanations: true, showResultsReport: true,
+      questions: [{ ...question, questionId: 'q1', questionVersion: 1, selectedOptionIndex: 0, correctOptionIndex: 0, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1 }],
+    } } }));
+    await page.route('**/api/v1/public-assessments/gridproof/start', r => r.fulfill({ json: { attempt: {
+      id: 'public-1', title: 'اختبار', attemptNumber: 1, status: 'in_progress', questions: [question], optionLayout: 'vertical',
+    } }, status: 201 }));
+
+    for (const [surface, url] of [['attempt', '/assessments/a1/start'], ['review', '/assessment-results/attempt-1'], ['barcode', '/barcode-test/gridproof']]) {
+      await page.goto(url);
+      if (surface === 'review') await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+      const grid = page.getByRole('group', { name: 'الاختيارات' });
+      await expect(grid).toBeVisible();
+      await grid.scrollIntoViewIfNeeded();
+      if (mode !== 'text') {
+        await expect(grid.getByRole('img')).toHaveCount(mode === 'diagrams' ? 4 : 2);
+        await expect.poll(() => grid.getByRole('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth === 120))).toBe(true);
+      }
+      const counts: number[] = [];
+      for (const width of [390, 650, 820, 1023, 1140, 1440, 1780]) {
+        await page.setViewportSize({ width, height: 1050 });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        });
+        const geometry = await grid.evaluate(node => {
+          const style = getComputedStyle(node);
+          const box = node.getBoundingClientRect();
+          const tiles = [...node.children].map(child => {
+            const {x, y, width, height} = child.getBoundingClientRect();
+            return { x, y, width, height };
+          });
+          return { direction: style.direction, columns: style.gridTemplateColumns.split(' ').length, width: box.width, tiles };
+        });
+        expect(geometry.direction).toBe('rtl');
+        expect(geometry.tiles).toHaveLength(4);
+        for (const tile of geometry.tiles) {
+          expect(Math.abs(tile.width - geometry.tiles[0].width)).toBeLessThan(1);
+          expect(Math.abs(tile.height - geometry.tiles[0].height)).toBeLessThan(1);
+        }
+        expect(geometry.columns).toBeLessThanOrEqual(width <= 1023 ? 2 : 4);
+        expect(geometry.columns).toBeGreaterThanOrEqual(counts.at(-1) ?? 1);
+        if (width === 390) expect(geometry.columns).toBe(1);
+        if (width === 820) expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(2);
+        if (mode !== 'text' && width === 1440) expect(geometry.columns).toBeGreaterThanOrEqual(2);
+        if (mode === 'diagrams' && width === 1780 && surface !== 'barcode') expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(4);
+        counts.push(geometry.columns);
+        if (process.env.PREPARED_CHOICE_GRID_PROOF && [390, 820, 1440].includes(width)) {
+          await grid.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-${mode}-${width}.png`, animations: 'disabled' });
+        }
+      }
+    }
+  });
+}

@@ -1,50 +1,4 @@
-/* Use the width of the question card, not the viewport: the exam's question
-   board takes some of the width at desktop breakpoints. Keep rows uniform. */
-.attempt-choice-container {
-  container: attempt-choices / inline-size;
-}
-
-.attempt-choice-grid {
-  --wide-columns: 4;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.attempt-choice-grid[data-count="2"],
-.attempt-choice-grid[data-layout="two_columns"] {
-  --wide-columns: 2;
-}
-
-.attempt-choice-grid[data-count="3"]:not([data-layout="two_columns"]) {
-  --wide-columns: 3;
-}
-
-.attempt-choice-grid[data-size="compact"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@container attempt-choices (min-width: 320px) {
-  .attempt-choice-grid[data-size="medium"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container attempt-choices (min-width: 576px) {
-  .attempt-choice-grid[data-size="compact"] {
-    grid-template-columns: repeat(var(--wide-columns), minmax(0, 1fr));
-  }
-}
-
-@container attempt-choices (min-width: 720px) {
-  .attempt-choice-grid[data-size="long"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container attempt-choices (min-width: 780px) {
-  .attempt-choice-grid[data-layout="horizontal"]:is([data-size="medium"], [data-size="long"]) {
-    grid-template-columns: repeat(var(--wide-columns), minmax(0, 1fr));
-  }
-}
+.attempt-choice-fit { --choice-fit-chrome: 104; }
 
 .attempt-choice-text {
   overflow-wrap: anywhere;
@@ -76,9 +30,8 @@
   justify-content: safe center;
 }
 
-/* Long formulas get a full line when the option itself is narrow. Ordinary
-   choices keep their existing inline labels, spacing and grid. */
-.attempt-long-math-choice {
+/* When one choice needs a full formula line, use that structure for every choice in the question. */
+.automatic-choice-grid[data-long-math] .attempt-choice-tile {
   container: attempt-choice / inline-size;
 }
 

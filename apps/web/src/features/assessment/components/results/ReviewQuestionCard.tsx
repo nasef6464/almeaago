@@ -14,10 +14,11 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { getQuizOptionSize, optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
-import './reviewChoice.css';
+import { AutomaticChoiceGrid } from '../AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../ChoiceArtwork';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
 
@@ -56,11 +57,11 @@ export function ReviewQuestionCard({
     [question.imageUrl, question.text],
   );
   const imageEmbeddedOptions = question.optionsEmbeddedInImage;
+  const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const choicesShowText = showOptionText(question.learnerPresentation, false);
-  const optionSize = imageEmbeddedOptions ? 'embedded' : getQuizOptionSize(question.options, choicesShowText);
 
   return (
-    <article className="review-question-card rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+    <article className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-black text-gray-500">
           {question.points} درجة
@@ -139,7 +140,12 @@ export function ReviewQuestionCard({
         </h3>
       ) : null}
 
-      <div className="review-choice-grid mt-4 grid gap-2" role="group" aria-label="الاختيارات" data-size={optionSize} data-count={question.options.length}>
+      <AutomaticChoiceGrid
+        className="mt-4 gap-3"
+        changeKey={JSON.stringify([question.questionId, question.questionVersion, choicesShowText, question.options])}
+        count={question.options.length}
+        hasImages={hasChoiceImages}
+      >
         {question.options.map((option, displayIndex) => {
           const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions);
           const selected = question.selectedOptionIndex === option.index;
@@ -169,23 +175,15 @@ export function ReviewQuestionCard({
                 </span>
               ) : null}
               {!imageEmbeddedOptions && choicesShowText ? (
-                <QuestionRichContent className="review-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
               ) : null}
-              {!imageEmbeddedOptions && option.assetId ? (
-                <div className="mt-2 rounded-xl bg-white p-3">
-                  <QuestionAssetImage
-                    assetId={option.assetId}
-                    alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`}
-                    onZoom={onZoomImage}
-                  />
-                </div>
-              ) : null}
+              {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`} onZoom={onZoomImage} /> : null}
               {selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}
               {correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}
             </div>
           );
         })}
-      </div>
+      </AutomaticChoiceGrid>
 
       {showNotes && (
         <section

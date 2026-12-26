@@ -854,6 +854,13 @@ test('Question notes and learner review layout on real Go and PostgreSQL', async
   if (!baseline) await expect(attemptCard).not.toContainText(/LIVE-Q|742|السؤال 1 من 1/);
   const attemptImage = attemptCard.getByRole('img', { name: 'رسم الحركة التجريبي' });
   await expect.poll(() => attemptImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
+  if (!baseline) {
+    const grid = attemptCard.getByRole('group', { name: 'الاختيارات' });
+    for (const [width, count] of [[390, 2], [650, 2], [820, 2], [1100, 4], [1440, 4]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(count);
+    }
+  }
   await page.getByRole('button', { name: /٥ م\/ث$/ }).first().click();
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
@@ -865,14 +872,14 @@ test('Question notes and learner review layout on real Go and PostgreSQL', async
   await expect.poll(() => reviewImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
   await expect(card.getByRole('heading', { name: baseline ? `LIVE-Q · ${stem}` : stem, exact: true })).toBeVisible();
   if (!baseline) await expect(card).not.toContainText(/LIVE-Q|742|سؤال 1/);
-  for (const [width, height, count] of [[390, 844, 2], [820, 1180, 4], [1440, 900, 4]]) {
+  for (const [width, height, count] of [[390, 844, 2], [820, 1180, 2], [1440, 900, 4]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready.then(() => true));
     expect(await card.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (!baseline) {
       const grid = card.getByRole('group', { name: 'الاختيارات' });
-      expect(await grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(count);
+      await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(count);
     }
     if (screenshots) await page.screenshot({ path: `${screenshots}/${baseline ? 'before' : 'after'}-review-${width}.png`, fullPage: true, animations: 'disabled' });
   }

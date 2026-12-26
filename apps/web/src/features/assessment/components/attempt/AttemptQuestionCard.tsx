@@ -1,11 +1,12 @@
 import { BookOpen } from 'lucide-react';
 import './attemptChoice.css';
+import { AutomaticChoiceGrid } from '../AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../ChoiceArtwork';
 import { BankBadges } from '../../../questionbank/components/BankFilters';
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { Attempt } from '../../api/attempt-client';
 import {
-  getQuizOptionSize,
   isLongMathChoice,
   optionLabel,
   resolveOptionLabelIndex,
@@ -45,10 +46,12 @@ export function AttemptQuestionCard({
   onZoomImage,
 }: AttemptQuestionCardProps) {
   const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
-  const optionSize = imageEmbeddedOptions ? undefined : getQuizOptionSize(question.options, showsText);
+  const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
+  const hasLongMath = showsText && question.learnerPresentation?.mathDirection !== 'rtl' &&
+    question.options.some(option => isLongMathChoice(option.text));
   return (
     <section
-      className={`attempt-choice-container rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
+      className={`rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
         isNightMode ? 'border-slate-800 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
       }`}
     >
@@ -140,11 +143,12 @@ export function AttemptQuestionCard({
         </div>
       ) : null}
 
-      <div
-        className={`mt-6 grid gap-3 ${imageEmbeddedOptions ? 'grid-cols-4' : 'attempt-choice-grid'}`}
-        data-size={optionSize}
-        data-layout={attempt.optionLayout}
-        data-count={question.options.length}
+      <AutomaticChoiceGrid
+        className="attempt-choice-fit mt-6 gap-3"
+        changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
+        count={question.options.length}
+        hasImages={hasChoiceImages}
+        hasLongMath={hasLongMath}
       >
         {question.options.map((option, displayIndex) => {
           const label = optionLabel(
@@ -153,7 +157,6 @@ export function AttemptQuestionCard({
             imageEmbeddedOptions ? option.text : undefined,
             isTahsili,
           );
-          const hasLongLtrMath = showsText && question.learnerPresentation?.mathDirection !== 'rtl' && isLongMathChoice(option.text);
           const isSelected =
             (draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id
               ? draftChoice.option
@@ -165,18 +168,18 @@ export function AttemptQuestionCard({
             !savingAnswer;
 
           return (
-            <div key={option.index} className="min-w-0">
+            <div key={option.index} className="min-w-0 flex flex-col">
               <button
                 type="button"
                 aria-pressed={isSelected}
                 aria-label={
-                  !imageEmbeddedOptions && option.assetId
+                  !imageEmbeddedOptions && (option.assetId || option.imageUrl)
                     ? `${label} ${option.text || ''} صورة الاختيار ${label}`
                     : undefined
                 }
                 disabled={savingAnswer || busy}
                 onClick={() => onChoose(option.index)}
-                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[76px]'} ${hasLongLtrMath ? 'attempt-long-math-choice' : ''} w-full rounded-2xl border-2 px-4 py-3 text-right transition-all flex flex-col justify-center ${
+                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[76px]'} attempt-choice-tile flex-1 w-full rounded-2xl border-2 px-4 py-3 text-right transition-all flex flex-col justify-center ${
                   isSelected
                     ? isUnsaved
                       ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
@@ -204,7 +207,7 @@ export function AttemptQuestionCard({
                       </span>
                     ) : null}
                     {showsText ? (
-                      <QuestionRichContent className="attempt-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                      <QuestionRichContent className="choice-fit-text attempt-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
                     ) : null}
                   </span>
 
@@ -222,19 +225,11 @@ export function AttemptQuestionCard({
                 </div>
               </button>
 
-              {!imageEmbeddedOptions && option.assetId ? (
-                <div className="mt-2 rounded-xl border bg-slate-50 p-3">
-                  <QuestionAssetImage
-                    assetId={option.assetId}
-                    alt={`صورة الاختيار ${label}`}
-                    onZoom={onZoomImage}
-                  />
-                </div>
-              ) : null}
+              {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الاختيار ${label}`} onZoom={onZoomImage} /> : null}
             </div>
           );
         })}
-      </div>
+      </AutomaticChoiceGrid>
     </section>
   );
 }
