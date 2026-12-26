@@ -78,11 +78,11 @@ export function useReviewLibrary(auth: ReturnType<typeof useAuth>) {
     ])
       .then(([review, mastery, action,ready]) => {
         if (controller.signal.aborted) return;
-        setItems(review.items);
+        setItems(review.items ?? []);
         setCurrentIndex(0);
         setShowAnswer(false);
         setHasMore(review.hasMore);
-        setProgress(mastery.items);
+        setProgress(mastery.items ?? []);
         setNextAction(action.item);
         setReadiness(ready.readiness);
       })
@@ -110,7 +110,7 @@ export function useReviewLibrary(auth: ReturnType<typeof useAuth>) {
       .goals(pathId, subjectId, 'active', 1, 20, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
-        setGoals(response.items);
+        setGoals(response.items ?? []);
         setGoalsHasMore(response.hasMore);
       })
       .catch((cause: unknown) => {
