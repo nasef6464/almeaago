@@ -1365,3 +1365,120 @@ test('stale questions cannot be selected while changed image filters load or fai
   await expect(selectAll).toBeEnabled();
   await expect(selectAll).not.toBeChecked();
 });
+
+for (const stale of [false, true]) {
+  test(`stem figure replacement ${stale ? 'refuses stale versions' : 'previews private bytes and carries all question fields forward'}`, async ({page}, testInfo) => {
+    await auth(page, admin);
+    await mockBase(page);
+    const original = {
+      ...detail('approved'),
+      currentVersion: 4,
+      learnerPresentation: {optionLabelStyle: 'latin', mathDirection: 'ltr', showOptionText: true, optionLabels: ['P', 'Q', 'R', 'S', 'T', 'U']},
+      version: {
+        ...detail('approved').version, version: 4, correctOptionIndex: null,
+        imageAlt: 'وصف الرسم الحالي', solvingStrategy: 'طريقة الحل كما هي', videoUrl: 'https://example.invalid/video',
+        sourceMeta: {learnerPresentation: {optionLabelStyle: 'latin', mathDirection: 'ltr', showOptionText: true}, sourcePage: 38},
+        aiContext: {explain: 'سياق محفوظ'}, voiceExplanation: {track: 'التسجيل الأصلي'},
+        year: 2026, examType: 'final',
+      },
+      options: ['٣', '٤', '٥', '٦', '٧', '٨'].map((text, index) => ({index, text, assetId: index === 4 ? 'option-asset-5' : ''})),
+    };
+    let head: typeof original & {version: typeof original.version & {imageUrl?: string}} = original;
+    let uploaded: Buffer | undefined;
+    let versionPayload: QuestionWritePayload | undefined;
+    let workflowWrites = 0;
+    await page.route('**/api/v1/questions/question-1/staff', r => json(r, {question: head}));
+    const oldRaster = new PNG({width: 30, height: 20});
+    for (let i = 0; i < oldRaster.data.length; i += 4) oldRaster.data.set([110, 65, 205, 255], i);
+    const oldImage = PNG.sync.write(oldRaster);
+    const oldUrl = `https://example.invalid/live.png`;
+    await page.route(oldUrl, r => r.fulfill({contentType: 'image/png', body: oldImage}));
+    await page.route('**/api/v1/media/assets/*', r => {
+      const id = r.request().url().split('/').at(-1);
+      return json(r, {asset: {id, publicUrl: oldUrl, status: 'active', mimeType: 'image/png'}});
+    });
+    await page.route('**/api/v1/media/question-figures/question-1/5', r => {
+      const req = r.request();
+      expect(req.method()).toBe('PUT');
+      expect(req.headers()['content-type']).toBe('image/webp');
+      expect(req.headers()['x-csrf-token']).toBe('csrf-question-bank');
+      uploaded = req.postDataBuffer()!;
+      expect(uploaded.subarray(0, 4).toString()).toBe('RIFF');
+      expect(uploaded.subarray(8, 12).toString()).toBe('WEBP');
+      const sha256 = createHash('sha256').update(uploaded).digest('hex');
+      expect(req.headers()['x-content-sha256']).toBe(sha256);
+      return json(r, {asset: {id: 'new-scoped-figure', mimeType: 'image/webp', sha256, sizeBytes: uploaded.length, status: 'active', verifiedAt: '2026-12-26T00:00:00Z'}});
+    });
+    await page.route('**/api/v1/media/question-figures/new-scoped-figure', r => r.fulfill({contentType: 'image/webp', body: uploaded!}));
+    await page.route('**/api/v1/questions/question-1/workflow', r => { workflowWrites++; return json(r, {}, 500); });
+    await page.route('**/api/v1/questions/question-1/versions', r => {
+      const req = r.request();
+      expect(req.method()).toBe('POST');
+      expect(req.headers()['x-csrf-token']).toBe('csrf-question-bank');
+      expect(uploaded).toBeDefined();
+      versionPayload = req.postDataJSON();
+      if (stale) return json(r, {message: 'Question version conflict'}, 409);
+      head = {
+        ...original, currentVersion: 5, workflowStatus: 'pending_review',
+        version: {...original.version, version: 5, imageAssetId: 'new-scoped-figure', imageUrl: '/api/v1/media/question-figures/new-scoped-figure', text: 'نص مصحح مع الصورة'},
+      };
+      return json(r, {question: head});
+    });
+    await page.goto('/admin-dashboard/questions');
+    await page.getByRole('row').filter({hasText: 'Q-001'}).getByTitle('معاينة السؤال').click();
+    await page.getByRole('button', {name: 'تعديل نص السؤال والمعادلات والخيارات', exact: true}).click();
+    const picker = page.getByLabel('استبدال صورة السؤال', {exact: true});
+    const save = page.getByRole('button', {name: 'حفظ التعديل كإصدار جديد', exact: true});
+    const confirm = page.getByRole('checkbox', {name: 'راجعت الصورة البديلة مع نص السؤال والخيارات'});
+    const preview = page.getByTestId('question-authoring-math-preview');
+    await picker.setInputFiles({name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});
+    await expect(page.getByRole('alert').filter({hasText: 'اختر ملف صورة بصيغة WebP أو PNG أو JPEG.'})).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect(uploaded).toBeUndefined();
+    const raster = new PNG({width: 120, height: 60});
+    for (let i = 0; i < raster.data.length; i += 4) raster.data.set([i % 7 === 0 ? 99 : 30, 130, 90, 255], i);
+    await picker.setInputFiles({name: 'reviewed-figure.png', mimeType: 'image/png', buffer: PNG.sync.write(raster)});
+    const image = preview.getByRole('img', {name: 'معاينة الصورة البديلة للسؤال'});
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(120);
+    await expect(preview.getByText(original.version.text, {exact: true})).toBeVisible();
+    await expect(preview.getByText('٨', {exact: true})).toBeVisible();
+    await expect(preview.getByRole('img', {name: 'صورة الخيار 5'})).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect(versionPayload).toBeUndefined();
+    expect(uploaded).toBeUndefined();
+    await confirm.check();
+    await page.getByLabel('تعديل نص السؤال', {exact: true}).fill('نص مصحح مع الصورة');
+    await expect(confirm).not.toBeChecked();
+    await expect(save).toBeDisabled();
+    await expect(preview.getByText('نص مصحح مع الصورة', {exact: true})).toBeVisible();
+    if (!stale && process.env.STEM_REPLACEMENT_PROOF) {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({width, height: 900});
+        await preview.screenshot({path: `${process.env.STEM_REPLACEMENT_PROOF}/stem-replacement-preview-${width}.png`});
+      }
+    }
+    await confirm.check();
+    await save.click();
+    await expect.poll(() => versionPayload?.expectedCurrentVersion).toBe(4);
+    const {version: originalVersion, ...originalFields} = original.version;
+    expect(originalVersion).toBe(4);
+    expect(versionPayload?.version).toMatchObject({
+      ...originalFields,
+      text: 'نص مصحح مع الصورة', imageAssetId: 'new-scoped-figure',
+      pathId: original.pathId, subjectId: original.subjectId, skillLinks: original.skillLinks,
+      options: original.options.map(({text, assetId}) => ({text, assetId})),
+      revisionNote: 'استبدال صورة السؤال من محرر المحتوى',
+    });
+    expect(workflowWrites).toBe(0);
+    if (stale) {
+      await expect(page.getByRole('alert').filter({hasText: 'تغيّر إصدار السؤال أو حالته.'})).toBeVisible();
+      await expect(page.getByText('النسخة 4', {exact: true})).toBeVisible();
+    } else {
+      await expect(page.getByText('النسخة 5', {exact: true})).toBeVisible();
+      const modal = page.locator('article').filter({has: page.getByRole('heading', {name: 'مراجعة وتعديل عرض السؤال'})});
+      await expect(modal.getByRole('img', {name: 'Q-001', exact: true})).toHaveAttribute('src', '/api/v1/media/question-figures/new-scoped-figure');
+      await expect(modal.getByText('بانتظار المراجعة', {exact: true})).toBeVisible();
+    }
+  });
+}
