@@ -1,5 +1,6 @@
-import { Clock, HelpCircle, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Clock, HelpCircle, RotateCcw, Search, Trash2 } from 'lucide-react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { optionLabel } from '../../../shared/questionPresentation';
 import type { SharedVideoPlayerHandle } from '../../learning/components/SharedVideoPlayer';
@@ -17,7 +18,6 @@ interface LessonInteractiveQuestionsSectionProps {
   setInteractiveQuestions: Dispatch<SetStateAction<InteractiveVideoQuestion[]>>;
   showQuestionPicker: boolean;
   setShowQuestionPicker: (value: boolean) => void;
-  onAddManual: () => void;
   onUpdateQuestion: (id: string, updater: (prev: InteractiveVideoQuestion) => InteractiveVideoQuestion) => void;
   onRemoveQuestion: (id: string) => void;
 }
@@ -33,7 +33,6 @@ export function LessonInteractiveQuestionsSection({
   setInteractiveQuestions,
   showQuestionPicker,
   setShowQuestionPicker,
-  onAddManual,
   onUpdateQuestion,
   onRemoveQuestion,
 }: LessonInteractiveQuestionsSectionProps) {
@@ -57,25 +56,19 @@ export function LessonInteractiveQuestionsSection({
           >
             <Search size={15} /> اختيار من بنك الأسئلة
           </button>
-          <button
-            type="button"
-            disabled={!canMutate}
-            onClick={onAddManual}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer shadow-xs"
-          >
-            <Plus size={15} /> إضافة سؤال يدوي
-          </button>
+
         </div>
       </div>
 
       {showQuestionPicker && (
         <VideoQuestionPicker
           context={{ pathId, subjectId }}
-          excludedQuestionIds={interactiveQuestions.map((q) => q.id)}
+          excludedQuestionIds={interactiveQuestions.map((q) => q.sourceQuestionId || q.id)}
           selectionMode="multiple"
           onConfirm={(selectedQuestions) => {
             const newItems: InteractiveVideoQuestion[] = selectedQuestions.map((sq, i) => ({
-              id: sq.id || `iq-${Date.now()}-${i}`,
+              id: crypto.randomUUID(),
+              sourceQuestionId: sq.id,
               timestamp: 30 * (interactiveQuestions.length + i + 1),
               rewatchTimestamp: 0,
               actionOnFail: 'rewatch',
@@ -83,7 +76,9 @@ export function LessonInteractiveQuestionsSection({
               inlineQuestion: {
                 text: sq.text,
                 options: sq.options,
-                correctOptionIndex: sq.correctOptionIndex,
+                imageAssetId: sq.imageAssetId,
+                optionsEmbeddedInImage: sq.optionsEmbeddedInImage,
+                optionAssetIds: sq.optionAssetIds,
                 passage: sq.passage,
                 imageUrl: sq.imageUrl,
                 learnerPresentation: sq.learnerPresentation,
@@ -124,67 +119,23 @@ export function LessonInteractiveQuestionsSection({
                   </button>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-black text-gray-700 mb-1">نص السؤال *</label>
-                  <input
-                    disabled={!canMutate}
-                    value={q.inlineQuestion.text}
-                    onChange={(e) =>
-                      onUpdateQuestion(q.id, (prev) => ({
-                        ...prev,
-                        inlineQuestion: { ...prev.inlineQuestion, text: e.target.value },
-                      }))
-                    }
-                    placeholder="اكتب نص السؤال الذي سيظهر للطالب في هذا التوقيت..."
-                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs font-bold"
-                  />
-                  {q.inlineQuestion.text.includes('$') ? (
-                    <div className="mt-1.5 rounded-lg border border-indigo-100 bg-indigo-50/60 p-2 text-xs text-indigo-900">
-                      <span className="font-bold text-[10px] text-indigo-600 block mb-0.5">معاينة المعادلات (KaTeX):</span>
-                      <QuestionRichContent
-                        as="div"
-                        value={q.inlineQuestion.text}
-                        mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {q.inlineQuestion.options.map((opt, optIdx) => (
-                    <div key={optIdx} className="flex items-center gap-2">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-black text-slate-600">
-                        {optionLabel(optIdx, q.inlineQuestion.learnerPresentation)}
-                      </span>
-                      <input
-                        disabled={!canMutate}
-                        value={opt}
-                        onChange={(e) => {
-                          const newOpts = [...q.inlineQuestion.options];
-                          newOpts[optIdx] = e.target.value;
-                          onUpdateQuestion(q.id, (prev) => ({
-                            ...prev,
-                            inlineQuestion: { ...prev.inlineQuestion, options: newOpts },
-                          }));
-                        }}
-                        placeholder={`الخيار ${optIdx + 1}`}
-                        className="min-w-0 flex-1 rounded-xl border border-gray-200 px-2.5 py-1.5 text-xs font-medium"
-                      />
-                      <input
-                        type="radio"
-                        name={`correct-opt-${q.id}`}
-                        checked={q.inlineQuestion.correctOptionIndex === optIdx}
-                        onChange={() =>
-                          onUpdateQuestion(q.id, (prev) => ({
-                            ...prev,
-                            inlineQuestion: { ...prev.inlineQuestion, correctOptionIndex: optIdx },
-                          }))
-                        }
-                        className="accent-emerald-600 cursor-pointer"
-                        title="الإجابة الصحيحة"
-                      />
-                    </div>
-                  ))}
+                <div className="space-y-2">
+                  <p className="text-xs text-gray-600">{q.sourceQuestionId
+                    ? q.sourceQuestionVersion ? `من بنك الأسئلة، الإصدار المثبت ${q.sourceQuestionVersion}` : 'من بنك الأسئلة؛ يثبت الخادم الإصدار المعتمد عند الحفظ.'
+                    : 'سؤال سابق غير موثق الإصدار؛ لتغييره احذفه ثم اختر السؤال المعتمد من البنك.'}</p>
+                  {q.inlineQuestion.imageAssetId && <QuestionAssetImage assetId={q.inlineQuestion.imageAssetId} alt="صورة السؤال" />}
+                  {!q.inlineQuestion.imageAssetId && q.inlineQuestion.imageUrl && <img src={q.inlineQuestion.imageUrl} alt="صورة السؤال" className="max-h-40 object-contain" />}
+                  {q.inlineQuestion.passage && <QuestionRichContent value={q.inlineQuestion.passage} mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection} />}
+                  {!q.inlineQuestion.optionsEmbeddedInImage && <QuestionRichContent value={q.inlineQuestion.text} mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection} />}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {q.inlineQuestion.options.map((opt, optIdx) => (
+                      <div key={optIdx} className="flex items-center gap-2 rounded-xl bg-slate-50 p-2">
+                        <span>{optionLabel(optIdx, q.inlineQuestion.learnerPresentation)}</span>
+                        {!q.inlineQuestion.optionsEmbeddedInImage && <QuestionRichContent value={opt} mathDirection={q.inlineQuestion.learnerPresentation?.mathDirection} />}
+                        {!q.inlineQuestion.optionsEmbeddedInImage && q.inlineQuestion.optionAssetIds?.[optIdx] && <QuestionAssetImage assetId={q.inlineQuestion.optionAssetIds[optIdx]} alt="صورة الخيار" />}
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-gray-100">

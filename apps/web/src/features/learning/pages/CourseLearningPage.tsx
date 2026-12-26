@@ -60,6 +60,7 @@ function CourseLearningWorkspace() {
     answeredQuestionIds,
     answeredIds,
     recordAnswer,
+    gradeQuestion,
     loadingAnswers,
     localOnly,
     requiredVideoQuestionIds,
@@ -261,6 +262,7 @@ function CourseLearningWorkspace() {
                   onTimeUpdate={onTimeUpdate}
                   onPauseVideo={(seconds) => void persistVideoPosition(seconds)}
                   onQuestionAnswered={recordAnswer}
+                  gradeQuestion={gradeQuestion}
                   onComplete={() => void complete()}
                 />
 

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useCourseAssessmentOptions } from './useCourseAssessmentOptions';
+import { useCourseLessonOptions } from './useCourseLessonOptions';
 import { commerceClient } from '../../commerce/api/commerce-client';
 import { contentClient } from '../api/content-client';
 import type {
   CourseDetail,
   CourseLevel,
   CourseModule,
-  LessonSummary,
   TaxonomyCore,
   TaxonomyFull,
   UpdateCourseInput,
@@ -40,10 +40,7 @@ export function useCourseEditorData({
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyFull>({ ...coreTaxonomy, skills: [] });
-  const [lessonOptions, setLessonOptions] = useState<LessonSummary[]>([]);
-  const [lessonHasMore, setLessonHasMore] = useState(false);
-  const [lessonSearch, setLessonSearch] = useState('');
-  const [debouncedLessonSearch, setDebouncedLessonSearch] = useState('');
+  const lessonPicker = useCourseLessonOptions(course?.pathId || '', course?.subjectId || '');
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState('');
@@ -143,36 +140,6 @@ export function useCourseEditorData({
       });
     return () => controller.abort();
   }, [courseId, applyCourse]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedLessonSearch(lessonSearch.trim()), 250);
-    return () => window.clearTimeout(timer);
-  }, [lessonSearch]);
-
-  useEffect(() => {
-    if (!course) return;
-    const controller = new AbortController();
-    contentClient
-      .lessons(
-        {
-          page: 1,
-          limit: 50,
-          pathId: course.pathId,
-          subjectId: course.subjectId,
-          search: debouncedLessonSearch,
-        },
-        controller.signal,
-      )
-      .then((result) => {
-        setLessonOptions(result.items);
-        setLessonHasMore(result.hasMore);
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(cause instanceof Error ? cause.message : 'تعذر تحميل دروس المادة.');
-      });
-    return () => controller.abort();
-  }, [course?.pathId, course?.subjectId, debouncedLessonSearch]);
 
   const subjects = useMemo(
     () => (taxonomy?.subjects || []).filter((subject) => !pathId || subject.pathId === pathId),
@@ -322,10 +289,8 @@ export function useCourseEditorData({
     taxonomy,
     subjects,
     skills,
-    lessonOptions,
-    lessonHasMore,
-    lessonSearch,
-    setLessonSearch,
+    lessonOptions: lessonPicker.items,
+    lessonPicker,
     loading,
     mutating,
     setMutating,

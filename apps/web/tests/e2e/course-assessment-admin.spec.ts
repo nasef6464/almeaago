@@ -51,8 +51,8 @@ test('admin attaches a placement to an approved lesson in the course', async ({ 
   test.setTimeout(120_000);
   const course = {id:'course-1',pathId:'path-1',subjectId:'sub-1',title:'دورة',workflowStatus:'approved',isPublished:true,isVisible:true,revision:1,level:'beginner',presentation:{},skillIds:['skill-1']};
   await page.route('**/api/v1/taxonomy/bootstrap?phase=full', r => r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[{id:'skill-1',subjectId:'sub-1',name:'مهارة'}]}}));
-  await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[{id:'module-1',courseId:'course-1',title:'قسم',status:'active',sortOrder:1,lessons:[{lessonId:'lesson-a',sortOrder:1,isPreview:false}]}]}}));
-  await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[{id:'lesson-a',title:'الدرس الأول',workflowStatus:'approved',isVisible:true}],hasMore:false}}));
+  await page.route('**/api/v1/courses/course-1/modules', r => r.fulfill({json:{modules:[{id:'module-1',courseId:'course-1',title:'قسم',status:'active',sortOrder:1,lessons:[{lessonId:'lesson-a',lessonTitle:'الدرس الأول',sortOrder:1,isPreview:false}]}]}}));
+  await page.route('**/api/v1/lessons?*', r => r.fulfill({json:{items:[{id:'lesson-a',title:'الدرس الأول',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isVisible:true}],hasMore:false}}));
   await page.route('**/api/v1/assessments?*', r => r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار أصلي',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,kind:'normal',code:'Q1'}],hasMore:false}}));
   await page.route('**/api/v1/courses/course-1', r => r.fulfill({json:{course}}));
   let placement:any = null;

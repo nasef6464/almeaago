@@ -1239,7 +1239,7 @@ paths:
     post:
       operationId: learningLessonComplete
       description: >
-        CSRF-protected explicit Lesson completion. Completion is separate from video seek/resume state.
+        CSRF-protected explicit Lesson completion. Completion is separate from video seek/resume state. New video completions require server-verified current mandatory checkpoint results for the exact course or foundation placement. Historic completions remain idempotent.
       parameters:
         - { in: path, name: lessonId, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1247,6 +1247,7 @@ paths:
         "400": { description: Invalid exact learning context }
         "403": { description: Student role or CSRF denied }
         "404": { description: Learner-safe Content target unavailable }
+        "409": { description: Required checkpoint results missing or invalid }
 
 
   /api/v1/study-plans/:
@@ -4554,7 +4555,8 @@ paths:
       operationId: contentListCourseModules
       description: >
         Staff-authorized bounded course composition. At most 200 modules and 5,000 lesson
-        placements are returned; placements are loaded without per-module N+1 queries.
+        placements are returned; placements include lessonTitle for the current course scope,
+        empty for an inconsistent or unavailable reference, without per-module N+1 queries.
       responses:
         "200": { description: Ordered modules and lesson placements }
         "403": { description: Course edit scope denied }
@@ -4780,7 +4782,7 @@ paths:
         - { in: path, name: courseId, required: true, schema: { type: string } }
         - { in: path, name: lessonId, required: true, schema: { type: string } }
       responses:
-        "200": { description: Authorized lesson content and media URL }
+        "200": { description: Authorized lesson content and media URL; video returns checkpointRevision and learner-safe interactive questions without answer keys }
         "400": { description: Invalid course or lesson ID }
         "403": { description: Course access denied }
         "404": { description: Course or lesson unavailable in this exact placement }
@@ -4792,7 +4794,7 @@ paths:
         Authenticated student progress for the authored interactive questions of one
         video lesson. Uses the same exact course/module placement and entitlement checks
         as the lesson read; IDs no longer present in the lesson's current
-        interactiveQuestions are filtered out. Responses are private, no-store.
+        interactiveQuestions are filtered out. Legacy ID-only rows count only as optional dismissals; mandatory answers require server-verified current-definition passes. Responses are private, no-store.
       parameters:
         - { in: path, name: courseId, required: true, schema: { type: string } }
         - { in: path, name: lessonId, required: true, schema: { type: string } }
@@ -4804,10 +4806,10 @@ paths:
     post:
       operationId: contentLearnerInteractiveAnswersAdd
       description: >
-        CSRF-protected idempotent progress for 1..100 interactive question ids authored in
+        Legacy optional-only dismissal for 1..100 interactive question ids authored in
         this exact video lesson. The accountId must match the signed-in student; the
         authenticated account is always the sole storage owner. Nothing is stored unless
-        every submitted id is currently authored and the lesson entitlement passes.
+        every submitted id is currently authored, optional and the lesson entitlement passes. Mandatory questions require the submit route.
       parameters:
         - { in: path, name: courseId, required: true, schema: { type: string } }
         - { in: path, name: lessonId, required: true, schema: { type: string } }
@@ -4833,6 +4835,100 @@ paths:
         "401": { description: Authentication required }
         "403": { description: "Student role, account mismatch, course entitlement or CSRF denied" }
         "404": { description: Video lesson unavailable in this exact placement }
+
+  /api/v1/learning-spaces/courses/{courseId}/lessons/{lessonId}/interactive-answers/submit:
+    post:
+      operationId: contentCourseCheckpointSubmit
+      description: Server grades the selected option against the current authored definition. The revision is opaque; answer keys and internal fingerprints are never returned. A wrong mandatory answer does not resolve the checkpoint. Authenticated students persist their exact context result. Guests can grade only text checkpoints in publicly accessible lessons, without persistence; authenticated media checkpoints require sign-in even for public previews. Authenticated requests require CSRF.
+      parameters:
+        - { in: path, name: courseId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accountId, questionId, checkpointRevision]
+              properties:
+                accountId: { type: string }
+                questionId: { type: string, minLength: 1 }
+                checkpointRevision: { type: integer, minimum: 1 }
+                selectedOptionIndex: { type: integer, minimum: 0 }
+                dismiss: { type: boolean }
+      responses:
+        "200":
+          description: Server grading result; correct and completed are independent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, correct, completed]
+                properties:
+                  accountId: { type: string }
+                  correct: { type: boolean }
+                  completed: { type: boolean }
+        "400": { description: Invalid question or choice; mandatory dismissal denied }
+        "401": { description: Authentication required when a session is used }
+        "403": { description: Access denied or mismatched account or CSRF }
+        "404": { description: Video lesson unavailable in exact placement }
+        "409": { description: Stale revision or invalid authored definition }
+
+  /api/v1/learning-spaces/foundation/{topicId}/lessons/{lessonId}/interactive-answers:
+    get:
+      operationId: contentFoundationCheckpointRead
+      description: Authenticated student results in the exact Foundation placement and current definition.
+      parameters:
+        - { in: path, name: topicId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Account id and current answered question ids }
+        "401": { description: Authentication required }
+        "403": { description: Student role or entitlement denied }
+        "404": { description: Video lesson unavailable in exact placement }
+        "409": { description: Invalid authored definition }
+
+  /api/v1/learning-spaces/foundation/{topicId}/lessons/{lessonId}/interactive-answers/submit:
+    post:
+      operationId: contentFoundationCheckpointSubmit
+      description: Server grades the selected option against the current authored definition. The revision is opaque; answer keys and internal fingerprints are never returned. A wrong mandatory answer does not resolve the checkpoint. Authenticated students persist their exact context result. Authentication and CSRF required, staff preview never persists learner results.
+      parameters:
+        - { in: path, name: topicId, required: true, schema: { type: string } }
+        - { in: path, name: lessonId, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accountId, questionId, checkpointRevision]
+              properties:
+                accountId: { type: string }
+                questionId: { type: string, minLength: 1 }
+                checkpointRevision: { type: integer, minimum: 1 }
+                selectedOptionIndex: { type: integer, minimum: 0 }
+                dismiss: { type: boolean }
+      responses:
+        "200":
+          description: Server grading result; correct and completed are independent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, correct, completed]
+                properties:
+                  accountId: { type: string }
+                  correct: { type: boolean }
+                  completed: { type: boolean }
+        "400": { description: Invalid question or choice; mandatory dismissal denied }
+        "401": { description: Authentication required when a session is used }
+        "403": { description: Access denied or mismatched account or CSRF }
+        "404": { description: Video lesson unavailable in exact placement }
+        "409": { description: Stale revision or invalid authored definition }
 
   /api/v1/learning-spaces/foundation/{id}:
     get:
@@ -7746,6 +7842,7 @@ paths:
     get:
       operationId: getFoundationLesson
       summary: "Read a foundation lesson within the selected topic"
+      description: Video lessons expose checkpointRevision and learner-safe question content without answer keys.
       security: [{SessionCookie: []}, {BearerToken: []}]
       parameters:
         - {"in": "path", "name": "topicId", "required": true, "schema": {"type": "string", "format": "uuid"}}

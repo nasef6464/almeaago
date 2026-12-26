@@ -13,7 +13,7 @@ func (r *Repository) GetLearnerFoundationLesson(ctx context.Context, topicID, le
 	var out content.FoundationLessonDetail
 	err := r.db.QueryRow(ctx, `
 		SELECT l.id::text,l.title,l.description,l.lesson_type,l.duration_seconds,l.is_locked,
-		       tl.sort_order,l.content_text,COALESCE(l.video_url,''),COALESCE(l.video_source,''),
+		       tl.sort_order,l.content_text,COALESCE(l.video_url,''),COALESCE(l.video_source,''),l.revision,
 		       t.id::text,t.path_id::text,t.subject_id::text,t.is_locked
 		FROM topic_lessons tl
 		JOIN foundation_topics t ON t.id=tl.topic_id
@@ -26,7 +26,7 @@ func (r *Repository) GetLearnerFoundationLesson(ctx context.Context, topicID, le
 		  AND l.workflow_status='approved' AND l.is_visible=true
 	`, topicID, lessonID).Scan(&out.Lesson.ID, &out.Lesson.Title, &out.Lesson.Description,
 		&out.Lesson.LessonType, &out.Lesson.DurationSeconds, &out.Lesson.IsLocked, &out.Lesson.SortOrder,
-		&out.Lesson.ContentText, &out.Lesson.VideoURL, &out.Lesson.VideoSource,
+		&out.Lesson.ContentText, &out.Lesson.VideoURL, &out.Lesson.VideoSource, &out.Lesson.CheckpointRevision,
 		&out.TopicID, &out.PathID, &out.SubjectID, &out.TopicLocked)
 	if err != nil {
 		return out, mapError(err)

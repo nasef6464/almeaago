@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 
 import type { AssessmentSummary } from '../../assessment/api/assessment-types';
 import type { CourseModule, LessonSummary } from '../api/content-types';
+import type { CourseLessonOptions } from '../hooks/useCourseLessonOptions';
 
 type Props = {
   canMutate: boolean;
@@ -10,9 +11,7 @@ type Props = {
   mutating: boolean;
   modules: CourseModule[];
   lessonOptions: LessonSummary[];
-  lessonHasMore: boolean;
-  lessonSearch: string;
-  setLessonSearch: (value: string) => void;
+  lessonPicker: CourseLessonOptions;
   lessonName: (lessonId: string) => string;
   selectedLessonByModule: Record<string, string>;
   setSelectedLessonByModule: Dispatch<SetStateAction<Record<string, string>>>;
@@ -41,9 +40,7 @@ export function CourseCurriculumTab({
   mutating,
   modules,
   lessonOptions,
-  lessonHasMore,
-  lessonSearch,
-  setLessonSearch,
+  lessonPicker,
   lessonName,
   selectedLessonByModule,
   setSelectedLessonByModule,
@@ -86,17 +83,22 @@ export function CourseCurriculumTab({
         <label className="space-y-2">
           <span className="text-xs font-black text-gray-500">ابحث في دروس نفس المسار والمادة</span>
           <input
-            value={lessonSearch}
-            onChange={(event) => setLessonSearch(event.target.value)}
+            aria-label="البحث في دروس المادة"
+            value={lessonPicker.search}
+            disabled={mutating}
+            onChange={(event) => lessonPicker.setSearch(event.target.value)}
             placeholder="اسم درس..."
             className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-bold"
           />
         </label>
-        {lessonHasMore ? (
-          <p className="mt-2 text-xs font-bold text-amber-700">
-            هناك نتائج أخرى؛ استخدم البحث لتضييق القائمة بدل تحميل كل الدروس.
-          </p>
-        ) : null}
+        {lessonPicker.loading ? <p role="status" className="text-xs">جاري تحميل دروس المادة...</p> : lessonPicker.error ? (
+          <p role="alert" className="text-xs text-rose-700">{lessonPicker.error} <button type="button" disabled={mutating} onClick={lessonPicker.reload} className="underline">إعادة تحميل الدروس</button></p>
+        ) : <p className="text-xs text-gray-600">{lessonOptions.length} درس في هذه الصفحة</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <button type="button" disabled={mutating || lessonPicker.loading || lessonPicker.page <= 1} onClick={() => lessonPicker.setPage(lessonPicker.page - 1)} className="rounded-lg border p-2 disabled:opacity-50">الدروس السابقة</button>
+          <span>صفحة الدروس {lessonPicker.page}</span>
+          <button type="button" disabled={mutating || lessonPicker.loading || !lessonPicker.hasMore} onClick={() => lessonPicker.setPage(lessonPicker.page + 1)} className="rounded-lg border p-2 disabled:opacity-50">الدروس التالية</button>
+        </div>
       </div>
 
       {modules.length === 0 ? (
@@ -257,7 +259,8 @@ export function CourseCurriculumTab({
                     <div className="grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-center">
                       <select
                         disabled={!canMutate || mutating}
-                        value={selectedLessonByModule[module.id] || ''}
+                        aria-label={`استدعاء درس إلى ${module.title}`}
+                        value={lessonOptions.some(lesson => lesson.id === selectedLessonByModule[module.id]) ? selectedLessonByModule[module.id] : ''}
                         onChange={(event) =>
                           setSelectedLessonByModule((current) => ({ ...current, [module.id]: event.target.value }))
                         }
@@ -285,7 +288,7 @@ export function CourseCurriculumTab({
                       </label>
                       <button
                         type="button"
-                        disabled={!canMutate || mutating || !selectedLessonByModule[module.id]}
+                        disabled={!canMutate || mutating || !lessonOptions.some(lesson => lesson.id === selectedLessonByModule[module.id])}
                         onClick={() => void onAttachLesson(module)}
                         className="inline-flex items-center justify-center gap-1 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-black text-white disabled:opacity-50 cursor-pointer"
                       >

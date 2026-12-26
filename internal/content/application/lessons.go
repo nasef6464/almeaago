@@ -23,6 +23,10 @@ func (s *Service) CreateLesson(ctx context.Context, actor identity.User, input L
 		return content.Lesson{}, err
 	}
 	if write.LessonType == content.LessonVideo {
+		write, err = s.resolveCheckpointBankPins(ctx, actor, content.Lesson{}, write)
+		if err != nil {
+			return content.Lesson{}, err
+		}
 		if err := validateInteractiveVideo(write.ContentText, write.VideoSource, write.VideoURL, write.DurationSeconds); err != nil {
 			return content.Lesson{}, err
 		}
@@ -61,6 +65,12 @@ func (s *Service) UpdateLesson(ctx context.Context, actor identity.User, lessonI
 	}
 	if err := s.validateTeacherWriteScope(ctx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.AssignedTeacherID); err != nil {
 		return content.Lesson{}, err
+	}
+	if write.LessonType == content.LessonVideo {
+		write, err = s.resolveCheckpointBankPins(ctx, actor, current, write)
+		if err != nil {
+			return content.Lesson{}, err
+		}
 	}
 	// Existing published content isn't rewritten, and an unrelated metadata edit
 	// must not strand an older draft with unchanged checkpoint configuration.

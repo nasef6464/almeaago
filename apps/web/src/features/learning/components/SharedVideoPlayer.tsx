@@ -3,6 +3,7 @@ import Plyr from 'plyr';
 import 'plyr/dist/plyr.css';
 
 import { VideoQuestionOverlay, type InteractiveQuestionItem } from './VideoQuestionOverlay';
+import { checkpointNeedsSignIn } from './checkpointAssets';
 import { resolveVideoSource } from './videoSource';
 import { PLYR_ARABIC_LABELS, PLYR_ICON_URL } from './videoPlayerLocale';
 
@@ -27,9 +28,11 @@ export interface SharedVideoPlayerProps {
   onPause?: (seconds: number) => void;
   onLoaded?: (duration: number) => void;
   onEnded?: () => void;
+  gradeQuestion?: (questionId: string, selectedOptionIndex?: number) => Promise<{ correct: boolean; completed: boolean }>;
   onQuestionAnswered?: (questionId: string, isCorrect: boolean, allAnsweredIds: string[]) => void;
   requireControllable?: boolean;
   locale?: 'ar';
+  protectedCheckpointLoginUrl?: string;
 }
 
 export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideoPlayerProps>(
@@ -44,9 +47,11 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       onPause,
       onLoaded,
       onEnded,
+      gradeQuestion,
       onQuestionAnswered,
       requireControllable = false,
       locale,
+      protectedCheckpointLoginUrl,
     },
     ref,
   ) {
@@ -54,8 +59,8 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
     const playerRef = useRef<Plyr | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    const callbacks = useRef({ onTimeUpdate, onPause, onLoaded, onEnded, onQuestionAnswered });
-    callbacks.current = { onTimeUpdate, onPause, onLoaded, onEnded, onQuestionAnswered };
+    const callbacks = useRef({ onTimeUpdate, onPause, onLoaded, onEnded, onQuestionAnswered, gradeQuestion });
+    callbacks.current = { onTimeUpdate, onPause, onLoaded, onEnded, onQuestionAnswered, gradeQuestion };
 
     const initialRef = useRef(initialPositionSeconds);
     initialRef.current = initialPositionSeconds;
@@ -71,13 +76,15 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
     );
     const [selectedOptionIndex, setSelectedOptionIndex] = useState<number | null>(null);
     const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string } | null>(null);
-    const [rewatchCountdown, setRewatchCountdown] = useState<number | null>(null);
+    const [answerError, setAnswerError] = useState('');
+    const [pending, setPending] = useState(false);
+    const gate = useRef({ busy: false, epoch: 0, timer: 0 });
+    useEffect(() => () => { gate.current.epoch++; gate.current.busy = false; window.clearTimeout(gate.current.timer); }, [url]);
 
+    const initialIdsKey = JSON.stringify(initialAnsweredQuestionIds);
     useEffect(() => {
-      if (initialAnsweredQuestionIds && initialAnsweredQuestionIds.length > 0) {
-        setAnsweredQuestionIds(new Set(initialAnsweredQuestionIds));
-      }
-    }, [initialAnsweredQuestionIds]);
+      setAnsweredQuestionIds(new Set(JSON.parse(initialIdsKey)));
+    }, [initialIdsKey]);
 
     const answeredQuestionIdsRef = useRef(answeredQuestionIds);
     answeredQuestionIdsRef.current = answeredQuestionIds;
@@ -129,7 +136,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       setActiveQuestion(null);
       setSelectedOptionIndex(null);
       setFeedback(null);
-      setRewatchCountdown(null);
+      setAnswerError(''); setPending(false);
 
       if (!host || !source) {
         setError('تعذر فتح رابط الفيديو. يرجى التحقق من صحة الرابط.');
@@ -254,7 +261,7 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
             setActiveQuestion(due);
             setSelectedOptionIndex(null);
             setFeedback(null);
-            setRewatchCountdown(null);
+            setAnswerError('');
           }
         }
       });
@@ -271,104 +278,50 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
       };
     }, [url, requireControllable, locale]);
 
-    // Handle Option Selection
-    const handleSelectOption = (idx: number) => {
-      if (!activeQuestion || feedback?.isCorrect) return;
-
-      setSelectedOptionIndex(idx);
-      const isCorrect = idx === activeQuestion.correctOptionIndex;
-
-      if (isCorrect) {
-        setFeedback({
-          isCorrect: true,
-          message: 'أحسنت! إجابة صحيحة وممتازة.',
-        });
-
-        // Add to answered IDs
-        const nextAnswered = new Set(answeredQuestionIdsRef.current).add(activeQuestion.id);
-        setAnsweredQuestionIds(nextAnswered);
-        answeredQuestionIdsRef.current = nextAnswered;
-        callbacks.current.onQuestionAnswered?.(
-          activeQuestion.id,
-          true,
-          Array.from(nextAnswered),
-        );
-
-        // Resume after short celebratory moment
-        setTimeout(() => {
-          setActiveQuestion(null);
-          setSelectedOptionIndex(null);
-          setFeedback(null);
-          void playerRef.current?.play();
-        }, 1300);
-      } else {
-        // Wrong Answer
-        if (activeQuestion.actionOnFail === 'rewatch') {
-          const rewatchTimestamp = Math.max(
-            0,
-            activeQuestion.rewatchTimestamp ?? (playerRef.current?.currentTime || 15) - 15,
-          );
-          const rewatchMin = Math.floor(rewatchTimestamp / 60);
-          const rewatchSec = String(rewatchTimestamp % 60).padStart(2, '0');
-
-          setFeedback({
-            isCorrect: false,
-            message: `إجابة غير صحيحة. سيتم الرجوع إلى الدقيقة ${rewatchMin}:${rewatchSec} لمراجعة الشرح وفهم المفهوم جيدًا.`,
-          });
-          setRewatchCountdown(2);
-
-          setTimeout(() => {
-            if (playerRef.current) {
-              playerRef.current.currentTime = rewatchTimestamp;
-            }
-            setActiveQuestion(null);
-            setSelectedOptionIndex(null);
-            setFeedback(null);
-            setRewatchCountdown(null);
-            void playerRef.current?.play();
-          }, 2200);
-        } else {
-          // Continue on fail
-          setFeedback({
-            isCorrect: false,
-            message: activeQuestion.mustPass
-              ? 'إجابة غير صحيحة. هذا السؤال إلزامي ويجب الإجابة عليه بصورة صحيحة للمتابعة.'
-              : 'إجابة غير صحيحة. يمكنك إعادة المحاولة أو المتابعة.',
-          });
-
-          // If not mustPass, user can still proceed
-          if (!activeQuestion.mustPass) {
-            const nextAnswered = new Set(answeredQuestionIdsRef.current).add(activeQuestion.id);
-            setAnsweredQuestionIds(nextAnswered);
-            answeredQuestionIdsRef.current = nextAnswered;
-            callbacks.current.onQuestionAnswered?.(
-              activeQuestion.id,
-              false,
-              Array.from(nextAnswered),
-            );
-          }
+    async function resolveQuestion(index?: number) {
+      const question = activeQuestion;
+      const lock = gate.current;
+      if (!question || lock.busy || feedback?.isCorrect || (index === undefined && question.mustPass) ||
+        (protectedCheckpointLoginUrl && checkpointNeedsSignIn(question))) return;
+      lock.busy = true; setPending(true); setAnswerError('');
+      const epoch = lock.epoch;
+      try {
+        const grader = callbacks.current.gradeQuestion;
+        const localCorrect = index !== undefined && index === question.correctOptionIndex;
+        if (!grader && index !== undefined && question.correctOptionIndex === undefined) throw new Error('Server grading required');
+        const result = grader ? await grader(question.id, index) : {
+          correct: localCorrect,
+          completed: localCorrect || (index === undefined || (!question.mustPass && question.actionOnFail !== 'rewatch')),
+        };
+        if (lock.epoch !== epoch || activeQuestionRef.current?.id !== question.id) return;
+        setSelectedOptionIndex(index ?? null);
+        if (result.completed) {
+          const next = new Set(answeredQuestionIdsRef.current).add(question.id);
+          setAnsweredQuestionIds(next); answeredQuestionIdsRef.current = next;
+          callbacks.current.onQuestionAnswered?.(question.id, result.correct, Array.from(next));
         }
+        function resume(rewatch?: number) {
+          if (lock.epoch !== epoch) return;
+          if (rewatch !== undefined && playerRef.current) playerRef.current.currentTime = rewatch;
+          setActiveQuestion(null); setSelectedOptionIndex(null); setFeedback(null);
+          lock.busy = false; setPending(false); void playerRef.current?.play();
+        }
+        if (index === undefined) { resume(); return; }
+        if (result.correct) {
+          setFeedback({ isCorrect: true, message: 'أحسنت! إجابة صحيحة وممتازة.' });
+          lock.timer = window.setTimeout(() => resume(), 1300);
+        } else if (question.actionOnFail === 'rewatch') {
+          const rewatch = Math.max(0, question.rewatchTimestamp ?? (playerRef.current?.currentTime || 15) - 15);
+          setFeedback({ isCorrect: false, message: 'إجابة غير صحيحة. ستعود لمراجعة الشرح ثم تعيد المحاولة.' });
+          lock.timer = window.setTimeout(() => resume(rewatch), 2200);
+        } else {
+          setFeedback({ isCorrect: false, message: question.mustPass ? 'إجابة غير صحيحة. هذا السؤال إلزامي ويجب الإجابة عليه بصورة صحيحة للمتابعة.' : 'إجابة غير صحيحة. يمكنك إعادة المحاولة أو المتابعة.' });
+          lock.busy = false; setPending(false);
+        }
+      } catch {
+        if (lock.epoch === epoch) { setAnswerError('تعذر التحقق من الإجابة. أعد المحاولة أو أعد تحميل الدرس.'); lock.busy = false; setPending(false); }
       }
-    };
-
-    // Skip question (Allowed only when mustPass is false)
-    const handleSkip = () => {
-      if (!activeQuestion || activeQuestion.mustPass) return;
-
-      const nextAnswered = new Set(answeredQuestionIdsRef.current).add(activeQuestion.id);
-      setAnsweredQuestionIds(nextAnswered);
-      answeredQuestionIdsRef.current = nextAnswered;
-      callbacks.current.onQuestionAnswered?.(
-        activeQuestion.id,
-        true,
-        Array.from(nextAnswered),
-      );
-
-      setActiveQuestion(null);
-      setSelectedOptionIndex(null);
-      setFeedback(null);
-      void playerRef.current?.play();
-    };
+    }
 
     // Keyboard Shortcuts (Space for pause/play, Arrows for seek)
     useEffect(() => {
@@ -428,10 +381,13 @@ export const SharedVideoPlayer = forwardRef<SharedVideoPlayerHandle, SharedVideo
         {activeQuestion ? (
           <VideoQuestionOverlay
             activeQuestion={activeQuestion}
+            protectedCheckpointLoginUrl={protectedCheckpointLoginUrl}
             selectedOptionIndex={selectedOptionIndex}
             feedback={feedback}
-            handleSelectOption={handleSelectOption}
-            handleSkip={handleSkip}
+            handleSelectOption={index => void resolveQuestion(index)}
+            handleSkip={() => void resolveQuestion()}
+            pending={pending}
+            error={answerError}
           />
         ) : null}
 

@@ -106,7 +106,6 @@ export function LessonEditorPanel({
     canMutate,
     requiredSkillName,
     liveType,
-    addInteractiveQuestion,
     updateInteractiveQuestion,
     removeInteractiveQuestion,
     saveLesson,
@@ -303,7 +302,6 @@ export function LessonEditorPanel({
               setInteractiveQuestions={setInteractiveQuestions}
               showQuestionPicker={showQuestionPicker}
               setShowQuestionPicker={setShowQuestionPicker}
-              onAddManual={addInteractiveQuestion}
               onUpdateQuestion={updateInteractiveQuestion}
               onRemoveQuestion={removeInteractiveQuestion}
             />

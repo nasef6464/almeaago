@@ -1,6 +1,6 @@
 import { Award, BookOpen, CheckCircle2, Download, ExternalLink, FileText, HelpCircle, Loader2, PauseCircle, PlayCircle, Radio } from 'lucide-react';
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import type { LearnerCourse, LearnerLessonDetail } from '../../../content/api/content-types';
 import type { LessonProgress } from '../../api/learning-client';
 import type { InteractiveVideoQuestion } from '../../pages/useCourseLearning';
@@ -31,9 +31,13 @@ interface CourseLessonViewportProps {
     timestamp: number;
     text: string;
     options: string[];
-    correctOptionIndex: number;
+    correctOptionIndex?: number;
     passage?: string;
     imageUrl?: string;
+    imageAssetId?: string;
+    imageAlt?: string;
+    optionsEmbeddedInImage?: boolean;
+    optionAssetIds?: string[];
     learnerPresentation?: import('../../../../shared/questionPresentation').LearnerQuestionPresentation;
     mustPass: boolean;
     actionOnFail: 'continue' | 'rewatch';
@@ -43,6 +47,7 @@ interface CourseLessonViewportProps {
   lessonTextDescription: string;
   onTimeUpdate: (currentTime: number) => void;
   onPauseVideo: (seconds: number) => void;
+  gradeQuestion: (questionId: string, selectedOptionIndex?: number) => Promise<{ correct: boolean; completed: boolean }>;
   onQuestionAnswered: (questionId: string, isCorrect: boolean, allAnsweredIds: string[]) => void;
   onComplete: () => void;
 }
@@ -71,9 +76,15 @@ export function CourseLessonViewport({
   lessonTextDescription,
   onTimeUpdate,
   onPauseVideo,
+  gradeQuestion,
   onQuestionAnswered,
   onComplete,
 }: CourseLessonViewportProps) {
+  const location = useLocation();
+  const returnParams = new URLSearchParams(location.search);
+  returnParams.set('learn', '1');
+  returnParams.set('lesson', lessonId);
+  const protectedCheckpointLoginUrl = userId ? undefined : `/login?returnTo=${encodeURIComponent(location.pathname + '?' + returnParams.toString() + location.hash)}`;
   const videoStageRef = useRef<HTMLDivElement>(null);
   const hasVideo = activeDetail.type === 'video' && Boolean(activeDetail.videoUrl);
 
@@ -149,6 +160,8 @@ export function CourseLessonViewport({
               onTimeUpdate={onTimeUpdate}
               onPause={onPauseVideo}
               onQuestionAnswered={onQuestionAnswered}
+              gradeQuestion={gradeQuestion}
+              protectedCheckpointLoginUrl={protectedCheckpointLoginUrl}
             />
           ) : activeDetail.type === 'video' ? (
             <div className="max-w-xl p-8 text-center text-white">

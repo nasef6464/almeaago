@@ -8,6 +8,7 @@ import (
 
 	contentapp "github.com/nasef6464/almeaago/internal/content/application"
 	content "github.com/nasef6464/almeaago/internal/content/domain"
+	"github.com/nasef6464/almeaago/internal/platform/checkpoints"
 )
 
 func NewLearningSpaces(service *contentapp.Service, auth Authenticator) http.Handler {
@@ -33,10 +34,13 @@ func NewLearningSpaces(service *contentapp.Service, auth Authenticator) http.Han
 	r.Get("/courses/{courseId}/lessons/{lessonId}", h.getLearnerCourseLesson)
 	r.Get("/courses/{courseId}/lessons/{lessonId}/interactive-answers", h.getInteractiveAnswers)
 	r.Post("/courses/{courseId}/lessons/{lessonId}/interactive-answers", h.addInteractiveAnswers)
+	r.Post("/courses/{courseId}/lessons/{lessonId}/interactive-answers/submit", h.submitCheckpoint)
 	r.Get("/courses/{courseId}/lessons/{lessonId}/discussion", h.getLessonDiscussion)
 	r.Post("/courses/{courseId}/lessons/{lessonId}/discussion", h.addLessonDiscussion)
 	r.Get("/foundation/{id}", h.getLearnerTopic)
 	r.Get("/foundation/{topicId}/lessons/{lessonId}", h.getLearnerFoundationLesson)
+	r.Get("/foundation/{topicId}/lessons/{lessonId}/interactive-answers", h.getFoundationCheckpointResults)
+	r.Post("/foundation/{topicId}/lessons/{lessonId}/interactive-answers/submit", h.submitCheckpoint)
 	r.Get("/{pathId}/subjects/{subjectId}/foundation", h.getLearnerFoundationPage)
 	r.Get("/{pathId}/subjects/{subjectId}/resources/{kind}", h.getLearnerResourcePage)
 	r.Get("/library/{id}/download", h.downloadLearnerLibraryItem)
@@ -343,6 +347,10 @@ func (h *Handler) getLearnerCourseLesson(w http.ResponseWriter, r *http.Request)
 func presentLearnerLessonDetail(row content.LearnerLessonDetail) map[string]any {
 	result := presentLearnerLessonSummary(row.LearnerLessonSummary)
 	result["contentText"] = row.ContentText
+	if row.LessonType == content.LessonVideo {
+		result["contentText"] = checkpoints.PublicContent(row.ContentText)
+		result["checkpointRevision"] = row.CheckpointRevision
+	}
 	result["videoUrl"] = row.VideoURL
 	result["videoSource"] = row.VideoSource
 	return result

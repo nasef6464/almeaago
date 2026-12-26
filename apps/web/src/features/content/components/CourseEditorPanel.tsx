@@ -75,9 +75,7 @@ export function CourseEditorPanel({
     subjects,
     skills,
     lessonOptions,
-    lessonHasMore,
-    lessonSearch,
-    setLessonSearch,
+    lessonPicker,
     loading,
     mutating,
     setMutating,
@@ -173,8 +171,9 @@ export function CourseEditorPanel({
     onChanged,
   });
 
+  const placedLessonNames = new Map(modules.flatMap(module => module.lessons.map(lesson => [lesson.lessonId, lesson.lessonTitle] as const)));
   const lessonName = (lessonId: string) =>
-    lessonOptions.find((item) => item.id === lessonId)?.title || lessonId;
+    placedLessonNames.get(lessonId) || lessonOptions.find(item => item.id === lessonId)?.title || 'درس مرتبط غير متاح';
 
   const tabBadges: Partial<Record<CourseEditorTabId, number>> = {
     curriculum: modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0),
@@ -457,9 +456,7 @@ export function CourseEditorPanel({
             mutating={mutating}
             modules={modules}
             lessonOptions={lessonOptions}
-            lessonHasMore={lessonHasMore}
-            lessonSearch={lessonSearch}
-            setLessonSearch={setLessonSearch}
+            lessonPicker={lessonPicker}
             lessonName={lessonName}
             selectedLessonByModule={selectedLessonByModule}
             setSelectedLessonByModule={setSelectedLessonByModule}

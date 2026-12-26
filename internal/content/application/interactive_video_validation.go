@@ -41,6 +41,8 @@ type interactiveVideoCheckpoint struct {
 		Options            []*string `json:"options"`
 		CorrectOptionIndex *int      `json:"correctOptionIndex"`
 		ImageURL           string    `json:"imageUrl"`
+		ImageAssetID       string    `json:"imageAssetId"`
+		OptionAssetIDs     []string  `json:"optionAssetIds"`
 	} `json:"inlineQuestion"`
 }
 
@@ -95,15 +97,15 @@ func validateInteractiveVideo(body, source, link string, duration int) error {
 			return ErrInvalidInput
 		}
 		inline := question.InlineQuestion
-		hasImage := strings.TrimSpace(inline.ImageURL) != ""
+		hasImage := strings.TrimSpace(inline.ImageURL) != "" || strings.TrimSpace(inline.ImageAssetID) != ""
 		if (strings.TrimSpace(inline.Text) == "" && !hasImage) || len(inline.Options) < 2 ||
 			inline.CorrectOptionIndex == nil || *inline.CorrectOptionIndex < 0 || *inline.CorrectOptionIndex >= len(inline.Options) {
 			return ErrInvalidInput
 		}
-		for _, option := range inline.Options {
+		for i, option := range inline.Options {
 			// Image-embedded choices can intentionally have empty text; the
 			// learner player renders their separate option labels.
-			if option == nil || (!hasImage && strings.TrimSpace(*option) == "") {
+			if option == nil || (!hasImage && strings.TrimSpace(*option) == "" && (i >= len(inline.OptionAssetIDs) || strings.TrimSpace(inline.OptionAssetIDs[i]) == "")) {
 				return ErrInvalidInput
 			}
 		}

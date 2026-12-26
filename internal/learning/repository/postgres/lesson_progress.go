@@ -154,6 +154,9 @@ func (r *Repository) CompleteLesson(
 	if err != nil {
 		return learning.LessonProgress{}, err
 	}
+	if err = requireCheckpointPasses(ctx, tx, student, lessonID, courseID, topicID, id); err != nil {
+		return learning.LessonProgress{}, err
+	}
 	if _, err = tx.Exec(ctx, `
 		UPDATE lesson_progress
 		SET status='completed',completed_at=COALESCE(completed_at,now()),last_opened_at=now(),updated_at=now()

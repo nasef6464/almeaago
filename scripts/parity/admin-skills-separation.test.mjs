@@ -33,7 +33,13 @@ function load(relative, initialStates = [], cache = new Map()) {
     }
     return null;
   };
-  const javascript = ts.transpileModule(readFileSync(source, 'utf8'), {
+  // The isolated CommonJS SSR harness has no Vite environment. Resolve the
+  // same-origin default for the actual API helper used by question media.
+  const sourceText = readFileSync(source, 'utf8');
+  const runtimeSource = relative === 'shared/api/http.ts'
+    ? sourceText.replace('import.meta.env?.VITE_API_BASE_URL', "''")
+    : sourceText;
+  const javascript = ts.transpileModule(runtimeSource, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   let state = 0;

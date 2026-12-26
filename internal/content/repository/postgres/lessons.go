@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	content "github.com/nasef6464/almeaago/internal/content/domain"
 	operations "github.com/nasef6464/almeaago/internal/operations/domain"
@@ -39,6 +40,11 @@ func (r *Repository) CreateLesson(ctx context.Context, actorUserID string, write
 	if err != nil {
 		return content.Lesson{}, mapError(err)
 	}
+	if hasLessonCheckpointPinData(write) {
+		if err := replaceLessonCheckpointPinsTx(ctx, tx, id, write); err != nil {
+			return content.Lesson{}, err
+		}
+	}
 	if err := replaceLessonLinksTx(ctx, tx, id, write.SkillIDs, write.AssetIDs, write.LessonType); err != nil {
 		return content.Lesson{}, err
 	}
@@ -66,6 +72,10 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 	if err := validateOwnerTx(ctx, tx, write.PathID, write.SubjectID, write.OwnerType, write.OwnerUserID, write.OwnerSchoolID, write.AssignedTeacherID); err != nil {
 		return content.Lesson{}, err
 	}
+	var previousBody string
+	if err := tx.QueryRow(ctx, "SELECT content_text FROM lessons WHERE id=$1::uuid", lessonID).Scan(&previousBody); err != nil {
+		return content.Lesson{}, mapError(err)
+	}
 	var id string
 	err = tx.QueryRow(ctx, `
 		UPDATE lessons SET path_id=$3::uuid,subject_id=$4::uuid,title=$5,description=$6,lesson_type=$7,content_text=$8,
@@ -81,6 +91,11 @@ func (r *Repository) UpdateLesson(ctx context.Context, actorUserID, lessonID str
 		write.RevenueSharePercentage, write.IsVisible, write.IsLocked).Scan(&id)
 	if err != nil {
 		return content.Lesson{}, mapUpdateError(ctx, tx, "lessons", lessonID, expectedRevision, err)
+	}
+	if hasLessonCheckpointPinData(write) || strings.Contains(previousBody, "sourceQuestionId") {
+		if err := replaceLessonCheckpointPinsTx(ctx, tx, id, write); err != nil {
+			return content.Lesson{}, err
+		}
 	}
 	if err := replaceLessonLinksTx(ctx, tx, id, write.SkillIDs, write.AssetIDs, write.LessonType); err != nil {
 		return content.Lesson{}, err
@@ -129,6 +144,12 @@ func (r *Repository) GetLesson(ctx context.Context, lessonID string) (content.Le
 	row.AssetIDs, err = r.loadIDs(ctx, `SELECT asset_id::text FROM lesson_assets WHERE lesson_id=$1::uuid ORDER BY sort_order,asset_id`, lessonID)
 	if err != nil {
 		return content.Lesson{}, err
+	}
+	if row.LessonType == content.LessonVideo && strings.Contains(row.ContentText, "sourceQuestionId") {
+		row.CheckpointPins, err = r.loadLessonCheckpointPins(ctx, lessonID)
+		if err != nil {
+			return content.Lesson{}, err
+		}
 	}
 	return row, nil
 }

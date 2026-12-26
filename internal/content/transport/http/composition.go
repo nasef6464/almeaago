@@ -199,9 +199,10 @@ func presentCourseModule(row content.CourseModule) map[string]any {
 	lessons := make([]map[string]any, 0, len(row.Lessons))
 	for _, placement := range row.Lessons {
 		lessons = append(lessons, map[string]any{
-			"lessonId":  placement.LessonID,
-			"sortOrder": placement.SortOrder,
-			"isPreview": placement.IsPreview,
+			"lessonId":    placement.LessonID,
+			"lessonTitle": placement.LessonTitle,
+			"sortOrder":   placement.SortOrder,
+			"isPreview":   placement.IsPreview,
 		})
 	}
 	return map[string]any{

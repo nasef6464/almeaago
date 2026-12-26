@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+
+test('course lesson source paginates safely and preserves linked names when searching', async ({ page }) => {
+  test.setTimeout(120_000);
+  const course = { id: 'course-1', pathId: 'path-1', subjectId: 'sub-1', title: 'دورة تجريبية', workflowStatus: 'draft', isPublished: false, isVisible: true, revision: 1, level: 'beginner', presentation: {}, skillIds: ['skill-1'] };
+  const module = { id: 'm1', courseId: 'course-1', title: 'القسم الأول', description: '', status: 'active', sortOrder: 1, lessons: [{ lessonId: 'linked', lessonTitle: 'الدرس المحفوظ خارج نتائج البحث', sortOrder: 1, isPreview: false }] };
+  let placements = 0;
+  let fail = false;
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full', route => route.fulfill({ json: { paths: [{ id: 'path-1', name: 'مسار' }], subjects: [{ id: 'sub-1', pathId: 'path-1', name: 'مادة' }], skills: [{ id: 'skill-1', subjectId: 'sub-1', name: 'مهارة' }] } }));
+  await page.route('**/api/v1/courses/course-1', route => route.fulfill({ json: { course } }));
+  await page.route('**/api/v1/courses/course-1/modules', route => route.fulfill({ json: { modules: [module] } }));
+  await page.route('**/api/v1/assessments?*', route => route.fulfill({ json: { items: [], hasMore: false } }));
+  const row = (id: string, title: string, subject = 'sub-1', workflowStatus = 'approved') => ({ id, title, pathId: 'path-1', subjectId: subject, workflowStatus });
+  await page.route('**/api/v1/lessons?*', route => {
+    const q = new URL(route.request().url()).searchParams;
+    const number = Number(q.get('page'));
+    const search = q.get('search') || '';
+    expect(q.get('pathId')).toBe('path-1');
+    expect(q.get('subjectId')).toBe('sub-1');
+    if (fail) return route.fulfill({ status: 503, json: { message: 'unavailable' } });
+    const items = search ? [row('search-result', 'نتيجة البحث'), row('archived', 'درس مؤرشف', 'sub-1', 'archived'), row('foreign', 'درس مادة أخرى', 'sub-2')] : Array.from({ length: 50 }, (_, i) => row('l-' + ((number - 1) * 50 + i + 1), 'درس رقم ' + ((number - 1) * 50 + i + 1)));
+    return route.fulfill({ json: { items, page: number, limit: 50, hasMore: !search && number === 1 } });
+  });
+  await page.route('**/api/v1/courses/course-1/modules/m1/lessons/l-51', route => {
+    placements++;
+    expect(route.request().method()).toBe('PUT');
+    expect(route.request().postDataJSON()).toMatchObject({ expectedRevision: 1, sortOrder: 2 });
+    module.lessons.push({ lessonId: 'l-51', lessonTitle: 'درس رقم 51', sortOrder: 2, isPreview: false });
+    course.revision++;
+    return route.fulfill({ json: { courseRevision: course.revision } });
+  });
+  await page.goto('/tests/e2e/fixtures/course-editor-files.html');
+  const select = page.getByRole('combobox', { name: 'استدعاء درس إلى القسم الأول' });
+  const attach = page.getByRole('button', { name: 'ربط الدرس' });
+  await expect(page.getByText('الدرس المحفوظ خارج نتائج البحث', { exact: true })).toBeVisible();
+  await select.selectOption('l-1');
+  await expect(attach).toBeEnabled();
+  await page.getByRole('button', { name: 'الدروس التالية' }).click();
+  await expect(select.locator('option[value="l-51"]')).toHaveCount(1);
+  await expect(select).toHaveValue('');
+  await expect(attach).toBeDisabled();
+  await select.selectOption('l-51');
+  await attach.click();
+  await expect(page.getByText('درس رقم 51', { exact: true }).first()).toBeVisible();
+  await expect(select.locator('option[value="l-51"]')).toHaveCount(0);
+  expect(placements).toBe(1);
+  fail = true;
+  const search = page.getByRole('textbox', { name: 'البحث في دروس المادة' });
+  await search.fill('نتيجة');
+  await expect(page.getByRole('alert')).toContainText('تعذر تحميل دروس المادة');
+  await expect(page.getByText('الدرس المحفوظ خارج نتائج البحث', { exact: true })).toBeVisible();
+  await expect(page.getByText('درس رقم 51', { exact: true })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'إعادة تحميل الدروس' }).click();
+  await expect(select.locator('option[value="search-result"]')).toHaveCount(1);
+  await expect(select.locator('option[value="archived"],option[value="foreign"]')).toHaveCount(0);
+  await expect(page.getByText('درس رقم 51', { exact: true })).toBeVisible();
+});

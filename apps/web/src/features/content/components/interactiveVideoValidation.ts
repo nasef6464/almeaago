@@ -41,6 +41,7 @@ export function interactiveVideoError(
     if ((q.actionOnFail === 'rewatch' || q.rewatchTimestamp != null) &&
       (typeof q.rewatchTimestamp !== 'number' || !Number.isInteger(q.rewatchTimestamp) ||
        q.rewatchTimestamp < 0 || q.rewatchTimestamp > q.timestamp)) return `${label} توقيت إعادة المشاهدة يجب ألا يتجاوز توقيت السؤال.`;
+    if (typeof q.sourceQuestionId === 'string' && q.sourceQuestionId.trim()) continue; // Canonical content is resolved and checked by the server.
     if (!q.inlineQuestion || typeof q.inlineQuestion !== 'object') return `${label} بيانات السؤال ناقصة.`;
     const inline = q.inlineQuestion as Record<string, unknown>;
     const hasImage = typeof inline.imageUrl === 'string' && Boolean(inline.imageUrl.trim());

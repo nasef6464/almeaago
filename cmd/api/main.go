@@ -226,6 +226,7 @@ func buildServer(cfg config.Config, logger *slog.Logger, db *pgxpool.Pool, redis
 	questionService := questionapp.NewServiceWithAuthorScope(questionRepository, authorScope).WithReviewerScope(contentRepository).
 		WithAuthorNotifier(authorNotifier{comm: communicationService})
 	classroomQuestionReader := questionapp.NewClassroomReader(questionRepository)
+	contentService.WithCheckpointBank(questionService)
 
 	// Public discovery is a read-only composition over Content, Question Bank and
 	// the published Assessment catalog. It must never grant access to protected

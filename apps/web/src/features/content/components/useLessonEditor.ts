@@ -74,22 +74,6 @@ export function useLessonEditor({
   const [previewVideoTime, setPreviewVideoTime] = useState(0);
   const previewPlayerRef = useRef<SharedVideoPlayerHandle | null>(null);
 
-  function addInteractiveQuestion() {
-    const newQ: InteractiveVideoQuestion = {
-      id: `iq-${Date.now()}`,
-      timestamp: 30,
-      rewatchTimestamp: 0,
-      actionOnFail: 'continue',
-      mustPass: true,
-      inlineQuestion: {
-        text: '',
-        options: ['', '', '', ''],
-        correctOptionIndex: 0,
-      },
-    };
-    setInteractiveQuestions((prev) => [...prev, newQ]);
-  }
-
   function updateInteractiveQuestion(id: string, updater: (prev: InteractiveVideoQuestion) => InteractiveVideoQuestion) {
     setInteractiveQuestions((prev) => prev.map((q) => (q.id === id ? updater(q) : q)));
   }
@@ -407,7 +391,6 @@ export function useLessonEditor({
     canMutate,
     requiredSkillName,
     liveType,
-    addInteractiveQuestion,
     updateInteractiveQuestion,
     removeInteractiveQuestion,
     saveLesson,

@@ -77,6 +77,19 @@ export const learnerContentClient = {
     });
   },
 
+  checkpointResults(kind: 'courses' | 'foundation', contextId: string, lessonId: string, signal: AbortSignal) {
+    return request<{ accountId: string; answeredQuestionIds: string[] }>(
+      `/api/v1/learning-spaces/${kind}/${encodeURIComponent(contextId)}/lessons/${encodeURIComponent(lessonId)}/interactive-answers`, { signal, cache: 'no-store' });
+  },
+
+  submitCheckpoint(kind: 'courses' | 'foundation', contextId: string, lessonId: string,
+    input: { accountId: string; questionId: string; checkpointRevision: number; selectedOptionIndex?: number; dismiss?: boolean }, csrfToken: string, signal?: AbortSignal) {
+    return request<{ accountId: string; correct: boolean; completed: boolean }>(
+      `/api/v1/learning-spaces/${kind}/${encodeURIComponent(contextId)}/lessons/${encodeURIComponent(lessonId)}/interactive-answers/submit`, {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: JSON.stringify(input),
+      });
+  },
+
   learnerTopic(topicId: string, signal?: AbortSignal) {
     return request<{ topic: LearnerTopic }>(
       `/api/v1/learning-spaces/foundation/${encodeURIComponent(topicId)}`,
