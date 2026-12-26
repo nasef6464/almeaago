@@ -47,15 +47,17 @@ export function AttemptQuestionCard({
 }: AttemptQuestionCardProps) {
   const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
+  const dualArtwork = hasImage && hasChoiceImages;
   const hasLongMath = showsText && question.learnerPresentation?.mathDirection !== 'rtl' &&
     question.options.some(option => isLongMathChoice(option.text));
   return (
     <section
+      data-learner-figure-fit={hasChoiceImages || undefined}
       className={`rounded-3xl border p-3.5 sm:p-5 shadow-xs transition-colors ${
         isNightMode ? 'border-slate-800 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-900'
       }`}
     >
-      <div className="mb-4 flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
+      <div className={`${dualArtwork ? 'mb-2' : 'mb-4'} flex items-center justify-between gap-2 text-xs font-bold text-slate-500`}>
         <span
           className={`rounded-full px-2.5 py-0.5 font-bold ${
             saved?.selectedOptionIndex != null
@@ -113,7 +115,7 @@ export function AttemptQuestionCard({
           key={JSON.stringify([question.id, question.version, resolvedImageUrl, question.imageAssetId])}
           className={`my-2.5 overflow-hidden rounded-2xl border p-2 text-center ${
             isNightMode ? 'border-slate-800 bg-black' : 'border-slate-100 bg-slate-50'
-          }`}
+          } ${hasChoiceImages ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}
         >
           {resolvedImageUrl ? (
             <button
@@ -137,17 +139,18 @@ export function AttemptQuestionCard({
               onZoom={onZoomImage}
             />
           ) : null}
-          <div className="mt-2 flex items-center justify-center">
+          {!hasChoiceImages ? <div className="mt-2 flex items-center justify-center">
             <span className="text-[11px] font-bold text-slate-400">اضغط على الصورة للتكبير الكامل 🔍</span>
-          </div>
+          </div> : null}
         </div>
       ) : null}
 
       <AutomaticChoiceGrid
-        className="attempt-choice-fit mt-6 gap-3"
+        className={`attempt-choice-fit ${dualArtwork ? 'mt-3 gap-1.5 sm:gap-3' : 'mt-6 gap-3'} ${hasChoiceImages ? 'attempt-choice-with-art' : ''}`}
         changeKey={JSON.stringify([question.id, question.version, showsText, question.options])}
         count={question.options.length}
         hasImages={hasChoiceImages}
+        separatesStemArtwork={dualArtwork}
         hasLongMath={hasLongMath}
       >
         {question.options.map((option, displayIndex) => {
@@ -180,7 +183,7 @@ export function AttemptQuestionCard({
           return (
             <div
               key={option.index}
-              className={`attempt-choice-tile relative min-w-0 rounded-2xl border-2 transition-colors ${colors} ${hasChoiceImages ? 'choice-artwork-tile p-2' : 'flex'}`}
+              className={`attempt-choice-tile relative min-w-0 rounded-2xl border-2 transition-colors ${colors} ${hasChoiceImages ? (dualArtwork ? 'choice-artwork-tile p-1 sm:p-2' : 'choice-artwork-tile p-2') : 'flex'}`}
             >
               <button
                 type="button"
@@ -192,7 +195,7 @@ export function AttemptQuestionCard({
                 }
                 disabled={savingAnswer || busy}
                 onClick={() => onChoose(option.index)}
-                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
+                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : dualArtwork ? 'min-h-12' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
               >
                 <div className="attempt-choice-row flex h-full items-center justify-between gap-2.5">
                   <span className="attempt-choice-body min-w-0 flex-1 text-sm font-black leading-6">

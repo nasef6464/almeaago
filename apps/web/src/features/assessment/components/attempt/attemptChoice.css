@@ -1,4 +1,5 @@
 .attempt-choice-fit { --choice-fit-chrome: 104; }
+.attempt-choice-with-art { --choice-fit-chrome: 84; }
 
 .attempt-choice-text {
   overflow-wrap: anywhere;
