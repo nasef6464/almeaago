@@ -81,6 +81,7 @@ export function QuestionReviewDetailModal({
         <QuestionContentEditor
           key={`content:${detail.id}:${detail.currentVersion}`}
           question={detail}
+          isAdmin={isAdmin}
           getCsrf={getCsrfToken}
           onUpdated={(updated) => {
             setDetail(updated);

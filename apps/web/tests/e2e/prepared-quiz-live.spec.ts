@@ -300,7 +300,9 @@ test('محاكي صارم بمادتين من الدخول إلى النتيجة
   await page.getByRole('button', { name: 'إنهاء القسم والانتقال' }).click();
   await page.getByRole('button', { name: 'تأكيد الانتقال' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
-  await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.getByText(/ليست درجة قياس الرسمية أو ترتيبًا مئينيًا/)).toBeVisible();
+  await expect(page.getByText('جاهز لتحدٍ جديد')).toHaveCount(0);
   const subjects = page.getByRole('region', { name: 'أداؤك لكل مادة' });
   for (const subject of ['مادة تجريبية', 'المادة الثانية']) {
     await expect(subjects.getByRole('progressbar', { name: `درجة ${subject}` })).toHaveAttribute('aria-valuenow', '100');
@@ -315,12 +317,14 @@ test('محاكي صارم بمادتين من الدخول إلى النتيجة
   const firstSubject = page.getByRole('region', { name: 'أداؤك في مادة مادة تجريبية' });
   const secondSubject = page.getByRole('region', { name: 'أداؤك في مادة المادة الثانية' });
   await firstSubject.getByText('تفاصيل المهارات (1)').click();
-  await expect(firstSubject.getByRole('progressbar', { name: 'مهارة فرعية تجريبية' })).toHaveAttribute('aria-valuenow', '100');
+  await expect(firstSubject.getByRole('progressbar', { name: 'مهارة فرعية تجريبية' })).toHaveCount(0);
+  await expect(firstSubject.getByText('أدلة محدودة',{exact:true})).toBeVisible();
   await expect(firstSubject.getByRole('group', { name: /^المهارات الفرعية ضمن/ })).toHaveCount(0);
   await secondSubject.getByText('تفاصيل المهارات (2)').click();
   const subskills = secondSubject.getByRole('group', { name: 'المهارات الفرعية ضمن الهندسة' });
-  await expect(subskills.getByRole('progressbar', { name: 'المساحة' })).toHaveAttribute('aria-valuenow', '100');
-  await expect(secondSubject.getByRole('progressbar', { name: 'الهندسة' })).toHaveAttribute('aria-valuenow', '100');
+  await expect(subskills.getByRole('progressbar', { name: 'المساحة' })).toHaveCount(0);
+  await expect(subskills.getByText('أدلة محدودة',{exact:true})).toBeVisible();
+  await expect(secondSubject.getByRole('progressbar', { name: 'الهندسة' })).toHaveCount(0);
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 915 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -381,7 +385,7 @@ test('انتهاء وقت قسم المحاكي يحفظ غير المجاب و�
   await page.getByRole('button', { name: 'إنهاء القسم والانتقال' }).click();
   await page.getByRole('button', { name: 'تأكيد الانتقال' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
+  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
 });
 
 test('محاكي مرن يستعيد الإجابة بعد انقطاع حفظ مؤقت', async ({ page }) => {
@@ -410,7 +414,7 @@ test('محاكي مرن يستعيد الإجابة بعد انقطاع حفظ �
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
-  await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
 });
 
 test('انقطاع الشبكة الفعلي ثم استعادتها أثناء المحاكي المرن', async ({ page, context }) => {
@@ -436,7 +440,7 @@ test('انقطاع الشبكة الفعلي ثم استعادتها أثناء 
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
 });
 
 test('فقد رد التسليم لا ينشئ نتيجة ثانية عند إعادة المحاولة', async ({ page }) => {
@@ -458,18 +462,23 @@ test('فقد رد التسليم لا ينشئ نتيجة ثانية عند إع
   });
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
-  await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByRole('heading', { name: 'نتيجة الاختبار', exact: true })).toBeVisible();
-  await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
+  await expect(page.getByText('نقاط المحاكي', { exact: true }).locator('..').getByText('50%', { exact: true })).toBeVisible();
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
+  const history = await page.request.get('/api/v1/assessment-attempts/results?page=1&limit=100');
+  expect(history.status()).toBe(200);
+  const matching = (await history.json()).items.filter((item: { assessmentId: string }) => item.assessmentId === process.env.PREPARED_MOCK_ID);
+  // The history may include earlier tests when running the whole suite. Every
+  // persisted attempt ID must be unique; the just-completed attempt occurs once.
+  const attemptId = new URL(page.url()).pathname.split('/').pop();
+  expect(matching.filter((item: { attemptId: string }) => item.attemptId === attemptId)).toHaveLength(1);
+  expect(matching.find((item: { attemptId: string }) => item.attemptId === attemptId).assessmentKind).toBe('mock');
 });
 
 test('المهارة الضعيفة ترتبط بموضوع تأسيسها وتحمي النتيجة من طالب آخر', async ({ page }) => {
-  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1', 'requires isolated Go and PostgreSQL');
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SKILL_FOLLOWUP !== '1', 'requires isolated three-answer learner evidence fixture');
   test.setTimeout(180_000);
   const login = async (email: string) => {
     const response = await page.request.post('/api/v1/auth/login', { data: { email, password: process.env.PREPARED_PASSWORD } });
@@ -481,7 +490,12 @@ test('المهارة الضعيفة ترتبط بموضوع تأسيسها وت�
   await page.goto(`/assessments/${assessmentId}/start`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   const attemptId = (await (await started).json()).attempt.id as string;
   await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /لا$/ }).click();
+  for(let i=0;i<3;i++){
+    const saved=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+    await page.getByRole('button', { name: /لا$/ }).click();
+    expect((await saved).status()).toBe(200);
+    if(i<2) await page.getByRole('button',{name:'التالي',exact:true}).click();
+  }
   await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
   await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
   await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('0%', { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -552,7 +566,7 @@ test('المهارة الضعيفة ترتبط بموضوع تأسيسها وت�
   expect(reviewResponse.status()).toBe(200);
   const { detail } = await reviewResponse.json();
   expect(detail.skillAnalysis.items).toEqual(expect.arrayContaining([
-    expect.objectContaining({ foundationTopics: expect.arrayContaining([
+    expect.objectContaining({ answeredCount: 3, answeredAccuracy: 0, status: 'weak', foundationTopics: expect.arrayContaining([
       expect.objectContaining({ id: '00000000-0000-0000-0000-000000000022', hasLesson: true, hasPractice: true }),
     ]) }),
   ]));
@@ -619,6 +633,7 @@ test('المهارة الضعيفة ترتبط بموضوع تأسيسها وت�
   const otherReport = await page.request.get('/api/v1/reports/results?pathId=00000000-0000-4000-8000-000000000003&subjectId=00000000-0000-4000-8000-000000000004&page=1&limit=50');
   expect(otherReport.status()).toBe(200);
   expect((await otherReport.json()).items).not.toEqual(expect.arrayContaining([expect.objectContaining({ attemptId })]));
+  console.log('genuine measured skill browser: three wrong answers, scoped recommendations, report and isolation');
 });
 
 test('الطالب ينفذ اختبار المدرسة ويرى نتيجته', async ({ page }) => {
@@ -928,18 +943,84 @@ test('Question notes and learner review layout on real Go and PostgreSQL', async
     await admin.goto('/admin-dashboard/questions');
     await admin.getByRole('tab', { name: 'ملاحظات الطلاب' }).click();
     const panel = admin.getByRole('region', { name: 'ملاحظات الطلاب على الأسئلة' });
+    await expect(panel.getByText('1 ملاحظة', { exact: true })).toBeVisible();
+    await panel.getByRole('button', {name:'عرض البلاغات'}).click();
     await expect(panel.getByText(note, { exact: true })).toHaveCount(1);
+    await expect(panel.getByText('الاختبار: اختبار تجريبي جاهز', { exact: true })).toBeVisible();
     await expect(panel.getByText('النسخة المبلّغ عنها: 1')).toBeVisible();
     const codeButton = panel.getByLabel('عرض كود السؤال');
     await expect(panel.getByText('LIVE-Q', { exact: true })).toBeHidden();
     await codeButton.click();
     await expect(panel.getByText('LIVE-Q', { exact: true })).toBeVisible();
     if (screenshots) await admin.screenshot({ path: `${screenshots}/after-staff-note.png`, fullPage: true, animations: 'disabled' });
+    for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
+      await admin.setViewportSize({width,height});
+      await panel.scrollIntoViewIfNeeded();
+      const bounds = await panel.boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width+1);
+      if (screenshots) await admin.screenshot({path:`${screenshots}/note-groups-${width}.png`,fullPage:true,animations:'disabled'});
+    }
+    const stateWrite=admin.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().includes('/question-note-groups/'));
+    await panel.getByRole('button',{name:'قيد المراجعة',exact:true}).click();
+    expect((await stateWrite).status()).toBe(204);
+    await expect(panel.getByText('قيد المراجعة',{exact:true})).toBeVisible();
     await panel.getByRole('button', { name: 'فتح السؤال في البنك' }).click();
     await expect(admin.getByRole('heading', { name: 'مراجعة وتعديل عرض السؤال' })).toBeVisible();
+    const groupsPath = '/api/v1/assessment-attempts/question-note-groups';
+    expect((await page.request.get(groupsPath)).status()).toBe(403);
+    const groupedResponse = await admin.request.get(groupsPath);
+    expect(groupedResponse.status()).toBe(200);
+    const group = (await groupedResponse.json()).items[0];
+    expect(group).toMatchObject({ questionId, questionVersion: 1, noteCount: 1, status: 'in_review' });
+    const detailsPath = groupsPath + '/' + questionId + '/1';
+    const details = await (await admin.request.get(detailsPath)).json();
+    expect(details.items).toEqual([expect.objectContaining({ note, assessmentTitle: 'اختبار تجريبي جاهز' })]);
+    expect(JSON.stringify(details)).not.toContain(attemptPath!);
+    const adminCsrf = (await (await admin.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+    const staffHeaders = { 'X-CSRF-Token': adminCsrf };
+    expect((await admin.request.patch(detailsPath, { data: {status: 'resolved', expectedRevision: group.revision} })).status()).toBe(403);
+    expect((await admin.request.patch(detailsPath, {headers: staffHeaders, data: {status: 'resolved', expectedRevision: group.revision}})).status()).toBe(204);
+    expect((await admin.request.patch(detailsPath, {headers: staffHeaders, data: {status: 'in_review', expectedRevision: group.revision}})).status()).toBe(409);
+    expect((await page.request.put(writePath, {headers, data: {note}})).status()).toBe(204);
+    const resolved = (await (await admin.request.get(groupsPath)).json()).items[0];
+    expect(resolved).toMatchObject({status: 'resolved', revision: group.revision + 1});
+    expect((await page.request.put(writePath, {headers, data: {note: note + ' تحديث'}})).status()).toBe(204);
+    const reopened = (await (await admin.request.get(groupsPath)).json()).items[0];
+    expect(reopened).toMatchObject({status: 'new', revision: resolved.revision + 1, noteCount: 1});
+    expect((await page.request.put(writePath, {headers, data: {note}})).status()).toBe(204);
+    const beforeRace = (await (await admin.request.get(groupsPath)).json()).items[0];
+    const [staffRace, learnerRace] = await Promise.all([
+      admin.request.patch(detailsPath, {headers: staffHeaders, data: {status:'resolved',expectedRevision:beforeRace.revision}}),
+      page.request.put(writePath,{headers,data:{note:note+' مراجعة متزامنة'}}),
+    ]);
+    expect([204,409]).toContain(staffRace.status());
+    expect(learnerRace.status()).toBe(204);
+    expect((await (await admin.request.get(groupsPath)).json()).items[0].status).toBe('new');
+    expect((await page.request.put(writePath,{headers,data:{note}})).status()).toBe(204);
+    await other.goto(`/assessments/${process.env.PREPARED_ASSESSMENT_ID}/start`);
+    await expect(other.getByRole('heading',{name:stem,exact:true})).toBeVisible();
+    await other.getByRole('button',{name:/١٠ م\/ث$/}).first().click();
+    await other.getByRole('button',{name:'إنهاء الاختبار'}).click();
+    await other.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+    await expect(other).toHaveURL(/\/assessment-results\/[0-9a-f-]+/);
+    await other.getByRole('button',{name:/مراجعة الأسئلة/}).click();
+    const otherCard=other.getByRole('region',{name:'السؤال الحالي'}).locator('article');
+    await otherCard.getByRole('button',{name:'إرسال ملحوظة',exact:true}).click();
+    await otherCard.getByRole('textbox',{name:'إيه المشكلة في السؤال؟'}).fill('أحتاج توضيح الرسم.');
+    await otherCard.getByRole('button',{name:'إرسال إلى بنك الأسئلة'}).click();
+    await expect(otherCard.getByText('وصلت ملحوظتك إلى بنك الأسئلة.')).toBeVisible();
+    const accumulated=(await (await admin.request.get(groupsPath)).json()).items;
+    expect(accumulated).toHaveLength(1);
+    expect(accumulated[0]).toMatchObject({noteCount:2,questionVersion:1,status:'new'});
+    const accumulatedDetails=(await (await admin.request.get(detailsPath)).json()).items;
+    expect(accumulatedDetails).toHaveLength(2);
+    expect(accumulatedDetails.map((n:{note:string})=>n.note)).toEqual(expect.arrayContaining([note,'أحتاج توضيح الرسم.']));
+    console.log('genuine grouped question reports: two learners, one pinned question group, source titles, staff status, stale conflict, idempotent retry and concurrent reopen');
     const response = await admin.request.get('/api/v1/assessment-attempts/question-notes');
     const { items } = await response.json();
-    expect(items).toEqual([expect.objectContaining({ questionId, questionVersion: 1, note })]);
+    expect(items).toHaveLength(2);
+    expect(items).toEqual(expect.arrayContaining([expect.objectContaining({ questionId, questionVersion: 1, note })]));
     expect(JSON.stringify(items)).not.toContain(attemptPath!);
   } finally {
     await otherContext.close();
@@ -1043,4 +1124,536 @@ test('Learner choice grid: in-video answer pauses playback and persists', async 
   expect((await persisted.json()).answeredQuestionIds).toEqual(['speed-choice-grid']);
   await page.reload();
   await expect(page.getByText(/تم إجابة 1 من 1/)).toBeVisible();
+});
+
+test('subject and foundation placement mode guard actual', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_MODE_GUARD !== '1', 'local disposable fixture only');
+  const path='00000000-0000-4000-8000-000000000003', subject='00000000-0000-4000-8000-000000000004';
+  const exam=process.env.PREPARED_ASSESSMENT_ID!, practice='00000000-0000-0000-0000-000000000026';
+  const trainingLegacy='00000000-0000-0000-0000-000000000099', testsLegacy='00000000-0000-0000-0000-000000000098';
+  const admin=await page.request.post('/api/v1/auth/login',{data:{email:process.env.PREPARED_ADMIN_EMAIL,password:process.env.PREPARED_PASSWORD}});
+  expect(admin.status()).toBe(200);
+  const authHeaders={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+  const place=async(id:string,slot:string,topicId='')=>page.request.post('/api/v1/assessments/'+id+'/placements',{headers:authHeaders,data:{slot,pathId:path,subjectId:subject,topicId,accessType:'free',isVisible:true}});
+  const invalid=await place(exam,'foundation','00000000-0000-0000-0000-000000000023');
+  expect(invalid.status(),'exam must be rejected in foundation, not merely duplicate').toBe(409);
+  await page.context().clearCookies();
+  await page.goto('/login',{waitUntil:'domcontentloaded'});
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const ready=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click(); expect((await ready).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  for (const [slot,id,title] of [['training',trainingLegacy,'اختبار تجريبي جاهز'],['tests',testsLegacy,'تدريب الموضوع التجريبي']]) {
+    const available=await page.request.get('/api/v1/assessment-placements/available?pathId='+path+'&subjectId='+subject+'&slot='+slot);
+    expect(available.status()).toBe(200);
+    expect((await available.json()).items).not.toEqual(expect.arrayContaining([expect.objectContaining({placementId:id})]));
+    const progress=await page.request.get('/api/v1/assessment-placements/subject-progress?pathId='+path+'&subjectId='+subject+'&slot='+slot);
+    expect(progress.status()).toBe(200);
+    expect((await progress.json()).total).toBe(0);
+    await page.goto('/assessments?pathId='+path+'&subjectId='+subject+'&slot='+slot);
+    await expect(page.getByRole('heading',{name:'لا توجد اختبارات مطلوبة هنا الآن'})).toBeVisible();
+    await expect(page.getByRole('article').filter({hasText:title})).toHaveCount(0);
+    const csrf={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+    const start=await page.request.post('/api/v1/assessment-placements/'+id+'/start',{headers:csrf,data:{startKey:'mode-audit-'+slot}});
+    expect([403,404,409]).toContain(start.status());
+  }
+  const preview=await page.request.get('/api/v1/assessments/'+exam+'/access'); expect(preview.status()).toBe(200);
+  const access=await preview.json(); expect(access.accessAllowed??access.allowed).toBe(false);
+  await page.goto('/category/'+path+'?subject='+subject+'&tab=skills&topic=00000000-0000-0000-0000-000000000022&content=quizzes');
+  const dialog=page.getByTestId('foundation-topic-dialog');
+  await expect(dialog.getByRole('heading',{name:'تدريب الموضوع التجريبي',exact:true})).toBeVisible();
+  await expect(dialog.getByRole('heading',{name:'اختبار تجريبي جاهز',exact:true})).toHaveCount(0);
+  await dialog.getByRole('button',{name:'بدء التدريب: تدريب الموضوع التجريبي'}).click();
+  await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+
+  // Historical rows stay visible to staff for remediation; no need to
+  // delete learner history. Hiding is allowed, exposing it again is not.
+  expect((await page.request.post('/api/v1/auth/login',{data:{email:process.env.PREPARED_ADMIN_EMAIL,password:process.env.PREPARED_PASSWORD}})).status()).toBe(200);
+  const staffHeaders={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+  const staffList=await page.request.get('/api/v1/assessments/'+exam+'/placements');
+  expect(staffList.status()).toBe(200);
+  const old=(await staffList.json()).items.find((x:{id:string})=>x.id===trainingLegacy);
+  expect(old).toBeDefined();
+  const hidden=await page.request.patch('/api/v1/assessment-placements/'+trainingLegacy,{headers:staffHeaders,data:{expectedUpdatedAt:old.updatedAt,isVisible:false,accessType:'free',sortOrder:old.sortOrder}});
+  expect(hidden.status()).toBe(200);
+  const hiddenRow=(await hidden.json()).placement;
+  const reenable=await page.request.patch('/api/v1/assessment-placements/'+trainingLegacy,{headers:staffHeaders,data:{expectedUpdatedAt:hiddenRow.updatedAt,isVisible:true,accessType:'free',sortOrder:old.sortOrder}});
+  expect(reenable.status()).toBe(409);
+  for (const [id,slot,accessType] of [[exam,'tests','free'],[practice,'training','package']]) {
+    const correct=await page.request.post('/api/v1/assessments/'+id+'/placements',{headers:staffHeaders,data:{slot,pathId:path,subjectId:subject,accessType,isVisible:true}});
+    expect(correct.status()).toBe(201);
+  }
+  expect((await page.request.post('/api/v1/auth/login',{data:{email:process.env.PREPARED_OWNER_EMAIL,password:process.env.PREPARED_PASSWORD}})).status()).toBe(200);
+  const list=(slot:string)=>page.request.get('/api/v1/assessment-placements/available?pathId='+path+'&subjectId='+subject+'&slot='+slot);
+  const normalTests=await list('tests'); expect(normalTests.status()).toBe(200);
+  const testRows=(await normalTests.json()).items;
+  expect(testRows).toEqual([expect.objectContaining({assessmentId:exam,accessAllowed:true,canStart:true})]);
+  const normalTraining=await list('training'); expect(normalTraining.status()).toBe(200);
+  expect((await normalTraining.json()).items).toEqual([expect.objectContaining({assessmentId:practice,accessAllowed:false})]);
+  const learnerHeaders={'X-CSRF-Token':(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken};
+  const started=await page.request.post('/api/v1/assessment-placements/'+testRows[0].placementId+'/start',{headers:learnerHeaders,data:{startKey:'mode-guard-free-exam'}});
+  expect(started.status()).toBe(201);
+  const directAllowed=await page.request.get('/api/v1/assessments/'+exam+'/access');
+  expect((await directAllowed.json()).allowed).toBe(true);
+});
+
+
+test('practice feedback actual first-answer integrity and reload', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_FEEDBACK_TEST !== '1', 'local feedback fixture only');
+  const path = '00000000-0000-4000-8000-000000000003';
+  const subject = '00000000-0000-4000-8000-000000000004';
+  const topic = '00000000-0000-0000-0000-000000000022';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const logged = page.waitForResponse(r => r.url().includes('/api/v1/auth/login') && r.request().method() === 'POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await logged).status()).toBe(200);
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  await page.goto('/category/' + path + '?subject=' + subject + '&tab=skills&topic=' + topic + '&content=quizzes');
+  const dialog = page.getByTestId('foundation-topic-dialog');
+  await expect(dialog.getByRole('heading', { name: 'تدريب الموضوع التجريبي', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'بدء التدريب: تدريب الموضوع التجريبي' }).click();
+  await expect(page.getByText('سؤال تجريبي', { exact: true })).toBeVisible();
+  await expect(page.getByText('شرح تجريبي مثبت للإجابة')).toHaveCount(0);
+  const saved = page.waitForResponse(r => r.url().includes('/answers/') && r.request().method() === 'PUT');
+  await page.getByRole('button', { name: /لا$/ }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const attempt = (await response.json()).attempt;
+  expect(attempt.practiceFeedbackMode).toBe('after_answer');
+  expect(attempt.normalMode).toBe('practice');
+  await expect(page.getByText('تدريب جارٍ',{exact:true})).toBeVisible();
+  expect(attempt.answers).toHaveLength(1);
+  expect(attempt.answers[0]).toMatchObject({ answerLocked: true, selectedOptionIndex: 1, feedback: { isCorrect: false, correctOptionIndex: 0, explanation: 'شرح تجريبي مثبت للإجابة' } });
+  expect(attempt.questions.every((question: Record<string, unknown>) => !('correctOptionIndex' in question) && !('explanation' in question))).toBe(true);
+  await expect(page.getByText('إجابتك غير صحيحة')).toBeVisible();
+  await expect(page.getByText('شرح تجريبي مثبت للإجابة')).toBeVisible();
+  await expect(page.getByRole('button', { name: /لا$/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /نعم$/ })).toBeDisabled();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('شرح تجريبي مثبت للإجابة')).toBeVisible();
+  await expect(page.getByRole('button', { name: /لا$/ })).toHaveAttribute('aria-pressed', 'true');
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({width,height:900});
+    await expect(page.getByText('شرح تجريبي مثبت للإجابة')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await page.screenshot({path: `test-results/practice-feedback-actual-${width}.png`, fullPage:true});
+  }
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await expect(page.getByText('سؤال التدريب الثاني', {exact:true})).toBeVisible();
+  await expect(page.getByText('شرح السؤال الثاني فقط')).toHaveCount(0);
+  const second = page.waitForResponse(r => r.url().includes('/answers/') && r.request().method() === 'PUT');
+  await page.getByRole('button', {name: /اختيار صحيح/}).click();
+  expect((await second).status()).toBe(200);
+  await expect(page.getByText('شرح السؤال الثاني فقط')).toBeVisible();
+  await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByText('50%', {exact:true}).first()).toBeVisible();
+  console.log('genuine practice browser: first wrong, locked/reload, second correct, one correct of two after submit');
+});
+
+test('trainer actual draft opens canonical editor and submits for review', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_STAFF_AUTHORING !== '1', 'local staff fixture only');
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await page.locator('#smart-login-input').fill('prepared-trainer@example.invalid');
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const logged = page.waitForResponse(r => r.url().includes('/api/v1/auth/login') && r.request().method() === 'POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await logged).status()).toBe(200);
+  await page.goto('/trainer-dashboard');
+  await page.getByRole('button', { name:'الاختبارات والتقييمات', exact:true }).click();
+  await page.getByRole('button', { name:'إنشاء اختبار / تدريب', exact:true }).click();
+  const modal = page.getByRole('dialog', { name:'إنشاء اختبار تدريبي جديد' });
+  await modal.locator('input[type=text]').fill('تدريب المدرب التجريبي');
+  await modal.getByRole('combobox',{name:'نوع الاختبار'}).selectOption('practice');
+  const created = page.waitForResponse(r => r.url().endsWith('/api/v1/assessments') && r.request().method() === 'POST');
+  await modal.getByRole('button', {name:'إنشاء الاختبار', exact:true}).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const { assessment } = await response.json();
+  await expect(page.getByRole('heading', { name:'تعديل الاختبار', exact:true })).toBeVisible();
+  await expect(page.getByRole('button', {name:'اعتماد',exact:true})).toHaveCount(0);
+  const editorNav = page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'});
+  await editorNav.getByRole('button',{name:'الأسئلة',exact:true}).click();
+  await expect(page.getByRole('button',{name:/إضافة السؤال LIVE-Q/})).toBeVisible();
+  await page.getByRole('button',{name:/إضافة السؤال LIVE-Q/}).click();
+  await editorNav.getByRole('button',{name:'الإعدادات',exact:true}).click();
+  await page.getByRole('combobox',{name:'التغذية الراجعة'}).selectOption('after_answer');
+  const workflow=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id+'/workflow'));
+  await page.getByRole('button',{name:'حفظ وإرسال للمراجعة',exact:true}).click();
+  expect((await workflow).status()).toBe(200);
+  const detail = await page.request.get('/api/v1/assessments/'+assessment.id);
+  expect(detail.status()).toBe(200);
+  const {assessment: saved} = await detail.json();
+  expect(saved.workflowStatus).toBe('pending_review');
+  expect(saved.version.normalMode).toBe('practice');
+  expect(saved.version.practiceFeedbackMode).toBe('after_answer');
+  expect(saved.questions).toHaveLength(1);
+  expect(saved.ownerUserId).toBe(assessment.ownerUserId);
+  expect(saved.isPublished).toBe(false);
+  const csrf = (await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+  const denied = await page.request.post('/api/v1/assessments/'+assessment.id+'/publication', {
+    headers:{'X-CSRF-Token':csrf}, data:{expectedRevision:saved.revision,published:true}
+  });
+  expect(denied.status()).toBe(403);
+  await page.context().clearCookies();
+  await page.goto('/login', {waitUntil:'domcontentloaded'});
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_ADMIN_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const adminLogged=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();
+  expect((await adminLogged).status()).toBe(200);
+  await page.goto('/admin-dashboard/assessments');
+  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:'تدريب المدرب التجريبي',exact:true})});
+  await expect(card).toBeVisible();
+  await card.getByRole('button',{name:'فتح / تعديل'}).click();
+  await expect(page.getByRole('button',{name:'اعتماد',exact:true})).toBeVisible();
+  const approval=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id+'/workflow'));
+  await page.getByRole('button',{name:'اعتماد',exact:true}).click();
+  expect((await approval).status()).toBe(200);
+  await card.getByRole('button',{name:'فتح / تعديل'}).click();
+  const publication=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id+'/publication'));
+  await page.getByRole('button',{name:'نشر الاختبار',exact:true}).click();
+  expect((await publication).status()).toBe(200);
+  const final = (await (await page.request.get('/api/v1/assessments/'+assessment.id)).json()).assessment;
+  expect(final.isPublished).toBe(true);
+  expect(final.workflowStatus).toBe('approved');
+  expect(final.ownerUserId).toBe(assessment.ownerUserId);
+  expect(final.version.practiceFeedbackMode).toBe('after_answer');
+  console.log('genuine trainer+admin browser: own practice created through trainer editor, question selected, pending review, direct publish denied, admin approval and publication');
+});
+
+test('school teacher actual training authoring and scoped class publication', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_SCHOOL_AUTHORING !== '1', 'isolated school fixture only');
+  page.setDefaultTimeout(20000);
+  const login = async (email: string) => {
+    await page.context().clearCookies();
+    await page.goto('/login', {waitUntil:'domcontentloaded'});
+    await page.locator('#smart-login-input').fill(email);
+    await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const loginResult=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');
+    await page.locator('#smart-login-submit').click();
+    expect((await loginResult).status()).toBe(200);
+  };
+  const school='00000000-0000-4000-8000-000000000091';
+  const subject='00000000-0000-4000-8000-000000000004';
+  let title='تدريب المدرسة التجريبي';
+  await page.setViewportSize({width:820,height:1180});
+  await login('prepared-school-teacher@example.invalid');
+  await page.goto('/school-teacher-dashboard?schoolId='+school+'&tab=assessments');
+  await expect(page.getByTestId('teacher-workspace')).toBeVisible();
+  await page.getByRole('button',{name:'إنشاء اختبار جديد',exact:true}).click();
+  await page.getByRole('button',{name:/تدريب \/ اختبار علاجي مخصص/}).click();
+  await page.getByRole('textbox',{name:'عنوان الاختبار المركب'}).fill(title);
+  await expect(page.getByRole('combobox',{name:'المادة الدراسية للاختبار'})).toHaveValue(subject);
+  await page.getByRole('checkbox',{name:/LIVE-Q/}).first().check();
+  await expect(page.getByRole('combobox',{name:'التغذية الراجعة'})).toBeVisible();
+  await page.getByRole('combobox',{name:'التغذية الراجعة'}).selectOption('after_answer');
+  for (const [width,height] of [[390,844],[820,1180],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    await expect(page.getByRole('combobox',{name:'التغذية الراجعة'})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+1)).toBe(true);
+    await page.getByRole('combobox',{name:'التغذية الراجعة'}).scrollIntoViewIfNeeded();
+    const saveButton=page.getByRole('button',{name:'حفظ مسودة',exact:true});
+    await expect(saveButton).toBeVisible();
+    expect(await saveButton.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=window.innerHeight&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+    await page.screenshot({path:'test-results/school-practice-authoring-'+width+'.png',fullPage:true});
+  }
+  const create=page.waitForResponse(r=>r.url().endsWith('/api/v1/assessments')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'حفظ مسودة',exact:true}).click();
+  const createRes=await create;expect(createRes.status()).toBe(201);
+  const {assessment}=await createRes.json();
+  expect(assessment.version.kind).toBe('normal');
+  expect(assessment.version.normalMode).toBe('practice');
+  expect(assessment.version.practiceFeedbackMode).toBe('after_answer');
+  expect(createRes.request().postDataJSON().schoolDraftSchoolId).toBe(school);
+  const ownedList=(await (await page.request.get('/api/v1/assessments?ownedByMe=true&page=1&limit=20')).json()).items;
+  expect(ownedList.find((item:{id:string})=>item.id===assessment.id).schoolDraftSchoolId).toBe(school);
+  expect(assessment.isPublished).toBe(false);
+  expect(assessment.isVisible).toBe(false);
+  const owned=page.locator('section[aria-labelledby="teacher-owned-assessments-title"]');
+  await expect(owned.getByText(title,{exact:true})).toBeVisible();
+  await page.reload();
+  await owned.getByRole('listitem').filter({hasText:title}).getByRole('button',{name:'تعديل المسودة',exact:true}).click();
+  const editor = page.getByRole('dialog',{name:'تعديل مسودة المدرسة'});
+  await expect(editor.getByRole('heading',{name:'تعديل الاختبار'})).toBeVisible();
+  await expect(editor.getByRole('combobox',{name:'المادة الأساسية'}).or(editor.getByRole('combobox',{name:'مادة الاختبار'}))).toBeDisabled();
+  await expect(editor.getByRole('button',{name:'محاكاة تدريبية (أقسام ومؤقت)'})).toBeDisabled();
+  await expect(editor.getByRole('button',{name:'إرسال للمراجعة',exact:true})).toHaveCount(0);
+  const revisedTitle=title+' بعد المراجعة';
+  await editor.getByPlaceholder('مثال: الاختبار المحاكي الشامل للقدرات العامة — النموذج التجريبي 1').fill(revisedTitle);
+  await editor.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الصلاحيات والنشر'}).click();
+  await expect(editor.getByRole('combobox',{name:'سياسة وصول الاختبار'})).toHaveValue('private');
+  await expect(editor.getByRole('combobox',{name:'سياسة وصول الاختبار'})).toBeDisabled();
+  await editor.getByRole('navigation',{name:'أقسام منشئ الاختبارات'}).getByRole('button',{name:'الإعدادات'}).click();
+  for(const [width,height] of [[390,844],[820,1180],[1440,900]]) {
+    await page.setViewportSize({width,height});
+    await expect(editor.getByRole('button',{name:'حفظ المسودة',exact:true})).toBeVisible();
+    await editor.getByRole('button',{name:'حفظ المسودة',exact:true}).scrollIntoViewIfNeeded();
+    expect(await editor.getByRole('button',{name:'حفظ المسودة',exact:true}).evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=window.innerHeight&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+    await page.screenshot({path:'test-results/school-draft-edit-'+width+'.png',fullPage:true});
+  }
+  const edit=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id)&&r.request().method()==='PATCH');
+  await editor.getByRole('button',{name:'حفظ المسودة',exact:true}).click();
+  const editResponse=await edit;expect(editResponse.status()).toBe(200);
+  const revised=(await editResponse.json()).assessment;
+  expect(revised).toMatchObject({schoolDraftSchoolId:school,workflowStatus:'draft',isPublished:false,isVisible:false,version:{title:revisedTitle,accessType:'private',normalMode:'practice',practiceFeedbackMode:'after_answer'}});
+  expect(revised.questions.map((q:{questionId:string,questionVersion:number})=>[q.questionId,q.questionVersion])).toEqual(assessment.questions.map((q:{questionId:string,questionVersion:number})=>[q.questionId,q.questionVersion]));
+  // Reuse the valid synthetic browser token. GET /auth/csrf rotates it and would invalidate AuthProvider's cached token.
+  const schoolHeaders={'X-CSRF-Token':editResponse.request().headers()['x-csrf-token']};
+  const forgedEdit={...editResponse.request().postDataJSON(),expectedRevision:revised.revision,isVisible:true,version:{...revised.version,accessType:'free'}};
+  expect((await page.request.patch('/api/v1/assessments/'+assessment.id,{headers:schoolHeaders,data:forgedEdit})).status()).toBe(409);
+  expect((await page.request.post('/api/v1/assessments/'+assessment.id+'/workflow',{headers:schoolHeaders,data:{expectedRevision:revised.revision,status:'pending_review',reviewerNotes:''}})).status()).toBe(409);
+  const after=(await(await page.request.get('/api/v1/assessments/'+assessment.id)).json()).assessment;
+  expect(after.revision).toBe(revised.revision);
+  title=revisedTitle;
+  await expect(owned.getByText(title,{exact:true})).toBeVisible();
+  await owned.getByRole('listitem').filter({hasText:title}).getByRole('button',{name:'نشر للفصول',exact:true}).click();
+  await page.getByLabel('فصل الإسناد التجريبي',{exact:true}).check();
+  const published=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id+'/school-publication'));
+  await page.getByRole('button',{name:'تأكيد النشر',exact:true}).click();
+  expect((await published).status()).toBe(200);
+  await expect(owned.getByText('منشور للفصول')).toBeVisible();
+  await page.getByRole('button',{name:'إنشاء اختبار جديد',exact:true}).click();
+  await page.getByRole('button',{name:/تدريب \/ اختبار علاجي مخصص/}).click();
+  await expect(page.getByRole('combobox',{name:'التغذية الراجعة'})).toHaveValue('after_submission');
+  await page.getByRole('button',{name:'إغلاق تجهيز الاختبار'}).click();
+  await page.getByRole('button',{name:'إنشاء اختبار جديد',exact:true}).click();
+  await page.getByRole('button',{name:/إنشاء بالمواصفات من بنك الأسئلة المعتمد/}).click();
+  const normalTitle='اختبار المدرسة التجريبي';
+  await page.getByRole('textbox',{name:'عنوان الاختبار المركب'}).fill(normalTitle);
+  await expect(page.getByRole('combobox',{name:'التغذية الراجعة'})).toHaveCount(0);
+  await page.getByRole('checkbox',{name:/LIVE-Q/}).first().check();
+  const createdExam=page.waitForResponse(r=>r.url().endsWith('/api/v1/assessments')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'حفظ مسودة',exact:true}).click();
+  const examRes=await createdExam;expect(examRes.status()).toBe(201);
+  const normalExam=(await examRes.json()).assessment;
+  expect(normalExam.version.normalMode).toBe('exam');
+  expect(normalExam.version.practiceFeedbackMode).toBe('after_submission');
+  const examRow=owned.getByRole('listitem').filter({hasText:normalTitle});
+  await expect(examRow).toBeVisible();
+  await examRow.getByRole('button',{name:'نشر للفصول',exact:true}).click();
+  await page.getByLabel('فصل الإسناد التجريبي',{exact:true}).check();
+  const publishedExam=page.waitForResponse(r=>r.url().endsWith('/'+normalExam.id+'/school-publication'));
+  await page.getByRole('button',{name:'تأكيد النشر',exact:true}).click();
+  expect((await publishedExam).status()).toBe(200);
+  await login(process.env.PREPARED_OWNER_EMAIL!);
+  await page.goto('/assessment-assignments');
+  const card=page.getByRole('article').filter({hasText:title});
+  await expect(card).toBeVisible();
+  const startResponse=page.waitForResponse(r=>r.url().includes('/api/v1/assessment-assignments/')&&r.url().endsWith('/start'));
+  await card.getByRole('button',{name:'ابدأ التكليف',exact:true}).click();
+  const started=await startResponse;expect(started.status()).toBe(201);
+  const assignmentId=started.url().split('/').at(-2)!;
+  await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+  const answer=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+  await page.getByRole('button',{name:/لا$/}).click();
+  const answerRes=await answer;expect(answerRes.status()).toBe(200);
+  expect((await answerRes.json()).attempt.answers[0]).toMatchObject({answerLocked:true,feedback:{isCorrect:false}});
+  await expect(page.getByText('إجابتك غير صحيحة')).toBeVisible();
+  await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByText('0%',{exact:true}).first()).toBeVisible();
+  await page.goto('/assessment-assignments');
+  const normalCard=page.getByRole('article').filter({hasText:normalTitle});
+  await expect(normalCard).toBeVisible();
+  await normalCard.getByRole('button',{name:'ابدأ التكليف',exact:true}).click();
+  await expect(page.getByText('سؤال تجريبي',{exact:true})).toBeVisible();
+  const normalSave=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+  await page.getByRole('button',{name:/لا$/}).click();
+  const normalSaved=await normalSave;expect(normalSaved.status()).toBe(200);
+  const normalAttempt=(await normalSaved.json()).attempt;
+  expect(normalAttempt.normalMode).toBe('exam');
+  await expect(page.getByText('اختبار جارٍ',{exact:true})).toBeVisible();
+  expect(normalAttempt.answers[0].feedback).toBeUndefined();
+  expect(normalAttempt.answers[0].answerLocked).not.toBe(true);
+  await expect(page.getByText('إجابتك غير صحيحة')).toHaveCount(0);
+  await page.getByRole('button',{name:'إنهاء الاختبار'}).click();
+  await page.getByRole('button',{name:'نعم، قم بالتسليم'}).click();
+  await expect(page.getByText('0%',{exact:true}).first()).toBeVisible();
+  await login(process.env.PREPARED_OTHER_EMAIL!);
+  const mine=page.waitForResponse(r=>r.url().includes('/api/v1/assessment-assignments/mine?'));
+  await page.goto('/assessment-assignments');
+  const mineResponse=await mine;expect(mineResponse.status()).toBe(200);
+  expect((await mineResponse.json()).items).not.toEqual(expect.arrayContaining([expect.objectContaining({assignmentId})]));
+  await expect(page.getByText(title,{exact:true})).toHaveCount(0);
+  const csrf=(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+  const denied=await page.request.post('/api/v1/assessment-assignments/'+assignmentId+'/start',{headers:{'X-CSRF-Token':csrf},data:{startKey:'unassigned-other-school'}});
+  expect([403,404]).toContain(denied.status());
+  console.log('genuine school teacher browser: scoped practice and exam drafts, class publication, distinct feedback, other student excluded; private draft reopened and edited safely');
+});
+
+test('full timed mock structure draft validation and publication actual', async ({ page }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_FULL_MOCK_PROFILE !== '1','isolated synthetic full mock fixture only');
+  page.setDefaultTimeout(20000);
+  await page.goto('/login',{waitUntil:'domcontentloaded'});
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_ADMIN_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const logged=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();expect((await logged).status()).toBe(200);
+  await page.goto('/admin-dashboard/assessments');
+  await page.getByRole('button',{name:'اختبار جديد',exact:true}).click();
+  await page.getByPlaceholder('مثال: EXAM-TAH-PHYS-01 أو MOCK-QUD-01').fill('LIVE-FULL-MOCK');
+  await page.getByPlaceholder('مثال: الاختبار المحاكي الشامل للقدرات العامة — النموذج التجريبي 1').fill('محاكاة زمنية تجريبية كاملة');
+  await page.getByRole('combobox',{name:'مسار الاختبار'}).selectOption('00000000-0000-4000-8000-000000000003');
+  const nav=page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'});
+  await nav.getByRole('button',{name:'الأقسام والمؤقت',exact:true}).click();
+  await page.getByRole('button',{name:'محاكاة زمنية كاملة للقدرات (120 سؤالًا)',exact:true}).click();
+  await expect(page.getByPlaceholder('عنوان القسم...')).toHaveCount(5);
+  await expect(page.getByText(/قبل الاعتماد والنشر: أكمل 24 سؤالًا لكل قسم/)).toBeVisible();
+  await page.screenshot({path:'test-results/full-mock-empty-structure.png',fullPage:true});
+  const generateSection=async(section:number)=>{
+    await nav.getByRole('button',{name:'الأسئلة',exact:true}).click();
+    await page.getByLabel('مادة البحث في بنك الأسئلة').selectOption('00000000-0000-4000-8000-000000000004');
+    if(!(await page.getByRole('combobox',{name:'عدد الأسئلة المطلوب'}).isVisible())) await page.getByRole('button',{name:'التوليد التلقائي للأسئلة من البنك'}).click();
+    await page.getByRole('combobox',{name:'عدد الأسئلة المطلوب'}).selectOption('24');
+    await page.getByText('تعيين للقسم',{exact:true}).locator('..').locator('select').selectOption({label:'القسم '+section});
+    await page.getByRole('button',{name:'بدء التوليد والإضافة الآن'}).click();
+    await expect(page.getByText('إجمالي الأسئلة في الاختبار حالياً: '+(section*24)+' سؤال',{exact:false})).toBeVisible();
+  };
+  await generateSection(1);
+  const saved=page.waitForResponse(r=>r.url().endsWith('/api/v1/assessments')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'حفظ الاختبار',exact:true}).click();
+  const savedRes=await saved;expect(savedRes.status()).toBe(201);
+  const {assessment}=await savedRes.json();
+  expect(assessment.version.presentation.mockStructureProfile).toBe('qudrat_full_120');
+  expect(assessment.questions).toHaveLength(24);
+  const csrf=(await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+  const refused=await page.request.post('/api/v1/assessments/'+assessment.id+'/workflow',{headers:{'X-CSRF-Token':csrf},data:{expectedRevision:assessment.revision,status:'pending_review',reviewerNotes:''}});
+  expect(refused.status()).toBe(409);expect((await refused.json()).message).toContain('120 سؤالًا');
+  const wrongRevision=await page.request.post('/api/v1/assessments/'+assessment.id+'/workflow',{headers:{'X-CSRF-Token':csrf},data:{expectedRevision:assessment.revision+1,status:'pending_review',reviewerNotes:''}});
+  expect(wrongRevision.status()).toBe(409);
+  await page.reload({waitUntil:'domcontentloaded'});
+  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:'محاكاة زمنية تجريبية كاملة',exact:true})});
+  await expect(card).toBeVisible();await card.getByRole('button',{name:'فتح / تعديل'}).click();
+  for(let i=2;i<=5;i++) await generateSection(i);
+  await nav.getByRole('button',{name:'الأقسام والمؤقت',exact:true}).click();
+  await expect(page.getByText(/اكتمل الهيكل الزمني والأسئلة/)).toBeVisible();
+  await page.screenshot({path:'test-results/full-mock-completed-structure.png',fullPage:true});
+  await nav.getByRole('button',{name:'الإعدادات',exact:true}).click();
+  const published=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id+'/publication')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'حفظ ونشر الاختبار الآن',exact:true}).click();
+  expect((await published).status()).toBe(200);
+  const detail=(await (await page.request.get('/api/v1/assessments/'+assessment.id)).json()).assessment;
+  expect(detail.isPublished).toBe(true);expect(detail.questions).toHaveLength(120);
+  expect(detail.version.timeLimitSeconds).toBe(7500);
+  for(const section of detail.sections){expect(section.timeLimitSeconds).toBe(1500);expect(section.strictLock).toBe(true);expect(detail.questions.filter((q:{sectionId:string})=>q.sectionId===section.id)).toHaveLength(24);}
+  await page.context().clearCookies();
+  await page.goto('/login',{waitUntil:'domcontentloaded'});
+  await page.locator('#smart-login-input').fill(process.env.PREPARED_OWNER_EMAIL!);
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const studentLogged=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();expect((await studentLogged).status()).toBe(200);
+  await page.goto('/category/00000000-0000-4000-8000-000000000003?tab=mock-exams');
+  const catalogHeading=page.getByRole('heading',{name:'محاكاة زمنية تجريبية كاملة',exact:true});
+  await expect(catalogHeading).toBeVisible();
+  const mockCard=catalogHeading.locator('../../..');
+  await expect(mockCard.getByText('120 سؤال',{exact:true})).toBeVisible();
+  await expect(mockCard.getByText('5 أقسام',{exact:true})).toBeVisible();
+  await expect(mockCard.getByText('125 دقيقة',{exact:true})).toBeVisible();
+  const startResponse=page.waitForResponse(r=>r.url().endsWith('/assessments/'+assessment.id+'/attempts')&&r.request().method()==='POST');
+  await mockCard.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click();
+  const started=await startResponse;expect(started.status()).toBe(201);
+  const {attempt}=await started.json();
+  expect(attempt.totalQuestions).toBe(120);expect(attempt.questions).toHaveLength(24);expect(attempt.sections).toHaveLength(5);
+  await expect(page.getByText('اختبار محاكي جارٍ',{exact:true})).toBeVisible();
+  for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
+    await page.setViewportSize({width,height});
+    await expect(page.getByRole('navigation',{name:'لوحة الأسئلة'})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.screenshot({path:'test-results/full-mock-learner-'+width+'.png',fullPage:true});
+  }
+  const attempted=new Set<string>();
+  const questionBoard=page.getByRole('navigation',{name:'لوحة الأسئلة'});
+  const expectCurrent=(index:number)=>expect(questionBoard.getByRole('button',{name:String(index),exact:true})).toHaveAttribute('aria-current','step');
+  for(let section=0;section<5;section++){
+    await expectCurrent(1);
+    const current=(await (await page.request.get('/api/v1/assessment-attempts/'+attempt.id)).json()).attempt;
+    expect(current.questions).toHaveLength(24);
+    for(const q of current.questions){expect(attempted.has(q.id)).toBe(false);attempted.add(q.id);}
+    if(current.questions[0].id==='00000000-0000-0000-0000-000000000005'){
+      await page.getByRole('navigation',{name:'لوحة الأسئلة'}).getByRole('button',{name:'2',exact:true}).click();
+      await expectCurrent(2);
+    }
+    const answer=page.waitForResponse(r=>r.url().includes('/answers/')&&r.request().method()==='PUT');
+    await page.getByRole('group',{name:'الاختيارات'}).locator('button[aria-pressed]').first().click();
+    expect((await answer).status()).toBe(200);
+    await page.getByRole('navigation',{name:'لوحة الأسئلة'}).getByRole('button',{name:'24',exact:true}).click();
+    await expectCurrent(24);
+    await page.getByRole('button',{name:'إنهاء القسم والانتقال',exact:true}).click();
+    await page.getByRole('button',{name:'تأكيد الانتقال',exact:true}).click();
+    if(section<4) await expectCurrent(1);
+  }
+  expect(attempted.size).toBe(120);
+  await expect(page.getByRole('heading',{name:'نتيجة الاختبار',exact:true})).toBeVisible();
+  const result=(await (await page.request.get('/api/v1/assessment-attempts/'+attempt.id+'/result')).json()).result;
+  expect(result).toMatchObject({totalQuestions:120,correctAnswers:5,unanswered:115});
+  expect(result.score).toBeCloseTo(100*5/120,2);
+  const review=(await(await page.request.get('/api/v1/assessment-attempts/'+attempt.id+'/review')).json()).detail;
+  expect(review.skillAnalysis.items).toEqual(expect.arrayContaining([expect.objectContaining({skillId:'00000000-0000-0000-0000-000000000021',questionCount:1,answeredCount:0,correctCount:0,status:'insufficient'})]));
+  await expect(page.getByText('مهارات بأدلة غير كافية',{exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/خطة تحسين لمهارة/})).toHaveCount(0);
+  await expect(page.getByText('نقاط المحاكي',{exact:true})).toBeVisible();
+  await expect(page.getByText('4.2%',{exact:true}).first()).toBeVisible();
+  for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
+    await page.setViewportSize({width,height});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.screenshot({path:'test-results/full-mock-result-'+width+'.png',fullPage:true});
+  }
+  console.log('genuine full timed mock browser: incomplete review denied, exact 120 question 5x24 block structured simulation published and learner completed all five locked blocks, unanswered skill not diagnosed');
+});
+
+test('subject scoped trainer explicitly selects only assigned path and subject, reopens draft', async({page})=>{
+  test.skip(process.env.PREPARED_QUIZ_LIVE!=='1'||process.env.PREPARED_TRAINER_SCOPE_CHOICES!=='1','isolated subject-only trainer');
+  page.setDefaultTimeout(20000);
+  await page.goto('/login',{waitUntil:'domcontentloaded'});
+  await page.locator('#smart-login-input').fill('prepared-subject-trainer@example.invalid');
+  await page.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+  const logged=page.waitForResponse(r=>r.url().includes('/api/v1/auth/login')&&r.request().method()==='POST');
+  await page.locator('#smart-login-submit').click();expect((await logged).status()).toBe(200);
+  await page.goto('/trainer-dashboard');
+  await page.getByRole('button',{name:'الاختبارات والتقييمات',exact:true}).click();
+  await page.getByRole('button',{name:'إنشاء اختبار / تدريب',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'إنشاء اختبار تدريبي جديد'});
+  await expect(modal.getByRole('combobox',{name:'مسار الاختبار'})).toBeVisible();
+  const paths=modal.getByRole('combobox',{name:'مسار الاختبار'});
+  const subjects=modal.getByRole('combobox',{name:'مادة الاختبار'});
+  await expect(paths).toHaveValue('00000000-0000-4000-8000-000000000301');
+  await expect(paths.getByRole('option')).toHaveText(['اختر المسار','مسار الإسناد الثاني']);
+  await expect(subjects).toHaveValue('00000000-0000-4000-8000-000000000302');
+  await expect(subjects.getByRole('option')).toHaveText(['اختر المادة','مادة الإسناد فقط']);
+  await expect(modal.getByRole('combobox',{name:'نوع الاختبار'}).getByRole('option',{name:'محاكي'})).toHaveAttribute('disabled','');
+  await modal.getByRole('textbox',{name:'عنوان الاختبار'}).fill('تدريب الإسناد المحدد');
+  await modal.getByRole('combobox',{name:'نوع الاختبار'}).selectOption('practice');
+  for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
+    await page.setViewportSize({width,height});
+    const save=modal.getByRole('button',{name:'إنشاء الاختبار',exact:true});
+    expect(await save.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=window.innerHeight&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+    await page.screenshot({path:'test-results/trainer-assessment-scope-'+width+'.png',fullPage:true});
+  }
+  const request=page.waitForResponse(r=>r.url().endsWith('/api/v1/assessments')&&r.request().method()==='POST');
+  await modal.getByRole('button',{name:'إنشاء الاختبار',exact:true}).click();
+  const created=await request;expect(created.status()).toBe(201);
+  const {assessment}=await created.json();
+  expect(assessment.version).toMatchObject({pathId:'00000000-0000-4000-8000-000000000301',subjectId:'00000000-0000-4000-8000-000000000302',normalMode:'practice'});
+  await expect(page.getByRole('heading',{name:'تعديل الاختبار',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'العودة لمركز الاختبارات'}).click();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'الاختبارات والتقييمات',exact:true}).click();
+  await page.getByRole('button',{name:'تعديل تدريب الإسناد المحدد',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'تعديل الاختبار',exact:true})).toBeVisible();
+  const nav=page.getByRole('navigation',{name:'أقسام منشئ الاختبارات'});
+  await nav.getByRole('button',{name:'الأسئلة',exact:true}).click();
+  await page.getByRole('button',{name:'إضافة السؤال LIVE-SCOPE-Q',exact:true}).click();
+  const workflow=page.waitForResponse(r=>r.url().endsWith('/'+assessment.id+'/workflow'));
+  await nav.getByRole('button',{name:'الإعدادات',exact:true}).click();
+  await page.getByRole('button',{name:'حفظ وإرسال للمراجعة',exact:true}).click();
+  expect((await workflow).status()).toBe(200);
+  const final=(await(await page.request.get('/api/v1/assessments/'+assessment.id)).json()).assessment;
+  expect(final.workflowStatus).toBe('pending_review');
+  expect(final.questions).toHaveLength(1);
+  console.log('genuine subject-only trainer browser: exact eligible scope, mock disabled, draft reopened and submitted');
 });

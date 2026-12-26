@@ -67,10 +67,11 @@ export function AssessmentEditorQuestionsTab() {
                   >
                     <option value={10}>10 أسئلة</option>
                     <option value={20}>20 سؤالاً</option>
-                    <option value={25}>25 سؤالاً (قسم قياس كامل)</option>
+                    <option value={24}>24 سؤالًا (عدد أسئلة القسم في المحاكاة الكاملة)</option>
+                    <option value={25}>25 سؤالًا (تدريب مخصص)</option>
                     <option value={40}>40 سؤالاً</option>
                     <option value={50}>50 سؤالاً</option>
-                    <option value={100}>100 سؤال (محاكي كامل)</option>
+                    <option value={100}>100 سؤال (تدريب مخصص)</option>
                   </select>
                 </div>
 

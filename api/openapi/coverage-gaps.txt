@@ -5,9 +5,7 @@ GET /api/school-access/director/schools/{schoolId}/academic/assessments/{assessm
 GET /api/school-access/director/schools/{schoolId}/academic/available-questions
 GET /api/v1/ai/generate-assessment/access
 GET /api/v1/assessment-attempts/self/current
-GET /api/v1/assessments/{id}
 GET /api/v1/questions/{id}/section
-PATCH /api/v1/assessments/{id}
 POST /api/school-access/director/schools/{schoolId}/academic/assessments
 POST /api/v1/ai/chat
 POST /api/v1/ai/generate-assessment

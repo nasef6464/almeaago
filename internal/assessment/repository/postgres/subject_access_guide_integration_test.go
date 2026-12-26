@@ -30,8 +30,8 @@ func TestSubjectAccessGuidePostgresDoesNotTruncateOrMixScopes(t *testing.T) {
 	_, err = db.Exec(ctx, `
 CREATE TEMP TABLE foundation_topics(id uuid,parent_topic_id uuid,path_id uuid,subject_id uuid,status text,is_visible bool,is_locked bool);
 CREATE TEMP TABLE library_items(path_id uuid,subject_id uuid,workflow_status text,is_visible bool,is_locked bool);
-CREATE TEMP TABLE assessments(id uuid,workflow_status text,is_published bool,is_visible bool);
-CREATE TEMP TABLE assessment_versions(assessment_id uuid,version int,access_type text,assessment_kind text);
+CREATE TEMP TABLE assessments(id uuid,workflow_status text,is_published bool,is_visible bool,published_version int DEFAULT 1);
+CREATE TEMP TABLE assessment_versions(assessment_id uuid,version int,access_type text,assessment_kind text,normal_mode text);
 CREATE TEMP TABLE assessment_learning_placements(assessment_id uuid,assessment_version int,path_id uuid,subject_id uuid,slot text,access_type text,is_visible bool);
 INSERT INTO foundation_topics SELECT md5('root-'||n::text)::uuid,NULL,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','active',true,false FROM generate_series(1,55) n;
 INSERT INTO foundation_topics VALUES
@@ -45,10 +45,10 @@ INSERT INTO foundation_topics VALUES
  ('00000000-0000-0000-0000-000000000108',NULL,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','inactive',true,true),
  ('00000000-0000-0000-0000-000000000109','00000000-0000-0000-0000-000000000108','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','active',true,false);
 INSERT INTO library_items VALUES ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','approved',true,true),('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','draft',true,false);
-INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000010','approved',true,true),('00000000-0000-0000-0000-000000000011','approved',false,true);
-INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000010',1,'free','normal'),('00000000-0000-0000-0000-000000000011',1,'private','normal');
+INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000010','approved',true,true,1),('00000000-0000-0000-0000-000000000011','approved',false,true,1),('00000000-0000-0000-0000-000000000012','approved',true,true,1);
+INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000010',1,'free','normal','practice'),('00000000-0000-0000-0000-000000000011',1,'private','normal','exam'),('00000000-0000-0000-0000-000000000012',1,'free','normal','exam');
 INSERT INTO assessment_learning_placements SELECT '00000000-0000-0000-0000-000000000010',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','training','free',true FROM generate_series(1,55);
-INSERT INTO assessment_learning_placements VALUES ('00000000-0000-0000-0000-000000000010',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','tests','package',true),('00000000-0000-0000-0000-000000000011',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','tests','inherit',true),('00000000-0000-0000-0000-000000000010',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000003','tests','inherit',true);
+INSERT INTO assessment_learning_placements VALUES ('00000000-0000-0000-0000-000000000012',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','tests','package',true),('00000000-0000-0000-0000-000000000010',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','tests','free',true),('00000000-0000-0000-0000-000000000011',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','tests','inherit',true),('00000000-0000-0000-0000-000000000010',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000003','tests','inherit',true);
 `)
 	if err != nil {
 		t.Fatal(err)

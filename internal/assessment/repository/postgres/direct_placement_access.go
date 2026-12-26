@@ -33,6 +33,7 @@ LEFT JOIN subjects s ON s.id=p.subject_id AND s.path_id=p.path_id
 LEFT JOIN levels l ON l.id=s.level_id AND l.path_id=p.path_id
 WHERE p.assessment_id=$1::uuid AND p.is_visible AND p.slot IN ('training','tests')
   AND a.workflow_status='approved' AND a.is_published AND a.is_visible
+  AND `+learnerPlacementModePredicate+`
   AND (p.subject_id IS NULL OR (s.status='active' AND COALESCE(s.presentation->>'isVisible','true') <> 'false'
        AND (s.level_id IS NULL OR (l.status='active' AND COALESCE(l.presentation->>'isVisible','true') <> 'false'))))
 ORDER BY p.sort_order,p.id`, assessmentID)

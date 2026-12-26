@@ -1,10 +1,11 @@
+import { TrainerCreateQuizModal } from './TrainerCreateQuizModal';
 import { TrainerScheduleModal } from './TrainerScheduleModal';
 import { Check, Eye, FilePlus2, Loader2, X } from 'lucide-react';
 import { useTrainerDashboard } from './TrainerDashboardContext';
 import { statusLabel } from './trainerDashboardUtils';
 
 export function TrainerDashboardModals() {
-  const { previewLoading, submitting, taxonomy, scopedPaths, selectedPathId, setSelectedPathId, selectedSubjectId, setSelectedSubjectId, scopedSubjects, subjectSkills, showCreateCourseModal, setShowCreateCourseModal, courseSkillId, setCourseSkillId, courseFormError, setCourseFormError, newCourseTitle, setNewCourseTitle, newCourseDescription, setNewCourseDescription, newCourseLevel, setNewCourseLevel, newCourseDuration, setNewCourseDuration, handleCreateCourse, previewQuiz, setPreviewQuiz, quizFormError, showCreateQuizModal, setShowCreateQuizModal, newQuizTitle, setNewQuizTitle, newQuizKind, setNewQuizKind, newQuizPassingScore, setNewQuizPassingScore, newQuizTimeMinutes, setNewQuizTimeMinutes, handleCreateQuiz, previewQuestion, setPreviewQuestion, showCreateQuestionModal, setShowCreateQuestionModal, newQuestionText, setNewQuestionText, newQuestionDifficulty, setNewQuestionDifficulty, newQuestionSkillId, setNewQuestionSkillId, newQuestionOptions, setNewQuestionOptions, newQuestionCorrectIdx, setNewQuestionCorrectIdx, newQuestionExplanation, setNewQuestionExplanation, handleCreateQuestion } = useTrainerDashboard();
+  const { previewLoading, submitting, taxonomy, scopedPaths, selectedPathId, setSelectedPathId, selectedSubjectId, setSelectedSubjectId, scopedSubjects, subjectSkills, showCreateCourseModal, setShowCreateCourseModal, courseSkillId, setCourseSkillId, courseFormError, setCourseFormError, newCourseTitle, setNewCourseTitle, newCourseDescription, setNewCourseDescription, newCourseLevel, setNewCourseLevel, newCourseDuration, setNewCourseDuration, handleCreateCourse, previewQuiz, setPreviewQuiz, previewQuestion, setPreviewQuestion, showCreateQuestionModal, setShowCreateQuestionModal, newQuestionText, setNewQuestionText, newQuestionDifficulty, setNewQuestionDifficulty, newQuestionSkillId, setNewQuestionSkillId, newQuestionOptions, setNewQuestionOptions, newQuestionCorrectIdx, setNewQuestionCorrectIdx, newQuestionExplanation, setNewQuestionExplanation, handleCreateQuestion } = useTrainerDashboard();
 
   return (
     <>
@@ -125,79 +126,7 @@ export function TrainerDashboardModals() {
           )}
 
     <TrainerScheduleModal />
-    {showCreateQuizModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" dir="rtl">
-              <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <h3 className="text-base font-black text-slate-900">إنشاء اختبار تدريبي جديد</h3>
-                  <button type="button" onClick={() => setShowCreateQuizModal(false)} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-                    <X size={18} />
-                  </button>
-                </div>
-                <form onSubmit={handleCreateQuiz} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">عنوان الاختبار</label>
-                    <input
-                      type="text"
-                      required
-                      value={newQuizTitle}
-                      onChange={(e) => setNewQuizTitle(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                    />
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">النوع</label>
-                      <select
-                        value={newQuizKind}
-                        onChange={(e) => setNewQuizKind(e.target.value as typeof newQuizKind)}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                      >
-                        <option value="exam">اختبار</option>
-                        <option value="practice">تدريب</option>
-                        <option value="mock">محاكي</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">نسبة النجاح %</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={newQuizPassingScore}
-                        onChange={(e) => setNewQuizPassingScore(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">المدة (دقائق)</label>
-                      <input
-                        type="number"
-                        min="5"
-                        value={newQuizTimeMinutes}
-                        onChange={(e) => setNewQuizTimeMinutes(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800"
-                      />
-                    </div>
-                  </div>
-                  {!taxonomy ? (
-                    <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-500">جارٍ تحميل المسارات والمواد...</p>
-                  ) : null}
-                  {quizFormError ? (
-                    <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] font-black text-rose-700">{quizFormError}</p>
-                  ) : null}
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onClick={() => setShowCreateQuizModal(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700">
-                      إلغاء
-                    </button>
-                    <button type="submit" disabled={submitting} className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-black text-white hover:bg-indigo-700 disabled:opacity-50">
-                      {submitting ? 'جارٍ الحفظ...' : 'إنشاء الاختبار'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
+    <TrainerCreateQuizModal />
 
     {showCreateQuestionModal && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 overflow-y-auto" dir="rtl">

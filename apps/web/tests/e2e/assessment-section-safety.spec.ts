@@ -7,7 +7,7 @@ async function openMockBuilder(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/questions?**', route => route.fulfill({ json: pageResult }));
   await page.goto('/tests/e2e/fixtures/assessment-save-workflow.html', { waitUntil: 'domcontentloaded' });
   const nav = page.getByRole('navigation', { name: 'أقسام منشئ الاختبارات' });
-  await page.getByRole('button', { name: 'محاكي قياس رسمي (أقسام ومؤقت)' }).click();
+  await page.getByRole('button', { name: 'محاكاة تدريبية (أقسام ومؤقت)' }).click();
   await nav.getByRole('button', { name: 'الأقسام والمؤقت', exact: true }).click();
   await page.getByRole('button', { name: 'إضافة قسم مخصص' }).click();
   await nav.getByRole('button', { name: 'الأسئلة', exact: true }).click();

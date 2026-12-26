@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { ResultDetail } from '../api/attempt-client';
+import { formatResultPercent } from '../resultSkillEvidence';
 import { formatResultDuration } from '../relativeDate';
 import { ResultDonutChart } from './ResultDonutChart';
 import { AssessmentSubjectResults } from './AssessmentSubjectResults';
@@ -26,10 +27,10 @@ export function AssessmentResultSummary({ detail, navigation, full, onToggleFull
   const { result } = detail;
   const reviewCount = detail.allowQuestionReview ? (detail.questions?.length ?? 0) : 0;
   const tone = result.score >= 85
-    ? { title: 'أداء متميز', message: 'حافظ على مستواك وثبّت المهارات التي أتقنتها.', gradient: 'from-emerald-50 to-white', text: 'text-emerald-700', ring: '#10b981' }
+    ? { title: 'أداء متميز', message: 'نتيجة جيدة في هذه المحاولة؛ واصل التدريب لتثبيت المهارات.', gradient: 'from-emerald-50 to-white', text: 'text-emerald-700', ring: '#10b981' }
     : result.score >= 60
-      ? { title: 'أداء جيد', message: 'راجع المهارات التي تحتاج دعمًا، ثم جرّب تدريبًا قصيرًا.', gradient: 'from-amber-50 to-white', text: 'text-amber-700', ring: '#f59e0b' }
-      : { title: 'يحتاج مراجعة', message: 'ابدأ بأضعف مهارة، ثم حل تدريبًا قصيرًا.', gradient: 'from-rose-50 to-white', text: 'text-rose-700', ring: '#f43f5e' };
+      ? { title: 'أداء جيد', message: practiceURL ? 'راجع المهارات التي تحتاج دعمًا، ثم جرّب تدريبًا قصيرًا.' : 'راجع إجاباتك وأكمل تدريبًا إضافيًا عند الحاجة.', gradient: 'from-amber-50 to-white', text: 'text-amber-700', ring: '#f59e0b' }
+      : { title: 'يحتاج مراجعة', message: practiceURL ? 'ابدأ بالمهارة التي تحتاج دعمًا، ثم حل تدريبًا قصيرًا.' : 'راجع الأسئلة المتروكة والأخطاء، ثم أجب عن مزيد من الأسئلة قبل تشخيص المهارات.', gradient: 'from-rose-50 to-white', text: 'text-rose-700', ring: '#f43f5e' };
   const timePerQuestion = result.totalQuestions > 0 && Number.isFinite(result.timeSpentSeconds)
     ? `${Math.round(result.timeSpentSeconds / result.totalQuestions)} ث/سؤال`
     : '—';
@@ -82,8 +83,8 @@ export function AssessmentResultSummary({ detail, navigation, full, onToggleFull
             <div className="relative flex h-28 items-center justify-center overflow-hidden rounded-2xl border border-white bg-white/90 p-1 sm:h-44 sm:p-3 [&>div]:min-h-0">
               <ResultDonutChart data={distribution} primaryColor={tone.ring} />
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className={`text-2xl font-black sm:text-4xl ${tone.text}`}>{result.score}%</span>
-                <span className="text-xs font-black text-gray-500">درجتك</span>
+                <span className={`text-2xl font-black sm:text-4xl ${tone.text}`}>{formatResultPercent(result.score)}%</span>
+                <span className="text-[9px] font-black text-gray-500 sm:text-xs">{detail.assessmentKind === "mock" ? "نقاط المحاكي" : "درجتك"}</span>
               </div>
             </div>
             <div className="min-w-0 space-y-3">
@@ -104,6 +105,7 @@ export function AssessmentResultSummary({ detail, navigation, full, onToggleFull
             </div>
           </div>
 
+          {detail.assessmentKind === "mock" && <p className="mt-4 rounded-xl bg-white/90 p-3 text-xs font-bold text-slate-700">نسبة الإجابات الصحيحة: {result.totalQuestions ? (100 * result.correctAnswers / result.totalQuestions).toFixed(1) : "—"}% · نقاط المحاكي حسب أوزان الأسئلة وليست درجة قياس الرسمية أو ترتيبًا مئينيًا.</p>}
           <AssessmentSubjectResults detail={detail} />
           <AssessmentSectionResults sections={detail.sectionResults} />
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-200/80 pt-3 sm:flex sm:flex-wrap print:hidden">

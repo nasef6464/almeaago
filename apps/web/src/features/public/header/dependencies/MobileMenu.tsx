@@ -29,14 +29,19 @@ export function MobileMenu({
   text,
 }: MobileMenuProps) {
   const navigate = useNavigate();
+  // The full menu already exposes each path's mock exams below its subjects.
+  // Avoid a second link labelled like the path but opening its mock tab.
+  const pathMocks = new Set(navigationMenu.flatMap(item =>
+    (item.children || []).flatMap(child => 'isMockExam' in child && child.isMockExam ? [child.link] : []),
+  ));
   return (
-    <div role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in">
+    <div role="navigation" aria-label="قائمة التنقل الكاملة" className="fixed inset-0 z-40 bg-white overflow-y-auto pb-20 animate-fade-in xl:absolute xl:inset-auto xl:top-full xl:left-[max(1.5rem,calc(50%-24rem))] xl:max-h-[calc(100dvh-6rem)] xl:w-96 xl:rounded-2xl xl:border xl:border-slate-200 xl:pb-0 xl:shadow-xl">
       <div className="sticky top-0 z-10 hidden border-b border-slate-100 bg-white px-4 py-3 xl:flex">
         <button
           type="button"
           ref={desktopDrawerCloseRef}
           onClick={closeNavigation}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:bg-slate-100"
+          className="inline-flex cursor-pointer h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 hover:bg-slate-100"
         >
           <X size={20} aria-hidden="true" /> إغلاق القائمة
         </button>
@@ -47,15 +52,17 @@ export function MobileMenu({
 
           return (
             <div key={`mobile-nav-${item.id}-${index}`} className="mb-4">
-              <Link
-                to={item.link || '#'}
+              {!item.link || item.link === '#' ? (
+                <h3 className="mb-2 text-lg font-bold text-gray-800">{item.label}</h3>
+              ) : <Link
+                to={item.link}
                 data-mobile-nav={String(item.id || '')}
                 className="flex items-center gap-3 font-bold text-lg text-gray-800 mb-2"
                 onClick={() => setIsMobileMenuOpen(false)}
               >
                 {icon ? <span className="text-amber-500">{icon}</span> : null}
                 {item.label}
-              </Link>
+              </Link>}
 
               {item.children ? (
                 <div className="pr-9 space-y-2 border-r-2 border-gray-100 mr-1">
@@ -131,7 +138,8 @@ export function MobileMenu({
                           </div>
                         );
                       }
-                      if (child.isMockExam || child.id?.includes('mock')) {
+                      if (item.id === 'mock-exams' && pathMocks.has(child.link)) return null;
+                      if (child.isMockExam || item.id === 'mock-exams') {
                         return (
                           <Link
                             key={`mobile-child-${child.id}-${childIndex}`}
@@ -141,7 +149,7 @@ export function MobileMenu({
                           >
                             <span className="flex items-center gap-2">
                               <Award size={14} className="text-purple-600" />
-                              {child.label}
+                              {item.id === 'mock-exams' ? `اختبارات محاكية ${child.label}` : child.label}
                             </span>
                             <span className="text-[10px] bg-purple-600 text-white font-bold px-1.5 py-0.5 rounded">محاكاة</span>
                           </Link>

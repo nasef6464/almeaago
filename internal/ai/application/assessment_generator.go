@@ -109,15 +109,18 @@ func (s *Service) GenerateAssessment(
 		return ai.GenerateAssessmentResult{}, err
 	}
 
+	now := s.now().UTC()
 	var chosenSetting *ai.ProviderSetting
 	for _, st := range settings {
-		if st.Enabled && s.providers.SecretConfigured(st.Provider) {
+		if st.Enabled && s.providerReady(ctx, st.Provider, now) {
 			if st.Provider == ai.ProviderGemini {
-				chosenSetting = &st
+				candidate := st
+				chosenSetting = &candidate
 				break
 			}
 			if chosenSetting == nil {
-				chosenSetting = &st
+				candidate := st
+				chosenSetting = &candidate
 			}
 		}
 	}
@@ -125,7 +128,7 @@ func (s *Service) GenerateAssessment(
 		return ai.GenerateAssessmentResult{}, ErrUnavailable
 	}
 
-	callResult, err := s.providers.CallMultimodal(ctx, *chosenSetting, fullPrompt, input.Media, true)
+	callResult, err := s.callProviderWithCredentials(ctx, *chosenSetting, fullPrompt, input.Media, true, true)
 	if err != nil {
 		return ai.GenerateAssessmentResult{}, err
 	}

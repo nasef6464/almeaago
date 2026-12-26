@@ -13,6 +13,7 @@ import {
   matchesReviewFilter,
   type ReviewFilter,
 } from '../components/results/reviewQuestionHelpers';
+import { formatResultPercent, skillDiagnosticAccuracy, skillEvidenceText, skillNeedsFollowUp } from '../resultSkillEvidence';
 import { safeReturnPath } from '../navigation/returnPath';
 
 const learnerSavedReviewQuestions = new Map<string, Set<string>>();
@@ -181,7 +182,7 @@ export function useAssessmentResults(resultAttemptId?: string) {
         NonNullable<ResultDetail['skillAnalysis']>['items'][number] | undefined
       >(
         (lowest, skill) =>
-          skill.status !== 'strong' && (!lowest || skill.mastery < lowest.mastery)
+          skillNeedsFollowUp(skill) && (!lowest || (skillDiagnosticAccuracy(skill) ?? 101) < (skillDiagnosticAccuracy(lowest) ?? 101))
             ? skill
             : lowest,
         undefined,
@@ -195,10 +196,13 @@ export function useAssessmentResults(resultAttemptId?: string) {
         skillIds: weakestSkill.skillId,
       })}`
     : '';
+  const scoreDescription = detail?.assessmentKind === 'mock'
+    ? `نقاط المحاكي ${formatResultPercent(detail.result.score)}% (ليست درجة قياس الرسمية)`
+    : `نتيجة الاختبار ${formatResultPercent(detail?.result.score ?? 0)}%`;
   const guardianSummary = detail
     ? weakestSkill
-      ? `نتيجة الاختبار ${detail.result.score}%. أضعف مهارة ظهرت هي «${weakestSkill.skillName}» بنسبة ${weakestSkill.mastery}%.`
-      : `نتيجة الاختبار ${detail.result.score}%.`
+      ? `${scoreDescription}. مهارة للمراجعة من هذه المحاولة: «${weakestSkill.skillName}» (${skillEvidenceText(weakestSkill)}).`
+      : `${scoreDescription}.`
     : '';
 
   async function shareGuardianSummary(share: boolean) {

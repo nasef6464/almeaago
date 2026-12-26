@@ -182,6 +182,91 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           bash "$GITHUB_WORKSPACE/.github/scripts/drop-broken-microsoft-apt.sh" && npx playwright install --with-deps chromium
+      - name: Verify practice answer integrity and disabled-assignment start guards
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^Test(PracticeFeedbackHTTPPostgres|PreparedQuizFullHTTPStartGuards)$' -count=1 -v | tee /tmp/assessment-practice-postgres.log
+          grep -q '^--- PASS: TestPracticeFeedbackHTTPPostgres ' /tmp/assessment-practice-postgres.log
+          grep -q '^--- PASS: TestPreparedQuizFullHTTPStartGuards ' /tmp/assessment-practice-postgres.log
+
+      - name: Verify practice feedback through real browser and PostgreSQL
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_FEEDBACK_TEST: "1"
+          PREPARED_MODE_GUARD: "1"
+          PREPARED_QUIZ_TEST_FILTER: "practice feedback actual first-answer integrity and reload"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-practice-browser.log
+          grep -q 'genuine practice browser: first wrong, locked/reload, second correct, one correct of two after submit' /tmp/assessment-practice-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-practice-browser.log
+
+      - name: Verify trainer authoring and administrator review through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_STAFF_AUTHORING: "1"
+          PREPARED_QUIZ_TEST_FILTER: "trainer actual draft opens canonical editor and submits for review"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-staff-browser.log
+          grep -q 'genuine trainer+admin browser: own practice created through trainer editor, question selected, pending review, direct publish denied, admin approval and publication' /tmp/assessment-staff-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-staff-browser.log
+
+      - name: Verify subject-scoped trainer authoring through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_STAFF_AUTHORING: "1"
+          PREPARED_TRAINER_SCOPE_CHOICES: "1"
+          PREPARED_QUIZ_TEST_FILTER: "subject scoped trainer explicitly selects only assigned path and subject"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-trainer-scope-browser.log
+          grep -q 'genuine subject-only trainer browser: exact eligible scope, mock disabled, draft reopened and submitted' /tmp/assessment-trainer-scope-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-trainer-scope-browser.log
+
+      - name: Verify school teacher and learner assessment publication through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_SCHOOL_AUTHORING: "1"
+          PREPARED_QUIZ_TEST_FILTER: "school teacher actual training authoring and scoped class publication"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-school-browser.log
+          grep -q 'genuine school teacher browser: scoped practice and exam drafts, class publication, distinct feedback, other student excluded; private draft reopened and edited safely' /tmp/assessment-school-browser.log
+          go test ./internal/assessment/repository/postgres -run '^TestSchoolBoundDraftEditScopePostgres$' -count=1 -v | tee /tmp/assessment-school-draft-scope.log
+          grep -q '^--- PASS: TestSchoolBoundDraftEditScopePostgres ' /tmp/assessment-school-draft-scope.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-school-browser.log
+
+      - name: Verify full timed mock authoring and learner section journey through real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_FULL_MOCK_PROFILE: "1"
+          PREPARED_QUIZ_TEST_FILTER: "full timed mock structure draft validation and publication actual"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-full-mock-browser.log
+          grep -q 'genuine full timed mock browser: incomplete review denied, exact 120 question 5x24 block structured simulation published and learner completed all five locked blocks, unanswered skill not diagnosed' /tmp/assessment-full-mock-browser.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-full-mock-browser.log
+
+      - name: Verify learner skill evidence and linked recommendations with real browser
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_SKILL_FOLLOWUP: "1"
+          PREPARED_QUIZ_TEST_FILTER: "المهارة الضعيفة ترتبط بموضوع تأسيسها"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/assessment-skill-followup.log
+          grep -q 'genuine measured skill browser: three wrong answers, scoped recommendations, report and isolation' /tmp/assessment-skill-followup.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/assessment-skill-followup.log
+
       - name: Verify published assessment question taxonomy through submission and reports
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -191,8 +276,21 @@ jobs:
           PREPARED_QUIZ_TEST_FILTER: "تصنيف السؤال المنشور"
         run: |
           set -o pipefail
-          go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizLiveBrowser|LearningEvidencePathMockNullableSubjectPostgres|IndividuallyGrantedPrivatePreparedQuizHTTPStart)$' -count=1 -v | tee /tmp/prepared-quiz-postgres.log
+          go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizLiveBrowser|LearningEvidencePathMockNullableSubjectPostgres|IndividuallyGrantedPrivatePreparedQuizHTTPStart|StemReplacementKeepsAttemptPinnedThroughHTTPPostgres)$' -count=1 -v | tee /tmp/prepared-quiz-postgres.log
           grep -q '^--- PASS: TestIndividuallyGrantedPrivatePreparedQuizHTTPStart ' /tmp/prepared-quiz-postgres.log
+          grep -q '^--- PASS: TestStemReplacementKeepsAttemptPinnedThroughHTTPPostgres ' /tmp/prepared-quiz-postgres.log
+      - name: Verify grouped question reports through real browser and PostgreSQL
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+          PREPARED_QUIZ_LIVE_BROWSER: "1"
+          PREPARED_QUESTION_NOTES: "1"
+          PREPARED_QUIZ_TEST_FILTER: "Question notes and learner review layout"
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestPreparedQuizLiveBrowser$' -count=1 -v | tee /tmp/question-notes-groups.log
+          grep -q 'genuine grouped question reports: two learners, one pinned question group' /tmp/question-notes-groups.log
+          grep -q 'genuine PostgreSQL question note groups: immutable version and source title isolation' /tmp/question-notes-groups.log
+          grep -q '^--- PASS: TestPreparedQuizLiveBrowser ' /tmp/question-notes-groups.log
       - name: Verify homepage editor through real Go sessions and PostgreSQL
         env:
           DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -476,6 +574,9 @@ jobs:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
         run: |
           go test ./internal/ai/repository/postgres -run '^TestAdminCopilotToolsPostgresIntegration$' -count=1 -v
+          set -o pipefail
+          go test ./internal/ai/repository/postgres -run '^TestProviderCredentialIdempotencyAndFencingPostgres$' -count=1 -v | tee /tmp/qf11-credential-postgres.log
+          grep -q '^--- PASS: TestProviderCredentialIdempotencyAndFencingPostgres ' /tmp/qf11-credential-postgres.log
           go test ./internal/operations/transport/http -run '^TestObservabilityHTTPPostgresIntegration$' -count=1 -v
 
       - name: Verify Spec 35 shared collections, PDF media upload, ordering, and library entitlement against PostgreSQL
@@ -489,3 +590,13 @@ jobs:
         run: |
           go test ./internal/rewards/repository/postgres -run '^Test(RewardsLedgerIdempotencyConcurrencyBudgetAndReversal|EducationalEventsAndAchievementsUnlock|RewardsKillSwitchRestartIdempotencyBindingSchoolIsolation|RW1ReversalRedemptionIdempotencyAndCrossOpCollisions|RW2OutboxTransientFailureRecoveryAndStatusDistinction|RW1LegacyIdempotencyAndAdjustmentBinding)$' -count=1 -v
           go test ./cmd/api -run '^TestRW2ProductionProducersEndToEndPostgres$' -count=1 -v
+
+      - name: Verify webhook idempotency and notification lease-fencing concurrency against PostgreSQL
+        env:
+          RELIABILITY_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/commerce/repository/postgres -run '^TestConcurrentWebhookAndAdminSettlementIdempotencyPostgres$' -count=1 -v | tee /tmp/reliability-webhook-pg.log
+          grep -q '^--- PASS: TestConcurrentWebhookAndAdminSettlementIdempotencyPostgres ' /tmp/reliability-webhook-pg.log
+          go test ./internal/communication/repository/postgres -run '^TestNotificationQueueConcurrencyAndMonotonicStatePostgres$' -count=1 -v | tee /tmp/reliability-queue-pg.log
+          grep -q '^--- PASS: TestNotificationQueueConcurrencyAndMonotonicStatePostgres ' /tmp/reliability-queue-pg.log

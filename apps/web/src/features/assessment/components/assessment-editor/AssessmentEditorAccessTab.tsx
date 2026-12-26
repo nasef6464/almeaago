@@ -16,7 +16,7 @@ export function AssessmentEditorAccessTab() {
               id="assessment-access-type"
               aria-label="سياسة وصول الاختبار"
               value={version.accessType}
-              disabled={detail?.workflowStatus === 'approved' || detail?.workflowStatus === 'archived'}
+              disabled={Boolean(p.schoolDraftSchoolId) || detail?.workflowStatus === 'approved' || detail?.workflowStatus === 'archived'}
               onChange={(e) => setVersion((v) => ({ ...v, accessType: e.target.value as AssessmentVersion['accessType'] }))}
               className="w-full rounded-lg border border-gray-300 px-4 py-2 disabled:bg-gray-100"
             >
@@ -32,7 +32,7 @@ export function AssessmentEditorAccessTab() {
             <input
               type="checkbox"
               checked={isVisible}
-              disabled={visibilitySaving || detail?.workflowStatus === 'archived' || (detail?.workflowStatus === 'approved' && !p.isAdmin)}
+              disabled={Boolean(p.schoolDraftSchoolId) || visibilitySaving || detail?.workflowStatus === 'archived' || (detail?.workflowStatus === 'approved' && !p.isAdmin)}
               onChange={(e) => {
                 if (detail?.workflowStatus === 'approved') void changeApprovedVisibility(e.target.checked);
                 else setIsVisible(e.target.checked);
@@ -41,7 +41,7 @@ export function AssessmentEditorAccessTab() {
             />
             إظهار الاختبار للطلاب
           </label>
-          <p className="text-xs text-gray-600">{detail?.workflowStatus === 'approved' ? 'تغيير الظهور يُحفظ فورًا ولا يغيّر حالة النشر. إخفاء الاختبار قد يمنع إتاحته في التعيينات والجلسات المرتبطة حتى إعادة إظهاره.' : 'تُحفظ إعدادات الظهور والوصول مع الاختبار؛ يلزم اعتماد الاختبار ونشره قبل إتاحته.'}</p>
+          <p className="text-xs text-gray-600">{p.schoolDraftSchoolId ? 'تبقى هذه المسودة خاصة حتى تنشرها للفصول المسندة إليك من قائمة المسودات.' : detail?.workflowStatus === 'approved' ? 'تغيير الظهور يُحفظ فورًا ولا يغيّر حالة النشر. إخفاء الاختبار قد يمنع إتاحته في التعيينات والجلسات المرتبطة حتى إعادة إظهاره.' : 'تُحفظ إعدادات الظهور والوصول مع الاختبار؛ يلزم اعتماد الاختبار ونشره قبل إتاحته.'}</p>
           {detail?.workflowStatus === 'approved' || detail?.workflowStatus === 'archived' ? (
             <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">لا يمكن تعديل نوع الوصول بالحفظ العادي بعد اعتماد الاختبار أو أرشفته.</p>
           ) : null}

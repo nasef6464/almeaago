@@ -17,3 +17,22 @@ func TestResultSkillBand(t *testing.T) {
 		}
 	}
 }
+
+func TestResultSkillEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		correct, answered, total, raw, accuracy int
+		status                                  string
+	}{
+		{0, 0, 10, 0, -1, "insufficient"}, {0, 1, 10, 0, 0, "insufficient"}, {1, 1, 10, 10, 100, "insufficient"}, {2, 2, 10, 20, 100, "insufficient"},
+		{3, 3, 10, 30, 100, "strong"}, {1, 3, 10, 10, 33, "weak"}, {2, 3, 10, 20, 67, "average"},
+	} {
+		raw, accuracy, status := resultSkillEvidence(tc.correct, tc.answered, tc.total)
+		gotAccuracy := -1
+		if accuracy != nil {
+			gotAccuracy = *accuracy
+		}
+		if raw != tc.raw || gotAccuracy != tc.accuracy || status != tc.status {
+			t.Fatalf("%+v: got %d,%d,%s", tc, raw, gotAccuracy, status)
+		}
+	}
+}

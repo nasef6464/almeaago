@@ -31,16 +31,17 @@ CREATE TEMP TABLE paths(id uuid,parent_path_id uuid,status text,presentation jso
 CREATE TEMP TABLE subjects(id uuid,path_id uuid,status text,presentation jsonb,level_id uuid);
 CREATE TEMP TABLE levels(id uuid,path_id uuid,status text,presentation jsonb);
 CREATE TEMP TABLE assessments(id uuid,published_version int,workflow_status text,is_published bool,is_visible bool);
-CREATE TEMP TABLE assessment_versions(assessment_id uuid,version int,assessment_kind text,access_type text);
+CREATE TEMP TABLE assessment_versions(assessment_id uuid,version int,assessment_kind text,access_type text,normal_mode text);
 CREATE TEMP TABLE assessment_learning_placements(id uuid,assessment_id uuid,assessment_version int,slot text,access_type text,path_id uuid,subject_id uuid,course_id uuid,is_visible bool,sort_order int);
 INSERT INTO paths VALUES ('00000000-0000-0000-0000-000000000001',NULL,'active','{}');
 INSERT INTO subjects VALUES ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','active','{}',NULL);
 INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000003',2,'approved',true,true);
-INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000003',1,'normal','free'),('00000000-0000-0000-0000-000000000003',2,'normal','free');
+INSERT INTO assessment_versions VALUES ('00000000-0000-0000-0000-000000000003',1,'normal','free','practice'),('00000000-0000-0000-0000-000000000003',2,'normal','free','exam');
 INSERT INTO assessment_learning_placements VALUES
  ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000003',1,'training','free','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,1),
  ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000003',2,'tests','package','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,2),
  ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000003',2,'training','free','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,false,3),
+ ('00000000-0000-0000-0000-000000000015','00000000-0000-0000-0000-000000000003',2,'training','free','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,5),
  ('00000000-0000-0000-0000-000000000014','00000000-0000-0000-0000-000000000003',2,'course','free','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',NULL,true,4);`)
 	if err != nil {
 		t.Fatal(err)

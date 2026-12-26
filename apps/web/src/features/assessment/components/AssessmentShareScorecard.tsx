@@ -2,11 +2,12 @@ import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 
 import type { Result } from '../api/attempt-client';
+import { formatResultPercent } from '../resultSkillEvidence';
 import { formatResultDuration } from '../relativeDate';
 
-export function AssessmentShareScorecard({ result, title, studentName }: { result: Result; title: string; studentName?: string }) {
+export function AssessmentShareScorecard({ result, title, studentName, isMock }: { result: Result; title: string; studentName?: string; isMock?: boolean }) {
   const [shareError, setShareError] = useState(false);
-  const text = `حققت ${result.score}% في اختبار ${title} على منصة ألمعاء! هل يمكنك التفوق علي؟ 🚀`;
+  const text = isMock ? `حققت ${formatResultPercent(result.score)}% من نقاط محاكي ${title} على منصة ألمعاء (ليست درجة قياس الرسمية).` : `حققت ${formatResultPercent(result.score)}% في اختبار ${title} على منصة ألمعاء! هل يمكنك التفوق علي؟ 🚀`;
 
   async function share() {
     setShareError(false);
@@ -31,7 +32,8 @@ export function AssessmentShareScorecard({ result, title, studentName }: { resul
           <h3 className="text-xs font-bold text-indigo-200">بطل ألمعاء</h3>
           <p className="mt-1 text-xl font-black">{studentName || 'طالب طموح'}</p>
           <div className="my-6 w-full rounded-2xl border border-white/10 bg-white/10 p-5 shadow-inner backdrop-blur-sm">
-            <div className="text-5xl font-black text-amber-300 drop-shadow-lg">{result.score}%</div>
+            <div className="text-5xl font-black text-amber-300 drop-shadow-lg">{formatResultPercent(result.score)}%</div>
+            {isMock && <p className="mt-2 text-xs text-indigo-100">نقاط المحاكي وليست درجة قياس الرسمية</p>}
             <div className="mt-2 w-full truncate text-sm font-bold text-indigo-50" title={title}>في اختبار: {title}</div>
           </div>
           <div className="flex w-full justify-center gap-6 text-[11px] font-bold text-indigo-200">

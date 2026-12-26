@@ -15,6 +15,7 @@ export interface AssessmentEditorPanelProps {
   embedded?: boolean;
   isAdmin: boolean;
   lockScope: boolean;
+  schoolDraftSchoolId?: string;
   getCsrfToken: () => Promise<string>;
   onCancel: () => void;
   onSaved: (assessment: AssessmentDetail) => void;

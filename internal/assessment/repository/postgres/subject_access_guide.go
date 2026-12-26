@@ -14,6 +14,8 @@ func (r *Repository) ListSubjectGuidePlacementGroups(ctx context.Context, pathID
 	 JOIN assessment_versions v ON v.assessment_id=p.assessment_id AND v.version=p.assessment_version
 	 WHERE p.path_id=$1::uuid AND p.subject_id=$2::uuid AND p.slot IN ('training','tests')
 	 AND p.is_visible=true AND a.workflow_status='approved' AND a.is_published=true AND a.is_visible=true
+	 AND p.assessment_version=a.published_version
+	 AND `+learnerPlacementModePredicate+`
 	`, pathID, subjectID)
 	if err != nil {
 		return nil, mapError(err)

@@ -1,8 +1,32 @@
-import { Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Copy, Eye, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { lazy, Suspense } from 'react';
+import { useAuth } from '../../../../auth/state/AuthProvider';
 import { useTrainerDashboard } from '../TrainerDashboardContext';
 
+const AssessmentEditorPanel = lazy(() => import('../../../../assessment/components/AssessmentEditorPanel').then(module => ({ default: module.AssessmentEditorPanel })));
+
 export function TrainerQuizzesTab() {
-  const { showToast, showError, quizzes, quizzesLoading, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz } = useTrainerDashboard();
+  const { showToast, showError, quizzes, quizzesLoading, setShowCreateQuizModal, toggleQuizStatus, handleOpenQuizPreview, handleDeleteQuiz, editingQuiz, setEditingQuiz, taxonomy, trainerScope, canCreateQuiz, loadQuizzes } = useTrainerDashboard();
+  const { getCsrfToken } = useAuth();
+
+  if (editingQuiz && taxonomy && trainerScope) {
+    const paths = new Set(trainerScope.pathIds);
+    const subjects = new Set(trainerScope.subjectIds);
+    const allowedSubjects = taxonomy.subjects.filter(s => paths.has(s.pathId) || subjects.has(s.id));
+    const allowedPaths = taxonomy.paths.filter(p => paths.has(p.id) || allowedSubjects.some(s => s.pathId === p.id));
+    return <Suspense fallback={<div className="p-4"><p role="status">جاري تحميل محرر الاختبار...</p><button type="button" onClick={() => setEditingQuiz(null)}>إلغاء</button></div>}><AssessmentEditorPanel
+      key={editingQuiz.id}
+      assessmentId={editingQuiz.id}
+      taxonomy={{ ...taxonomy, paths: allowedPaths, subjects: allowedSubjects }}
+      initialPathId={editingQuiz.pathId}
+      initialSubjectId={editingQuiz.subjectId}
+      isAdmin={false}
+      lockScope={true}
+      getCsrfToken={getCsrfToken}
+      onCancel={() => setEditingQuiz(null)}
+      onSaved={() => { setEditingQuiz(null); loadQuizzes(); }}
+    /></Suspense>;
+  }
 
   return (
     <div className="mt-6 space-y-6">
@@ -14,7 +38,8 @@ export function TrainerQuizzesTab() {
         <button
           type="button"
           onClick={() => setShowCreateQuizModal(true)}
-          className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm"
+          disabled={!canCreateQuiz}
+          className="flex items-center gap-1.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-black text-white shadow-sm disabled:opacity-50"
         >
           <Plus size={16} /> إنشاء اختبار / تدريب
         </button>
@@ -64,6 +89,12 @@ export function TrainerQuizzesTab() {
                   </div>
 
                   <div className="flex items-center gap-1">
+                    {taxonomy && trainerScope && !quiz.schoolDraftSchoolId && ['draft', 'rejected'].includes(quiz.workflowStatus) && (
+                      <button type="button" aria-label={'تعديل ' + quiz.title}
+                        onClick={() => setEditingQuiz(quiz)} className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg">
+                        <Pencil size={15} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

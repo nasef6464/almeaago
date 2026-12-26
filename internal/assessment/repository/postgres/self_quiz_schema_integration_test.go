@@ -155,7 +155,7 @@ COMMIT;`)
 	if _, err = db.Exec(ctx, `UPDATE questions SET path_id='00000000-0000-0000-0000-000000000102',subject_id='00000000-0000-0000-0000-000000000103' WHERE id='00000000-0000-0000-0000-000000000105'`); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections", "000092_question_collection_lifecycle", "000094_question_publication_continuity"} {
+	for _, file := range []string{"000075_question_collections", "000077_attempt_question_banks", "000078_smart_question_collections", "000083_rewards_ledger_foundation", "000084_rewards_rw2_achievements", "000085_rewards_rw1_hardening", "000086_rewards_rw1_rw2_reliability", "000092_question_collection_lifecycle", "000094_question_publication_continuity", "000096_prepared_attempt_question_versions", "000100_practice_feedback_mode"} {
 		sql, e := os.ReadFile("../../../../migrations/" + file + ".up.sql")
 		if e != nil {
 			t.Fatal(e)
@@ -594,8 +594,8 @@ SELECT id,$3::uuid,path_id,subject_id FROM question_collections WHERE id IN ($1:
 		t.Fatalf("wrong skill analysis: %+v %v", wrongDetail.SkillAnalysis, err)
 	}
 	for _, skill := range wrongDetail.SkillAnalysis.Items {
-		if skill.Status != "weak" || skill.CorrectCount != 0 {
-			t.Fatalf("wrong answer missed weak skill: %+v", skill)
+		if skill.Status != "insufficient" || skill.CorrectCount != 0 || skill.AnsweredCount != 1 || skill.AnsweredAccuracy == nil || *skill.AnsweredAccuracy != 0 {
+			t.Fatalf("one wrong answer must not diagnose weak skill: %+v", skill)
 		}
 	}
 	handler := assessmenthttp.NewAttempts(attemptService, selfQuizTestAuth{user: actor}, selfService)

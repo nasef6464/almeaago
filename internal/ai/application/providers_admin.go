@@ -23,7 +23,7 @@ func (s *Service) AdminProviders(
 		return nil, err
 	}
 	for i := range rows {
-		rows[i].SecretConfigured = s.providers != nil && s.providers.SecretConfigured(rows[i].Provider)
+		rows[i].SecretConfigured = s.providerConfigured(ctx, rows[i].Provider)
 	}
 	return rows, nil
 }
@@ -67,7 +67,7 @@ func (s *Service) UpdateProvider(
 	if err != nil {
 		return ai.ProviderSetting{}, err
 	}
-	out.SecretConfigured = s.providers != nil && s.providers.SecretConfigured(provider)
+	out.SecretConfigured = s.providerConfigured(ctx, provider)
 	return out, nil
 }
 
@@ -86,11 +86,11 @@ func (s *Service) TestProvider(
 	if err != nil {
 		return ai.ProviderResponse{}, err
 	}
-	if !s.providers.SecretConfigured(provider) {
+	if !s.providerReady(ctx, provider, s.now().UTC()) {
 		return ai.ProviderResponse{}, ErrUnavailable
 	}
 	started := time.Now()
-	result, callErr := s.providers.Call(ctx, setting, "أجب بكلمة OK فقط.")
+	result, callErr := s.callProviderWithCredentials(ctx, setting, "أجب بكلمة OK فقط.", nil, false, false)
 	latency := int(time.Since(started).Milliseconds())
 	now := s.now().UTC()
 	if callErr != nil {
@@ -182,7 +182,7 @@ func (s *Service) ResetCircuitBreakers(
 		return nil, err
 	}
 	for i := range rows {
-		rows[i].SecretConfigured = s.providers != nil && s.providers.SecretConfigured(rows[i].Provider)
+		rows[i].SecretConfigured = s.providerConfigured(ctx, rows[i].Provider)
 	}
 	return rows, nil
 }

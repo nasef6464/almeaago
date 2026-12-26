@@ -1,3 +1,4 @@
+import { formatResultPercent } from '../resultSkillEvidence';
 import { ArrowRight, ChevronDown, History } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -36,7 +37,7 @@ function AttemptGroup({ title, attempts }: { title: string; attempts: ResultList
     <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-gray-50">
         <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-black ${latest.showResultsReport ? scoreColor(latest.score) : 'bg-slate-100 text-slate-500'}`}>
-          {latest.showResultsReport ? `${latest.score}%` : '—'}
+          {latest.showResultsReport ? `${formatResultPercent(latest.score)}%` : '—'}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-black text-gray-900">{title}</span>
@@ -55,7 +56,7 @@ function AttemptGroup({ title, attempts }: { title: string; attempts: ResultList
           return <div key={attempt.attemptId} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${index === 0 ? 'bg-indigo-50/40' : ''}`}>
             <div className="flex items-center gap-3">
               <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-black ${attempt.showResultsReport ? scoreColor(attempt.score) : 'bg-slate-100 text-slate-500'}`}>
-                {attempt.showResultsReport ? `${attempt.score}%` : '—'}
+                {attempt.showResultsReport ? `${formatResultPercent(attempt.score)}%` : '—'}
               </span>
               <div className="text-xs font-bold text-gray-700">
                 <time dateTime={attempt.finalizedAt}>{new Date(attempt.finalizedAt).toLocaleDateString('ar-SA')}</time>
@@ -100,10 +101,10 @@ export function AssessmentPreviousAttempts({ onBack }: { onBack: () => void }) {
 
   const groups = new Map<string, ResultListItem[]>();
   for (const attempt of attempts) {
-    const title = attempt.title || attempt.assessmentId;
-    const group = groups.get(title) || [];
+    const key = attempt.assessmentId || "self-quiz";
+    const group = groups.get(key) || [];
     group.push(attempt);
-    groups.set(title, group);
+    groups.set(key, group);
   }
 
   return (
@@ -115,7 +116,7 @@ export function AssessmentPreviousAttempts({ onBack }: { onBack: () => void }) {
           {attempts.length > 0 && <p className="mt-0.5 text-xs font-bold text-gray-500">{attempts.length} محاولة في {groups.size} اختبار</p>}
         </div>
       </header>
-      {Array.from(groups, ([title, group]) => <AttemptGroup key={title} title={title} attempts={group} />)}
+      {Array.from(groups, ([id, group]) => <AttemptGroup key={id} title={group[0].title || id} attempts={group} />)}
       {loading && <p role="status" className="p-4 text-sm font-bold text-gray-600">جاري تحميل المحاولات السابقة...</p>}
       {error && <div role="alert" className="rounded-2xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{error} <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></div>}
       {!loading && !error && attempts.length === 0 && <section className="rounded-2xl border-2 border-dashed bg-white p-6 text-center">

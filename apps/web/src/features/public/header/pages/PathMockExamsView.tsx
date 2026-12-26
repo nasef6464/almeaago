@@ -89,7 +89,7 @@ export function PathMockExamsView({path,subjects,catalogView,banks=[],bank="",on
                                                         </span>
                                                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100/90 border border-slate-200/60 px-2.5 py-1 text-slate-700">
                                                             <Clock size={13} className="text-slate-500" />
-                                                            {quiz.timeLimitSeconds / 60} دقيقة
+                                                            {quiz.timingMode === "partial_sections" ? "توقيت بعض الأقسام" : quiz.timeLimitSeconds > 0 ? `${Number((quiz.timeLimitSeconds / 60).toFixed(1))} دقيقة` : "بدون حد زمني"}
                                                         </span>
                                                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-100 px-2.5 py-1 text-indigo-700 font-black">
                                                             <Layers size={13} className="text-indigo-500" />

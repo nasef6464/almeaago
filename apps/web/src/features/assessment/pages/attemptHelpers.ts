@@ -1,3 +1,4 @@
+import { attemptClient, AttemptHttpError, type Attempt } from '../api/attempt-client';
 import { localizedApiMessage } from '../../../shared/api/http';
 
 export function displayAttemptError(message: string): string {
@@ -48,4 +49,14 @@ export function isTahsiliAttemptQuestion(title?: string | null, questionId?: str
       questionId?.toLowerCase().includes('chem') ||
       questionId?.toLowerCase().includes('bio'),
   );
+}
+
+
+// Reconcile a conflict from another tab using the authoritative locked answer.
+export async function recoverLockedPracticeAttempt(attempt: Attempt, questionId: string, cause: unknown): Promise<Attempt | null> {
+  if (attempt.practiceFeedbackMode !== 'after_answer' || !(cause instanceof AttemptHttpError) || cause.status !== 409) return null;
+  const current = await attemptClient.get(attempt.id).catch(() => null);
+  return current?.attempt.answers.some(answer => answer.questionId === questionId && answer.answerLocked)
+    ? current.attempt
+    : null;
 }

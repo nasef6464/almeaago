@@ -54,9 +54,11 @@ CREATE TABLE foundation_topics(id uuid,path_id uuid,subject_id uuid,title text,i
 CREATE TABLE topic_skill_links(topic_id uuid,skill_id uuid);
 CREATE TABLE library_items(id uuid,path_id uuid,subject_id uuid,workflow_status text,is_visible bool);
 CREATE TABLE topic_library_items(topic_id uuid,library_item_id uuid);
-CREATE TABLE lessons(id uuid,path_id uuid,subject_id uuid,workflow_status text,is_visible bool,lesson_type text,video_url text);
+CREATE TABLE lessons(id uuid,path_id uuid,subject_id uuid,workflow_status text,is_visible bool,lesson_type text,video_url text,video_source text DEFAULT 'youtube');
+CREATE TABLE lesson_assets(lesson_id uuid,asset_id uuid,purpose text);
+CREATE TABLE assets(id uuid,object_key text,public_url text,mime_type text,status text);
 CREATE TABLE topic_lessons(topic_id uuid,lesson_id uuid,sort_order int);
-CREATE TABLE assessments(id uuid,workflow_status text,is_published bool,is_visible bool);
+CREATE TABLE assessments(id uuid,workflow_status text,is_published bool,is_visible bool,published_version int DEFAULT 1);
 CREATE TABLE assessment_learning_placements(assessment_id uuid,assessment_version int,slot text,path_id uuid,subject_id uuid,topic_id uuid,is_visible bool);
 INSERT INTO assessment_attempts VALUES ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003',1,'submitted',1);
 INSERT INTO assessment_versions(assessment_id,version,path_id,title,allow_question_review,show_answers,show_explanations,show_results_report,randomize_questions,randomize_options,assessment_kind) VALUES ('00000000-0000-0000-0000-000000000003',1,'00000000-0000-0000-0000-000000000004','Test',false,true,true,true,false,false,'mock');
@@ -90,11 +92,14 @@ INSERT INTO foundation_topics VALUES
 ('00000000-0000-0000-0000-000000000043','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005','Hidden topic',false,'active',false,2),
 ('00000000-0000-0000-0000-000000000044','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000006','Foreign subject',false,'active',true,3),
 ('00000000-0000-0000-0000-000000000045','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005','Archived',false,'archived',true,4);
-INSERT INTO lessons VALUES
+INSERT INTO lessons(id,path_id,subject_id,workflow_status,is_visible,lesson_type,video_url) VALUES
 ('00000000-0000-0000-0000-000000000081','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005','approved',true,'video','https://example.invalid/first.webm'),
 ('00000000-0000-0000-0000-000000000082','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005','draft',true,'video','https://example.invalid/draft.webm'),
 ('00000000-0000-0000-0000-000000000083','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000006','approved',true,'video','https://example.invalid/foreign.webm'),
 ('00000000-0000-0000-0000-000000000084','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005','approved',true,'video','https://example.invalid/later.webm');
+UPDATE lessons SET video_source='upload',video_url='' WHERE id='00000000-0000-0000-0000-000000000081';
+INSERT INTO assets VALUES ('00000000-0000-0000-0000-000000000101','courses/videos/test.webm',NULL,'video/webm','active');
+INSERT INTO lesson_assets VALUES ('00000000-0000-0000-0000-000000000081','00000000-0000-0000-0000-000000000101','video');
 INSERT INTO topic_lessons VALUES
 ('00000000-0000-0000-0000-000000000041','00000000-0000-0000-0000-000000000084',3),
 ('00000000-0000-0000-0000-000000000041','00000000-0000-0000-0000-000000000083',0),
@@ -103,7 +108,7 @@ INSERT INTO topic_lessons VALUES
 INSERT INTO topic_lessons VALUES
 ('00000000-0000-0000-0000-000000000042','00000000-0000-0000-0000-000000000082',0),
 ('00000000-0000-0000-0000-000000000047','00000000-0000-0000-0000-000000000083',0);
-INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000085','approved',true,true);
+INSERT INTO assessments VALUES ('00000000-0000-0000-0000-000000000085','approved',true,true,1);
 INSERT INTO assessment_versions(assessment_id,version,assessment_kind,normal_mode) VALUES
 ('00000000-0000-0000-0000-000000000085',1,'normal','practice'),
 ('00000000-0000-0000-0000-000000000085',2,'normal','exam');
@@ -173,7 +178,7 @@ INSERT INTO topic_skill_links VALUES ('00000000-0000-0000-0000-000000000046','00
 		t.Fatalf("expected two scoped skills: %+v", detail.SkillAnalysis)
 	}
 	a, b := detail.SkillAnalysis.Items[0], detail.SkillAnalysis.Items[1]
-	if a.SkillName != "Skill A" || a.Status != "strong" || a.Mastery != 100 || b.SkillName != "Skill B" || b.Status != "weak" || b.QuestionCount != 1 || b.CorrectCount != 0 {
+	if a.SkillName != "Skill A" || a.Status != "insufficient" || a.AnsweredCount != 1 || a.AnsweredAccuracy == nil || *a.AnsweredAccuracy != 100 || a.Mastery != 100 || b.SkillName != "Skill B" || b.Status != "insufficient" || b.AnsweredCount != 0 || b.AnsweredAccuracy != nil || b.QuestionCount != 1 || b.CorrectCount != 0 {
 		t.Fatalf("unexpected scoped results: %+v", detail.SkillAnalysis.Items)
 	}
 	if a.Level != "main" || b.Level != "sub" || b.ParentSkillID != "" {
@@ -203,7 +208,7 @@ UPDATE mastery_evidence_skills SET skill_id='00000000-0000-0000-0000-00000000002
 		t.Fatal(err)
 	}
 	detail, err = repo.GetResultDetail(ctx, student, attempt)
-	if err != nil || detail.SkillAnalysis == nil || len(detail.SkillAnalysis.Items) != 1 || detail.SkillAnalysis.Items[0].Mastery != 50 || detail.SkillAnalysis.Items[0].QuestionCount != 2 || detail.SkillAnalysis.Items[0].CorrectCount != 1 {
+	if err != nil || detail.SkillAnalysis == nil || len(detail.SkillAnalysis.Items) != 1 || detail.SkillAnalysis.Items[0].Mastery != 50 || detail.SkillAnalysis.Items[0].QuestionCount != 2 || detail.SkillAnalysis.Items[0].CorrectCount != 1 || detail.SkillAnalysis.Items[0].AnsweredCount != 1 || detail.SkillAnalysis.Items[0].Status != "insufficient" {
 		t.Fatalf("unanswered denominator or snapshot changed: %+v %v", detail.SkillAnalysis, err)
 	}
 	if subjects := detail.SubjectResults; len(subjects) != 1 || subjects[0].Total != 2 || subjects[0].Score != 50 {

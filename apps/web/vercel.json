@@ -17,7 +17,11 @@
       "fix/course-journey-audit-20261225": false,
       "fix/student-question-review": false,
       "fix/learner-choice-grid-surfaces": false,
-      "integration/learner-course-20261226": false
+      "integration/learner-course-20261226": false,
+      "fix/assessment-journey-audit-20261226": false,
+      "feat/qf11-ai-multi-keys-backend": false,
+      "feat/qf11-ai-multi-keys-ui": false,
+      "integration/stability-20261226": false
     }
   },
   "headers": [

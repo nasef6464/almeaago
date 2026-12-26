@@ -74,6 +74,8 @@ type Service struct {
 	questions                QuestionReader
 	results                  ResultReviewReader
 	providers                ProviderClient
+	credentialStore          ProviderCredentialStore
+	credentialCipher         CredentialCipher
 	operations               OperationsReader
 	cfg                      Config
 	now                      func() time.Time
@@ -188,7 +190,7 @@ func (s *Service) callProviderChain(
 	now := s.now().UTC()
 	var errorsSeen []string
 	for _, setting := range settings {
-		if !setting.Enabled || !s.providers.SecretConfigured(setting.Provider) {
+		if !setting.Enabled || !s.providerReady(ctx, setting.Provider, now) {
 			continue
 		}
 		if setting.Health.OpenUntil != nil && setting.Health.OpenUntil.After(now) {
@@ -202,11 +204,11 @@ func (s *Service) callProviderChain(
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":chain_deadline_exceeded")
 			break
 		}
-		result, callErr := s.providers.Call(ctx, setting, prompt)
+		result, callErr := s.callProviderWithCredentials(ctx, setting, prompt, nil, false, false)
 		if callErr != nil {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":"+errorCategory(callErr))
 			_ = s.recordProviderFailure(ctx, setting, callErr, now)
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || !safeProviderRetry(callErr) {
 				break
 			}
 			continue
@@ -214,9 +216,9 @@ func (s *Service) callProviderChain(
 		if strings.TrimSpace(result.Text) == "" {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":empty_response")
 			_ = s.recordProviderFailure(ctx, setting, errors.New("provider_empty_response"), now)
-			continue
+			break
 		}
-		_ = s.repo.RecordProviderSuccess(ctx, setting.Provider, now)
+		_ = s.recordProviderSuccess(ctx, setting.Provider, now)
 		return ai.ProviderResponse{
 			Text:     result.Text,
 			Provider: setting.Provider,
@@ -228,6 +230,12 @@ func (s *Service) callProviderChain(
 		return ai.ProviderResponse{}, ErrUnavailable
 	}
 	return ai.ProviderResponse{}, fmt.Errorf("provider_chain_failed:%s", strings.Join(errorsSeen, "|"))
+}
+
+func (s *Service) recordProviderSuccess(ctx context.Context, provider ai.Provider, now time.Time) error {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return s.repo.RecordProviderSuccess(recordCtx, provider, now)
 }
 
 func (s *Service) recordProviderFailure(

@@ -44,6 +44,7 @@ func (s *singleShotSubmitStep) lockSubmissionKey() error {
 
 func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmentMeta, error) {
 	var meta singleShotAssessmentMeta
+	var feedbackMode assessment.PracticeFeedbackMode
 	err := s.tx.QueryRow(s.ctx, `
 		SELECT
 			a.id::text,
@@ -51,7 +52,7 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 			v.title,
 			v.max_attempts,
 			v.passing_score,
-			v.time_limit_seconds
+			v.time_limit_seconds,v.practice_feedback_mode
 		FROM assessments a
 		JOIN assessment_versions v ON v.assessment_id = a.id AND v.version = a.published_version
 		WHERE (a.id::text = $1 OR a.assessment_code = $1)
@@ -65,10 +66,13 @@ func (s *singleShotSubmitStep) resolvePublishedAssessment() (singleShotAssessmen
 		&meta.title,
 		&meta.maxAttempts,
 		&meta.passingScore,
-		&meta.timeLimitSeconds,
+		&meta.timeLimitSeconds, &feedbackMode,
 	)
 	if err != nil {
 		return singleShotAssessmentMeta{}, mapError(err)
+	}
+	if feedbackMode == assessment.PracticeFeedbackAfterAnswer {
+		return singleShotAssessmentMeta{}, assessment.ErrConflict
 	}
 	return meta, nil
 }

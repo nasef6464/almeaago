@@ -82,7 +82,7 @@ INSERT INTO assessment_versions VALUES
  (`+quote(ucPractice)+`,1,'Practice','normal','practice','published',`+quote(ucPath)+`,`+quote(ucSubject)+`,'free',NULL,3),
  (`+quote(ucMock)+`,1,'Mock','mock',NULL,'published',`+quote(ucPath)+`,`+quote(ucSubject)+`,'free',NULL,3),
  (`+quote(ucCourseExam)+`,1,'Course exam','normal','exam','published',`+quote(ucPath)+`,`+quote(ucSubject)+`,'free',NULL,3),
- (`+quote(ucFoundationExam)+`,1,'Foundation exam','normal','exam','published',`+quote(ucPath)+`,`+quote(ucSubject)+`,'free',NULL,3);
+ (`+quote(ucFoundationExam)+`,1,'Foundation practice','normal','practice','published',`+quote(ucPath)+`,`+quote(ucSubject)+`,'free',NULL,3);
 INSERT INTO foundation_topics VALUES
  (`+quote(ucTopic)+`,`+quote(ucPath)+`,`+quote(ucSubject)+`,NULL,false,true,'active',1),
  (`+quote(ucLockedTopic)+`,`+quote(ucPath)+`,`+quote(ucSubject)+`,NULL,true,true,'active',2);
@@ -159,8 +159,8 @@ INSERT INTO assessment_results VALUES
 		if err != nil {
 			t.Fatalf("GetTrainingAndTestsCompletion: %v", err)
 		}
-		// 1 practice → training; three normal exams (tests placement + course/foundation fallback) → tests.
-		if training.Total != 1 || training.Completed != 0 || tests.Total != 3 || tests.Completed != 2 {
+		// Standalone practice → training; subject tests placement → tests. Course and foundation-only assessments remain in their own contexts.
+		if training.Total != 1 || training.Completed != 0 || tests.Total != 1 || tests.Completed != 1 {
 			t.Fatalf("completion buckets: training=%+v tests=%+v", training, tests)
 		}
 		mock, err := repo.GetMockExamsCompletion(ctx, ucPath, completedIDs)

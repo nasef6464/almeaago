@@ -127,7 +127,7 @@ func (s *Service) copilotToolAIProvidersHealth(ctx context.Context, input ai.Adm
 			"enabled":             item.Enabled,
 			"model":               item.Model,
 			"priority":            item.Priority,
-			"secretConfigured":    s.providers != nil && s.providers.SecretConfigured(item.Provider),
+			"secretConfigured":    s.providerConfigured(ctx, item.Provider),
 			"consecutiveFailures": item.Health.ConsecutiveFailures,
 			"circuitOpen":         isOpen,
 			"lastError":           item.Health.LastError,

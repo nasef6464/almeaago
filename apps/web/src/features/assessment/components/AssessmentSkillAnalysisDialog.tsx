@@ -3,6 +3,7 @@ import { useId, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { ResultDetail } from '../api/attempt-client';
+import { skillDiagnosticAccuracy, skillEvidenceText } from '../resultSkillEvidence';
 import { resultFoundationPath } from '../navigation/resultFoundationPath';
 
 type Skill = NonNullable<ResultDetail['skillAnalysis']>['items'][number];
@@ -11,8 +12,9 @@ function scopeKey(skill: Skill) {
   return `${skill.pathId}:${skill.subjectId}`;
 }
 
-function skillLevel(mastery: number) {
-  if (mastery >= 80) return { label: 'إتقان ممتاز', chip: 'border-emerald-200 bg-emerald-50 text-emerald-800', number: 'text-emerald-700', bar: 'bg-emerald-500' };
+function skillLevel(mastery: number | undefined) {
+  if (mastery == null) return { label: 'أدلة محدودة', chip: 'border-slate-200 bg-slate-50 text-slate-700', number: 'text-slate-600', bar: 'bg-slate-300' };
+  if (mastery >= 80) return { label: 'أداء مرتفع', chip: 'border-emerald-200 bg-emerald-50 text-emerald-800', number: 'text-emerald-700', bar: 'bg-emerald-500' };
   if (mastery >= 50) return { label: 'متوسط', chip: 'border-amber-200 bg-amber-50 text-amber-800', number: 'text-amber-700', bar: 'bg-amber-500' };
   return { label: 'تحتاج تدريبًا', chip: 'border-rose-200 bg-rose-50 text-rose-800', number: 'text-rose-700', bar: 'bg-rose-500' };
 }
@@ -20,7 +22,7 @@ function skillLevel(mastery: number) {
 export function AssessmentSkillAnalysisDialog({ detail, dialogRef }: { detail: ResultDetail; dialogRef: RefObject<HTMLDialogElement | null> }) {
   const titleID = useId();
   const [subject, setSubject] = useState('');
-  const skills = detail.skillAnalysis?.complete ? [...detail.skillAnalysis.items].sort((a, b) => a.mastery - b.mastery) : [];
+  const skills = detail.skillAnalysis?.complete ? [...detail.skillAnalysis.items].sort((a, b) => (skillDiagnosticAccuracy(a) ?? 101) - (skillDiagnosticAccuracy(b) ?? 101)) : [];
   const subjects = new Map(skills.map(skill => [scopeKey(skill), skill.subjectName || 'غير مصنف']));
   const active = subjects.has(subject) ? subject : '';
   const visible = active ? skills.filter(skill => scopeKey(skill) === active) : skills;
@@ -51,7 +53,8 @@ export function AssessmentSkillAnalysisDialog({ detail, dialogRef }: { detail: R
         {visible.length ? (
           <div className="grid gap-2.5 sm:gap-3 lg:grid-cols-2">
             {visible.map(skill => {
-              const level = skillLevel(skill.mastery);
+              const accuracy = skillDiagnosticAccuracy(skill);
+              const level = skillLevel(accuracy);
               const topic = skill.pathId && skill.subjectId ? skill.foundationTopics?.[0] : undefined;
               return (
                 <article key={`${scopeKey(skill)}:${skill.skillId}`} className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3 hover:border-sky-200">
@@ -65,12 +68,13 @@ export function AssessmentSkillAnalysisDialog({ detail, dialogRef }: { detail: R
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <span className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${level.chip}`}>{level.label}</span>
-                      <span className={`min-w-9 text-left text-sm font-bold ${level.number}`}>{skill.mastery}%</span>
+                      <span className={`min-w-9 text-left text-sm font-bold ${level.number}`}>{accuracy == null ? '—' : `${accuracy}%`}</span>
                     </div>
                   </div>
-                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                    <div className={`h-full rounded-full ${level.bar}`} style={{ width: `${Math.max(0, Math.min(100, skill.mastery))}%` }} />
-                  </div>
+                  <p className="mt-1 text-xs font-bold text-slate-500">{skillEvidenceText(skill)}</p>
+                  {accuracy != null && <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                    <div className={`h-full rounded-full ${level.bar}`} style={{ width: `${Math.max(0, Math.min(100, accuracy))}%` }} />
+                  </div>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {topic ? (
                       <>
@@ -93,7 +97,7 @@ export function AssessmentSkillAnalysisDialog({ detail, dialogRef }: { detail: R
         )}
       </div>
       <footer className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/80 p-4">
-        <span className="text-xs font-bold text-slate-500">المهارات مرتبة من الأضعف للأقوى.</span>
+        <span className="text-xs font-bold text-slate-500">المهارات ذات الأدلة الكافية مرتبة بحسب دقة الإجابات؛ الأدلة المحدودة في النهاية.</span>
         <form method="dialog"><button className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 sm:text-sm">إغلاق</button></form>
       </footer>
     </dialog>

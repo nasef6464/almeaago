@@ -48,6 +48,7 @@ function normalizeDetail(value:unknown):AssessmentDetail{
   }));
   return {
     id:(a.id??a.ID??'') as string,
+    ...(typeof a.schoolDraftSchoolId === 'string' ? { schoolDraftSchoolId: a.schoolDraftSchoolId } : {}),
     code:(a.code??a.Code??'') as string,
     title:(a.title??a.Title??v.title??v.Title??'') as string,
     pathId:(a.pathId??a.PathID??v.pathId??v.PathID??'') as string,

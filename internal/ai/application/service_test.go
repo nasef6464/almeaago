@@ -23,6 +23,7 @@ type repoStub struct {
 	cache                map[string]ai.CacheEntry
 	interactions         []ai.Interaction
 	successes            []ai.Provider
+	successContextErrors []error
 	failures             []failureRecord
 	failureContextErrors []error
 	updateWrite          ai.ProviderSettingWrite
@@ -58,8 +59,9 @@ func (r *repoStub) UpdateProviderSetting(_ context.Context, _ string, provider a
 		Priority: write.Priority, MaxOutputTokens: write.MaxOutputTokens, Revision: write.ExpectedRevision + 1,
 	}, nil
 }
-func (r *repoStub) RecordProviderSuccess(_ context.Context, provider ai.Provider, _ time.Time) error {
+func (r *repoStub) RecordProviderSuccess(ctx context.Context, provider ai.Provider, _ time.Time) error {
 	r.successes = append(r.successes, provider)
+	r.successContextErrors = append(r.successContextErrors, ctx.Err())
 	return nil
 }
 func (r *repoStub) RecordProviderFailure(ctx context.Context, provider ai.Provider, category string, openUntil *time.Time, _ time.Time) error {

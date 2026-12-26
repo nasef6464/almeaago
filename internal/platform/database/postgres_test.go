@@ -163,3 +163,34 @@ func TestSlowQueryLoggingConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestConnectTimeout(t *testing.T) {
+	t.Run("default bounds dial", func(t *testing.T) {
+		t.Setenv("DB_CONNECT_TIMEOUT_MS", "")
+		cfg, err := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := configureConnectTimeout(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConnConfig.ConnectTimeout.Milliseconds() != 10000 {
+			t.Fatalf("ConnectTimeout=%s want 10s", cfg.ConnConfig.ConnectTimeout)
+		}
+	})
+	t.Run("env override and validation", func(t *testing.T) {
+		t.Setenv("DB_CONNECT_TIMEOUT_MS", "50")
+		cfg, _ := pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err := configureConnectTimeout(cfg); err == nil {
+			t.Fatal("connect timeout 50ms must be rejected")
+		}
+		t.Setenv("DB_CONNECT_TIMEOUT_MS", "2500")
+		cfg, _ = pgxpool.ParseConfig("postgres://u:p@localhost:5432/db?sslmode=disable")
+		if err := configureConnectTimeout(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ConnConfig.ConnectTimeout.Milliseconds() != 2500 {
+			t.Fatalf("ConnectTimeout=%s want 2.5s", cfg.ConnConfig.ConnectTimeout)
+		}
+	})
+}
