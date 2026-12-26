@@ -8,6 +8,17 @@ export interface WrittenQuestionFigure {
   description: string;
 }
 
+export interface WrittenQuestionOption {
+  text: string;
+  figure: WrittenQuestionFigure | null;
+  mathDirection?: 'ltr' | 'rtl';
+}
+
+// Legacy batches pass plain strings; normalize so builders accept both shapes.
+export function normalizeWrittenOption(option: WrittenQuestionOption | string): WrittenQuestionOption {
+  return typeof option === 'string' ? { text: option, figure: null } : option;
+}
+
 export interface WrittenQuestionUpdate {
   existingQuestionCode: string;
   number: number;
@@ -17,7 +28,8 @@ export interface WrittenQuestionUpdate {
   page: number;
   tagArabic: string;
   text: string;
-  options: string[];
+  options: WrittenQuestionOption[];
+  mathDirection?: 'ltr' | 'rtl';
   correctIndex: number;
   explanation: string;
   hint: string;
@@ -81,9 +93,44 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     if (code && seenCodes.has(code)) errors.push(`${label}: كود السؤال مكرر (${code}).`);
     seenCodes.add(code);
 
-    const options = Array.isArray(row.options) ? row.options.map(stringValue) : [];
-    if (options.length !== 4 || options.some((option) => !option)) {
-      errors.push(`${label}: يلزم أربعة اختيارات مكتوبة غير فارغة.`);
+    const parseFigure = (raw: unknown): WrittenQuestionFigure | null => {
+      if (raw === null || raw === undefined) return null;
+      const rawFigure = objectValue(raw);
+      const file = stringValue(rawFigure?.file);
+      const alt = stringValue(rawFigure?.alt);
+      const description = stringValue(rawFigure?.description);
+      if (!file || !alt || !description) {
+        errors.push(`${label}: بيانات الرسم ناقصة.`);
+        return null;
+      }
+      const matches = figureStems.get(figureStem(file)) ?? 0;
+      if (matches === 0) errors.push(`${label}: ملف الرسم ${file} غير مرفق بصيغة PNG أو JPEG أو WebP.`);
+      if (matches > 1) errors.push(`${label}: يوجد أكثر من ملف رسم بالاسم الأساسي نفسه (${figureStem(file)}).`);
+      return { file, alt, description };
+    };
+    const mathDirectionOf = (value: unknown): 'ltr' | 'rtl' | undefined => {
+      if (value === undefined || value === null || value === '') return undefined;
+      if (value === 'ltr' || value === 'rtl') return value;
+      errors.push(`${label}: اتجاه الرياضيات يجب أن يكون ltr أو rtl.`);
+      return undefined;
+    };
+    const options: WrittenQuestionOption[] = Array.isArray(row.options) ? row.options.map((entry) => {
+      if (typeof entry === 'string') return { text: stringValue(entry), figure: null };
+      const option = objectValue(entry);
+      return {
+        text: stringValue(option?.text),
+        figure: parseFigure(option?.figure),
+        mathDirection: mathDirectionOf(option?.mathDirection),
+      };
+    }) : [];
+    if (options.length !== 4 || options.some((option) => !option.text && !option.figure)) {
+      errors.push(`${label}: يلزم أربعة اختيارات، وكل اختيار له نص أو رسم على الأقل.`);
+    }
+    const mathDirection = mathDirectionOf(row.mathDirection);
+    // Presentation carries one math direction per question; an option
+    // direction that differs would be silently lost, so reject it loudly.
+    if (options.some((option) => option.mathDirection && option.mathDirection !== mathDirection)) {
+      errors.push(`${label}: اتجاه رياضيات الاختيار يجب أن يطابق اتجاه رياضيات السؤال.`);
     }
     const correctIndex = Number(row.correctIndex);
     if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) {
@@ -125,7 +172,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       }
       const readableOption = (value: string) => value.replace(/\$/g, '').trim();
       const aiOptions = Array.isArray(aiContext.optionTexts) ? aiContext.optionTexts.map(stringValue) : [];
-      if (aiOptions.length !== 4 || aiOptions.some((option, optionIndex) => readableOption(option) !== readableOption(options[optionIndex]))) {
+      if (aiOptions.length !== 4 || aiOptions.some((option, optionIndex) => readableOption(option) !== readableOption(options[optionIndex]?.text ?? ''))) {
         errors.push(`${label}: نص اختيارات الذكاء الاصطناعي يجب أن يطابق الاختيارات الأربعة تمامًا.`);
       }
       const mathExpressions = Array.isArray(aiContext.mathExpressions) ? aiContext.mathExpressions : null;
@@ -145,21 +192,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       }
     }
 
-    let figure: WrittenQuestionFigure | null = null;
-    if (row.figure !== null && row.figure !== undefined) {
-      const rawFigure = objectValue(row.figure);
-      const file = stringValue(rawFigure?.file);
-      const alt = stringValue(rawFigure?.alt);
-      const description = stringValue(rawFigure?.description);
-      if (!file || !alt || !description) {
-        errors.push(`${label}: بيانات الرسم ناقصة.`);
-      } else {
-        figure = { file, alt, description };
-        const matches = figureStems.get(figureStem(file)) ?? 0;
-        if (matches === 0) errors.push(`${label}: ملف الرسم ${file} غير مرفق بصيغة PNG أو JPEG أو WebP.`);
-        if (matches > 1) errors.push(`${label}: يوجد أكثر من ملف رسم بالاسم الأساسي نفسه (${figureStem(file)}).`);
-      }
-    }
+    const figure = parseFigure(row.figure);
 
     const correctionNote = stringValue(row.correctionNote);
     const byteLength = (value: string) => new TextEncoder().encode(value).length;
@@ -169,7 +202,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
     if (byteLength(code) > 120 || byteLength(text) > 20000 || byteLength(explanation) > 30000
       || byteLength(hint) > 10000 || byteLength(solvingStrategy) > 20000
       || byteLength(figure?.alt ?? '') > 1000 || byteLength(revisionNote) > 1000
-      || options.some((option) => byteLength(option) > 20000)) {
+      || options.some((option) => byteLength(option.text) > 20000 || byteLength(option.figure?.alt ?? '') > 1000)) {
       errors.push(`${label}: أحد حقول السؤال أطول من حد الخادم.`);
     }
 
@@ -183,6 +216,7 @@ export function parseWrittenQuestionUpdates(raw: string, figureFileNames: string
       tagArabic,
       text,
       options,
+      mathDirection,
       correctIndex,
       explanation,
       hint,
@@ -213,7 +247,7 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = ''): boolean {
+export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = '', optionFigureSha256: string[] = [], optionFigureAssetSha256: string[] = []): boolean {
   const sourceMeta = objectValue(current.version.sourceMeta);
   const writtenUpdate = objectValue(sourceMeta?.writtenUpdate);
   return current.version.type === 'mcq'
@@ -242,12 +276,23 @@ export function isWrittenQuestionContentCurrent(item: WrittenQuestionUpdate, cur
     && current.version.revisionNote === (item.correctionNote
       ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
       : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`)
+    && canonicalJson(writtenUpdate?.optionFigures ?? item.options.map(() => null)) === canonicalJson(item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return option.figure ? {
+      fileStem: figureStem(option.figure.file), alt: option.figure.alt, description: option.figure.description,
+      mathDirection: option.mathDirection ?? '', sha256: optionFigureSha256[index] ?? '',
+      assetSha256: optionFigureAssetSha256[index] ?? '',
+    } : null; }))
+    && (writtenUpdate?.mathDirection ?? '') === (item.mathDirection ?? '')
     && current.options.length === item.options.length
-    && current.options.every((option, index) => option.index === index && option.text === item.options[index] && !option.assetId);
+    && current.options.every((option, index) => option.index === index
+      && option.text === normalizeWrittenOption(item.options[index]).text
+      && (normalizeWrittenOption(item.options[index]).figure
+        ? Boolean(option.assetId) && Boolean(optionFigureSha256[index]) && Boolean(optionFigureAssetSha256[index])
+        : !option.assetId));
 }
 
-export function isWrittenQuestionAlreadyUpdated(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = ''): boolean {
-  return current.workflowStatus === 'approved' && isWrittenQuestionContentCurrent(item, current, figureSha256, figureAssetSha256);
+export function isWrittenQuestionAlreadyUpdated(item: WrittenQuestionUpdate, current: CurrentQuestionShape, figureSha256 = '', figureAssetSha256 = '', optionFigureSha256: string[] = [], optionFigureAssetSha256: string[] = []): boolean {
+  return current.workflowStatus === 'approved'
+    && isWrittenQuestionContentCurrent(item, current, figureSha256, figureAssetSha256, optionFigureSha256, optionFigureAssetSha256);
 }
 
 type CurrentVersionSource = Pick<QuestionDetail, 'pathId' | 'subjectId' | 'skillLinks'> & {
@@ -277,6 +322,9 @@ export function buildWrittenQuestionVersion(
   imageAssetId: string,
   figureSha256 = '',
   figureAssetSha256 = '',
+  optionAssetIds: string[] = [],
+  optionFigureSha256: string[] = [],
+  optionFigureAssetSha256: string[] = [],
 ): QuestionVersionWrite {
   const currentSourceMeta = objectValue(current.version.sourceMeta) ?? {};
   const voiceExplanation = objectValue(current.version.voiceExplanation) ?? {};
@@ -307,8 +355,16 @@ export function buildWrittenQuestionVersion(
         figureSha256: item.figure ? figureSha256 : '',
         figureAssetSha256: item.figure ? figureAssetSha256 : '',
         correctionNote: item.correctionNote,
+        mathDirection: item.mathDirection ?? '',
+        optionFigures: item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return option.figure ? {
+          fileStem: figureStem(option.figure.file), alt: option.figure.alt,
+          description: option.figure.description, mathDirection: option.mathDirection ?? '',
+          sha256: optionFigureSha256[index] ?? '', assetSha256: optionFigureAssetSha256[index] ?? '',
+        } : null; }),
       },
-      ...(currentPresentation ? { learnerPresentation: currentPresentation } : {}),
+      ...(currentPresentation
+        ? { learnerPresentation: item.mathDirection ? { ...currentPresentation, mathDirection: item.mathDirection } : currentPresentation }
+        : item.mathDirection ? { learnerPresentation: { mathDirection: item.mathDirection } } : {}),
     },
     aiContext: item.aiContext,
     voiceExplanation,
@@ -319,7 +375,7 @@ export function buildWrittenQuestionVersion(
     revisionNote: item.correctionNote
       ? `تحديث مكتوب للسؤال ${item.number}. ${item.correctionNote}`
       : `تحديث مكتوب للسؤال ${item.number} من ملف تحديثات الأسئلة.`,
-    options: item.options.map((text) => ({ text, assetId: '' })),
+    options: item.options.map((rawOption, index) => { const option = normalizeWrittenOption(rawOption); return { text: option.text, assetId: option.figure ? (optionAssetIds[index] ?? '') : '' }; }),
     skillLinks: current.skillLinks,
   };
 }
@@ -330,18 +386,21 @@ export function buildWrittenQuestionCreateVersion(
   imageAssetId: string,
   figureSha256 = '',
   figureAssetSha256 = '',
+  optionAssetIds: string[] = [],
+  optionFigureSha256: string[] = [],
+  optionFigureAssetSha256: string[] = [],
 ): QuestionVersionWrite {
   const created = buildWrittenQuestionVersion(item, {
     pathId: classification.pathId,
     subjectId: classification.subjectId,
     skillLinks: classification.skillLinks,
     version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: item.year ?? null },
-  }, imageAssetId, figureSha256, figureAssetSha256);
+  }, imageAssetId, figureSha256, figureAssetSha256, optionAssetIds, optionFigureSha256, optionFigureAssetSha256);
   return {
     ...created,
     sourceMeta: {
       ...created.sourceMeta,
-      learnerPresentation: defaultWrittenLearnerPresentation(item.number),
+      learnerPresentation: { ...defaultWrittenLearnerPresentation(item.number), ...(item.mathDirection ? { mathDirection: item.mathDirection } : {}) },
     },
   };
 }

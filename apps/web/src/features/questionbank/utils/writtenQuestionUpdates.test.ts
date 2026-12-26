@@ -173,3 +173,39 @@ test('create version builder keeps an explicit year and maps missing or null yea
   assert.equal(buildWrittenQuestionCreateVersion(withoutYear, classification, 'asset-new').year, null);
   assert.equal(buildWrittenQuestionCreateVersion({ ...withoutYear, year: null }, classification, 'asset-new').year, null);
 });
+
+test('written update accepts figure-only options with math direction and builds option assets', () => {
+  const figureItem = {
+    ...item, figure: null, mathDirection: 'ltr',
+    options: ['A', 'B', 'C', 'D'].map((label) => ({
+      text: '', mathDirection: 'ltr',
+      figure: { file: `figures/q03-${label.toLowerCase()}.svg`, alt: `الشكل ${label}`, description: `رسم الاختيار ${label}` },
+    })),
+    aiContext: { ...item.aiContext, optionTexts: ['', '', '', ''] },
+  };
+  const parsed = parseWrittenQuestionUpdates(JSON.stringify([figureItem]),
+    ['q03-a.png', 'q03-b.png', 'q03-c.png', 'q03-d.png']);
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.items[0].options[1].text, '');
+  assert.equal(parsed.items[0].options[1].figure?.file, 'figures/q03-b.svg');
+  const version = buildWrittenQuestionVersion(parsed.items[0], {
+    pathId: 'p', subjectId: 's', skillLinks: [],
+    version: { source: '', examType: '', videoUrl: '', voiceExplanation: {}, sourceMeta: {}, year: null },
+  }, '', '', '', ['asset-a', 'asset-b', 'asset-c', 'asset-d'],
+  ['sha-a', 'sha-b', 'sha-c', 'sha-d'], ['asha-a', 'asha-b', 'asha-c', 'asha-d']);
+  assert.deepEqual(version.options.map((o) => o.assetId), ['asset-a', 'asset-b', 'asset-c', 'asset-d']);
+  assert.deepEqual(version.options.map((o) => o.text), ['', '', '', '']);
+});
+
+test('written update rejects an option with neither text nor figure', () => {
+  const bad = { ...item, options: ['', 'ب', 'ج', 'د'],
+    aiContext: { ...item.aiContext, optionTexts: ['', 'ب', 'ج', 'د'] } };
+  assert.match(parseWrittenQuestionUpdates(JSON.stringify([bad]), ['q03.png']).errors.join(' '), /اختيار/);
+});
+
+test('written update rejects an option math direction that differs from the question', () => {
+  const bad = { ...item, mathDirection: 'ltr',
+    options: [{ text: 'أ', mathDirection: 'rtl' }, 'ب', 'ج', 'د'],
+    aiContext: { ...item.aiContext, optionTexts: ['أ', 'ب', 'ج', 'د'] } };
+  assert.match(parseWrittenQuestionUpdates(JSON.stringify([bad]), ['q03.png']).errors.join(' '), /اتجاه/);
+});

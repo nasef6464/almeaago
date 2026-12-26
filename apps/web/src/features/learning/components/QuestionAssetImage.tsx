@@ -35,11 +35,13 @@ export function QuestionAssetImage({
   alt,
   className = '',
   onZoom,
+  compact = false,
 }: {
   assetId: string;
   alt: string;
   className?: string;
   onZoom?: (url: string) => void;
+  compact?: boolean;
 }) {
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<ImageState | null>(null);
@@ -87,9 +89,11 @@ export function QuestionAssetImage({
     return (
       <span className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-xs font-bold text-amber-800">
         <span className="block">تعذر تحميل {alt}</span>
-        <button type="button" className="mt-2 rounded-lg border border-amber-300 bg-white px-3 py-1" onClick={() => setRetry(value => value + 1)}>
-          إعادة تحميل الصورة
-        </button>
+        {compact ? null : (
+          <button type="button" className="mt-2 rounded-lg border border-amber-300 bg-white px-3 py-1" onClick={() => setRetry(value => value + 1)}>
+            إعادة تحميل الصورة
+          </button>
+        )}
       </span>
     );
   }
@@ -100,8 +104,8 @@ export function QuestionAssetImage({
       alt={alt}
       loading="lazy"
       decoding="async"
-      onClick={onZoom ? () => onZoom(current.url) : undefined}
-      tabIndex={onZoom ? 0 : undefined}
+      onClick={onZoom ? (event) => { if (compact) event.stopPropagation(); onZoom(current.url); } : undefined}
+      tabIndex={onZoom && !compact ? 0 : undefined}
       onKeyDown={onZoom ? (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

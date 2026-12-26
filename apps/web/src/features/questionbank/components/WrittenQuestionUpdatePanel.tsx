@@ -16,7 +16,7 @@ import {
   type WrittenQuestionUpdate,
 } from '../utils/writtenQuestionUpdates';
 
-type RowState = 'ready' | 'create' | 'already' | 'approve' | 'error' | 'done' | 'failed' | 'not-started';
+type RowState = 'ready' | 'create' | 'already' | 'saved' | 'error' | 'done' | 'failed' | 'not-started';
 
 interface UpdateRow {
   item: WrittenQuestionUpdate;
@@ -24,6 +24,7 @@ interface UpdateRow {
   state: RowState;
   message: string;
   figureSha256: string;
+  optionFigureSha256: string[];
 }
 
 interface TaxonomyOption { id: string; name: string }
@@ -39,7 +40,7 @@ const stateLabel: Record<RowState, string> = {
   ready: 'سيُحدّث',
   create: 'سيُنشأ',
   already: 'محدث أصلًا',
-  approve: 'جاهز للاعتماد',
+  saved: 'محفوظ للمراجعة',
   error: 'خطأ في الفحص',
   done: 'اكتمل',
   failed: 'فشل',
@@ -63,13 +64,17 @@ async function validateFigureFile(file: File): Promise<void> {
   }
 }
 
-async function currentFigureAssetSha256(current: QuestionDetail): Promise<string> {
-  if (!current.version.imageAssetId) return '';
-  const response = await apiFetch(`/api/v1/media/assets/${encodeURIComponent(current.version.imageAssetId)}`, { credentials: 'include' });
+async function assetSha256(assetId: string): Promise<string> {
+  if (!assetId) return '';
+  const response = await apiFetch(`/api/v1/media/assets/${encodeURIComponent(assetId)}`, { credentials: 'include' });
   if (!response.ok) return '';
   const data = await response.json() as { asset?: { sha256?: string; status?: string } };
   return data.asset?.status === 'active' ? data.asset.sha256 ?? '' : '';
 }
+
+const currentFigureAssetSha256 = (current: QuestionDetail) => assetSha256(current.version.imageAssetId);
+const currentOptionAssetSha256 = (current: QuestionDetail) =>
+  Promise.all(current.options.map((option) => assetSha256(option.assetId)));
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'تعذر تنفيذ الخطوة.';
@@ -100,7 +105,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
     ? [paths.find((path) => path.id === createPathId)?.name, subjects.find((subject) => subject.id === createSubjectId)?.name,
       skillNames.get(createMainSkillId), createSubSkillId ? skillNames.get(createSubSkillId) : ''].filter(Boolean).join(' / ')
     : '';
-  const canExecute = rows.length > 0 && rows.every((row) => ['ready', 'create', 'already', 'approve'].includes(row.state));
+  const canExecute = rows.length > 0 && rows.every((row) => ['ready', 'create', 'already', 'saved'].includes(row.state));
   const completed = rows.filter((row) => row.state === 'done' || row.state === 'already').length;
 
   function resetCheck() {
@@ -127,12 +132,23 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
       const checked: UpdateRow[] = [];
       for (const item of parsed.items) {
         let figureSha256 = '';
+        const optionFigureSha256: string[] = [];
         try {
+          const figureFileOf = (fileName: string) => {
+            const found = figureFiles.find((file) => figureStem(file.name) === figureStem(fileName));
+            if (!found) throw new Error(`ملف الرسم ${fileName} غير مرفق.`);
+            return found;
+          };
           if (item.figure) {
-            const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(item.figure!.file));
-            if (!figureFile) throw new Error(`ملف الرسم ${item.figure.file} غير مرفق.`);
+            const figureFile = figureFileOf(item.figure.file);
             await validateFigureFile(figureFile);
             figureSha256 = await sha256Hex(figureFile);
+          }
+          for (const option of item.options) {
+            if (!option.figure) { optionFigureSha256.push(''); continue; }
+            const optionFile = figureFileOf(option.figure.file);
+            await validateFigureFile(optionFile);
+            optionFigureSha256.push(await sha256Hex(optionFile));
           }
           const matches = [];
           for (let pageNumber = 1; ; pageNumber += 1) {
@@ -143,14 +159,14 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
           }
           if (matches.length === 0) {
             checked.push(classificationReady
-              ? { item, current: null, state: 'create', message: `غير موجود؛ سيُنشأ جديدًا معتمدًا بنفس الكود تحت: ${classificationLabel}.`, figureSha256 }
-              : { item, current: null, state: 'error', message: 'غير موجود؛ اختر مسار ومادة ومهارة رئيسية وفرعية (إن وجدت فروع) للإنشاء ثم أعد الفحص.', figureSha256 });
+              ? { item, current: null, state: 'create', message: `غير موجود؛ سيُنشأ جديدًا بنفس الكود ويُحفظ للمراجعة تحت: ${classificationLabel}.`, figureSha256, optionFigureSha256 }
+              : { item, current: null, state: 'error', message: 'غير موجود؛ اختر مسار ومادة ومهارة رئيسية وفرعية (إن وجدت فروع) للإنشاء ثم أعد الفحص.', figureSha256, optionFigureSha256 });
             if (run !== runRef.current) return;
             setRows([...checked]);
             continue;
           }
           if (matches.length !== 1) {
-            checked.push({ item, current: null, state: 'error', message: 'وجد أكثر من سؤال بهذا الكود.', figureSha256 });
+            checked.push({ item, current: null, state: 'error', message: 'وجد أكثر من سؤال بهذا الكود.', figureSha256, optionFigureSha256 });
             if (run !== runRef.current) return;
             setRows([...checked]);
             continue;
@@ -160,21 +176,21 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
           const voiceOk = !current.version.voiceExplanation || (typeof current.version.voiceExplanation === 'object' && !Array.isArray(current.version.voiceExplanation));
           const mainLinks = current.skillLinks.filter((link) => link.relationType === 'main');
           if (current.workflowStatus === 'archived') {
-            checked.push({ item, current, state: 'error', message: 'السؤال مؤرشف ولا يقبل إصدارًا جديدًا.', figureSha256 });
+            checked.push({ item, current, state: 'error', message: 'السؤال مؤرشف ولا يقبل إصدارًا جديدًا.', figureSha256, optionFigureSha256 });
           } else if (current.version.type !== 'mcq') {
-            checked.push({ item, current, state: 'error', message: 'السؤال الحالي ليس اختيارًا من متعدد، فلن يُحوّل صامتًا.', figureSha256 });
+            checked.push({ item, current, state: 'error', message: 'السؤال الحالي ليس اختيارًا من متعدد، فلن يُحوّل صامتًا.', figureSha256, optionFigureSha256 });
           } else if (!sourceMetaOk || !voiceOk || mainLinks.length !== 1) {
-            checked.push({ item, current, state: 'error', message: 'بيانات المصدر أو الصوت أو ربط المهارة الرئيسية الحالية غير صالحة للتحديث الآمن.', figureSha256 });
-          } else if (isWrittenQuestionAlreadyUpdated(item, current, figureSha256, await currentFigureAssetSha256(current))) {
-            checked.push({ item, current, state: 'already', message: 'كل المحتوى المكتوب والرسم والحالة مطابقة للملف.', figureSha256 });
+            checked.push({ item, current, state: 'error', message: 'بيانات المصدر أو الصوت أو ربط المهارة الرئيسية الحالية غير صالحة للتحديث الآمن.', figureSha256, optionFigureSha256 });
+          } else if (isWrittenQuestionAlreadyUpdated(item, current, figureSha256, await currentFigureAssetSha256(current), optionFigureSha256, await currentOptionAssetSha256(current))) {
+            checked.push({ item, current, state: 'already', message: 'كل المحتوى المكتوب والرسم والحالة مطابقة للملف.', figureSha256, optionFigureSha256 });
           } else if (['pending_review', 'draft', 'rejected'].includes(current.workflowStatus)
-            && isWrittenQuestionContentCurrent(item, current, figureSha256, await currentFigureAssetSha256(current))) {
-            checked.push({ item, current, state: 'approve', message: 'كل المحتوى المكتوب والرسم محفوظ وينتظر الاعتماد فقط.', figureSha256 });
+            && isWrittenQuestionContentCurrent(item, current, figureSha256, await currentFigureAssetSha256(current), optionFigureSha256, await currentOptionAssetSha256(current))) {
+            checked.push({ item, current, state: 'saved', message: 'كل المحتوى المكتوب والرسوم محفوظة للمراجعة أصلًا؛ لن يُعتمد تلقائيًا.', figureSha256, optionFigureSha256 });
           } else {
-            checked.push({ item, current, state: 'ready', message: 'سيُحفظ إصدار مكتوب جديد ثم يُعتمد.', figureSha256 });
+            checked.push({ item, current, state: 'ready', message: 'سيُحفظ إصدار مكتوب جديد للمراجعة فقط، بلا اعتماد تلقائي.', figureSha256, optionFigureSha256 });
           }
         } catch (error) {
-          checked.push({ item, current: null, state: 'error', message: errorMessage(error), figureSha256 });
+          checked.push({ item, current: null, state: 'error', message: errorMessage(error), figureSha256, optionFigureSha256 });
         }
         if (run !== runRef.current) return;
         setRows([...checked]);
@@ -199,7 +215,8 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
     let stopped = false;
     try {
       const csrf = await getCsrfToken();
-      const approveCurrent = async (row: UpdateRow, origin = 'تحديث مكتوب') => {
+      // Save for review only: never approve from this tool.
+      const submitForReview = async (row: UpdateRow, origin = 'تحديث مكتوب') => {
         if (!row.current) throw new Error('بيانات السؤال الحالي غير متاحة. أعد الفحص.');
         if (row.current.workflowStatus === 'draft' || row.current.workflowStatus === 'rejected') {
           const pending = await questionBankClient.workflow(
@@ -209,13 +226,33 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
           row.current = pending.question;
         }
         if (row.current.workflowStatus !== 'pending_review') {
-          throw new Error('حالة السؤال تغيرت قبل الاعتماد. أعد الفحص.');
+          throw new Error('حالة السؤال تغيرت قبل الحفظ للمراجعة. أعد الفحص.');
         }
-        const approved = await questionBankClient.workflow(
-          row.current.id, row.current.currentVersion, 'approved',
-          `اعتماد ${origin} بعد فحص المطابقة`, csrf,
-        );
-        row.current = approved.question;
+      };
+      const uploadFigure = async (row: UpdateRow, fileName: string) => {
+        const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(fileName));
+        if (!figureFile) throw new Error(`ملف الرسم ${fileName} غير مرفق.`);
+        const asset = await questionBankClient.uploadAsset(figureFile, row.item.existingQuestionCode, 'question_image', csrf);
+        if (asset.status !== 'active') throw new Error('لم يكتمل التحقق من الرسم المرفوع.');
+        return asset;
+      };
+      const uploadAllFigures = async (row: UpdateRow) => {
+        let imageAssetId = '';
+        let figureAssetSha256 = '';
+        if (row.item.figure) {
+          const asset = await uploadFigure(row, row.item.figure.file);
+          imageAssetId = asset.id;
+          figureAssetSha256 = asset.sha256;
+        }
+        const optionAssetIds: string[] = [];
+        const optionFigureAssetSha256: string[] = [];
+        for (const option of row.item.options) {
+          if (!option.figure) { optionAssetIds.push(''); optionFigureAssetSha256.push(''); continue; }
+          const asset = await uploadFigure(row, option.figure.file);
+          optionAssetIds.push(asset.id);
+          optionFigureAssetSha256.push(asset.sha256);
+        }
+        return { imageAssetId, figureAssetSha256, optionAssetIds, optionFigureAssetSha256 };
       };
       for (let index = 0; index < nextRows.length; index += 1) {
         const row = nextRows[index];
@@ -231,16 +268,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
             if (appeared) {
               throw new Error('ظهر سؤال بهذا الكود بعد الفحص. أعد الفحص قبل التنفيذ.');
             }
-            let imageAssetId = '';
-            let figureAssetSha256 = '';
-            if (row.item.figure) {
-              const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(row.item.figure!.file));
-              if (!figureFile) throw new Error(`ملف الرسم ${row.item.figure.file} غير مرفق.`);
-              const asset = await questionBankClient.uploadAsset(figureFile, row.item.existingQuestionCode, 'question_image', csrf);
-              if (asset.status !== 'active') throw new Error('لم يكتمل التحقق من الرسم المرفوع.');
-              imageAssetId = asset.id;
-              figureAssetSha256 = asset.sha256;
-            }
+            const uploaded = await uploadAllFigures(row);
             const created = await questionBankClient.create({
               questionCode: row.item.existingQuestionCode,
               ownerType: 'platform',
@@ -253,12 +281,12 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
                   { skillId: createMainSkillId, relationType: 'main' },
                   ...(createSubSkillId ? [{ skillId: createSubSkillId, relationType: 'sub' as const }] : []),
                 ],
-              }, imageAssetId, row.figureSha256, figureAssetSha256),
+              }, uploaded.imageAssetId, row.figureSha256, uploaded.figureAssetSha256, uploaded.optionAssetIds, row.optionFigureSha256, uploaded.optionFigureAssetSha256),
             }, csrf);
             row.current = created.question;
-            await approveCurrent(row, 'إنشاء مكتوب');
+            await submitForReview(row, 'إنشاء مكتوب');
             row.state = 'done';
-            row.message = `أُنشئ جديدًا واعتُمد بالإصدار ${row.current.currentVersion}.`;
+            row.message = `أُنشئ جديدًا وحُفظ للمراجعة بالإصدار ${row.current.currentVersion}.`;
             if (run !== runRef.current) return;
             setRows([...nextRows]);
             continue;
@@ -271,43 +299,34 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
           }
           row.current = refreshed;
           if (row.state === 'already') {
-            if (!isWrittenQuestionAlreadyUpdated(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current))) {
+            if (!isWrittenQuestionAlreadyUpdated(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current), row.optionFigureSha256, await currentOptionAssetSha256(row.current))) {
               throw new Error('لم يعد السؤال محدثًا كما كان وقت الفحص. أعد الفحص.');
             }
-          } else if (row.state === 'approve') {
-            if (!isWrittenQuestionContentCurrent(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current))) {
+          } else if (row.state === 'saved') {
+            if (!isWrittenQuestionContentCurrent(row.item, row.current, row.figureSha256, await currentFigureAssetSha256(row.current), row.optionFigureSha256, await currentOptionAssetSha256(row.current))) {
               throw new Error('تغير محتوى السؤال بعد الفحص. أعد الفحص.');
             }
-            await approveCurrent(row);
+            await submitForReview(row);
           } else {
-            let imageAssetId = '';
-            let figureAssetSha256 = '';
-            if (row.item.figure) {
-              const figureFile = figureFiles.find((file) => figureStem(file.name) === figureStem(row.item.figure!.file));
-              if (!figureFile) throw new Error(`ملف الرسم ${row.item.figure.file} غير مرفق.`);
-              const asset = await questionBankClient.uploadAsset(figureFile, row.item.existingQuestionCode, 'question_image', csrf);
-              if (asset.status !== 'active') throw new Error('لم يكتمل التحقق من الرسم المرفوع.');
-              imageAssetId = asset.id;
-              figureAssetSha256 = asset.sha256;
-            }
+            const uploaded = await uploadAllFigures(row);
             const appended = await questionBankClient.appendVersion(
               row.current.id,
               row.current.currentVersion,
-              buildWrittenQuestionVersion(row.item, row.current, imageAssetId, row.figureSha256, figureAssetSha256),
+              buildWrittenQuestionVersion(row.item, row.current, uploaded.imageAssetId, row.figureSha256, uploaded.figureAssetSha256, uploaded.optionAssetIds, row.optionFigureSha256, uploaded.optionFigureAssetSha256),
               csrf,
             );
             row.current = appended.question;
-            await approveCurrent(row);
+            await submitForReview(row);
           }
           if (row.state !== 'already') {
             row.state = 'done';
-            row.message = `حُفظ الإصدار ${row.current.currentVersion} واعتُمد.`;
+            row.message = `حُفظ الإصدار ${row.current.currentVersion} للمراجعة فقط.`;
           }
         } catch (error) {
           row.state = 'failed';
           row.message = errorMessage(error);
           for (let rest = index + 1; rest < nextRows.length; rest += 1) {
-            if (['ready', 'create', 'approve', 'already'].includes(nextRows[rest].state)) {
+            if (['ready', 'create', 'saved', 'already'].includes(nextRows[rest].state)) {
               nextRows[rest].state = 'not-started';
               nextRows[rest].message = 'لم يبدأ بسبب توقف التنفيذ عند فشل سابق.';
             }
@@ -336,7 +355,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
         <div>
           <h2 className="text-lg font-black text-emerald-950">تحديث أو إنشاء أسئلة بملف مكتوب</h2>
           <p className="mt-1 max-w-3xl text-sm font-semibold leading-7 text-emerald-900">
-            للمسؤول فقط. ارفع ملف JSON والرسوم واختر تصنيف الأسئلة غير الموجودة، وافحص أولًا: الفحص لا يكتب شيئًا ويميّز «سيُحدّث» من «سيُنشأ»؛ التنفيذ يحدّث الموجود أو ينشئ الجديد بنفس كوده ثم يعتمده، ويتوقف عند أول فشل. إعادة نفس الملف لا تكرر المنشأ.
+            للمسؤول فقط. ارفع ملف JSON والرسوم واختر تصنيف الأسئلة غير الموجودة، وافحص أولًا: الفحص لا يكتب شيئًا ويميّز «سيُحدّث» من «سيُنشأ»؛ التنفيذ يحدّث الموجود أو ينشئ الجديد بنفس كوده ويحفظه للمراجعة فقط بلا اعتماد تلقائي، ويتوقف عند أول فشل. كل اختيار يقبل نصًا أو رسمًا أو الاثنين واتجاه رياضيات. إعادة نفس الملف لا تكرر المنشأ.
           </p>
         </div>
         {rows.length > 0 && <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-emerald-800">{completed}/{rows.length} مكتمل أو محدث</span>}
@@ -461,6 +480,7 @@ export function WrittenQuestionUpdatePanel({ paths, subjects, skills, getCsrfTok
                   <td className="max-w-xs p-3 font-semibold leading-6">
                     <QuestionRichContent value={row.item.text} mathDirection={row.current?.learnerPresentation?.mathDirection} />
                     {row.item.figure ? <span className="block text-xs text-slate-500">مع رسم: {row.item.figure.alt}</span> : null}
+                    {row.item.options.some((option) => option.figure) ? <span className="block text-xs text-slate-500">رسوم اختيارات: {row.item.options.filter((option) => option.figure).length}</span> : null}
                   </td>
                   <td className="p-3">
                     <span className="font-black">{stateLabel[row.state]}</span>
