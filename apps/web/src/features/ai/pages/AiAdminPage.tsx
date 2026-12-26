@@ -1,5 +1,5 @@
 import { Activity, Building2, BrainCircuit, CheckCircle2, FileSpreadsheet, FlaskConical, Gauge, Loader2, MessageCircleQuestion, RefreshCcw, Save, ShieldAlert, ShieldCheck, Sparkles, Timer, Volume2, Zap } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { aiClient } from '../api/ai-client';
 import type { AiAdminCopilotResult, AiAdminCopilotToolSpec, AiAdminReadiness, AiInteraction, AiProvider, AiProviderSetting, AiUsageSummary, SchoolAiQuotaRow } from '../api/ai-types';
@@ -28,10 +28,13 @@ export function AiAdminPage() {
     const [schoolQuotas, setSchoolQuotas] = useState<SchoolAiQuotaRow[]>([]);
     const [geminiLatency, setGeminiLatency] = useState<number | null>(null);
     const [isPinging, setIsPinging] = useState(false);
+    const refreshSeqRef = useRef(0);
 
     async function refreshProvidersQuietly() {
+        const seq = ++refreshSeqRef.current;
         try {
             const [p, r] = await Promise.all([aiClient.providers(), aiClient.readiness()]);
+            if (seq !== refreshSeqRef.current) return;
             setProviders(p.items || []);
             setReadiness(r.readiness);
         } catch {
@@ -157,6 +160,7 @@ export function AiAdminPage() {
                 maxOutputTokens: Number(row.maxOutputTokens), expectedRevision: row.revision,
             }, csrf);
             setProviders(rows => rows.map(x => x.provider === row.provider ? res.provider : x));
+            refreshSeqRef.current += 1;
             setNotice(`تم حفظ إعدادات ${labels[row.provider]}.`);
         } catch (e) { setError(e instanceof Error ? e.message : 'تعذر حفظ المزود') }
         finally { setSaving('') }

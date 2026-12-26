@@ -1,5 +1,5 @@
 import { KeyRound, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { aiClient } from '../api/ai-client';
 import type { AiProvider, AiProviderCredential } from '../api/ai-types';
 
@@ -29,30 +29,52 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
   const [newLabel, setNewLabel] = useState('');
   const [newApiKey, setNewApiKey] = useState('');
   const [newPriority, setNewPriority] = useState(100);
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async () => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError('');
     try {
-      const res = await aiClient.providerCredentials(provider, signal);
+      const res = await aiClient.providerCredentials(provider, controller.signal);
+      if (seq !== loadSeqRef.current || controller.signal.aborted) return;
       const list = res.items || [];
       setItems(list);
       setDrafts(Object.fromEntries(list.map((row) => [row.id, { label: row.label, priority: row.priority, enabled: row.enabled }])));
+      setConfirmDeleteId((prev) => (prev && list.some((row) => row.id === prev) ? prev : ''));
     } catch (e) {
-      if (!signal?.aborted) {
+      if (seq === loadSeqRef.current && !controller.signal.aborted) {
         setError(e instanceof Error ? e.message : 'تعذر تحميل المفاتيح');
       }
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (seq === loadSeqRef.current && !controller.signal.aborted) setLoading(false);
     }
   }, [provider]);
 
   useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
+    if (!open) {
+      loadAbortRef.current?.abort();
+      loadSeqRef.current += 1;
+      setNewApiKey('');
+      setConfirmDeleteId('');
+      return;
+    }
+    void load();
+    return () => {
+      loadAbortRef.current?.abort();
+      loadSeqRef.current += 1;
+    };
   }, [open, load]);
+
+  function validPriority(value: number): number | null {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) return null;
+    return parsed;
+  }
 
   function patchDraft(id: string, patch: Partial<DraftRow>) {
     setDrafts((prev) => {
@@ -66,13 +88,22 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
     e.preventDefault();
     const label = newLabel.trim();
     const apiKey = newApiKey.trim();
+    const priority = validPriority(newPriority);
     if (!label || !apiKey) return;
+    if (apiKey.length < 8 || /\s/.test(apiKey)) {
+      setError('يجب ألا يقل المفتاح عن 8 أحرف وألا يحتوي على مسافات.');
+      return;
+    }
+    if (priority === null) {
+      setError('الأولوية يجب أن تكون عددًا صحيحًا بين 1 و1000.');
+      return;
+    }
     setBusyKey('create');
     setError('');
     setNotice('');
     try {
       const csrf = await getCsrfToken();
-      await aiClient.createProviderCredential(provider, { label, apiKey, priority: Number(newPriority) || 100 }, csrf);
+      await aiClient.createProviderCredential(provider, { label, apiKey, priority }, csrf);
       setNewApiKey('');
       setNewLabel('');
       setNewPriority(100);
@@ -86,24 +117,54 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
     }
   }
 
-  async function handleUpdate(row: AiProviderCredential, resetFailures = false) {
+  async function handleUpdate(row: AiProviderCredential) {
     const draft = drafts[row.id] || { label: row.label, priority: row.priority, enabled: row.enabled };
+    const label = draft.label.trim();
+    const priority = validPriority(draft.priority);
+    if (!label || priority === null) {
+      setError('تحقق من الاسم والأولوية (عدد صحيح بين 1 و1000).');
+      return;
+    }
     setBusyKey(`save:${row.id}`);
     setError('');
     setNotice('');
     try {
       const csrf = await getCsrfToken();
       await aiClient.updateProviderCredential(provider, row.id, {
-        label: draft.label.trim(),
-        priority: Number(draft.priority) || row.priority,
+        label,
+        priority,
         enabled: draft.enabled,
-        resetFailures,
+        resetFailures: false,
+        expectedUpdatedAt: row.updatedAt,
       }, csrf);
-      setNotice(resetFailures ? 'تم تصفير الأعطال والتهدئة للمفتاح.' : 'تم حفظ تعديلات المفتاح.');
+      setNotice('تم حفظ تعديلات المفتاح.');
       await load();
       onChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تحديث المفتاح');
+    } finally {
+      setBusyKey('');
+    }
+  }
+
+  async function handleResetFailures(row: AiProviderCredential) {
+    setBusyKey(`reset:${row.id}`);
+    setError('');
+    setNotice('');
+    try {
+      const csrf = await getCsrfToken();
+      await aiClient.updateProviderCredential(provider, row.id, {
+        label: row.label,
+        priority: row.priority,
+        enabled: row.enabled,
+        resetFailures: true,
+        expectedUpdatedAt: row.updatedAt,
+      }, csrf);
+      setNotice('تم تصفير الأعطال والتهدئة للمفتاح.');
+      await load();
+      onChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تصفير أعطال المفتاح');
     } finally {
       setBusyKey('');
     }
@@ -254,7 +315,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                       <button
                         type="button"
                         disabled={Boolean(busyKey) || !draft.label.trim()}
-                        onClick={() => void handleUpdate(row, false)}
+                        onClick={() => void handleUpdate(row)}
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-black text-white disabled:opacity-40"
                       >
                         <Save size={12} /> حفظ
@@ -262,7 +323,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                       <button
                         type="button"
                         disabled={Boolean(busyKey)}
-                        onClick={() => void handleUpdate(row, true)}
+                        onClick={() => void handleResetFailures(row)}
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                       >
                         <RotateCcw size={12} /> تصفير الأعطال

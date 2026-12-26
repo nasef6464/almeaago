@@ -177,4 +177,5 @@ export interface AiProviderCredentialUpdate{
  priority:number;
  enabled:boolean;
  resetFailures?:boolean;
+ expectedUpdatedAt?:string;
 }

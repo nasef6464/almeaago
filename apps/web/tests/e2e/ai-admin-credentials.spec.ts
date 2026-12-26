@@ -5,6 +5,8 @@ const json = (route: Route, body: unknown, status = 200) =>
 
 test('AI admin manages provider keys with masked keyHint and never retains plaintext key', async ({ page }) => {
   let creds: Array<Record<string, unknown>> = [];
+  let lastPatch: Record<string, unknown> | null = null;
+  let lastPatchCsrf = '';
   const secret = 'AIzaSy-never-leak-this-9876';
 
   await page.route('**/api/v1/auth/me', (r) => json(r, {
@@ -56,7 +58,9 @@ test('AI admin manages provider keys with masked keyHint and never retains plain
       creds = [];
       return json(r, { deleted: true });
     }
-    const patch = r.request().postDataJSON() as { label: string; priority: number; enabled: boolean; resetFailures?: boolean };
+    const patch = r.request().postDataJSON() as { label: string; priority: number; enabled: boolean; resetFailures?: boolean; expectedUpdatedAt?: string };
+    lastPatch = patch;
+    lastPatchCsrf = r.request().headers()['x-csrf-token'] || '';
     creds = creds.map((row) => ({
       ...row,
       label: patch.label,
@@ -73,6 +77,17 @@ test('AI admin manages provider keys with masked keyHint and never retains plain
   await expect(page.getByTestId('keys-panel-gemini')).toBeVisible();
 
   await page.getByLabel('اسم مفتاح جديد Gemini').fill('أساسي');
+  await page.getByLabel('مفتاح API جديد Gemini').fill('short');
+  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await expect(page.getByText('يجب ألا يقل المفتاح عن 8 أحرف وألا يحتوي على مسافات.')).toBeVisible();
+
+  // Collapsing panel must clear typed secret from state.
+  await page.getByLabel('مفتاح API جديد Gemini').fill(secret);
+  await page.getByTestId('toggle-keys-gemini').click();
+  await page.getByTestId('toggle-keys-gemini').click();
+  await expect(page.getByLabel('مفتاح API جديد Gemini')).toHaveValue('');
+
+  await page.getByLabel('اسم مفتاح جديد Gemini').fill('أساسي');
   await page.getByLabel('مفتاح API جديد Gemini').fill(secret);
   await page.getByLabel('أولوية مفتاح جديد Gemini').fill('10');
   await page.getByRole('button', { name: 'إضافة', exact: true }).click();
@@ -82,9 +97,13 @@ test('AI admin manages provider keys with masked keyHint and never retains plain
   await expect(page.getByLabel('مفتاح API جديد Gemini')).toHaveValue('');
   expect(await page.content()).not.toContain(secret);
 
+  // Dirty draft edits must NOT be sent when clicking "تصفير الأعطال".
+  await page.getByLabel('تعديل اسم …9876').fill('مسودة غير محفوظة');
   await page.getByRole('button', { name: 'تصفير الأعطال', exact: true }).click();
   await expect(page.getByText('أخطاء: 0', { exact: true })).toBeVisible();
   await expect(page.getByText('فترة تهدئة', { exact: true })).toBeHidden();
+  expect(lastPatchCsrf).toBe('csrf-test');
+  expect(lastPatch).toMatchObject({ label: 'أساسي', priority: 10, enabled: true, resetFailures: true, expectedUpdatedAt: '2026-12-26T00:00:00Z' });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
