@@ -783,9 +783,38 @@ paths:
       operationId: assessmentStaffLearningPlacementCreate
       description: >
         CSRF-protected placement create. The placement pins the currently published Assessment
-        version. accessType is inherit|free|paid|package; inherit resolves the pinned Version
-        policy. Content validates Course/Lesson/Foundation targets through a domain boundary;
-        Assessment stores IDs only. Course placement scope is revalidated under the course row lock before the placement write.
+        version. For slot=course, expectedPublishedVersion must be the positive published version
+        shown to the editor; missing or stale values return 409 without inserting a placement.
+        Other slots retain their existing contract. accessType is inherit|free|paid|package;
+        inherit resolves the pinned Version policy. Content validates Course/Lesson/Foundation
+        targets through a domain boundary; Assessment stores IDs only. Course placement scope
+        and expected published version are revalidated under the course and assessment row locks.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot, pathId, subjectId]
+              properties:
+                slot: { type: string, enum: [training, tests, foundation, course] }
+                pathId: { type: string }
+                subjectId: { type: string }
+                courseId: { type: string }
+                lessonId: { type: string }
+                topicId: { type: string }
+                accessType: { type: string, enum: [inherit, free, paid, package], default: inherit }
+                isVisible: { type: boolean }
+                sortOrder: { type: integer, minimum: 0 }
+                expectedPublishedVersion: { type: integer }
+              if:
+                properties:
+                  slot: { const: course }
+                required: [slot]
+              then:
+                required: [courseId, expectedPublishedVersion]
+                properties:
+                  expectedPublishedVersion: { type: integer, minimum: 1 }
       responses:
         "201": { description: Learning placement created }
         "400": { description: Invalid placement target shape }
@@ -817,7 +846,9 @@ paths:
       operationId: assessmentStaffLearningPlacementPatch
       description: >
         CSRF-protected optimistic accessType/visibility/order update using expectedUpdatedAt.
-        Target IDs and pinned Assessment version remain immutable.
+        Target IDs and pinned Assessment version remain immutable. An active course placement
+        cannot be updated to remain visible after its pinned Assessment version is superseded;
+        it returns 409. Authorized hiding and deletion of historical placements remain available.
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -4301,7 +4332,8 @@ paths:
         "403": { description: Staff scope required }
     post:
       operationId: contentCreateLesson
-      description: Platform admins and teachers with canonical platform-trainer scope or an active exact school teaching assignment may create lessons. Teacher ownership/assignment is server-forced; binary assets remain in Media/R2 and are referenced by ID.
+      description: >
+        Platform admins and teachers with canonical platform-trainer scope or an active exact school teaching assignment may create lessons. Teacher ownership/assignment is server-forced; binary assets remain in Media/R2 and are referenced by ID. A new bank-sourced interactive question in contentText must carry sourceQuestionId and the positive sourceQuestionVersion displayed by the approved question picker. The server resolves canonical content and rejects a different current approved version with 409; missing/invalid versions are 400.
       responses:
         "201": { description: Draft lesson created }
         "400": { description: Invalid lesson payload }
@@ -4340,7 +4372,7 @@ paths:
     put:
       operationId: contentUpdateLesson
       description: >
-        CSRF-protected optimistic update using expectedRevision. A course-linked lesson cannot change path or subject.
+        CSRF-protected optimistic update using expectedRevision. A course-linked lesson cannot change path or subject. Existing verified bank question pins retain their immutable version; a newly selected bank checkpoint must carry the positive sourceQuestionVersion presented by the picker, and a stale selection returns 409 without replacing the saved checkpoint.
       responses:
         "200": { description: Lesson updated }
         "403": { description: Edit scope or CSRF denied }

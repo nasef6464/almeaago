@@ -100,6 +100,9 @@ func (s *Service) resolveCheckpointBankPins(ctx context.Context, actor identity.
 			changed = true
 			continue
 		}
+		if row.SourceQuestionVersion < 1 {
+			return write, ErrInvalidInput
+		}
 		if s.checkpointBank == nil {
 			return write, content.ErrConflict
 		}
@@ -109,6 +112,9 @@ func (s *Service) resolveCheckpointBankPins(ctx context.Context, actor identity.
 		}
 		if resolved.ID != row.SourceQuestionID || resolved.Version < 1 || resolved.CorrectOptionIndex == nil {
 			return write, ErrInvalidInput
+		}
+		if row.SourceQuestionVersion != resolved.Version {
+			return write, content.ErrVersionConflict
 		}
 		canonical := checkpoints.Question{Text: resolved.TextContent, Passage: resolved.Passage, ImageAssetID: resolved.ImageAssetID, ImageAlt: resolved.ImageAlt, OptionsEmbeddedInImage: resolved.OptionsEmbeddedInImage, CorrectOptionIndex: resolved.CorrectOptionIndex}
 		if resolved.LearnerPresentation != nil {

@@ -17,7 +17,7 @@ export interface AssessmentPlacement{id:string;assessmentId:string;assessmentVer
 export type SubjectPlacementAccess = Pick<AssessmentPlacement, 'id' | 'accessType' | 'isVisible' | 'sortOrder' | 'updatedAt'> & {
   baseAccessType: 'free' | 'paid';
 };
-export interface AssessmentPlacementWrite{slot:AssessmentPlacementSlot;accessType:AssessmentPlacementAccessType;pathId:string;subjectId:string;courseId:string;lessonId:string;topicId:string;isVisible:boolean;sortOrder:number}
+export interface AssessmentPlacementWrite{expectedPublishedVersion?:number;slot:AssessmentPlacementSlot;accessType:AssessmentPlacementAccessType;pathId:string;subjectId:string;courseId:string;lessonId:string;topicId:string;isVisible:boolean;sortOrder:number}
 export interface AssessmentPlacementPage{publishedVersion?:number|null;items:AssessmentPlacement[];page:number;limit:number;hasMore:boolean}
 export interface LearnerAssessmentPlacement{banks?:import("../../questionbank/api/questionbank-client").CollectionLabel[];placementId:string;assessmentId:string;assessmentVersion:number;assessmentKind:'normal'|'mock';normalMode?:AssessmentVersion['normalMode'];title:string;slot:AssessmentPlacementSlot;pathId:string;subjectId:string;courseId:string;lessonId:string;topicId:string;sortOrder:number;attemptCount:number;maxAttempts:number;accessType:AssessmentPlacementAccessType;baseAccessType:AssessmentAccessType;accessAllowed:boolean;accessReason:string;canStart:boolean}
 export interface LearnerAssessmentPlacementPage{items:LearnerAssessmentPlacement[];page:number;limit:number;hasMore:boolean}

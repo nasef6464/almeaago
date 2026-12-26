@@ -63,7 +63,7 @@ export function CourseAssessmentPlacementEditor({ authoring, initialLessonId = '
     if (!courseReady || !validLesson || !selected || !loaded || publishedVersion === null || currentRows.length || saving) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      await assessmentPlacementClient.create(assessmentId, { slot: 'course', pathId, subjectId, courseId, lessonId, topicId: '', accessType: access, isVisible: true, sortOrder: 0 }, await getCsrfToken());
+      await assessmentPlacementClient.create(assessmentId, { slot: 'course', expectedPublishedVersion: publishedVersion, pathId, subjectId, courseId, lessonId, topicId: '', accessType: access, isVisible: true, sortOrder: 0 }, await getCsrfToken());
       setNotice('تم تفعيل موضع الاختبار بنجاح.'); setRevision(value => value + 1);
       if (author.receipt?.id === assessmentId && author.receipt.lessonId === lessonId) picker?.reload();
     } catch (cause) {

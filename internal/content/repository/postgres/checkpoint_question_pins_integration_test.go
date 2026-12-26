@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -105,10 +106,10 @@ func TestLessonBankCheckpointPinsPostgres(t *testing.T) {
 		t.Fatal("same subject wrong path accepted")
 	}
 	csvc := contentapp.NewService(New(db, checkpointPinAudit{})).WithCheckpointBank(qsvc)
-	body := func(checkpoint string) string {
-		return fmt.Sprintf(`{"interactiveQuestions":[{"id":%q,"sourceQuestionId":%q,"sourceQuestionVersion":999,"timestamp":10,"rewatchTimestamp":0,"actionOnFail":"continue","mustPass":true,"inlineQuestion":{"text":"tampered","options":["X","Y"],"correctOptionIndex":0}}]}`, checkpoint, bank)
+	body := func(checkpoint string, version int) string {
+		return fmt.Sprintf(`{"interactiveQuestions":[{"id":%q,"sourceQuestionId":%q,"sourceQuestionVersion":%d,"timestamp":10,"rewatchTimestamp":0,"actionOnFail":"continue","mustPass":true,"inlineQuestion":{"text":"tampered","options":["X","Y"],"correctOptionIndex":0}}]}`, checkpoint, bank, version)
 	}
-	input := contentapp.LessonInput{PathID: path, SubjectID: sub, Title: "pin checkpoint", LessonType: content.LessonVideo, VideoSource: "youtube", VideoURL: "https://youtu.be/abcDE1234_-", DurationSeconds: 50, SkillIDs: []string{skill}, ContentText: body("first")}
+	input := contentapp.LessonInput{PathID: path, SubjectID: sub, Title: "pin checkpoint", LessonType: content.LessonVideo, VideoSource: "youtube", VideoURL: "https://youtu.be/abcDE1234_-", DurationSeconds: 50, SkillIDs: []string{skill}, ContentText: body("first", 1)}
 	lesson, err := csvc.CreateLesson(ctx, actor, input)
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +137,7 @@ func TestLessonBankCheckpointPinsPostgres(t *testing.T) {
 		return defs[0].Fingerprint
 	}
 	imageInput := input
-	imageInput.ContentText = fmt.Sprintf(`{"interactiveQuestions":[{"id":"image-only","sourceQuestionId":%q,"timestamp":12,"rewatchTimestamp":0,"actionOnFail":"continue","mustPass":true}]}`, imageQuestion)
+	imageInput.ContentText = fmt.Sprintf(`{"interactiveQuestions":[{"id":"image-only","sourceQuestionId":%q,"sourceQuestionVersion":1,"timestamp":12,"rewatchTimestamp":0,"actionOnFail":"continue","mustPass":true}]}`, imageQuestion)
 	imageLesson, err := csvc.CreateLesson(ctx, actor, imageInput)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +165,12 @@ func TestLessonBankCheckpointPinsPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, "DELETE FROM question_versions WHERE question_id=$1::uuid AND version=1", bank); err == nil {
 		t.Fatal("pinned revision deletion allowed")
 	}
-	input.ContentText = body("reselected")
+	input.ContentText = body("reselected", 1)
+	if _, err := csvc.UpdateLesson(ctx, actor, lesson.ID, contentapp.UpdateLessonInput{LessonInput: input, ExpectedRevision: lesson.Revision}); !errors.Is(err, content.ErrVersionConflict) {
+		t.Fatalf("stale displayed version accepted: %v", err)
+	}
+	assertPin(1, first)
+	input.ContentText = body("reselected", 2)
 	lesson, err = csvc.UpdateLesson(ctx, actor, lesson.ID, contentapp.UpdateLessonInput{LessonInput: input, ExpectedRevision: lesson.Revision})
 	if err != nil {
 		t.Fatal(err)

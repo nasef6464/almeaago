@@ -44,7 +44,7 @@ func (r *Repository) CreatePlacement(ctx context.Context, actor, assessmentID st
 	}
 
 	if w.Slot == assessment.PlacementCourse {
-		if definitionRevision != w.CourseGuard.AssessmentRevision {
+		if version != w.ExpectedPublishedVersion || definitionRevision != w.CourseGuard.AssessmentRevision {
 			return assessment.Placement{}, assessment.ErrVersionConflict
 		}
 		if school {

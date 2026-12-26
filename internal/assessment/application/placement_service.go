@@ -145,6 +145,9 @@ func (s *PlacementService) Create(ctx context.Context, actor identity.User, asse
 	if err != nil {
 		return assessment.Placement{}, err
 	}
+	if w.Slot == assessment.PlacementCourse && w.ExpectedPublishedVersion != *def.PublishedVersion {
+		return assessment.Placement{}, assessment.ErrVersionConflict
+	}
 	if err := s.validateContent(ctx, w); err != nil {
 		return assessment.Placement{}, err
 	}

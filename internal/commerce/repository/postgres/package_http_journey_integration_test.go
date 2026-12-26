@@ -1137,7 +1137,7 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 		}
 		assessmentRepo := assessmentpg.New(db, operationspg.NewAuditWriter())
 		placements := assessmentapp.NewPlacementServiceWithCommerce(assessmentRepo, assessmentapp.NewService(assessmentRepo), contentRepo, courseCommerce).WithCoursePlacementAuthority(contentService)
-		placed, err := placements.Create(ctx, adminUser, quizID, assessmentdomain.PlacementWrite{Slot: assessmentdomain.PlacementCourse, PathID: path, SubjectID: subject, CourseID: courseID, LessonID: paidLessonID, AccessType: assessmentdomain.PlacementAccessPackage, IsVisible: true})
+		placed, err := placements.Create(ctx, adminUser, quizID, assessmentdomain.PlacementWrite{Slot: assessmentdomain.PlacementCourse, ExpectedPublishedVersion: 1, PathID: path, SubjectID: subject, CourseID: courseID, LessonID: paidLessonID, AccessType: assessmentdomain.PlacementAccessPackage, IsVisible: true})
 		if err != nil {
 			t.Fatalf("create lesson placement: %v", err)
 		}

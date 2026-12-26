@@ -48,16 +48,17 @@ type CoursePlacementGuard struct {
 }
 
 type PlacementWrite struct {
-	CourseGuard *CoursePlacementGuard `json:"-"`
-	Slot        PlacementSlot         `json:"slot"`
-	AccessType  PlacementAccessType   `json:"accessType"`
-	PathID      string                `json:"pathId"`
-	SubjectID   string                `json:"subjectId"`
-	CourseID    string                `json:"courseId"`
-	LessonID    string                `json:"lessonId"`
-	TopicID     string                `json:"topicId"`
-	IsVisible   bool                  `json:"isVisible"`
-	SortOrder   int                   `json:"sortOrder"`
+	ExpectedPublishedVersion int                   `json:"expectedPublishedVersion,omitempty"`
+	CourseGuard              *CoursePlacementGuard `json:"-"`
+	Slot                     PlacementSlot         `json:"slot"`
+	AccessType               PlacementAccessType   `json:"accessType"`
+	PathID                   string                `json:"pathId"`
+	SubjectID                string                `json:"subjectId"`
+	CourseID                 string                `json:"courseId"`
+	LessonID                 string                `json:"lessonId"`
+	TopicID                  string                `json:"topicId"`
+	IsVisible                bool                  `json:"isVisible"`
+	SortOrder                int                   `json:"sortOrder"`
 }
 
 type PlacementPatch struct {

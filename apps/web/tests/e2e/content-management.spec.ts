@@ -314,6 +314,7 @@ for (const width of [390, 820, 1440]) {
     await mockContentAPI(page);
     const bankQuestion = { id: 'bank-1', questionCode: 'BANK-1', ownerType: 'platform', ownerId: '', workflowStatus: 'approved', pathId: 'path-1', subjectId: 'subject-1', type: 'mcq', text: 'ما ناتج 2 + 2؟', difficulty: 'easy', currentVersion: 1 };
     let bankListCalls = 0;
+    let detailVersion = 2;
     await page.route('**/api/v1/questions**', (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === '/api/v1/questions') {
@@ -323,7 +324,7 @@ for (const width of [390, 820, 1440]) {
         expect(url.searchParams.get('workflowStatus')).toBe('approved');
         return json(route, { items: [bankQuestion, { ...bankQuestion, id: 'private-1', questionCode: 'PRIVATE', ownerType: 'school', ownerId: 'school-1' }], page: 1, limit: 15, hasMore: false });
       }
-      if (url.pathname === '/api/v1/questions/bank-1') return json(route, { question: { ...bankQuestion, version: 1, options: ['4', '5', '6', '7'].map((text, index) => ({ text, index, assetId: '' })) } });
+      if (url.pathname === '/api/v1/questions/bank-1') return json(route, { question: { ...bankQuestion, version: detailVersion, options: ['4', '5', '6', '7'].map((text, index) => ({ text, index, assetId: '' })) } });
       return route.fallback();
     });
     const writes: Record<string, unknown>[] = [];
@@ -352,7 +353,15 @@ for (const width of [390, 820, 1440]) {
     await expect(picker.getByText('PRIVATE', { exact: true })).toHaveCount(0);
     await picker.getByText('BANK-1', { exact: true }).click();
     await picker.getByRole('button', { name: 'تأكيد الإدراج' }).click();
-    await expect(editor.getByText('من بنك الأسئلة؛ يثبت الخادم الإصدار المعتمد عند الحفظ.')).toBeVisible();
+    await expect(picker.getByText('تغير إصدار السؤال المعتمد.', { exact: false })).toBeVisible();
+    expect(writes).toHaveLength(0);
+    await picker.getByRole('button', { name: 'إغلاق المنتقي' }).click();
+    bankQuestion.currentVersion = detailVersion;
+    await editor.getByRole('button', { name: 'اختيار من بنك الأسئلة' }).click();
+    await expect(picker.getByText('BANK-1', { exact: true })).toBeVisible();
+    await picker.getByText('BANK-1', { exact: true }).click();
+    await picker.getByRole('button', { name: 'تأكيد الإدراج' }).click();
+    await expect(editor.getByText('من بنك الأسئلة، الإصدار المختار 2')).toBeVisible();
     expect(bankListCalls).toBeGreaterThan(0);
     await editor.getByRole('button', { name: 'حفظ كمسودة' }).click();
     await expect(editor.getByRole('alert').filter({ hasText: 'مصدر الفيديو الحالي لا يدعم الأسئلة التفاعلية' })).toBeInViewport();
@@ -370,7 +379,7 @@ for (const width of [390, 820, 1440]) {
     const content = JSON.parse(String(writes[0].contentText));
     expect(content.interactiveQuestions).toHaveLength(1);
     expect(content.interactiveQuestions[0].inlineQuestion).not.toHaveProperty('correctOptionIndex');
-    expect(content.interactiveQuestions[0]).not.toHaveProperty('sourceQuestionVersion');
+    expect(content.interactiveQuestions[0].sourceQuestionVersion).toBe(2);
     expect(content.interactiveQuestions[0]).toMatchObject({
       timestamp: 30, mustPass: true, sourceQuestionId: 'bank-1', inlineQuestion: { options: ['4', '5', '6', '7'] },
     });

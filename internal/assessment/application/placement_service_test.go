@@ -205,7 +205,7 @@ func TestPlacementCreateRequiresOwnedPublishedDefinitionAndValidContentTarget(t 
 	defs := NewService(&definitionRepoStub{a: placementDefinition("teacher-1")})
 	s := NewPlacementService(repo, defs, placementContentStub{ok: true}).WithCoursePlacementAuthority(courseAuthorityStub{allowed: true, revision: 7})
 	out, err := s.Create(context.Background(), placementTeacher("teacher-1"), "00000000-0000-4000-8000-000000000001", assessment.PlacementWrite{
-		Slot: assessment.PlacementCourse, PathID: "path-1", SubjectID: "subject-1", CourseID: "course-1", IsVisible: true,
+		Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: "path-1", SubjectID: "subject-1", CourseID: "course-1", IsVisible: true,
 	})
 	if err != nil || out.ID != "p-1" {
 		t.Fatalf("create failed: %#v %v", out, err)

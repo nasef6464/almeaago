@@ -114,7 +114,7 @@ func TestCoursePlacementAuthorityPostgres(t *testing.T) {
 	repo := New(db, operationspg.NewAuditWriter())
 	contentRepo := contentpg.New(db, nil)
 	service := assessmentapp.NewPlacementService(repo, assessmentapp.NewService(repo), contentRepo).WithCoursePlacementAuthority(contentapp.NewService(contentRepo))
-	write := assessment.PlacementWrite{Slot: assessment.PlacementCourse, PathID: path, SubjectID: sub, CourseID: course, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
+	write := assessment.PlacementWrite{Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: path, SubjectID: sub, CourseID: course, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
 	create := func(actor identity.User, id string) assessment.Placement {
 		t.Helper()
 		p, err := service.Create(ctx, actor, id, write)

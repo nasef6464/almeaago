@@ -172,7 +172,7 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		service := assessmentapp.NewPlacementServiceWithCommerce(repo, assessmentapp.NewService(repo), contentRepo, commerceapp.NewService(commercepg.New(db, operationspg.NewAuditWriter()), nil, nil, nil)).WithCoursePlacementAuthority(contentapp.NewService(contentRepo))
 		staff := identity.User{ID: "00000000-0000-0000-0000-000000000001", Roles: []identity.Role{identity.RoleAdmin}}
 		student := identity.User{ID: "00000000-0000-0000-0000-000000000002", Roles: []identity.Role{identity.RoleStudent}}
-		created, err := service.Create(ctx, staff, "00000000-0000-0000-0000-000000000007", assessment.PlacementWrite{Slot: assessment.PlacementCourse, PathID: query.PathID, SubjectID: query.SubjectID, CourseID: query.CourseID, AccessType: assessment.PlacementAccessFree, IsVisible: true})
+		created, err := service.Create(ctx, staff, "00000000-0000-0000-0000-000000000007", assessment.PlacementWrite{Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: query.PathID, SubjectID: query.SubjectID, CourseID: query.CourseID, AccessType: assessment.PlacementAccessFree, IsVisible: true})
 		if err != nil {
 			t.Fatalf("staff create: %v", err)
 		}
@@ -203,7 +203,7 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		if _, err = db.Exec(ctx, `DELETE FROM assessment_learning_placements WHERE id='00000000-0000-0000-0000-000000000042'`); err != nil {
 			t.Fatal(err)
 		}
-		lessonPlacement, err := service.Create(ctx, staff, "00000000-0000-0000-0000-000000000007", assessment.PlacementWrite{Slot: assessment.PlacementCourse, PathID: query.PathID, SubjectID: query.SubjectID, CourseID: query.CourseID, LessonID: "00000000-0000-0000-0000-000000000033", AccessType: assessment.PlacementAccessPackage, IsVisible: true})
+		lessonPlacement, err := service.Create(ctx, staff, "00000000-0000-0000-0000-000000000007", assessment.PlacementWrite{Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: query.PathID, SubjectID: query.SubjectID, CourseID: query.CourseID, LessonID: "00000000-0000-0000-0000-000000000033", AccessType: assessment.PlacementAccessPackage, IsVisible: true})
 		if err != nil {
 			t.Fatalf("staff create lesson placement: %v", err)
 		}

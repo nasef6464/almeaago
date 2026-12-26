@@ -17,6 +17,7 @@ export interface VideoQuestionPickerContext {
 export interface SelectedPickerQuestion {
   id: string;
   questionCode: string;
+  version: number;
   text: string;
   passage?: string;
   options: string[];
@@ -136,10 +137,14 @@ export const VideoQuestionPicker: React.FC<VideoQuestionPickerProps> = ({
         const res = await questionBankClient.getApprovedQuestionPreview(item.id);
         const detail = res.question;
         if (detail.id !== item.id) throw new Error('تعذر تحميل السؤال المعتمد.');
+        if (!Number.isInteger(detail.version) || detail.version < 1 || detail.version !== item.currentVersion) {
+          throw new Error('تغير إصدار السؤال المعتمد. أغلق المنتقي وافتحه مجددًا لمراجعة الإصدار قبل الإدراج.');
+        }
         const options = detail.options?.map(o => o.text) ?? detail.embeddedOptionTexts ?? [];
         resolvedQuestions.push({
           id: item.id,
           questionCode: item.questionCode,
+          version: detail.version,
           text: detail.text || '',
           options,
           imageAssetId: item.imageAssetId,

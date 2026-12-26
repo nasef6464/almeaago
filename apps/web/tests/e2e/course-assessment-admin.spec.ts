@@ -14,7 +14,7 @@ test('course admin creates and manages a real placement and it survives reload',
     if (r.request().method() === 'GET') return r.fulfill({json:{publishedVersion:1,items:placement ? [placement] : [],hasMore:false,page:1,limit:100}});
     creates++;
     const body = r.request().postDataJSON();
-    expect(body).toMatchObject({slot:'course',courseId:'course-1',pathId:'path-1',subjectId:'sub-1',accessType:'free',isVisible:true});
+    expect(body).toMatchObject({slot:'course',expectedPublishedVersion:1,courseId:'course-1',pathId:'path-1',subjectId:'sub-1',accessType:'free',isVisible:true});
     if (creates === 1) return r.fulfill({status:503,json:{message:'تعذر الحفظ مؤقتًا'}});
     placement = {...body,id:'placement-1',assessmentId:'quiz-1',assessmentVersion:1,updatedAt:'2026-01-01T00:00:00Z'};
     return r.fulfill({json:{placement}});
@@ -121,6 +121,7 @@ test('historical placement does not prevent activating the current published ver
  await page.route('**/api/v1/assessments/quiz-1/placements*', r=>{
   if(r.request().method()==='GET')return r.fulfill({json:{publishedVersion:2,items:rows,hasMore:false}});
   creates++;
+  expect(r.request().postDataJSON().expectedPublishedVersion).toBe(2);
   rows.push({...old,...r.request().postDataJSON(),id:'new',assessmentVersion:2});
   return r.fulfill({status:201,json:{placement:rows[1]}});
  });
@@ -136,4 +137,29 @@ test('historical placement does not prevent activating the current published ver
  await expect(page.getByRole('button',{name:'تفعيل الاختبار في الدورة'})).toHaveCount(0);
  expect(creates).toBe(1);
  expect(rows[0]).toEqual(old);
+});
+
+test('course editor refuses stale activation, shows refreshed version and waits for a second click', async ({ page }) => {
+ const course = {id:'course-1',pathId:'path-1',subjectId:'sub-1',title:'دورة',workflowStatus:'approved',isPublished:true,isVisible:true,revision:1,level:'beginner',presentation:{},skillIds:[]};
+ let version=1, posts=0; const rows:any[]=[];
+ await page.route('**/api/v1/taxonomy/bootstrap?phase=full',r=>r.fulfill({json:{paths:[{id:'path-1',name:'مسار'}],subjects:[{id:'sub-1',pathId:'path-1',name:'مادة'}],skills:[]}}));
+ await page.route('**/api/v1/courses/course-1/modules',r=>r.fulfill({json:{modules:[]}}));
+ await page.route('**/api/v1/courses/course-1',r=>r.fulfill({json:{course}}));
+ await page.route('**/api/v1/lessons?*',r=>r.fulfill({json:{items:[],hasMore:false}}));
+ await page.route('**/api/v1/assessments?*',r=>r.fulfill({json:{items:[{id:'quiz-1',title:'اختبار',pathId:'path-1',subjectId:'sub-1',workflowStatus:'approved',isPublished:true,isVisible:true,kind:'normal'}],hasMore:false}}));
+ await page.route('**/api/v1/assessments/quiz-1/placements*',r=>{
+   if(r.request().method()==='GET')return r.fulfill({json:{publishedVersion:version,items:rows,hasMore:false}});
+   const body=r.request().postDataJSON(); posts++;
+   if(posts===1){expect(body.expectedPublishedVersion).toBe(1);return r.fulfill({status:409,json:{message:'Version conflict'}});}
+   expect(body.expectedPublishedVersion).toBe(2); rows.push({...body,id:'new',assessmentId:'quiz-1',assessmentVersion:2});
+   return r.fulfill({status:201,json:{placement:rows[0]}});
+ });
+ await page.goto('/tests/e2e/fixtures/course-editor-files.html');
+ await page.getByRole('button',{name:/الاختبارات المرتبطة/}).click(); await page.getByLabel('اختبار الدورة').selectOption('quiz-1');
+ await expect(page.getByText('الإصدار المنشور: 1')).toBeVisible(); version=2;
+ await page.getByRole('button',{name:'تفعيل الاختبار في الدورة'}).click();
+ await expect(page.getByRole('alert')).toContainText('تغير الإصدار المنشور');
+ await expect(page.getByText('الإصدار المنشور: 2')).toBeVisible(); expect(posts).toBe(1); expect(rows).toHaveLength(0);
+ await page.getByRole('button',{name:'تفعيل الاختبار في الدورة'}).click();
+ await expect(page.getByText('ظاهر للطلاب')).toBeVisible(); expect(posts).toBe(2);
 });

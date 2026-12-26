@@ -1,9 +1,18 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
+	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
+	contentapp "github.com/nasef6464/almeaago/internal/content/application"
+	contentpg "github.com/nasef6464/almeaago/internal/content/repository/postgres"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
@@ -77,7 +86,7 @@ func TestCoursePlacementPinnedPracticeAndExamPostgres(t *testing.T) {
 		if err = tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
-		w := assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: course, AssessmentID: id, CourseRevision: 1, AssessmentRevision: 1}, Slot: assessment.PlacementCourse, PathID: path, SubjectID: sub, CourseID: course, LessonID: lesson, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
+		w := assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: course, AssessmentID: id, CourseRevision: 1, AssessmentRevision: 1}, Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: path, SubjectID: sub, CourseID: course, LessonID: lesson, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
 		placement, err := repo.CreatePlacement(ctx, actor, id, w)
 		if err != nil || placement.AssessmentVersion != 1 {
 			t.Fatalf("create pinned %s: %+v %v", mode, placement, err)
@@ -111,8 +120,66 @@ func TestCoursePlacementPinnedPracticeAndExamPostgres(t *testing.T) {
 	if err != nil || len(afterPublish.Items) != 1 || afterPublish.Items[0].AssessmentID == id {
 		t.Fatalf("historical practice v1 still visible: %+v %v", afterPublish, err)
 	}
-	w := assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: course, AssessmentID: id, CourseRevision: 1, AssessmentRevision: 1}, Slot: assessment.PlacementCourse, PathID: path, SubjectID: sub, CourseID: course, LessonID: lesson, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
-	v2, err := repo.CreatePlacement(ctx, actor, id, w)
+	w := assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: course, AssessmentID: id, CourseRevision: 1, AssessmentRevision: 1}, Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: path, SubjectID: sub, CourseID: course, LessonID: lesson, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
+	// The editor saw v1; a concurrent publication must not silently pin v2.
+	if err := json.Unmarshal([]byte(`{"expectedPublishedVersion":1}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = repo.CreatePlacement(ctx, actor, id, w); !errors.Is(err, assessment.ErrVersionConflict) {
+		t.Fatalf("stale editor placement was not rejected: %v", err)
+	}
+	retained, err := repo.ListPlacements(ctx, id, 1, 100)
+	if err != nil || len(retained.Items) != 1 {
+		t.Fatalf("stale write changed placements: %+v %v", retained, err)
+	}
+	old := retained.Items[0]
+	if _, err = repo.PatchPlacement(ctx, actor, old.ID, old.UpdatedAt, assessment.PlacementAccessFree, true, 7, w.CourseGuard); !errors.Is(err, assessment.ErrVersionConflict) {
+		t.Fatalf("historical active write not rejected: %v", err)
+	}
+	unchanged, err := repo.GetPlacement(ctx, old.ID)
+	if err != nil || unchanged.SortOrder != old.SortOrder || unchanged.AccessType != old.AccessType {
+		t.Fatalf("historical placement changed: %+v %v", unchanged, err)
+	}
+	if err := json.Unmarshal([]byte(`{"expectedPublishedVersion":2}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	// Real application + strict HTTP decoding: omitted/stale version conflict,
+	// while explicit current v2 commits once.
+	contentRepo := contentpg.New(db, operationspg.NewAuditWriter())
+	definitions := assessmentapp.NewService(repo)
+	placementService := assessmentapp.NewPlacementService(repo, definitions, contentRepo).WithCoursePlacementAuthority(contentapp.NewService(contentRepo))
+	handler := assessmenthttp.NewWithDistribution(definitions, placementAuthorityHTTPAuth{user: identity.User{ID: actor, Roles: []identity.Role{identity.RoleAdmin}}}, nil, placementService)
+	post := func(version int) *httptest.ResponseRecorder {
+		t.Helper()
+		input := w
+		input.ExpectedPublishedVersion = version
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/"+id+"/placements", bytes.NewReader(body)))
+		return response
+	}
+	for _, version := range []int{0, 1} {
+		response := post(version)
+		if response.Code != http.StatusConflict {
+			t.Fatalf("HTTP stale/omitted version %d: %d %s", version, response.Code, response.Body.String())
+		}
+	}
+	retained, err = repo.ListPlacements(ctx, id, 1, 100)
+	if err != nil || len(retained.Items) != 1 {
+		t.Fatalf("HTTP stale write changed placements: %+v %v", retained, err)
+	}
+	response := post(2)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("HTTP refreshed version: %d %s", response.Code, response.Body.String())
+	}
+	var output struct {
+		Placement assessment.Placement `json:"placement"`
+	}
+	err = json.Unmarshal(response.Body.Bytes(), &output)
+	v2 := output.Placement
 	if err != nil || v2.AssessmentVersion != 2 {
 		t.Fatalf("historical placement prevented v2 creation: %+v %v", v2, err)
 	}

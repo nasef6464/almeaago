@@ -73,7 +73,8 @@ func lockExistingCoursePlacementTx(ctx context.Context, tx pgx.Tx, placementID s
 		return assessment.ErrVersionConflict
 	}
 	var school bool
-	if err := tx.QueryRow(ctx, `SELECT revision,owner_type='school' OR school_draft_school_id IS NOT NULL FROM assessments WHERE id=$1::uuid FOR UPDATE`, guard.AssessmentID).Scan(&revision, &school); err != nil {
+	var publishedVersion *int
+	if err := tx.QueryRow(ctx, `SELECT revision,published_version,owner_type='school' OR school_draft_school_id IS NOT NULL FROM assessments WHERE id=$1::uuid FOR UPDATE`, guard.AssessmentID).Scan(&revision, &publishedVersion, &school); err != nil {
 		return mapError(err)
 	}
 	if revision != guard.AssessmentRevision {
@@ -83,12 +84,16 @@ func lockExistingCoursePlacementTx(ctx context.Context, tx pgx.Tx, placementID s
 		return assessment.ErrCoursePlacementSchoolScope
 	}
 	var matched bool
-	err := tx.QueryRow(ctx, `SELECT slot='course' AND course_id=$2::uuid AND assessment_id=$3::uuid FROM assessment_learning_placements WHERE id=$1::uuid FOR UPDATE`, placementID, guard.CourseID, guard.AssessmentID).Scan(&matched)
+	var placementVersion int
+	err := tx.QueryRow(ctx, `SELECT assessment_version,slot='course' AND course_id=$2::uuid AND assessment_id=$3::uuid FROM assessment_learning_placements WHERE id=$1::uuid FOR UPDATE`, placementID, guard.CourseID, guard.AssessmentID).Scan(&placementVersion, &matched)
 	if err != nil {
 		return mapError(err)
 	}
 	if !matched {
 		return assessment.ErrConflict
+	}
+	if visible && (publishedVersion == nil || *publishedVersion != placementVersion) {
+		return assessment.ErrVersionConflict
 	}
 	return nil
 }

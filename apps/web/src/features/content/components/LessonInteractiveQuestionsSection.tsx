@@ -69,6 +69,7 @@ export function LessonInteractiveQuestionsSection({
             const newItems: InteractiveVideoQuestion[] = selectedQuestions.map((sq, i) => ({
               id: crypto.randomUUID(),
               sourceQuestionId: sq.id,
+              sourceQuestionVersion: sq.version,
               timestamp: 30 * (interactiveQuestions.length + i + 1),
               rewatchTimestamp: 0,
               actionOnFail: 'rewatch',
@@ -121,7 +122,7 @@ export function LessonInteractiveQuestionsSection({
 
                 <div className="space-y-2">
                   <p className="text-xs text-gray-600">{q.sourceQuestionId
-                    ? q.sourceQuestionVersion ? `من بنك الأسئلة، الإصدار المثبت ${q.sourceQuestionVersion}` : 'من بنك الأسئلة؛ يثبت الخادم الإصدار المعتمد عند الحفظ.'
+                    ? q.sourceQuestionVersion ? `من بنك الأسئلة، الإصدار المختار ${q.sourceQuestionVersion}` : 'من بنك الأسئلة؛ أعد اختيار السؤال لتحديد الإصدار قبل الحفظ.'
                     : 'سؤال سابق غير موثق الإصدار؛ لتغييره احذفه ثم اختر السؤال المعتمد من البنك.'}</p>
                   {q.inlineQuestion.imageAssetId && <QuestionAssetImage assetId={q.inlineQuestion.imageAssetId} alt="صورة السؤال" />}
                   {!q.inlineQuestion.imageAssetId && q.inlineQuestion.imageUrl && <img src={q.inlineQuestion.imageUrl} alt="صورة السؤال" className="max-h-40 object-contain" />}

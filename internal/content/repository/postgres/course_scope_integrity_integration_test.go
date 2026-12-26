@@ -320,7 +320,7 @@ func TestCourseScopeIntegrityTransactionsPostgres(t *testing.T) {
 		return id
 	}()
 	placement := func(c string) assessment.PlacementWrite {
-		return assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: c, AssessmentID: assessmentID, CourseRevision: 1, AssessmentRevision: 1}, Slot: assessment.PlacementCourse, PathID: path1, SubjectID: sub1, CourseID: c, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
+		return assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: c, AssessmentID: assessmentID, CourseRevision: 1, AssessmentRevision: 1}, Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: path1, SubjectID: sub1, CourseID: c, AccessType: assessment.PlacementAccessInherit, IsVisible: true}
 	}
 	reopen := func(t *testing.T, c string) error {
 		_, err := contentRepo.SetCourseWorkflow(ctx, actor, c, 1, content.WorkflowDraft, "")

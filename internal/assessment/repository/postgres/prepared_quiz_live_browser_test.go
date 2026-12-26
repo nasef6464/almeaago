@@ -232,7 +232,7 @@ INSERT INTO school_memberships(school_id,user_id,role,status)
 		if os.Getenv("PREPARED_COURSE_PURCHASE") == "1" {
 			access = assessment.PlacementAccessPackage
 		}
-		_, err = repo.CreatePlacement(ctx, adminUser.ID, created.ID, assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: courseID, AssessmentID: created.ID, CourseRevision: 1, AssessmentRevision: created.Revision}, Slot: assessment.PlacementCourse, PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", CourseID: courseID, LessonID: "00000000-0000-0000-0000-000000000033", AccessType: access, IsVisible: true})
+		_, err = repo.CreatePlacement(ctx, adminUser.ID, created.ID, assessment.PlacementWrite{CourseGuard: &assessment.CoursePlacementGuard{CourseID: courseID, AssessmentID: created.ID, CourseRevision: 1, AssessmentRevision: created.Revision}, Slot: assessment.PlacementCourse, ExpectedPublishedVersion: 1, PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", CourseID: courseID, LessonID: "00000000-0000-0000-0000-000000000033", AccessType: access, IsVisible: true})
 		if err != nil {
 			t.Fatalf("create browser lesson placement: %v", err)
 		}
