@@ -15,6 +15,7 @@ import { QuestionAssetImage } from '../../../learning/components/QuestionAssetIm
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
 import { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { isTahsiliAttemptQuestion } from '../../pages/attemptHelpers';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
@@ -57,6 +58,8 @@ export function ReviewQuestionCard({
     [question.imageUrl, question.text],
   );
   const imageEmbeddedOptions = question.optionsEmbeddedInImage;
+  const isTahsili = isTahsiliAttemptQuestion(detail.title, question.questionId);
+  const legacyLatinLabels = isTahsili || (imageEmbeddedOptions && question.options.some(option => /^[a-d]$/i.test(option.text.trim())));
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = Boolean(resolvedImageUrl || question.imageAssetId) && hasChoiceImages;
   const choicesShowText = showOptionText(question.learnerPresentation, false);
@@ -153,7 +156,8 @@ export function ReviewQuestionCard({
         separatesStemArtwork={dualArtwork}
       >
         {question.options.map((option, displayIndex) => {
-          const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions);
+          const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions || isTahsili);
+          const label = optionLabel(labelIndex, question.learnerPresentation, imageEmbeddedOptions ? option.text : undefined, legacyLatinLabels);
           const selected = question.selectedOptionIndex === option.index;
           const correct = detail.showAnswers && question.correctOptionIndex === option.index;
           const feedback = <>
@@ -177,13 +181,7 @@ export function ReviewQuestionCard({
                 <div className="min-w-0">
                   {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
                     <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
-                      {optionLabel(
-                        labelIndex,
-                        question.learnerPresentation,
-                        imageEmbeddedOptions ? option.text : undefined,
-                        imageEmbeddedOptions &&
-                          question.options.some((item) => /^[a-d]$/i.test(item.text.trim())),
-                      )}
+                      {label}
                     </span>
                   ) : null}
                   {!imageEmbeddedOptions && choicesShowText ? (
@@ -191,7 +189,7 @@ export function ReviewQuestionCard({
                   ) : null}
                   {dualArtwork ? feedback : null}
                 </div>
-                {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`} onZoom={onZoomImage} /> : null}
+                {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${label}`} onZoom={onZoomImage} /> : null}
               </div>
               {!dualArtwork ? feedback : null}
             </div>
