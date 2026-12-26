@@ -45,7 +45,7 @@ func TestLearningEvidencePathMockNullableSubjectPostgres(t *testing.T) {
 		`CREATE TABLE assessment_attempts(id uuid,student_id uuid,assessment_id uuid,assessment_version int,status text,attempt_kind text DEFAULT 'prepared');
  CREATE TABLE assessment_results(attempt_id uuid,finalized_at timestamptz);
  CREATE TABLE assessment_versions(assessment_id uuid,version int,path_id uuid,subject_id uuid);
- CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,sort_order int);
+ CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,sort_order int,section_id uuid,points numeric);
  CREATE TABLE assessment_answers(attempt_id uuid,question_id uuid,is_correct bool,selected_option_index int,text_answer text);
  CREATE TABLE questions(id uuid,path_id uuid,subject_id uuid,current_version int DEFAULT 1);
  CREATE TABLE subjects(id uuid,path_id uuid);
@@ -68,6 +68,7 @@ func TestLearningEvidencePathMockNullableSubjectPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	installAttemptQuestionReaderFixture(t, ctx, db)
 	event, err := New(db, nil).LearningSubmissionEvidence(ctx, student, attempt)
 	if err != nil {
 		t.Fatalf("path-level mock evidence must load with nullable assessment subject: %v", err)

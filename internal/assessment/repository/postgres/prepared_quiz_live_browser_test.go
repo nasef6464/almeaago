@@ -54,6 +54,14 @@ func TestPreparedQuizLiveBrowser(t *testing.T) {
 	if os.Getenv("PREPARED_QUIZ_LIVE_BROWSER") != "1" {
 		t.Skip("opt-in browser and disposable local database required")
 	}
+	// The existing Database CI entry point also runs the placement and grading
+	// regression, which uses the real database without a browser.
+	if !t.Run("published question revisions and placement snapshots", testPublishedPreparedAssessmentQuestionSnapshot) {
+		return
+	}
+	if !t.Run("single-shot HTTP snapshot completion", testSingleShotQuestionSnapshotHTTP) {
+		return
+	}
 	dsn := os.Getenv("ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Fatal("disposable local PostgreSQL required")

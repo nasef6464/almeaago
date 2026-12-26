@@ -13,6 +13,7 @@
       "release/chem26-figure-arabic-math": false,
       "learner-gates": false,
       "instinct/mobile-attempt-tutor": false,
+      "instinct/fix-attempt-question-image-transition": false,
       "fix/course-journey-audit-20261225": false
     }
   },

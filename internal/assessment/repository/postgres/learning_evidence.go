@@ -38,7 +38,7 @@ func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, at
 		       COALESCE(aa.is_correct,false) AS correct,
 		       COALESCE(qsl.skill_id::text,''),COALESCE(saved.path_id::text,q.path_id::text,''),COALESCE(saved.subject_id::text,q.subject_id::text,''),
 		       COALESCE(subject.path_id::text,''),COALESCE(skill.subject_id::text,'')
-		FROM assessment_version_questions aq
+		FROM assessment_attempt_questions($1::uuid,$2::uuid,$3) aq
 		LEFT JOIN questions q ON q.id=aq.question_id
 		LEFT JOIN question_version_taxonomy saved ON saved.question_id=aq.question_id AND saved.question_version=aq.question_version
 		LEFT JOIN subjects subject ON subject.id=COALESCE(saved.subject_id,q.subject_id)
@@ -52,7 +52,6 @@ func (r *Repository) LearningSubmissionEvidence(ctx context.Context, student, at
 		  WHERE question_id=q.id AND saved.question_id IS NULL AND aq.question_version=q.current_version
 		) qsl ON true
 		LEFT JOIN skills skill ON skill.id=qsl.skill_id
-		WHERE aq.assessment_id=$2::uuid AND aq.assessment_version=$3
 		ORDER BY aq.sort_order,aq.question_id,qsl.skill_id
 	`, attemptID, event.AssessmentID, event.AssessmentVersion)
 	if err != nil {

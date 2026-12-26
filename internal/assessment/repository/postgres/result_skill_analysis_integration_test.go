@@ -41,7 +41,7 @@ func TestResultSkillAnalysisSnapshotPostgres(t *testing.T) {
 CREATE TABLE assessment_attempts(id uuid,student_id uuid,assessment_id uuid,assessment_version int,status text,attempt_number int);
 CREATE TABLE assessment_versions(assessment_id uuid,version int,path_id uuid,title text,allow_question_review bool,show_answers bool,show_explanations bool,show_results_report bool,randomize_questions bool,randomize_options bool,assessment_kind text,normal_mode text DEFAULT 'exam');
 CREATE TABLE assessment_results(attempt_id uuid,student_id uuid,score float8,total_questions int,correct_answers int,wrong_answers int,unanswered int,passed bool,time_spent_seconds int,finalized_at timestamptz);
-CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,sort_order int DEFAULT 0,section_id uuid);
+CREATE TABLE assessment_version_questions(assessment_id uuid,assessment_version int,question_id uuid,question_version int,sort_order int DEFAULT 0,section_id uuid,points numeric);
 CREATE TABLE assessment_sections(id uuid,assessment_id uuid,assessment_version int,title text,sort_order int);
 CREATE TABLE assessment_answers(attempt_id uuid,question_id uuid,question_version int,selected_option_index int,is_correct bool);
 CREATE TABLE mastery_evidence(id uuid,student_id uuid,source_attempt_id uuid,evidence_type text,assessment_id uuid,assessment_version int,question_id uuid,question_version int,path_id uuid,subject_id uuid,answered bool,is_correct bool);
@@ -82,6 +82,7 @@ INSERT INTO mastery_evidence_skills VALUES ('00000000-0000-0000-0000-00000000003
 	if err != nil {
 		t.Fatal(err)
 	}
+	installAttemptQuestionReaderFixture(t, ctx, db)
 	_, err = db.Exec(ctx, `
 INSERT INTO foundation_topics VALUES
 ('00000000-0000-0000-0000-000000000041','00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005','Topic A',false,'active',true,0),

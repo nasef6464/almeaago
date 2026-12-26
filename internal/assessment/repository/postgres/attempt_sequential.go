@@ -14,10 +14,9 @@ func hasUnansweredPreviousQuestion(ctx context.Context, tx pgx.Tx, assessmentID 
 		SELECT aq.question_id, row_number() OVER (ORDER BY
 			CASE WHEN v.randomize_questions THEN md5($3::text || aq.question_id::text)
 			ELSE lpad(aq.sort_order::text,12,'0') END, aq.question_id) AS position
-		FROM assessment_version_questions aq
+		FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
 		JOIN assessment_versions v ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version
 		JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version
-		WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2
 	)
 	SELECT EXISTS (
 		SELECT 1 FROM ordered previous JOIN ordered target ON target.question_id=$4::uuid

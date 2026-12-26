@@ -113,7 +113,9 @@ export function AttemptQuestionCard({
       ) : null}
 
       {hasImage ? (
+        // Replacing src on the same img can leave the previous bitmap on screen until the new request finishes.
         <div
+          key={JSON.stringify([question.id, question.version, resolvedImageUrl, question.imageAssetId])}
           className={`my-2.5 overflow-hidden rounded-2xl border p-2 text-center ${
             isNightMode ? 'border-slate-800 bg-black' : 'border-slate-100 bg-slate-50'
           }`}
