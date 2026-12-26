@@ -40,9 +40,13 @@ for (const width of [390, 820, 1440]) {
     const choice = page.getByRole('button', { name: /ثان/ });
     await choice.click();
     await expect(page.getByText('تعذر حفظ الإجابة')).toBeVisible();
-    await expect(choice).toHaveClass(/border-amber-500/);
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+    await expect(choice.locator('..')).toHaveClass(/border-amber-500/);
+    const unsaved = page.getByText('الإجابة لم تُحفظ بعد. أعد المحاولة عند توفر الاتصال.');
+    await expect(unsaved).toBeVisible();
     await expect(page.getByRole('button', { name: 'تسليم الاختبار', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'إعادة حفظ الإجابة' }).click();
+    await expect(unsaved).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'التالي' })).toBeEnabled();
     await page.getByRole('button', { name: 'التالي' }).click();
     await expect(page.getByRole('heading', { name: 'السؤال الثاني' })).toBeVisible();

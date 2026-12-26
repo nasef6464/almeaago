@@ -17,7 +17,7 @@ for (const showExplanations of [false, true]) {
     await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
     await expect(page.getByText('السؤال',{exact:true})).toBeVisible();
     const play = page.getByRole('button', { name: 'تشغيل شرح الفيديو' });
-    const dialog = page.getByRole('dialog', { name: 'شرح السؤال 1' });
+    const dialog = page.getByRole('dialog', { name: 'شرح السؤال', exact: true });
     await expect(dialog).toHaveCount(0);
     expect(videoRequests).toBe(0);
     if (showExplanations) {

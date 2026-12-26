@@ -58,7 +58,7 @@ test('text question shows question and written choices',async({page})=>{
   await expect(page.getByRole('button',{name:/٤/})).toBeVisible();
 });
 
-test('teacher horizontal layout is honored for long choices', async ({ page }) => {
+test('long choices stay in equal tiles without honoring a teacher horizontal override', async ({ page }) => {
   test.setTimeout(120_000);
   await mock(page);
   const longChoice = 'اختيار طويل '.repeat(8);
@@ -66,12 +66,16 @@ test('teacher horizontal layout is honored for long choices', async ({ page }) =
   await page.route('**/api/v1/assessments/assessment-1/attempts', r => json(r, { attempt: { ...attempt, optionLayout: 'horizontal', questions: [question] } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/assessments/assessment-1/start', { waitUntil: 'domcontentloaded' });
-  const first = page.getByRole('button', { name: new RegExp(longChoice.trim()) });
-  const second = page.getByRole('button', { name: /رابع/ });
-  await expect(first).toBeVisible();
-  const a = (await first.boundingBox())!;
-  const b = (await second.boundingBox())!;
-  expect(Math.abs(a.y - b.y)).toBeLessThan(5);
+  const choices = page.getByRole('group', { name: 'الاختيارات' }).getByRole('button');
+  await expect(choices).toHaveCount(4);
+  await expect.poll(async () => choices.evaluateAll(buttons => {
+    const boxes = buttons.map(button => button.getBoundingClientRect());
+    return {
+      distinctRows: new Set(boxes.map(box => Math.round(box.top))).size,
+      equalWidth: boxes.every(box => Math.abs(box.width - boxes[0]!.width) < 1),
+      equalHeight: boxes.every(box => Math.abs(box.height - boxes[0]!.height) < 1),
+    };
+  })).toEqual({ distinctRows: 4, equalWidth: true, equalHeight: true });
 });
 
 test('hidden result does not request the answer review after submission', async ({ page }) => {
