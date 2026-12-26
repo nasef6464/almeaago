@@ -402,3 +402,54 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
     }
   });
 }
+
+for (const { name, title, learnerPresentation, expected, frozenImage } of [
+  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, expected: ['C', 'A', 'D', 'B'], frozenImage: false },
+  { name: 'frozen Tahsili image with no presentation', title: 'تدريب تحصيلي', learnerPresentation: undefined, expected: ['C', 'A', 'D', 'B'], frozenImage: true },
+  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, expected: ['ج', 'أ', 'د', 'ب'], frozenImage: false },
+  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, expected: ['أ', 'ب', 'ج', 'د'], frozenImage: false },
+]) {
+  test(`${name} matches in attempt and review for the same shuffled question version`, async ({ page }, testInfo) => {
+    await auth(page);
+    const question = {
+      ...customLabelQuestion,
+      learnerPresentation,
+      imageUrl: frozenImage ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><text x="10" y="30">A   B   C   D</text></svg>')}` : '',
+      imageAlt: frozenImage ? 'رسم من النسخة الأولى للسؤال' : '',
+      options: [2, 0, 3, 1].map(index => ({ index, text: `قيمة الاختيار ${index + 10}`, assetId: '' })),
+    };
+    const reviewed = { ...question, questionId: question.id, questionVersion: question.version, selectedOptionIndex: 2, correctOptionIndex: 2, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1 };
+    await page.route('**/api/v1/assessments/a1/attempts', r => r.fulfill({ json: { attempt: {
+      id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title,
+      startedAt: new Date().toISOString(), expiresAt: null, showProgressBar: true, allowQuestionReview: true,
+      randomizeOptions: true, questions: [question], answers: [],
+    } } }));
+    await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
+      result, assessmentId: 'a1', assessmentVersion: 1, title, attemptNumber: 1, allowQuestionReview: true,
+      showAnswers: true, showExplanations: true, showResultsReport: true, questions: [reviewed],
+    } } }));
+    const choices = page.getByRole('group', { name: 'الاختيارات' });
+    const verifyChoices = async (surface: 'attempt' | 'review') => {
+      const rows = choices.locator(':scope > div');
+      await expect(rows).toHaveCount(4);
+      for (const [i, label] of expected.entries()) {
+        await expect(rows.nth(i).getByText(label, { exact: true })).toBeVisible();
+        await expect(rows.nth(i).getByText(question.options[i].text, { exact: true })).toBeVisible();
+      }
+      if (name === 'Tahsili fallback') {
+        for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+          await page.setViewportSize({ width, height });
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+          await choices.screenshot({ path: testInfo.outputPath(`${surface}-${width}.png`) });
+        }
+      }
+    };
+    await page.goto('/assessments/a1/start', { waitUntil: 'domcontentloaded' });
+    await verifyChoices('attempt');
+    await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+    await verifyChoices('review');
+    if (frozenImage) await expect(page.getByRole('img', { name: question.imageAlt })).toBeVisible();
+    await expect(choices.locator(':scope > div').first().getByText('الإجابة الصحيحة', { exact: true })).toBeVisible();
+  });
+}
