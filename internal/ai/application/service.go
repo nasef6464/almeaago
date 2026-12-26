@@ -208,7 +208,7 @@ func (s *Service) callProviderChain(
 		if callErr != nil {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":"+errorCategory(callErr))
 			_ = s.recordProviderFailure(ctx, setting, callErr, now)
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || !safeProviderRetry(callErr) {
 				break
 			}
 			continue
@@ -216,7 +216,7 @@ func (s *Service) callProviderChain(
 		if strings.TrimSpace(result.Text) == "" {
 			errorsSeen = append(errorsSeen, string(setting.Provider)+":empty_response")
 			_ = s.recordProviderFailure(ctx, setting, errors.New("provider_empty_response"), now)
-			continue
+			break
 		}
 		_ = s.repo.RecordProviderSuccess(ctx, setting.Provider, now)
 		return ai.ProviderResponse{

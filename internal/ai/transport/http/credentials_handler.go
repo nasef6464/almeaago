@@ -56,6 +56,7 @@ func (h *Handler) adminListProviderCredentials(w http.ResponseWriter, r *http.Re
 		writeError(w, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	items := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, presentProviderCredential(row))
@@ -69,15 +70,16 @@ func (h *Handler) adminCreateProviderCredential(w http.ResponseWriter, r *http.R
 		return
 	}
 	var payload struct {
-		Label    string `json:"label"`
-		APIKey   string `json:"apiKey"`
-		Priority int    `json:"priority"`
+		RequestID string `json:"requestId"`
+		Label     string `json:"label"`
+		APIKey    string `json:"apiKey"`
+		Priority  int    `json:"priority"`
 	}
 	if !decodeStrictJSON(w, r, 8<<10, &payload) {
 		return
 	}
 	item, err := h.service.CreateProviderCredential(r.Context(), authenticated.User, ai.Provider(chi.URLParam(r, "provider")), aiapp.ProviderCredentialInput{
-		Label: payload.Label, APIKey: payload.APIKey, Priority: payload.Priority,
+		RequestID: payload.RequestID, Label: payload.Label, APIKey: payload.APIKey, Priority: payload.Priority,
 	})
 	if err != nil {
 		writeError(w, err)
@@ -101,7 +103,7 @@ func (h *Handler) adminUpdateProviderCredential(w http.ResponseWriter, r *http.R
 	if !decodeStrictJSON(w, r, 8<<10, &payload) {
 		return
 	}
-	if payload.Enabled == nil {
+	if payload.Enabled == nil || payload.ExpectedUpdatedAt == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
 		return
 	}

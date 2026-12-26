@@ -1,14 +1,17 @@
 import { KeyRound, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { aiClient } from '../api/ai-client';
+import { AiRequestError, aiClient } from '../api/ai-client';
 import type { AiProvider, AiProviderCredential } from '../api/ai-types';
 
 interface Props {
+  actorId: string;
   provider: AiProvider;
   providerLabel: string;
   getCsrfToken: () => Promise<string>;
   onChanged?: () => void;
 }
+
+interface PendingCreate { requestId: string; label: string; priority: number; }
 
 interface DraftRow {
   label: string;
@@ -16,19 +19,42 @@ interface DraftRow {
   enabled: boolean;
 }
 
-export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfToken, onChanged }: Props) {
+export function AiProviderCredentialsPanel({ actorId, provider, providerLabel, getCsrfToken, onChanged }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AiProviderCredential[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
+  const [drafts, setDrafts] = useState<Record<string, Partial<DraftRow> & { expectedUpdatedAt?: string }>>({});
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const [newLabel, setNewLabel] = useState('');
+  const pendingStorageKey = 'ai-credential-create:' + actorId + ':' + provider;
+  const [pendingConflict, setPendingConflict] = useState(false);
+  const [pending, setPending] = useState<PendingCreate | null>(() => {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(pendingStorageKey) || 'null') as PendingCreate | null;
+      return value && typeof value.requestId === 'string' && typeof value.label === 'string' && Number.isInteger(value.priority) ? value : null;
+    } catch { return null; }
+  });
+  const pendingRef = useRef(pending);
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const rememberPending = useCallback((value: PendingCreate | null) => {
+    try {
+      if (value) sessionStorage.setItem(pendingStorageKey, JSON.stringify(value));
+      else sessionStorage.removeItem(pendingStorageKey);
+    } catch {
+      if (value) return false; // Do not dispatch a write that cannot be reconciled after reload.
+    }
+    pendingRef.current = value;
+    setPending(value);
+    setPendingConflict(false);
+    return true;
+  }, [pendingStorageKey]);
+  const [newLabel, setNewLabel] = useState(pending?.label ?? '');
   const [newApiKey, setNewApiKey] = useState('');
-  const [newPriority, setNewPriority] = useState(100);
+  const [newPriority, setNewPriority] = useState(pending?.priority ?? 100);
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -44,16 +70,25 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
       if (seq !== loadSeqRef.current || controller.signal.aborted) return;
       const list = res.items || [];
       setItems(list);
-      setDrafts(Object.fromEntries(list.map((row) => [row.id, { label: row.label, priority: row.priority, enabled: row.enabled }])));
+      if (pendingRef.current && list.some(row => row.id === pendingRef.current?.requestId)) {
+        rememberPending(null);
+        setNewLabel('');
+        setNewPriority(100);
+        setNewApiKey('');
+        setNotice('تم التحقق من حفظ المفتاح دون تكرار.');
+        onChangedRef.current?.();
+      }
+      setDrafts(prev => Object.fromEntries(list.filter(row => prev[row.id]).map(row => [row.id, prev[row.id]])));
       setConfirmDeleteId((prev) => (prev && list.some((row) => row.id === prev) ? prev : ''));
-    } catch (e) {
+      return list;
+    } catch {
       if (seq === loadSeqRef.current && !controller.signal.aborted) {
-        setError(e instanceof Error ? e.message : 'تعذر تحميل المفاتيح');
+        setError('تعذر تحميل المفاتيح');
       }
     } finally {
       if (seq === loadSeqRef.current && !controller.signal.aborted) setLoading(false);
     }
-  }, [provider]);
+  }, [provider, rememberPending]);
 
   useEffect(() => {
     if (!open) {
@@ -78,8 +113,9 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
 
   function patchDraft(id: string, patch: Partial<DraftRow>) {
     setDrafts((prev) => {
-      const current = prev[id];
-      if (!current) return prev;
+      const row = items.find(item => item.id === id);
+      if (!row) return prev;
+      const current = prev[id] ?? { expectedUpdatedAt: row.updatedAt };
       return { ...prev, [id]: { ...current, ...patch } };
     });
   }
@@ -98,27 +134,39 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
       setError('الأولوية يجب أن تكون عددًا صحيحًا بين 1 و1000.');
       return;
     }
+    const receipt = pendingRef.current ?? { requestId: crypto.randomUUID(), label, priority };
+    setNewApiKey('');
+    if (!rememberPending(receipt)) { setError('تعذر حفظ معرّف الطلب الآمن. لم يُرسل المفتاح.'); return; }
     setBusyKey('create');
     setError('');
     setNotice('');
     try {
       const csrf = await getCsrfToken();
-      await aiClient.createProviderCredential(provider, { label, apiKey, priority }, csrf);
+      const res = await aiClient.createProviderCredential(provider, { ...receipt, apiKey }, csrf);
+      if (res.credential.id !== receipt.requestId) throw new Error('Unconfirmed receipt');
+      rememberPending(null);
       setNewApiKey('');
       setNewLabel('');
       setNewPriority(100);
       setNotice('تمت إضافة المفتاح مشفّرًا بنجاح.');
       await load();
-      onChanged?.();
+      onChangedRef.current?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر إضافة المفتاح');
+      const list = await load();
+      if (err instanceof AiRequestError && err.status === 409) {
+        setNotice('');
+        setPendingConflict(Boolean(list) && !list?.some(row => row.id === receipt.requestId));
+        setError('تعارض طلب الإضافة. تحقق من المفتاح المسجل؛ لم يُحفظ مفتاح جديد.');
+      } else if (!list?.some(row => row.id === receipt.requestId)) {
+        setError('تعذر تأكيد الإضافة. تحقق من القائمة، أو أعد إدخال المفتاح نفسه لإعادة المحاولة بنفس الطلب.');
+      }
     } finally {
       setBusyKey('');
     }
   }
 
   async function handleUpdate(row: AiProviderCredential) {
-    const draft = drafts[row.id] || { label: row.label, priority: row.priority, enabled: row.enabled };
+    const draft = { label: row.label, priority: row.priority, enabled: row.enabled, ...drafts[row.id] };
     const label = draft.label.trim();
     const priority = validPriority(draft.priority);
     if (!label || priority === null) {
@@ -135,13 +183,19 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
         priority,
         enabled: draft.enabled,
         resetFailures: false,
-        expectedUpdatedAt: row.updatedAt,
+        expectedUpdatedAt: draft.expectedUpdatedAt ?? row.updatedAt,
       }, csrf);
+      setDrafts(prev => { const next = { ...prev }; delete next[row.id]; return next; });
       setNotice('تم حفظ تعديلات المفتاح.');
       await load();
-      onChanged?.();
+      onChangedRef.current?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث المفتاح');
+      if (err instanceof AiRequestError && err.status === 409) {
+        const list = await load();
+        const latest = list?.find(item => item.id === row.id);
+        if (latest) setDrafts(prev => ({ ...prev, [row.id]: { ...prev[row.id], expectedUpdatedAt: latest.updatedAt } }));
+        setError('تغيّر المفتاح. مسودتك محفوظة؛ راجعها قبل إعادة الحفظ.');
+      } else setError('تعذر تحديث المفتاح');
     } finally {
       setBusyKey('');
     }
@@ -153,18 +207,20 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
     setNotice('');
     try {
       const csrf = await getCsrfToken();
-      await aiClient.updateProviderCredential(provider, row.id, {
+      const res = await aiClient.updateProviderCredential(provider, row.id, {
         label: row.label,
         priority: row.priority,
         enabled: row.enabled,
         resetFailures: true,
         expectedUpdatedAt: row.updatedAt,
       }, csrf);
+      // Reset can advance only a draft based on the exact persisted row being reset.
+      setDrafts(prev => prev[row.id]?.expectedUpdatedAt === row.updatedAt ? ({ ...prev, [row.id]: { ...prev[row.id], expectedUpdatedAt: res.credential.updatedAt } }) : prev);
       setNotice('تم تصفير الأعطال والتهدئة للمفتاح.');
       await load();
-      onChanged?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تصفير أعطال المفتاح');
+      onChangedRef.current?.();
+    } catch {
+      await load(); setError('تعذر تصفير أعطال المفتاح؛ راجع البيانات الحالية.');
     } finally {
       setBusyKey('');
     }
@@ -180,9 +236,9 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
       setConfirmDeleteId('');
       setNotice('تم حذف المفتاح.');
       await load();
-      onChanged?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر حذف المفتاح');
+      onChangedRef.current?.();
+    } catch {
+      setError('تعذر حذف المفتاح؛ تحقق من القائمة.');
     } finally {
       setBusyKey('');
     }
@@ -194,7 +250,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
         type="button"
         data-testid={`toggle-keys-${provider}`}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setNewApiKey(''); setOpen((v) => !v); }}
         className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50"
       >
         <KeyRound size={14} className="text-indigo-600" />
@@ -216,6 +272,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
               <input
                 aria-label={`اسم مفتاح جديد ${providerLabel}`}
                 value={newLabel}
+                disabled={Boolean(pending) || Boolean(busyKey)}
                 maxLength={80}
                 onChange={(e) => setNewLabel(e.target.value)}
                 placeholder="مفتاح أساسي"
@@ -229,6 +286,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                 type="password"
                 autoComplete="off"
                 value={newApiKey}
+                disabled={Boolean(busyKey)}
                 onChange={(e) => setNewApiKey(e.target.value)}
                 placeholder="••••••••"
                 className="w-full rounded-lg border px-2.5 py-1.5 font-mono text-xs"
@@ -242,6 +300,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                 min={1}
                 max={1000}
                 value={newPriority}
+                disabled={Boolean(pending) || Boolean(busyKey)}
                 onChange={(e) => setNewPriority(Number(e.target.value))}
                 className="w-full rounded-lg border px-2.5 py-1.5 text-xs"
               />
@@ -252,10 +311,12 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
               className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-black text-white disabled:opacity-40"
             >
               {busyKey === 'create' ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-              إضافة
+              {pending ? 'إعادة محاولة الطلب نفسه' : 'إضافة'}
             </button>
           </form>
 
+          {pending ? <button type="button" disabled={Boolean(busyKey)} onClick={() => void load()} className="text-xs font-bold text-indigo-700">التحقق من حفظ الطلب</button> : null}
+          {pendingConflict && pending ? <button type="button" disabled={Boolean(busyKey)} onClick={() => { rememberPending(null); setNewLabel(''); setNewApiKey(''); setNewPriority(100); }} className="ms-3 text-xs font-bold text-rose-700">إنهاء الطلب المتعارض وبدء طلب جديد</button> : null}
           {loading ? (
             <div className="py-3 text-center text-xs font-bold text-slate-500">جاري تحميل المفاتيح...</div>
           ) : items.length === 0 ? (
@@ -265,7 +326,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
           ) : (
             <div className="space-y-2">
               {items.map((row) => {
-                const draft = drafts[row.id] || { label: row.label, priority: row.priority, enabled: row.enabled };
+                const draft = { label: row.label, priority: row.priority, enabled: row.enabled, ...drafts[row.id] };
                 const cooling = Boolean(row.cooldownUntil && new Date(row.cooldownUntil).getTime() > Date.now());
                 return (
                   <div key={row.id} data-testid={`cred-row-${row.id}`} className="space-y-2 rounded-xl border bg-white p-3">
@@ -280,13 +341,14 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                         ) : null}
                       </div>
                       <span className="text-[11px] font-bold text-slate-500">
-                        أخطاء: {row.failureCount}{row.lastError ? ` · ${row.lastError}` : ''}
+                        أخطاء: {row.failureCount}
                       </span>
                     </div>
 
                     <div className="grid gap-2 sm:grid-cols-[1fr_84px_auto] sm:items-center">
                       <input
                         aria-label={`تعديل اسم ${row.keyHint}`}
+                        disabled={Boolean(busyKey)}
                         value={draft.label}
                         maxLength={80}
                         onChange={(e) => patchDraft(row.id, { label: e.target.value })}
@@ -297,6 +359,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                         type="number"
                         min={1}
                         max={1000}
+                        disabled={Boolean(busyKey)}
                         value={draft.priority}
                         onChange={(e) => patchDraft(row.id, { priority: Number(e.target.value) })}
                         className="rounded-lg border px-2.5 py-1.5 text-xs"
@@ -304,6 +367,7 @@ export function AiProviderCredentialsPanel({ provider, providerLabel, getCsrfTok
                       <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-black text-slate-700">
                         <input
                           type="checkbox"
+                          disabled={Boolean(busyKey)}
                           checked={draft.enabled}
                           onChange={(e) => patchDraft(row.id, { enabled: e.target.checked })}
                         />

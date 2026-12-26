@@ -63,20 +63,34 @@ func (r *Repository) CreateProviderCredential(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var out ai.ProviderCredential
-	err = tx.QueryRow(ctx, `
-		INSERT INTO ai_provider_credentials(
-			provider, label, encrypted_key, key_hint, priority, enabled, created_by
-		) VALUES($1,$2,$3,$4,$5,$6,$7::uuid)
-		RETURNING `+providerCredentialColumns+`
-	`, provider, write.Label, write.Ciphertext, write.Hint, write.Priority, write.Enabled, actorID).Scan(
-		&out.ID, &out.Provider, &out.Label, &out.KeyHint, &out.SecretCiphertext,
-		&out.Priority, &out.Enabled, &out.FailureCount, &out.LastError,
-		&out.CooldownUntil, &out.LastUsedAt, &out.LastSuccessAt, &out.LastFailureAt,
-		&out.CreatedAt, &out.UpdatedAt,
-	)
+	claim, err := tx.Exec(ctx, `INSERT INTO ai_provider_credential_requests(id,provider,actor_id,payload_fingerprint) VALUES($1::uuid,$2,$3::uuid,$4) ON CONFLICT(id) DO NOTHING`, write.RequestID, provider, actorID, write.Fingerprint)
 	if err != nil {
-		return ai.ProviderCredential{}, mapError(err)
+		return ai.ProviderCredential{}, err
+	}
+	if claim.RowsAffected() == 0 {
+		var same bool
+		err = tx.QueryRow(ctx, `SELECT provider=$2 AND actor_id=$3::uuid AND payload_fingerprint=$4 FROM ai_provider_credential_requests WHERE id=$1::uuid`, write.RequestID, provider, actorID, write.Fingerprint).Scan(&same)
+		if err != nil {
+			return ai.ProviderCredential{}, err
+		}
+		if !same {
+			return ai.ProviderCredential{}, ai.ErrConflict
+		}
+		out, err := scanProviderCredential(tx.QueryRow(ctx, `SELECT `+providerCredentialColumns+` FROM ai_provider_credentials WHERE id=$1::uuid AND provider=$2`, write.RequestID, provider))
+		if errors.Is(err, ai.ErrNotFound) {
+			return ai.ProviderCredential{}, ai.ErrConflict
+		}
+		if err != nil {
+			return ai.ProviderCredential{}, err
+		}
+		return out, tx.Commit(ctx)
+	}
+	out, err := scanProviderCredential(tx.QueryRow(ctx, `
+ INSERT INTO ai_provider_credentials(id, provider,label,encrypted_key,key_hint,priority,enabled,created_by)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8::uuid)
+ RETURNING `+providerCredentialColumns, write.RequestID, provider, write.Label, write.Ciphertext, write.Hint, write.Priority, write.Enabled, actorID))
+	if err != nil {
+		return ai.ProviderCredential{}, err
 	}
 	if r.audit == nil {
 		return ai.ProviderCredential{}, errAuditWriterMissing
@@ -118,9 +132,10 @@ func (r *Repository) UpdateProviderCredential(
 		    failure_count=CASE WHEN $6 THEN 0 ELSE failure_count END,
 		    last_error=CASE WHEN $6 THEN '' ELSE last_error END,
 		    cooldown_until=CASE WHEN $6 THEN NULL ELSE cooldown_until END,
-		    updated_at=now()
+		    health_generation=health_generation+CASE WHEN $6 THEN 1 ELSE 0 END,
+		    updated_at=GREATEST(clock_timestamp(),updated_at+interval '1 microsecond')
 		WHERE id=$1::uuid AND provider=$2
-		  AND ($7::timestamptz IS NULL OR updated_at=$7::timestamptz)
+		  AND updated_at=$7::timestamptz
 		RETURNING `+providerCredentialColumns+`
 	`, credentialID, provider, write.Label, write.Priority, write.Enabled, write.ResetFailures, write.ExpectedUpdatedAt))
 	if errors.Is(err, ai.ErrNotFound) && write.ExpectedUpdatedAt != nil {
@@ -188,29 +203,44 @@ func (r *Repository) DeleteProviderCredential(
 	return tx.Commit(ctx)
 }
 
-func (r *Repository) RecordProviderCredentialSuccess(ctx context.Context, id string, now time.Time) error {
-	_, err := r.db.Exec(ctx, `
+// Lease authority is tied to the database clock. Its 60s duration exceeds the
+// application's 30s claim+dispatch deadline. Expiry recovers crashed workers.
+func (r *Repository) ClaimProviderCredential(ctx context.Context, id string, provider ai.Provider, expected, _ time.Time) (ai.ProviderCredential, error) {
+	return scanProviderCredential(r.db.QueryRow(ctx, `
 		UPDATE ai_provider_credentials
-		SET failure_count=0, last_error='', cooldown_until=NULL,
-		    last_used_at=$2, last_success_at=$2, updated_at=$2
-		WHERE id=$1::uuid
-	`, id, now)
-	return err
+		SET updated_at=GREATEST(statement_timestamp(),updated_at+interval '1 microsecond'),
+		    lease_started_at=GREATEST(statement_timestamp(),updated_at+interval '1 microsecond'),
+		    lease_until=clock_timestamp()+interval '60 seconds',
+		    lease_health_generation=health_generation
+		WHERE id=$1::uuid AND provider=$2 AND updated_at=$3 AND enabled
+		  AND (cooldown_until IS NULL OR cooldown_until<=clock_timestamp())
+		  AND (lease_until IS NULL OR lease_until<=clock_timestamp())
+		RETURNING `+providerCredentialColumns, id, provider, expected))
 }
 
-func (r *Repository) RecordProviderCredentialFailure(
-	ctx context.Context,
-	id string,
-	category string,
-	cooldownUntil *time.Time,
-	now time.Time,
-) error {
+func (r *Repository) RecordProviderCredentialSuccess(ctx context.Context, id string, now, claim time.Time) error {
 	_, err := r.db.Exec(ctx, `
 		UPDATE ai_provider_credentials
-		SET failure_count=failure_count+1, last_error=$3,
-		    cooldown_until=COALESCE($4, cooldown_until),
-		    last_used_at=$2, last_failure_at=$2, updated_at=$2
-		WHERE id=$1::uuid
-	`, id, now, category, cooldownUntil)
+		SET failure_count=CASE WHEN lease_health_generation=health_generation THEN 0 ELSE failure_count END,
+		    last_error=CASE WHEN lease_health_generation=health_generation THEN '' ELSE last_error END,
+		    cooldown_until=CASE WHEN lease_health_generation=health_generation THEN NULL ELSE cooldown_until END,
+		    last_used_at=CASE WHEN lease_health_generation=health_generation THEN $2 ELSE last_used_at END,
+		    last_success_at=CASE WHEN lease_health_generation=health_generation THEN $2 ELSE last_success_at END,
+		    lease_started_at=NULL,lease_until=NULL,lease_health_generation=NULL,
+		    updated_at=GREATEST(clock_timestamp(),updated_at+interval '1 microsecond')
+		WHERE id=$1::uuid AND lease_started_at=$3`, id, now, claim)
+	return err
+}
+func (r *Repository) RecordProviderCredentialFailure(ctx context.Context, id, category string, cooldownUntil *time.Time, now, claim time.Time) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE ai_provider_credentials
+		SET failure_count=CASE WHEN lease_health_generation=health_generation THEN failure_count+1 ELSE failure_count END,
+		    last_error=CASE WHEN lease_health_generation=health_generation THEN $3 ELSE last_error END,
+		    cooldown_until=CASE WHEN lease_health_generation=health_generation THEN GREATEST($4::timestamptz,cooldown_until) ELSE cooldown_until END,
+		    last_used_at=CASE WHEN lease_health_generation=health_generation THEN $2 ELSE last_used_at END,
+		    last_failure_at=CASE WHEN lease_health_generation=health_generation THEN $2 ELSE last_failure_at END,
+		    lease_started_at=NULL,lease_until=NULL,lease_health_generation=NULL,
+		    updated_at=GREATEST(clock_timestamp(),updated_at+interval '1 microsecond')
+		WHERE id=$1::uuid AND lease_started_at=$5`, id, now, category, cooldownUntil, claim)
 	return err
 }

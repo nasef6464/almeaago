@@ -167,6 +167,7 @@ export interface AiProviderCredential{
 }
 
 export interface AiProviderCredentialCreate{
+ requestId:string;
  label:string;
  apiKey:string;
  priority:number;
@@ -177,5 +178,5 @@ export interface AiProviderCredentialUpdate{
  priority:number;
  enabled:boolean;
  resetFailures?:boolean;
- expectedUpdatedAt?:string;
+ expectedUpdatedAt:string;
 }

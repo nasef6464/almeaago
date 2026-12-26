@@ -2517,15 +2517,28 @@ paths:
         "403": { description: Platform admin required }
     post:
       operationId: aiAdminCreateProviderCredential
-      description: Platform-admin + CSRF encrypted addition of a provider API key. Returns masked hint metadata only.
+      description: Platform-admin + CSRF encrypted addition of a provider API key. RequestId UUID identifies the idempotent creation; same payload replays the credential, conflicting or deleted receipt returns 409. Returns masked metadata only.
       parameters:
         - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
         - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, label, apiKey]
+              properties:
+                requestId: { type: string, format: uuid }
+                label: { type: string }
+                apiKey: { type: string, writeOnly: true }
+                priority: { type: integer }
       responses:
         "201": { description: Created provider credential metadata }
         "400": { description: Invalid label or key or priority or request payload }
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
+        "409": { description: Conflicting or deleted creation receipt }
         "503": { description: Credential encryption or store unavailable }
 
   /api/v1/ai/admin/providers/{provider}/credentials/{credentialId}:
@@ -2536,6 +2549,19 @@ paths:
         - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
         - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
         - { in: path, name: credentialId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, priority, enabled, expectedUpdatedAt]
+              properties:
+                label: { type: string }
+                priority: { type: integer }
+                enabled: { type: boolean }
+                resetFailures: { type: boolean }
+                expectedUpdatedAt: { type: string, format: date-time }
       responses:
         "200": { description: Updated provider credential metadata }
         "400": { description: Invalid credential identifier or payload }
