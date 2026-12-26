@@ -403,19 +403,20 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
   });
 }
 
-for (const { name, title, learnerPresentation, expected, frozenImage } of [
-  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, expected: ['C', 'A', 'D', 'B'], frozenImage: false },
-  { name: 'frozen Tahsili image with no presentation', title: 'تدريب تحصيلي', learnerPresentation: undefined, expected: ['C', 'A', 'D', 'B'], frozenImage: true },
-  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, expected: ['ج', 'أ', 'د', 'ب'], frozenImage: false },
-  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, expected: ['أ', 'ب', 'ج', 'د'], frozenImage: false },
+const physicsSubject = { subjectId: '06150973-f7eb-58d6-8449-16c368c498c2', subjectName: 'الفيزياء' };
+const quantitativeSubject = { subjectId: 'fc35589b-c0c7-4f9d-a0f5-af968f097831', subjectName: 'الكمي' };
+const subjectRow = (subject: typeof physicsSubject, total: number) => ({ ...subject, total, correct: 0, wrong: 0, unanswered: total, score: 0 });
+
+for (const { name, title, learnerPresentation, expected } of [
+  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, expected: ['C', 'A', 'D', 'B'] },
+  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, expected: ['ج', 'أ', 'د', 'ب'] },
+  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, expected: ['أ', 'ب', 'ج', 'د'] },
 ]) {
   test(`${name} matches in attempt and review for the same shuffled question version`, async ({ page }, testInfo) => {
     await auth(page);
     const question = {
       ...customLabelQuestion,
       learnerPresentation,
-      imageUrl: frozenImage ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><text x="10" y="30">A   B   C   D</text></svg>')}` : '',
-      imageAlt: frozenImage ? 'رسم من النسخة الأولى للسؤال' : '',
       options: [2, 0, 3, 1].map(index => ({ index, text: `قيمة الاختيار ${index + 10}`, assetId: '' })),
     };
     const reviewed = { ...question, questionId: question.id, questionVersion: question.version, selectedOptionIndex: 2, correctOptionIndex: 2, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1 };
@@ -427,6 +428,7 @@ for (const { name, title, learnerPresentation, expected, frozenImage } of [
     await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
       result, assessmentId: 'a1', assessmentVersion: 1, title, attemptNumber: 1, allowQuestionReview: true,
       showAnswers: true, showExplanations: true, showResultsReport: true, questions: [reviewed],
+      subjectResults: [subjectRow(name === 'Qudurat fallback' ? quantitativeSubject : physicsSubject, 1)],
     } } }));
     const choices = page.getByRole('group', { name: 'الاختيارات' });
     const verifyChoices = async (surface: 'attempt' | 'review') => {
@@ -449,7 +451,46 @@ for (const { name, title, learnerPresentation, expected, frozenImage } of [
     await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
     await verifyChoices('review');
-    if (frozenImage) await expect(page.getByRole('img', { name: question.imageAlt })).toBeVisible();
     await expect(choices.locator(':scope > div').first().getByText('الإجابة الصحيحة', { exact: true })).toBeVisible();
+  });
+}
+
+for (const { name, subjects, expected } of [
+  { name: 'complete Physics', subjects: [subjectRow(physicsSubject, 60)], expected: ['A', 'B', 'C', 'D'] },
+  { name: 'incomplete Physics', subjects: [subjectRow(physicsSubject, 59)], expected: ['أ', 'ب', 'ج', 'د'] },
+  { name: 'mixed Physics and Qudurat', subjects: [subjectRow(physicsSubject, 59), subjectRow(quantitativeSubject, 1)], expected: ['أ', 'ب', 'ج', 'د'] },
+  { name: 'complete Qudurat', subjects: [subjectRow(quantitativeSubject, 60)], expected: ['أ', 'ب', 'ج', 'د'] },
+]) {
+  test(`frozen self-quiz review uses option labels for ${name}`, async ({ page }) => {
+    await auth(page);
+    const imageUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="60"><text x="10" y="30">A   B   C   D</text></svg>')}`;
+    const imageAlt = 'رسم من النسخة الأولى للسؤال';
+    const options = [18, 27, 36, 45].map((value, index) => ({ index, text: String(value), assetId: '' }));
+    const questions = Array.from({ length: 60 }, (_, sortOrder) => ({
+      questionId: `12234d5a-6ebc-4a8d-864a-${String(sortOrder + 1).padStart(12, '0')}`,
+      questionVersion: 1, sortOrder, points: 1, type: 'mcq', text: 'احسب القيمة',
+      imageUrl, imageAlt, optionsEmbeddedInImage: false, options,
+      selectedOptionIndex: 2, correctOptionIndex: 1, answered: true, correct: false, markedForReview: false, timeSpentSeconds: 1,
+    }));
+    await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
+      result: { ...result, totalQuestions: 60, correctAnswers: 0, wrongAnswers: 60, score: 0, passed: false },
+      title: 'اختبار ذاتي', attemptNumber: 1, allowQuestionReview: true, showAnswers: true,
+      showExplanations: true, showResultsReport: true, questions, subjectResults: subjects,
+    } } }));
+    await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+    await expect(page.getByRole('img', { name: imageAlt })).toBeVisible();
+    const rows = page.getByRole('group', { name: 'الاختيارات' }).locator(':scope > div');
+    await expect(rows).toHaveCount(4);
+    for (const [index, label] of expected.entries()) {
+      await expect(rows.nth(index).getByText(label, { exact: true })).toBeVisible({ timeout: 3000 });
+      await expect(rows.nth(index).getByText(options[index].text, { exact: true })).toBeVisible();
+    }
+    await expect(rows.nth(2).getByText('اختيارك', { exact: true })).toBeVisible();
+    await expect(rows.nth(1).getByText('الإجابة الصحيحة', { exact: true })).toBeVisible();
+    if (name === 'complete Physics' && process.env.TAHSILI_REVIEW_PROOF) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await rows.first().locator('xpath=../..').screenshot({ path: process.env.TAHSILI_REVIEW_PROOF });
+    }
   });
 }
