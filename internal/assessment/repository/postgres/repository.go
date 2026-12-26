@@ -239,7 +239,23 @@ func insertVersion(ctx context.Context, tx pgx.Tx, id string, version int, actor
 		if mapped, ok := sectionIDs[sectionID]; ok {
 			sectionID = mapped
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version,section_id,sort_order,points) VALUES($1::uuid,$2,$3::uuid,$4,NULLIF($5,'')::uuid,$6,$7)`, id, version, q.QuestionID, q.QuestionVersion, sectionID, q.SortOrder, q.Points)
+		// A stale pin to a legacy clipped-image version must not resurrect
+		// the old full-question image once a written version exists; the
+		// written version carries the text and any redrawn figure.
+		questionVersion := q.QuestionVersion
+		if err = tx.QueryRow(ctx, `
+			SELECT CASE
+				WHEN pinned.options_embedded_in_image
+					AND cur.source_meta ? 'writtenUpdate'
+					AND NOT cur.options_embedded_in_image
+				THEN q.current_version ELSE $2 END
+			FROM questions q
+			JOIN question_versions cur ON cur.question_id=q.id AND cur.version=q.current_version
+			JOIN question_versions pinned ON pinned.question_id=q.id AND pinned.version=$2
+			WHERE q.id=$1::uuid`, q.QuestionID, q.QuestionVersion).Scan(&questionVersion); err != nil {
+			return mapError(err)
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version,section_id,sort_order,points) VALUES($1::uuid,$2,$3::uuid,$4,NULLIF($5,'')::uuid,$6,$7)`, id, version, q.QuestionID, questionVersion, sectionID, q.SortOrder, q.Points)
 		if err != nil {
 			return mapError(err)
 		}
