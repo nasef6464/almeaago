@@ -2523,7 +2523,7 @@ paths:
         - { in: path, name: provider, required: true, schema: { type: string, enum: [gemini, openrouter, qwen, deepseek, openai] } }
       responses:
         "201": { description: Created provider credential metadata }
-        "400": { description: Invalid label, key, priority, or request payload }
+        "400": { description: Invalid label or key or priority or request payload }
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
         "503": { description: Credential encryption or store unavailable }
