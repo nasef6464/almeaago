@@ -44,6 +44,7 @@ export function useContentAdminData({
 }: UseContentAdminDataArgs) {
   const [taxonomy, setTaxonomy] = useState<TaxonomyCore>({ paths: [], subjects: [] });
   const [taxonomyError, setTaxonomyError] = useState('');
+  const [taxonomyReady, setTaxonomyReady] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [rows, setRows] = useState<ContentRow[]>([]);
@@ -94,6 +95,7 @@ export function useContentAdminData({
       .then((result) => {
         if (controller.signal.aborted) return;
         setTaxonomy(result);
+        setTaxonomyReady(true);
         setTaxonomyError('');
       })
       .catch((cause: unknown) => {
@@ -109,10 +111,10 @@ export function useContentAdminData({
   );
 
   useEffect(() => {
-    if (subjectId && !availableSubjects.some((subject) => subject.id === subjectId)) {
+    if (taxonomyReady && subjectId && !availableSubjects.some((subject) => subject.id === subjectId)) {
       setSubjectId('');
     }
-  }, [availableSubjects, subjectId, setSubjectId]);
+  }, [availableSubjects, subjectId, setSubjectId, taxonomyReady]);
 
   useEffect(() => {
     if (authLoading || !hasUser || (!isAdmin && !isTeacher) || waitingForTeacherScope) {
