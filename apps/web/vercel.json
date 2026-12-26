@@ -14,7 +14,8 @@
       "learner-gates": false,
       "instinct/mobile-attempt-tutor": false,
       "instinct/fix-attempt-question-image-transition": false,
-      "fix/student-question-review": false
+      "fix/student-question-review": false,
+      "fix/learner-choice-grid-surfaces": false
     }
   },
   "headers": [

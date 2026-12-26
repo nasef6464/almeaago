@@ -22,6 +22,7 @@ import {
   getTodayDateKey,
 } from './dailySpeedDrillData';
 import { ShareScorecard } from './ShareScorecard';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { optionLabel } from '../../../shared/questionPresentation';
 
 interface DailySpeedDrillModalProps {
@@ -223,15 +224,17 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
             </div>
 
             {/* Options */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <AutomaticChoiceGrid className="gap-2.5" count={currentQ.options.length}
+              changeKey={JSON.stringify([currentQ.id, currentQ.options])}>
               {currentQ.options.map((opt, idx) => (
                 <button
                   key={idx}
+                  type="button"
                   data-testid={`drill-opt-${idx}`}
                   onClick={() => handleSelectOption(idx)}
-                  className="w-full text-right p-3.5 sm:p-4 rounded-xl font-bold text-sm sm:text-base border transition-all duration-150 bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:bg-amber-50/70 dark:hover:bg-amber-950/30 active:scale-[0.99] flex items-center justify-between group"
+                  className="w-full text-right p-3.5 sm:p-4 rounded-xl font-bold text-sm sm:text-base border transition-all duration-150 bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 hover:border-amber-400 hover:bg-amber-50/70 dark:hover:bg-amber-950/30 active:scale-[0.99] flex items-center justify-between gap-2 group"
                 >
-                  <span className="text-slate-800 dark:text-slate-100 group-hover:text-amber-900 dark:group-hover:text-amber-200">
+                  <span className="choice-fit-text min-w-0 text-slate-800 dark:text-slate-100 group-hover:text-amber-900 dark:group-hover:text-amber-200">
                     {opt}
                   </span>
                   <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 text-xs font-black flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">
@@ -239,7 +242,7 @@ export const DailySpeedDrillModal: React.FC<DailySpeedDrillModalProps> = ({
                   </span>
                 </button>
               ))}
-            </div>
+            </AutomaticChoiceGrid>
           </div>
         ) : (
           /* Completion Screen */

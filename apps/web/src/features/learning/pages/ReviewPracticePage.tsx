@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
+import { ChoiceArtwork } from '../components/ChoiceArtwork';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
@@ -150,7 +152,13 @@ export function ReviewPracticePage() {
   }
 
   if (!current) return null;
-  const presentation = current.question.learnerPresentation;
+  const { question } = current;
+  const presentation = question.learnerPresentation;
+  const embedded = question.optionsEmbeddedInImage;
+  const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
+  const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
+  const showLabels = showOptionLabels(presentation, embedded);
+  const showText = !embedded && showOptionText(presentation, false);
 
   return (
     <main dir="rtl" className="mx-auto max-w-3xl space-y-3 p-3 sm:p-5">
@@ -182,45 +190,33 @@ export function ReviewPracticePage() {
           </div>
         ) : null}
 
-        <div className={`mt-3 grid ${current.question.optionsEmbeddedInImage ? 'grid-cols-4' : 'grid-cols-1'} gap-2`}>
-          {current.question.options.map((option) => {
+        <AutomaticChoiceGrid className="mt-3 gap-2" count={question.options.length} hasImages={hasImages}
+          changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
+          {question.options.map((option) => {
             const chosen = selected === option.index;
-            const label = optionLabel(option.index, presentation, current.question.optionsEmbeddedInImage ? option.text : undefined, current.question.optionsEmbeddedInImage && current.question.options.some((candidate) => /^[a-d]$/i.test(candidate.text.trim())));
-            const showLabels = showOptionLabels(presentation, current.question.optionsEmbeddedInImage);
+            const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
             const isCorrect = result?.correctOptionIndex === option.index;
             const chosenWrong = Boolean(result && chosen && !result.correct);
             return (
-              <button
-                key={option.index}
-                type="button"
-                disabled={Boolean(result) || submitting}
-                onClick={() => setSelected(option.index)}
-                className={`w-full rounded-xl border px-2 py-2 transition disabled:cursor-default ${
-                  current.question.optionsEmbeddedInImage ? 'text-center text-lg font-black' : 'text-right text-sm'
-                } ${
-                  isCorrect
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    : chosenWrong
-                      ? 'border-rose-300 bg-rose-50 text-rose-900'
-                      : chosen
-                        ? 'border-indigo-400 bg-indigo-50 font-black text-indigo-800'
-                        : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-indigo-200'
-                }`}
-              >
-                {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                {!current.question.optionsEmbeddedInImage && showOptionText(presentation, false) ? <QuestionRichContent value={option.text} mathDirection={presentation?.mathDirection} /> : null}
-                {!current.question.optionsEmbeddedInImage && option.assetId ? (
-                  <QuestionAssetImage
-                    assetId={option.assetId}
-                    alt={`صورة الخيار ${label}`}
-                    className="mx-auto mt-2 max-h-36 max-w-full rounded-lg object-contain"
-                  />
-                ) : null}
-                {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
-              </button>
+              <div key={option.index} className={`relative rounded-xl border transition ${hasImages ? 'choice-artwork-tile p-1' : 'flex'} ${
+                isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                  : chosenWrong ? 'border-rose-300 bg-rose-50 text-rose-900'
+                    : chosen ? 'border-indigo-400 bg-indigo-50 font-black text-indigo-800'
+                      : 'border-gray-100 bg-gray-50 text-gray-700 hover:border-indigo-200'
+              }`}>
+                <button type="button" disabled={Boolean(result) || submitting} aria-pressed={chosen}
+                  aria-label={!embedded && option.assetId ? `${showLabels ? label : ''} ${showText ? option.text : ''} صورة الخيار ${label}`.trim() : undefined}
+                  onClick={() => setSelected(option.index)}
+                  className={`min-w-0 flex-1 rounded-xl px-2 py-2 disabled:cursor-default ${hasImages ? 'choice-stretched-select' : ''} ${embedded ? 'text-center text-lg font-black' : 'text-right text-sm'}`}>
+                  {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
+                  {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
+                  {result && isCorrect ? <span className="mr-2 text-xs font-black">الإجابة الصحيحة</span> : null}
+                </button>
+                {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} /> : null}
+              </div>
             );
           })}
-        </div>
+        </AutomaticChoiceGrid>
       </section>
 
       <QuestionAssistantPanel key={current.card.cardId} reviewCardId={current.card.cardId} />

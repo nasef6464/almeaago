@@ -1,6 +1,7 @@
 import { CheckCircle2, HelpCircle, RotateCcw, X } from 'lucide-react';
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { optionLabel } from '../../../shared/questionPresentation';
+import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
 
 export interface InteractiveQuestionItem {
@@ -88,7 +89,8 @@ export function VideoQuestionOverlay({
         />
 
         {/* Options Grid */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <AutomaticChoiceGrid className="gap-2.5" count={activeQuestion.options.length}
+          changeKey={JSON.stringify([activeQuestion.id, activeQuestion.options, activeQuestion.learnerPresentation])}>
           {activeQuestion.options.map((option, idx) => {
             const isSelected = selectedOptionIndex === idx;
             const isCorrect = idx === activeQuestion.correctOptionIndex;
@@ -114,16 +116,17 @@ export function VideoQuestionOverlay({
               <button
                 key={`${activeQuestion.id}-${idx}`}
                 type="button"
+                aria-pressed={isSelected}
                 disabled={Boolean(feedback?.isCorrect)}
                 onClick={() => handleSelectOption(idx)}
                 className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-right text-sm font-bold transition-all cursor-pointer ${optionStyle}`}
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200/60 text-xs font-black text-slate-700 dark:bg-slate-700 dark:text-slate-200">
                     {optionLabel(idx, activeQuestion.learnerPresentation)}
                   </span>
                   <QuestionRichContent
-                    className="question-html"
+                    className="choice-fit-text question-html"
                     value={option}
                     mathDirection={activeQuestion.learnerPresentation?.mathDirection}
                   />
@@ -137,7 +140,7 @@ export function VideoQuestionOverlay({
               </button>
             );
           })}
-        </div>
+        </AutomaticChoiceGrid>
 
         {/* Feedback Alert */}
         {feedback ? (

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,6 +50,16 @@ import (
 	taxonomypg "github.com/nasef6464/almeaago/internal/taxonomy/repository/postgres"
 	taxonomyhttp "github.com/nasef6464/almeaago/internal/taxonomy/transport/http"
 )
+
+// Keep the real learner API and permissions while replacing the external video store.
+type learnerChoiceGridMedia struct{}
+
+func (learnerChoiceGridMedia) PresignGet(_ context.Context, assetID string, _ time.Duration) (string, error) {
+	if assetID != "00000000-0000-0000-0000-000000000094" {
+		return "", fmt.Errorf("unexpected learner choice media asset %s", assetID)
+	}
+	return "/review-fixture.webm", nil
+}
 
 func TestPreparedQuizLiveBrowser(t *testing.T) {
 	if os.Getenv("PREPARED_QUIZ_LIVE_BROWSER") != "1" {
@@ -174,6 +185,27 @@ INSERT INTO course_lessons(module_id,lesson_id,sort_order,is_preview) VALUES
 			t.Fatalf("course progress fixture: %v", err)
 		}
 	}
+	if os.Getenv("PREPARED_LEARNER_CHOICE_GRID") == "1" {
+		_, err = db.Exec(ctx, `
+UPDATE question_versions SET text_content='أي قيمة تمثل سرعة الجسم؟',source_meta='{"learnerPresentation":{"optionLabelStyle":"latin"}}'::jsonb WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1;
+UPDATE question_options SET option_text=CASE option_index WHEN 0 THEN '٥ م/ث' ELSE '١٠ م/ث' END WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1;
+INSERT INTO question_options(question_id,version,option_index,option_text) VALUES ('00000000-0000-0000-0000-000000000005',1,2,'١٥ م/ث'),('00000000-0000-0000-0000-000000000005',1,3,'٢٠ م/ث');
+INSERT INTO review_cards(student_id,question_id,question_version,path_id,subject_id,primary_skill_id,review_type,saved_for_review,saved_at,has_mistake,next_review_at)
+SELECT id,'00000000-0000-0000-0000-000000000005',1,'00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000021','saved_review',true,now(),false,now()-interval '1 hour' FROM users WHERE email='prepared-owner@example.invalid';
+INSERT INTO skill_progress(student_id,path_id,subject_id,skill_id,mastery,status,attempts,evidence_count)
+SELECT id,'00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000021',40,'weak',1,1 FROM users WHERE email='prepared-owner@example.invalid';
+INSERT INTO assets(id,object_key,mime_type,size_bytes) VALUES ('00000000-0000-0000-0000-000000000094','courses/videos/learner-choice.webm','video/webm',1024);
+INSERT INTO courses(id,path_id,subject_id,title,workflow_status,is_published,is_visible,owner_type) VALUES ('00000000-0000-0000-0000-000000000091','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','دورة تدريب الاختيارات','approved',true,true,'platform');
+INSERT INTO course_modules(id,course_id,title) VALUES ('00000000-0000-0000-0000-000000000092','00000000-0000-0000-0000-000000000091','قسم الاختيارات');
+INSERT INTO lessons(id,path_id,subject_id,title,lesson_type,video_url,video_source,content_text,workflow_status,is_visible,is_locked) VALUES
+ ('00000000-0000-0000-0000-000000000093','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','درس سرعة الجسم','video','','upload','{"interactiveQuestions":[{"id":"speed-choice-grid","timestamp":0,"mustPass":true,"actionOnFail":"continue","inlineQuestion":{"text":"أي قيمة تمثل سرعة الجسم في المثال؟","options":["٥ م/ث","١٠ م/ث","١٥ م/ث","٢٠ م/ث"],"correctOptionIndex":0,"learnerPresentation":{"optionLabelStyle":"latin"}}}]}','approved',true,false);
+INSERT INTO course_lessons(module_id,lesson_id,sort_order,is_preview) VALUES ('00000000-0000-0000-0000-000000000092','00000000-0000-0000-0000-000000000093',1,true);
+INSERT INTO lesson_assets(lesson_id,asset_id,purpose,sort_order) VALUES ('00000000-0000-0000-0000-000000000093','00000000-0000-0000-0000-000000000094','video',0);`)
+		if err != nil {
+			t.Fatalf("learner choice grid fixture: %v", err)
+		}
+	}
+
 	if os.Getenv("PREPARED_QUESTION_NOTES") == "1" {
 		_, err = db.Exec(ctx, `
 INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes) VALUES ('00000000-0000-0000-0000-000000000078','test/motion.svg','data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22160%22 viewBox=%220 0 400 160%22%3E%3Crect width=%22400%22 height=%22160%22 rx=%2212%22 fill=%22%23fff%22/%3E%3Cpath d=%22M44 20V125H370M44 120L350 32%22 fill=%22none%22 stroke=%22%23295da7%22 stroke-width=%223%22/%3E%3Ctext x=%22147%22 y=%22149%22 fill=%22%232d3748%22%3ETime (s)%3C/text%3E%3C/svg%3E','image/svg+xml',300);
@@ -397,6 +429,10 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		contentService = contentapp.NewServiceWithAuthorScope(contentRepo, contentRepo, commerceService)
 		placementService = assessmentapp.NewPlacementServiceWithCommerce(repo, defs, contentRepo, commerceService)
 	}
+	if os.Getenv("PREPARED_LEARNER_CHOICE_GRID") == "1" {
+		contentService.WithMediaPresigner(learnerChoiceGridMedia{})
+	}
+
 	router.Mount("/api/v1/learning-spaces", contenthttp.NewLearningSpaces(contentService, auth))
 	router.Mount("/api/v1/learning-progress", learninghttp.NewLessonProgress(learningapp.NewLessonProgressService(learningpg.New(db), contentRepo, contentService), auth))
 	router.Mount("/api/v1/learning/navigation-preferences", navigation.NewHandler(navigation.NewService(navigation.NewPostgres(db)), auth))
@@ -466,6 +502,20 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		err = db.QueryRow(ctx, `SELECT count(*)::int,COALESCE(min(question_version),0),COALESCE(min(note),'') FROM assessment_question_notes WHERE question_id='00000000-0000-0000-0000-000000000005'`).Scan(&count, &version, &note)
 		if err != nil || count != 1 || version != 1 || note != "الوحدة في الرسم تحتاج مراجعة." {
 			t.Fatalf("expected one persisted note pinned to v1 (count=%d, version=%d, err=%v)", count, version, err)
+		}
+	}
+
+	if os.Getenv("PREPARED_LEARNER_CHOICE_GRID") == "1" {
+		var reviewAnswers, lessonAnswers int
+		err = db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM review_answer_submissions WHERE question_id='00000000-0000-0000-0000-000000000005' AND selected_option_index=0 AND is_correct),
+ (SELECT count(*) FROM lesson_interactive_answers WHERE lesson_id='00000000-0000-0000-0000-000000000093' AND question_id='speed-choice-grid')`).Scan(&reviewAnswers, &lessonAnswers)
+		// A filtered run only exercises the journey it selected.
+		filter := os.Getenv("PREPARED_QUIZ_TEST_FILTER")
+		expectReview := filter == "" || strings.Contains(filter, "saved library")
+		expectLesson := filter == "" || strings.Contains(filter, "in-video")
+		if err != nil || (expectReview && reviewAnswers != 1) || (expectLesson && lessonAnswers != 1) {
+			t.Fatalf("learner grid should preserve persistence (review=%d, video=%d, err=%v)", reviewAnswers, lessonAnswers, err)
 		}
 	}
 
