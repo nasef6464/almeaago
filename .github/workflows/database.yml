@@ -276,9 +276,10 @@ jobs:
           PREPARED_QUIZ_TEST_FILTER: "تصنيف السؤال المنشور"
         run: |
           set -o pipefail
-          go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizLiveBrowser|LearningEvidencePathMockNullableSubjectPostgres|IndividuallyGrantedPrivatePreparedQuizHTTPStart|StemReplacementKeepsAttemptPinnedThroughHTTPPostgres)$' -count=1 -v | tee /tmp/prepared-quiz-postgres.log
+          go test ./internal/assessment/repository/postgres -run '^Test(PreparedQuizLiveBrowser|LearningEvidencePathMockNullableSubjectPostgres|IndividuallyGrantedPrivatePreparedQuizHTTPStart|StemReplacementKeepsAttemptPinnedThroughHTTPPostgres|LearnerPathCodeProjectionPostgresHTTP)$' -count=1 -v | tee /tmp/prepared-quiz-postgres.log
           grep -q '^--- PASS: TestIndividuallyGrantedPrivatePreparedQuizHTTPStart ' /tmp/prepared-quiz-postgres.log
           grep -q '^--- PASS: TestStemReplacementKeepsAttemptPinnedThroughHTTPPostgres ' /tmp/prepared-quiz-postgres.log
+          grep -q '^--- PASS: TestLearnerPathCodeProjectionPostgresHTTP ' /tmp/prepared-quiz-postgres.log
       - name: Verify grouped question reports through real browser and PostgreSQL
         env:
           ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa?sslmode=disable
@@ -568,6 +569,14 @@ jobs:
         run: |
           go test ./internal/questionbank/repository/postgres -run '^Test(ImportServiceWebPBatchPostgresRoundTrip|PublishedQuestionScopeWorkflowAndRollbackPostgres|DraftFigure.*Postgres)$' -count=1 -v
           go test ./internal/questionbank/transport/http -run '^TestImportHTTPMediaEndToEndPostgres$' -count=1 -v
+
+      - name: Verify written question pin refresh and concurrent learner/public starts against PostgreSQL
+        env:
+          ASSESSMENT_SELF_SCHEMA_TEST_DATABASE_URL: postgres://almeaa:almeaa@127.0.0.1:5432/almeaa_rollback_verify?sslmode=disable
+        run: |
+          set -o pipefail
+          go test ./internal/assessment/repository/postgres -run '^TestWrittenPinRefreshMigrationPostgres$' -count=1 -v | tee /tmp/written-pin-refresh-postgres.log
+          grep -q '^--- PASS: TestWrittenPinRefreshMigrationPostgres ' /tmp/written-pin-refresh-postgres.log
 
       - name: Verify AI copilot tools and HTTP observability against PostgreSQL
         env:

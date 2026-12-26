@@ -1,28 +1,23 @@
 import { useState } from 'react';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { AttemptQuestion, SavedAnswer } from '../../api/attempt-client';
-import { optionLabel, resolveOptionLabelIndex, showOptionText } from '../../questionPresentation';
+import { assessmentOptionLabel, showOptionText } from '../../questionPresentation';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 
 interface Props {
   question: AttemptQuestion;
   saved?: SavedAnswer;
-  isTahsili: boolean;
+  assessmentTitle?: string;
   imageEmbeddedOptions: boolean;
   isNightMode: boolean;
 }
 
-export function PracticeAnswerFeedback({ question, saved, isTahsili, imageEmbeddedOptions, isNightMode }: Props) {
+export function PracticeAnswerFeedback({ question, saved, assessmentTitle, imageEmbeddedOptions, isNightMode }: Props) {
   const [videoOpen, setVideoOpen] = useState(false);
   const feedback = saved?.answerLocked && saved.selectedOptionIndex != null ? saved.feedback : undefined;
   const correctDisplayIndex = feedback?.correctOptionIndex == null ? -1 : question.options.findIndex(option => option.index === feedback.correctOptionIndex);
   const correctOption = question.options[correctDisplayIndex];
-  const label = correctOption ? optionLabel(
-    resolveOptionLabelIndex(question.learnerPresentation, correctOption.index, correctDisplayIndex, imageEmbeddedOptions || isTahsili),
-    question.learnerPresentation,
-    imageEmbeddedOptions ? correctOption.text : undefined,
-    isTahsili,
-  ) : '';
+  const label = correctOption ? assessmentOptionLabel(assessmentTitle, question, correctOption, correctDisplayIndex) : '';
   return (
     <section aria-label="التغذية الراجعة" className={`mt-4 space-y-2 rounded-2xl border p-4 text-sm leading-7 ${isNightMode ? 'border-slate-700 bg-slate-800 text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-900'}`}>
       <div role="status" aria-live="polite">

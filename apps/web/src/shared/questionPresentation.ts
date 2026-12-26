@@ -49,3 +49,32 @@ export function resolveOptionLabelIndex(
   const hasCustomLabels = Boolean(presentation?.optionLabels?.some((label) => label.trim()));
   return forceOriginalIndex || hasCustomLabels ? optionIndex : displayIndex;
 }
+
+/** Both attempt and review use the same pinned scope, never aggregate subject results. */
+export function assessmentOptionLabel(
+  title: string | undefined,
+  question: {
+    pathCode?: string;
+    learnerPresentation?: LearnerQuestionPresentation;
+    optionsEmbeddedInImage: boolean;
+    options: Array<{ index: number; text: string }>;
+  },
+  option: { index: number; text: string },
+  displayIndex: number,
+): string {
+  const path = question.pathCode?.trim().toLowerCase();
+  const tahsili = path
+    ? path === 'tahsili' || path === 'p_tahsili'
+    : /تحصيلي|\btahsili\b/i.test(title?.replace(/[\u064B-\u065F]/g, '') ?? '');
+  const embedded = question.optionsEmbeddedInImage;
+  const presentation = question.learnerPresentation;
+  // Numbering or math direction alone does not pin a label convention.
+  const labelPresentation = presentation?.optionLabelStyle || presentation?.optionLabels?.some(label => label.trim()) ? presentation : undefined;
+  const legacyLatin = tahsili || (embedded && question.options.some(item => /^[a-d]$/i.test(item.text.trim())));
+  return optionLabel(
+    resolveOptionLabelIndex(presentation, option.index, displayIndex, embedded || tahsili),
+    labelPresentation,
+    embedded ? option.text : undefined,
+    legacyLatin,
+  );
+}

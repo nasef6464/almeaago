@@ -6,7 +6,7 @@ import { attemptClient, AttemptHttpError, type Attempt, type Result } from '../a
 import { returnPathLabel, safeReturnPath } from '../navigation/returnPath';
 import { readSavedAttempts, removeAttemptBookmark, saveAttemptBookmark } from '../navigation/savedAttempts';
 import { useQuestionActiveTime } from '../useQuestionActiveTime';
-import { attemptStorageKey, isTahsiliAttemptQuestion, recoverLockedPracticeAttempt, resolveQuestionImageUrl } from './attemptHelpers';
+import { attemptStorageKey, recoverLockedPracticeAttempt, resolveQuestionImageUrl } from './attemptHelpers';
 
 export function useAssessmentAttempt() {
   const { assessmentId = '', attemptId = '' } = useParams();
@@ -137,7 +137,6 @@ export function useAssessmentAttempt() {
     [question?.imageUrl, question?.text],
   );
   const hasImage = Boolean(resolvedImageUrl || question?.imageAssetId);
-  const isTahsili = isTahsiliAttemptQuestion(attempt?.title, question?.id);
   const imageEmbeddedOptions = question?.optionsEmbeddedInImage === true; // only legacy clipped questions hide written content
 
   const answeredCount = Array.from(answers.values()).filter(
@@ -484,7 +483,6 @@ export function useAssessmentAttempt() {
     currentAnswered,
     resolvedImageUrl,
     hasImage,
-    isTahsili,
     imageEmbeddedOptions,
     answeredCount,
     unansweredCount,

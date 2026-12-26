@@ -9,8 +9,7 @@ import { QuestionRichContent } from '../../../../shared/components/QuestionRichC
 import type { Attempt } from '../../api/attempt-client';
 import {
   isLongMathChoice,
-  optionLabel,
-  resolveOptionLabelIndex,
+  assessmentOptionLabel,
   showOptionLabels,
   showOptionText,
 } from '../../questionPresentation';
@@ -23,7 +22,6 @@ interface AttemptQuestionCardProps {
   hasImage: boolean;
   resolvedImageUrl: string | null;
   imageEmbeddedOptions: boolean;
-  isTahsili: boolean;
   draftChoice: { attemptId: string; questionId: string; option: number } | null;
   savingAnswer: boolean;
   busy: boolean;
@@ -39,7 +37,6 @@ export function AttemptQuestionCard({
   hasImage,
   resolvedImageUrl,
   imageEmbeddedOptions,
-  isTahsili,
   draftChoice,
   savingAnswer,
   busy,
@@ -158,12 +155,7 @@ export function AttemptQuestionCard({
         hasLongMath={hasLongMath}
       >
         {question.options.map((option, displayIndex) => {
-          const label = optionLabel(
-            resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions || isTahsili),
-            question.learnerPresentation,
-            imageEmbeddedOptions ? option.text : undefined,
-            isTahsili,
-          );
+          const label = assessmentOptionLabel(attempt.title, question, option, displayIndex);
           const isSelected =
             (draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id
               ? draftChoice.option
@@ -245,7 +237,7 @@ export function AttemptQuestionCard({
           key={question.id}
           question={question}
           saved={saved}
-          isTahsili={isTahsili}
+          assessmentTitle={attempt.title}
           imageEmbeddedOptions={imageEmbeddedOptions}
           isNightMode={isNightMode}
         />

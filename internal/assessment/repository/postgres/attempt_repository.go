@@ -202,12 +202,12 @@ func (r *Repository) GetAttempt(ctx context.Context, id string) (assessment.Atte
       attempt_question_bank_labels(aq.question_id,COALESCE(p.path_id,v.path_id),COALESCE(p.subject_id,v.subject_id),
         CASE WHEN p.id IS NOT NULL THEN p.slot WHEN v.assessment_kind='mock' THEN 'mocks'
           WHEN v.normal_mode='practice' THEN 'training' ELSE 'tests' END)
-      ELSE '[]'::jsonb END
+      ELSE '[]'::jsonb END,COALESCE(path.code,'')
     FROM assessment_attempt_questions($3::uuid,$1::uuid,$2) aq
     JOIN assessment_attempts x ON x.id=$3::uuid
     JOIN assessments definition ON definition.id=x.assessment_id
  JOIN questions q ON q.id=aq.question_id
-    LEFT JOIN assessment_learning_placements p ON (p.id,p.assessment_id,p.assessment_version)=(x.placement_id,x.assessment_id,x.assessment_version) JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version JOIN assessment_versions v ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version LEFT JOIN assessment_sections sec ON sec.id=aq.section_id AND sec.assessment_id=aq.assessment_id AND sec.assessment_version=aq.assessment_version LEFT JOIN assets a ON a.id=qv.image_asset_id WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND (NOT $4::boolean OR COALESCE(aq.section_id::text,'')=$5) ORDER BY CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,CASE WHEN v.randomize_questions THEN md5($3||aq.question_id::text) ELSE lpad(aq.sort_order::text,12,'0') END,aq.question_id`, a.AssessmentID, a.AssessmentVersion, a.ID, strict, activeSection)
+    LEFT JOIN assessment_learning_placements p ON (p.id,p.assessment_id,p.assessment_version)=(x.placement_id,x.assessment_id,x.assessment_version) JOIN question_versions qv ON qv.question_id=aq.question_id AND qv.version=aq.question_version JOIN assessment_versions v ON v.assessment_id=aq.assessment_id AND v.version=aq.assessment_version LEFT JOIN assessment_sections sec ON sec.id=aq.section_id AND sec.assessment_id=aq.assessment_id AND sec.assessment_version=aq.assessment_version LEFT JOIN assets a ON a.id=qv.image_asset_id LEFT JOIN paths path ON path.id=v.path_id WHERE aq.assessment_id=$1::uuid AND aq.assessment_version=$2 AND (NOT $4::boolean OR COALESCE(aq.section_id::text,'')=$5) ORDER BY CASE WHEN v.assessment_kind='mock' THEN sec.sort_order ELSE 0 END NULLS LAST,CASE WHEN v.assessment_kind='mock' THEN sec.id ELSE NULL END,CASE WHEN v.randomize_questions THEN md5($3||aq.question_id::text) ELSE lpad(aq.sort_order::text,12,'0') END,aq.question_id`, a.AssessmentID, a.AssessmentVersion, a.ID, strict, activeSection)
 	if e != nil {
 		return a, e
 	}

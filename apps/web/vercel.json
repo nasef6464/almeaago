@@ -21,7 +21,8 @@
       "fix/assessment-journey-audit-20261226": false,
       "feat/qf11-ai-multi-keys-backend": false,
       "feat/qf11-ai-multi-keys-ui": false,
-      "integration/stability-20261226": false
+      "integration/stability-20261226": false,
+      "fix/tahsili-review-option-labels": false
     }
   },
   "headers": [

@@ -37,21 +37,6 @@ export function resolveQuestionImageUrl(imageUrl?: string | null, text?: string 
   return null;
 }
 
-export function isTahsiliAttemptQuestion(title?: string | null, questionId?: string | null): boolean {
-  return Boolean(
-    title?.includes('تحصيلي') ||
-      title?.includes('فيزياء') ||
-      title?.includes('كيمياء') ||
-      title?.includes('أحياء') ||
-      title?.includes('رياضيات') ||
-      questionId?.toLowerCase().includes('tah') ||
-      questionId?.toLowerCase().includes('phys') ||
-      questionId?.toLowerCase().includes('chem') ||
-      questionId?.toLowerCase().includes('bio'),
-  );
-}
-
-
 // Reconcile a conflict from another tab using the authoritative locked answer.
 export async function recoverLockedPracticeAttempt(attempt: Attempt, questionId: string, cause: unknown): Promise<Attempt | null> {
   if (attempt.practiceFeedbackMode !== 'after_answer' || !(cause instanceof AttemptHttpError) || cause.status !== 409) return null;
