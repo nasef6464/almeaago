@@ -286,6 +286,22 @@ for (const mode of ['text', 'mixed', 'diagrams'] as const) {
         await expect(grid.getByRole('img')).toHaveCount(mode === 'diagrams' ? 4 : 2);
         await expect.poll(() => grid.getByRole('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth === 120))).toBe(true);
       }
+      if (mode !== 'text') {
+        const first = grid.getByRole('img').first();
+        // The image still zooms without also selecting the enclosing choice.
+        await first.click();
+        const zoom = page.getByRole('dialog', { name: 'تكبير صورة السؤال' });
+        await expect(zoom).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(zoom).toHaveCount(0);
+        await first.evaluate(image => (image as HTMLElement).blur());
+        if (surface !== 'review') await expect(grid.getByRole('button', { pressed: true })).toHaveCount(0);
+      }
+      if (surface === 'barcode') {
+        const answer = grid.getByRole('button', { pressed: false }).first();
+        await answer.click();
+        await expect(grid.getByRole('button', { pressed: true })).toHaveCount(1);
+      }
       const counts: number[] = [];
       for (const width of [390, 650, 820, 1023, 1140, 1440, 1780]) {
         await page.setViewportSize({ width, height: 1050 });
@@ -302,6 +318,20 @@ for (const mode of ['text', 'mixed', 'diagrams'] as const) {
           });
           return { direction: style.direction, columns: style.gridTemplateColumns.split(' ').length, width: box.width, tiles };
         });
+        if (mode !== 'text') {
+          const illustrations = grid.locator('.automatic-choice-artwork img');
+          expect(await illustrations.evaluateAll(images => images.every(image => {
+            const art = image.closest('.automatic-choice-artwork')!;
+            const content = art.previousElementSibling!;
+            const tile = art.closest('.automatic-choice-grid > *')!;
+            const box = tile.getBoundingClientRect();
+            const figure = art.getBoundingClientRect();
+            const label = content.getBoundingClientRect();
+            return figure.left >= box.left && figure.right <= box.right &&
+              label.left >= figure.right - 1 && label.bottom > figure.top && figure.bottom > label.top &&
+              parseFloat(getComputedStyle(tile).borderTopWidth) > 0 && getComputedStyle(art).borderTopWidth === '0px';
+          }))).toBe(true);
+        }
         expect(geometry.direction).toBe('rtl');
         expect(geometry.tiles).toHaveLength(4);
         for (const tile of geometry.tiles) {

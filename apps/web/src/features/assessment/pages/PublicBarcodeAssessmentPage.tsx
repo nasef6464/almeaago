@@ -40,10 +40,17 @@ function PublicQuestion({question,number,selected,onSelect}:{question:AttemptQue
    <AutomaticChoiceGrid className="mt-4 gap-3 text-sm" count={question.options.length}
      changeKey={JSON.stringify([question.id,question.version,choicesShowText,question.options])}
      hasImages={hasChoiceImages}>
-    {question.options.map((option,index)=><div key={option.index} className="flex flex-col"><button type="button" aria-pressed={selected===option.index} onClick={()=>onSelect(option.index)} className={`flex-1 rounded-xl border p-3 text-right font-bold ${selected===option.index?'border-indigo-500 bg-indigo-50':''}`}>
-    {showOptionLabels(question.learnerPresentation,imageEmbeddedOptions) ? <span>{optionLabel(resolveOptionLabelIndex(question.learnerPresentation,option.index,index,imageEmbeddedOptions),question.learnerPresentation,imageEmbeddedOptions?option.text:undefined,legacyLatin)}</span> : null}
-    {choicesShowText&&option.text ? <QuestionRichContent className="choice-fit-text mr-1" value={option.text} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
-   </button>{hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl||option.assetId} alt="صورة الخيار" onZoom={setZoomImage}/> : null}</div>)}
+    {question.options.map((option,index)=>{
+      const isSelected=selected===option.index;
+      const label=optionLabel(resolveOptionLabelIndex(question.learnerPresentation,option.index,index,imageEmbeddedOptions),question.learnerPresentation,imageEmbeddedOptions?option.text:undefined,legacyLatin);
+      return <div key={option.index} className={`relative rounded-xl border ${hasChoiceImages?'choice-artwork-tile p-2':'flex'} ${isSelected?'border-indigo-500 bg-indigo-50':''}`}>
+        <button type="button" aria-pressed={isSelected} aria-label={option.imageUrl||option.assetId ? `${label} ${option.text || ''} صورة الاختيار ${label}` : undefined} onClick={()=>onSelect(option.index)} className={`min-w-0 flex-1 rounded-xl text-right font-bold ${hasChoiceImages?'choice-stretched-select p-1.5':'p-3'}`}>
+          {showOptionLabels(question.learnerPresentation,imageEmbeddedOptions) ? <span>{label}</span> : null}
+          {choicesShowText&&option.text ? <QuestionRichContent className="choice-fit-text mr-1" value={option.text} mathDirection={question.learnerPresentation?.mathDirection}/> : null}
+        </button>
+        {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl||option.assetId} alt={`صورة الاختيار ${label}`} onZoom={setZoomImage}/> : null}
+      </div>;
+    })}
   </AutomaticChoiceGrid>
   <QuestionImageZoomModal imageUrl={zoomImage} onClose={()=>setZoomImage(null)}/>
  </article>;

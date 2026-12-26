@@ -163,21 +163,25 @@ export function ReviewQuestionCard({
                       : 'border-gray-100 bg-gray-50 text-gray-700'
               }`}
             >
-              {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
-                <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
-                  {optionLabel(
-                    labelIndex,
-                    question.learnerPresentation,
-                    imageEmbeddedOptions ? option.text : undefined,
-                    imageEmbeddedOptions &&
-                      question.options.some((item) => /^[a-d]$/i.test(item.text.trim())),
-                  )}
-                </span>
-              ) : null}
-              {!imageEmbeddedOptions && choicesShowText ? (
-                <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
-              ) : null}
-              {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`} onZoom={onZoomImage} /> : null}
+              <div className={hasChoiceImages ? 'choice-artwork-tile' : undefined}>
+                <div className="min-w-0">
+                  {showOptionLabels(question.learnerPresentation, imageEmbeddedOptions) ? (
+                    <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">
+                      {optionLabel(
+                        labelIndex,
+                        question.learnerPresentation,
+                        imageEmbeddedOptions ? option.text : undefined,
+                        imageEmbeddedOptions &&
+                          question.options.some((item) => /^[a-d]$/i.test(item.text.trim())),
+                      )}
+                    </span>
+                  ) : null}
+                  {!imageEmbeddedOptions && choicesShowText ? (
+                    <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+                  ) : null}
+                </div>
+                {hasChoiceImages ? <ChoiceArtwork asset={option.imageUrl || option.assetId} alt={`صورة الخيار ${optionLabel(labelIndex, question.learnerPresentation)}`} onZoom={onZoomImage} /> : null}
+              </div>
               {selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}
               {correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}
             </div>

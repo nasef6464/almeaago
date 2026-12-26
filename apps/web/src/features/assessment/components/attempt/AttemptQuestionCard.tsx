@@ -167,8 +167,21 @@ export function AttemptQuestionCard({
             draftChoice.questionId === question.id &&
             !savingAnswer;
 
+          const colors = isSelected
+            ? isUnsaved
+              ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
+              : isNightMode
+                ? 'border-indigo-400 bg-indigo-500/25 text-white ring-2 ring-indigo-400/40'
+                : 'border-amber-500 bg-indigo-50/90 text-indigo-900 ring-2 ring-indigo-200 shadow-xs'
+            : isNightMode
+              ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700/60'
+              : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50';
+
           return (
-            <div key={option.index} className="min-w-0 flex flex-col">
+            <div
+              key={option.index}
+              className={`attempt-choice-tile relative min-w-0 rounded-2xl border-2 transition-colors ${colors} ${hasChoiceImages ? 'choice-artwork-tile p-2' : 'flex'}`}
+            >
               <button
                 type="button"
                 aria-pressed={isSelected}
@@ -179,17 +192,7 @@ export function AttemptQuestionCard({
                 }
                 disabled={savingAnswer || busy}
                 onClick={() => onChoose(option.index)}
-                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[76px]'} attempt-choice-tile flex-1 w-full rounded-2xl border-2 px-4 py-3 text-right transition-all flex flex-col justify-center ${
-                  isSelected
-                    ? isUnsaved
-                      ? 'border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-200'
-                      : isNightMode
-                      ? 'border-indigo-400 bg-indigo-500/25 text-white ring-2 ring-indigo-400/40'
-                      : 'border-indigo-600 border-amber-500 bg-indigo-50/90 text-indigo-900 ring-2 ring-indigo-200 shadow-xs'
-                    : isNightMode
-                    ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700/60'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-slate-50'
-                }`}
+                className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
               >
                 <div className="attempt-choice-row flex h-full items-center justify-between gap-2.5">
                   <span className="attempt-choice-body min-w-0 flex-1 text-sm font-black leading-6">

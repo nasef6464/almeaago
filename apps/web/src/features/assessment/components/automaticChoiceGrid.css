@@ -26,10 +26,38 @@
 }
 .automatic-choice-probe :is(.katex-inline-wrapper, .katex-display-wrapper, .almeaa-rtl-math, .almeaa-rtl-math-block) { max-inline-size: none !important; }
 
+.choice-artwork-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4.25rem, 40%);
+  gap: 0.375rem;
+  align-items: center;
+}
+
 .automatic-choice-artwork {
+  position: relative;
   display: grid;
   place-items: center;
-  block-size: clamp(5rem, 13vw, 9rem);
-  padding: 0.25rem;
-  margin-block-start: 0.5rem;
+  min-inline-size: 0;
+  block-size: clamp(3.5rem, 10vw, 6.5rem);
+  pointer-events: none;
 }
+.automatic-choice-artwork :is(img, button) { pointer-events: auto; }
+
+/* The label button selects the whole option tile. The image and retry button
+   stay separately interactive, above that hit area, without nested buttons. */
+.choice-stretched-select::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.choice-artwork-tile .choice-stretched-select:focus-visible::after {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* A text-only choice in a mixed question can use the full width of its tile. */
+.choice-artwork-tile:has(> .automatic-choice-artwork[aria-hidden='true']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.choice-artwork-tile > .automatic-choice-artwork[aria-hidden='true'] { display: none; }
