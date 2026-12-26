@@ -101,4 +101,3 @@ export interface CourseOverviewProps {
   isStaffViewer?: boolean;
   completedLessonIds?: string[] | null;
 }
-
