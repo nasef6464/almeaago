@@ -17,6 +17,7 @@ const (
 	providerCredentialMaxKeyLength    = 400
 	providerCredentialQuotaCooldown   = 30 * time.Minute
 	providerCredentialAuthCooldown    = 24 * time.Hour
+	providerCredentialDecryptCooldown = 30 * time.Minute
 )
 
 type ProviderCredentialInput struct {
@@ -26,10 +27,11 @@ type ProviderCredentialInput struct {
 }
 
 type ProviderCredentialPatch struct {
-	Label         string
-	Priority      int
-	Enabled       bool
-	ResetFailures bool
+	Label             string
+	Priority          int
+	Enabled           bool
+	ResetFailures     bool
+	ExpectedUpdatedAt *time.Time
 }
 
 type ProviderCredentialStore interface {
@@ -180,6 +182,7 @@ func (s *Service) UpdateProviderCredential(
 	}
 	return s.credentialStore.UpdateProviderCredential(ctx, actor.ID, provider, credentialID, ai.ProviderCredentialUpdate{
 		Label: label, Priority: patch.Priority, Enabled: patch.Enabled, ResetFailures: patch.ResetFailures,
+		ExpectedUpdatedAt: patch.ExpectedUpdatedAt,
 	})
 }
 
@@ -216,11 +219,14 @@ func (s *Service) providerCredentialStats(ctx context.Context, provider ai.Provi
 }
 
 // providerConfigured keeps the pre-existing "secretConfigured" meaning (env or
-// at least one admin-managed key exists) while callers use providerReady to
-// also require an enabled key.
+// at least one enabled admin-managed key with a configured cipher) while
+// callers use providerReady to also require a non-cooling key.
 func (s *Service) providerConfigured(ctx context.Context, provider ai.Provider) bool {
 	if s.providers != nil && s.providers.SecretConfigured(provider) {
 		return true
+	}
+	if s.credentialCipher == nil {
+		return false
 	}
 	_, active, err := s.providerCredentialStats(ctx, provider)
 	return err == nil && active > 0
@@ -266,7 +272,10 @@ func (s *Service) activeProviderCredentialAttempts(ctx context.Context, provider
 		}
 		secret, decryptErr := s.credentialCipher.Decrypt(string(provider), row.SecretCiphertext)
 		if decryptErr != nil {
-			_ = s.credentialStore.RecordProviderCredentialFailure(ctx, row.ID, "credential_decrypt_failed", nil, now)
+			cooldown := now.Add(providerCredentialDecryptCooldown)
+			failCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			_ = s.credentialStore.RecordProviderCredentialFailure(failCtx, row.ID, "credential_decrypt_failed", &cooldown, now)
+			cancel()
 			continue
 		}
 		attempts = append(attempts, providerCredentialAttempt{ID: row.ID, Label: row.Label, Secret: secret})
@@ -311,13 +320,14 @@ func (s *Service) callProviderWithCredentials(
 		} else {
 			result, lastErr = s.providers.Call(ctx, candidate, prompt)
 		}
+		callNow := s.now().UTC()
 		successCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		if lastErr == nil {
-			_ = s.credentialStore.RecordProviderCredentialSuccess(successCtx, attempt.ID, s.now().UTC())
+			_ = s.credentialStore.RecordProviderCredentialSuccess(successCtx, attempt.ID, callNow)
 			cancel()
 			return result, nil
 		}
-		_ = s.credentialStore.RecordProviderCredentialFailure(successCtx, attempt.ID, errorCategory(lastErr), credentialCooldown(lastErr, now), s.now().UTC())
+		_ = s.credentialStore.RecordProviderCredentialFailure(successCtx, attempt.ID, errorCategory(lastErr), credentialCooldown(lastErr, callNow), callNow)
 		cancel()
 		if ctx.Err() != nil {
 			break

@@ -165,7 +165,8 @@ func (c *Client) callGemini(
 	if model == "" {
 		return ai.ProviderCallResult{}, errors.New("provider_model_missing")
 	}
-	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent?key=%s", base, url.PathEscape(model), url.QueryEscape(c.settingAPIKey(setting)))
+	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent", base, url.PathEscape(model))
+	headers := map[string]string{"x-goog-api-key": c.settingAPIKey(setting)}
 	body := map[string]any{
 		"contents":         []any{map[string]any{"parts": []any{map[string]any{"text": prompt}}}},
 		"generationConfig": map[string]any{"maxOutputTokens": setting.MaxOutputTokens},
@@ -185,7 +186,7 @@ func (c *Client) callGemini(
 			Cached int `json:"cachedContentTokenCount"`
 		} `json:"usageMetadata"`
 	}
-	if err = c.postJSON(ctx, endpoint, body, nil, &payload); err != nil {
+	if err = c.postJSON(ctx, endpoint, body, headers, &payload); err != nil {
 		return ai.ProviderCallResult{}, err
 	}
 	text := ""
@@ -226,7 +227,8 @@ func (c *Client) callGeminiMultimodal(
 	if model == "" {
 		return ai.ProviderCallResult{}, errors.New("provider_model_missing")
 	}
-	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent?key=%s", base, url.PathEscape(model), url.QueryEscape(c.settingAPIKey(setting)))
+	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent", base, url.PathEscape(model))
+	headers := map[string]string{"x-goog-api-key": c.settingAPIKey(setting)}
 
 	parts := make([]any, 0, 2)
 	if strings.TrimSpace(prompt) != "" {
@@ -271,7 +273,7 @@ func (c *Client) callGeminiMultimodal(
 			Cached int `json:"cachedContentTokenCount"`
 		} `json:"usageMetadata"`
 	}
-	if err = c.postJSON(ctx, endpoint, body, nil, &payload); err != nil {
+	if err = c.postJSON(ctx, endpoint, body, headers, &payload); err != nil {
 		return ai.ProviderCallResult{}, err
 	}
 	text := ""

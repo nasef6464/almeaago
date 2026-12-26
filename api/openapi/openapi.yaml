@@ -2542,6 +2542,7 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Platform admin and valid CSRF required }
         "404": { description: Credential not found }
+        "409": { description: Credential was modified concurrently }
     delete:
       operationId: aiAdminDeleteProviderCredential
       description: Platform-admin + CSRF deletion of a server-managed provider credential.

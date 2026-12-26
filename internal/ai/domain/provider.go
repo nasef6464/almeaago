@@ -119,10 +119,11 @@ type ProviderCredentialWrite struct {
 }
 
 type ProviderCredentialUpdate struct {
-	Label         string
-	Priority      int
-	Enabled       bool
-	ResetFailures bool
+	Label             string
+	Priority          int
+	Enabled           bool
+	ResetFailures     bool
+	ExpectedUpdatedAt *time.Time
 }
 
 // Transient fields used for one provider attempt; never serialized by handlers.

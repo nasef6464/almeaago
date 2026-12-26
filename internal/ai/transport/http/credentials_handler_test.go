@@ -70,9 +70,13 @@ func (s *httpCredStoreStub) CreateProviderCredential(_ context.Context, _ string
 func (s *httpCredStoreStub) UpdateProviderCredential(_ context.Context, _ string, provider ai.Provider, id string, u ai.ProviderCredentialUpdate) (ai.ProviderCredential, error) {
 	for i := range s.rows {
 		if s.rows[i].ID == id && s.rows[i].Provider == provider {
+			if u.ExpectedUpdatedAt != nil && !s.rows[i].UpdatedAt.Equal(*u.ExpectedUpdatedAt) {
+				return ai.ProviderCredential{}, aiapp.ErrConflict
+			}
 			s.rows[i].Label = u.Label
 			s.rows[i].Priority = u.Priority
 			s.rows[i].Enabled = u.Enabled
+			s.rows[i].UpdatedAt = s.rows[i].UpdatedAt.Add(time.Second)
 			return s.rows[i], nil
 		}
 	}
@@ -158,6 +162,27 @@ func TestAdminProviderCredentialEndpointsRBACAndRedaction(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "v1:") {
 		t.Fatalf("admin GET failed or leaked ciphertext: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// PATCH omitting enabled must be rejected with 400 (never silently disable).
+	req = httptest.NewRequest(http.MethodPatch, "/admin/providers/gemini/credentials/11111111-1111-1111-1111-111111111111", strings.NewReader(`{"label":"oops","priority":10}`))
+	req.Header.Set("Authorization", "Bearer admin")
+	req.Header.Set("X-CSRF-Token", "csrf-ok")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !store.rows[0].Enabled {
+		t.Fatalf("missing enabled PATCH expected 400 preserving enabled=true, got %d enabled=%v", rec.Code, store.rows[0].Enabled)
+	}
+
+	// Stale expectedUpdatedAt must return 409 Conflict without overwriting.
+	staleBody := `{"label":"stale-write","priority":99,"enabled":false,"expectedUpdatedAt":"2020-01-01T00:00:00Z"}`
+	req = httptest.NewRequest(http.MethodPatch, "/admin/providers/gemini/credentials/11111111-1111-1111-1111-111111111111", strings.NewReader(staleBody))
+	req.Header.Set("Authorization", "Bearer admin")
+	req.Header.Set("X-CSRF-Token", "csrf-ok")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || !store.rows[0].Enabled {
+		t.Fatalf("stale expectedUpdatedAt PATCH expected 409, got %d enabled=%v", rec.Code, store.rows[0].Enabled)
 	}
 
 	// Patch updates priority/enabled.

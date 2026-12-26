@@ -195,3 +195,31 @@ func TestProviderCredentialRotationAndCooldowns(t *testing.T) {
 		t.Fatalf("cooling keys must be skipped, got %v", prov.seenSecrets)
 	}
 }
+
+func TestProviderCredentialMissingCipherAndDecryptCooldown(t *testing.T) {
+	now := time.Date(2026, 12, 26, 16, 0, 0, 0, time.UTC)
+	store := &credStoreStub{rows: []ai.ProviderCredential{
+		{ID: "00000000-0000-0000-0000-000000000099", Provider: ai.ProviderGemini, Label: "bad", SecretCiphertext: "v1:corrupted", Enabled: true, Priority: 1},
+	}}
+	prov := &rotatingProviderStub{}
+	noCipher := &Service{providers: prov, credentialStore: store, now: func() time.Time { return now }}
+	if noCipher.providerConfigured(context.Background(), ai.ProviderGemini) {
+		t.Fatal("providerConfigured must be false when credential cipher is missing")
+	}
+
+	box, err := credential.NewBox("unit-test-master-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{providers: prov, now: func() time.Time { return now }}
+	svc.WithProviderCredentials(store, box)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	attempts, err := svc.activeProviderCredentialAttempts(ctx, ai.ProviderGemini, now)
+	if err != nil || len(attempts) != 0 {
+		t.Fatalf("expected 0 attempts on decrypt error, got len=%d err=%v", len(attempts), err)
+	}
+	if len(store.failures) != 1 || store.failures[0].reason != "credential_decrypt_failed" || store.failures[0].openUntil == nil {
+		t.Fatalf("expected decrypt failure recorded with bounded cooldown, got %#v", store.failures)
+	}
+}

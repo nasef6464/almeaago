@@ -120,8 +120,15 @@ func (r *Repository) UpdateProviderCredential(
 		    cooldown_until=CASE WHEN $6 THEN NULL ELSE cooldown_until END,
 		    updated_at=now()
 		WHERE id=$1::uuid AND provider=$2
+		  AND ($7::timestamptz IS NULL OR updated_at=$7::timestamptz)
 		RETURNING `+providerCredentialColumns+`
-	`, credentialID, provider, write.Label, write.Priority, write.Enabled, write.ResetFailures))
+	`, credentialID, provider, write.Label, write.Priority, write.Enabled, write.ResetFailures, write.ExpectedUpdatedAt))
+	if errors.Is(err, ai.ErrNotFound) && write.ExpectedUpdatedAt != nil {
+		var exists bool
+		if checkErr := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM ai_provider_credentials WHERE id=$1::uuid AND provider=$2)`, credentialID, provider).Scan(&exists); checkErr == nil && exists {
+			return ai.ProviderCredential{}, ai.ErrConflict
+		}
+	}
 	if err != nil {
 		return ai.ProviderCredential{}, err
 	}

@@ -11,10 +11,11 @@ import (
 )
 
 func TestClientPrefersCredentialSecretOverEnv(t *testing.T) {
-	t.Run("gemini uses override secret without env key", func(t *testing.T) {
-		var gotKey string
+	t.Run("gemini uses x-goog-api-key header without env key or query leak", func(t *testing.T) {
+		var gotKey, gotQuery string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			gotKey = r.URL.Query().Get("key")
+			gotKey = r.Header.Get("x-goog-api-key")
+			gotQuery = r.URL.RawQuery
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}`))
 		}))
@@ -31,8 +32,8 @@ func TestClientPrefersCredentialSecretOverEnv(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Text != "OK" || gotKey != "ring-gemini-secret-7777" {
-			t.Fatalf("unexpected text=%q key=%q", res.Text, gotKey)
+		if res.Text != "OK" || gotKey != "ring-gemini-secret-7777" || gotQuery != "" {
+			t.Fatalf("unexpected text=%q key=%q query=%q", res.Text, gotKey, gotQuery)
 		}
 	})
 
