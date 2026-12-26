@@ -18,6 +18,18 @@ type ClaimReleaser interface {
 	ReleaseClaims(context.Context, []string) error
 }
 
+// LeaseAwareDeliveryQueue is an optional repository capability that fences
+// failure persistence against the caller's claimed next_attempt_at deadline.
+type LeaseAwareDeliveryQueue interface {
+	CompleteAttemptWithLease(context.Context, string, *time.Time, bool, communication.DeliveryAttemptResult, time.Time) error
+}
+
+// LeaseReleaser is an optional repository capability that releases only
+// unstarted claimed deliveries still owned by the caller's lease deadline.
+type LeaseReleaser interface {
+	ReleaseClaimedLeases(context.Context, []communication.DeliveryLease) error
+}
+
 type Sender interface {
 	Send(context.Context, communication.Delivery) (communication.DeliveryAttemptResult, bool)
 }
@@ -79,7 +91,7 @@ func (p *Processor) ProcessBatch(ctx context.Context, limit int) (ProcessResult,
 		// Persist the outcome with a detached bounded context so a send that
 		// finished right at batch cancellation is not lost and re-sent later.
 		persistCtx, persistCancel := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
-		err = p.repo.CompleteAttempt(persistCtx, item.ID, ok, result, now)
+		err = p.completeAttempt(persistCtx, item, ok, result, now)
 		persistCancel()
 		if err != nil {
 			if i+1 < len(items) {
@@ -100,8 +112,31 @@ func (p *Processor) ProcessBatch(ctx context.Context, limit int) (ProcessResult,
 	return out, nil
 }
 
+func (p *Processor) completeAttempt(
+	ctx context.Context,
+	item communication.Delivery,
+	ok bool,
+	result communication.DeliveryAttemptResult,
+	now time.Time,
+) error {
+	if leaseAware, supported := p.repo.(LeaseAwareDeliveryQueue); supported && item.NextAttemptAt != nil {
+		return leaseAware.CompleteAttemptWithLease(ctx, item.ID, item.NextAttemptAt, ok, result, now)
+	}
+	return p.repo.CompleteAttempt(ctx, item.ID, ok, result, now)
+}
+
 func (p *Processor) releaseRemaining(ctx context.Context, persistTimeout time.Duration, remaining []communication.Delivery) {
 	if len(remaining) == 0 {
+		return
+	}
+	if leaseReleaser, supported := p.repo.(LeaseReleaser); supported {
+		leases := make([]communication.DeliveryLease, 0, len(remaining))
+		for _, item := range remaining {
+			leases = append(leases, communication.DeliveryLease{ID: item.ID, NextAttemptAt: item.NextAttemptAt})
+		}
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), persistTimeout)
+		defer cancel()
+		_ = leaseReleaser.ReleaseClaimedLeases(releaseCtx, leases)
 		return
 	}
 	releaser, ok := p.repo.(ClaimReleaser)

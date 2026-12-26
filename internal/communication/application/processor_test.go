@@ -114,3 +114,50 @@ func TestProcessorBoundsPerItemSendTimeout(t *testing.T) {
 		t.Fatalf("timed-out send must be marked retrying, got out=%#v completedOK=%v", out, repo.completedOK)
 	}
 }
+
+type leaseFencedQueueStub struct {
+	resilientQueueStub
+	completedLeases []*time.Time
+	releasedLeases  []communication.DeliveryLease
+}
+
+func (q *leaseFencedQueueStub) CompleteAttemptWithLease(ctx context.Context, id string, lease *time.Time, ok bool, res communication.DeliveryAttemptResult, now time.Time) error {
+	q.completedLeases = append(q.completedLeases, lease)
+	return q.CompleteAttempt(ctx, id, ok, res, now)
+}
+
+func (q *leaseFencedQueueStub) ReleaseClaimedLeases(ctx context.Context, leases []communication.DeliveryLease) error {
+	q.releaseCtxErrs = append(q.releaseCtxErrs, ctx.Err())
+	q.releasedLeases = append(q.releasedLeases, leases...)
+	return nil
+}
+
+func TestProcessorFencesCompletionAndReleaseWithClaimedLease(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	lease1 := time.Date(2026, 12, 26, 18, 0, 0, 123000, time.UTC)
+	lease2 := time.Date(2026, 12, 26, 18, 0, 0, 456000, time.UTC)
+	repo := &leaseFencedQueueStub{
+		resilientQueueStub: resilientQueueStub{items: []communication.Delivery{
+			{ID: "d-1", NextAttemptAt: &lease1},
+			{ID: "d-2", NextAttemptAt: &lease2},
+		}},
+	}
+	sender := &cancelOnFirstSendStub{cancel: cancel, ok: false}
+	processor := NewProcessor(repo, sender)
+
+	if _, err := processor.ProcessBatch(ctx, 25); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(repo.completedLeases) != 1 || repo.completedLeases[0] == nil || !repo.completedLeases[0].Equal(lease1) {
+		t.Fatalf("expected CompleteAttemptWithLease called with lease1, got %v", repo.completedLeases)
+	}
+	if len(repo.releasedIDs) != 0 {
+		t.Fatalf("must prefer ReleaseClaimedLeases over unfenced ReleaseClaims, got %v", repo.releasedIDs)
+	}
+	if len(repo.releasedLeases) != 1 || repo.releasedLeases[0].ID != "d-2" || repo.releasedLeases[0].NextAttemptAt == nil || !repo.releasedLeases[0].NextAttemptAt.Equal(lease2) {
+		t.Fatalf("expected ReleaseClaimedLeases called with d-2/lease2, got %+v", repo.releasedLeases)
+	}
+	if len(repo.releaseCtxErrs) != 1 || repo.releaseCtxErrs[0] != nil {
+		t.Fatalf("ReleaseClaimedLeases must use a non-canceled context: %v", repo.releaseCtxErrs)
+	}
+}
