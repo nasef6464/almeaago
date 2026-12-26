@@ -558,6 +558,83 @@ paths:
         "403": { description: Attempt access denied }
         "404": { description: Attempt not found }
 
+  /api/v1/assessment-attempts/{id}/questions/{questionId}/note:
+    get:
+      operationId: assessmentLearnerGetQuestionNote
+      description: Returns this student's previously saved note, or null if no owned note matches.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: questionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Current note or null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [note]
+                properties:
+                  note: { type: string, nullable: true }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Student role required }
+    put:
+      operationId: assessmentLearnerSaveQuestionNote
+      description: Saves one editable note per question in an owned submitted attempt with review enabled. The server resolves the exact pinned version. Requires CSRF.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: questionId, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              additionalProperties: false
+              properties:
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "204": { description: Note saved }
+        "400": { description: Invalid input }
+        "401": { description: Authentication required }
+        "403": { description: Valid CSRF token and student role required }
+        "404": { description: Reviewable question not found in this learner's submitted attempt }
+
+  /api/v1/assessment-attempts/question-notes:
+    get:
+      operationId: assessmentAdminListQuestionNotes
+      description: Platform admin only. Lists 30 notes per page, most recently updated first. Omits the student and attempt identities.
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        "200":
+          description: Admin question note page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  hasMore: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, questionId, questionCode, questionVersion, stem, note, updatedAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        questionId: { type: string, format: uuid }
+                        questionCode: { type: string }
+                        questionVersion: { type: integer }
+                        stem: { type: string }
+                        note: { type: string }
+                        updatedAt: { type: string, format: date-time }
+        "400": { description: Invalid page }
+        "401": { description: Authentication required }
+        "403": { description: Platform admin role required }
+
   /api/v1/assessment-attempts/{id}/review:
     get:
       operationId: assessmentLearnerResultReview
