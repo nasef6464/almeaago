@@ -8,6 +8,7 @@ import { QuestionRichContent } from '../../../shared/components/QuestionRichCont
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
 import { contentClient } from '../../content/api/content-client';
 import type { CourseDetail, CourseModule, LessonDetail } from '../../content/api/content-types';
+import { parseCoursePresentation } from '../../content/utils/courseEditorHelpers';
 
 interface ModulePreview { module: CourseModule; lessons: LessonDetail[] }
 
@@ -131,11 +132,20 @@ export function CourseOwnerPreviewPage() {
   if (loading) return <main dir="rtl" className="p-10 text-center font-bold text-slate-600"><Loader2 className="mx-auto mb-3 animate-spin" />جارٍ تحميل معاينة الدورة...</main>;
   if (error || !course) return <main dir="rtl" className="mx-auto max-w-2xl p-8"><div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 font-bold text-rose-800">{error || 'الدورة غير متاحة.'}</div><div className="mt-4 flex gap-2"><button type="button" onClick={() => setReload((n) => n + 1)} className="rounded-xl border px-4 py-2 text-sm font-bold">إعادة المحاولة</button><Link to="/admin-dashboard/content?tab=courses" className="rounded-xl border px-4 py-2 text-sm font-bold text-indigo-700">العودة إلى إدارة المحتوى</Link></div></main>;
 
+  const demo = parseCoursePresentation(course.presentation);
+  const demoAudience = Math.max(0, Math.floor(Number(demo.fakeStudentsCount) || 0));
+  const demoRating = Math.min(5, Math.max(0, Number(demo.fakeRating) || 0));
+
   return (
     <main dir="rtl" data-testid="course-owner-preview" className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
       <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm font-black text-indigo-900" data-testid="course-owner-preview-banner">
         <ShieldCheck className="mb-1 inline-block" size={18} /> معاينة للقراءة فقط — تعرض المحتوى كما سيظهر للطالب دون تسجيل تقدّم أو إجابات.
       </div>
+      {(demoAudience > 0 || demoRating > 0) && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="course-owner-demo-stats">
+          بيانات تجريبية للمعاينة فقط: {demoAudience.toLocaleString()} طالب · {demoRating.toFixed(1)} / 5. لا تظهر للزوار أو الطلاب.
+        </p>
+      )}
       <header className="rounded-3xl border bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="text-xs font-black text-indigo-600">معاينة الدورة كطالب</p><h1 className="text-2xl font-black text-slate-900">{course.title}</h1><p className="mt-1 text-sm text-slate-500">{course.description}</p></div>

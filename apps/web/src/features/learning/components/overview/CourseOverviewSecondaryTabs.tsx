@@ -21,7 +21,7 @@ export function CourseOverviewDescriptionTab({
       <div>
         <h3 className="text-lg font-black text-gray-900 mb-3">عن هذه الدورة</h3>
         <p className="text-sm sm:text-base text-gray-700 leading-8">
-          {description || 'دورة شاملة ومصممة بأعلى معايير الجودة التعليمية لتمكين الطلاب من استيعاب كافة مهارات المنهج والتفوق في الاختبارات الوزارية والقياسية.'}
+          {description || 'لم يضف المدرب وصفًا لهذه الدورة بعد.'}
         </p>
       </div>
 
@@ -31,6 +31,7 @@ export function CourseOverviewDescriptionTab({
           ماذا ستتعلم في هذه الدورة؟
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {objectives.length === 0 && <p className="text-sm text-slate-600">لم يحدد المدرب أهداف الدورة بعد.</p>}
           {objectives.map((obj, i) => (
             <div key={i} className="flex items-start gap-2.5 text-sm text-indigo-900 font-medium">
               <span className="text-emerald-500 font-bold shrink-0 mt-0.5">✓</span>
@@ -43,6 +44,7 @@ export function CourseOverviewDescriptionTab({
       <div>
         <h4 className="text-base font-black text-gray-900 mb-4">مميزات الدورة</h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {features.length === 0 && <p className="text-sm text-slate-600">لم يضف المدرب مميزات لهذه الدورة بعد.</p>}
           {features.map((feat, i) => (
             <div key={i} className="rounded-xl border border-gray-100 bg-gray-50/70 p-4 flex items-start gap-3">
               <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">

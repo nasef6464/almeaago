@@ -16,13 +16,7 @@ type CoursePresentationMetadata = {
   price?: number;
   originalPrice?: number;
   currency?: string;
-  rating?: number;
-  studentsCount?: number;
-  studentCount?: number;
-  fakeStudentsCount?: number;
-  fakeRating?: number;
   trailerVideoUrl?: string;
-  reviews?: CourseOverviewData['reviews'];
   files?: CourseOverviewData['files'];
   assessments?: CourseOverviewData['assessments'];
   features?: string[];
@@ -116,12 +110,7 @@ function CourseViewWorkspace() {
           originalPrice: presentation.originalPrice ?? 0,
           currency: lc.commerceOffer?.currency || presentation.currency || 'ر.س',
           commerceOffer: lc.commerceOffer,
-          rating: presentation.rating,
-          studentsCount: presentation.studentsCount ?? presentation.studentCount,
-          fakeStudentsCount: presentation.fakeStudentsCount ?? 0,
-          fakeRating: presentation.fakeRating,
           trailerVideoUrl: presentation.trailerVideoUrl || '',
-          reviews: presentation.reviews || [],
           modules: lc.modules.map((m) => ({
             id: m.id,
             title: m.title,
@@ -179,12 +168,7 @@ function CourseViewWorkspace() {
             originalPrice: presentation.originalPrice ?? 0,
             currency: cd.commerceOffer?.currency || presentation.currency || 'ر.س',
             commerceOffer: cd.commerceOffer,
-            rating: presentation.rating,
-            studentsCount: presentation.studentsCount ?? presentation.studentCount,
-            fakeStudentsCount: presentation.fakeStudentsCount ?? 0,
-            fakeRating: presentation.fakeRating,
             trailerVideoUrl: presentation.trailerVideoUrl || '',
-            reviews: presentation.reviews || [],
             modules: mods.map((m) => ({
               id: m.id,
               title: m.title,

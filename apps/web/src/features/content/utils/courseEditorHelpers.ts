@@ -58,7 +58,7 @@ export function parseCoursePresentation(presentation: unknown): ParsedCoursePres
   return {
     originalPrice: Number(pres.originalPrice ?? 0),
     fakeStudentsCount: Number(pres.fakeStudentsCount ?? 0),
-    fakeRating: Number(pres.fakeRating ?? 5.0),
+    fakeRating: Number(pres.fakeRating ?? 0),
     trailerVideoUrl: typeof pres.trailerVideoUrl === 'string' ? pres.trailerVideoUrl : '',
     category: typeof pres.category === 'string' && pres.category ? pres.category : 'القدرات العامة',
     files: Array.isArray(pres.files) ? (pres.files as CourseFileEntry[]) : [],

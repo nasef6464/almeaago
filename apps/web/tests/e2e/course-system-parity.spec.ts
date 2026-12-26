@@ -357,7 +357,7 @@ async function setupCourseMocks(page: Page, asAdmin = false) {
 }
 
 test.describe('ALMEAA Course System Parity: Creation to Student Display', () => {
-  test('course overview keeps metrics visible, separates demo stats, and fits small screens', async ({ page }) => {
+  test('course overview never treats editable metadata as verified metrics and fits small screens', async ({ page }) => {
     await setupCourseMocks(page, false);
     let presentation: Record<string, number> = { studentCount: 12, rating: 4.2, fakeStudentsCount: 987, fakeRating: 5 };
     await page.route('**/api/v1/learning-spaces/courses/course-101', route =>
@@ -368,10 +368,9 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/course/course-101');
-    await expect(page.getByTestId('course-audience')).toHaveText('12 طالب');
-    await expect(page.getByTestId('course-rating')).toHaveText('4.2');
-    const demo = page.getByTestId('course-demo-stats');
-    if (await demo.count()) await expect(demo).toContainText('بيانات تجريبية');
+    await expect(page.getByTestId('course-audience')).toHaveText('غير متاح');
+    await expect(page.getByTestId('course-rating')).toHaveText('لا تقييمات بعد');
+    await expect(page.getByTestId('course-demo-stats')).toHaveCount(0);
     const unit = page.getByRole('button', { name: /القسم الأول: أساسيات الحساب/ });
     await expect(unit).toHaveAttribute('aria-expanded', 'true');
     await unit.click();
@@ -383,6 +382,10 @@ test.describe('ALMEAA Course System Parity: Creation to Student Display', () => 
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
     await page.screenshot({ path: test.info().outputPath('redesigned-course-desktop.png'), fullPage: true });
+    await page.getByRole('button', { name: 'وصف الدورة' }).click();
+    await expect(page.getByText('لم يضف المدرب مميزات لهذه الدورة بعد.')).toBeVisible();
+    await expect(page.getByText('لم يحدد المدرب أهداف الدورة بعد.')).toBeVisible();
+    expect(await page.getByText('شروحات فيديو تفاعلية بجودة عالية وتدريج منطقي.').count()).toBe(0);
     presentation = {};
     await page.reload();
     await expect(page.getByTestId('course-audience')).toHaveText('غير متاح');

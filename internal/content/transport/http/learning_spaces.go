@@ -248,6 +248,10 @@ func learnerCoursePresentation(raw json.RawMessage, allowPaid bool) json.RawMess
 	if err := json.Unmarshal(raw, &presentation); err != nil || presentation == nil {
 		return json.RawMessage(`{}`)
 	}
+	// Editable presentation metadata is not evidence of enrollment or learner reviews.
+	for _, key := range []string{"rating", "studentsCount", "studentCount", "reviews", "fakeStudentsCount", "fakeRating"} {
+		delete(presentation, key)
+	}
 	if filesRaw, ok := presentation["files"]; ok {
 		var files []map[string]json.RawMessage
 		if err := json.Unmarshal(filesRaw, &files); err != nil {

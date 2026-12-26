@@ -68,7 +68,7 @@ export function useCourseEditorData({
   const [currency, setCurrency] = useState('ر.س');
 
   const [fakeStudentsCount, setFakeStudentsCount] = useState(0);
-  const [fakeRating, setFakeRating] = useState(5.0);
+  const [fakeRating, setFakeRating] = useState(0);
   const [trailerVideoUrl, setTrailerVideoUrl] = useState('');
   const [category, setCategory] = useState('القدرات العامة');
 
@@ -236,7 +236,7 @@ export function useCourseEditorData({
       ...existingPres,
       originalPrice: Math.max(0, Number(originalPrice) || 0),
       fakeStudentsCount: Math.max(0, Number(fakeStudentsCount) || 0),
-      fakeRating: Math.min(5, Math.max(1, Number(fakeRating) || 5)),
+      fakeRating: Math.min(5, Math.max(0, Number(fakeRating) || 0)),
       trailerVideoUrl: trailerVideoUrl.trim(),
       category: category.trim(),
       files: courseFiles,
