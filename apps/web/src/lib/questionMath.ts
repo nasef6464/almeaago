@@ -24,6 +24,7 @@ function slashFractionPattern(digit: string): string {
 const RADICAND = String.raw`${RTL_DIGIT}+|[A-Za-z]|[\u0621-\u063A\u0641-\u064A][\u064B-\u065F]*`;
 const BARE_RADICAL = String.raw`(?<![${WORD_CHARACTER}√])√(?<radicand>${RADICAND})(?![${WORD_CHARACTER}${NUMERIC_JOINER}^]|\.\p{N}|[\p{Zs}\t]+/)`;
 const LATIN_ARROW_SEQUENCE = String.raw`(?<![${WORD_CHARACTER}→])(?<sequence>[A-Za-z](?:[ \t]*→[ \t]*[A-Za-z])+)`;
+const ISOLATED_LATIN_ARROW_SEQUENCE = /^([ \t]*)(\u2066[A-Za-z]\u2069(?:[ \t]*→[ \t]*\u2066[A-Za-z]\u2069)+)([ \t]*)$/u;
 const LTR_PLAIN_NOTATION = new RegExp(`${slashFractionPattern(String.raw`\d`)}|${LATIN_ARROW_SEQUENCE}`, 'gu');
 const RTL_PLAIN_NOTATION = new RegExp(`${slashFractionPattern(RTL_DIGIT)}|${BARE_RADICAL}|${LATIN_ARROW_SEQUENCE}`, 'gu');
 const SEQUENCE_END = new RegExp(String.raw`^(?:[${WORD_CHARACTER}]|[ \t]*→)`, 'u');
@@ -85,6 +86,17 @@ function withPlainNotation(text: string, direction: QuestionMathDirection): Ques
 
 /** Explicit LaTeX takes precedence over plain notation in the same text node. */
 export function splitQuestionText(text: string, direction: QuestionMathDirection = 'ltr'): QuestionTextSegment[] {
+  // Some stored choices isolate each label individually. Group only a whole
+  // text node matching that format; leave controls in other text untouched.
+  const isolated = ISOLATED_LATIN_ARROW_SEQUENCE.exec(text);
+  if (isolated && isolated[0] === text) {
+    const [, leading, chain, trailing] = isolated;
+    const segments: QuestionTextSegment[] = [];
+    if (leading) segments.push({ kind: 'text', value: leading });
+    segments.push({ kind: 'ltr-sequence', value: chain.replace(/[\u2066\u2069]/gu, '') });
+    if (trailing) segments.push({ kind: 'text', value: trailing });
+    return segments;
+  }
   const segments: QuestionTextSegment[] = [];
   for (const segment of splitMathSegments(text)) {
     if (segment.kind === 'text') segments.push(...withPlainNotation(segment.value, direction));
