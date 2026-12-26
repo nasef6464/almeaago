@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { ArrowRight, Bookmark, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpen, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RotateCcw, Sparkles, Target, Trash2 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { QuestionAssistantPanel } from '../../ai/components/QuestionAssistantPanel';
 import { QuestionImageZoomModal } from '../../assessment/components/QuestionImageZoomModal';
-import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
-import { ChoiceArtwork } from '../components/ChoiceArtwork';
+import { ReviewLibraryChoices } from '../components/ReviewLibraryChoices';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
-import { optionLabel, showOptionLabels, showOptionText } from '../../../shared/questionPresentation';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { type MasteryReadiness, type ReviewTab, type SkillProgress } from '../api/learning-client';
 
@@ -354,13 +352,9 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
           <section className="order-5 space-y-3">
             {items.slice(currentIndex, currentIndex + 1).map((item) => {
               const { question } = item;
-              const presentation = question.learnerPresentation;
               const embedded = question.optionsEmbeddedInImage;
               const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
               const dualArtwork = hasImages && Boolean(question.imageAssetId);
-              const legacyLatin = embedded && question.options.some(option => /^[a-d]$/i.test(option.text.trim()));
-              const showLabels = showOptionLabels(presentation, embedded);
-              const showText = !embedded && showOptionText(presentation, false);
               return (
               <article key={item.card.cardId} data-learner-figure-fit={hasImages || undefined} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -404,25 +398,7 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                     <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
                   </div>
                 ) : null}
-                <AutomaticChoiceGrid className="mt-4 gap-2" count={question.options.length} hasImages={hasImages} separatesStemArtwork={dualArtwork}
-                  changeKey={JSON.stringify([question.id, question.version, presentation, question.options])}>
-                  {question.options.map((option) => {
-                    const label = optionLabel(option.index, presentation, embedded ? option.text : undefined, legacyLatin);
-                    const revealCorrect = showAnswer && question.correctOptionIndex === option.index;
-                    return (
-                      <div key={option.index} className={`rounded-xl border text-sm font-bold ${hasImages ? 'choice-artwork-tile p-2' : 'p-3'} ${
-                        revealCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-100 bg-gray-50 text-gray-700'
-                      }`}>
-                        <div className="min-w-0">
-                          {showLabels ? <span className="ml-2 inline-block min-w-7 rounded-lg bg-white p-1 text-center">{label}</span> : null}
-                          {showText ? <QuestionRichContent className="choice-fit-text" value={option.text} mathDirection={presentation?.mathDirection} /> : null}
-                          {revealCorrect ? <span className="mr-2 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={14} />الإجابة الصحيحة</span> : null}
-                        </div>
-                        {hasImages ? <ChoiceArtwork asset={option.assetId} alt={`صورة الخيار ${label}`} onZoom={setZoomImage} /> : null}
-                      </div>
-                    );
-                  })}
-                </AutomaticChoiceGrid>
+                <ReviewLibraryChoices question={question} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />
                 {showAnswer && (item.question.explanation || item.question.hint || item.question.solvingStrategy) ? (
                   <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm font-bold leading-7 text-emerald-950">
                     {item.question.explanation ? <p><strong>الشرح:</strong> <QuestionRichContent value={item.question.explanation} mathDirection={item.question.learnerPresentation?.mathDirection} /></p> : null}
