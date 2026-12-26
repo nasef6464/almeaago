@@ -1,0 +1,27 @@
+/* The review navigator can narrow the card even on a wide viewport. */
+.review-question-card { container: review-question / inline-size; }
+.review-choice-grid { grid-template-columns: minmax(0, 1fr); }
+.review-choice-grid[data-size='embedded'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.review-choice-grid[data-size='compact'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container review-question (min-width: 350px) {
+  .review-choice-grid[data-size='medium'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container review-question (min-width: 460px) {
+  .review-choice-grid[data-size='compact'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container review-question (min-width: 580px) {
+  .review-choice-grid[data-size='medium'][data-count='3'],
+  .review-choice-grid[data-size='medium'][data-count='5'],
+  .review-choice-grid[data-size='medium'][data-count='6'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .review-choice-grid[data-size='long'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.review-choice-text { overflow-wrap: anywhere; }
+.review-choice-text :is(.katex-inline-wrapper, .katex-display-wrapper, .almeaa-rtl-math, .almeaa-rtl-math-block) {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.review-choice-grid[data-size='compact'][data-count='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container review-question (min-width: 460px) {
+  .review-choice-grid[data-size='compact'][data-count='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

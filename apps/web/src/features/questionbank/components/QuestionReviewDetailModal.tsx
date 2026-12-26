@@ -7,6 +7,7 @@ import { QuestionAssetImage } from '../../learning/components/QuestionAssetImage
 import type { QuestionDetail, QuestionWorkflowStatus } from '../api/questionbank-client';
 import { questionStatusLabel as statusLabel, questionTypeLabel as typeLabel } from '../questionLabels';
 import { EditQuestionCollections } from './QuestionCollections';
+import { QuestionCodeDisclosure } from './QuestionCodeDisclosure';
 import { QuestionContentEditor } from './QuestionContentEditor';
 import { QuestionPresentationEditor } from './QuestionPresentationEditor';
 import { QuestionSectionEditor } from './QuestionSectionEditor';
@@ -49,9 +50,10 @@ export function QuestionReviewDetailModal({
       <article className="w-full max-w-4xl rounded-3xl bg-white shadow-2xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-gray-100">
           <div>
-            <span className="text-xs font-black text-violet-700">
-              {detail.questionCode} · v{detail.currentVersion}
-            </span>
+            <div className="flex items-center gap-2 text-xs font-bold text-violet-700">
+              <span>النسخة {detail.currentVersion}</span>
+              <QuestionCodeDisclosure key={detail.id} code={detail.questionCode} />
+            </div>
             <h2 className="text-lg font-black text-gray-900">مراجعة وتعديل عرض السؤال</h2>
           </div>
           <button

@@ -177,7 +177,6 @@ export function AssessmentResultsPage({
               <ReviewQuestionCard
                 key={`${vm.filter}:${vm.selectedQuestion.questionId}:${vm.selectedQuestion.questionVersion}`}
                 question={vm.selectedQuestion}
-                displayNumber={vm.displayNumbers.get(vm.selectedQuestion.questionId) || 1}
                 detail={vm.detail}
                 saved={vm.savedQuestions.has(vm.selectedQuestion.questionId)}
                 saving={vm.savingQuestion === vm.selectedQuestion.questionId}

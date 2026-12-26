@@ -14,13 +14,15 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { getQuizOptionSize, optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
+import { ReviewFigure } from './ReviewFigure';
+import { QuestionNoteForm } from './QuestionNoteForm';
+import './reviewChoice.css';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
 
 interface ReviewQuestionCardProps {
   question: ReviewQuestion;
-  displayNumber: number;
   detail: ResultDetail;
   saved: boolean;
   saving: boolean;
@@ -35,7 +37,6 @@ interface ReviewQuestionCardProps {
 
 export function ReviewQuestionCard({
   question,
-  displayNumber,
   detail,
   saved,
   saving,
@@ -55,14 +56,13 @@ export function ReviewQuestionCard({
     [question.imageUrl, question.text],
   );
   const imageEmbeddedOptions = question.optionsEmbeddedInImage;
+  const choicesShowText = showOptionText(question.learnerPresentation, false);
+  const optionSize = imageEmbeddedOptions ? 'embedded' : getQuizOptionSize(question.options, choicesShowText);
 
   return (
-    <article className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+    <article className="review-question-card rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-black text-gray-500">
-          {question.learnerPresentation?.showQuestionNumber !== false
-            ? `سؤال ${question.learnerPresentation?.questionNumber || displayNumber} · `
-            : ''}
           {question.points} درجة
         </div>
         <div className="flex gap-2">
@@ -88,15 +88,18 @@ export function ReviewQuestionCard({
         </div>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-2">
       <button
         type="button"
         disabled={saved || saving}
         onClick={() => onSave(question.questionId)}
-        className="mt-3 inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-60"
+        className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 disabled:opacity-60"
       >
         <Bookmark size={14} />
         {saved ? 'تم الحفظ' : saving ? 'جاري الحفظ...' : 'حفظ للمراجعة'}
       </button>
+      <QuestionNoteForm attemptId={detail.result.attemptId} questionId={question.questionId} />
+      </div>
 
       {!imageEmbeddedOptions && question.passage ? (
         <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
@@ -115,28 +118,11 @@ export function ReviewQuestionCard({
 
       {resolvedImageUrl || question.imageAssetId ? (
         <div className="my-4 overflow-hidden rounded-2xl border border-gray-100 bg-slate-50 p-3 text-center">
-          <button
-            type="button"
-            onClick={() => (resolvedImageUrl ? onZoomImage?.(resolvedImageUrl) : undefined)}
-            className="group relative block w-full cursor-zoom-in"
-            title="اضغط لتكبير الصورة وفحص الرسم البياني أو الهندسي"
-          >
-            {resolvedImageUrl ? (
-              <img
-                loading="lazy"
-                decoding="async"
-                src={resolvedImageUrl}
-                alt={question.imageAlt || 'صورة السؤال'}
-                className="mx-auto max-h-[min(320px,36dvh)] w-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
-              />
-            ) : question.imageAssetId ? (
-              <QuestionAssetImage
-                assetId={question.imageAssetId}
-                alt={question.imageAlt || 'صورة السؤال'}
-                onZoom={onZoomImage}
-              />
-            ) : null}
-          </button>
+          {resolvedImageUrl ? (
+            <ReviewFigure key={resolvedImageUrl} url={resolvedImageUrl} alt={question.imageAlt || 'صورة السؤال'} onZoom={onZoomImage} />
+          ) : question.imageAssetId ? (
+            <QuestionAssetImage assetId={question.imageAssetId} alt={question.imageAlt || 'صورة السؤال'} onZoom={onZoomImage} />
+          ) : null}
         </div>
       ) : null}
 
@@ -153,7 +139,7 @@ export function ReviewQuestionCard({
         </h3>
       ) : null}
 
-      <div className={`mt-4 grid gap-2 ${imageEmbeddedOptions ? 'grid-cols-4' : ''}`}>
+      <div className="review-choice-grid mt-4 grid gap-2" role="group" aria-label="الاختيارات" data-size={optionSize} data-count={question.options.length}>
         {question.options.map((option, displayIndex) => {
           const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions);
           const selected = question.selectedOptionIndex === option.index;
@@ -161,7 +147,7 @@ export function ReviewQuestionCard({
           return (
             <div
               key={option.index}
-              className={`rounded-xl border p-3 text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${
+              className={`min-w-0 rounded-xl border p-2.5 text-sm font-bold ${imageEmbeddedOptions ? 'text-center' : ''} ${
                 correct
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
                   : selected && !question.correct
@@ -182,8 +168,8 @@ export function ReviewQuestionCard({
                   )}
                 </span>
               ) : null}
-              {!imageEmbeddedOptions && showOptionText(question.learnerPresentation, false) ? (
-                <QuestionRichContent value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
+              {!imageEmbeddedOptions && choicesShowText ? (
+                <QuestionRichContent className="review-choice-text" value={option.text} mathDirection={question.learnerPresentation?.mathDirection} />
               ) : null}
               {!imageEmbeddedOptions && option.assetId ? (
                 <div className="mt-2 rounded-xl bg-white p-3">
@@ -194,8 +180,8 @@ export function ReviewQuestionCard({
                   />
                 </div>
               ) : null}
-              {selected ? <span className="mr-2 text-xs">اختيارك</span> : null}
-              {correct ? <span className="mr-2 text-xs">الإجابة الصحيحة</span> : null}
+              {selected ? <span className="mt-1 block text-[11px] leading-tight">اختيارك</span> : null}
+              {correct ? <span className="mt-1 block text-[11px] leading-tight">الإجابة الصحيحة</span> : null}
             </div>
           );
         })}
@@ -229,7 +215,7 @@ export function ReviewQuestionCard({
       {videoURL && videoOpen && (
         <AssessmentReviewVideo
           url={videoURL}
-          title={`شرح السؤال ${displayNumber}`}
+          title="شرح السؤال"
           onClose={() => setVideoOpen(false)}
         />
       )}

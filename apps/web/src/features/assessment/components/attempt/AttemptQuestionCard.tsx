@@ -17,7 +17,6 @@ interface AttemptQuestionCardProps {
   attempt: Attempt;
   question: Attempt['questions'][number];
   saved: Attempt['answers'][number] | undefined;
-  index: number;
   isNightMode: boolean;
   hasImage: boolean;
   resolvedImageUrl: string | null;
@@ -34,7 +33,6 @@ export function AttemptQuestionCard({
   attempt,
   question,
   saved,
-  index,
   isNightMode,
   hasImage,
   resolvedImageUrl,
@@ -55,12 +53,6 @@ export function AttemptQuestionCard({
       }`}
     >
       <div className="mb-4 flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
-        <div>
-          <span>{`السؤال ${index + 1} من ${attempt.questions.length}`}</span>
-          {question.learnerPresentation?.showQuestionNumber !== false && question.learnerPresentation?.questionNumber ? (
-            <span className="mt-1 block text-[11px]">رقم السؤال في المصدر: {question.learnerPresentation.questionNumber}</span>
-          ) : null}
-        </div>
         <span
           className={`rounded-full px-2.5 py-0.5 font-bold ${
             saved?.selectedOptionIndex != null

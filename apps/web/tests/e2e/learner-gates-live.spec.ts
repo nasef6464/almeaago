@@ -87,8 +87,8 @@ async function checkLayout(page: Page, info: TestInfo, q: LiveQuestion, position
   for (const [size, [width, height]] of viewports.entries()) {
     await page.setViewportSize({ width, height });
     await page.evaluate(async () => { await document.fonts.ready; });
-    await expect.soft(card.getByText(`السؤال ${position} من 4`, { exact: true })).toHaveCount(1, { timeout: 1500 });
-    if (fixture === 0) await expect.soft(card.getByText('رقم السؤال في المصدر: 85', { exact: true })).toBeVisible({ timeout: 1500 });
+    await expect.soft(card.getByText(`السؤال ${position} من 4`, { exact: true })).toHaveCount(0, { timeout: 1500 });
+    if (fixture === 0) await expect.soft(card.getByText('رقم السؤال في المصدر: 85', { exact: true })).toHaveCount(0, { timeout: 1500 });
     await expect(choices).toHaveCount(optionSets[fixture].length);
     for (const label of ['A', 'B', 'C', 'D'].slice(0, optionSets[fixture].length)) {
       await expect(card.getByText(label, { exact: true })).toBeVisible();

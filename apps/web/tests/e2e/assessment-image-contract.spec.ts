@@ -70,13 +70,14 @@ test('review labels follow shuffled display order while answer identity stays un
   await expect(page.locator('div').filter({hasText:/^B\s*الخيار الأول\s*الإجابة الصحيحة$/}).last()).toBeVisible();
 });
 
-test('attempt position is independent of the custom source number',async({page})=>{
+test('attempt keeps bank source numbering outside the learner card',async({page})=>{
   await auth(page);
   const question={...imageQuestion,optionsEmbeddedInImage:false,imageUrl:'',text:'سؤال خاص',learnerPresentation:{showQuestionNumber:true,questionNumber:'42'}};
   await page.route('**/api/v1/assessments/a1/attempts',r=>r.fulfill({json:{attempt:{id:'attempt-1',assessmentId:'a1',assessmentVersion:1,attemptNumber:1,status:'in_progress',title:'اختبار',startedAt:new Date().toISOString(),expiresAt:null,questions:[question],answers:[]}}}));
   await page.goto('/assessments/a1/start',{waitUntil:'domcontentloaded'});
-  await expect(page.getByText('السؤال 1 من 1', { exact: true })).toBeVisible();
-  await expect(page.getByText('رقم السؤال في المصدر: 42', { exact: true })).toBeVisible();
+  await expect(page.getByText('السؤال 1 من 1', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('رقم السؤال في المصدر: 42', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'سؤال خاص'})).toBeVisible();
   await expect(page.getByText('السؤال 42 من 1', { exact: true })).toHaveCount(0);
 });
 
@@ -91,7 +92,8 @@ test('filtered review preserves displayed order after question shuffling',async(
   if (await boardToggle.isVisible()) await boardToggle.click();
   await page.getByRole('button',{name:/الأخطاء فقط/}).click();
   const second=page.getByText('نص second').locator('xpath=ancestor::article');
-  await expect(second).toContainText('سؤال 2');
+  await expect(second).not.toContainText('سؤال 2');
+  await expect(page.getByRole('button', { name: 'سؤال 2' })).toBeVisible();
   await expect(page.getByText('نص third')).toHaveCount(0);
   await expect(page.getByText('ملاحظات second')).toHaveCount(0);
   await page.getByRole('button', { name: 'إظهار الملاحظات' }).click();

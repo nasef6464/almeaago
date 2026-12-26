@@ -174,7 +174,6 @@ export function AssessmentAttemptPage() {
             attempt={attempt}
             question={question}
             saved={saved}
-            index={index}
             isNightMode={isNightMode}
             hasImage={hasImage}
             resolvedImageUrl={resolvedImageUrl}

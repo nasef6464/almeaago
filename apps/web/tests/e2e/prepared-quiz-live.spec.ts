@@ -829,3 +829,113 @@ test('شراء باقة الدورات يفتح اختبار الدرس بعد �
   await page.getByRole('button',{name:'بدء الاختبار',exact:true}).click();
   await expect(page.getByRole('heading',{name:'سؤال تجريبي'})).toBeVisible();
 });
+
+test('Question notes and learner review layout on real Go and PostgreSQL', async ({ page, browser, baseURL }) => {
+  test.skip(process.env.PREPARED_QUIZ_LIVE !== '1' || process.env.PREPARED_QUESTION_NOTES !== '1', 'requires isolated question note fixtures');
+  const baseline = process.env.PREPARED_QUESTION_NOTES_BASELINE === '1';
+  const screenshots = process.env.PREPARED_QUESTION_SCREENSHOTS;
+  const stem = 'ما سرعة الجسم في الشكل المجاور؟';
+  const questionId = '00000000-0000-0000-0000-000000000005';
+  const note = 'الوحدة في الرسم تحتاج مراجعة.';
+  const login = async (actor: typeof page, email: string) => {
+    await actor.goto('/login');
+    await actor.locator('#smart-login-input').fill(email);
+    await actor.locator('#smart-login-password').fill(process.env.PREPARED_PASSWORD!);
+    const written = actor.waitForResponse(response => response.url().endsWith('/auth/login') && response.request().method() === 'POST');
+    await actor.locator('#smart-login-submit').click();
+    expect((await written).status()).toBe(200);
+    await expect(actor).not.toHaveURL(/\/login(?:\?|$)/);
+  };
+  await login(page, process.env.PREPARED_OWNER_EMAIL!);
+  await page.goto(`/assessments/${process.env.PREPARED_ASSESSMENT_ID}/start`);
+  const attemptStem = page.getByRole('heading', { name: baseline ? `LIVE-Q · ${stem}` : stem, exact: true });
+  await expect(attemptStem).toBeVisible();
+  const attemptCard = attemptStem.locator('xpath=ancestor::section[1]');
+  if (!baseline) await expect(attemptCard).not.toContainText(/LIVE-Q|742|السؤال 1 من 1/);
+  const attemptImage = attemptCard.getByRole('img', { name: 'رسم الحركة التجريبي' });
+  await expect.poll(() => attemptImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
+  await page.getByRole('button', { name: /٥ م\/ث$/ }).first().click();
+  await page.getByRole('button', { name: 'إنهاء الاختبار' }).click();
+  await page.getByRole('button', { name: 'نعم، قم بالتسليم' }).click();
+  await expect(page).toHaveURL(/\/assessment-results\/[0-9a-f-]+/);
+  await expect(page.getByText('درجتك', { exact: true }).locator('..').getByText('100%', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /مراجعة الأسئلة/ }).click();
+  const card = page.getByRole('region', { name: 'السؤال الحالي' }).locator('article');
+  const reviewImage = card.getByRole('img', { name: 'رسم الحركة التجريبي' });
+  await expect.poll(() => reviewImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
+  await expect(card.getByRole('heading', { name: baseline ? `LIVE-Q · ${stem}` : stem, exact: true })).toBeVisible();
+  if (!baseline) await expect(card).not.toContainText(/LIVE-Q|742|سؤال 1/);
+  for (const [width, height, count] of [[390, 844, 2], [820, 1180, 4], [1440, 900, 4]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    expect(await card.evaluate(node => getComputedStyle(node).direction)).toBe('rtl');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (!baseline) {
+      const grid = card.getByRole('group', { name: 'الاختيارات' });
+      expect(await grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(count);
+    }
+    if (screenshots) await page.screenshot({ path: `${screenshots}/${baseline ? 'before' : 'after'}-review-${width}.png`, fullPage: true, animations: 'disabled' });
+  }
+  if (baseline) return;
+  const noteTrigger = card.getByRole('button', { name: 'إرسال ملحوظة', exact: true });
+  await noteTrigger.click();
+  const input = card.getByRole('textbox', { name: 'إيه المشكلة في السؤال؟' });
+  const send = card.getByRole('button', { name: 'إرسال إلى بنك الأسئلة' });
+  await expect(send).toBeDisabled();
+  await input.fill('س'.repeat(501));
+  await expect(send).toBeDisabled();
+  await input.press('Escape');
+  await expect(noteTrigger).toBeFocused();
+  await noteTrigger.press('Enter');
+  await input.fill(note);
+  const attemptPath = new URL(page.url()).pathname.split('/').at(-1);
+  const writePath = `/api/v1/assessment-attempts/${attemptPath}/questions/${questionId}/note`;
+  const saving = page.waitForResponse(response => response.url().endsWith(writePath) && response.request().method() === 'PUT');
+  await send.click();
+  const saved = await saving;
+  expect(saved.status()).toBe(204);
+  expect(saved.request().postDataJSON()).toEqual({ note });
+  await expect(card.getByText('وصلت ملحوظتك إلى بنك الأسئلة.')).toBeVisible();
+  if (screenshots) await page.screenshot({ path: `${screenshots}/after-note-sent.png`, fullPage: true, animations: 'disabled' });
+  await page.reload();
+  await card.getByRole('button', { name: 'إرسال ملحوظة', exact: true }).click();
+  await expect(input).toHaveValue(note);
+  await expect(card.getByRole('button', { name: 'تعديل الملحوظة' })).toBeVisible();
+  expect((await page.request.get('/api/v1/assessment-attempts/question-notes')).status()).toBe(403);
+  expect((await page.request.put(writePath, { data: { note } })).status()).toBe(403);
+  const csrf = (await (await page.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+  const headers = { 'X-CSRF-Token': csrf };
+  expect((await page.request.put(writePath, { headers, data: { note } })).status()).toBe(204);
+  expect((await page.request.put(writePath, { headers, data: { note: ' ' } })).status()).toBe(400);
+  expect((await page.request.put(writePath.replace(questionId, '00000000-0000-0000-0000-000000000008'), { headers, data: { note } })).status()).toBe(404);
+  const otherContext = await browser.newContext({ baseURL });
+  const adminContext = await browser.newContext({ baseURL });
+  try {
+    const other = await otherContext.newPage();
+    await login(other, process.env.PREPARED_OTHER_EMAIL!);
+    const otherCsrf = (await (await other.request.get('/api/v1/auth/csrf')).json()).csrfToken;
+    expect((await other.request.put(writePath, { headers: { 'X-CSRF-Token': otherCsrf }, data: { note } })).status()).toBe(404);
+    expect(await (await other.request.get(writePath)).json()).toEqual({ note: null });
+    const admin = await adminContext.newPage();
+    await login(admin, process.env.PREPARED_ADMIN_EMAIL!);
+    await admin.goto('/admin-dashboard/questions');
+    await admin.getByRole('tab', { name: 'ملاحظات الطلاب' }).click();
+    const panel = admin.getByRole('region', { name: 'ملاحظات الطلاب على الأسئلة' });
+    await expect(panel.getByText(note, { exact: true })).toHaveCount(1);
+    await expect(panel.getByText('النسخة المبلّغ عنها: 1')).toBeVisible();
+    const codeButton = panel.getByLabel('عرض كود السؤال');
+    await expect(panel.getByText('LIVE-Q', { exact: true })).toBeHidden();
+    await codeButton.click();
+    await expect(panel.getByText('LIVE-Q', { exact: true })).toBeVisible();
+    if (screenshots) await admin.screenshot({ path: `${screenshots}/after-staff-note.png`, fullPage: true, animations: 'disabled' });
+    await panel.getByRole('button', { name: 'فتح السؤال في البنك' }).click();
+    await expect(admin.getByRole('heading', { name: 'مراجعة وتعديل عرض السؤال' })).toBeVisible();
+    const response = await admin.request.get('/api/v1/assessment-attempts/question-notes');
+    const { items } = await response.json();
+    expect(items).toEqual([expect.objectContaining({ questionId, questionVersion: 1, note })]);
+    expect(JSON.stringify(items)).not.toContain(attemptPath!);
+  } finally {
+    await otherContext.close();
+    await adminContext.close();
+  }
+});

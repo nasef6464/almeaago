@@ -174,6 +174,16 @@ INSERT INTO course_lessons(module_id,lesson_id,sort_order,is_preview) VALUES
 			t.Fatalf("course progress fixture: %v", err)
 		}
 	}
+	if os.Getenv("PREPARED_QUESTION_NOTES") == "1" {
+		_, err = db.Exec(ctx, `
+INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes) VALUES ('00000000-0000-0000-0000-000000000078','test/motion.svg','data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22160%22 viewBox=%220 0 400 160%22%3E%3Crect width=%22400%22 height=%22160%22 rx=%2212%22 fill=%22%23fff%22/%3E%3Cpath d=%22M44 20V125H370M44 120L350 32%22 fill=%22none%22 stroke=%22%23295da7%22 stroke-width=%223%22/%3E%3Ctext x=%22147%22 y=%22149%22 fill=%22%232d3748%22%3ETime (s)%3C/text%3E%3C/svg%3E','image/svg+xml',300);
+UPDATE question_versions SET text_content='LIVE-Q · ما سرعة الجسم في الشكل المجاور؟',image_asset_id='00000000-0000-0000-0000-000000000078',image_alt='رسم الحركة التجريبي',source_meta='{"learnerPresentation":{"questionNumber":"742","showQuestionNumber":true}}'::jsonb WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1;
+UPDATE question_options SET option_text=CASE option_index WHEN 0 THEN '٥ م/ث' ELSE '١٠ م/ث' END WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1;
+INSERT INTO question_options(question_id,version,option_index,option_text) VALUES ('00000000-0000-0000-0000-000000000005',1,2,'١٥ م/ث'),('00000000-0000-0000-0000-000000000005',1,3,'٢٠ م/ث');`)
+		if err != nil {
+			t.Fatalf("question notes fixture: %v", err)
+		}
+	}
 	if os.Getenv("PREPARED_IMAGE_QUIZ") == "1" {
 		_, err = db.Exec(ctx, `
 INSERT INTO assets(id,object_key,public_url,mime_type,size_bytes) VALUES ('00000000-0000-0000-0000-000000000027','test/question.svg','data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="80" height="80"%3E%3Crect width="80" height="80" fill="white"/%3E%3C/svg%3E','image/svg+xml',80);
@@ -449,6 +459,16 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 		t.Fatalf("prepared live browser: %v\n%s", err, output)
 	}
 	t.Logf("prepared live browser: %s", output)
+	if os.Getenv("PREPARED_QUESTION_NOTES") == "1" && os.Getenv("PREPARED_QUESTION_NOTES_BASELINE") != "1" {
+		var count int
+		var version int
+		var note string
+		err = db.QueryRow(ctx, `SELECT count(*)::int,COALESCE(min(question_version),0),COALESCE(min(note),'') FROM assessment_question_notes WHERE question_id='00000000-0000-0000-0000-000000000005'`).Scan(&count, &version, &note)
+		if err != nil || count != 1 || version != 1 || note != "الوحدة في الرسم تحتاج مراجعة." {
+			t.Fatalf("expected one persisted note pinned to v1 (count=%d, version=%d, err=%v)", count, version, err)
+		}
+	}
+
 	if os.Getenv("PREPARED_SKILL_VERSION_TEST") == "1" {
 		var results, evidence, originalLinks, replacementLinks int
 		if err := db.QueryRow(ctx, `
