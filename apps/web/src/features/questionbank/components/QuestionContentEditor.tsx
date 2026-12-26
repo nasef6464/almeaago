@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { questionBankClient, type QuestionDetail } from '../api/questionbank-client';
+import { useRef, useState } from 'react';
+import { QuestionBankRequestError, questionBankClient, type QuestionDetail } from '../api/questionbank-client';
+import { QuestionAIContextFields, readQuestionAIContext } from './QuestionAIContextFields';
 import { useRichQuestionFields } from '../hooks/useRichQuestionFields';
 import { MathPhysicsToolbar } from './MathPhysicsToolbar';
 import { optionLabel } from '../../../shared/questionPresentation';
@@ -13,27 +14,32 @@ interface QuestionContentEditorProps {
   onUpdated: (question: QuestionDetail) => void;
 }
 
-type EditField = 'text' | 'explanation' | 'solvingStrategy' | `option-${number}`;
+type EditField = 'text' | 'explanation' | 'hint' | 'solvingStrategy' | `option-${number}`;
 
 export function QuestionContentEditor({ question, getCsrf, onUpdated }: QuestionContentEditorProps) {
   const v = question.version;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(v.text || '');
-  const [options, setOptions] = useState<string[]>(() => {
-    const existing = (question.options || []).map((o) => o.text || '');
-    return [existing[0] || '', existing[1] || '', existing[2] || '', existing[3] || ''];
-  });
-  const [correctIndex, setCorrectIndex] = useState<number>(v.correctOptionIndex ?? 0);
+  const originalOptions = question.options || [];
+  const [options, setOptions] = useState<string[]>(() => originalOptions.length
+    ? originalOptions.map((option) => option.text) : ['', '', '', '']);
+  const [correctIndex, setCorrectIndex] = useState<number | null>(v.correctOptionIndex ?? null);
   const [explanation, setExplanation] = useState(v.explanation || '');
+  const [hint, setHint] = useState(v.hint || '');
   const [solvingStrategy, setSolvingStrategy] = useState(v.solvingStrategy || '');
+  const initialAIContext = readQuestionAIContext(v.aiContext);
+  const [aiEdits, setAIEdits] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
+  const [versionConflict, setVersionConflict] = useState(false);
   const [message, setMessage] = useState('');
+  const saving = useRef(false);
 
   const { registerFocus, insertAtCursor, handleRichPaste } = useRichQuestionFields<EditField>({
     defaultField: 'text',
     getValue: (field) => {
       if (field === 'text') return text;
       if (field === 'explanation') return explanation;
+      if (field === 'hint') return hint;
       if (field === 'solvingStrategy') return solvingStrategy;
       if (field.startsWith('option-')) return options[Number(field.slice(7))] ?? '';
       return text;
@@ -41,6 +47,7 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
     setValue: (field, nextValue) => {
       if (field === 'text') setText(nextValue);
       else if (field === 'explanation') setExplanation(nextValue);
+      else if (field === 'hint') setHint(nextValue);
       else if (field === 'solvingStrategy') setSolvingStrategy(nextValue);
       else if (field.startsWith('option-')) {
         const idx = Number(field.slice(7));
@@ -52,22 +59,21 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
   });
 
   async function save() {
+    if (versionConflict || saving.current || !initialAIContext) return;
     const isEssay = v.type === 'essay';
-    const nextOptions = isEssay
-      ? []
-      : (question.options.length > 0
-          ? options.slice(0, question.options.length)
-          : options.filter((o) => o.trim())
-        ).map((optText, i) => ({
-          text: optText.trim(),
-          assetId: question.options[i]?.assetId || '',
-        }));
-
-    if (!isEssay && nextOptions.length < 2) {
+    const nextOptions = isEssay ? [] : (originalOptions.length ? options : options.filter((o) => o.trim()))
+      .map((optText, index) => ({ text: optText, assetId: originalOptions[index]?.assetId ?? '' }));
+    if (originalOptions.some((option, index) => option.index !== index)) {
+      setMessage('تعذر الحفظ لأن ترتيب الخيارات الحالي لا يمكن الاحتفاظ به.');
+      return;
+    }
+    if (!isEssay && !v.optionsEmbeddedInImage && nextOptions.length < 2) {
       setMessage('يلزم خياران على الأقل.');
       return;
     }
+    const aiContext = { ...initialAIContext, ...aiEdits };
 
+    saving.current = true;
     setBusy(true);
     setMessage('');
     try {
@@ -78,23 +84,23 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
           pathId: question.pathId,
           subjectId: question.subjectId,
           type: v.type,
-          text: text.trim(),
+          text,
           imageAssetId: v.imageAssetId,
           imageAlt: v.imageAlt,
           optionsEmbeddedInImage: v.optionsEmbeddedInImage,
           correctOptionIndex: isEssay ? null : correctIndex,
-          explanation: explanation.trim(),
-          hint: v.hint,
-          solvingStrategy: solvingStrategy.trim(),
+          explanation,
+          hint,
+          solvingStrategy,
           videoUrl: v.videoUrl,
           sourceMeta: objectValue(v.sourceMeta),
-          aiContext: objectValue(v.aiContext),
+          aiContext,
           voiceExplanation: objectValue(v.voiceExplanation),
           difficulty: v.difficulty,
           examType: v.examType,
           source: v.source,
           year: v.year,
-          revisionNote: 'تعديل نص السؤال أو المعادلات والخيارات',
+          revisionNote: 'تعديل محتوى السؤال أو التلميح أو سياق الذكاء الاصطناعي',
           options: nextOptions,
           skillLinks: question.skillLinks,
         },
@@ -103,8 +109,12 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
       onUpdated(response.question);
       setOpen(false);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'تعذر حفظ تعديل السؤال');
+      const conflict = error instanceof QuestionBankRequestError && error.status === 409;
+      setVersionConflict(conflict);
+      setMessage(conflict ? 'تغيّر إصدار السؤال أو حالته. أغلق المعاينة وافتح السؤال من جديد قبل الحفظ.'
+        : error instanceof Error ? error.message : 'تعذر حفظ تعديل السؤال');
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -114,6 +124,7 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
+        disabled={busy}
         className="font-black text-amber-900 cursor-pointer"
       >
         {open ? 'إغلاق محرر نص السؤال والمعادلات' : 'تعديل نص السؤال والمعادلات والخيارات'}
@@ -122,13 +133,14 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
       {open ? (
         <div className="mt-3 space-y-3">
           <MathPhysicsToolbar
-            onInsertSnippet={insertAtCursor}
+            onInsertSnippet={(snippet) => { if (!saving.current) insertAtCursor(snippet); }}
             previewText={text}
             previewOptions={v.type === 'essay' ? [] : options}
             previewExplanation={explanation}
             previewPresentation={question.learnerPresentation}
           />
 
+          <fieldset disabled={busy} className="min-w-0 space-y-3">
           <textarea
             aria-label="تعديل نص السؤال"
             dir="auto"
@@ -182,6 +194,20 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
             placeholder="الشرح وتوضيح الإجابة..."
           />
 
+          <label className="block space-y-1 text-sm font-semibold">
+            <span>التلميح</span>
+            <textarea
+              aria-label="تعديل تلميح السؤال"
+              dir="auto"
+              value={hint}
+              onFocus={registerFocus('hint')}
+              onPaste={handleRichPaste('hint')}
+              onChange={(e) => setHint(e.target.value)}
+              rows={2}
+              className="w-full rounded-xl border bg-white p-2.5 text-xs leading-relaxed"
+            />
+          </label>
+
           <textarea
             aria-label="تعديل استراتيجية الحل"
             dir="auto"
@@ -194,6 +220,14 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
             placeholder="استراتيجية الحل السريع..."
           />
 
+          {initialAIContext ? (
+            <QuestionAIContextFields initial={{ ...initialAIContext, ...aiEdits }}
+              onChange={(key, value) => setAIEdits((previous) => ({ ...previous, [key]: value }))} />
+          ) : (
+            <p role="alert" className="text-xs text-rose-700">تعذر قراءة سياق الذكاء الاصطناعي الحالي دون فقدان بياناته. لم يُسمح بالحفظ.</p>
+          )}
+          </fieldset>
+
           {message ? (
             <p role="alert" className="text-xs font-bold text-rose-700">
               {message}
@@ -202,7 +236,7 @@ export function QuestionContentEditor({ question, getCsrf, onUpdated }: Question
 
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || versionConflict || !initialAIContext}
             onClick={() => void save()}
             className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
           >
