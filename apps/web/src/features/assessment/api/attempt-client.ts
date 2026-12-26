@@ -16,6 +16,7 @@ export interface AttemptQuestion {
   imageUrl?: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
+  pathCode?: string;
   learnerPresentation?: LearnerQuestionPresentation;
   videoUrl: string;
   passage?: string;
@@ -99,6 +100,7 @@ export interface ReviewQuestion {
   imageUrl?: string;
   imageAlt: string;
   optionsEmbeddedInImage: boolean;
+  pathCode?: string;
   learnerPresentation?: LearnerQuestionPresentation;
   videoUrl: string;
   passage?: string;

@@ -545,7 +545,9 @@ paths:
     get:
       operationId: assessmentLearnerAttempt
       description: >
-        Reads the authenticated learner's existing attempt. An eligible question
+        Reads the authenticated learner's existing attempt. Each question may include
+        pathCode, sourced from its pinned assessment version or self-quiz question
+        snapshot; this is presentation metadata, not authorization. An eligible question
         may include banks (id, name, color, subjectId) for the attempt's visible
         surface. Absent banks means there is no visible badge. Badges do not
         change access, question versions, strict sections, answers, or scoring.
@@ -640,6 +642,7 @@ paths:
       operationId: assessmentLearnerResultReview
       description: >
         Student-owned submitted-result detail from the exact Assessment version.
+        Each question may include pathCode from the same pinned scope as its attempt.
         If allowQuestionReview=false no question rows are returned. correctOptionIndex is
         omitted when showAnswers=false; explanation/hint/solvingStrategy are omitted when
         showExplanations=false.
@@ -1095,6 +1098,7 @@ paths:
       description: >
         Anonymous public/barcode start. Uses opaque participant/start keys, creates a
         normalized public attempt, enforces server expiry and never exposes answer keys.
+        Each question may include pathCode from the pinned assessment version.
       responses:
         "201": { description: Public attempt and learner-safe questions }
         "400": { description: Invalid opaque keys }

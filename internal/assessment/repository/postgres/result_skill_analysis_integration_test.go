@@ -46,7 +46,7 @@ CREATE TABLE assessment_sections(id uuid,assessment_id uuid,assessment_version i
 CREATE TABLE assessment_answers(attempt_id uuid,question_id uuid,question_version int,selected_option_index int,is_correct bool);
 CREATE TABLE mastery_evidence(id uuid,student_id uuid,source_attempt_id uuid,evidence_type text,assessment_id uuid,assessment_version int,question_id uuid,question_version int,path_id uuid,subject_id uuid,answered bool,is_correct bool);
 CREATE TABLE mastery_evidence_skills(evidence_id uuid,skill_id uuid);
-CREATE TABLE paths(id uuid,status text);
+CREATE TABLE paths(id uuid,status text,code text);
 CREATE TABLE subjects(id uuid,path_id uuid,name text,status text DEFAULT 'active');
 CREATE TABLE skills(id uuid,subject_id uuid,name text,kind text DEFAULT 'main',parent_skill_id uuid,section_id uuid);
 CREATE TABLE taxonomy_skill_sections(id uuid,subject_id uuid,name text);
@@ -69,7 +69,7 @@ INSERT INTO assessment_sections VALUES
 UPDATE assessment_version_questions SET section_id='00000000-0000-0000-0000-000000000061' WHERE question_id='00000000-0000-0000-0000-000000000011';
 UPDATE assessment_version_questions SET section_id='00000000-0000-0000-0000-000000000062' WHERE question_id='00000000-0000-0000-0000-000000000012';
 INSERT INTO assessment_answers VALUES ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000011',1,0,true);
-INSERT INTO paths VALUES ('00000000-0000-0000-0000-000000000004','active');
+INSERT INTO paths VALUES ('00000000-0000-0000-0000-000000000004','active','test-path');
 INSERT INTO subjects(id,path_id,name) VALUES ('00000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000004','Subject A'),('00000000-0000-0000-0000-000000000006','00000000-0000-0000-0000-000000000004','Subject B');
 INSERT INTO skills(id,subject_id,name) VALUES ('00000000-0000-0000-0000-000000000020','00000000-0000-0000-0000-000000000005','Skill A'),('00000000-0000-0000-0000-000000000021','00000000-0000-0000-0000-000000000006','Skill B');
 UPDATE skills SET kind='sub',parent_skill_id='00000000-0000-0000-0000-000000000020' WHERE id='00000000-0000-0000-0000-000000000021';

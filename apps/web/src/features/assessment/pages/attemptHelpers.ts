@@ -35,17 +35,3 @@ export function resolveQuestionImageUrl(imageUrl?: string | null, text?: string 
   if (mdMatch) return mdMatch[1];
   return null;
 }
-
-export function isTahsiliAttemptQuestion(title?: string | null, questionId?: string | null): boolean {
-  return Boolean(
-    title?.includes('تحصيلي') ||
-      title?.includes('فيزياء') ||
-      title?.includes('كيمياء') ||
-      title?.includes('أحياء') ||
-      title?.includes('رياضيات') ||
-      questionId?.toLowerCase().includes('tah') ||
-      questionId?.toLowerCase().includes('phys') ||
-      questionId?.toLowerCase().includes('chem') ||
-      questionId?.toLowerCase().includes('bio'),
-  );
-}

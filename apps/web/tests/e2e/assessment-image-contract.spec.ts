@@ -404,31 +404,40 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
 }
 
 const physicsSubject = { subjectId: '06150973-f7eb-58d6-8449-16c368c498c2', subjectName: 'الفيزياء' };
+const mathSubject = { subjectId: 'math', subjectName: 'الرياضيات' };
 const quantitativeSubject = { subjectId: 'fc35589b-c0c7-4f9d-a0f5-af968f097831', subjectName: 'الكمي' };
 const subjectRow = (subject: typeof physicsSubject, total: number) => ({ ...subject, total, correct: 0, wrong: 0, unanswered: total, score: 0 });
 
-for (const { name, title, learnerPresentation, expected } of [
-  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, expected: ['C', 'A', 'D', 'B'] },
-  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, expected: ['ج', 'أ', 'د', 'ب'] },
-  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, expected: ['أ', 'ب', 'ج', 'د'] },
+for (const { name, title, learnerPresentation, expected, pathCode, subjects } of [
+  { name: 'Tahsili fallback', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: undefined, expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(mathSubject, 1)] },
+  { name: 'Tahsili generic title', title: 'تدريب الرياضيات', learnerPresentation: { mathDirection: 'ltr' }, pathCode: 'P_TAHSILI', expected: ['C', 'A', 'D', 'B'], subjects: [subjectRow(mathSubject, 1)] },
+  { name: 'Generic science authoritative path', title: 'تدريب تحصيلي', learnerPresentation: undefined, pathCode: 'science', expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'Generic science legacy title', title: 'اختبار الفيزياء المدرسي', learnerPresentation: undefined, pathCode: undefined, expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'explicit Arabic in Tahsili', title: 'تدريب تحصيلي', learnerPresentation: { optionLabelStyle: 'arabic' }, pathCode: 'tahsili', expected: ['ج', 'أ', 'د', 'ب'], subjects: [subjectRow(physicsSubject, 1)] },
+  { name: 'Qudurat fallback', title: 'تدريب قدرات', learnerPresentation: undefined, pathCode: 'qudrat', expected: ['أ', 'ب', 'ج', 'د'], subjects: [subjectRow(quantitativeSubject, 1)] },
 ]) {
   test(`${name} matches in attempt and review for the same shuffled question version`, async ({ page }, testInfo) => {
     await auth(page);
     const question = {
       ...customLabelQuestion,
-      learnerPresentation,
+      learnerPresentation, pathCode,
       options: [2, 0, 3, 1].map(index => ({ index, text: `قيمة الاختيار ${index + 10}`, assetId: '' })),
     };
+    let savedIndex: number | null = null;
     const reviewed = { ...question, questionId: question.id, questionVersion: question.version, selectedOptionIndex: 2, correctOptionIndex: 2, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1 };
     await page.route('**/api/v1/assessments/a1/attempts', r => r.fulfill({ json: { attempt: {
       id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title,
       startedAt: new Date().toISOString(), expiresAt: null, showProgressBar: true, allowQuestionReview: true,
       randomizeOptions: true, questions: [question], answers: [],
     } } }));
+    await page.route('**/api/v1/assessment-attempts/attempt-1/answers/*', r => {
+      savedIndex = r.request().postDataJSON().selectedOptionIndex;
+      return r.fulfill({ json: { attempt: { id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title, startedAt: new Date().toISOString(), expiresAt: null, questions: [question], answers: [{questionId: question.id, selectedOptionIndex: savedIndex, markedForReview: false, textAnswer: '', timeSpentSeconds: 1}] } } });
+    });
     await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
       result, assessmentId: 'a1', assessmentVersion: 1, title, attemptNumber: 1, allowQuestionReview: true,
-      showAnswers: true, showExplanations: true, showResultsReport: true, questions: [reviewed],
-      subjectResults: [subjectRow(name === 'Qudurat fallback' ? quantitativeSubject : physicsSubject, 1)],
+      showAnswers: true, showExplanations: true, showResultsReport: true, questions: [{ ...reviewed, selectedOptionIndex: savedIndex, correct: savedIndex === 2 }],
+      subjectResults: subjects,
     } } }));
     const choices = page.getByRole('group', { name: 'الاختيارات' });
     const verifyChoices = async (surface: 'attempt' | 'review') => {
@@ -448,6 +457,8 @@ for (const { name, title, learnerPresentation, expected } of [
     };
     await page.goto('/assessments/a1/start', { waitUntil: 'domcontentloaded' });
     await verifyChoices('attempt');
+    await choices.getByRole('button').first().click();
+    await expect.poll(() => savedIndex).toBe(2);
     await page.goto('/assessment-results/attempt-1', { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
     await verifyChoices('review');
@@ -455,8 +466,9 @@ for (const { name, title, learnerPresentation, expected } of [
   });
 }
 
-for (const { name, subjects, expected } of [
-  { name: 'complete Physics', subjects: [subjectRow(physicsSubject, 60)], expected: ['A', 'B', 'C', 'D'] },
+for (const { name, subjects, expected, pathCode } of [
+  { name: 'complete Physics pinned Tahsili', subjects: [subjectRow(physicsSubject, 60)], pathCode: 'tahsili', expected: ['A', 'B', 'C', 'D'] },
+  { name: 'complete Physics legacy omitted scope', subjects: [subjectRow(physicsSubject, 60)], pathCode: undefined, expected: ['أ', 'ب', 'ج', 'د'] },
   { name: 'incomplete Physics', subjects: [subjectRow(physicsSubject, 59)], expected: ['أ', 'ب', 'ج', 'د'] },
   { name: 'mixed Physics and Qudurat', subjects: [subjectRow(physicsSubject, 59), subjectRow(quantitativeSubject, 1)], expected: ['أ', 'ب', 'ج', 'د'] },
   { name: 'complete Qudurat', subjects: [subjectRow(quantitativeSubject, 60)], expected: ['أ', 'ب', 'ج', 'د'] },
@@ -469,7 +481,7 @@ for (const { name, subjects, expected } of [
     const questions = Array.from({ length: 60 }, (_, sortOrder) => ({
       questionId: `12234d5a-6ebc-4a8d-864a-${String(sortOrder + 1).padStart(12, '0')}`,
       questionVersion: 1, sortOrder, points: 1, type: 'mcq', text: 'احسب القيمة',
-      imageUrl, imageAlt, optionsEmbeddedInImage: false, options,
+      imageUrl, imageAlt, optionsEmbeddedInImage: false, options, pathCode,
       selectedOptionIndex: 2, correctOptionIndex: 1, answered: true, correct: false, markedForReview: false, timeSpentSeconds: 1,
     }));
     await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
@@ -488,9 +500,76 @@ for (const { name, subjects, expected } of [
     }
     await expect(rows.nth(2).getByText('اختيارك', { exact: true })).toBeVisible();
     await expect(rows.nth(1).getByText('الإجابة الصحيحة', { exact: true })).toBeVisible();
-    if (name === 'complete Physics' && process.env.TAHSILI_REVIEW_PROOF) {
+    if (name === 'complete Physics pinned Tahsili' && process.env.TAHSILI_REVIEW_PROOF) {
       await page.setViewportSize({ width: 390, height: 844 });
       await rows.first().locator('xpath=../..').screenshot({ path: process.env.TAHSILI_REVIEW_PROOF });
     }
   });
 }
+
+test('mixed self quiz keeps each pinned path choice style across attempt and review', async ({ page }) => {
+  await auth(page);
+  const options = [0, 1, 2].map(index => ({ index, text: `قيمة الخيار ${index + 10}`, assetId: '' }));
+  const questions = ['P_TAHSILI','science'].map((pathCode, index) => ({
+    ...customLabelQuestion, id: `q-${index}`, sortOrder: index, pathCode, learnerPresentation: undefined,
+    text: `سؤال ${index}`, options,
+  }));
+  const title = 'اختبار ذاتي';
+  const attempt = { id: 'attempt-1', assessmentId: '', assessmentVersion: 0, attemptNumber: 1, status: 'in_progress',
+    title, startedAt: new Date().toISOString(), expiresAt: null, allowQuestionReview: true, questions, answers: [],
+  };
+  await page.route('**/api/v1/assessment-attempts/attempt-1', r => r.fulfill({ json: { attempt } }));
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
+    result: { ...result, totalQuestions: 2, correctAnswers: 2 }, title, attemptNumber: 1, allowQuestionReview: true,
+    showAnswers: true, showExplanations: true, showResultsReport: true,
+    subjectResults: [subjectRow(mathSubject, 1), subjectRow(physicsSubject, 1)],
+    questions: questions.map(question => ({ ...question, questionId: question.id, questionVersion: question.version, selectedOptionIndex: 1, correctOptionIndex: 1, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1 })),
+  } } }));
+  for (const [surface, url] of [['attempt','/assessment-attempts/attempt-1'],['review','/assessment-results/attempt-1']]) {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    if (surface === 'review') await page.getByRole('button', { name: /^مراجعة الأسئلة/ }).click();
+    const rows = page.getByRole('group', { name: 'الاختيارات' }).locator(':scope > div');
+    for (const [questionIndex, labels] of [['A','B','C'],['أ','ب','ج']].entries()) {
+      for (const [index,label] of labels.entries()) await expect(rows.nth(index).getByText(label,{exact:true})).toBeVisible();
+      if (surface === 'review') await expect(rows.nth(1).getByText('الإجابة الصحيحة',{exact:true})).toBeVisible();
+      if (questionIndex === 0) await page.getByRole('button',{name:'التالي',exact:true}).click();
+    }
+  }
+});
+
+test('full Tahsili mock with generic title retains per-version labels across four subjects', async ({ page }) => {
+  await auth(page);
+  const subjects = [mathSubject, physicsSubject, { subjectId: 'chem', subjectName: 'الكيمياء' }, { subjectId: 'bio', subjectName: 'الأحياء' }];
+  const title = 'المحاكي الكامل';
+  const questions = subjects.map((subject, index) => ({
+    ...customLabelQuestion, id: `q-${index}`, sortOrder: index, sectionId: `sec-${index}`, pathCode: 'tahsili',
+    learnerPresentation: index === 1 ? { optionLabelStyle: 'arabic' } : index === 3 ? customLabelQuestion.learnerPresentation : undefined,
+    text: `سؤال ${subject.subjectName}`, options: [2,0,1].map(option => ({ index: option, text: `قيمة الخيار ${option+10}`, assetId: '' })),
+  }));
+  const expected = [['C','A','B'],['ج','أ','ب'],['C','A','B'],['تسمية-اثنان','تسمية-صفر','تسمية-واحد']];
+  const attempt = {
+    id: 'attempt-1', assessmentId: 'a1', assessmentVersion: 1, attemptNumber: 1, status: 'in_progress', title,
+    kind: 'mock', mockPresentationMode: 'flexible', mockStrictSectionLock: false,
+    startedAt: new Date().toISOString(), expiresAt: null, allowQuestionReview: true, questions, answers: [],
+    sections: subjects.map((subject,index) => ({ id: `sec-${index}`, title: subject.subjectName, subjectId: subject.subjectId, sortOrder: index, timeLimitSeconds: null, domain: '', strictLock: false })),
+  };
+  await page.route('**/api/v1/assessments/a1/attempts', r => r.fulfill({ json: { attempt } }));
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review', r => r.fulfill({ json: { detail: {
+    result: { ...result, totalQuestions: 4, correctAnswers: 4 }, title, attemptNumber: 1, allowQuestionReview: true,
+    showAnswers: true, showExplanations: true, showResultsReport: true, subjectResults: subjects.map(subject => subjectRow(subject,1)),
+    questions: questions.map(question => ({ ...question, questionId: question.id, questionVersion: question.version, selectedOptionIndex: 2, correctOptionIndex: 2, answered: true, correct: true, markedForReview: false, timeSpentSeconds: 1 })),
+  } } }));
+  for (const [surface,url] of [['attempt','/assessments/a1/start'],['review','/assessment-results/attempt-1']]) {
+    await page.goto(url,{waitUntil:'domcontentloaded'});
+    if (surface === 'review') await page.getByRole('button',{name:/^مراجعة الأسئلة/}).click();
+    const rows = page.getByRole('group',{name:'الاختيارات'}).locator(':scope > div');
+    for (const [questionIndex,labels] of expected.entries()) {
+      for (const [index,label] of labels.entries()) {
+        await expect(rows.nth(index).getByText(label,{exact:true})).toBeVisible();
+        await expect(rows.nth(index).getByText(questions[questionIndex].options[index].text,{exact:true})).toBeVisible();
+      }
+      if (surface === 'review') await expect(rows.first().getByText('الإجابة الصحيحة',{exact:true})).toBeVisible();
+      if (questionIndex < expected.length - 1) await page.getByRole('button',{name:'التالي',exact:true}).click();
+    }
+  }
+});

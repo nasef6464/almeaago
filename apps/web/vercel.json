@@ -17,7 +17,8 @@
       "fix/course-journey-audit-20261225": false,
       "fix/student-question-review": false,
       "fix/learner-choice-grid-surfaces": false,
-      "integration/learner-course-20261226": false
+      "integration/learner-course-20261226": false,
+      "fix/tahsili-review-option-labels": false
     }
   },
   "headers": [

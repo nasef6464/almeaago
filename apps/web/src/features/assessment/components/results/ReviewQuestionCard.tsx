@@ -14,28 +14,13 @@ import { QuestionAssistantPanel } from '../../../ai/components/QuestionAssistant
 import { QuestionAssetImage } from '../../../learning/components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../../shared/components/QuestionRichContent';
 import type { ResultDetail, ReviewQuestion } from '../../api/attempt-client';
-import { optionLabel, resolveOptionLabelIndex, showOptionLabels, showOptionText } from '../../questionPresentation';
-import { normalizeArabic, subjectAliasGroups } from '../../../taxonomy/utils/canonicalPathResolver';
+import { assessmentOptionLabel, showOptionLabels, showOptionText } from '../../questionPresentation';
 import { ReviewFigure } from './ReviewFigure';
 import { QuestionNoteForm } from './QuestionNoteForm';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
 import { AssessmentReviewVideo } from '../AssessmentReviewVideo';
 import { resolveReviewImage } from './reviewQuestionHelpers';
-
-// Math is shared by multiple tracks, so its subject name alone is not enough.
-const tahsiliScienceSubjects = new Set(
-  [...subjectAliasGroups.physics, ...subjectAliasGroups.chemistry, ...subjectAliasGroups.biology].map(normalizeArabic),
-);
-
-function hasCompleteTahsiliScienceSubject(detail: ResultDetail): boolean {
-  const subjects = detail.subjectResults;
-  if (subjects?.length !== 1) return false;
-  const [subject] = subjects;
-  // Aggregate evidence is only safe to apply to an individual question if it covers the entire result.
-  return subject.total > 0 && subject.total === detail.questions?.length &&
-    subject.total === detail.result.totalQuestions && tahsiliScienceSubjects.has(normalizeArabic(subject.subjectName));
-}
 
 interface ReviewQuestionCardProps {
   question: ReviewQuestion;
@@ -72,8 +57,6 @@ export function ReviewQuestionCard({
     [question.imageUrl, question.text],
   );
   const imageEmbeddedOptions = question.optionsEmbeddedInImage;
-  const isTahsili = hasCompleteTahsiliScienceSubject(detail);
-  const legacyLatinLabels = isTahsili || (imageEmbeddedOptions && question.options.some(option => /^[a-d]$/i.test(option.text.trim())));
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = Boolean(resolvedImageUrl || question.imageAssetId) && hasChoiceImages;
   const choicesShowText = showOptionText(question.learnerPresentation, false);
@@ -170,8 +153,7 @@ export function ReviewQuestionCard({
         separatesStemArtwork={dualArtwork}
       >
         {question.options.map((option, displayIndex) => {
-          const labelIndex = resolveOptionLabelIndex(question.learnerPresentation, option.index, displayIndex, imageEmbeddedOptions || isTahsili);
-          const label = optionLabel(labelIndex, question.learnerPresentation, imageEmbeddedOptions ? option.text : undefined, legacyLatinLabels);
+          const label = assessmentOptionLabel(detail.title, question, option, displayIndex);
           const selected = question.selectedOptionIndex === option.index;
           const correct = detail.showAnswers && question.correctOptionIndex === option.index;
           const feedback = <>
