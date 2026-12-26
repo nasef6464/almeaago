@@ -14,6 +14,7 @@ func (r *Repository) getSelfQuizResultDetail(ctx context.Context, student, id st
 		return out, mapError(err)
 	}
 	out.Title = "اختبار ذاتي"
+	out.AssessmentKind = "self"
 	out.AllowQuestionReview, out.ShowAnswers, out.ShowExplanations, out.ShowResultsReport = true, true, true, true
 	out.SkillAnalysis, err = r.selfQuizSkillAnalysis(ctx, student, id, out.Result.TotalQuestions)
 	if err != nil {

@@ -24,6 +24,12 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
     }
 
   async function save(andPublish = false) {
+      if (p.schoolDraftSchoolId && (!detail || detail.schoolDraftSchoolId !== p.schoolDraftSchoolId ||
+        detail.workflowStatus !== 'draft' || !effectiveId || version.kind !== 'normal' || version.accessType !== 'private' ||
+        version.pathId !== p.initialPathId || version.subjectId !== p.initialSubjectId || isVisible || andPublish)) {
+        setError('احفظ المسودة الخاصة في نفس المدرسة والمادة دون نشرها.'); return;
+      }
+
       if (command) {
         if (andPublish) return;
         if (!preparedDrafts) { setError('جهّز المسودة أولًا.'); return; }
@@ -54,6 +60,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
           isVisible,
           version: {
             ...version,
+            practiceFeedbackMode: version.kind === 'normal' && version.normalMode === 'practice' ? version.practiceFeedbackMode ?? 'after_submission' : 'after_submission',
             timeLimitSeconds: version.timeLimitSeconds ? Number(version.timeLimitSeconds) : null,
           },
           sections,
@@ -141,6 +148,7 @@ export function useAssessmentEditorActions(p: AssessmentEditorPanelProps, form: 
     }
 
   async function workflow(status: AssessmentWorkflowStatus, notes = '') {
+      if (p.schoolDraftSchoolId) return;
       if (!effectiveId || !detail || savingRef.current || visibilitySaving) return;
       if (status === 'draft' && detail.isPublished && !window.confirm('سيُلغى نشر الاختبار فورًا. لن يستطيع الطلاب بدء محاولات جديدة حتى إعادة اعتماده ونشره. هل تريد المتابعة؟')) return;
       if (status === 'rejected' && !notes.trim()) { setError('اكتب ملاحظات المراجعة قبل رفض الاختبار حتى يعرف المؤلف ما يجب إصلاحه.'); return; }

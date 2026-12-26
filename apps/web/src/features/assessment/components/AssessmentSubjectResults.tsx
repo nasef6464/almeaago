@@ -1,4 +1,5 @@
 import type { ResultDetail } from '../api/attempt-client';
+import { skillDiagnosticAccuracy, skillEvidenceText } from '../resultSkillEvidence';
 
 function ScoreBar({ label, value, height }: { label: string; value: number; height: string }) {
   return (
@@ -11,11 +12,12 @@ function ScoreBar({ label, value, height }: { label: string; value: number; heig
 type ResultSkill = NonNullable<ResultDetail['skillAnalysis']>['items'][number];
 
 function SkillEvidence({ skill }: { skill: ResultSkill }) {
+  const accuracy = skillDiagnosticAccuracy(skill);
   return (
     <div className="space-y-1 rounded-lg border border-slate-100 p-2">
-      <div className="flex items-center justify-between gap-3 text-sm"><span>{skill.skillName}</span><strong>{skill.mastery}٪</strong></div>
-      <ScoreBar label={skill.skillName} value={skill.mastery} height="h-1.5" />
-      <p className="text-xs text-slate-500">{skill.correctCount} صحيح من {skill.questionCount}</p>
+      <div className="flex items-center justify-between gap-3 text-sm"><span>{skill.skillName}</span><strong>{accuracy == null ? 'أدلة محدودة' : `${accuracy}٪`}</strong></div>
+      {accuracy != null && <ScoreBar label={skill.skillName} value={accuracy} height="h-1.5" />}
+      <p className="text-xs text-slate-500">{skillEvidenceText(skill)}</p>
     </div>
   );
 }

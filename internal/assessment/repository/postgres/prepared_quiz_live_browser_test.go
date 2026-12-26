@@ -22,6 +22,7 @@ import (
 	aipg "github.com/nasef6464/almeaago/internal/ai/repository/postgres"
 	aihttp "github.com/nasef6464/almeaago/internal/ai/transport/http"
 	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
+	assessmentcatalog "github.com/nasef6464/almeaago/internal/assessment/catalog"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
 	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
 	commerceapp "github.com/nasef6464/almeaago/internal/commerce/application"
@@ -40,6 +41,9 @@ import (
 	learningpg "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	learninghttp "github.com/nasef6464/almeaago/internal/learning/transport/http"
 	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
+	orgapp "github.com/nasef6464/almeaago/internal/organizations/application"
+	orgpg "github.com/nasef6464/almeaago/internal/organizations/repository/postgres"
+	orghttp "github.com/nasef6464/almeaago/internal/organizations/transport/http"
 	"github.com/nasef6464/almeaago/internal/platform/security"
 	questionapp "github.com/nasef6464/almeaago/internal/questionbank/application"
 	questionpg "github.com/nasef6464/almeaago/internal/questionbank/repository/postgres"
@@ -58,6 +62,17 @@ type learnerChoiceGridMedia struct{}
 func (learnerChoiceGridMedia) PresignGet(_ context.Context, assetID string, _ time.Duration) (string, error) {
 	if assetID != "00000000-0000-0000-0000-000000000094" {
 		return "", fmt.Errorf("unexpected learner choice media asset %s", assetID)
+	}
+	return "/review-fixture.webm", nil
+}
+
+// Synthetic local media fixture: real content reader must resolve the exact upload
+// association; only its known private object gets a browser-intercepted test URL.
+type preparedBrowserMediaPresigner struct{}
+
+func (preparedBrowserMediaPresigner) PresignGet(_ context.Context, assetID string, _ time.Duration) (string, error) {
+	if assetID != "00000000-0000-4000-8000-000000000203" {
+		return "", errors.New("unexpected synthetic video asset")
 	}
 	return "/review-fixture.webm", nil
 }
@@ -154,6 +169,74 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	if err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" {
+		_, err = db.Exec(ctx, `
+UPDATE paths SET code='LIVE-QUDRAT',name='مسار قدرات تجريبي' WHERE id='00000000-0000-4000-8000-000000000003';
+INSERT INTO questions(question_code,path_id,subject_id,workflow_status)
+SELECT 'LIVE-PROFILE-'||n,'00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','approved' FROM generate_series(1,119) n;
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index)
+SELECT id,1,'mcq','سؤال محاكاة اصطناعي '||question_code,0 FROM questions WHERE question_code LIKE 'LIVE-PROFILE-%';
+INSERT INTO question_options(question_id,version,option_index,option_text)
+SELECT id,1,n,'خيار تجريبي '||n FROM questions CROSS JOIN generate_series(0,3) n WHERE question_code LIKE 'LIVE-PROFILE-%';`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if os.Getenv("PREPARED_STAFF_AUTHORING") == "1" {
+		trainer, createErr := identityRepo.CreateUser(ctx, "مدرب تجريبي", "prepared-trainer@example.invalid", hash, identity.RoleTeacher)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO content_trainer_path_scopes(user_id,path_id) VALUES($1::uuid,'00000000-0000-4000-8000-000000000003')`, trainer.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO content_trainer_permissions(user_id,permissions) VALUES($1::uuid,'{"manageAssessments":true}'::jsonb)`, trainer.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if os.Getenv("PREPARED_TRAINER_SCOPE_CHOICES") == "1" {
+		scoped, createErr := identityRepo.CreateUser(ctx, "مدرب مادة تجريبي", "prepared-subject-trainer@example.invalid", hash, identity.RoleTeacher)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		_, err = db.Exec(ctx, `
+INSERT INTO paths(id,code,name,sort_order) VALUES('00000000-0000-4000-8000-000000000301','LIVE-SCOPE-P','مسار الإسناد الثاني',50);
+INSERT INTO subjects(id,path_id,code,name) VALUES('00000000-0000-4000-8000-000000000302','00000000-0000-4000-8000-000000000301','LIVE-SCOPE-S','مادة الإسناد فقط'),('00000000-0000-4000-8000-000000000303','00000000-0000-4000-8000-000000000301','LIVE-SCOPE-FORBIDDEN','مادة غير مسندة');
+INSERT INTO questions(id,question_code,path_id,subject_id,workflow_status) VALUES('00000000-0000-4000-8000-000000000304','LIVE-SCOPE-Q','00000000-0000-4000-8000-000000000301','00000000-0000-4000-8000-000000000302','approved');
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES('00000000-0000-4000-8000-000000000304',1,'mcq','سؤال الإسناد التجريبي',0);
+INSERT INTO question_options(question_id,version,option_index,option_text) VALUES('00000000-0000-4000-8000-000000000304',1,0,'نعم'),('00000000-0000-4000-8000-000000000304',1,1,'لا');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO content_trainer_subject_scopes(user_id,subject_id) VALUES($1::uuid,'00000000-0000-4000-8000-000000000302')`, scoped.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO content_trainer_permissions(user_id,permissions) VALUES($1::uuid,'{"manageAssessments":true}'::jsonb)`, scoped.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if os.Getenv("PREPARED_SCHOOL_AUTHORING") == "1" {
+		teacher, createErr := identityRepo.CreateUser(ctx, "معلم تجريبي", "prepared-school-teacher@example.invalid", hash, identity.RoleTeacher)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		_, err = db.Exec(ctx, `
+INSERT INTO schools(id,code,name) VALUES ('00000000-0000-4000-8000-000000000091','LIVE-AUTHOR-SCHOOL','مدرسة التأليف التجريبية');
+INSERT INTO classes(id,school_id,code,name) VALUES ('00000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000091','LIVE-AUTHOR-CLASS','فصل الإسناد التجريبي');
+INSERT INTO school_contracts(school_id,status) VALUES ('00000000-0000-4000-8000-000000000091','active');
+INSERT INTO school_contract_modules(contract_id,module_code,enabled) SELECT id,'SCHOOL_ASSESSMENTS',true FROM school_contracts WHERE school_id='00000000-0000-4000-8000-000000000091';
+INSERT INTO school_memberships(school_id,user_id,role,status) SELECT '00000000-0000-4000-8000-000000000091',id,'student','active' FROM users WHERE email='prepared-owner@example.invalid';
+INSERT INTO class_memberships(class_id,user_id,status) SELECT '00000000-0000-4000-8000-000000000092',id,'active' FROM users WHERE email='prepared-owner@example.invalid';`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO school_memberships(school_id,user_id,role,status) VALUES('00000000-0000-4000-8000-000000000091',$1::uuid,'teacher','active')`, teacher.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `INSERT INTO teaching_assignments(school_id,teacher_id,class_id,subject_id) VALUES('00000000-0000-4000-8000-000000000091',$1::uuid,'00000000-0000-4000-8000-000000000092','00000000-0000-4000-8000-000000000004')`, teacher.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	_, err = db.Exec(ctx, `
 INSERT INTO skills(id,subject_id,code,name,kind) VALUES ('00000000-0000-0000-0000-000000000020','00000000-0000-4000-8000-000000000004','LIVE-MAIN','المهارة الرئيسية','main');
 INSERT INTO skills(id,subject_id,parent_skill_id,code,name,kind) VALUES ('00000000-0000-0000-0000-000000000021','00000000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000020','LIVE-SUB','مهارة فرعية تجريبية','sub');
@@ -232,6 +315,25 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 			}
 		}
 	}
+	questions := []assessment.QuestionPlacement{{QuestionID: "00000000-0000-0000-0000-000000000005", QuestionVersion: 1, Points: 1}}
+	if os.Getenv("PREPARED_SKILL_FOLLOWUP") == "1" {
+		_, err = db.Exec(ctx, `
+UPDATE lessons SET video_url='' WHERE id='00000000-0000-0000-0000-000000000024';
+INSERT INTO assets(id,object_key,mime_type,size_bytes,status) VALUES('00000000-0000-4000-8000-000000000203','courses/videos/synthetic-skill.webm','video/webm',100,'active');
+INSERT INTO lesson_assets(lesson_id,asset_id,purpose) VALUES('00000000-0000-0000-0000-000000000024','00000000-0000-4000-8000-000000000203','video');
+
+INSERT INTO questions(id,question_code,path_id,subject_id,workflow_status) VALUES
+('00000000-0000-4000-8000-000000000201','LIVE-SKILL-A','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','approved'),
+('00000000-0000-4000-8000-000000000202','LIVE-SKILL-B','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','approved');
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES
+('00000000-0000-4000-8000-000000000201',1,'mcq','سؤال مهاري تجريبي ثان',0),('00000000-0000-4000-8000-000000000202',1,'mcq','سؤال مهاري تجريبي ثالث',0);
+INSERT INTO question_options(question_id,version,option_index,option_text) SELECT q.id,1,n.idx,n.txt FROM questions q CROSS JOIN (VALUES(0,'نعم'),(1,'لا')) n(idx,txt) WHERE q.question_code IN ('LIVE-SKILL-A','LIVE-SKILL-B');
+INSERT INTO question_skill_links(question_id,skill_id,relation_type) SELECT id,'00000000-0000-0000-0000-000000000021','sub' FROM questions WHERE question_code IN ('LIVE-SKILL-A','LIVE-SKILL-B');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		questions = append(questions, assessment.QuestionPlacement{QuestionID: "00000000-0000-4000-8000-000000000201", QuestionVersion: 1, SortOrder: 1, Points: 1}, assessment.QuestionPlacement{QuestionID: "00000000-0000-4000-8000-000000000202", QuestionVersion: 1, SortOrder: 2, Points: 1})
+	}
 	auth := identityapp.NewService(identityRepo)
 	adminService := identityapp.NewAdminService(identityRepo, reportingpg.NewAdminUserDirectory(db))
 	repo := New(db, operationspg.NewAuditWriter())
@@ -239,7 +341,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	created, err := defs.Create(ctx, adminUser, assessment.Write{
 		Code: "LIVE-PREPARED", OwnerType: assessment.OwnerPlatform, IsVisible: true,
 		Version:   assessment.Version{Title: "اختبار تجريبي جاهز", PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", Kind: assessment.KindNormal, NormalMode: assessment.ModeExam, OptionLayout: "auto", ShowResultsReport: true, ShowAnswers: true, ShowExplanations: true, AllowQuestionReview: true, MaxAttempts: 10, PassingScore: 60, Presentation: []byte(`{}`)},
-		Questions: []assessment.QuestionPlacement{{QuestionID: "00000000-0000-0000-0000-000000000005", QuestionVersion: 1, Points: 1}},
+		Questions: questions,
 	})
 	if err != nil {
 		t.Fatalf("create assessment: %v", err)
@@ -284,14 +386,31 @@ INSERT INTO school_memberships(school_id,user_id,role,status)
 			t.Fatal(err)
 		}
 	}
-	_, err = db.Exec(ctx, `
+	practiceFeedback := assessment.PracticeFeedbackAfterSubmission
+	if os.Getenv("PREPARED_FEEDBACK_TEST") == "1" {
+		practiceFeedback = assessment.PracticeFeedbackAfterAnswer
+		if _, err = db.Exec(ctx, `UPDATE question_versions SET explanation='شرح تجريبي مثبت للإجابة' WHERE question_id='00000000-0000-0000-0000-000000000005' AND version=1`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = db.Exec(ctx, fmt.Sprintf(`
 INSERT INTO assessments(id,assessment_code) VALUES ('00000000-0000-0000-0000-000000000026','LIVE-TOPIC-PRACTICE');
-INSERT INTO assessment_versions(assessment_id,version,title,path_id,subject_id,assessment_kind,normal_mode,version_status,published_at,max_attempts) VALUES ('00000000-0000-0000-0000-000000000026',1,'تدريب الموضوع التجريبي','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','normal','practice','published',now(),10);
+INSERT INTO assessment_versions(assessment_id,version,title,path_id,subject_id,assessment_kind,normal_mode,version_status,published_at,max_attempts,practice_feedback_mode,show_answers,show_explanations,randomize_questions) VALUES ('00000000-0000-0000-0000-000000000026',1,'تدريب الموضوع التجريبي','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','normal','practice','published',now(),10,'%s',true,true,false);
 UPDATE assessments SET workflow_status='approved',is_published=true,published_version=1 WHERE id='00000000-0000-0000-0000-000000000026';
 INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version) VALUES ('00000000-0000-0000-0000-000000000026',1,'00000000-0000-0000-0000-000000000005',1);
-INSERT INTO assessment_learning_placements(assessment_id,assessment_version,slot,path_id,subject_id,topic_id,is_visible) VALUES('00000000-0000-0000-0000-000000000026',1,'foundation','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000022',true)`)
+INSERT INTO assessment_learning_placements(assessment_id,assessment_version,slot,path_id,subject_id,topic_id,is_visible) VALUES('00000000-0000-0000-0000-000000000026',1,'foundation','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000022',true)`, string(practiceFeedback)))
 	if err != nil {
 		t.Fatalf("create topic training: %v", err)
+	}
+	if os.Getenv("PREPARED_FEEDBACK_TEST") == "1" {
+		_, err = db.Exec(ctx, `
+INSERT INTO questions(id,question_code,path_id,subject_id,workflow_status) VALUES ('00000000-0000-4000-8000-000000000099','LIVE-FEEDBACK-SECOND','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','approved');
+INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index,explanation) VALUES ('00000000-0000-4000-8000-000000000099',1,'mcq','سؤال التدريب الثاني',0,'شرح السؤال الثاني فقط');
+INSERT INTO question_options(question_id,version,option_index,option_text) VALUES ('00000000-0000-4000-8000-000000000099',1,0,'اختيار صحيح'),('00000000-0000-4000-8000-000000000099',1,1,'اختيار خاطئ');
+INSERT INTO assessment_version_questions(assessment_id,assessment_version,question_id,question_version,sort_order) VALUES('00000000-0000-0000-0000-000000000026',1,'00000000-0000-4000-8000-000000000099',1,2);`)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, err = db.Exec(ctx, `
 INSERT INTO subjects(id,path_id,code,name) VALUES ('00000000-0000-0000-0000-000000000007','00000000-0000-4000-8000-000000000003','LIVE-S2','المادة الثانية');
@@ -400,7 +519,7 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	}
 	router := chi.NewRouter()
 	router.Mount("/api/v1/auth", identityhttp.New(auth, false, identityhttp.Options{Admin: adminService}))
-	router.Mount("/api/v1/assessments", assessmenthttp.New(defs, auth, attempts))
+
 	router.Mount("/api/v1/assessment-attempts", assessmenthttp.NewAttempts(attempts, auth, assessmentapp.NewSelfQuizService(repo)))
 	router.Mount("/api/v1/assessment-assignments", assessmenthttp.NewAssignments(assessmentapp.NewAssignmentService(repo), auth))
 	learningService := learningapp.NewService(learningpg.New(db), questionapp.NewService(questionpg.New(db, operationspg.NewAuditWriter())))
@@ -410,12 +529,38 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	aiService := aiapp.NewService(aipg.New(db, operationspg.NewAuditWriter()), learningpg.New(db), questionpg.New(db, operationspg.NewAuditWriter()), nil, aiapp.Config{})
 	aiService.SetResultReviewReader(repo)
 	router.Mount("/api/v1/ai", aihttp.New(aiService, auth))
-	router.Mount("/api/v1/questions", questionhttp.New(questionapp.NewService(questionpg.New(db, operationspg.NewAuditWriter())), auth))
-	router.Mount("/api/v1/public-assessments", assessmenthttp.NewPublicSessions(sessions))
-	router.Mount("/api/v1/taxonomy", taxonomyhttp.New(taxonomyapp.NewService(taxonomypg.New(db)), auth))
 	contentRepo := contentpg.New(db, operationspg.NewAuditWriter())
+	questionRepo := questionpg.New(db, operationspg.NewAuditWriter())
+	questionService := questionapp.NewService(questionRepo)
+	if os.Getenv("PREPARED_STAFF_AUTHORING") == "1" {
+		questionService = questionapp.NewServiceWithAuthorScope(questionRepo, contentRepo).WithReviewerScope(contentRepo)
+	}
+	if os.Getenv("PREPARED_SCHOOL_AUTHORING") == "1" {
+		orgRepo := orgpg.New(db, operationspg.NewAuditWriter())
+		orgService := orgapp.NewServiceWithOptions(orgRepo, orgapp.ServiceOptions{PlatformTrainerResolver: contentRepo})
+		router.Mount("/api/v1/schools", orghttp.New(orgService, auth))
+		router.Mount("/api/school-access", orghttp.NewLegacy(orgService, auth))
+		questionService = questionapp.NewServiceWithAuthorScope(questionRepo, contentapp.NewCombinedAuthorScope(contentRepo, orgRepo)).WithReviewerScope(contentRepo)
+	}
+	router.Mount("/api/v1/questions", questionhttp.New(questionService, auth))
+	router.Mount("/api/v1/public-assessments", assessmenthttp.NewPublicSessions(sessions))
+	if os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" {
+		router.Handle("/api/v1/public/mock-exams", assessmentcatalog.NewHandler(assessmentcatalog.NewService(assessmentcatalog.NewPostgres(db))))
+	}
+	router.Mount("/api/v1/taxonomy", taxonomyhttp.New(taxonomyapp.NewService(taxonomypg.New(db)), auth))
 	contentService := contentapp.NewService(contentRepo)
+	if os.Getenv("PREPARED_SKILL_FOLLOWUP") == "1" {
+		contentService.WithMediaPresigner(preparedBrowserMediaPresigner{})
+	}
+	if os.Getenv("PREPARED_STAFF_AUTHORING") == "1" || os.Getenv("PREPARED_SCHOOL_AUTHORING") == "1" || os.Getenv("PREPARED_FULL_MOCK_PROFILE") == "1" {
+		router.Mount("/api/v1/content", contenthttp.NewManagement(contentService, auth, contentapp.NewFontService(contentRepo)))
+	}
 	placementService := assessmentapp.NewPlacementService(repo, defs, contentRepo).WithCoursePlacementAuthority(contentService)
+	if os.Getenv("PREPARED_MODE_GUARD") == "1" {
+		commerceRepo := commercepg.New(db, operationspg.NewAuditWriter())
+		commerceService := commerceapp.NewService(commerceRepo, contentRepo, taxonomypg.New(db), nil)
+		placementService = assessmentapp.NewPlacementServiceWithCommerce(repo, defs, contentRepo, commerceService).WithCoursePlacementAuthority(contentService)
+	}
 	packageID := ""
 	if os.Getenv("PREPARED_COURSE_PURCHASE") == "1" {
 		commerceRepo := commercepg.New(db, operationspg.NewAuditWriter())
@@ -439,6 +584,24 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	router.Mount("/api/v1/learning-progress", learninghttp.NewLessonProgress(learningapp.NewLessonProgressService(learningpg.New(db), contentRepo, contentService), auth))
 	router.Mount("/api/v1/learning/navigation-preferences", navigation.NewHandler(navigation.NewService(navigation.NewPostgres(db)), auth))
 	router.Mount("/api/v1/assessment-placements", assessmenthttp.NewPlacements(placementService, auth))
+	router.Mount("/api/v1/assessments", assessmenthttp.NewWithDistribution(defs, auth, assessmentapp.NewAssignmentService(repo), placementService, attempts))
+	if os.Getenv("PREPARED_MODE_GUARD") == "1" {
+		const path = "00000000-0000-4000-8000-000000000003"
+		const subject = "00000000-0000-4000-8000-000000000004"
+		const practice = "00000000-0000-0000-0000-000000000026"
+		// A former permissive deployment may contain incompatible visible rows.
+		_, err = db.Exec(ctx, `INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,slot,path_id,subject_id,is_visible) VALUES
+		  ('00000000-0000-0000-0000-000000000099',$1::uuid,1,'training',$2::uuid,$3::uuid,true),
+		  ('00000000-0000-0000-0000-000000000098',$4::uuid,1,'tests',$2::uuid,$3::uuid,true)`, created.ID, path, subject, practice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(ctx, `INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,slot,path_id,subject_id,topic_id,is_visible) VALUES
+		  ('00000000-0000-0000-0000-000000000096',$1::uuid,1,'foundation',$2::uuid,$3::uuid,'00000000-0000-0000-0000-000000000022',true)`, created.ID, path, subject)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	server := httptest.NewServer(router)
 	defer func() {
 		server.CloseClientConnections()
@@ -498,13 +661,103 @@ INSERT INTO question_options(question_id,version,option_index,option_text) VALUE
 	}
 	t.Logf("prepared live browser: %s", output)
 	if os.Getenv("PREPARED_QUESTION_NOTES") == "1" && os.Getenv("PREPARED_QUESTION_NOTES_BASELINE") != "1" {
-		var count int
-		var version int
-		var note string
-		err = db.QueryRow(ctx, `SELECT count(*)::int,COALESCE(min(question_version),0),COALESCE(min(note),'') FROM assessment_question_notes WHERE question_id='00000000-0000-0000-0000-000000000005'`).Scan(&count, &version, &note)
-		if err != nil || count != 1 || version != 1 || note != "الوحدة في الرسم تحتاج مراجعة." {
-			t.Fatalf("expected one persisted note pinned to v1 (count=%d, version=%d, err=%v)", count, version, err)
+		const qid = "00000000-0000-0000-0000-000000000005"
+		var count, version, unchangedScores int
+		err = db.QueryRow(ctx, `SELECT count(*)::int,COALESCE(min(question_version),0) FROM assessment_question_notes WHERE question_id=$1::uuid`, qid).Scan(&count, &version)
+		if err != nil || count != 2 || version != 1 {
+			t.Fatalf("expected two persisted notes pinned to v1 (count=%d, version=%d, err=%v)", count, version, err)
 		}
+		err = db.QueryRow(ctx, `SELECT count(*)::int FROM assessment_results WHERE assessment_id=$1::uuid AND score IN (0,100)`, created.ID).Scan(&unchangedScores)
+		if err != nil || unchangedScores != 2 {
+			t.Fatalf("original results changed: %d, %v", unchangedScores, err)
+		}
+		// Another published version and assessment remain an independent group.
+		_, err = db.Exec(ctx, `
+		  INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index)
+		  VALUES ('00000000-0000-0000-0000-000000000005',2,'mcq','صياغة جديدة',0);
+		  INSERT INTO question_options(question_id,version,option_index,option_text)
+		  VALUES ('00000000-0000-0000-0000-000000000005',2,0,'نعم'),('00000000-0000-0000-0000-000000000005',2,1,'لا');
+		  UPDATE questions SET current_version=2,published_version=2 WHERE id='00000000-0000-0000-0000-000000000005';`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := defs.Create(ctx, adminUser, assessment.Write{
+			Code: "LIVE-NOTE-V2", OwnerType: assessment.OwnerPlatform, IsVisible: true,
+			Version:   assessment.Version{Title: "اختبار النسخة الجديدة", PathID: "00000000-0000-4000-8000-000000000003", SubjectID: "00000000-0000-4000-8000-000000000004", Kind: assessment.KindNormal, NormalMode: assessment.ModeExam, OptionLayout: "auto", ShowResultsReport: true, AllowQuestionReview: true, MaxAttempts: 3, Presentation: []byte(`{}`)},
+			Questions: []assessment.QuestionPlacement{{QuestionID: qid, QuestionVersion: 2, Points: 1}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, status := range []assessment.WorkflowStatus{assessment.WorkflowPendingReview, assessment.WorkflowApproved} {
+			next, err = defs.SetWorkflow(ctx, adminUser, next.ID, next.Revision, status, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		next, err = defs.SetPublication(ctx, adminUser, next.ID, next.Revision, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var studentID string
+		if err = db.QueryRow(ctx, `SELECT id::text FROM users WHERE email='prepared-owner@example.invalid'`).Scan(&studentID); err != nil {
+			t.Fatal(err)
+		}
+		attempt, err := repo.Start(ctx, studentID, next.ID, "note-v2-start")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = repo.Submit(ctx, studentID, attempt.ID, "note-v2-submit"); err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.SaveQuestionNote(ctx, studentID, attempt.ID, qid, "بلاغ النسخة الثانية"); err != nil {
+			t.Fatal(err)
+		}
+		groups, more, err := repo.ListQuestionNoteGroups(ctx, 1)
+		if err != nil || more || len(groups) != 2 {
+			t.Fatalf("expected two version groups: %+v, %v", groups, err)
+		}
+		if groups[0].QuestionVersion != 2 || groups[0].NoteCount != 1 || groups[1].QuestionVersion != 1 || groups[1].CurrentVersion != 2 || groups[1].NoteCount != 2 || groups[1].Stem == "صياغة جديدة" {
+			t.Fatalf("version groups not isolated: %+v", groups)
+		}
+		detail, _, err := repo.ListQuestionNoteDetails(ctx, qid, 2, 1)
+		if err != nil || len(detail) != 1 || detail[0].AssessmentTitle != "اختبار النسخة الجديدة" {
+			t.Fatalf("new version source: %+v, %v", detail, err)
+		}
+		down, err := os.ReadFile("../../../../migrations/000101_assessment_question_note_groups.down.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, string(down)); err == nil {
+			t.Fatal("rollback silently deleted review state")
+		}
+		// Test a preexisting-note backfill and empty-state rollback in a transaction
+		// that is never committed; original persisted reports remain unchanged.
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err = tx.Exec(ctx, `DELETE FROM assessment_question_note_groups`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, string(down)); err != nil {
+			t.Fatalf("empty rollback: %v", err)
+		}
+		up, err := os.ReadFile("../../../../migrations/000101_assessment_question_note_groups.up.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, string(up)); err != nil {
+			t.Fatalf("backfill: %v", err)
+		}
+		if err = tx.QueryRow(ctx, `SELECT count(*)::int FROM assessment_question_note_groups WHERE status='new'`).Scan(&count); err != nil || count != 2 {
+			t.Fatalf("backfilled group count: %d, %v", count, err)
+		}
+		if err = tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		t.Log("genuine PostgreSQL question note groups: immutable version and source title isolation, historical grade retention, populated down blocked and backfill verified")
 	}
 
 	if os.Getenv("PREPARED_LEARNER_CHOICE_GRID") == "1" {

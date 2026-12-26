@@ -215,7 +215,7 @@ test('mobile review filters wrong unanswered and correct questions without leaki
 
 test('subject skills nest only under a measured main skill in the same subject', async ({ page }) => {
   await auth(page);
-  const baseSkill = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', questionCount: 1, correctCount: 0, mastery: 0, status: 'weak' };
+  const baseSkill = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', questionCount: 1, answeredCount: 1, answeredAccuracy: 0, correctCount: 0, mastery: 0, status: 'insufficient' };
   await page.route('**/api/v1/assessment-attempts/attempt-1/review', route => json(route, {
     detail: {
       result: historyItem, assessmentId: 'assessment-1', assessmentVersion: 2, title: 'محاكي كمي', attemptNumber: 1,
@@ -238,10 +238,12 @@ test('subject skills nest only under a measured main skill in the same subject',
   const math = page.getByRole('region', { name: 'أداؤك في مادة الرياضيات' });
   await math.getByText('تفاصيل المهارات (5)').click();
   const children = math.getByRole('group', { name: 'المهارات الفرعية ضمن الكسور' });
-  await expect(children.getByRole('progressbar', { name: 'قسمة الكسور' })).toBeVisible();
-  await expect(math.getByRole('progressbar', { name: 'تحويل الوحدات' })).toBeVisible();
-  await expect(math.getByRole('progressbar', { name: 'التقريب' })).toBeVisible();
-  await expect(math.getByRole('progressbar', { name: 'الجبر' })).toBeVisible();
+  await expect(children.getByText('قسمة الكسور',{exact:true})).toBeVisible();
+  await expect(children.getByRole('progressbar',{name:'قسمة الكسور'})).toHaveCount(0);
+  await expect(children.getByText('أدلة محدودة',{exact:true})).toBeVisible();
+  await expect(math.getByText('تحويل الوحدات',{exact:true})).toBeVisible();
+  await expect(math.getByText('التقريب',{exact:true})).toBeVisible();
+  await expect(math.getByText('الجبر',{exact:true})).toBeVisible();
   await expect(math.getByRole('group', { name: /^المهارات الفرعية ضمن/ })).toHaveCount(1);
   await expect(math.getByRole('progressbar', { name: 'الحركة' })).toHaveCount(0);
 });
@@ -273,17 +275,17 @@ test('mock sections fold independently of subjects and question review', async (
 
 test('more details opens the skill analysis with subject filters and scoped actions', async ({ page }) => {
   await auth(page);
-  const base = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', questionCount: 2, correctCount: 1, status: 'weak' };
+  const base = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', questionCount: 10, answeredCount: 10, correctCount: 4, status: 'weak' };
   await page.route('**/api/v1/assessment-attempts/attempt-1/review', route => json(route, {
     detail: {
       result: historyItem, assessmentId: 'assessment-1', assessmentVersion: 2, title: 'محاكي كمي', attemptNumber: 1,
       allowQuestionReview: false, showAnswers: false, showExplanations: false, showResultsReport: true, analysisMode: 'bank',
       skillAnalysis: { complete: true, items: [
-        { ...base, skillId: 'geometry', skillName: 'الهندسة', mastery: 80, status: 'strong' },
-        { ...base, skillId: 'fraction', skillName: 'الكسور', mastery: 50, sectionName: 'الأعداد', foundationTopics: [{ id: 'fractions', title: 'تأسيس الكسور', isLocked: false }] },
-        { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'motion', skillName: 'الحركة', mastery: 40 },
-        { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'energy', skillName: 'الطاقة', mastery: 60, status: 'average' },
-        { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'force', skillName: 'القوة', mastery: 70, status: 'average' },
+        { ...base, skillId: 'geometry', skillName: 'الهندسة', correctCount: 8, answeredAccuracy: 80, mastery: 80, status: 'strong' },
+        { ...base, skillId: 'fraction', skillName: 'الكسور', correctCount: 5, answeredAccuracy: 50, mastery: 50, status: 'average', sectionName: 'الأعداد', foundationTopics: [{ id: 'fractions', title: 'تأسيس الكسور', isLocked: false }] },
+        { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'motion', skillName: 'الحركة', correctCount: 4, answeredAccuracy: 40, mastery: 40 },
+        { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'energy', skillName: 'الطاقة', correctCount: 6, answeredAccuracy: 60, mastery: 60, status: 'average' },
+        { ...base, subjectId: 'science', subjectName: 'العلوم', skillId: 'force', skillName: 'القوة', correctCount: 7, answeredAccuracy: 70, mastery: 70, status: 'average' },
       ] },
     },
   }));
@@ -327,7 +329,7 @@ test('full report links follow-up actions to the verified foundation topic', asy
       ? json(route, { lesson: { id: 'approved-video', type: 'video', videoUrl: '/review-fixture.webm' } })
       : json(route, { message: 'الدرس غير متاح لهذا الحساب.' }, 403);
   });
-  const skill = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', questionCount: 2, correctCount: 0, mastery: 0, status: 'weak' };
+  const skill = { pathId: 'path-1', subjectId: 'math', subjectName: 'الرياضيات', questionCount: 3, answeredCount: 3, answeredAccuracy: 0, correctCount: 0, mastery: 0, status: 'weak' };
   await page.route('**/api/v1/assessment-attempts/attempt-1/review', route => json(route, {
     detail: {
       result: historyItem, assessmentId: 'assessment-1', assessmentVersion: 2, title: 'محاكي كمي', attemptNumber: 1,
@@ -371,4 +373,27 @@ test('full report links follow-up actions to the verified foundation topic', asy
   await expect(fraction.getByRole('alert')).toBeVisible();
   await expect(video).not.toBeVisible();
   expect(lessonRequests).toBe(2);
+});
+
+
+test('legacy or unanswered skill results never produce a weakness recommendation', async ({page})=>{
+  await auth(page);
+  await page.route('**/api/v1/assessment-attempts/attempt-1/review',route=>json(route,{detail:{
+    result:historyItem,assessmentId:'assessment-1',assessmentVersion:2,title:'نتيجة تجريبية',attemptNumber:1,
+    allowQuestionReview:false,showAnswers:false,showExplanations:false,showResultsReport:true,
+    skillAnalysis:{complete:true,items:[
+      {pathId:'p',subjectId:'s',subjectName:'المادة',skillId:'unknown',skillName:'بيانات قديمة',questionCount:1,correctCount:0,mastery:0,status:'weak'},
+      {pathId:'p',subjectId:'s',subjectName:'المادة',skillId:'untouched',skillName:'مهارة دون إجابة',questionCount:10,answeredCount:0,correctCount:0,mastery:0,status:'insufficient'}
+    ]}
+  }}));
+  await page.goto('/assessment-results/attempt-1',{waitUntil:'domcontentloaded'});
+  await expect(page.getByText('مهارات بأدلة غير كافية',{exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/خطة تحسين لمهارة/})).toHaveCount(0);
+  const insufficient=page.getByRole('heading',{name:'مهارات بأدلة غير كافية',exact:true}).locator('../..');
+  await expect(insufficient.getByText('مهارة دون إجابة',{exact:true})).toBeVisible();
+  await expect(insufficient.getByText('0 صحيحة من 0 مجاب عنها · 10 دون إجابة',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'تفاصيل أكثر'}).click();
+  const dialog=page.getByRole('dialog',{name:'تحليل المهارات'});
+  await expect(dialog.getByText('أدلة محدودة',{exact:true})).toHaveCount(2);
+  await expect(dialog.getByText('تحتاج تدريبًا',{exact:true})).toHaveCount(0);
 });

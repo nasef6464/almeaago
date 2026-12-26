@@ -1,5 +1,6 @@
 import { CheckCircle2, Layers, Settings, FileQuestion, X, Users } from 'lucide-react';
 import { QuestionImageZoomModal } from '../QuestionImageZoomModal';
+import { withoutMockStructureProfile } from './assessmentEditorUtils';
 import { useAssessmentEditorModel } from './AssessmentEditorContext';
 
 export function AssessmentEditorChrome() {
@@ -16,7 +17,7 @@ export function AssessmentEditorChrome() {
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            aria-label={p.embedded ? "العودة إلى اختبارات الدورة" : "العودة لمركز الاختبارات"}
+            aria-label={p.schoolDraftSchoolId ? "العودة لمسودات المدرسة" : p.embedded ? "العودة إلى اختبارات الدورة" : "العودة لمركز الاختبارات"}
             onClick={p.onCancel}
             className="rounded-lg p-2 transition-colors hover:bg-gray-200"
           >
@@ -25,7 +26,7 @@ export function AssessmentEditorChrome() {
           <h1 className="text-xl font-bold text-gray-800">{effectiveId ? 'تعديل الاختبار' : 'إنشاء اختبار جديد'}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          {detail && detail.workflowStatus !== 'approved' ? (
+          {!p.schoolDraftSchoolId && detail && detail.workflowStatus !== 'approved' ? (
             <button
               onClick={() => void workflow('pending_review')}
               className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 font-bold text-amber-800 hover:bg-amber-100"
@@ -73,7 +74,7 @@ export function AssessmentEditorChrome() {
             onClick={() => void save()}
             className="rounded-xl bg-indigo-600 px-6 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            {saving ? 'جاري الحفظ...' : command ? 'حفظ المسودة الحالية' : 'حفظ الاختبار'}
+            {saving ? 'جاري الحفظ...' : p.schoolDraftSchoolId ? 'حفظ المسودة الحالية' : command ? 'حفظ المسودة الحالية' : 'حفظ الاختبار'}
           </button>
         </div>
       </div>
@@ -153,7 +154,7 @@ export function AssessmentEditorChrome() {
           <div className="flex flex-wrap rounded-xl border border-gray-200 bg-gray-50 p-1">
             <button
               type="button"
-              onClick={() => setVersion((v) => ({ ...v, kind: 'normal', normalMode: v.normalMode || 'exam', mockCategory: '', mockTargetScore: null, mockStrictSectionLock: null, mockPresentationMode: '' }))}
+              onClick={() => setVersion((v) => ({ ...v, kind: 'normal', normalMode: v.normalMode || 'exam', presentation: withoutMockStructureProfile(v.presentation), mockCategory: '', mockTargetScore: null, mockStrictSectionLock: null, mockPresentationMode: '' }))}
               className={`rounded-xl px-4 py-2 text-xs font-black transition ${
                 version.kind === 'normal'
                   ? 'bg-indigo-600 text-white shadow-sm'
@@ -164,11 +165,13 @@ export function AssessmentEditorChrome() {
             </button>
             <button
               type="button"
+              disabled={Boolean(p.schoolDraftSchoolId)}
               onClick={() =>
                 setVersion((v) => ({
                   ...v,
                   kind: 'mock',
                   normalMode: '',
+                  practiceFeedbackMode: 'after_submission',
                   mockCategory: v.mockCategory || (isTahsili ? 'tahsili' : isQudrat ? 'qudrat' : 'specialized'),
                   mockTargetScore: v.mockTargetScore ?? v.passingScore,
                   mockStrictSectionLock: v.mockStrictSectionLock ?? true,
@@ -181,7 +184,7 @@ export function AssessmentEditorChrome() {
                   : 'text-gray-600 hover:bg-gray-100'
               }`}
             >
-              محاكي قياس رسمي (أقسام ومؤقت)
+              محاكاة تدريبية (أقسام ومؤقت)
             </button>
           </div>
         </div>

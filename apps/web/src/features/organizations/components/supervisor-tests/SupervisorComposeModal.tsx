@@ -1,25 +1,33 @@
+import { useEffect, useRef } from 'react';
 import { CheckCircle2, Loader2, X } from 'lucide-react';
 import { useSupervisorTestsModel } from './SupervisorTestsContext';
 
 export function SupervisorComposeModal() {
-  const { composeModalOpen, setComposeModalOpen, taxonomyLoading, composePathId, setComposePathId, composeSubjectId, setComposeSubjectId, composeCount, setComposeCount, composeDuration, setComposeDuration, composeDifficulty, setComposeDifficulty, composeTitle, setComposeTitle, composeTargetClass, setComposeTargetClass, availableComposeQuestions, selectedComposeQuestionIds, setSelectedComposeQuestionIds, composeQuestionsLoading, composeError, savingCompose, pathOptions, teacherHasNoAssignment, composeFilteredSubjects, handleComposeSave, classes, roleMode, directSchoolDraft } = useSupervisorTestsModel();
+  const { composeModalOpen, setComposeModalOpen, taxonomyLoading, composePathId, setComposePathId, composeSubjectId, setComposeSubjectId, composeCount, setComposeCount, composeDuration, setComposeDuration, composeDifficulty, setComposeDifficulty, composeTitle, setComposeTitle, composeKind, composeFeedbackMode, setComposeFeedbackMode, composeTargetClass, setComposeTargetClass, availableComposeQuestions, selectedComposeQuestionIds, setSelectedComposeQuestionIds, composeQuestionsLoading, composeError, savingCompose, pathOptions, teacherHasNoAssignment, composeFilteredSubjects, handleComposeSave, classes, roleMode, directSchoolDraft } = useSupervisorTestsModel();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (composeModalOpen && dialog && !dialog.open) dialog.showModal();
+  }, [composeModalOpen]);
   return (
     <>
       {/* 5. COMPOSE TEST MODAL */}
       {composeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden text-right animate-scale-in">
-            <div className="bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-5 text-white flex justify-between items-center">
+        <dialog ref={dialogRef} aria-labelledby="school-compose-title"
+          onCancel={e => { e.preventDefault(); if (!savingCompose) setComposeModalOpen(false); }}
+          className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-hidden rounded-3xl bg-white text-right shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+          <div className="flex max-h-[calc(100dvh-2rem)] flex-col animate-scale-in">
+            <div className="shrink-0 bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-5 text-white flex justify-between items-center">
               <div>
                 <span className="text-[10px] font-bold opacity-80">تجهيز الاختبار المركزي المعتمد</span>
-                <h3 className="text-base font-black truncate max-w-sm">{composeTitle}</h3>
+                <h3 id="school-compose-title" className="text-base font-black truncate max-w-sm">{composeTitle}</h3>
               </div>
-              <button onClick={() => setComposeModalOpen(false)} className="rounded-lg p-1.5 hover:bg-white/20 transition-colors cursor-pointer">
+              <button type="button" aria-label="إغلاق تجهيز الاختبار" disabled={savingCompose} onClick={() => setComposeModalOpen(false)} className="rounded-lg p-1.5 hover:bg-white/20 transition-colors cursor-pointer">
                 <X size={18} />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="p-6 space-y-4 min-h-0 overflow-y-auto">
               {composeError ? (
                 <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700">
                   {composeError}
@@ -144,6 +152,19 @@ export function SupervisorComposeModal() {
                 </div>
               </div>
 
+              {composeKind === 'drill' && (
+                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3 space-y-2">
+                  <label htmlFor="school-practice-feedback" className="text-xs font-black text-slate-800">التغذية الراجعة</label>
+                  <select id="school-practice-feedback" value={composeFeedbackMode}
+                    onChange={e => setComposeFeedbackMode(e.target.value === 'after_answer' ? 'after_answer' : 'after_submission')}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold">
+                    <option value="after_submission">عرض الحل والشرح بعد التسليم</option>
+                    <option value="after_answer">عرض الحل والشرح بعد كل إجابة</option>
+                  </select>
+                  {composeFeedbackMode === 'after_answer' && <p className="text-xs font-bold text-slate-700">تُحتسب الإجابة الأولى ولا يمكن تغييرها بعد ظهور الحل.</p>}
+                </div>
+              )}
+
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-2">
                 <div className="flex items-center justify-between font-black text-slate-800">
                   <span className="flex items-center gap-1.5">
@@ -184,8 +205,8 @@ export function SupervisorComposeModal() {
               </div>
             </div>
 
-            <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-2">
-              <button onClick={() => setComposeModalOpen(false)} className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs font-bold hover:bg-gray-100 cursor-pointer">
+            <div className="shrink-0 p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-2">
+              <button type="button" disabled={savingCompose} onClick={() => setComposeModalOpen(false)} className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs font-bold hover:bg-gray-100 cursor-pointer">
                 إلغاء
               </button>
               <button
@@ -199,7 +220,7 @@ export function SupervisorComposeModal() {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );

@@ -46,6 +46,11 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, id
 	if err != nil {
 		return WorkflowResult{}, err
 	}
+	// School-bound personal drafts are published directly to selected classes,
+	// never by the generic platform approval workflow.
+	if a.SchoolDraftSchoolID != "" && a.WorkflowStatus == assessment.WorkflowDraft && to == assessment.WorkflowPendingReview {
+		return WorkflowResult{}, ErrWorkflow
+	}
 	admin := actor.HasRole(identity.RoleAdmin)
 	if !admin && a.OwnerType == assessment.OwnerSchool {
 		ok, err := s.canManageSchool(ctx, actor, a.OwnerSchoolID)
@@ -65,6 +70,14 @@ func (s *Service) SetWorkflowResult(ctx context.Context, actor identity.User, id
 	}
 	if (to == assessment.WorkflowPendingReview || to == assessment.WorkflowApproved) && len(a.Questions) == 0 {
 		return WorkflowResult{}, ErrQuestionsRequired
+	}
+	if to == assessment.WorkflowPendingReview || to == assessment.WorkflowApproved {
+		if a.Revision != rev {
+			return WorkflowResult{}, assessment.ErrConflict
+		}
+		if err := validateFullQudratShape(a); err != nil {
+			return WorkflowResult{}, err
+		}
 	}
 	updated, err := s.repo.SetWorkflow(ctx, actor.ID, id, rev, to, strings.TrimSpace(notes))
 	if err != nil {

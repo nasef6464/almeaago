@@ -41,7 +41,7 @@ func TestMockAttemptSectionsAndOrderingPostgres(t *testing.T) {
 	defer db.Close()
 	_, err = db.Exec(ctx, `
 CREATE TABLE assessment_attempts(id uuid,assessment_id uuid,assessment_version int,student_id uuid,attempt_number int,status text,started_at timestamptz,expires_at timestamptz,submitted_at timestamptz,section_state jsonb NOT NULL DEFAULT '{}'::jsonb,updated_at timestamptz DEFAULT now(),assignment_id uuid,session_id uuid,placement_id uuid);
-CREATE TABLE assessment_versions(assessment_id uuid,version int,title text,show_progress_bar boolean,require_answer_before_next boolean,allow_question_review boolean,randomize_options boolean,show_results_report boolean,randomize_questions boolean,assessment_kind text,mock_presentation_mode text,mock_strict_section_lock boolean,option_layout text NOT NULL DEFAULT 'auto',path_id uuid,subject_id uuid,normal_mode text);
+CREATE TABLE assessment_versions(assessment_id uuid,version int,title text,show_progress_bar boolean,require_answer_before_next boolean,allow_question_review boolean,randomize_options boolean,show_results_report boolean,randomize_questions boolean,assessment_kind text,mock_presentation_mode text,mock_strict_section_lock boolean,option_layout text NOT NULL DEFAULT 'auto',path_id uuid,subject_id uuid,normal_mode text,practice_feedback_mode text NOT NULL DEFAULT 'after_submission');
 CREATE TABLE assessments(id uuid PRIMARY KEY,owner_type text NOT NULL);
 CREATE TABLE assessment_learning_placements(id uuid,assessment_id uuid,assessment_version int,path_id uuid,subject_id uuid,slot text,is_visible boolean);
 -- No question banks are seeded in this section-ordering fixture.

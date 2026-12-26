@@ -27,11 +27,11 @@ function ResultSummary({ item }: { item: ResultListItem }) {
       <div className="flex items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
         {item.showResultsReport ? (
           <div className="text-center">
-            <div className={`text-2xl font-black ${item.passed ? 'text-emerald-600' : 'text-rose-600'}`}>
+            <div className={`text-2xl font-black ${item.assessmentKind === 'mock' ? 'text-indigo-700' : item.passed ? 'text-emerald-600' : 'text-rose-600'}`}>
               {item.score.toFixed(1)}%
             </div>
             <div className="text-[10px] font-bold text-gray-500">
-              {item.passed ? 'ناجح' : 'يحتاج تدريب'}
+              {item.assessmentKind === 'mock' ? 'نقاط المحاكي' : item.passed ? 'ناجح' : 'يحتاج تدريب'}
             </div>
           </div>
         ) : null}
@@ -65,7 +65,7 @@ export function AssessmentHistoryView({
   onNextPage,
 }: AssessmentHistoryViewProps) {
   const ContainerTag = embedded ? 'div' : 'main';
-  const passedOnPage = history.filter((item) => item.showResultsReport && item.passed).length;
+  const passedOnPage = history.filter((item) => item.showResultsReport && item.assessmentKind !== "mock" && item.passed).length;
   const visibleScores = history.filter((item) => item.showResultsReport).map((item) => item.score);
   const bestOnPage = visibleScores.length ? Math.max(...visibleScores) : null;
 
@@ -115,7 +115,7 @@ export function AssessmentHistoryView({
         </div>
         <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-center shadow-sm">
           <div className="text-2xl font-black text-emerald-700">{passedOnPage}</div>
-          <div className="text-[11px] font-bold text-emerald-700">ناجحة</div>
+          <div className="text-[11px] font-bold text-emerald-700">ناجحة (غير المحاكية)</div>
         </div>
         <div className="rounded-2xl border border-purple-100 bg-purple-50/60 p-4 text-center shadow-sm">
           <div className="text-2xl font-black text-purple-700">

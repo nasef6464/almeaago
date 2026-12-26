@@ -3,6 +3,9 @@ import { useAssessmentEditorModel } from './AssessmentEditorContext';
 export function AssessmentEditorSettingsTab() {
   const { p, command, activeTab, setActiveTab, version, setVersion, saving, writeUncertain, save } = useAssessmentEditorModel();
 
+  const isPractice = version.kind === 'normal' && version.normalMode === 'practice';
+  const immediateFeedback = isPractice && version.practiceFeedbackMode === 'after_answer';
+
   return (
     <>
       {activeTab === 'settings' ? (
@@ -60,6 +63,30 @@ export function AssessmentEditorSettingsTab() {
             <h2 className="text-lg font-black text-gray-900">سلوك الأسئلة وعرض النتائج</h2>
 
             <div className="space-y-3 pt-1">
+              {isPractice ? (
+                <label className="block rounded-2xl border p-3 text-xs font-bold text-gray-800">
+                  <span>التغذية الراجعة</span>
+                  <select
+                    aria-label="التغذية الراجعة"
+                    value={version.practiceFeedbackMode ?? 'after_submission'}
+                    onChange={(e) => setVersion((v) => ({ ...v, practiceFeedbackMode: e.target.value === 'after_answer' ? 'after_answer' : 'after_submission' }))}
+                    className="mt-2 w-full rounded-xl border bg-white p-2 text-sm"
+                  >
+                    <option value="after_submission">بعد التسليم</option>
+                    <option value="after_answer">أثناء التدريب</option>
+                  </select>
+                  {immediateFeedback ? <p className="mt-2 text-gray-600">تُحتسب الإجابة الأولى ولا يمكن تغييرها بعد حفظها. يظهر الحل والشرح حسب خيارات العرض أدناه.</p> : null}
+                </label>
+              ) : null}
+              <label className="flex items-center justify-between rounded-2xl border p-3 text-xs font-bold text-gray-800 cursor-pointer hover:bg-gray-50">
+                <span>{immediateFeedback ? 'إظهار الإجابة الصحيحة بعد حفظ كل إجابة' : 'إظهار الإجابات الصحيحة بعد التسليم'}</span>
+                <input
+                  type="checkbox"
+                  checked={version.showAnswers}
+                  onChange={(e) => setVersion((v) => ({ ...v, showAnswers: e.target.checked }))}
+                  className="h-4 w-4 rounded text-indigo-600"
+                />
+              </label>
               <label className="flex items-center justify-between rounded-2xl border p-3 text-xs font-bold text-gray-800 cursor-pointer hover:bg-gray-50">
                 <span>ترتيب عشوائي للأسئلة في كل محاولة (Shuffle Questions)</span>
                 <input
@@ -81,7 +108,7 @@ export function AssessmentEditorSettingsTab() {
               </label>
 
               <label className="flex items-center justify-between rounded-2xl border p-3 text-xs font-bold text-gray-800 cursor-pointer hover:bg-gray-50">
-                <span>إظهار التفسيرات والشروحات بعد انتهاء الاختبار</span>
+                <span>{immediateFeedback ? 'إظهار التفسيرات والشروحات بعد حفظ كل إجابة' : 'إظهار التفسيرات والشروحات بعد انتهاء الاختبار'}</span>
                 <input
                   type="checkbox"
                   checked={version.showExplanations}
@@ -132,10 +159,10 @@ export function AssessmentEditorSettingsTab() {
               <button
                 type="button"
                 disabled={saving || writeUncertain}
-                onClick={() => void save(!command)}
+                onClick={() => void save(!command && !p.schoolDraftSchoolId)}
                 className="rounded-xl bg-amber-500 px-6 py-2.5 text-xs font-black text-slate-950 shadow-xs hover:bg-amber-400 disabled:opacity-50"
               >
-                {saving ? 'جاري الحفظ...' : command ? 'احفظ هذه المسودة' : p.isAdmin ? 'حفظ ونشر الاختبار الآن' : 'حفظ وإرسال للمراجعة'}
+                {saving ? 'جاري الحفظ...' : p.schoolDraftSchoolId ? 'حفظ المسودة' : command ? 'احفظ هذه المسودة' : p.isAdmin ? 'حفظ ونشر الاختبار الآن' : 'حفظ وإرسال للمراجعة'}
               </button>
             </div>
           </div>

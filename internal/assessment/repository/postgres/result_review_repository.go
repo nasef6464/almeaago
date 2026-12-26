@@ -15,6 +15,7 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 			x.id::text,
 			COALESCE(x.assessment_id::text,''),
 			COALESCE(x.assessment_version,0),
+ COALESCE(v.assessment_kind,'self'),
 			COALESCE(v.title,'اختبار ذاتي'),
 			x.attempt_number,
 			z.score,
@@ -47,6 +48,7 @@ func (r *Repository) ListResults(ctx context.Context, student string, page, limi
 			&x.AttemptID,
 			&x.AssessmentID,
 			&x.AssessmentVersion,
+			&x.AssessmentKind,
 			&x.Title,
 			&x.AttemptNumber,
 			&x.Score,
@@ -171,6 +173,7 @@ func (r *Repository) loadResultDetailHeader(ctx context.Context, student, attemp
 	if err != nil {
 		return header, mapError(err)
 	}
+	header.Detail.AssessmentKind = string(header.Kind)
 	return header, nil
 }
 

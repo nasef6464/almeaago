@@ -371,6 +371,18 @@ INSERT INTO assessment_learning_placements(id,assessment_id,assessment_version,s
 		assert(tc.name+" after disable", call(tc.makeHandler(owner), tc.path, body, "test-csrf"), 403)
 	}
 	assert("public after disable", call(public, "/prep-public/start", `{"participantKey":"participant-456","startKey":"public-after-disable"}`, ""), 403)
+	if rows, _, listErr := repo.ListLearnerAssignments(ctx, owner.ID, 1, 100); listErr != nil {
+		t.Fatal(listErr)
+	} else {
+		for _, row := range rows {
+			if row.AssignmentID == assignmentID {
+				t.Fatal("disabled prepared assignment remains visible in learner list")
+			}
+		}
+	}
+	assignmentHandler := assessmenthttp.NewAssignments(assign, selfQuizTestAuth{user: owner})
+	assert("assignment resume after disable", call(assignmentHandler, "/"+assignmentID+"/resume", `{}`, "test-csrf"), 403)
+	assert("existing assignment retry after disable", call(assignmentHandler, "/"+assignmentID+"/start", `{"startKey":"prepared-assignment-owner"}`, "test-csrf"), 201)
 	assert("existing retry after disable", call(ownerHandler, "/"+assessmentID+"/attempts", `{"startKey":"prepared-direct-owner"}`, "test-csrf"), 201)
 	// A concurrent stage edit owns the assessment lock. Activation must wait,
 	// then reject the newly expired draft rather than enabling stale content.

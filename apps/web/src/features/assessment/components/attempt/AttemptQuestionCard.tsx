@@ -1,4 +1,5 @@
 import { BookOpen } from 'lucide-react';
+import { PracticeAnswerFeedback } from './PracticeAnswerFeedback';
 import './attemptChoice.css';
 import { AutomaticChoiceGrid } from '../../../../shared/components/AutomaticChoiceGrid';
 import { ChoiceArtwork } from '../../../learning/components/ChoiceArtwork';
@@ -45,6 +46,9 @@ export function AttemptQuestionCard({
   onChoose,
   onZoomImage,
 }: AttemptQuestionCardProps) {
+  const feedbackEnabled = attempt.practiceFeedbackMode === 'after_answer';
+  const answerLocked = feedbackEnabled && saved?.answerLocked === true;
+  const pendingFirstChoice = feedbackEnabled && draftChoice?.attemptId === attempt.id && draftChoice.questionId === question.id ? draftChoice.option : null;
   const showsText = !imageEmbeddedOptions && showOptionText(question.learnerPresentation, false);
   const hasChoiceImages = !imageEmbeddedOptions && question.options.some(option => Boolean(option.imageUrl || option.assetId));
   const dualArtwork = hasImage && hasChoiceImages;
@@ -193,7 +197,7 @@ export function AttemptQuestionCard({
                     ? `${label} ${option.text || ''} صورة الاختيار ${label}`
                     : undefined
                 }
-                disabled={savingAnswer || busy}
+                disabled={savingAnswer || busy || answerLocked || (pendingFirstChoice != null && pendingFirstChoice !== option.index)}
                 onClick={() => onChoose(option.index)}
                 className={`${imageEmbeddedOptions ? 'min-h-[58px] sm:min-h-[64px]' : dualArtwork ? 'min-h-12' : 'min-h-[72px]'} ${hasChoiceImages ? 'choice-stretched-select p-1.5' : 'px-4 py-3'} flex min-w-0 flex-1 flex-col justify-center rounded-2xl text-right`}
               >
@@ -236,6 +240,16 @@ export function AttemptQuestionCard({
           );
         })}
       </AutomaticChoiceGrid>
+      {feedbackEnabled ? (
+        <PracticeAnswerFeedback
+          key={question.id}
+          question={question}
+          saved={saved}
+          isTahsili={isTahsili}
+          imageEmbeddedOptions={imageEmbeddedOptions}
+          isNightMode={isNightMode}
+        />
+      ) : null}
     </section>
   );
 }

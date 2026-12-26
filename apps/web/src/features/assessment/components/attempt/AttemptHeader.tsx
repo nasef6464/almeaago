@@ -61,7 +61,7 @@ export function AttemptHeader({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold text-amber-500">اختبار جاري</p>
+          <p className="text-xs font-bold text-amber-500">{attempt.kind === 'mock' ? 'اختبار محاكي جارٍ' : attempt.normalMode === 'practice' ? 'تدريب جارٍ' : 'اختبار جارٍ'}</p>
           <h1 className="text-lg font-black">{attempt.title}</h1>
         </div>
 
@@ -93,7 +93,7 @@ export function AttemptHeader({
             <span>
               {secondsLeft != null
                 ? `متبقي: ${formatTimerCountdown(secondsLeft)}`
-                : `الوقت: ${formatTimerCountdown(elapsedSeconds)}`}
+                : `المستغرق: ${formatTimerCountdown(elapsedSeconds)}`}
             </span>
           </div>
 

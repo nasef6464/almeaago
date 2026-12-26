@@ -9,6 +9,7 @@ type ResultListItem struct {
 	AttemptID         string    `json:"attemptId"`
 	AssessmentID      string    `json:"assessmentId"`
 	AssessmentVersion int       `json:"assessmentVersion"`
+	AssessmentKind    string    `json:"assessmentKind"`
 	Title             string    `json:"title"`
 	AttemptNumber     int       `json:"attemptNumber"`
 	Score             float64   `json:"score"`
@@ -62,6 +63,7 @@ type ResultDetail struct {
 	Result              Result               `json:"result"`
 	AssessmentID        string               `json:"assessmentId"`
 	AssessmentVersion   int                  `json:"assessmentVersion"`
+	AssessmentKind      string               `json:"assessmentKind"`
 	Title               string               `json:"title"`
 	AttemptNumber       int                  `json:"attemptNumber"`
 	AllowQuestionReview bool                 `json:"allowQuestionReview"`
@@ -110,10 +112,13 @@ type ResultSkillAnalysisItem struct {
 	SkillID     string `json:"skillId"`
 	SkillName   string `json:"skillName"`
 	// Hierarchy is read from the current subject taxonomy. Counts come from the submitted attempt.
-	Level            string                  `json:"level,omitempty"`
-	ParentSkillID    string                  `json:"parentSkillId,omitempty"`
-	QuestionCount    int                     `json:"questionCount"`
-	CorrectCount     int                     `json:"correctCount"`
+	Level            string `json:"level,omitempty"`
+	ParentSkillID    string `json:"parentSkillId,omitempty"`
+	QuestionCount    int    `json:"questionCount"`
+	AnsweredCount    int    `json:"answeredCount"`
+	AnsweredAccuracy *int   `json:"answeredAccuracy,omitempty"`
+	CorrectCount     int    `json:"correctCount"`
+	// Mastery retains the historical raw correct/offered percentage, not an evidence diagnosis.
 	Mastery          int                     `json:"mastery"`
 	Status           string                  `json:"status"`
 	FoundationTopics []ResultFoundationTopic `json:"foundationTopics"`

@@ -1,15 +1,22 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	assessmenthttp "github.com/nasef6464/almeaago/internal/assessment/transport/http"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
 	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
 )
 
@@ -51,18 +58,24 @@ func TestTeacherSavesApprovedSchoolQuestionAndReviewerNotesSurviveResubmission(t
 	}
 
 	const (
-		teacherID   = "21000000-0000-4000-8000-000000000001"
-		adminID     = "21000000-0000-4000-8000-000000000002"
-		schoolA     = "21000000-0000-4000-8000-000000000011"
-		schoolB     = "21000000-0000-4000-8000-000000000012"
-		classA      = "21000000-0000-4000-8000-000000000021"
-		pathID      = "21000000-0000-4000-8000-000000000031"
-		subjectID   = "21000000-0000-4000-8000-000000000032"
-		otherSubjID = "21000000-0000-4000-8000-000000000033"
-		qSchoolA    = "21000000-0000-4000-8000-000000000041"
-		qSchoolB    = "21000000-0000-4000-8000-000000000042"
-		qSchoolADft = "21000000-0000-4000-8000-000000000043"
-		qOtherSubj  = "21000000-0000-4000-8000-000000000044"
+		teacherID        = "21000000-0000-4000-8000-000000000001"
+		adminID          = "21000000-0000-4000-8000-000000000002"
+		schoolA          = "21000000-0000-4000-8000-000000000011"
+		schoolB          = "21000000-0000-4000-8000-000000000012"
+		classA           = "21000000-0000-4000-8000-000000000021"
+		pathID           = "21000000-0000-4000-8000-000000000031"
+		subjectID        = "21000000-0000-4000-8000-000000000032"
+		otherSubjID      = "21000000-0000-4000-8000-000000000033"
+		qSchoolA         = "21000000-0000-4000-8000-000000000041"
+		qSchoolB         = "21000000-0000-4000-8000-000000000042"
+		qSchoolADft      = "21000000-0000-4000-8000-000000000043"
+		qOtherSubj       = "21000000-0000-4000-8000-000000000044"
+		qPlatformOther   = "21000000-0000-4000-8000-000000000045"
+		qPlatformDraft   = "21000000-0000-4000-8000-000000000046"
+		qPlatformSame    = "21000000-0000-4000-8000-000000000047"
+		otherPathID      = "21000000-0000-4000-8000-000000000048"
+		foreignSubjectID = "21000000-0000-4000-8000-000000000049"
+		qForeignPath     = "21000000-0000-4000-8000-000000000050"
 	)
 	for _, stmt := range []struct {
 		sql  string
@@ -98,6 +111,19 @@ func TestTeacherSavesApprovedSchoolQuestionAndReviewerNotesSurviveResubmission(t
 		}
 	}
 
+	if _, err := db.Exec(ctx, `INSERT INTO paths(id,code,name,status) VALUES ($1::uuid,'M1-P2','Other path','active')`, otherPathID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO subjects(id,path_id,code,name,status) VALUES ($1::uuid,$2::uuid,'M1-P2-S','Foreign subject','active')`, foreignSubjectID, otherPathID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO questions(id,question_code,current_version,workflow_status,owner_type,path_id,subject_id) VALUES ($1::uuid,'M1-PLATFORM-OTHER',1,'approved','platform',$5::uuid,$6::uuid),($2::uuid,'M1-PLATFORM-DRAFT',1,'draft','platform',$5::uuid,$7::uuid),($3::uuid,'M1-PLATFORM-SAME',1,'approved','platform',$5::uuid,$7::uuid),($4::uuid,'M1-FOREIGN-PATH',1,'approved','platform',$8::uuid,$9::uuid)`, qPlatformOther, qPlatformDraft, qPlatformSame, qForeignPath, pathID, otherSubjID, subjectID, otherPathID, foreignSubjectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES ($1::uuid,1,'mcq','other subject',0),($2::uuid,1,'mcq','draft',0),($3::uuid,1,'mcq','same',0),($4::uuid,1,'mcq','foreign path',0)`, qPlatformOther, qPlatformDraft, qPlatformSame, qForeignPath); err != nil {
+		t.Fatal(err)
+	}
+
 	repo := New(db, operationspg.NewAuditWriter())
 
 	can, err := repo.CanAuthor(ctx, teacherID, pathID, subjectID)
@@ -129,6 +155,75 @@ func TestTeacherSavesApprovedSchoolQuestionAndReviewerNotesSurviveResubmission(t
 			},
 			Questions: []assessment.QuestionPlacement{{QuestionID: questionID, QuestionVersion: 1, SortOrder: 0, Points: 1}},
 		}
+	}
+
+	// An assigned teacher may edit content without taking ownership of a platform draft.
+	svc := assessmentapp.NewService(repo)
+	platformWrite := makeWrite("M1-PLATFORM-ASSIGNED", qSchoolA)
+	platformWrite.OwnerType = assessment.OwnerPlatform
+	platformWrite.OwnerUserID = ""
+	platformWrite.AssignedTeacherID = teacherID
+	platformWrite.Questions = nil
+	platform, err := repo.Create(ctx, adminID, platformWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	platformWrite.Version.Title = "Changed by assigned staff"
+	body, err := json.Marshal(map[string]any{"expectedRevision": platform.Revision, "code": platform.Code, "ownerType": "platform", "assignedTeacherId": teacherID, "version": platformWrite.Version, "sections": []any{}, "questions": []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPatch, "/"+platform.ID, bytes.NewReader(body))
+	req.Header.Set("X-CSRF-Token", "test-csrf")
+	res := httptest.NewRecorder()
+	assessmenthttp.New(svc, selfQuizTestAuth{user: identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}}).ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("assigned edit status=%d body=%s", res.Code, res.Body.String())
+	}
+	after, err := repo.Get(ctx, platform.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.OwnerType != assessment.OwnerPlatform || after.OwnerUserID != "" || after.AssignedTeacherID != teacherID {
+		t.Fatalf("assigned edit transferred ownership: %s", after.OwnerType)
+	}
+	if after.Version.Title != "Changed by assigned staff" {
+		t.Fatal("edit did not persist")
+	}
+	// Assigned editor's new question references must satisfy both the
+	// platform owner and the teacher's own permission, not either alone.
+	platformWrite.Questions = []assessment.QuestionPlacement{{QuestionID: qPlatformDraft, QuestionVersion: 1, Points: 1}}
+	if _, err := svc.Update(ctx, identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}, platform.ID, after.Revision, platformWrite); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("assigned teacher could add unpublished platform question: %v", err)
+	}
+	platformWrite.Questions = []assessment.QuestionPlacement{{QuestionID: qSchoolA, QuestionVersion: 1, Points: 1}}
+	if _, err := svc.Update(ctx, identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}, platform.ID, after.Revision, platformWrite); !errors.Is(err, assessment.ErrConflict) {
+		t.Fatalf("assigned teacher could place private school question into platform assessment: %v", err)
+	}
+	platformWrite.Questions = []assessment.QuestionPlacement{{QuestionID: qPlatformSame, QuestionVersion: 1, Points: 1}}
+	if updated, err := svc.Update(ctx, identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}, platform.ID, after.Revision, platformWrite); err != nil || updated.OwnerType != assessment.OwnerPlatform {
+		t.Fatalf("valid assigned edit failed: %v owner=%s", err, updated.OwnerType)
+	}
+
+	// Ordinary subject assessments cannot pull approved questions from a
+	// different subject or path just because they have no section ID.
+	for code, qid := range map[string]string{"M1-PLATFORM-WRONG-SUBJECT": qPlatformOther, "M1-PLATFORM-WRONG-PATH": qForeignPath} {
+		if _, err := repo.Create(ctx, teacherID, makeWrite(code, qid)); !errors.Is(err, assessment.ErrConflict) {
+			t.Fatalf("%s bypassed exact subject/path: %v", code, err)
+		}
+	}
+
+	// Subject-scoped teacher cannot use an otherwise-authorized mock base
+	// subject to sneak a different subject section into its path.
+	mockWrite := makeWrite("M1-MOCK-OTHER-SUBJECT", qPlatformOther)
+	mockWrite.Version.Kind = assessment.KindMock
+	mockWrite.Version.NormalMode = ""
+	strict, target := true, 80.0
+	mockWrite.Version.MockCategory, mockWrite.Version.MockTargetScore, mockWrite.Version.MockStrictSectionLock, mockWrite.Version.MockPresentationMode = "qudrat", &target, &strict, "qiyas_strict"
+	mockWrite.Questions = nil
+	mockWrite.Sections = []assessment.Section{{Title: "Unauthorised subject", SubjectID: otherSubjID, Domain: "general"}}
+	if _, err := svc.Create(ctx, identity.User{ID: teacherID, Roles: []identity.Role{identity.RoleTeacher}}, mockWrite); !errors.Is(err, assessmentapp.ErrForbidden) {
+		t.Fatalf("subject-scoped teacher authored foreign section: %v", err)
 	}
 
 	created, err := repo.Create(ctx, teacherID, makeWrite("M1-OK-SCHOOL-Q", qSchoolA))

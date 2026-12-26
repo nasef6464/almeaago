@@ -76,6 +76,22 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 	w.Version.Title = strings.TrimSpace(w.Version.Title)
 	w.Version.PathID = strings.TrimSpace(w.Version.PathID)
 	w.Version.SubjectID = strings.TrimSpace(w.Version.SubjectID)
+	if w.Version.PracticeFeedbackMode == "" {
+		w.Version.PracticeFeedbackMode = assessment.PracticeFeedbackAfterSubmission
+	}
+	switch w.Version.PracticeFeedbackMode {
+	case assessment.PracticeFeedbackAfterSubmission:
+	case assessment.PracticeFeedbackAfterAnswer:
+		if w.Version.Kind != assessment.KindNormal || w.Version.NormalMode != assessment.ModePractice {
+			return ErrInvalidInput
+		}
+	default:
+		return ErrInvalidInput
+	}
+	fullProfile, profileErr := readFullQudratProfile(w.Version.Presentation)
+	if profileErr != nil || (fullProfile && (w.Version.Kind != assessment.KindMock || w.Version.MockCategory != "qudrat" || w.Version.SubjectID != "")) {
+		return ErrInvalidInput
+	}
 	if w.Version.AccessType == "" {
 		w.Version.AccessType = assessment.AccessFree
 	}
@@ -138,6 +154,7 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 	}
 	seen := map[string]bool{}
 	sections := map[string]bool{}
+	checkedSubjects := map[string]bool{w.Version.SubjectID: true}
 	for i := range w.Sections {
 		sec := &w.Sections[i]
 		sec.ID = strings.TrimSpace(sec.ID)
@@ -147,6 +164,19 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 		}
 		if sec.SubjectID != "" && !validUUID(sec.SubjectID) {
 			return ErrInvalidInput
+		}
+		// A subject-only trainer cannot use a mock's base subject as a
+		// grant to author sections from other subjects. A path-only mock
+		// already required a path-wide grant in the base CanAuthor check.
+		if !actor.HasRole(identity.RoleAdmin) && actor.HasRole(identity.RoleTeacher) && w.OwnerType == assessment.OwnerTeacher && w.Version.SubjectID != "" && sec.SubjectID != "" && !checkedSubjects[sec.SubjectID] {
+			ok, err := s.repo.CanAuthor(ctx, actor.ID, w.Version.PathID, sec.SubjectID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrForbidden
+			}
+			checkedSubjects[sec.SubjectID] = true
 		}
 		if sec.ID != "" {
 			if !validUUID(sec.ID) || sections[sec.ID] {
@@ -171,6 +201,9 @@ func (s *Service) normalizeWrite(ctx context.Context, actor identity.User, w *as
 }
 
 func validatePublishableShape(a assessment.Assessment) error {
+	if err := validateFullQudratShape(a); err != nil {
+		return err
+	}
 	if len(a.Questions) == 0 {
 		return ErrWorkflow
 	}

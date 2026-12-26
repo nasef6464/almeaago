@@ -174,8 +174,24 @@ func (s *Service) Update(ctx context.Context, actor identity.User, id string, re
 	if current.WorkflowStatus == assessment.WorkflowArchived {
 		return assessment.Assessment{}, ErrWorkflow
 	}
+	// A non-admin may edit only within the ownership/assignment already
+	// authorized by Get. The creation normalizer must not transfer that
+	// ownership to the editor or accept a different school from the payload.
+	keepOwner := !actor.HasRole(identity.RoleAdmin)
+	if keepOwner {
+		w.OwnerType, w.OwnerUserID, w.OwnerSchoolID, w.AssignedTeacherID = current.OwnerType, current.OwnerUserID, current.OwnerSchoolID, current.AssignedTeacherID
+	}
 	if err := s.normalizeWrite(ctx, actor, &w); err != nil {
 		return assessment.Assessment{}, err
+	}
+	w.ReferenceTeacherID = ""
+	if keepOwner {
+		if actor.HasRole(identity.RoleTeacher) && current.OwnerType != assessment.OwnerSchool && (current.OwnerType != assessment.OwnerTeacher || current.OwnerUserID != actor.ID) {
+			// Assigned staff cannot widen their question-bank access by editing
+			// under another owner's reference policy.
+			w.ReferenceTeacherID = actor.ID
+		}
+		w.OwnerType, w.OwnerUserID, w.OwnerSchoolID, w.AssignedTeacherID = current.OwnerType, current.OwnerUserID, current.OwnerSchoolID, current.AssignedTeacherID
 	}
 	w.Code = current.Code
 	return s.repo.Update(ctx, actor.ID, id, rev, w)
@@ -189,6 +205,9 @@ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id st
 	if err != nil {
 		return assessment.Assessment{}, err
 	}
+	if a.SchoolDraftSchoolID != "" && published && !a.IsPublished {
+		return assessment.Assessment{}, ErrWorkflow
+	}
 	allowed := actor.HasRole(identity.RoleAdmin)
 	if !allowed && a.OwnerType == assessment.OwnerSchool {
 		ok, err := s.canManageSchool(ctx, actor, a.OwnerSchoolID)
@@ -201,6 +220,9 @@ func (s *Service) SetPublication(ctx context.Context, actor identity.User, id st
 		return assessment.Assessment{}, ErrForbidden
 	}
 	if published {
+		if a.Revision != rev {
+			return assessment.Assessment{}, assessment.ErrConflict
+		}
 		if a.WorkflowStatus != assessment.WorkflowApproved {
 			return assessment.Assessment{}, ErrWorkflow
 		}
@@ -304,6 +326,9 @@ func (s *Service) SetVisibility(ctx context.Context, actor identity.User, id str
 	a, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return assessment.Assessment{}, err
+	}
+	if a.SchoolDraftSchoolID != "" && visible && !a.IsPublished {
+		return assessment.Assessment{}, ErrWorkflow
 	}
 	allowed := actor.HasRole(identity.RoleAdmin)
 	if !allowed && a.OwnerType == assessment.OwnerSchool {

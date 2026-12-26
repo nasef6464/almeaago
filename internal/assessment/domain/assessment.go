@@ -64,58 +64,67 @@ const (
 	ModeExam     NormalMode = "exam"
 )
 
+type PracticeFeedbackMode string
+
+const (
+	PracticeFeedbackAfterSubmission PracticeFeedbackMode = "after_submission"
+	PracticeFeedbackAfterAnswer     PracticeFeedbackMode = "after_answer"
+)
+
 type Assessment struct {
-	ID                string              `json:"id"`
-	Code              string              `json:"code"`
-	OwnerType         OwnerType           `json:"ownerType"`
-	OwnerUserID       string              `json:"ownerUserId"`
-	OwnerSchoolID     string              `json:"ownerSchoolId"`
-	AssignedTeacherID string              `json:"assignedTeacherId"`
-	WorkflowStatus    WorkflowStatus      `json:"workflowStatus"`
-	ReviewerNotes     string              `json:"reviewerNotes"`
-	CurrentVersion    int                 `json:"currentVersion"`
-	PublishedVersion  *int                `json:"publishedVersion"`
-	IsPublished       bool                `json:"isPublished"`
-	IsVisible         bool                `json:"isVisible"`
-	Revision          int                 `json:"revision"`
-	CreatedAt         time.Time           `json:"createdAt"`
-	UpdatedAt         time.Time           `json:"updatedAt"`
-	Version           Version             `json:"version"`
-	Sections          []Section           `json:"sections"`
-	Questions         []QuestionPlacement `json:"questions"`
+	SchoolDraftSchoolID string              `json:"schoolDraftSchoolId,omitempty"`
+	ID                  string              `json:"id"`
+	Code                string              `json:"code"`
+	OwnerType           OwnerType           `json:"ownerType"`
+	OwnerUserID         string              `json:"ownerUserId"`
+	OwnerSchoolID       string              `json:"ownerSchoolId"`
+	AssignedTeacherID   string              `json:"assignedTeacherId"`
+	WorkflowStatus      WorkflowStatus      `json:"workflowStatus"`
+	ReviewerNotes       string              `json:"reviewerNotes"`
+	CurrentVersion      int                 `json:"currentVersion"`
+	PublishedVersion    *int                `json:"publishedVersion"`
+	IsPublished         bool                `json:"isPublished"`
+	IsVisible           bool                `json:"isVisible"`
+	Revision            int                 `json:"revision"`
+	CreatedAt           time.Time           `json:"createdAt"`
+	UpdatedAt           time.Time           `json:"updatedAt"`
+	Version             Version             `json:"version"`
+	Sections            []Section           `json:"sections"`
+	Questions           []QuestionPlacement `json:"questions"`
 	// CreatedBy is the author who created the assessment. It stays out of
 	// API payloads; the application layer uses it to notify the author.
 	CreatedBy string `json:"-"`
 }
 
 type Version struct {
-	Version                 int             `json:"version"`
-	AccessType              AccessType      `json:"accessType"`
-	Title                   string          `json:"title"`
-	Description             string          `json:"description"`
-	PathID                  string          `json:"pathId"`
-	SubjectID               string          `json:"subjectId"`
-	Kind                    Kind            `json:"kind"`
-	NormalMode              NormalMode      `json:"normalMode"`
-	ShowExplanations        bool            `json:"showExplanations"`
-	ShowAnswers             bool            `json:"showAnswers"`
-	ShowResultsReport       bool            `json:"showResultsReport"`
-	ReturnToSourceOnFinish  bool            `json:"returnToSourceOnFinish"`
-	MaxAttempts             int             `json:"maxAttempts"`
-	PassingScore            float64         `json:"passingScore"`
-	TimeLimitSeconds        *int            `json:"timeLimitSeconds"`
-	RandomizeQuestions      bool            `json:"randomizeQuestions"`
-	RandomizeOptions        bool            `json:"randomizeOptions"`
-	ShowProgressBar         bool            `json:"showProgressBar"`
-	RequireAnswerBeforeNext bool            `json:"requireAnswerBeforeNext"`
-	AllowQuestionReview     bool            `json:"allowQuestionReview"`
-	OptionLayout            string          `json:"optionLayout"`
-	MockCategory            string          `json:"mockCategory"`
-	MockTargetScore         *float64        `json:"mockTargetScore"`
-	MockStrictSectionLock   *bool           `json:"mockStrictSectionLock"`
-	MockPresentationMode    string          `json:"mockPresentationMode"`
-	Presentation            json.RawMessage `json:"presentation"`
-	RevisionNote            string          `json:"revisionNote"`
+	Version                 int                  `json:"version"`
+	AccessType              AccessType           `json:"accessType"`
+	Title                   string               `json:"title"`
+	Description             string               `json:"description"`
+	PathID                  string               `json:"pathId"`
+	SubjectID               string               `json:"subjectId"`
+	Kind                    Kind                 `json:"kind"`
+	NormalMode              NormalMode           `json:"normalMode"`
+	PracticeFeedbackMode    PracticeFeedbackMode `json:"practiceFeedbackMode"`
+	ShowExplanations        bool                 `json:"showExplanations"`
+	ShowAnswers             bool                 `json:"showAnswers"`
+	ShowResultsReport       bool                 `json:"showResultsReport"`
+	ReturnToSourceOnFinish  bool                 `json:"returnToSourceOnFinish"`
+	MaxAttempts             int                  `json:"maxAttempts"`
+	PassingScore            float64              `json:"passingScore"`
+	TimeLimitSeconds        *int                 `json:"timeLimitSeconds"`
+	RandomizeQuestions      bool                 `json:"randomizeQuestions"`
+	RandomizeOptions        bool                 `json:"randomizeOptions"`
+	ShowProgressBar         bool                 `json:"showProgressBar"`
+	RequireAnswerBeforeNext bool                 `json:"requireAnswerBeforeNext"`
+	AllowQuestionReview     bool                 `json:"allowQuestionReview"`
+	OptionLayout            string               `json:"optionLayout"`
+	MockCategory            string               `json:"mockCategory"`
+	MockTargetScore         *float64             `json:"mockTargetScore"`
+	MockStrictSectionLock   *bool                `json:"mockStrictSectionLock"`
+	MockPresentationMode    string               `json:"mockPresentationMode"`
+	Presentation            json.RawMessage      `json:"presentation"`
+	RevisionNote            string               `json:"revisionNote"`
 }
 
 type Section struct {
@@ -142,6 +151,8 @@ type PublicationClass struct {
 }
 
 type Write struct {
+	// ReferenceTeacherID is an internal additional reference authority for an assigned editor.
+	ReferenceTeacherID  string              `json:"-"`
 	SchoolDraftSchoolID string              `json:"schoolDraftSchoolId,omitempty"`
 	Code                string              `json:"code"`
 	OwnerType           OwnerType           `json:"ownerType"`

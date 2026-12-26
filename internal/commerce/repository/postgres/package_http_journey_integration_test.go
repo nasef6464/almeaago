@@ -270,7 +270,7 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 		}
 		defer qtx.Rollback(ctx)
 		for i, out := range []*string{&q1, &q2} {
-			if err = qtx.QueryRow(ctx, `INSERT INTO questions(question_code) VALUES($1) RETURNING id::text`, fmt.Sprintf("STRICT%d%s", i, suffix)).Scan(out); err != nil {
+			if err = qtx.QueryRow(ctx, `INSERT INTO questions(question_code,path_id,subject_id) VALUES($1,$2::uuid,$3::uuid) RETURNING id::text`, fmt.Sprintf("STRICT%d%s", i, suffix), path, subject).Scan(out); err != nil {
 				t.Fatal(err)
 			}
 			if _, err = qtx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES($1::uuid,1,'mcq',$2,0)`, *out, fmt.Sprintf("question %d", i)); err != nil {
@@ -372,6 +372,27 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 		}
 		freeWrite.Version.SubjectID = placementSubject
 		freeWrite.Version.AccessType = assessmentdomain.AccessFree
+		// The isolated subject's assessment must pin its own question, not
+		// silently borrow the strict mock's question from a different subject.
+		var placementQuestion string
+		ptx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ptx.Rollback(ctx)
+		if err = ptx.QueryRow(ctx, `INSERT INTO questions(question_code,path_id,subject_id) VALUES($1,$2::uuid,$3::uuid) RETURNING id::text`, "PLACEDQ"+suffix, path, placementSubject).Scan(&placementQuestion); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ptx.Exec(ctx, `INSERT INTO question_versions(question_id,version,question_type,text_content,correct_option_index) VALUES($1::uuid,1,'mcq','placement question',0)`, placementQuestion); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ptx.Exec(ctx, `INSERT INTO question_options(question_id,version,option_index,option_text) VALUES($1::uuid,1,0,'answer')`, placementQuestion); err != nil {
+			t.Fatal(err)
+		}
+		if err = ptx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		freeWrite.Questions = []assessmentdomain.QuestionPlacement{{QuestionID: placementQuestion, QuestionVersion: 1, SortOrder: 1, Points: 1}}
 		placed, err := service.Create(ctx, adminUser, freeWrite)
 		if err != nil {
 			t.Fatal(err)
@@ -388,7 +409,7 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = repo.CreatePlacement(ctx, adminUser.ID, placed.ID, assessmentdomain.PlacementWrite{Slot: assessmentdomain.PlacementTraining, AccessType: assessmentdomain.PlacementAccessPackage, PathID: path, SubjectID: placementSubject, IsVisible: true})
+		lockedPlacement, err := repo.CreatePlacement(ctx, adminUser.ID, placed.ID, assessmentdomain.PlacementWrite{Slot: assessmentdomain.PlacementTests, AccessType: assessmentdomain.PlacementAccessPackage, PathID: path, SubjectID: placementSubject, IsVisible: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +433,9 @@ func TestPackageHTTPCheckoutJourney(t *testing.T) {
 		if placedRes.Code != http.StatusForbidden {
 			t.Fatalf("single-shot bypassed locked placement: %d %s", placedRes.Code, placedRes.Body.String())
 		}
-		_, err = repo.CreatePlacement(ctx, adminUser.ID, placed.ID, assessmentdomain.PlacementWrite{Slot: assessmentdomain.PlacementTests, AccessType: assessmentdomain.PlacementAccessFree, PathID: path, SubjectID: placementSubject, IsVisible: true})
+		// An exam belongs only to tests; unlock the same valid placement instead of
+		// creating a second, incompatible training placement merely to test access.
+		_, err = repo.PatchPlacement(ctx, adminUser.ID, lockedPlacement.ID, lockedPlacement.UpdatedAt, assessmentdomain.PlacementAccessFree, true, lockedPlacement.SortOrder, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

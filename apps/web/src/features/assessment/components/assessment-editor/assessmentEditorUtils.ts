@@ -8,6 +8,7 @@ export const baseVersion = (pathId: string, subjectId: string): AssessmentVersio
   subjectId,
   kind: 'normal',
   normalMode: 'exam',
+  practiceFeedbackMode: 'after_submission',
   showExplanations: true,
   showAnswers: true,
   showResultsReport: true,
@@ -39,4 +40,12 @@ export function presentationObject(value: unknown): Record<string, unknown> {
 export function sourceIDs(value: unknown): string[] {
   const ids=presentationObject(value).questionBankCollectionIds;
   return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string'):[];
+}
+
+
+export const FULL_QUDRAT_STRUCTURE_PROFILE = 'qudrat_full_120';
+export function withoutMockStructureProfile(presentation: unknown) {
+  const next = { ...presentationObject(presentation) };
+  delete next.mockStructureProfile;
+  return next;
 }

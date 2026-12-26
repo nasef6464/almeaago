@@ -232,7 +232,7 @@ type learnerAssignmentQueryer interface {
 }
 
 func listLearnerAssignmentsFrom(ctx context.Context, q learnerAssignmentQueryer, student string, page, limit int) ([]assessment.LearnerAssignment, bool, error) {
-	statement := `SELECT a.id::text,a.assessment_id::text,a.assessment_version,v.title,COALESCE(a.school_id::text,''),a.opens_at,a.closes_at,a.supervisor_message,(SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),COALESCE(a.max_attempts_override,v.max_attempts),EXISTS(SELECT 1 FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid AND ` + liveAssignedAttempt + `) FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$1") + ` ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
+	statement := `SELECT a.id::text,a.assessment_id::text,a.assessment_version,v.title,COALESCE(a.school_id::text,''),a.opens_at,a.closes_at,a.supervisor_message,(SELECT count(*)::int FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid),COALESCE(a.max_attempts_override,v.max_attempts),EXISTS(SELECT 1 FROM assessment_attempts x WHERE x.assignment_id=a.id AND x.student_id=$1::uuid AND ` + liveAssignedAttempt + `) FROM assessment_assignments a JOIN assessment_versions v ON v.assessment_id=a.assessment_id AND v.version=a.assessment_version JOIN assessments d ON d.id=a.assessment_id WHERE a.status='active' AND d.workflow_status='approved' AND d.is_published AND d.is_visible AND (a.opens_at IS NULL OR a.opens_at<=now()) AND (a.closes_at IS NULL OR a.closes_at>now()) AND ` + learnerAssignmentAudienceSQL("$1") + ` AND CASE WHEN EXISTS(SELECT 1 FROM prepared_quiz_distributions qd WHERE qd.assessment_id=a.assessment_id AND (qd.enabled OR qd.was_enabled)) THEN prepared_quiz_is_eligible(a.assessment_id,$1::uuid,a.assessment_version) ELSE true END ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`
 	rows, e := q.Query(ctx, statement, student, limit+1, (page-1)*limit)
 	if e != nil {
 		return nil, false, e
@@ -263,6 +263,43 @@ func loadStartAssignedTarget(ctx context.Context, q learnerAssignmentRowQueryer,
 	err = q.QueryRow(ctx, statement, assignmentID, student).Scan(&aid, &version, &max, &limit)
 	return
 }
+
+// An existing active attempt may be returned without an INSERT, so the
+// prepared-quiz INSERT trigger alone is insufficient for fresh assignment
+// entry/resume. Repeat its audience and activation checks under the same
+// assessment, distribution and group locks. Exact-key idempotent retries are
+// handled separately before this guard and preserve their existing semantics.
+func guardPreparedAssignedEntry(ctx context.Context, tx pgx.Tx, student, assessmentID string, version int) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM assessments WHERE id=$1::uuid FOR SHARE`, assessmentID); err != nil {
+		return mapError(err)
+	}
+	var enabled, wasEnabled bool
+	err := tx.QueryRow(ctx, `SELECT enabled,was_enabled FROM prepared_quiz_distributions WHERE assessment_id=$1::uuid FOR SHARE`, assessmentID).Scan(&enabled, &wasEnabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return mapError(err)
+	}
+	if !enabled {
+		if wasEnabled {
+			return assessment.ErrPreparedQuizAccessDenied
+		}
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT g.id FROM prepared_quiz_groups g JOIN prepared_quiz_target_groups tg ON tg.group_id=g.id WHERE tg.assessment_id=$1::uuid ORDER BY g.id FOR SHARE OF g`, assessmentID); err != nil {
+		return mapError(err)
+	}
+	var eligible bool
+	if err := tx.QueryRow(ctx, `SELECT prepared_quiz_is_eligible($1::uuid,$2::uuid,$3)`, assessmentID, student, version).Scan(&eligible); err != nil {
+		return mapError(err)
+	}
+	if !eligible {
+		return assessment.ErrPreparedQuizAccessDenied
+	}
+	return nil
+}
+
 func activeAssignedAttemptID(ctx context.Context, tx pgx.Tx, student, assignmentID string) (string, error) {
 	var id string
 	err := tx.QueryRow(ctx, `SELECT x.id::text FROM assessment_attempts x
@@ -283,8 +320,12 @@ func (r *Repository) ResumeAssigned(ctx context.Context, student, assignmentID s
 	if err := lockStudentStart(ctx, tx, "assigned", assignmentID, student); err != nil {
 		return assessment.Attempt{}, err
 	}
-	if _, _, _, _, err := loadStartAssignedTarget(ctx, tx, student, assignmentID); err != nil {
+	aid, version, _, _, err := loadStartAssignedTarget(ctx, tx, student, assignmentID)
+	if err != nil {
 		return assessment.Attempt{}, mapError(err)
+	}
+	if err := guardPreparedAssignedEntry(ctx, tx, student, aid, version); err != nil {
+		return assessment.Attempt{}, err
 	}
 	id, err := activeAssignedAttemptID(ctx, tx, student, assignmentID)
 	if err != nil {
@@ -328,6 +369,9 @@ func (r *Repository) StartAssigned(ctx context.Context, student, assignmentID, s
 	aid, ver, max, limit, e = loadStartAssignedTarget(ctx, tx, student, assignmentID)
 	if e != nil {
 		return assessment.Attempt{}, mapError(e)
+	}
+	if e = guardPreparedAssignedEntry(ctx, tx, student, aid, ver); e != nil {
+		return assessment.Attempt{}, e
 	}
 	if id, err := activeAssignedAttemptID(ctx, tx, student, assignmentID); err != nil {
 		return assessment.Attempt{}, err

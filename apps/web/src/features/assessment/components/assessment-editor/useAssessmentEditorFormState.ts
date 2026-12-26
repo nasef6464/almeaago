@@ -49,6 +49,8 @@ export function useAssessmentEditorFormState(p: AssessmentEditorPanelProps) {
 
   const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
 
+  const schoolPath = p.schoolDraftSchoolId ? p.initialPathId : '';
+  const schoolSubject = p.schoolDraftSchoolId ? p.initialSubjectId : '';
   useEffect(() => {
       if (!p.assessmentId) return;
       const c = new AbortController();
@@ -59,6 +61,14 @@ export function useAssessmentEditorFormState(p: AssessmentEditorPanelProps) {
         .get(p.assessmentId, c.signal)
         .then((r) => {
           if (c.signal.aborted) return;
+          if (p.schoolDraftSchoolId && (r.assessment.schoolDraftSchoolId !== p.schoolDraftSchoolId ||
+            r.assessment.workflowStatus !== 'draft' || r.assessment.isPublished || r.assessment.isVisible ||
+            r.assessment.version.kind !== 'normal' || r.assessment.version.accessType !== 'private' ||
+            r.assessment.version.pathId !== schoolPath || r.assessment.version.subjectId !== schoolSubject)) {
+            setDetail(null);
+            setError('لم تعد هذه المسودة الخاصة متاحة للتعديل في المدرسة الحالية.');
+            return;
+          }
           setDetail(r.assessment);
           setCode(r.assessment.code);
           setVersion(r.assessment.version);
@@ -70,7 +80,7 @@ export function useAssessmentEditorFormState(p: AssessmentEditorPanelProps) {
         .catch((e) => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'تعذر تحميل الاختبار'); })
         .finally(() => { if (!c.signal.aborted) setLoading(false); });
       return () => c.abort();
-    }, [p.assessmentId]);
+    }, [p.assessmentId, p.schoolDraftSchoolId, schoolPath, schoolSubject]);
 
   const subjects = useMemo(
       () => p.taxonomy.subjects.filter((s) => s.pathId === version.pathId),
