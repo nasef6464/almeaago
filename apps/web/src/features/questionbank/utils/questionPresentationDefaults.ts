@@ -27,11 +27,11 @@ export function resolveQuestionPresentationDefaults(
   const math = includesAny(subjectText, [/رياضيات/, /mathematic/, /math/, /mth/]);
   const english = includesAny(subjectText, [/إنجليز/, /انجليز/, /english/]);
 
-  if (qudurat && !verbal) return { optionLabelStyle: 'arabic', mathDirection: 'rtl' };
-  if (verbal || biology || chemistry) return { optionLabelStyle: 'arabic', mathDirection: 'ltr' };
-  if ((tahsili && (math || physics)) || (english && (math || physics))) {
-    return { optionLabelStyle: 'latin', mathDirection: 'ltr' };
-  }
+  // Owner rule: Qudurat (quantitative and verbal) is Arabic labels, RTL;
+  // Tahsili in every subject is A B C D, LTR.
+  if (tahsili) return { optionLabelStyle: 'latin', mathDirection: 'ltr' };
+  if (qudurat || verbal) return { optionLabelStyle: 'arabic', mathDirection: 'rtl' };
+  if (english && (math || physics)) return { optionLabelStyle: 'latin', mathDirection: 'ltr' };
   return { optionLabelStyle: 'arabic', mathDirection: 'ltr' };
 }
 

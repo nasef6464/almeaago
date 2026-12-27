@@ -31,6 +31,25 @@ export function showOptionLabels(presentation: LearnerQuestionPresentation | und
   return embedded || presentation?.showOptionLabels !== false;
 }
 
+/**
+ * Owner rule: Tahsili always A B C D (LTR), Qudurat always Arabic labels
+ * (RTL). A stored presentation from an older wrong default must not win
+ * over the path convention; other presentation fields are preserved.
+ */
+export function pathPresentation(
+  presentation: LearnerQuestionPresentation | null | undefined,
+  pathText?: string | null,
+): LearnerQuestionPresentation | undefined {
+  const path = (pathText ?? '').trim().toLowerCase().replace(/[\u064B-\u065F]/g, '');
+  const tahsili = /(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path) || /تحصيلي/.test(path);
+  const qudurat = /(^|[\s_-])(qudrat|qudurat|qdr)([\s_-]|$)/.test(path) || /قدرات/.test(path);
+  if (!tahsili && !qudurat) return presentation ?? undefined;
+  const { optionLabels: _labels, ...rest } = presentation ?? {};
+  return tahsili
+    ? { ...rest, optionLabelStyle: 'latin', mathDirection: 'ltr' }
+    : { ...rest, optionLabelStyle: 'arabic', mathDirection: 'rtl' };
+}
+
 export function resolveMathDirection(presentation?: LearnerQuestionPresentation | null): QuestionMathDirection {
   return presentation?.mathDirection === 'rtl' ? 'rtl' : 'ltr';
 }
@@ -64,10 +83,10 @@ export function assessmentOptionLabel(
 ): string {
   const path = question.pathCode?.trim().toLowerCase();
   const tahsili = path
-    ? path === 'tahsili' || path === 'p_tahsili'
+    ? /(^|[\s_-])(tahsili|tah)([\s_-]|$)/.test(path)
     : /تحصيلي|\btahsili\b/i.test(title?.replace(/[\u064B-\u065F]/g, '') ?? '');
   const embedded = question.optionsEmbeddedInImage;
-  const presentation = question.learnerPresentation;
+  const presentation = pathPresentation(question.learnerPresentation, path ?? (tahsili ? 'tahsili' : undefined));
   // Numbering or math direction alone does not pin a label convention.
   const labelPresentation = presentation?.optionLabelStyle || presentation?.optionLabels?.some(label => label.trim()) ? presentation : undefined;
   const legacyLatin = tahsili || (embedded && question.options.some(item => /^[a-d]$/i.test(item.text.trim())));

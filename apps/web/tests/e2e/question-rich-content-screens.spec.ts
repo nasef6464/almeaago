@@ -30,6 +30,15 @@ const taxonomyFull = {
     { id: 'skill-sub', subjectId: 'subject-1', parentSkillId: 'skill-main', code: 'NUM-1', name: 'النسب', description: '', kind: 'sub', sortOrder: 1 },
   ],
 };
+// Path presentation is authoritative: tahsili is LTR/A-D, qudurat is RTL/Arabic.
+// The bank fixture must switch path with direction instead of forcing LTR inside QDR.
+function taxonomyFullFor(direction: Direction) {
+  return {
+    ...taxonomyFull,
+    paths: [{ id: 'path-1', name: direction === 'ltr' ? 'التحصيلي' : 'القدرات', code: direction === 'ltr' ? 'TAH' : 'QDR', sortOrder: 1 }],
+    subjects: [{ id: 'subject-1', pathId: 'path-1', name: direction === 'ltr' ? 'الرياضيات' : 'الكمي', code: direction === 'ltr' ? 'MATH' : 'QNT', sortOrder: 1 }],
+  };
+}
 
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -314,7 +323,7 @@ test('public barcode screen honors mathDirection, labels, viewports and theme', 
 test('question bank table and review modal honor mathDirection, labels, viewports and theme', async ({ page }, testInfo) => {
   await authAdmin(page);
   let direction: Direction = 'ltr';
-  await page.route('**/api/v1/taxonomy/bootstrap?phase=full', (route) => json(route, taxonomyFull));
+  await page.route('**/api/v1/taxonomy/bootstrap?phase=full', (route) => json(route, taxonomyFullFor(direction)));
   await page.route('**/api/v1/questions/coverage?**', (route) => json(route, {
     questionsTotal: 1, approved: 1, pendingReview: 0, unlinked: 0, mainSkillCoverage: 1, subSkillCoverage: 0,
     skills: [{ skillId: 'skill-main', relationType: 'main', questionCount: 1 }], skillPage: 1, skillLimit: 50, skillsHasMore: false,
