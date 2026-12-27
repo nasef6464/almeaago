@@ -6,6 +6,7 @@ import { QuestionImageZoomModal } from '../../assessment/components/QuestionImag
 import { ReviewLibraryChoices } from '../components/ReviewLibraryChoices';
 import { QuestionAssetImage } from '../components/QuestionAssetImage';
 import { QuestionRichContent } from '../../../shared/components/QuestionRichContent';
+import { QuestionStemLayout } from '../../../shared/components/QuestionStemLayout';
 import { useAuth } from '../../auth/state/AuthProvider';
 import { type MasteryReadiness, type ReviewTab, type SkillProgress } from '../api/learning-client';
 
@@ -354,7 +355,6 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
               const { question } = item;
               const embedded = question.optionsEmbeddedInImage;
               const hasImages = !embedded && question.options.some(option => Boolean(option.assetId));
-              const dualArtwork = hasImages && Boolean(question.imageAssetId);
               return (
               <article key={item.card.cardId} data-learner-figure-fit={hasImages || undefined} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -383,19 +383,19 @@ export function ReviewLibraryPage({ embedded }: { embedded?: boolean } = {}) {
                   </button>
                 </div>
 
-                {!item.question.optionsEmbeddedInImage ? (
-                  <h2 className="mt-3 text-base font-black leading-7 text-gray-900">
-                    <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} mathDirection={item.question.learnerPresentation?.mathDirection} />
-                  </h2>
-                ) : null}
+                <QuestionStemLayout
+                  text={!item.question.optionsEmbeddedInImage ? (
+                    <h2 className="mt-3 text-base font-black leading-7 text-gray-900">
+                      <QuestionRichContent value={item.question.text || item.question.imageAlt || 'سؤال بصري'} mathDirection={item.question.learnerPresentation?.mathDirection} />
+                    </h2>
+                  ) : null}
+                  figure={item.question.imageAssetId ? (
+                    <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
+                  ) : null}
+                />
                 {!item.question.optionsEmbeddedInImage && item.question.passage ? (
                   <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm font-medium leading-7 text-amber-950">
                     <QuestionRichContent as="div" className="whitespace-pre-line" value={item.question.passage} mathDirection={item.question.learnerPresentation?.mathDirection} />
-                  </div>
-                ) : null}
-                {item.question.imageAssetId ? (
-                  <div className={`mt-3 ${dualArtwork ? 'learner-dual-stem-figure learner-figure-scale' : ''}`}>
-                    <QuestionAssetImage assetId={item.question.imageAssetId} alt={item.question.imageAlt || 'صورة السؤال'} onZoom={hasImages ? setZoomImage : undefined} />
                   </div>
                 ) : null}
                 <ReviewLibraryChoices question={question} hasImages={hasImages} showAnswer={showAnswer} onZoom={setZoomImage} />

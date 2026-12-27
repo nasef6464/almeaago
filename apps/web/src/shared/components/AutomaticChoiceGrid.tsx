@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import './automaticChoiceGrid.css';
+import { choiceGridColumns } from '../choiceGridLayout';
 
 interface Props {
   children: ReactNode;
@@ -58,7 +59,6 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
     const grid = ref.current;
     if (!grid) return;
     const card = grid.closest<HTMLElement>('[data-learner-figure-fit]');
-    const desktop = window.matchMedia('(min-width: 1024px)');
     let chrome = 70;
     let widestArtworkText = 0;
     let widestText = 0;
@@ -70,14 +70,10 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
       // A readable figure frame costs space in addition to its own choice text.
       const preferred = Math.max(108, chrome + widestText,
         hasImages ? chrome + widestArtworkText + artworkWidth + 6 : 0);
-      const upper = Math.min(count, desktop.matches ? 4 : 2);
-      const candidates = [4, 3, 2];
-      // Four and six choices use complete rows when possible. Five choices can
-      // use three or two; both leave only one unused grid slot.
-      const fitting = candidates.find(n => n <= upper &&
-        (n === 2 || count <= 5 || count % n === 0) &&
-        !(count === 4 && n === 3) && n * preferred + (n - 1) * gap <= available);
-      grid.style.setProperty('--automatic-choice-columns', String(fitting ?? 1));
+      const hasTables = Boolean(grid.querySelector('.choice-fit-text table'));
+      grid.style.setProperty('--automatic-choice-columns', String(choiceGridColumns({
+        count, hasImages, hasTables, available, preferred, gap,
+      })));
       if (card && artworkProbe.current) fitArtworkToViewport(grid, card, artworkProbe.current);
     };
     const measure = () => {
@@ -103,13 +99,11 @@ export function AutomaticChoiceGrid({ children, className, changeKey, count, has
     if (card) observer.observe(card);
     window.addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
-    desktop.addEventListener('change', place);
     void document.fonts.ready.then(measure);
     document.fonts.addEventListener('loadingdone', measure);
     return () => {
       alive = false;
       observer.disconnect();
-      desktop.removeEventListener('change', place);
       window.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('resize', place);
       card?.style.removeProperty('--learner-figure-fit-block');

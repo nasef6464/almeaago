@@ -1,6 +1,6 @@
 import { CheckCircle2, HelpCircle, RotateCcw, X } from 'lucide-react';
 import type { LearnerQuestionPresentation } from '../../../shared/questionPresentation';
-import { optionLabel, showOptionText } from '../../../shared/questionPresentation';
+import { optionLabel, showOptionText, stripDuplicateOptionLabel } from '../../../shared/questionPresentation';
 import { AutomaticChoiceGrid } from '../../../shared/components/AutomaticChoiceGrid';
 import { ChoiceArtwork } from './ChoiceArtwork';
 import { GuestCheckpointSignIn } from './GuestCheckpointSignIn';
@@ -144,7 +144,7 @@ export function VideoQuestionOverlay({
                   </span>
                   {!activeQuestion.optionsEmbeddedInImage && showOptionText(activeQuestion.learnerPresentation, false) && <QuestionRichContent
                     className="choice-fit-text question-html"
-                    value={option}
+                    value={stripDuplicateOptionLabel(option, label, Boolean(activeQuestion.optionAssetIds?.[idx]))}
                     mathDirection={activeQuestion.learnerPresentation?.mathDirection}
                   />}
                 </div>

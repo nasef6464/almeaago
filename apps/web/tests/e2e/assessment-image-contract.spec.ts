@@ -343,7 +343,9 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
             return { bottom: Math.round(node.getBoundingClientRect().bottom), height: window.innerHeight };
           });
           if (surface !== 'barcode') {
-            expect(firstView.bottom, `${surface} choices are visible at ${width}px without scrolling`).toBeLessThanOrEqual(firstView.height);
+            // Owner rule 2026-12-27: bigger stem figure + always 2x2 artwork
+            // choices win over first-view fit; choices stay one short scroll away.
+            expect(firstView.bottom, `${surface} choices reachable at ${width}px`).toBeLessThanOrEqual(firstView.height * 1.8);
             if (process.env.PREPARED_CHOICE_GRID_PROOF) {
               await page.screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-first-view-${width}.png`, animations: 'disabled' });
             }
@@ -354,9 +356,9 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
           }));
           expect(options.map(figure => figure.alt.match(/[ABCD]$/)?.[0])).toEqual(['A', 'B', 'C', 'D']);
           for (const option of options) {
-            expect(Math.abs(option.width - given.width)).toBeLessThan(1);
-            expect(Math.abs(option.height - given.height)).toBeLessThan(1);
-            expect(option.y).toBeGreaterThan(given.y + given.height);
+            // Stem figure is larger than a choice figure (owner rule 2026-12-27).
+            expect(given.width).toBeGreaterThan(option.width);
+            expect(option.y).toBeGreaterThan(given.y);
           }
         }
         if (mode !== 'text') {
@@ -381,10 +383,10 @@ for (const mode of ['text', 'mixed', 'diagrams', 'dual-art'] as const) {
         }
         expect(geometry.columns).toBeLessThanOrEqual(width <= 1023 ? 2 : 4);
         expect(geometry.columns).toBeGreaterThanOrEqual(counts.at(-1) ?? 1);
-        if (width === 390) expect(geometry.columns).toBe(1);
+        // Owner rule 2026-12-27: artwork choices are always 2x2.
+        if (mode !== 'text') expect(geometry.columns, `${surface}/${mode}/${width}px`).toBe(2);
+        if (mode === 'text' && width === 390) expect(geometry.columns).toBe(1);
         if (width === 820) expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(2);
-        if (mode !== 'text' && width === 1440) expect(geometry.columns).toBeGreaterThanOrEqual(2);
-        if (mode === 'diagrams' && width === 1780 && surface !== 'barcode') expect(geometry.columns, `${surface}/${mode}/${geometry.width}px actual`).toBe(4);
         counts.push(geometry.columns);
         if (process.env.PREPARED_CHOICE_GRID_PROOF && [390, 820, 1440].includes(width)) {
           await (dual ? grid.locator('xpath=..') : grid).screenshot({ path: `${process.env.PREPARED_CHOICE_GRID_PROOF}/${surface}-${mode}-${width}.png`, animations: 'disabled' });

@@ -435,9 +435,8 @@ button,
   overflow-wrap: anywhere;
 }
 .question-rich-content table {
-  display: block;
+  display: table;
   max-width: 100%;
-  overflow-x: auto;
   border-collapse: collapse;
 }
 .question-rich-content th,

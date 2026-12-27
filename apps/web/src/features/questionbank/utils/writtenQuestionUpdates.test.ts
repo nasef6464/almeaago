@@ -4,6 +4,7 @@ import {
   buildWrittenQuestionCreateVersion,
   buildWrittenQuestionVersion,
   figureStem,
+  isDescriptiveOptionTextWithFigure,
   isWrittenQuestionAlreadyUpdated,
   parseWrittenQuestionUpdates,
 } from './writtenQuestionUpdates.ts';
@@ -226,4 +227,63 @@ test('new written presentation uses taxonomy independently of explicit math dire
     assert.equal(presentation.mathDirection, mathDirection);
     assert.deepEqual(presentation.optionLabels, expected);
   }
+});
+
+test('entry gate rejects descriptive text beside option figures, allows label-only text', () => {
+  const fig = (n: number) => ({ file: `figures/q03-opt-${n}.svg`, alt: `رسم ${n}`, description: `وصف ${n}` });
+  const descriptive = {
+    ...item,
+    options: ['A مثلث قائم الزاوية', 'B', 'C', 'D'].map((text, i) => ({ text, figure: fig(i + 1) })),
+    aiContext: { ...item.aiContext, optionTexts: ['A مثلث قائم الزاوية', 'B', 'C', 'D'] },
+  };
+  const rejected = parseWrittenQuestionUpdates(JSON.stringify([descriptive]), ['q03.png', 'q03-opt-1.png', 'q03-opt-2.png', 'q03-opt-3.png', 'q03-opt-4.png']);
+  assert.match(rejected.errors.join(' '), /نص وصفي/);
+  assert.equal(rejected.items.length, 0);
+  const labelOnly = {
+    ...descriptive,
+    options: ['A', 'B', 'C', 'D'].map((text, i) => ({ text, figure: fig(i + 1) })),
+    aiContext: { ...item.aiContext, optionTexts: ['A', 'B', 'C', 'D'] },
+  };
+  assert.equal(parseWrittenQuestionUpdates(JSON.stringify([labelOnly]), ['q03.png', 'q03-opt-1.png', 'q03-opt-2.png', 'q03-opt-3.png', 'q03-opt-4.png']).errors.length, 0);
+});
+
+test('entry gate allows values, variables, units and functions beside option figures', () => {
+  const allowed = [
+    '', 'A', 'ب', 'C)', '5', '٥', '1/2', '-3', '50%', '5 cm', '5cm', '12 m/s',
+    '9.8 m/s²', '30°', '٥ سم', 'x', 'س', 'θ', 'x=5', 'x + y', '2x', 'x²', '√2',
+    'π', '2π', 'π/2', 'sin 30', 'sin 30°', 'cos θ', 'tan(x)', 'log 2', 'جا ٣٠',
+    '$5\\text{ cm}$', '$\\sin 30^\\circ$', '$\\pi$', '$\\frac{1}{2}$', 'A) 5 cm',
+    '(1, 2)', 'x > 5', 'AB', '∠ABC = 30°', 'H₂O', 'f(x)', '(-∞, 0)',
+    'Δx', '△ABC', '-5°C', '$y=mx+b$', 'جا٣٠', 'س = ٥',
+  ];
+  for (const text of allowed) {
+    assert.equal(isDescriptiveOptionTextWithFigure(text), false, `should allow: ${text}`);
+  }
+});
+
+test('entry gate rejects real descriptive words beside option figures', () => {
+  const rejected = [
+    'مثلث قائم الزاوية', 'دائرة', 'المثلث الأكبر', 'x مثلث', '5 cm طول',
+    'right triangle', 'triangle', 'circle', 'increasing', 'the graph',
+    'A مثلث قائم', 'option A', '$\\text{right triangle}$', '5 centimeters', 'A و B',
+  ];
+  for (const text of rejected) {
+    assert.equal(isDescriptiveOptionTextWithFigure(text), true, `should reject: ${text}`);
+  }
+});
+
+test('entry gate accepts a figure batch whose option texts are values and expressions', () => {
+  const fig = (n: number) => ({ file: `figures/q03-opt-${n}.svg`, alt: `رسم ${n}`, description: `وصف ${n}` });
+  const texts = ['5 cm', 'x', 'x=5', 'π'];
+  const batch = {
+    ...item,
+    options: texts.map((text, i) => ({ text, figure: fig(i + 1) })),
+    aiContext: { ...item.aiContext, optionTexts: texts },
+  };
+  const parsed = parseWrittenQuestionUpdates(
+    JSON.stringify([batch]),
+    ['q03.png', 'q03-opt-1.png', 'q03-opt-2.png', 'q03-opt-3.png', 'q03-opt-4.png'],
+  );
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.items.length, 1);
 });
