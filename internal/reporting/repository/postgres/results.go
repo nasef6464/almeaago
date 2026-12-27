@@ -235,7 +235,7 @@ func (r *ReportRepository) Overview(
 			JOIN assessment_attempts a ON a.id=me.source_attempt_id
 			`+reportAttemptVersionJoin(scope)+`
 			LEFT JOIN assessment_results r ON r.attempt_id=a.id
-			WHERE me.student_id=ANY($1::uuid[])
+			WHERE me.student_id=ANY($1::uuid[]) AND me.answered
 	`+scopeClause+`
 			ORDER BY me.occurred_at DESC,me.id DESC
 			LIMIT $`+strconv.Itoa(skillLimitParam)+`
