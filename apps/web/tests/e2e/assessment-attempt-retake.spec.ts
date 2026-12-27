@@ -204,3 +204,55 @@ test('a timed-out direct attempt whose finalization fails offers a retry instead
   await expect(page.getByRole('heading', { name: 'تم تسليم الاختبار' })).toBeVisible({ timeout: 30000 });
   expect(submits).toBe(2);
 });
+
+test('late expired recovery cannot replace another direct attempt in the same SPA', async ({ page }) => {
+  await mockShell(page);
+  let release!: () => void;
+  let started!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const submitting = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/api/v1/assessments/assessment-1/attempts', route => json(route, { attempt: expiredAttempt }));
+  await page.route('**/api/v1/assessments/assessment-2/attempts', route => json(route, { attempt: { ...secondAttempt, assessmentId: 'assessment-2' } }));
+  await page.route('**/api/v1/assessment-attempts/attempt-1/submit', async route => {
+    started();
+    await pending;
+    await json(route, { result: { attemptId: 'attempt-1', score: 100, totalQuestions: 1, correctAnswers: 1, wrongAnswers: 0, unanswered: 0, passed: true, timeSpentSeconds: 30, finalizedAt: '2026-12-27T10:05:00Z' } });
+  });
+  await page.goto('/assessments/assessment-1/start', { waitUntil: 'domcontentloaded' });
+  await submitting;
+  await page.evaluate(() => {
+    history.pushState(null, '', '/assessments/assessment-2/start');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByText('سؤال المحاولة الجديدة')).toBeVisible();
+  const key = await page.evaluate(() => sessionStorage.getItem('assessment-start:student-1:assessment-2'));
+  expect(key).toBeTruthy();
+  const response = page.waitForResponse(r => r.url().endsWith('/attempt-1/submit'));
+  release();
+  await response;
+  await expect(page.getByText('سؤال المحاولة الجديدة')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'تم تسليم الاختبار' })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('assessment-start:student-1:assessment-2'))).toBe(key);
+});
+
+test('reload after committed expiry with failed handoff retries the retained submission key', async ({ page }) => {
+  await mockShell(page);
+  let committed = false;
+  const keys: string[] = [];
+  await page.route('**/api/v1/assessments/assessment-1/attempts', route => json(route, { attempt: committed ? finishedFirstAttempt : expiredAttempt }));
+  await page.route('**/api/v1/assessment-attempts/attempt-1/submit', route => {
+    keys.push((route.request().postDataJSON() as { submissionKey: string }).submissionKey);
+    if (!committed) {
+      committed = true;
+      return json(route, { message: 'service unavailable' }, 503);
+    }
+    return json(route, { result: { attemptId: 'attempt-1', score: 0, totalQuestions: 1, correctAnswers: 0, wrongAnswers: 0, unanswered: 1, passed: false, timeSpentSeconds: 30, finalizedAt: '2026-12-27T10:05:00Z' } });
+  });
+  await page.goto('/assessments/assessment-1/start', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('تعذر تسليم المحاولة المنتهية. أعد المحاولة.')).toBeVisible();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect.poll(() => keys.length).toBe(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  await expect(page.getByRole('heading', { name: 'تم إنهاء هذه المحاولة' })).toBeVisible();
+});

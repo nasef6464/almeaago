@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	assessmentapp "github.com/nasef6464/almeaago/internal/assessment/application"
 	assessment "github.com/nasef6464/almeaago/internal/assessment/domain"
+	identity "github.com/nasef6464/almeaago/internal/identity/domain"
+	learningapp "github.com/nasef6464/almeaago/internal/learning/application"
+	learningpg "github.com/nasef6464/almeaago/internal/learning/repository/postgres"
 	operationspg "github.com/nasef6464/almeaago/internal/operations/repository/postgres"
 )
 
@@ -110,4 +115,50 @@ INSERT INTO assessment_version_questions(assessment_id,assessment_version,questi
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE action='assessment.attempt.single_shot_submit' AND resource_id=$1`, first.Result.AttemptID).Scan(&audits); err != nil || audits != 1 {
 		t.Fatalf("audit count=%d err=%v", audits, err)
 	}
+	t.Run("expired direct replay recovers failed learning handoff", func(t *testing.T) {
+		const assessmentID = "00000000-0000-0000-0000-000000000006"
+		const startKey = "expired-direct-start"
+		const submitKey = "expired-direct-submit"
+		actor := identity.User{ID: studentID, Roles: []identity.Role{identity.RoleStudent}}
+		a, err := repo.Start(ctx, studentID, assessmentID, startKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, `UPDATE assessment_attempts SET status='expired', started_at=now()-interval '2 minutes', expires_at=now()-interval '1 minute' WHERE id=$1`, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		sink := &failFirstDirectEvidence{next: learningapp.NewService(learningpg.New(db), nil)}
+		service := assessmentapp.NewAttemptServiceWithLearning(repo, sink)
+		if _, err = service.Submit(ctx, actor, a.ID, submitKey); err == nil {
+			t.Fatal("expected interrupted learning handoff")
+		}
+		replay, found, err := repo.FindDirectStart(ctx, studentID, assessmentID, startKey)
+		if err != nil || !found || replay.ID != a.ID || replay.Status != "submitted" {
+			t.Fatalf("committed start replay: %+v found=%v err=%v", replay, found, err)
+		}
+		result, err := service.Submit(ctx, actor, replay.ID, submitKey)
+		if err != nil || result.AttemptID != a.ID || sink.calls != 2 {
+			t.Fatalf("handoff recovery result=%+v calls=%d err=%v", result, sink.calls, err)
+		}
+		var results, evidence int
+		if err = db.QueryRow(ctx, `SELECT count(*) FROM assessment_results WHERE attempt_id=$1`, a.ID).Scan(&results); err != nil || results != 1 {
+			t.Fatalf("result rows=%d err=%v", results, err)
+		}
+		if err = db.QueryRow(ctx, `SELECT count(*) FROM mastery_evidence WHERE source_attempt_id=$1`, a.ID).Scan(&evidence); err != nil || evidence != 1 {
+			t.Fatalf("evidence rows=%d err=%v", evidence, err)
+		}
+	})
+}
+
+type failFirstDirectEvidence struct {
+	next  assessmentapp.LearningEvidenceSink
+	calls int
+}
+
+func (s *failFirstDirectEvidence) ApplyAssessmentSubmission(ctx context.Context, event assessment.SubmissionEvidence) error {
+	s.calls++
+	if s.calls == 1 {
+		return errors.New("test interrupted learning handoff")
+	}
+	return s.next.ApplyAssessmentSubmission(ctx, event)
 }

@@ -22,13 +22,13 @@ export function useAssessmentAttempt() {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const finishRef = useRef<(completedAttempt: Attempt, completedResult: Result) => void>(() => {});
-  const startKey = useAttemptStartKey(user?.id || '', assessmentId, (completedAttempt, completedResult) =>
+  const startKey = useAttemptStartKey(user?.id || '', assessmentId, `${user?.id || ''}:${assessmentId}:${attemptId}:${returnTo}`, (completedAttempt, completedResult) =>
     finishRef.current(completedAttempt, completedResult));
   // Only the direct start route may spend this tab's assessment-start key.
   const finishAttempt = finishAttemptHandler({ navigate, setResult, returnTo,
     clearStartKey: (finishedAssessmentId) => { if (!attemptId) startKey.clear(finishedAssessmentId); } });
   finishRef.current = finishAttempt;
-  const finalizeExpired = async () => { if (startKey.expired && !busy) await startKey.recoverExpired(startKey.expired, await getCsrfToken()); };
+  const finalizeExpired = async () => { if (startKey.expired && !busy) await startKey.recoverExpired(startKey.expired, getCsrfToken); };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [index, setIndex] = useState(0);
@@ -112,7 +112,7 @@ export function useAssessmentAttempt() {
           // A start that still resolves to a finished attempt must not open the runner.
           const resolution = startKey.settle(response.attempt);
           if (resolution === 'live') setAttempt(response.attempt);
-          else if (resolution === 'expired') await startKey.recoverExpired(response.attempt, csrf);
+          else if (resolution === 'recover') await startKey.recoverExpired(response.attempt, async () => csrf);
         }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'تعذر فتح الاختبار');

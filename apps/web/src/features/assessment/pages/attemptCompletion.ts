@@ -34,17 +34,13 @@ export function finishAttemptHandler(deps: {
 // it for finalization and no result row exists yet. Submit it with the same
 // idempotent key the runner uses, so the attempt stops counting as open and a
 // result exists before any result link is shown.
-export async function finalizeExpiredAttempt(attempt: Attempt, userId: string, csrf: string): Promise<Result | null> {
-  try {
-    const submitted = await attemptClient.submit(
-      attempt.id,
-      attemptStorageKey('assessment-submit', `${userId}:${attempt.id}`),
-      csrf,
-    );
-    return submitted.result;
-  } catch {
-    return null;
-  }
+export async function finalizeExpiredAttempt(attempt: Attempt, userId: string, csrf: string, retainedKey: string | null): Promise<Result> {
+  const submitted = await attemptClient.submit(
+    attempt.id,
+    retainedKey || attemptStorageKey('assessment-submit', `${userId}:${attempt.id}`),
+    csrf,
+  );
+  return submitted.result;
 }
 
 // Copy for a start that resolved to an attempt this tab can no longer run.

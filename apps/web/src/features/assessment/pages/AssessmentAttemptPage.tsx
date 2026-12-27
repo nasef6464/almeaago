@@ -136,9 +136,9 @@ export function AssessmentAttemptPage() {
     return (
       <main dir="rtl" className="mx-auto max-w-xl p-8 text-center">
         <div className="rounded-3xl border border-amber-100 bg-white p-8 shadow-sm">
-          <h2 className="text-xl font-black text-slate-900">انتهى وقت هذه المحاولة</h2>
+          <h2 className="text-xl font-black text-slate-900">{expiredReplay.status === 'submitted' ? 'تم تسليم المحاولة، جارٍ استكمال الحفظ' : 'انتهى وقت هذه المحاولة'}</h2>
           <p className="mt-2 text-sm font-bold leading-6 text-slate-500">
-            انتهى وقت المحاولة قبل تسليمها. سلّمها الآن لتُحفظ إجاباتك وتظهر نتيجتك.
+            {expiredReplay.status === 'submitted' ? 'نتيجتك محفوظة، لكن نحتاج استكمال حفظ بيانات التعلم.' : 'انتهى وقت المحاولة قبل تسليمها. سلّمها الآن لتُحفظ إجاباتك وتظهر نتيجتك.'}
           </p>
           {expiredError ? <p role="alert" className="mt-3 text-sm font-bold text-rose-700">{expiredError}</p> : null}
           <button
